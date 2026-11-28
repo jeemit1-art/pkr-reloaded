@@ -211,7 +211,7 @@
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-rsvp-alert button{
   min-height:37px!important;padding:6px 12px!important;
  }
- html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-rsvp-roster{margin-bottom:20px!important}
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-rsvp-roster{margin:22px 0 20px!important}
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-rsvp-pulse{
   color:var(--rsvp-accent)!important;font:750 11px/1.4 var(--font-body),Inter,sans-serif;white-space:nowrap;
  }
