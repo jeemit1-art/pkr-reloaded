@@ -56,4 +56,5 @@ for(const anchor of ['.no-demo-kpis','.no-demo-game','.no-demo-person','.no-demo
  assert(reviewDesign.includes(anchor),'Missing preview treatment: '+anchor);
 }
 assert(flush.includes('#F5F3EC'),'Warm light canvas colour must be consistent');
+assert(flush.includes('PKR EXCLUSIVE PAINT COMPILED'),'Approved flat canvas must not be recoloured by the legacy PostCSS compiler');
 console.log('PASS Option C blue/lime/paper logos, versioned PWA icons, finance-safe colours and responsive branding');
