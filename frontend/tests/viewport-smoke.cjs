@@ -715,6 +715,12 @@ async function test(){
        if(await page.locator('.pkr-insights-kpis .pkr-insights-kpi').count()!==5)errors.push(size.name+' insights KPI count mismatch');
        // Owner-authorised paid historical transfers must count as paid, not as
        // an outstanding balance. No obsolete warning remains after the audit.
+       // The summary and status controls arrive from independent synthetic API
+       // calls. Inspect them after they have settled, not during a viewport change.
+       await page.waitForFunction(()=>{
+         const total=document.querySelector('[data-testid="current-outstanding"]')?.textContent?.trim();
+         return total==='$75'&&document.querySelectorAll('.pkr-payment-status-select').length===2;
+       },null,{timeout:10000}).catch(()=>{});
        const current=await page.getByTestId('current-outstanding').textContent();
        if(current?.trim()!=='$75')
         errors.push(size.name+' recorded paid history incorrectly included in outstanding: '+current);
