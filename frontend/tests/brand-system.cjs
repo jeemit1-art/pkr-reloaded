@@ -10,21 +10,24 @@ for(const asset of ['pkr-night-mark.svg','pkr-night-logo.svg','pkr-night-icon.sv
  assert(svg.startsWith('<svg'),'Official SVG missing: '+asset);
  assert(svg.includes('#1046F8')&&svg.includes('#FF5A4D'),'Exact PKR identity colours missing: '+asset);
 }
-assert(read(brand+'pkr-night-mark.svg').includes('Open Chip K'),'Custom emblem should be named');
+assert(read(brand+'pkr-night-mark.svg').includes('PKR stacked-card spade symbol'),'Option C emblem should be named');
 for(const cssFile of ['src/app/pkr-night-is-on.css','src/app/pkr-night-marketing.css','src/app/pkr-night-light.css']){
  assert(read(cssFile).includes('PKR EXCLUSIVE PAINT COMPILED'),'The legacy token mapper must not rewrite exact approved PKR colour values: '+cssFile);
 }
 const layout=read('src/app/layout.tsx');
 assert(layout.includes("import './pkr-night-is-on.css'"),'Official identity CSS is mandatory');
 assert(layout.includes("import './pkr-night-marketing.css'"),'Brand must cover public pages');
-assert(layout.includes("'/brand/pkr-night-icon.svg'"),'Browser icon must reflect brand');
+assert(layout.includes("'/brand/pkr-option-c-icon-v1.svg'"),'Browser icon must reflect Option C brand');
 const manifest=JSON.parse(read('public/manifest.json'));
 assert.equal(manifest.name,'PKR — Your Private Game Club');
 assert.equal(manifest.theme_color,'#0B0D14');
-assert(manifest.icons.some(x=>x.src==='/brand/pkr-night-icon.svg'));
+assert(manifest.icons.some(x=>x.src==='/brand/pkr-option-c-icon-v1-512.png'));
+assert(manifest.icons.some(x=>x.src==='/brand/pkr-option-c-maskable-v1-512.png'&&x.purpose==='maskable'));
+assert(fs.statSync(path.join(root,'public/brand/pkr-option-c-icon-v1-512.png')).size>1000);
+assert(fs.statSync(path.join(root,'public/brand/pkr-option-c-maskable-v1-512.png')).size>1000);
 assert(read('src/app/opengraph-image.tsx').includes('pkr-night-cover.svg'),'Social image must follow the approved brand');
-assert(read('src/app/icon.tsx').includes('pkr-night-icon.svg'),'Android app icon must follow the brand');
-assert(read('src/app/apple-icon.tsx').includes('pkr-night-icon.svg'),'Apple icon must follow the brand');
+assert(read('src/app/icon.tsx').includes('pkr-option-c-icon-v1.svg'),'Android app icon must follow Option C');
+assert(read('src/app/apple-icon.tsx').includes('pkr-option-c-icon-v1.svg'),'Apple icon must follow Option C');
 assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-night-mark.svg'),'Every app logo must be approved');
 assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-night-logo.svg'),'Public wordmark must be approved');
 assert(read('src/app/page.tsx').includes('THE NIGHT<br/><em>IS ON.</em>'),'Main landing headline must be approved');

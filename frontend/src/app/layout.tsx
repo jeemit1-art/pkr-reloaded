@@ -63,7 +63,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   applicationName:'PKR — Your Private Game Club', manifest:'/manifest.json',
   appleWebApp:{capable:true,title:'PKR',statusBarStyle:'black'},
-  icons:{icon:[{url:'/brand/pkr-night-icon.svg',type:'image/svg+xml'},{url:'/icon',type:'image/png',sizes:'512x512'}],apple:'/apple-icon'},
+  icons:{icon:[{url:'/brand/pkr-option-c-icon-v1.svg',type:'image/svg+xml'},{url:'/brand/pkr-option-c-icon-v1-512.png',type:'image/png',sizes:'512x512'}],apple:'/brand/pkr-option-c-icon-v1-180.png'},
   title: 'PKR — The Night Is On | Your Private Game Club',
   description:
     'The night is on. Bring your private poker crew together with PKR: invitations, RSVPs, game tracking, results and settlement records in one connected club.',
@@ -78,7 +78,7 @@ export const metadata: Metadata = {
       'Your table. Your people. Organise private poker nights, players, RSVPs, game records and results in one PKR club.',
     url: 'https://mypkr.app',
     siteName: 'PKR',
-    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'PKR Open Chip K: The Night Is On.' }],
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'PKR Option C: The Night Is On.' }],
     type: 'website',
     locale: 'en_AU',
   },
