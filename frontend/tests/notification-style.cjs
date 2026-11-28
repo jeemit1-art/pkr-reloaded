@@ -65,6 +65,7 @@ assert.equal(typeof events.notificationclick,'function');
 assert.equal(events.fetch,undefined,'No new fetch caching or service worker interception');
 assert.equal(promises.length,1);
 const targets=Object.values(JSON.parse(read('public/manifest.json')).icons).map(v=>v.src);
-assert(targets.includes('/brand/pkr-option-c-icon-v1-192.png'));
+assert(targets.includes('/brand/pkr-option-c-icon-v2-192.png'),'Installed app manifest must use the new blue/citron icon');
+assert(fs.existsSync(path.join(root,'public/brand/pkr-option-c-icon-v1-192.png')),'Previously installed notification icons must still load');
 console.log('PASS PKR notifications: Option C device icon, monochrome badge, native push, top banner, safe-area preview, distinct real push testing');
 
