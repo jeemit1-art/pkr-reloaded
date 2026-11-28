@@ -402,3 +402,33 @@
   background-image:none!important;
  }
 }
+
+/* Light mode shares the deep-navy product chrome with dark mode; only the
+   content canvas becomes warm paper. Keep navigation icons legible. */
+@layer pkr-lounge {
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-primary-mobile-utility,.pkr-primary-sidebar,.pkr-primary-bottom-nav.pkr-universal-bottom-nav){
+  background:#11213B!important;
+  background-image:none!important;
+  border-color:#344664!important;
+  color:#F5F5EF!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-primary-mobile-utility,.pkr-primary-sidebar,.pkr-primary-bottom-nav.pkr-universal-bottom-nav)
+ :is(span,small,strong,svg){
+  color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-primary-bottom-nav.pkr-universal-bottom-nav button.active,.pkr-primary-sidebar nav button.active)
+ :is(span,small,strong,svg){
+  color:#C7FF3A!important;-webkit-text-fill-color:#C7FF3A!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-no-members{
+  background:transparent!important;
+  background-image:none!important;
+  box-shadow:none!important;
+  border-radius:0!important;
+  border:0!important;
+ }
+}
