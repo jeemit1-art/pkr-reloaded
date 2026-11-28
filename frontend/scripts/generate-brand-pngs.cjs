@@ -3,11 +3,18 @@
 const fs=require('node:fs'),path=require('node:path'),sharp=require('sharp');
 const root=path.resolve(__dirname,'../public');
 const jobs=[
+ // Keep the previous versioned assets for existing installs and notification push payloads.
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-192.png',192,192],
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-180.png',180,180],
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-512.png',512,512],
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-1024.png',1024,1024],
+ ['brand/pkr-option-c-maskable-v1.svg','brand/pkr-option-c-maskable-v1-512.png',512,512],
  ['brand/pkr-option-c-icon-v2.svg','brand/pkr-option-c-icon-v2-192.png',192,192],
  ['brand/pkr-option-c-icon-v2.svg','brand/pkr-option-c-icon-v2-180.png',180,180],
  ['brand/pkr-option-c-icon-v2.svg','brand/pkr-option-c-icon-v2-512.png',512,512],
  ['brand/pkr-option-c-icon-v2.svg','brand/pkr-option-c-icon-v2-1024.png',1024,1024],
  ['brand/pkr-option-c-maskable-v2.svg','brand/pkr-option-c-maskable-v2-512.png',512,512],
+ ['brand/pkr-notification-badge-v1.svg','brand/pkr-notification-badge-v1.png',96,96],
  ['brand/pkr-option-c-icon-v2.svg','icon-192.png',192,192],
  ['brand/pkr-option-c-icon-v2.svg','icon-512.png',512,512],
  ['brand/pkr-option-c-icon-v2.svg','apple-touch-icon.png',180,180],

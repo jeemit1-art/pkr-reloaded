@@ -1,0 +1,82 @@
+/* The PKR Option C notification lab is intentionally consistent across all
+ * selected app themes; no live gameplay or nav positions are changed. */
+.pkr-account-layout>.pkr-notify-lab{grid-column:1/-1;min-width:0}
+.pkr-notify-lab .pkr-notify-lab-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;min-width:0}
+.pkr-notify-lab .pkr-notify-lab-heading>div{min-width:0}
+.pkr-notify-lab .pkr-notify-lab-heading h2{margin:5px 0 9px}
+.pkr-notify-lab .pkr-notify-lab-heading p{margin:0 0 14px}
+.pkr-notify-lab .pkr-notify-lab-heading>img{width:62px;height:62px;object-fit:contain;flex:0 0 62px;border-radius:15px}
+.pkr-notify-lab .pkr-notify-overline{font-size:10px;font-weight:850;letter-spacing:.15em;color:#1046F8}
+.pkr-notify-lab .pkr-notify-type-label{display:grid;gap:7px;max-width:360px;font-size:13px;font-weight:750;margin:13px 0;color:inherit}
+.pkr-notify-lab .pkr-notify-type-label select{width:100%;min-height:44px;font:inherit;font-size:14px}
+.pkr-notify-lab .pkr-notify-sample,
+.pkr-notify-top-layer .pkr-notify-top-card{
+  --pkr-notify-accent:#1046F8;
+  display:flex;align-items:flex-start;gap:13px;
+  background:#0B0D14!important;color:#F5F5EF!important;
+  border:1px solid #36527D!important;border-left:4px solid var(--pkr-notify-accent)!important;
+  border-radius:16px;padding:15px;
+  box-shadow:0 12px 32px #0005;
+  overflow:hidden;
+}
+.pkr-notify-lab .pkr-notify-sample--lime,
+.pkr-notify-top-layer .pkr-notify-top-card--lime{--pkr-notify-accent:#C7FF3A}
+.pkr-notify-lab .pkr-notify-sample--coral,
+.pkr-notify-top-layer .pkr-notify-top-card--coral{--pkr-notify-accent:#FF5A4D}
+.pkr-notify-lab .pkr-notify-sample{max-width:560px;min-height:110px}
+.pkr-notify-lab .pkr-notify-sample img,
+.pkr-notify-top-layer .pkr-notify-top-card>img{width:49px;height:49px;flex:0 0 49px;border-radius:13px;object-fit:contain}
+.pkr-notify-lab .pkr-notify-sample-copy,
+.pkr-notify-top-layer .pkr-notify-top-copy{min-width:0;flex:1}
+.pkr-notify-lab .pkr-notify-sample-copy>span,
+.pkr-notify-top-layer .pkr-notify-top-kicker{
+  display:block;font-size:10px!important;line-height:1.4!important;
+  font-weight:850;letter-spacing:.10em;color:#C7FF3A!important;
+}
+.pkr-notify-lab .pkr-notify-sample-copy strong,
+.pkr-notify-top-layer .pkr-notify-top-copy strong{
+  display:block;color:#FFFFFF!important;font-size:16px!important;
+  line-height:1.35!important;letter-spacing:0!important;margin:4px 0;font-weight:850!important;
+}
+.pkr-notify-lab .pkr-notify-sample-copy p,
+.pkr-notify-top-layer .pkr-notify-top-copy p{
+  color:#D7E3F7!important;font-size:13px!important;line-height:1.45!important;
+  margin:0!important;overflow-wrap:anywhere;
+}
+.pkr-notify-lab .pkr-notify-sample-dot{width:8px;height:8px;border-radius:50%;background:var(--pkr-notify-accent);flex:0 0 8px;margin:6px 0 0}
+.pkr-notify-lab .pkr-notify-actions{margin:15px 0 12px}
+.pkr-notify-lab .pkr-notify-actions>button{min-height:43px;font-size:13px;font-weight:800;max-width:100%;white-space:normal}
+.pkr-notify-lab .pkr-notify-preview-button{
+  background:#C7FF3A!important;border:1px solid #C7FF3A!important;
+  border-radius:10px;color:#0B0D14!important;padding:10px 17px;cursor:pointer;
+}
+.pkr-notify-lab .pkr-notify-preview-button:hover{background:#e1ff89!important}
+.pkr-notify-lab .pkr-notify-explain{font-size:12px;line-height:1.6;max-width:740px;margin:9px 0;color:inherit}
+.pkr-notify-lab .pkr-notify-device-status{font-size:13px;font-weight:750;line-height:1.5;padding:10px 12px;border-radius:10px;background:#182139!important;color:#F5F5EF!important;border:1px solid #36527D}
+.pkr-notify-top-layer{
+  position:fixed!important;inset:0 0 auto 0!important;z-index:2147483000!important;
+  pointer-events:none;display:flex;justify-content:flex-end;
+  padding:calc(env(safe-area-inset-top, 0px) + 11px) max(12px,env(safe-area-inset-right, 0px)) 0 max(12px,env(safe-area-inset-left, 0px));
+}
+.pkr-notify-top-layer .pkr-notify-top-card{width:min(100%,450px);pointer-events:auto;box-shadow:0 15px 48px #0009;border-color:#49658D!important;min-height:98px}
+.pkr-notify-top-layer .pkr-notify-top-close{
+  border:1px solid #53617A!important;border-radius:9px!important;flex:0 0 35px;
+  height:35px;width:35px;padding:0;background:#1E2942!important;
+  color:#FFFFFF!important;font-size:23px!important;line-height:1;cursor:pointer;
+}
+.pkr-notify-top-layer .pkr-notify-top-close:focus-visible,
+.pkr-notify-lab button:focus-visible,
+.pkr-notify-lab select:focus-visible{outline:3px solid #C7FF3A!important;outline-offset:2px}
+@media(max-width:420px){
+  .pkr-notify-top-layer .pkr-notify-top-card{padding:11px;gap:9px;border-radius:14px}
+  .pkr-notify-top-layer .pkr-notify-top-card>img{width:39px;height:39px;flex-basis:39px}
+  .pkr-notify-top-layer .pkr-notify-top-close{width:32px;height:32px;flex-basis:32px}
+  .pkr-notify-top-layer .pkr-notify-top-copy strong{font-size:14px!important}
+  .pkr-notify-top-layer .pkr-notify-top-copy p{font-size:12px!important}
+  .pkr-notify-lab .pkr-notify-lab-heading>img{width:49px;height:49px;flex-basis:49px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .pkr-notify-top-layer .pkr-notify-top-card{animation:pkr-notify-in .18s ease-out both}
+  @keyframes pkr-notify-in{from{opacity:.1;transform:translateY(-14px)}to{opacity:1;transform:translateY(0)}}
+}
+

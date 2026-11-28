@@ -132,9 +132,11 @@ export async function showTestNotification():Promise<boolean> {
   try{
     const reg=await getSwReg();
     if(!reg)return false;
-    await reg.showNotification('♠ PKR notifications are on',{
-      body:'Test alert: poker-night updates will appear here when your device receives them.',
-      icon:'/icon-192.png',badge:'/icon-192.png',tag:'pkr-test-alert',
+    await reg.showNotification('PKR · Notification preview',{
+      body:'The night is on. Your device can display official PKR notifications.',
+      icon:'/brand/pkr-option-c-icon-v1-192.png',
+      badge:'/brand/pkr-notification-badge-v1.png',
+      tag:'pkr-test-alert',
       data:{type:'test',url:'/dashboard'}
     });
     return true;
