@@ -2,7 +2,7 @@
    Screen compositions, not a recoloured stack of cards.
    Only the canonical personal PKR interface; the live poker canvas,
    game calculations, settlement values and public marketing are excluded. */
-@layer pkr-personal {
+@layer pkr-flush-final {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
   --pkr-flush-canvas:#0B0D14;
   --pkr-flush-ink:#F5F5EF;
@@ -358,7 +358,7 @@
 
 /* Subheadings and explanatory labels should feel deliberate, not thin.
    Keep amounts, status colours, form inputs and the poker table untouched. */
-@layer pkr-personal {
+@layer pkr-flush-final {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  :is(.pkr-no-section-heading p,.pkr-primary-page-head p,.pkr-no-ticket-copy p,
  .pkr-no-player-next p,.pkr-pc-lobby-session-copy p,.pkr-primary-panel p,
@@ -384,7 +384,7 @@
 
 /* Solid canvas has to win over older deep-blue nested page wrappers.
    This affects only page backgrounds, never the blue feature hero. */
-@layer pkr-personal {
+@layer pkr-flush-final {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="dark"]:not(:has(#gameScreen)) body
  :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-app.pkr-game-detail,
  .pkr-primary-page,.pkr-schedule-page,.pkr-vnext-insights,
@@ -405,7 +405,7 @@
 
 /* Light mode shares the deep-navy product chrome with dark mode; only the
    content canvas becomes warm paper. Keep navigation icons legible. */
-@layer pkr-personal {
+@layer pkr-flush-final {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-primary-mobile-utility,.pkr-primary-sidebar,.pkr-primary-bottom-nav.pkr-universal-bottom-nav){
   background:#11213B!important;
@@ -436,7 +436,7 @@
 /* Final, specific canonical overrides: the original personal paint occupies
    the first important cascade layer. These intentional flat surfaces must
    therefore live in that same layer, not solely in the later lounge layer. */
-@layer pkr-personal {
+@layer pkr-flush-final {
  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) body
  :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-app.pkr-game-detail,
  .pkr-primary-page,.pkr-schedule-page,.pkr-vnext-insights,
