@@ -15,17 +15,20 @@ export const notificationSamples = {
 type SampleKey=keyof typeof notificationSamples;
 
 export default function NotificationStyleTester({
-  canSendReal,realBusy,onSendReal,
+  canSendReal,realBusy,realStatus,onSendReal,
 }:{
   canSendReal:boolean;
   realBusy:boolean;
+  realStatus:string;
   onSendReal:()=>Promise<void>;
 }){
   const [selected,setSelected]=useState<SampleKey>('game');
   const [shown,setShown]=useState<{key:SampleKey;sequence:number}|null>(null);
   const [sendingDevice,setSendingDevice]=useState(false);
   const [deviceStatus,setDeviceStatus]=useState('');
-  const deviceReady=typeof window!=='undefined'&&canUsePush()&&
+  const [mounted,setMounted]=useState(false);
+  useEffect(()=>setMounted(true),[]);
+  const deviceReady=mounted&&canUsePush()&&
     getNotificationPermission()==='granted'&&(!isIOS()||isPWAInstalled());
   const sample=notificationSamples[selected];
 
@@ -105,6 +108,7 @@ export default function NotificationStyleTester({
     <p className="pkr-notify-explain">Phone notification colours, text layout and sound are controlled by iOS or Android. PKR supplies its official icon, title and message.</p>
     {!deviceReady&&<p className="pkr-notify-explain">To test a phone notification, enable notifications above and open the installed PKR app (required on iPhone).</p>}
     {deviceStatus&&<p role="status" className="pkr-notify-device-status">{deviceStatus}</p>}
+    {realStatus&&<p role="status" className="pkr-notify-device-status" data-testid="real-push-test-result">{realStatus}</p>}
 
     {displayed&&<div className="pkr-notify-top-layer" data-testid="notification-top-banner">
       <div className={'pkr-notify-top-card pkr-notify-top-card--'+displayed.tone} role="status" aria-label="PKR notification preview">
