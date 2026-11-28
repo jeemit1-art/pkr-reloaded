@@ -728,4 +728,17 @@
  .pkr-no-games .pkr-cf-explore-title .pkr-cf-kicker{
   color:#1046F8!important;-webkit-text-fill-color:#1046F8!important;
  }
+
+ /* Use explicit specificity for the old Players header, whose previous
+    dark background had an unusually strong multi-class selector. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-members-panel .pkr-pc-members-hero.pkr-no-members{
+  background:#FFFFFF!important;background-image:none!important;
+  color:#152239!important;border-color:#BCCADD!important;
+  box-shadow:0 9px 24px #19325218!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-members-panel .pkr-pc-members-hero.pkr-no-members .pkr-pc-members-intro :is(p,small){
+  color:#50627D!important;-webkit-text-fill-color:#50627D!important;
+ }
 }
