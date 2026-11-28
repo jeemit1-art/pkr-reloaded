@@ -589,7 +589,12 @@ async function test(){
        await page.locator('.pkr-primary-sidebar').waitFor({state:'attached'});
        const canvas=await page.locator(canvasSelectors[item.id]).first().evaluate(node=>{
          const s=getComputedStyle(node);
-         return {colour:s.backgroundColor,image:s.backgroundImage,repeat:s.backgroundRepeat,attachment:s.backgroundAttachment};
+         return {colour:s.backgroundColor,image:s.backgroundImage,repeat:s.backgroundRepeat,attachment:s.backgroundAttachment,
+          token:s.getPropertyValue('--pkr-flush-canvas').trim(),
+          rootToken:getComputedStyle(document.documentElement).getPropertyValue('--pkr-flush-canvas').trim(),
+          htmlMatches:document.documentElement.matches('html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))'),
+          inline:node.getAttribute('style'),rootClass:document.documentElement.className,
+          rootTheme:document.documentElement.dataset.pkrPersonalTheme};
        });
        if(canvas.colour!=='rgb(11, 13, 20)'||canvas.image!=='none')
          errors.push(size.name+' '+item.id+' must use PKR solid ink canvas: '+JSON.stringify(canvas));
