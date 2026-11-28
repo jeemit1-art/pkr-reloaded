@@ -249,7 +249,7 @@ async function run(){
             accent:root.getPropertyValue('--pkr-ex-accent').trim()};
         });
         assert.equal(await page.locator('html').getAttribute('data-pkr-room-experience'),'live','Saved Live Poker layout missing from '+route);
-        assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light','Independent personal mode missing from '+route);
+        assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark','With no saved mode, every route must consistently use official dark PKR canvas: '+route);
         assert(applied.border!=='rgba(0, 0, 0, 0)','Theme border missing from '+route);
       }
       await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
