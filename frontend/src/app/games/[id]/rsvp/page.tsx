@@ -175,7 +175,7 @@ export default function RsvpPage(){
     }
   }
   if(!board)return <div className="pkr-guest">
-    <header className="pkr-guest-top"><a href="/" className="pkr-guest-logo">♠ PKR</a><span>Game night RSVP</span></header>
+    <header className="pkr-guest-top"><a href="/" className="pkr-guest-logo" aria-label="PKR home"><img src="/brand/pkr-night-mark.svg" alt="" width={34} height={34} style={{width:34,height:34,objectFit:"contain"}}/> <strong>PKR</strong></a><span>Game night RSVP</span></header>
     <main className="pkr-guest-shell"><div className="pkr-guest-card pkr-guest-empty">
       <div className="pkr-guest-symbol">♠</div>
       <h1>{error?'RSVP board unavailable':'Opening your poker night'}</h1>
@@ -209,7 +209,7 @@ export default function RsvpPage(){
     '\nUpdate your RSVP: '+link;
   return <div className="pkr-guest">
     <header className="pkr-guest-top">
-      <a href="/" className="pkr-guest-logo">♠ PKR</a>
+      <a href="/" className="pkr-guest-logo" aria-label="PKR home"><img src="/brand/pkr-night-mark.svg" alt="" width={34} height={34} style={{width:34,height:34,objectFit:"contain"}}/> <strong>PKR</strong></a>
       <span className="pkr-guest-top-right"><span className="pkr-guest-pulse"/> Live RSVP board</span>
     </header>
     <main className="pkr-guest-shell">

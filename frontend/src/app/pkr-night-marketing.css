@@ -168,6 +168,7 @@ html body .pkr-marketing-editorial .pkr-marketing-brand-action{
 }
 html body .pkr-marketing-editorial .pkr-brand-hub-card{background:#172239!important;border-color:#49658D!important}
 html body .pkr-marketing-editorial .pkr-brand-hub-card figure{background:#111D34!important}
+html body .pkr-marketing-editorial .pkr-brand-hub-card:has(img[src="/brand/pkr-night-logo-light.svg"]) figure{background:#F5F5EF!important}
 html body .pkr-marketing-editorial .pkr-brand-hub-card>div p{color:#CCD7E8!important}
 html body .pkr-marketing-editorial .pkr-brand-hub-card a{color:#0B0D14!important;background:#C7FF3A!important;border-color:#C7FF3A!important}
 html body .pkr-marketing-editorial .pkr-brand-swatch{background:#182741!important;border-color:#53719D!important;color:#F5F5EF!important}

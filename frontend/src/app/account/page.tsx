@@ -184,6 +184,7 @@ export default function AccountSettings(){
       <button type="button" className="pkr-primary-outline" onClick={()=>void copyDisplayDetails()}>Copy display details</button>
      </div>
      <p>Refreshing keeps your saved games and device sign-in. Save any unfinished form entries first.</p>
+     <p>The new PKR Option C home-screen icon is included. Your phone may keep an older icon cached even after PKR updates. See the <a href="/install">installation guide</a> before removing an existing shortcut: confirm your pending changes are synced and that you can restore your approved account.</p>
      {appUpdate.notice&&<p role="status">{appUpdate.notice}</p>}
      {displayNotice&&<p role="status">{displayNotice}</p>}
      {displayDetails&&<label className="pkr-account-label">Display details

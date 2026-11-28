@@ -1,0 +1,23 @@
+'use strict';
+// Produce all raster PWA assets from the approved Option C SVG masters.
+const fs=require('node:fs'),path=require('node:path'),sharp=require('sharp');
+const root=path.resolve(__dirname,'../public');
+const jobs=[
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-192.png',192,192],
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-180.png',180,180],
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-512.png',512,512],
+ ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-1024.png',1024,1024],
+ ['brand/pkr-option-c-maskable-v1.svg','brand/pkr-option-c-maskable-v1-512.png',512,512],
+ ['brand/pkr-option-c-icon-v1.svg','icon-192.png',192,192],
+ ['brand/pkr-option-c-icon-v1.svg','icon-512.png',512,512],
+ ['brand/pkr-option-c-icon-v1.svg','apple-touch-icon.png',180,180],
+ ['brand/pkr-night-cover.svg','og-image.png',1200,630],
+];
+(async()=>{
+ for(const [src,dst,w,h] of jobs){
+  const buffer=await sharp(path.join(root,src),{density:288}).resize(w,h,{fit:'fill'}).png({compressionLevel:9}).toBuffer();
+  const target=path.join(root,dst);
+  if(!fs.existsSync(target)||!fs.readFileSync(target).equals(buffer))fs.writeFileSync(target,buffer);
+ }
+ console.log('PKR Option C: generated '+jobs.length+' PNGs from approved SVG masters');
+})().catch(error=>{console.error(error);process.exitCode=1;});
