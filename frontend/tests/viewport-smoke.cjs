@@ -355,8 +355,8 @@ async function test(){
        });
        if(!visualContract.brandVisible||!visualContract.oldTopbarHidden||!visualContract.accountVisible)
          errors.push(size.name+' mockup header/branding contract failed '+JSON.stringify(visualContract));
-       if(!['rgb(24, 36, 58)','rgb(21, 29, 46)'].includes(visualContract.paymentBackground))
-         errors.push(size.name+' Full dashboard record card must use branded slate: '+JSON.stringify(visualContract));
+       if(visualContract.paymentBackground!=='rgba(0, 0, 0, 0)')
+         errors.push(size.name+' Full dashboard records must sit flush on the app canvas: '+JSON.stringify(visualContract));
        if(visualContract.heroSurface!=='rgb(24, 42, 72)'||visualContract.heroGradient!=='none'||
           !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visualContract.heroHeading)||visualContract.heroArtwork!=='none'||
           !visualContract.heroOverlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
@@ -634,8 +634,8 @@ async function test(){
            const card=node.querySelector('.pkr-insights-kpi');
            return {background:getComputedStyle(node).backgroundColor,card:card?getComputedStyle(card).backgroundColor:null};
          });
-         if(insightsTheme.background!=='rgb(11, 13, 20)'||insightsTheme.card!=='rgb(24, 36, 58)')
-           errors.push(size.name+' Insights tiles must use official PKR ink/slate: '+JSON.stringify(insightsTheme));
+         if(insightsTheme.background!=='rgb(11, 13, 20)'||insightsTheme.card!=='rgba(0, 0, 0, 0)')
+           errors.push(size.name+' Insights rows must flow on a solid PKR ink canvas: '+JSON.stringify(insightsTheme));
        }else{
          if(visual.colour!=='rgb(24, 42, 72)'||visual.background!=='none'||
             !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visual.heading)||visual.art!=='none'||
