@@ -302,8 +302,8 @@ async function check(engine,size){
   await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
   await page.getByTestId('player-dashboard').waitFor({state:'visible'});
   await setSafeArea(page,size);
-  await page.getByTestId('player-dashboard').locator('.gn-player-next[aria-busy="false"]').waitFor();
-  await page.getByTestId('player-dashboard').locator('[aria-label="My settlement payments"][aria-busy="false"]').waitFor();
+  await page.getByTestId('private-club-player-home').locator('.pkr-no-player-next').waitFor({state:'visible'});
+  await page.getByTestId('private-club-player-home').locator('.pkr-no-player-links').waitFor({state:'visible'});
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await page.locator('meta[name=apple-mobile-web-app-status-bar-style]').getAttribute('content'),'black','Installed app must request a dark opaque native status bar');
   if(size.installed){

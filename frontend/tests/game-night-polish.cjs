@@ -504,6 +504,7 @@ async function checkReportedVisualIssues(page,state,label){
   await page.setViewportSize(original);await screenshot(page,label+'-historical-player-polish');
   state.historical=false;state.upcoming=false;state.layout='command';
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
+  await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Game night',exact:true}).click();
   await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
   const action=page.locator('.pkr-no-hero-cta');
   await readable(action,'New no-session PKR schedule action');
@@ -578,7 +579,7 @@ async function checkPersonalAppearance(page,state,label){
  });
  await page.reload({waitUntil:'domcontentloaded'});
  await appearance.waitFor({state:'visible'});
- assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark','Saved light mode must not overpaint the brand');
+ assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light','Saved light preference must use branded paper surfaces');
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Saved Noir mode must not create a new variant');
  const routes=[
   ['/account','.pkr-account-page','.pkr-personal-appearance h2'],
@@ -596,14 +597,15 @@ async function checkPersonalAppearance(page,state,label){
   for(const [route,container,heading] of routes){
    await gotoFixturePage(page,BASE+route);
    await page.locator(container).first().waitFor();
-   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark',route+' official dark brand');
+   if(route==='/dashboard')await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Game night',exact:true}).click();
+   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light',route+' official light brand');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',route+' official brand only');
    const canvas=await colour(page.locator(container).first(),'backgroundColor');
-   assert.equal(canvas,'rgb(11, 13, 20)',route+' must use PKR ink, not an older casino theme');
+   assert.equal(canvas,'rgb(245, 245, 239)',route+' must use branded paper, not an older casino theme');
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(13, 20, 36)',route+' must use opaque PKR navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(231, 237, 247)',route+' must use opaque PKR light navigation');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);
@@ -651,7 +653,7 @@ async function checkDashboardCardReadability(page,state,label){
   for(const upcoming of [false,true]){
    state.upcoming=upcoming;
    await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
-   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark');
+   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club');
    await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
    const panel=page.locator('.pkr-dual-table-panel');await panel.waitFor();

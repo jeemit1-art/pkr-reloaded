@@ -269,10 +269,11 @@ async function test(){
     const status=response?.error?404:200;
     await route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS'},body:JSON.stringify(response)});
    });
-   for(const item of [{id:'dashboard',url:'/dashboard',ready:'[data-testid="dual-dashboard"]'},{id:'insights',url:'/insights',ready:'.pkr-vnext-insights'},{id:'schedule',url:'/schedule',ready:'.pkr-schedule-page'},{id:'room',url:'/events/test-room',ready:'.pkr-room-games-intro'},{id:'game-detail',url:'/games/test-game',ready:'.pkr-game-detail'},{id:'rsvp',url:'/games/test-game/rsvp',ready:'.pkr-guest'},{id:'live-table',url:'/games/test-game/play',ready:'#gameScreen'},{id:'install',url:'/install?group=test-room',ready:'.pkr-install-vnext'}]){
+   for(const item of [{id:'dashboard',url:'/dashboard',ready:'[data-testid="dual-dashboard"]'},{id:'insights',url:'/insights',ready:'.pkr-vnext-insights'},{id:'schedule',url:'/schedule',ready:'.pkr-schedule-page'},{id:'room',url:'/events/test-room',ready:'[data-testid="private-club-games"]'},{id:'game-detail',url:'/games/test-game',ready:'.pkr-game-detail'},{id:'rsvp',url:'/games/test-game/rsvp',ready:'.pkr-guest'},{id:'live-table',url:'/games/test-game/play',ready:'#gameScreen'},{id:'install',url:'/install?group=test-room',ready:'.pkr-install-vnext'}]){
     try{
      await page.goto(BASE+item.url,{waitUntil:'domcontentloaded',timeout:40000});
      if(item.id==='dashboard'){
+       await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Game night',exact:true}).click();
        await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
        const brand=await page.evaluate(()=>{
         const hero=document.querySelector('.pkr-no-hero'),action=hero?.querySelector('.pkr-no-hero-cta');
@@ -536,7 +537,7 @@ async function test(){
      }
      if(item.id==='room'){
        const state=await page.evaluate(()=>({
-         hasGames:!!document.querySelector('.pkr-room-games-intro'),
+         hasGames:!!document.querySelector('[data-testid="private-club-games"]'),
          hasDuplicateDashboard:!!document.querySelector('.pkr-event .pkr-dual-root'),
          hasDuplicateTabs:!!document.querySelector('.pkr-event-tabs'),
          width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth
@@ -630,7 +631,7 @@ async function test(){
            errors.push(size.name+' Insights tiles must use official PKR ink/slate: '+JSON.stringify(insightsTheme));
        }else{
          if(visual.colour!=='rgb(24, 42, 72)'||visual.background!=='none'||
-            visual.heading!=='rgb(245, 245, 239)'||visual.art!=='none'||
+            !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visual.heading)||visual.art!=='none'||
             !visual.overlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
            errors.push(size.name+' '+item.id+' hero or no-abstract-image contract regressed: '+JSON.stringify(visual));
        }
@@ -919,7 +920,7 @@ async function test(){
      }
      if(item.id==='room'){
        const nav=size.width>=1100?page.locator('.pkr-persistent-nav'):page.locator('.pkr-universal-bottom-nav');
-       await page.locator('.pkr-room-games-intro').waitFor({state:'visible'});
+       await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
        if(size.width<=740){
          const geometry=await page.locator('[data-testid="games-command-stage"]').evaluate(stage=>{
            const copy=stage.querySelector('.pkr-experience-command-copy');

@@ -18,8 +18,12 @@ assert(settings.includes('PKR identity'),'Account must show one official identit
 assert(settings.includes('THE NIGHT IS ON.'),'The official identity must be identifiable');
 assert(!settings.includes('chooseStyle(option.id)'),'Casino picker must not be presented as a brand');
 assert(boot.includes("setAttribute('data-pkr-personal-style','private-club')"),'Before hydration use canonical composition');
-assert(boot.includes("setAttribute('data-pkr-personal-theme','dark')"),'Before hydration use canonical dark colours');
+assert(boot.includes("setAttribute('data-pkr-personal-theme',resolved)"),'Before hydration honour approved Dark/Light/Device appearance');
 assert(settings.includes("setAttribute('data-pkr-personal-style','private-club')"),'React must preserve the same brand');
+assert(settings.includes("resolvedAppearance(current.current,media.matches)"),'The real app must honour each selected colour mode');
+assert(settings.includes('Follow device')&&settings.includes('aria-pressed'),'Account must show interactive colour preferences');
+assert(read('src/components/PersistentNavigation.tsx').includes('pkr-primary-colour-mode'),'Colour mode must remain discoverable on mobile and desktop');
+assert(read('src/app/pkr-night-light.css').includes('data-pkr-personal-theme="light"'),'Light mode must have a distinct official surface palette');
 assert(lib.includes("DEFAULT_VISUAL_STYLE:VisualStyle='private-club'"),'Support fallback for older installs');
 assert(lib.includes("!/^\\/games\\/[^/]+\\/(play|tv)"),'Exclude protected gameplay');
 assert(css.includes(':not(:has(#gameScreen))'),'Design cannot paint the live table');

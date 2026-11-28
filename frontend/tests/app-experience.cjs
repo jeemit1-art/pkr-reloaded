@@ -232,10 +232,10 @@ async function run(){
       // The saved Live Poker appearance must apply across all five destinations
       // and Account; navigation must never reset the selected room's design.
       for(const [route,surface] of [
-        ['/results?room=test-room','[data-testid="live-results-stage"]'],
+        ['/results?room=test-room','[data-testid="private-club-results"]'],
         ['/payments?room=test-room','.pkr-vnext-insights'],
-        ['/events/test-room?tab=games','.pkr-room-games-intro'],
-        ['/events/test-room?tab=members','.pkr-member-summary'],
+        ['/events/test-room?tab=games','[data-testid="private-club-games"]'],
+        ['/events/test-room?tab=members','[data-testid="private-club-players"]'],
         ['/account','.pkr-account-appearance']
       ]){
         await page.goto(BASE+route,{waitUntil:'domcontentloaded'});
@@ -307,7 +307,7 @@ async function run(){
         await page.screenshot({path:path.join(output,engine+'-'+name+'-paid-schedule.png'),fullPage:false});
     }
     await page.goto(BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
-    await page.locator('.pkr-room-games-intro').waitFor({state:'visible'});
+    await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
     assert.equal(await page.locator('.pkr-event .pkr-dual-root').count(),0,
       'Room Games must not duplicate the Home dashboard');
     assert.equal(await page.locator('.pkr-event-tabs').count(),0,
@@ -315,8 +315,8 @@ async function run(){
     await page.goto(BASE+'/events/test-room?tab=leaderboard',{waitUntil:'domcontentloaded'});
     await page.locator('.pkr-standings-board').waitFor({state:'visible'});
     await page.goto(BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
-    await page.locator('.pkr-room-games-intro').waitFor({state:'visible'});
-    await page.getByRole('button',{name:'+ Schedule game',exact:true}).click();
+    await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
+    await page.locator('.pkr-cf-host-quick').click();
     await page.locator('.pkr-native-dialog').waitFor();
     assert(await page.locator('.pkr-native-dialog').evaluate(el=>el.matches(':modal')));
     await page.keyboard.press('Escape');
