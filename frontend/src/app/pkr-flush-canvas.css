@@ -355,3 +355,29 @@
   }
  }
 }
+
+/* Subheadings and explanatory labels should feel deliberate, not thin.
+   Keep amounts, status colours, form inputs and the poker table untouched. */
+@layer pkr-personal {
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-section-heading p,.pkr-primary-page-head p,.pkr-no-ticket-copy p,
+ .pkr-no-player-next p,.pkr-pc-lobby-session-copy p,.pkr-primary-panel p,
+ .pkr-rsvp-helper,.pkr-gn-payment-footnote,.pkr-cf-game-ticket p,
+ .pkr-pc-results-heading p,.pkr-pc-members-intro p){
+  font-weight:600!important;
+  line-height:1.48!important;
+  letter-spacing:0!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-stat>span,.pkr-no-stat small,.pkr-directory-player small,
+ .pkr-member-roster small,.pkr-results-page small,
+ .pkr-no-next-ticket small,.pkr-gn-payment-card small,
+ .pkr-no-tools-grid small,.pkr-cf-section-line .pkr-cf-kicker){
+  font-weight:650!important;
+  line-height:1.4!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
+ .pkr-gn-home-switch,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-gn-payment-filters)
+ :is(button,a){font-weight:650!important;}
+}
