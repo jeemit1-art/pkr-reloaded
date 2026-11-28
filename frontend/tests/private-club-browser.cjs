@@ -223,9 +223,9 @@ async function runCanonicalFromLegacyPreference(browser){
    const hero=document.querySelector('.pkr-no-members');
    return {canvas:getComputedStyle(app).backgroundColor,nav:getComputedStyle(nav).backgroundColor,hero:getComputedStyle(hero).backgroundColor};
   });
-  assert.equal(colours.canvas,'rgb(245, 245, 239)','Official light canvas must use paper');
-  assert.equal(colours.nav,'rgb(231, 237, 247)','Light navigation must be opaque paper-blue');
-  assert.equal(colours.hero,'rgb(255, 255, 255)','Light Players hero should be genuinely white paper with dark typography: '+JSON.stringify(colours));
+  assert.equal(colours.canvas,'rgb(245, 243, 236)','Approved light canvas must use warm paper');
+  assert.equal(colours.nav,'rgb(17, 33, 59)','Light mode retains solid navy navigation');
+  assert.equal(colours.hero,'rgba(0, 0, 0, 0)','Players content should sit directly on the warm canvas: '+JSON.stringify(colours));
   const player=page.locator('.pkr-directory-player').first();
   assert(await player.isVisible(),'At least one member card must render');
   assert(await player.locator('.pkr-directory-history').isVisible(),'Game history is one tap away');
