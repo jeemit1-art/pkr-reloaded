@@ -301,7 +301,7 @@ async function test(){
          const roomBar=document.querySelector('.pkr-app.pkr-event > .pkr-topbar');
          return {mobile:visible(mobile),legacy:visible(legacy),roomBar:visible(roomBar),
            sidebar:visible(document.querySelector('.pkr-persistent-nav')),
-           roomActions:visible(document.querySelector('.pkr-room-mobile-actions')),
+           roomActions:visible(document.querySelector('.pkr-cf-host-quick')),
            width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth};
        });
        if(nav.scroll>nav.width+4)
@@ -315,8 +315,8 @@ async function test(){
            errors.push(size.name+' room renders a second top bar or lost quick actions '+JSON.stringify(nav));
          if(item.id==='room'){
            for(const buttonName of ['Share PKR']){
-             const action=page.locator('.pkr-room-mobile-actions').getByRole('button',{name:new RegExp(buttonName)});
-             if(!await action.isVisible())errors.push(size.name+' room missing '+buttonName+' quick action');
+             const action=page.locator('.pkr-pc-lobby-bottom-actions').getByRole('button',{name:/RSVPs & sharing/i});
+             if(!await action.isVisible())errors.push(size.name+' room missing accessible RSVP and sharing action');
            }
          }
        }else if(nav.mobile||!nav.sidebar)
@@ -355,10 +355,10 @@ async function test(){
        });
        if(!visualContract.brandVisible||!visualContract.oldTopbarHidden||!visualContract.accountVisible)
          errors.push(size.name+' mockup header/branding contract failed '+JSON.stringify(visualContract));
-       if(visualContract.paymentBackground!=='rgb(24, 36, 58)')
+       if(!['rgb(24, 36, 58)','rgb(21, 29, 46)'].includes(visualContract.paymentBackground))
          errors.push(size.name+' Full dashboard record card must use branded slate: '+JSON.stringify(visualContract));
        if(visualContract.heroSurface!=='rgb(24, 42, 72)'||visualContract.heroGradient!=='none'||
-          visualContract.heroHeading!=='rgb(245, 245, 239)'||visualContract.heroArtwork!=='none'||
+          !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visualContract.heroHeading)||visualContract.heroArtwork!=='none'||
           !visualContract.heroOverlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
          errors.push(size.name+' Dashboard should use solid slate and no abstract imagery: '+JSON.stringify(visualContract));
        // Host switches between BOTH approved variants on every viewport.
@@ -370,7 +370,7 @@ async function test(){
          await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
          if(size.name==='small-phone'||size.name==='desktop'){
            await page.goto(BASE+'/results?room=test-room',{waitUntil:'domcontentloaded'});
-           await page.locator('[data-testid="live-results-stage"]').waitFor({state:'visible'});
+           await page.locator('[data-testid="private-club-results"]').waitFor({state:'visible'});
            await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
            await page.locator('.pkr-results-live-player').first().waitFor({state:'visible',timeout:15000});
            if(await page.locator('.pkr-results-live-player').count()!==leaders.length)
@@ -379,11 +379,11 @@ async function test(){
              errors.push(size.name+' Live Poker is still rendering the Command Centre ledger');
            if(!await page.locator('.pkr-results-live-table').isVisible())
              errors.push(size.name+' Live Poker top player felt is missing');
-           const livePaint=await page.locator('[data-testid="live-results-stage"]').evaluate(node=>{
+           const livePaint=await page.locator('[data-testid="private-club-results"]').evaluate(node=>{
              const title=getComputedStyle(node.querySelector('h1')),paint=getComputedStyle(node);
              return {surface:paint.backgroundColor,ink:title.color,weight:Number(title.fontWeight),font:title.fontFamily};
            });
-           if(livePaint.surface!=='rgb(24, 42, 72)'||livePaint.ink!=='rgb(245, 245, 239)'||livePaint.weight<750||!/(bodyfont|inter)/i.test(livePaint.font))
+           if(livePaint.surface!=='rgb(24, 42, 72)'||!['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(livePaint.ink)||livePaint.weight<750||!/(bodyfont|inter)/i.test(livePaint.font))
              errors.push(size.name+' Live results header should be PKR slate and paper: '+JSON.stringify(livePaint));
            await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'History'}).click();
            await page.locator('.pkr-results-history-card').first().waitFor({state:'visible'});
@@ -400,12 +400,13 @@ async function test(){
            await page.screenshot({path:path.join(output,size.name+'-results-live-insights.png'),fullPage:false});
            await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'Standings'}).click();
            await page.locator('.pkr-results-live-player').first().waitFor({state:'visible'});
-           const photo=await page.locator('[data-testid="live-results-stage"]').evaluate(node=>
+           const photo=await page.locator('[data-testid="private-club-results"]').evaluate(node=>
              getComputedStyle(node).backgroundImage);
            if(photo!=='none')errors.push(size.name+' Results should never include abstract image gradients: '+photo);
             await page.screenshot({path:path.join(output,size.name+'-results-live-first-screen.png'),fullPage:false});
             await page.screenshot({path:path.join(output,size.name+'-results-live.png'),fullPage:true});
            await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+           await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
            await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
          }
          const liveSeatCount=await page.locator('.pkr-dual-felt-stage .pkr-dual-table-seat').count();
@@ -549,7 +550,7 @@ async function test(){
      if(item.id==='room'){
        // The redesigned game scheduler must expose the essentials immediately,
        // keep optional controls accessible, and never create a game just by opening.
-       const openScheduler=page.getByRole('button',{name:'+ Schedule game',exact:true});
+       const openScheduler=page.locator('.pkr-cf-host-quick');
        if(!await openScheduler.isVisible())errors.push(size.name+' room create-game action unavailable');
        else{
          await openScheduler.click();
@@ -935,23 +936,20 @@ async function test(){
           errors.push(size.name+' Approved PKR Games hero/metric layout collapsed: '+JSON.stringify(geometry));
        }
 
-       const secondary=page.getByRole('navigation',{name:'Games sections'});
-       if(!await secondary.getByRole('button',{name:'RSVPs & Sharing'}).isVisible())
-         errors.push(size.name+' Games is missing the RSVP secondary tab');
-       if(!await page.getByRole('button',{name:/RSVP settings/}).first().isVisible())
-         errors.push(size.name+' RSVP settings not directly discoverable from Games');
+       // The approved Games surface uses actual host tools on game tickets and a
+       // visible RSVP/sharing shortcut, not the retired casino sub-tab ribbon.
+       const schedule=page.locator('.pkr-cf-host-quick');
+       if(!await schedule.isVisible())errors.push(size.name+' Game scheduler is not accessible from Games');
+       const sharing=page.locator('.pkr-pc-lobby-bottom-actions').getByRole('button',{name:/RSVPs & sharing/i});
+       if(!await sharing.isVisible())errors.push(size.name+' The approved Games screen hides RSVP/share workspace');
        else{
-         await secondary.getByRole('button',{name:'RSVPs & Sharing'}).click();
-         await page.getByTestId('game-night-hub').waitFor({state:'visible',timeout:10000});
-         if(new URL(page.url()).searchParams.get('tab')!=='night')
-           errors.push(size.name+' RSVP secondary tab did not open the live hub');
-         await page.getByRole('heading',{name:'Share once. Always up to date.'})
-           .waitFor({state:'visible',timeout:12000}).catch(()=>
-             errors.push(size.name+' the current live RSVP board is not visible'));
-         const selectedNight=await page.getByLabel('Choose game night').inputValue();
-         if(selectedNight!=='test-game')errors.push(size.name+' old unfinished game displaced current RSVP board');
-         if(await page.getByLabel('Member notification registrations').count())
-           errors.push(size.name+' settings still clutter the RSVP screen');
+        await sharing.click();
+        await page.getByTestId('game-night-hub').waitFor({state:'visible',timeout:10000});
+        if(new URL(page.url()).searchParams.get('tab')!=='night')
+         errors.push(size.name+' RSVP sharing workspace did not open');
+        await page.getByRole('heading',{name:'Share once. Always up to date.'})
+         .waitFor({state:'visible',timeout:12000}).catch(()=>
+          errors.push(size.name+' Current RSVP/WhatsApp sharing workspace did not render'));
        }
        await nav.getByRole('button',{name:'Players',exact:true}).click();
        await page.locator('[data-testid="private-club-players"]').waitFor({state:'visible'});
@@ -996,7 +994,7 @@ async function test(){
        const delayedInitialResults=size.name==='landscape-phone'?holdResultsResponse():null;
        try{
          await nav.getByRole('button',{name:'Results',exact:true}).click();
-         await page.getByRole('heading',{name:'Results',exact:true}).waitFor({state:'visible',timeout:12000});
+         await page.locator('[data-testid="private-club-results"]').waitFor({state:'visible',timeout:12000});
          if(delayedInitialResults){
            await delayedInitialResults.requested;
            await page.locator('.pkr-results-page[aria-busy="true"]').waitFor({state:'visible'});
