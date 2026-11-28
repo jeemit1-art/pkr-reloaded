@@ -49,6 +49,8 @@ import './pkr-night-is-on.css';
 import './pkr-night-marketing.css';
 // Exact approved Light mode paint is applied after all legacy casino CSS.
 import './pkr-night-light.css';
+// RSVP redesign, spacing fixes and true bright-mode surfaces, kept out of live gameplay.
+import './pkr-rsvp-refinement.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

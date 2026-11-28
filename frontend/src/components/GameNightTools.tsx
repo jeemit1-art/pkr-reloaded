@@ -272,152 +272,201 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
     finally{setImageBusy(false)}
   }
 
-  const instantPanel=<section className="pkr-night-panel" aria-label="Approved member dashboard access">
-    <div className="pkr-night-panel-heading">
-      <div><span className="pkr-night-kicker">APPROVED PLAYER ACCESS</span>
-        <h3>One PKR player dashboard</h3></div>
-    </div>
-    <p>Approved members use the same PKR dashboard for RSVP, seats, games, results and payments. No separate installation required.</p>
-    <div className="pkr-night-actions">
-      <button type="button" className="pkr-night-primary"
-        onClick={()=>router.push('/dashboard?room='+encodeURIComponent(event.id))}>Open player view →</button>
-      <button type="button" onClick={()=>void copied(
-        window.location.origin+'/dashboard?room='+encodeURIComponent(event.id),
-        'approved-member dashboard link')}>Copy member link</button>
-    </div>
-  </section>;
 
-  if(!availableGames.length)return <section className="pkr-night-hub" aria-label="Game Night">
-    <header className="pkr-night-heading"><div><span>RSVPs · SEATS · SHARING</span><h1>Game Night</h1>
-      <p>Live RSVPs, seats and WhatsApp updates for upcoming games.</p></div></header>
-    <div className="pkr-night-empty"><strong>No game night to manage</strong><p>Schedule a game to create its private RSVP board and live link.</p>
-      {isHost&&<button type="button" onClick={onSchedule}><PkrGlyph name="schedule"/> Schedule a game</button>}
-      <button type="button" onClick={()=>router.push('/results?room='+encodeURIComponent(event.id)+'&view=history')}><PkrGlyph name="history"/> View completed games →</button>
-      <button type="button" onClick={()=>router.push('/account')}><PkrGlyph name="bell"/> Notification settings →</button></div>
-    {instantPanel}
-    <ClubEngagementPanel eventId={event.id} isHost={isHost} onScheduleDate={onScheduleDate}/>
-    <ClubExtrasPanel eventId={event.id} games={games} isManager={isHost}
-      isOwner={isGroupOwner} userId={userId}/>
-  </section>;
+  const moreClubTools=<details className="pkr-rsvp-more">
+    <summary><PkrGlyph name="settings" size={19}/><span>More club and member tools</span><PkrGlyph name="chevron-right" size={18}/></summary>
+    <div className="pkr-rsvp-more-content">
+      <section className="pkr-rsvp-card" aria-label="Approved player access">
+        <span className="pkr-rsvp-eyebrow">MEMBER ACCESS</span>
+        <h3>One dashboard for every approved player</h3>
+        <p>Members use their normal PKR login for RSVPs, seats, games, results and payments. You don't need to install or maintain a separate player app.</p>
+        <div className="pkr-rsvp-buttons">
+          <button type="button" onClick={()=>router.push('/dashboard?room='+encodeURIComponent(event.id))}><PkrGlyph name="users"/> Open player view</button>
+          <button type="button" onClick={()=>void copied(
+            window.location.origin+'/dashboard?room='+encodeURIComponent(event.id),
+            'Approved-member dashboard link')}><PkrGlyph name="copy"/> Copy member link</button>
+        </div>
+      </section>
+      <ClubEngagementPanel eventId={event.id} game={current} isHost={isHost} onScheduleDate={onScheduleDate}/>
+      <ClubExtrasPanel eventId={event.id} games={games} isManager={isHost}
+        isOwner={isGroupOwner} userId={userId}/>
+      <button type="button" className="pkr-rsvp-settings-link" onClick={()=>router.push('/account')}><PkrGlyph name="bell"/> Notification preferences <PkrGlyph name="chevron-right"/></button>
+    </div>
+  </details>;
 
-  return <section className="pkr-night-hub" aria-label="Game Night" data-testid="game-night-hub">
-    <header className="pkr-night-heading">
-      <div><span>RSVPs · SEATS · COMMUNICATION</span><h1>Game Night</h1>
-        <p>Open RSVPs and available seats, or share the latest attendance through free WhatsApp drafts.</p>
-      </div>
-      <label>Session<select aria-label="Choose game night" value={selectedId} onChange={e=>setGame(e.target.value)}>
-        {availableGames.map(g=><option key={g.id} value={g.id}>{fmtDate(g.scheduled_at)} · {g.status==='settled'?'Completed':g.status==='active'?'Live':'Upcoming'}</option>)}
-      </select></label>
+  if(!availableGames.length)return <section className="pkr-night-hub pkr-rsvp-workflow" aria-label="RSVP and sharing" data-testid="game-night-hub">
+    <header className="pkr-rsvp-title">
+      <span className="pkr-rsvp-eyebrow">GAMES / RSVP &amp; SHARING</span>
+      <h1>Your invitation desk.</h1>
+      <p>One place to invite your players, manage seats and send purposeful updates. Your game nights appear here when they're scheduled.</p>
     </header>
-
-    {loading?<div className="pkr-night-empty" role="status">Loading current game information…</div>:
-    !selectedState?<div className="pkr-night-empty" role="alert">The game could not be loaded. <button type="button" onClick={()=>void fetchSelected(selectedId)}>Retry</button></div>:
-    <>
-      <div className="pkr-night-session">
-        <div><small>{current?.status==='settled'?'COMPLETED GAME':current?.status==='active'?'LIVE TABLE':'UPCOMING GAME'}</small>
-          <h2>{date}</h2><p>{current?.location||'Venue to be confirmed'}</p></div>
-        <div className="pkr-night-session-side">
-          <span className={'pkr-night-status '+(current?.status==='active'?'live':'')}>{current?.status==='active'?'● Live':current?.status==='settled'?'Settled':'● RSVP open'}</span>
-          <button type="button" onClick={()=>void fetchSelected(selectedId)} disabled={refreshing}><PkrGlyph name="refresh"/> {refreshing?'Refreshing…':'Refresh'}</button>
-          <small>{checkedAt?'Checked '+new Date(checkedAt).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}):'Not checked'}</small>
+    <section className="pkr-rsvp-empty-hero" aria-label="Schedule your next night">
+      <div className="pkr-rsvp-empty-mark" aria-hidden="true"><PkrGlyph name="spade" size={29}/></div>
+      <div className="pkr-rsvp-empty-content">
+        <span className="pkr-rsvp-eyebrow">NO UPCOMING GAME</span>
+        <h2>{isHost?'Get the next game in motion.':'Your next poker night is coming.'}</h2>
+        <p>{isHost?'Schedule a session first. PKR creates a live RSVP link that you can share to WhatsApp without paying for messaging.':'Your host has not scheduled a new game. Once they do, your RSVP and seat options will appear here.'}</p>
+        <div className="pkr-rsvp-buttons">
+          {isHost&&<button type="button" className="pkr-rsvp-primary" onClick={onSchedule}><PkrGlyph name="schedule" size={19}/> Schedule a game <PkrGlyph name="chevron-right" size={18}/></button>}
+          <button type="button" onClick={()=>router.push('/results?room='+encodeURIComponent(event.id)+'&view=history')}><PkrGlyph name="history" size={19}/> Past game nights</button>
         </div>
       </div>
+    </section>
+    <section className="pkr-rsvp-how" aria-label="How your game night works">
+      <h2>A better way to run game night</h2>
+      <div className="pkr-rsvp-how-grid">
+        <div><span>01</span><PkrGlyph name="schedule" size={23}/><strong>Set the night</strong><p>Confirm the date, location and player limit.</p></div>
+        <div><span>02</span><PkrGlyph name="share" size={23}/><strong>Invite the crew</strong><p>Send a prefilled WhatsApp invitation with one live RSVP link.</p></div>
+        <div><span>03</span><PkrGlyph name="users" size={23}/><strong>Manage replies</strong><p>Watch real responses, seat availability and private reminders.</p></div>
+      </div>
+    </section>
+    {notice&&<p className="pkr-rsvp-message" role="status">{notice}</p>}
+    {moreClubTools}
+    <footer className="pkr-rsvp-disclaimer">WhatsApp sharing is free and always initiated by you. PKR never reads your WhatsApp chats or automatically contacts players.</footer>
+  </section>;
 
+  return <section className="pkr-night-hub pkr-rsvp-workflow" aria-label="RSVP and sharing" data-testid="game-night-hub">
+    <header className="pkr-rsvp-title pkr-rsvp-title--session">
+      <div>
+        <span className="pkr-rsvp-eyebrow">GAMES / RSVP &amp; SHARING</span>
+        <h1>Run the night.</h1>
+        <p>Everything your club needs to invite players, track replies and keep your WhatsApp group informed.</p>
+      </div>
+      <label className="pkr-rsvp-game-select">GAME NIGHT
+        <select aria-label="Choose game night" value={selectedId} onChange={e=>setGame(e.target.value)}>
+          {availableGames.map(g=><option key={g.id} value={g.id}>{fmtDate(g.scheduled_at)} · {g.status==='active'?'Live':'Upcoming'}</option>)}
+        </select>
+      </label>
+    </header>
+    {notice&&<p className="pkr-rsvp-message" role="status">{notice}</p>}
+    {loading?<div className="pkr-rsvp-loading" role="status">Checking the latest game information…</div>:
+    !selectedState?<div className="pkr-rsvp-loading" role="alert">
+      <p>Game information could not be loaded. {notice}</p>
+      <button type="button" onClick={()=>void fetchSelected(selectedId)}><PkrGlyph name="refresh"/> Try again</button>
+    </div>:<>
+      <section className="pkr-rsvp-session" aria-label="Selected game">
+        <div className="pkr-rsvp-session-info">
+          <span className="pkr-rsvp-eyebrow">{current?.status==='active'?'LIVE GAME':'UPCOMING GAME NIGHT'}</span>
+          <h2>{date}</h2>
+          <p><PkrGlyph name="map-pin" size={17}/> {current?.location||'Venue to be confirmed'}</p>
+          <span className="pkr-rsvp-session-state">{current?.status==='active'?'● Table in play':'● RSVPs open'}</span>
+        </div>
+        <div className="pkr-rsvp-session-actions">
+          <button type="button" className="pkr-rsvp-primary" onClick={()=>current?.status==='active'?router.push('/games/'+encodeURIComponent(selectedId)):openRsvp()}>
+            <PkrGlyph name={current?.status==='active'?'table':'users'} size={19}/>
+            {current?.status==='active'?'Open the game':'Open live RSVP board'}
+            <PkrGlyph name="chevron-right" size={18}/>
+          </button>
+          <button type="button" onClick={()=>void fetchSelected(selectedId,true)} disabled={refreshing}>
+            <PkrGlyph name="refresh" size={17}/> {refreshing?'Refreshing…':'Refresh live numbers'}
+          </button>
+          <small>{checkedAt?'Updated '+new Date(checkedAt).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}):'Not yet checked'}</small>
+        </div>
+      </section>
       {canRsvp&&stats&&<>
-        <div className="pkr-night-stats" aria-label="Live RSVP totals">
-          <RecordMetric request={{kind:'rsvps',title:'Confirmed RSVPs',gameId:selectedId,filter:'yes'}}><small>Confirmed</small><strong>{stats.confirmed}</strong><span>Playing</span></RecordMetric>
-          <button type="button" onClick={openRsvp} aria-label={'View seat availability: '+stats.available+' of '+stats.totalSeats+' places'}><small>Available</small><strong>{stats.available}</strong><span>of {stats.totalSeats} places</span></button>
-          <RecordMetric request={{kind:'rsvps',title:'Interested RSVPs',gameId:selectedId,filter:'maybe'}}><small>Interested</small><strong>{stats.interested}</strong><span>Maybe</span></RecordMetric>
-          <RecordMetric request={{kind:'rsvps',title:'Not coming RSVPs',gameId:selectedId,filter:'no'}}><small>Not coming</small><strong>{stats.declined}</strong><span>Declined</span></RecordMetric>
+        <div className="pkr-rsvp-stats" aria-label="Live RSVP totals">
+          <RecordMetric request={{kind:'rsvps',title:'Confirmed RSVPs',gameId:selectedId,filter:'yes'}}><span>Confirmed</span><strong>{stats.confirmed}</strong><small>Going</small></RecordMetric>
+          <button type="button" onClick={openRsvp}><span>Seats free</span><strong>{stats.available}</strong><small>of {stats.totalSeats} available</small></button>
+          <RecordMetric request={{kind:'rsvps',title:'Interested RSVPs',gameId:selectedId,filter:'maybe'}}><span>Interested</span><strong>{stats.interested}</strong><small>Maybe</small></RecordMetric>
+          <RecordMetric request={{kind:'rsvps',title:'Declined RSVPs',gameId:selectedId,filter:'no'}}><span>Not coming</span><strong>{stats.declined}</strong><small>Declined</small></RecordMetric>
         </div>
-        <div className="pkr-night-action-panel">
-          <div><span className="pkr-night-kicker">LIVE RSVP LINK</span><h3>Share once. Always up to date.</h3>
-            <p>Pin the PKR RSVP link in your WhatsApp group. Members see the current arrivals and available seats whenever they open it.</p></div>
-          <div className="pkr-night-actions">
-            <button type="button" className="pkr-night-primary" onClick={openRsvp}>View live RSVP board ↗</button>
-            {isHost&&<button type="button" onClick={openRsvpSettings}><PkrGlyph name="settings"/> RSVP settings ↗</button>}
-            {isHost&&<button type="button" onClick={()=>void shareWhatsapp('invitation')}><PkrGlyph name="share"/> Share invitation in WhatsApp</button>}
-            <button type="button" onClick={()=>void copied(rsvpUrl,'Live RSVP link')}>Copy live link</button>
-          </div>
-        </div>
-        {isHost&&<div className="pkr-night-grid">
-          <section className="pkr-night-panel">
-            <span className="pkr-night-kicker">LATEST ATTENDANCE</span><h3>One-tap group update</h3>
-            <p>Automatically includes the current confirmed count, available places and live link. No names, phone numbers or financial details.</p>
-            <div className="pkr-night-actions">
-              <button className="pkr-night-primary" type="button" onClick={()=>void shareWhatsapp('update')}>Share current RSVP update ↗</button>
-              <button type="button" onClick={()=>void nativeShare('update')}>Phone share</button>
-              <button type="button" onClick={()=>void copyDraft('update')}>Copy update</button>
+        <div className="pkr-rsvp-workflow-grid">
+          <section className="pkr-rsvp-card pkr-rsvp-invite" aria-label="Invitation and live link">
+            <div className="pkr-rsvp-card-heading">
+              <span className="pkr-rsvp-step">01</span>
+              <div><span className="pkr-rsvp-eyebrow">THE INVITATION</span><h3>One link. Everyone in.</h3></div>
+              <PkrGlyph name="share" size={23}/>
             </div>
+            <p>Share your game details with the group. Players RSVP on the live board, so you don't have to count replies in a WhatsApp chat.</p>
+            <div className="pkr-rsvp-link-box"><PkrGlyph name="link" size={18}/><span title={rsvpUrl}>{rsvpUrl}</span>
+              <button type="button" onClick={()=>void copied(rsvpUrl,'Live RSVP link')} aria-label="Copy live RSVP link"><PkrGlyph name="copy" size={18}/> Copy</button>
+            </div>
+            <div className="pkr-rsvp-buttons">
+              {isHost&&<button type="button" className="pkr-rsvp-primary" onClick={()=>void shareWhatsapp('invitation')}><PkrGlyph name="share"/> WhatsApp invitation</button>}
+              {isHost&&<button type="button" onClick={()=>void nativeShare('invitation')}><PkrGlyph name="phone"/> Phone share</button>}
+              {isHost&&<button type="button" onClick={()=>void copyDraft('invitation')}><PkrGlyph name="copy"/> Copy invitation</button>}
+              {!isHost&&<button type="button" className="pkr-rsvp-primary" onClick={openRsvp}><PkrGlyph name="check"/> My RSVP &amp; seat</button>}
+            </div>
+            <p className="pkr-rsvp-helper"><PkrGlyph name="shield-check" size={16}/> Invitations contain only the session details and RSVP link. Choose your WhatsApp group before tapping Send.</p>
           </section>
-          <section className="pkr-night-panel">
-            <span className="pkr-night-kicker">SEAT AVAILABILITY</span><h3>{shareAvailability?'Places still available':'Table currently full'}</h3>
-            <p>{shareAvailability
-              ?'Members can reserve a free seat through the live RSVP board. Sharing the link always displays the latest seats.'
-              :'No places are currently free. New players can check back through the live board.'}</p>
-            {stats.unassignedConfirmed>0&&<p className="pkr-night-warning">{stats.unassignedConfirmed} confirmed players have not selected a numbered seat.</p>}
-            <button type="button" onClick={openRsvp}>Review seats & arrival times →</button>
+          <section className="pkr-rsvp-card pkr-rsvp-updates" aria-label="Attendance update">
+            <div className="pkr-rsvp-card-heading"><span className="pkr-rsvp-step">02</span>
+              <div><span className="pkr-rsvp-eyebrow">ATTENDANCE</span><h3>Keep the crew updated.</h3></div>
+              <PkrGlyph name="broadcast" size={23}/>
+            </div>
+            <p>The current attendance numbers are verified again before sharing. No phone numbers, financial details or member lists go to the group.</p>
+            <div className="pkr-rsvp-update-preview" aria-label="Current attendance snapshot">
+              <span><PkrGlyph name="users" size={16}/> RSVP STATUS</span>
+              <strong>{stats.confirmed} confirmed <i>·</i> {stats.available} seats free</strong>
+              <small>{stats.interested} interested · {stats.totalSeats} seats in total</small>
+            </div>
+            <div className="pkr-rsvp-buttons">
+              {isHost&&<button type="button" className="pkr-rsvp-primary" onClick={()=>void shareWhatsapp('update')}><PkrGlyph name="share"/> WhatsApp update</button>}
+              {isHost&&<button type="button" onClick={()=>void nativeShare('update')}><PkrGlyph name="phone"/> Phone share</button>}
+              {isHost&&<button type="button" onClick={()=>void copyDraft('update')}><PkrGlyph name="copy"/> Copy update</button>}
+              {!isHost&&<button type="button" onClick={openRsvp}><PkrGlyph name="users"/> See all responses</button>}
+            </div>
+            {stats.unassignedConfirmed>0&&<p className="pkr-rsvp-alert"><PkrGlyph name="warning" size={17}/> {stats.unassignedConfirmed} confirmed player{stats.unassignedConfirmed===1?' has':'s have'} no numbered seat. <button type="button" onClick={openRsvp}>Assign seats</button></p>}
+            {shareAvailability===0&&<p className="pkr-rsvp-helper">The table is currently full. Your live RSVP link will show players when places become available.</p>}
           </section>
-        </div>}
-        <section className="pkr-night-panel pkr-night-people">
-          <div className="pkr-night-panel-heading"><div><span className="pkr-night-kicker">CURRENT RSVP BOARD</span><h3>Who's coming</h3></div>
-            <span className="pkr-night-pulse">● Live · refreshes every 15 seconds</span></div>
-          {board!.guests.length?<div className="pkr-night-roster">
-            {board!.guests.map(p=><div key={p.id} className="pkr-night-person">
-              <span className="pkr-night-avatar">{p.display_name.slice(0,1).toUpperCase()}</span>
-              <strong>{p.display_name}</strong>
-              <span>{board?rsvpChoiceLabel(board,p.arrival_option):p.arrival_option}</span>
-              <b>{p.status!=='yes'?'—':p.seat_number?'Seat '+p.seat_number:'Seat unassigned'}</b>
-            </div>)}
-          </div>:<p className="pkr-night-muted">No RSVPs recorded yet. Share the invitation to start collecting responses.</p>}
-        </section>
-
-        {isHost&&<section className="pkr-night-panel">
-          <div className="pkr-night-panel-heading"><div><span className="pkr-night-kicker">PRIVATE FOLLOW-UPS</span><h3>Members with no matching RSVP</h3></div>
-            <button type="button" className="pkr-night-count" aria-label={'View '+stats.unmatchedMembers.length+' members with no matching RSVP'} aria-controls="pkr-unmatched-rsvp-rows" onClick={()=>{unmatchedRowsRef.current?.focus();unmatchedRowsRef.current?.scrollIntoView({block:'center',behavior:'smooth'});}}>{stats.unmatchedMembers.length}</button></div>
-          <p>PKR compares RSVP display names with the room roster. Different screen names can produce an unmatched result — check before reminding a player. No bulk WhatsApp messages are sent.</p>
-          <div id="pkr-unmatched-rsvp-rows" ref={unmatchedRowsRef} tabIndex={-1} aria-label="Members with no matching RSVP">
-          {!stats.unmatchedMembers.length?<p className="pkr-night-muted">Every listed player has a matching RSVP display name.</p>:
-          <div className="pkr-night-followups">
-            {stats.unmatchedMembers.map(member=>{
-              const linked=targetContact(member);
-              const phone=normaliseWhatsappPhone(linked?.phone);
-              return <div key={member.id} className="pkr-night-followup">
-                <div><strong>{member.name}</strong><small>{phone?'Linked private WhatsApp number':'No linked WhatsApp number'}</small></div>
-                {phone?<button type="button" onClick={()=>remind(member)}>Remind privately ↗</button>:
-                  <button type="button" onClick={()=>void copied(reminderFor(member),'Private reminder for '+member.name)}>Copy reminder</button>}
-              </div>
-            })}
-          </div>}
+        </div>
+        <section className="pkr-rsvp-card pkr-rsvp-roster" aria-label="Current responses">
+          <div className="pkr-rsvp-card-heading">
+            <span className="pkr-rsvp-step">03</span>
+            <div><span className="pkr-rsvp-eyebrow">THE PLAYER LIST</span><h3>Who's on the list?</h3></div>
+            <span className="pkr-rsvp-pulse">● Live · 15s refresh</span>
           </div>
-          <div className="pkr-night-secondary-link"><button type="button" onClick={onMembers}>Manage new members & approvals →</button></div>
-        </section>}
+          <p>Response and seat information comes from your saved game night, not a WhatsApp announcement.</p>
+          {board!.guests.length?
+          <div className="pkr-rsvp-people">
+            {board!.guests.map(person=><div key={person.id} className="pkr-rsvp-person">
+              <span className="pkr-rsvp-avatar">{person.display_name.slice(0,1).toUpperCase()}</span>
+              <div><strong>{person.display_name}</strong><small>{board?rsvpChoiceLabel(board,person.arrival_option):person.arrival_option}</small></div>
+              <span className={'pkr-rsvp-person-status'+(person.status==='yes'?' is-confirmed':'')}>
+                {person.status==='yes'?person.seat_number?'Seat '+person.seat_number:'Confirmed · no seat':person.status==='maybe'?'Maybe':'Not coming'}
+              </span>
+            </div>)}
+          </div>:<div className="pkr-rsvp-nobody"><PkrGlyph name="users" size={25}/><strong>No responses just yet</strong><p>Send the invitation above to start collecting RSVPs.</p></div>}
+          <div className="pkr-rsvp-roster-footer">
+            <button type="button" onClick={openRsvp}><PkrGlyph name="arrow-up-right"/> Manage all RSVPs &amp; seats</button>
+            {isHost&&<button type="button" onClick={openRsvpSettings}><PkrGlyph name="settings"/> RSVP settings</button>}
+          </div>
+        </section>
+        {isHost&&<details className="pkr-rsvp-followup">
+          <summary><div><PkrGlyph name="bell" size={21}/><span><strong>Private RSVP reminders</strong><small>{stats.unmatchedMembers.length} member{stats.unmatchedMembers.length===1?'':'s'} without a matching response</small></span></div><PkrGlyph name="chevron-right" size={19}/></summary>
+          <div className="pkr-rsvp-followup-body">
+            <p>PKR matches RSVP display names against the club roster. Different screen names may be incorrectly flagged, so confirm each person before you send a private reminder. PKR does not send bulk WhatsApp messages.</p>
+            <div ref={unmatchedRowsRef} tabIndex={-1} aria-label="Members without a matching RSVP">
+              {!stats.unmatchedMembers.length?<p>All listed club members currently have matching RSVP display names.</p>:stats.unmatchedMembers.map(member=>{
+                const phone=normaliseWhatsappPhone(targetContact(member)?.phone);
+                return <div className="pkr-rsvp-followup-person" key={member.id}>
+                  <span><strong>{member.name}</strong><small>{phone?'Linked private WhatsApp':'No linked number'}</small></span>
+                  <button type="button" onClick={()=>phone?remind(member):void copied(reminderFor(member),'Private reminder for '+member.name)}>
+                    <PkrGlyph name={phone?'share':'copy'} size={17}/>{phone?'Remind privately':'Copy reminder'}
+                  </button>
+                </div>;
+              })}
+            </div>
+            <button type="button" className="pkr-rsvp-settings-link" onClick={onMembers}><PkrGlyph name="users"/> Manage members &amp; approvals <PkrGlyph name="chevron-right"/></button>
+          </div>
+        </details>}
       </>}
-
       {current&&['scheduled','lobby'].includes(current.status)&&!board&&
-        <div className="pkr-night-warning" role="alert">
-          Live RSVPs are unavailable{selectedState?.boardError?': '+selectedState.boardError:''}. Sharing attendance numbers is disabled until the board loads.
-          <button type="button" onClick={()=>void fetchSelected(selectedId)}>Retry RSVP board</button>
-        </div>}
-
-      {current?.status==='active'&&<section className="pkr-night-action-panel">
-        <div><span className="pkr-night-kicker">LIVE GAME</span><h3>The game is underway</h3>
-          <p>Share a direct link for authorised members to view the live table. PKR push alerts remain available separately.</p></div>
-        <div className="pkr-night-actions">
-          <button className="pkr-night-primary" onClick={()=>router.push('/games/'+encodeURIComponent(selectedId))}>Open game ↗</button>
-          {isHost&&<button onClick={()=>void shareWhatsapp('live')}>Share live game link</button>}
+       <div className="pkr-rsvp-message" role="alert">
+        RSVP information isn't available{selectedState?.boardError?': '+selectedState.boardError:''}. Sharing live attendance counts is disabled until the board loads.
+        <button type="button" onClick={()=>void fetchSelected(selectedId)}><PkrGlyph name="refresh"/> Retry</button>
+       </div>}
+      {current?.status==='active'&&<section className="pkr-rsvp-card pkr-rsvp-invite" aria-label="Live table sharing">
+        <span className="pkr-rsvp-eyebrow">GAME IS LIVE</span><h3>The table is in play.</h3>
+        <p>RSVPs are closed for this session. Share the live viewing link with authorised members or return to the game.</p>
+        <div className="pkr-rsvp-buttons">
+          <button type="button" className="pkr-rsvp-primary" onClick={()=>router.push('/games/'+encodeURIComponent(selectedId))}><PkrGlyph name="table"/> Open game</button>
+          {isHost&&<button type="button" onClick={()=>void shareWhatsapp('live')}><PkrGlyph name="share"/> Share live link</button>}
+          {isHost&&<button type="button" onClick={()=>void copyDraft('live')}><PkrGlyph name="copy"/> Copy live link</button>}
         </div>
       </section>}
-
     </>}
-
-    {instantPanel}
-    <ClubEngagementPanel eventId={event.id} game={current} isHost={isHost} onScheduleDate={onScheduleDate}/>
-    <ClubExtrasPanel eventId={event.id} games={games} isManager={isHost}
-      isOwner={isGroupOwner} userId={userId}/>
-    <div className="pkr-night-secondary-link"><button type="button" onClick={()=>router.push('/account')}>
-      Notification & sound settings →</button></div>
-    {notice&&<p className="pkr-night-notice" role="status">{notice}</p>}
-    <footer className="pkr-night-footer">WhatsApp drafts are sent manually by the host. PKR never reads WhatsApp chats, charges messaging fees or sends financial details to the group.</footer>
+    {moreClubTools}
+    <footer className="pkr-rsvp-disclaimer">WhatsApp opens a prefilled draft, not an automatic message. You choose the recipient and press Send. PKR never reads messages or moves money.</footer>
   </section>;
 }

@@ -329,12 +329,12 @@ async function run(){
       // WhatsApp message composer. No real WhatsApp/network calls are needed.
       await page.goto(BASE+'/events/test-room?tab=night&game=test-game',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();
-      await page.getByRole('heading',{name:'Game Night',exact:true}).waitFor();
-      await page.getByRole('heading',{name:'Share once. Always up to date.'}).waitFor();
-      await page.getByRole('button',{name:/View live RSVP board/}).waitFor();
+      await page.getByRole('heading',{name:'Run the night.',exact:true}).waitFor();
+      await page.getByRole('heading',{name:'One link. Everyone in.'}).waitFor();
+      await page.getByRole('button',{name:/Open live RSVP board/}).waitFor();
       assert.equal(await page.locator('#pkr-share-text').count(),0,'Message composer must be removed');
-      assert.equal(await page.getByRole('button',{name:/Share current RSVP update/}).isEnabled(),true);
-      assert.equal(await page.locator('.pkr-night-stats strong').count(),4,'RSVP totals must come from PKR');
+      assert.equal(await page.getByRole('button',{name:/WhatsApp update/}).isEnabled(),true);
+      assert.equal(await page.locator('.pkr-rsvp-stats strong').count(),4,'RSVP totals must come from PKR');
       await page.screenshot({path:path.join(output,'chromium-phone-game-night.png'),fullPage:false});
       await page.goto(BASE+'/results?room=test-room',{waitUntil:'domcontentloaded'});
       await page.getByRole('heading',{name:'All-time standings'}).waitFor();
