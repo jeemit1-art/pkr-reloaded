@@ -73,6 +73,7 @@ assert.equal(typeof events.notificationclick,'function');
 assert.equal(events.fetch,undefined,'No new fetch caching or service worker interception');
 assert.equal(promises.length,1);
 const targets=Object.values(JSON.parse(read('public/manifest.json')).icons).map(v=>v.src);
-assert(targets.includes('/brand/pkr-option-c-icon-v1-192.png'));
+assert(targets.includes('/brand/pkr-option-c-icon-v2-192.png'),'Installed apps must use the approved new PKR icon');
+assert(fs.statSync(path.join(root,'public/brand/pkr-option-c-icon-v1-192.png')).size>1000,'Older push notifications must retain their versioned icon');
 console.log('PASS PKR notifications: Option C device icon, monochrome badge, native push, top banner, safe-area preview, distinct real push testing');
 
