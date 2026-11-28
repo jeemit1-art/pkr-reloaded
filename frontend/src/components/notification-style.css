@@ -80,3 +80,89 @@
   @keyframes pkr-notify-in{from{opacity:.1;transform:translateY(-14px)}to{opacity:1;transform:translateY(0)}}
 }
 
+
+
+/* Option C Premium — this is the in-app surface, NOT an iOS native alert.
+ * iOS system notifications remain controlled by the device. */
+.pkr-notify-lab .pkr-notify-overline{color:#C7FF3A!important}
+.pkr-notify-lab .pkr-notify-sample,
+.pkr-notify-top-layer .pkr-notify-top-card{
+ position:relative;
+ background:radial-gradient(ellipse 75% 150% at 105% -35%,rgba(20,86,255,.50),transparent 90%),linear-gradient(128deg,#0B0D14 0%,#101D3C 68%,#152E60 100%)!important;
+ border:1px solid #395B97!important;
+ border-top:3px solid var(--pkr-notify-accent)!important;
+ border-left:1px solid #395B97!important;
+ border-radius:19px!important;
+ box-shadow:0 16px 44px #02050fb8,0 2px 15px #1046F843!important;
+}
+.pkr-notify-lab .pkr-notify-sample{
+ max-width:640px;
+ padding:19px!important;
+}
+.pkr-notify-top-layer .pkr-notify-top-card{
+ padding:17px!important;
+ width:min(100%,460px);
+ min-height:116px!important;
+ box-shadow:0 23px 55px #02040be0,0 0 0 1px #1046F842!important;
+}
+.pkr-notify-lab .pkr-notify-sample img,
+.pkr-notify-top-layer .pkr-notify-top-card>img{
+ border:1px solid #667FAF;
+ border-radius:14px;
+ box-shadow:0 4px 14px #0007;
+}
+.pkr-notify-lab .pkr-notify-sample-copy>span,
+.pkr-notify-top-layer .pkr-notify-top-kicker{
+ color:#C7FF3A!important;
+ font-size:11px!important;
+ letter-spacing:.08em!important;
+ font-weight:900!important;
+}
+.pkr-notify-top-layer .pkr-notify-live-dot{
+ width:7px;height:7px;display:inline-block;border-radius:50%;
+ background:#C7FF3A;box-shadow:0 0 9px #C7FF3AAA;
+ margin-right:7px;vertical-align:2px;
+}
+.pkr-notify-top-layer .pkr-notify-top-kicker b{
+ color:#7795D5!important;font-weight:650;padding:0 4px;
+}
+.pkr-notify-top-layer .pkr-notify-top-copy strong{
+ font-size:19px!important;
+ font-weight:900!important;
+ line-height:1.22!important;
+ letter-spacing:-.025em!important;
+ margin:7px 0 5px!important;
+}
+.pkr-notify-lab .pkr-notify-sample-copy strong{
+ font-size:18px!important;
+ line-height:1.25!important;
+}
+.pkr-notify-top-layer .pkr-notify-top-copy p{color:#E4EAFA!important;font-size:13px!important;line-height:1.38!important}
+.pkr-notify-top-layer .pkr-notify-top-close{
+ background:#0E1C39!important;
+ border-color:#4867A1!important;
+ color:#F5F5EF!important;
+ border-radius:50%!important;
+ width:34px;height:34px;flex-basis:34px;
+}
+.pkr-notify-lab .pkr-notify-icon-help{
+ display:flex;align-items:flex-start;gap:13px;margin:18px 0 2px;
+ max-width:700px;padding:13px 15px;
+ border:1px solid #49658D;border-radius:13px;
+ background:#122340!important;color:#EEF3FF!important;
+}
+.pkr-notify-lab .pkr-notify-icon-help img{
+ border-radius:10px;flex:0 0 43px;object-fit:contain;
+}
+.pkr-notify-lab .pkr-notify-icon-help p{
+ margin:0;font-size:12px;line-height:1.55;
+ color:#E1E8F7!important;
+}
+.pkr-notify-lab .pkr-notify-icon-help strong{color:#C7FF3A!important}
+.pkr-notify-lab .pkr-notify-icon-help a{color:#B6E0FF!important;text-decoration:underline}
+@media(max-width:420px){
+ .pkr-notify-top-layer .pkr-notify-top-card{padding:12px!important;gap:10px;min-height:106px!important}
+ .pkr-notify-top-layer .pkr-notify-top-copy strong{font-size:16px!important}
+ .pkr-notify-top-layer .pkr-notify-top-card>img{width:44px;height:44px;flex-basis:44px}
+ .pkr-notify-lab .pkr-notify-icon-help{padding:11px;gap:10px}
+}
