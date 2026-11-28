@@ -84,7 +84,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
  // Verify the actual settled first Home route, not just a later appearance switch.
  if(/^(mobile|tablet|desktop)-home$/.test(id)){
   const paint=await page.evaluate(()=>{
-   const ticket=document.querySelector('.pkr-pc-ticket'),nav=Array.from(document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')).find(n=>n.getBoundingClientRect().width&&getComputedStyle(n).display!=='none');
+   const ticket=document.querySelector('.pkr-no-next-ticket'),nav=Array.from(document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')).find(n=>n.getBoundingClientRect().width&&getComputedStyle(n).display!=='none');
    const sample=document.createElement('span');
     sample.style.backgroundColor='var(--pkr-personal-nav)';
     document.body.appendChild(sample);
@@ -94,10 +94,10 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
       ticketImage:ticket?getComputedStyle(ticket).backgroundImage:null,
       nav:nav?getComputedStyle(nav).backgroundColor:null,expectedNav};
   });
-  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light',id+' first-load must resolve the personal light palette');
+  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark',id+' first load must use approved dark ink by default');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',id+' should use the approved private club default style');
    assert(paint.ticket&&paint.ticket!=='rgba(0, 0, 0, 0)',id+' ticket must be opaque');
-   assert(paint.ticketImage&&paint.ticketImage.includes('linear-gradient'),id+' ticket needs a premium hero gradient');
+   assert.equal(paint.ticketImage,'none',id+' official ticket must not show abstract or gradient casino imagery');
    assert(paint.nav&&paint.nav!=='rgba(0, 0, 0, 0)',id+' nav must remain fully opaque');
  }
  if(/^(mobile|tablet|desktop)-(command-centre|live-dashboard)$/.test(id)){
@@ -146,14 +146,10 @@ async function captureCase(page,size,item,errors){
  }
 }
 const fullDashboard=mode=>async page=>{
- const privateHome=page.getByTestId('private-club-host-home');
- if(await privateHome.isVisible().catch(()=>false)){
-   // The approved Home replaces the old switch with a working Control centre action.
-   await privateHome.getByRole('button',{name:/Club control centre/}).click();
- }else{
-   const full=page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true});
-   if(await full.isVisible().catch(()=>false))await full.click();
- }
+ // Preserve the actual Game Night / Full dashboard toggle. The former
+ // "Club control centre" button was removed from the approved design.
+ const group=page.getByRole('group',{name:'Home view'});
+ await group.getByRole('button',{name:'Full dashboard',exact:true}).click();
  const appearance=page.getByRole('group',{name:'Host poker room appearance'});
  await appearance.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});

@@ -232,10 +232,10 @@ async function run(){
       // The saved Live Poker appearance must apply across all five destinations
       // and Account; navigation must never reset the selected room's design.
       for(const [route,surface] of [
-        ['/results?room=test-room','[data-testid="live-results-stage"]'],
+        ['/results?room=test-room','[data-testid="private-club-results"]'],
         ['/payments?room=test-room','.pkr-vnext-insights'],
-        ['/events/test-room?tab=games','.pkr-room-games-intro'],
-        ['/events/test-room?tab=members','.pkr-member-summary'],
+        ['/events/test-room?tab=games','[data-testid="private-club-games"]'],
+        ['/events/test-room?tab=members','[data-testid="private-club-players"]'],
         ['/account','.pkr-account-appearance']
       ]){
         await page.goto(BASE+route,{waitUntil:'domcontentloaded'});
@@ -249,7 +249,7 @@ async function run(){
             accent:root.getPropertyValue('--pkr-ex-accent').trim()};
         });
         assert.equal(await page.locator('html').getAttribute('data-pkr-room-experience'),'live','Saved Live Poker layout missing from '+route);
-        assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light','Independent personal mode missing from '+route);
+        assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark','With no saved mode, every route must consistently use official dark PKR canvas: '+route);
         assert(applied.border!=='rgba(0, 0, 0, 0)','Theme border missing from '+route);
       }
       await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
@@ -307,7 +307,7 @@ async function run(){
         await page.screenshot({path:path.join(output,engine+'-'+name+'-paid-schedule.png'),fullPage:false});
     }
     await page.goto(BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
-    await page.locator('.pkr-room-games-intro').waitFor({state:'visible'});
+    await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
     assert.equal(await page.locator('.pkr-event .pkr-dual-root').count(),0,
       'Room Games must not duplicate the Home dashboard');
     assert.equal(await page.locator('.pkr-event-tabs').count(),0,
@@ -315,8 +315,8 @@ async function run(){
     await page.goto(BASE+'/events/test-room?tab=leaderboard',{waitUntil:'domcontentloaded'});
     await page.locator('.pkr-standings-board').waitFor({state:'visible'});
     await page.goto(BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
-    await page.locator('.pkr-room-games-intro').waitFor({state:'visible'});
-    await page.getByRole('button',{name:'+ Schedule game',exact:true}).click();
+    await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
+    await page.locator('.pkr-cf-host-quick').click();
     await page.locator('.pkr-native-dialog').waitFor();
     assert(await page.locator('.pkr-native-dialog').evaluate(el=>el.matches(':modal')));
     await page.keyboard.press('Escape');
@@ -375,12 +375,15 @@ async function run(){
       await page.getByRole('heading',{name:'Account & settings'}).waitFor();
       await page.getByRole('heading',{name:'Notifications for this club'}).waitFor();
       await page.goto(BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
-      const sections=page.getByRole('navigation',{name:'Games sections'});
-      await sections.waitFor({state:'visible',timeout:15000});
-      for(const name of ['Sessions','RSVPs & Sharing','Calendar']){
-        const control=sections.getByRole('button',{name,exact:true});
-        await control.waitFor({state:'visible',timeout:10000});
-        assert.equal(await control.count(),1,'Games subtab '+name+' should have one visible action');
+      const gamesView=page.getByTestId('private-club-games');
+      await gamesView.waitFor({state:'visible',timeout:15000});
+      assert(await gamesView.locator('.pkr-cf-game-ticket').first().isVisible(),'Real upcoming game must be accessible');
+      assert(await gamesView.locator('.pkr-cf-host-quick').isVisible(),'Host scheduling must remain accessible');
+      const extras=gamesView.locator('.pkr-pc-lobby-bottom-actions');
+      for(const name of ['Game calendar','RSVPs & sharing']){
+       const control=extras.getByRole('button',{name:new RegExp(name,'i')});
+       await control.waitFor({state:'visible',timeout:10000});
+       assert.equal(await control.count(),1,'Approved Games shortcut '+name+' must be visible');
       }
       await page.goto(BASE+'/games/test-game/share',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();

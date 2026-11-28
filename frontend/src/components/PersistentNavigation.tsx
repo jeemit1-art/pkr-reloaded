@@ -7,6 +7,7 @@ import {scrollPageTo} from '@/lib/page-scroll';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
 import PkrBrandMark from '@/components/PkrBrandMark';
 import './PrimaryNavigation.css';
+import {usePersonalAppearance} from '@/components/PersonalAppearance';
 
 type Area='Home'|'Games'|'Players'|'Results'|'Payments';
 const destinations:Array<{name:Area;icon:PkrGlyphName}>=[
@@ -22,6 +23,10 @@ const destinations:Array<{name:Area;icon:PkrGlyphName}>=[
 export default function PersistentNavigation(){
  const pathname=usePathname()||'';
  const router=useRouter();
+ const {preference,choose:chooseAppearance}=usePersonalAppearance();
+ const resolvedMode=preference==='system'?'system':preference;
+ const modeLabel=resolvedMode==='dark'?'Dark':resolvedMode==='light'?'Light':'Follow device';
+ const nextMode=resolvedMode==='dark'?'light':resolvedMode==='light'?'system':'dark';
  const [rooms,setRooms]=useState<Event[]>([]);
  const [hasSession,setHasSession]=useState(false);
  const [gameRoomId,setGameRoomId]=useState<string|null>(null);
@@ -130,7 +135,7 @@ export default function PersistentNavigation(){
  const areaLabel=member?'Player navigation':'PKR main navigation';
  return <>
   <aside className="pkr-persistent-nav pkr-primary-sidebar" aria-label={areaLabel}>
-   <div className="pkr-persistent-brand"><PkrBrandMark className="pkr-brand-mark--sidebar"/> <span>PKR</span></div>
+   <div className="pkr-persistent-brand pkr-no-desktop-brand"><PkrBrandMark className="pkr-brand-mark--sidebar"/> <span><strong>PKR</strong><small>YOUR PRIVATE GAME CLUB</small></span></div>
    <div className="pkr-persistent-room">
     <span>YOUR POKER CLUB</span><strong title={roomLabel}>{roomLabel}</strong>
     {roomChoices.length>1&&<label htmlFor="pkr-desktop-club">Switch club</label>}
@@ -149,21 +154,32 @@ export default function PersistentNavigation(){
      </button>)}
    </nav>
    <div className="pkr-primary-sidebar-footer">
+    <button type="button" className="pkr-primary-colour-mode" onClick={()=>chooseAppearance(nextMode)}
+     aria-label={'Display mode: '+modeLabel+'. Switch to '+(nextMode==='system'?'Follow device':nextMode)}
+     title={'Colour mode: '+modeLabel+'. Select '+(nextMode==='system'?'Follow device':nextMode)}>
+      <PkrGlyph name={preference==='dark'?'moon':'sun'} size={19}/>
+      <span>{modeLabel} appearance</span>
+    </button>
     <button type="button" className={pathname==='/account'||pathname==='/install'?'active':''}
       onClick={()=>navigate('/account')} aria-label="Account and notification settings">
       <PkrGlyph name="account"/> Account & settings
     </button>
-    <span>PRIVATE POKER · YOUR GAME</span>
+    <span>THE NIGHT IS ON.</span>
    </div>
   </aside>
   <div className="pkr-primary-mobile-utility" aria-label="Poker club and account">
-   <span className="pkr-primary-mobile-mark" aria-hidden="true"><PkrBrandMark className="pkr-brand-mark--header"/></span>
+   <span className="pkr-primary-mobile-mark pkr-no-mobile-brand" aria-hidden="true"><PkrBrandMark className="pkr-brand-mark--header"/><span className="pkr-no-mobile-wordmark">PKR<small>YOUR PRIVATE GAME CLUB</small></span></span><span className="pkr-no-mobile-role">{member?'PLAYER':'HOST'}</span>
    {roomChoices.length>1?
      <select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>
        {roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
      </select>:
      <button type="button" className="pkr-primary-club-name" onClick={()=>navigate('/dashboard#pkr-rooms')}
        aria-label="View poker clubs">{roomLabel} <span aria-hidden="true">⌄</span></button>}
+   <button type="button" className="pkr-primary-colour-mode pkr-mobile-colour-mode"
+    onClick={()=>chooseAppearance(nextMode)} title={'Colour mode: '+modeLabel}
+    aria-label={'Display mode: '+modeLabel+'. Switch to '+(nextMode==='system'?'Follow device':nextMode)}>
+     <PkrGlyph name={preference==='dark'?'moon':'sun'} size={19}/>
+    </button>
    <button type="button" className="pkr-primary-account" onClick={()=>navigate('/account')}
      aria-label="Account, notifications and installation" aria-current={pathname==='/account'?'page':undefined}>
      <PkrGlyph name="account"/> <span>Account</span>
