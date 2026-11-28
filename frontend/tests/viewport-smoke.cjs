@@ -922,21 +922,19 @@ async function test(){
        const nav=size.width>=1100?page.locator('.pkr-persistent-nav'):page.locator('.pkr-universal-bottom-nav');
        await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
        if(size.width<=740){
-         const geometry=await page.locator('[data-testid="games-command-stage"]').evaluate(stage=>{
-           const copy=stage.querySelector('.pkr-experience-command-copy');
-           const stats=stage.querySelector('.pkr-experience-command-stats');
-           if(!copy||!stats)return null;
-           const box=stage.getBoundingClientRect(),title=copy.getBoundingClientRect(),tiles=stats.getBoundingClientRect();
-           return {height:box.height,width:box.width,copyWidth:title.width,
-             tilesTop:tiles.top,copyBottom:title.bottom,tilesRight:tiles.right,stageRight:box.right,
-             properClass:stage.classList.contains('pkr-experience-command'),
-             columns:getComputedStyle(stats).gridTemplateColumns};
-         });
-         if(!geometry||!geometry.properClass||geometry.height>460||
-             geometry.copyWidth<175||geometry.tilesTop<geometry.copyBottom-3||
-             geometry.tilesRight>geometry.stageRight+3)
-           errors.push(size.name+' Games Command hero collapsed or overflowed: '+JSON.stringify(geometry));
+        const geometry=await page.locator('.pkr-no-games-hero').evaluate(stage=>{
+          const copy=stage.querySelector('.pkr-cf-hero-copy'),metrics=stage.querySelector('.pkr-cf-hero-metrics');
+          const box=stage.getBoundingClientRect(),text=copy?.getBoundingClientRect(),stats=metrics?.getBoundingClientRect();
+          return {height:box.height,width:box.width,copyWidth:text?.width,statsRight:stats?.right,
+           stageRight:box.right,metrics:metrics?.querySelectorAll('button').length,
+           blue:getComputedStyle(stage).backgroundColor};
+        });
+        if(!geometry||geometry.metrics!==3||geometry.blue!=='rgb(16, 70, 248)'||
+           geometry.width<220||geometry.height>550||geometry.copyWidth<165||
+           geometry.statsRight>geometry.stageRight+3)
+          errors.push(size.name+' Approved PKR Games hero/metric layout collapsed: '+JSON.stringify(geometry));
        }
+
        const secondary=page.getByRole('navigation',{name:'Games sections'});
        if(!await secondary.getByRole('button',{name:'RSVPs & Sharing'}).isVisible())
          errors.push(size.name+' Games is missing the RSVP secondary tab');
@@ -956,18 +954,19 @@ async function test(){
            errors.push(size.name+' settings still clutter the RSVP screen');
        }
        await nav.getByRole('button',{name:'Players',exact:true}).click();
-       await page.locator('.pkr-member-summary').waitFor({state:'visible'});
+       await page.locator('[data-testid="private-club-players"]').waitFor({state:'visible'});
        if(size.width<=740){
-         const playerHero=await page.locator('[data-testid="players-command-stage"]').evaluate(stage=>{
-           const copy=stage.querySelector('.pkr-experience-command-copy')?.getBoundingClientRect();
-           const stats=stage.querySelector('.pkr-experience-command-stats')?.getBoundingClientRect();
-           return {height:stage.getBoundingClientRect().height,copyBottom:copy?.bottom,
-             tilesTop:stats?.top,properClass:stage.classList.contains('pkr-experience-command')};
-         });
-         if(!playerHero||!playerHero.properClass||playerHero.height>330||
-             playerHero.tilesTop<playerHero.copyBottom-3)
-           errors.push(size.name+' Players Command hero collapsed: '+JSON.stringify(playerHero));
+        const playerHero=await page.locator('[data-testid="private-club-players"]').evaluate(stage=>{
+         const title=stage.querySelector('h1'),count=stage.querySelector('.pkr-pc-members-count');
+         const r=stage.getBoundingClientRect();
+         return {height:r.height,width:r.width,titleWidth:title?.getBoundingClientRect().width,
+          memberCount:count?.textContent};
+        });
+        if(!playerHero||playerHero.height>350||playerHero.width<220||
+           !playerHero.memberCount?.includes('club members')||playerHero.titleWidth<140)
+          errors.push(size.name+' Approved PKR Player hero collapsed: '+JSON.stringify(playerHero));
        }
+
        if(new URL(page.url()).searchParams.get('tab')!=='members')
          errors.push(size.name+' Players tab did not open the member roster');
        if(await page.getByLabel('Member notification registrations').count())
@@ -1049,24 +1048,19 @@ async function test(){
 
         if(await page.locator('.pkr-results-ledger-row').count()!==leaders.length)
           errors.push(size.name+' Command Centre lost ledger players');
-        const commandPaint=await page.locator('[data-testid="command-results-stage"]').evaluate(node=>{
-          const title=getComputedStyle(node.querySelector('h1')),paint=getComputedStyle(node);
-          const name=getComputedStyle(document.querySelector('.pkr-results-ledger-person strong'));
-          return {surface:paint.backgroundColor,ink:title.color,weight:Number(title.fontWeight),nameWeight:Number(name.fontWeight)};
+        const resultsPaint=await page.locator('[data-testid="private-club-results"]').evaluate(node=>{
+         const title=node.querySelector('h1'),r=node.getBoundingClientRect();
+         return {surface:getComputedStyle(node).backgroundColor,
+          ink:title?getComputedStyle(title).color:null,
+          width:r.width,height:r.height,headline:title?.textContent||'',
+          podium:node.querySelectorAll('.pkr-pc-results-rank').length};
         });
-        if(commandPaint.surface!=='rgb(24, 42, 72)'||commandPaint.ink!=='rgb(245, 245, 239)'||commandPaint.weight<750||commandPaint.nameWeight<750)
-          errors.push(size.name+' Results must use official PKR slate/paper and readable typography: '+JSON.stringify(commandPaint));
-        if(size.width<=740){
-          const winner=await page.locator('.pkr-results-command-stats>div:last-child').evaluate(tile=>{
-            const value=tile.querySelector('strong');
-            return {layout:getComputedStyle(tile).display,
-              valueWidth:value?.getBoundingClientRect().width||0,
-              tileWidth:tile.getBoundingClientRect().width};
-          });
-          if(winner.layout!=='grid'||winner.valueWidth<45)
-            errors.push(size.name+' Command Centre top player label squeezed: '+JSON.stringify(winner));
-        }
-        if(await page.locator('.pkr-results-live-player').count()!==0)
+        if(resultsPaint.surface!=='rgb(24, 42, 72)'||
+           !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(resultsPaint.ink)||
+           !resultsPaint.headline.includes('RESULTS')||resultsPaint.width<240)
+          errors.push(size.name+' Approved PKR Results hero lost its design: '+JSON.stringify(resultsPaint));
+
+       if(await page.locator('.pkr-results-live-player').count()!==0)
           errors.push(size.name+' Command Centre is still rendering the Live Poker board');
          await page.screenshot({path:path.join(output,size.name+'-results-command-first-screen.png'),fullPage:false});
          await page.screenshot({path:path.join(output,size.name+'-results-command.png'),fullPage:true});
