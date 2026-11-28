@@ -4,12 +4,12 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', event => {
   let data = {};
-  try { data = event.data?.json() || {}; } catch { data = { title:'PKR Reloaded', body: event.data?.text() }; }
+  try { data = event.data?.json() || {}; } catch { data = { title:'PKR update', body: event.data?.text() }; }
 
   const kind = data.data?.type || 'general';
   const fallbacks = {
-    game_scheduled:'♠ New poker game scheduled',
-    game_reminder:'♠ Poker night reminder',
+    game_scheduled:'PKR · New game night',
+    game_reminder:'PKR · Game reminder',
     rsvp_confirmed:'RSVP confirmed',
     join_request:'Approval needed: new player',
     member_joined:'New member joined',
@@ -48,8 +48,9 @@ self.addEventListener('push', event => {
   const pattern=urgent?[220,100,220,100,300]:important?[180,80,180,80,220]:[140,75,140];
   event.waitUntil(self.registration.showNotification(title, {
     body,
-    icon:'/icon-192.png',
-    badge:'/icon-192.png',
+    icon:'/brand/pkr-option-c-icon-v1-192.png',
+    // Android uses a monochrome small badge; the OS controls its tint.
+    badge:'/brand/pkr-notification-badge-v1.png',
     tag:kind+':'+(data.data?.gameId||data.data?.eventId||'general')+':'+
       (data.data?.notificationId||'latest'),
     renotify:true,

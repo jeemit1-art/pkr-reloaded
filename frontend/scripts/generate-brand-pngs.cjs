@@ -8,6 +8,7 @@ const jobs=[
  ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-512.png',512,512],
  ['brand/pkr-option-c-icon-v1.svg','brand/pkr-option-c-icon-v1-1024.png',1024,1024],
  ['brand/pkr-option-c-maskable-v1.svg','brand/pkr-option-c-maskable-v1-512.png',512,512],
+ ['brand/pkr-notification-badge-v1.svg','brand/pkr-notification-badge-v1.png',96,96],
  ['brand/pkr-option-c-icon-v1.svg','icon-192.png',192,192],
  ['brand/pkr-option-c-icon-v1.svg','icon-512.png',512,512],
  ['brand/pkr-option-c-icon-v1.svg','apple-touch-icon.png',180,180],

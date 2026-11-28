@@ -4,6 +4,7 @@ import {useRouter} from 'next/navigation';
 import {api,clearToken,getToken,type Event,type User} from '@/lib/api';
 import {canUsePush,ensurePushForRoom,isPWAInstalled,subscribePush,unsubscribePush,sendRealTestNotification} from '@/lib/push';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
+import NotificationStyleTester from '@/components/NotificationStyleTester';
 import RoomExperienceChoice from '@/components/RoomExperienceChoice';
 import PersonalHomeViewSettings from '@/components/PersonalHomeViewSettings';
 import {PersonalAppearanceSettings} from '@/components/PersonalAppearance';
@@ -154,7 +155,7 @@ export default function AccountSettings(){
       <div className="pkr-account-actions">
        {!subscribed?<button className="pkr-primary-action" type="button" disabled={busy} onClick={()=>void enable()}>{busy?'Checking…':'Enable notifications'}</button>:
         <button className="pkr-primary-outline" type="button" disabled={busy} onClick={()=>void disable()}>Disable for this club</button>}
-       <button type="button" className="pkr-primary-outline" disabled={busy||!subscribed} onClick={()=>void test()}>Test notification</button>
+       
        <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/install?group='+encodeURIComponent(selected))}>Phone setup guide ↗</button>
       </div>
       {canManage&&<div className="pkr-account-notification-summary">
@@ -165,6 +166,7 @@ export default function AccountSettings(){
       </div>}
     </>}
    </section>
+   <NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} onSendReal={test}/>
    <section className="pkr-primary-panel">
     <h2>Sounds & accessibility</h2>
     <ForegroundSoundToggle/>
