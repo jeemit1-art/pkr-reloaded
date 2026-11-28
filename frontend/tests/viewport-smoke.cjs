@@ -377,8 +377,9 @@ async function test(){
              errors.push(size.name+' Live Poker lost ranked players');
            if(await page.locator('.pkr-results-ledger-row').count()!==0)
              errors.push(size.name+' Live Poker is still rendering the Command Centre ledger');
-           if(!await page.locator('.pkr-results-live-table').isVisible())
-             errors.push(size.name+' Live Poker top player felt is missing');
+           const podium=page.locator('[data-testid="private-club-results"] .pkr-pc-results-rank');
+           if(await podium.count()!==Math.min(leaders.length,3)||!await podium.first().isVisible())
+             errors.push(size.name+' Approved PKR ranked podium must show saved players; old abstract felt is intentionally removed');
            const livePaint=await page.locator('[data-testid="private-club-results"]').evaluate(node=>{
              const title=getComputedStyle(node.querySelector('h1')),paint=getComputedStyle(node);
              return {surface:paint.backgroundColor,ink:title.color,weight:Number(title.fontWeight),font:title.fontFamily};

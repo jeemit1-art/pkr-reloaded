@@ -433,7 +433,7 @@ async function check(engine,size){
     assert(masks.topCovered,'Scrolled content is exposed in the status-bar inset: '+JSON.stringify(masks));
     assert(masks.bottomCovered,'Scrolled content is exposed beneath bottom navigation');
     assert.equal(masks.footerColour,'rgb(13, 20, 36)','PKR bottom bar must have solid background');
-    assert(masks.footerPadding>=(size.safeBottom||0),'Footer lost home-indicator clearance');
+    assert(masks.footerPadding>=(size.safeBottom||0),'Footer lost home-indicator clearance: '+JSON.stringify(masks));
     if(size.installed){
       assert.equal(masks.footerPosition,'fixed','Installed footer must remain fixed while the body scrolls');
       assert(Math.abs(masks.footerTop-geometry.footer.top)<=1&&Math.abs(masks.footerBottom-size.height)<=1,

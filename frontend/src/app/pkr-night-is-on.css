@@ -1222,3 +1222,22 @@ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-th
   -webkit-text-fill-color:var(--pkr-rank-ink,#0B0D14)!important;
  }
 }
+
+/* Installed iPhone body scroller, viewport and status-bar inset. This higher-
+   specificity rule is in the FIRST important cascade layer, so legacy
+   Vegas/Private Club body gradients cannot paint the native UI behind PKR. */
+@layer pkr-personal{
+ html.pkr-game-night.pkr-installed.pkr-contained-scroll[data-pkr-personal-style="private-club"][data-pkr-personal-theme="dark"]:not(:has(#gameScreen)),
+ html.pkr-game-night.pkr-installed.pkr-contained-scroll[data-pkr-personal-style="private-club"][data-pkr-personal-theme="dark"]:not(:has(#gameScreen)) body,
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="dark"]:not(:has(#gameScreen)) body{
+  background:#0B0D14!important;background-color:#0B0D14!important;
+  background-image:none!important;
+ }
+ @media(max-width:1099px){
+  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-primary-bottom-nav.pkr-universal-bottom-nav{
+   padding-bottom:calc(10px + var(--pkr-safe-area-bottom,0px))!important;
+   background-image:none!important;
+  }
+ }
+}

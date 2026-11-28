@@ -279,3 +279,12 @@ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-th
   -webkit-text-fill-color:var(--pkr-rank-ink,#0B0D14)!important;
  }
 }
+
+@layer pkr-personal{
+ html.pkr-game-night.pkr-installed.pkr-contained-scroll[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)),
+ html.pkr-game-night.pkr-installed.pkr-contained-scroll[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) body,
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) body{
+  background:#F5F5EF!important;background-color:#F5F5EF!important;
+  background-image:none!important;
+ }
+}
