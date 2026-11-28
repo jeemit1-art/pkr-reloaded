@@ -181,11 +181,13 @@ async function checkCompactHomeActions(page,label){
     return {screen:innerWidth,overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)>innerWidth+4,
       hero:hero?getComputedStyle(hero).backgroundColor:null,
       buttons:buttons.map(el=>({width:bounds(el).width,height:bounds(el).height,left:bounds(el).left,right:bounds(el).right,clip:el.scrollWidth>el.clientWidth+4})),
-      ticket:ticket?getComputedStyle(ticket).backgroundColor:null};
+      ticket:ticket?getComputedStyle(ticket).backgroundColor:null,
+      ticketBorder:ticket?getComputedStyle(ticket).borderTopStyle:null};
    });
    assert(!geometry.overflow,'Host Home overflow at '+width+': '+JSON.stringify(geometry));
    assert.equal(geometry.hero,'rgb(16, 70, 248)','Approved PKR host hero must be blue');
-   assert.equal(geometry.ticket,'rgb(23, 36, 61)','Real branded game pass missing');
+   assert.equal(geometry.ticket,'rgba(0, 0, 0, 0)','Approved game pass must sit flush on the page');
+   assert.equal(geometry.ticketBorder,'solid','Flush game pass must retain a clear section divider');
    assert(geometry.buttons.every(b=>b.width>90&&b.height>=44&&b.left>=-1&&b.right<=width+2&&!b.clip),
     'Host shortcuts must remain sharp and tappable '+width+' '+JSON.stringify(geometry));
    if(width===430)await screenshot(page,label+'-night-is-on-home-430');
