@@ -38,6 +38,8 @@ export function PersonalAppearanceProvider({children}:{children:ReactNode}){
     root.removeAttribute('data-pkr-personal-theme');
     root.removeAttribute('data-pkr-personal-style');
     root.style.removeProperty('color-scheme');
+    const meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.setAttribute('content','#0B0D14');
    }
    setPreference(current.current);
    setVisualStyle(currentStyle.current);
