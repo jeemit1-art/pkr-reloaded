@@ -590,8 +590,8 @@ async function test(){
        const canvas=await page.locator(canvasSelectors[item.id]).first().evaluate(node=>{
          const s=getComputedStyle(node);
          return {colour:s.backgroundColor,image:s.backgroundImage,repeat:s.backgroundRepeat,attachment:s.backgroundAttachment,
-          token:s.getPropertyValue('--pkr-flush-canvas').trim(),
-          rootToken:getComputedStyle(document.documentElement).getPropertyValue('--pkr-flush-canvas').trim(),
+          token:s.getPropertyValue('--pkr-private-flat-20261129-canvas').trim(),
+          rootToken:getComputedStyle(document.documentElement).getPropertyValue('--pkr-private-flat-20261129-canvas').trim(),
           htmlMatches:document.documentElement.matches('html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))'),
           inline:node.getAttribute('style'),rootClass:document.documentElement.className,
           rootTheme:document.documentElement.dataset.pkrPersonalTheme};
