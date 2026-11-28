@@ -8,19 +8,19 @@
   "theme_color": "#0B0D14",
   "icons": [
     {
-      "src": "/brand/pkr-option-c-icon-v1-192.png",
+      "src": "/brand/pkr-option-c-icon-v2-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/brand/pkr-option-c-icon-v1-512.png",
+      "src": "/brand/pkr-option-c-icon-v2-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/brand/pkr-option-c-maskable-v1-512.png",
+      "src": "/brand/pkr-option-c-maskable-v2-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

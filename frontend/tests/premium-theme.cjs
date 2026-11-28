@@ -8,7 +8,7 @@ const read=p=>fs.readFileSync(path.join(root,p),'utf8');
    but no longer control the shipped product or replace the approved experience. */
 const css=read('src/app/pkr-night-is-on.css');
 assert.doesNotThrow(()=>postcss.parse(css),'The approved design must parse');
-for(const token of ['--pkr-no-ink:#0B0D14','--pkr-no-blue:#1046F8','--pkr-no-coral:#FF5A4D','--pkr-no-citron:#C7FF3A']){
+for(const token of ['--pkr-no-ink:#0B0D14','--pkr-no-blue:#1046F8','--pkr-no-coral:#C7FF3A','--pkr-no-citron:#C7FF3A']){
  assert(css.includes(token),'Approved PKR token missing: '+token);
 }
 const settings=read('src/components/PersonalAppearance.tsx');

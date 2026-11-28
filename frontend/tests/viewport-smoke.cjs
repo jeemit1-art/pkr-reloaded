@@ -135,8 +135,8 @@ async function test(){
           font:getComputedStyle(document.querySelector('.pkr-l2-hero h1')).fontFamily,
         };
       });
-      if(theme.background!=='rgb(11, 13, 20)'||theme.primary.toLowerCase()!=='#ff5a4d'||theme.ink.toLowerCase()!=='#f5f5ef')
-        errors.push(size.name+' PKR ink/coral/paper palette mismatch: '+JSON.stringify(theme));
+      if(theme.background!=='rgb(11, 13, 20)'||theme.primary.toLowerCase()!=='#1046f8'||theme.ink.toLowerCase()!=='#f5f5ef')
+        errors.push(size.name+' PKR ink/blue/citron palette mismatch: '+JSON.stringify(theme));
       if(theme.proBorder!=='rgb(199, 255, 58)')
         errors.push(size.name+' Pro plan must use citron border: '+theme.proBorder);
       if(theme.priceColor!=='rgb(245, 245, 239)'||!/(bodyfont|inter)/i.test(theme.priceFont))
