@@ -204,3 +204,16 @@
 @media(prefers-reduced-motion:reduce){
  .no-demo-app :is(button,a){transition:none}
 }
+
+/* Slightly stronger supporting typography across fictional host/player screens. */
+.no-demo-app :is(.no-demo-section-head p,.no-demo-hero-desc,
+ .no-demo-pass-copy p,.no-demo-game-body p,.no-demo-record-head p,
+ .no-demo-rsvp p,.no-demo-payment-row small,.no-demo-history p,
+ .no-demo-person-info small){font-weight:600;line-height:1.48;}
+.no-demo-app :is(.no-demo-kpi>span,.no-demo-kpi>small,
+ .no-demo-person-info>span,.no-demo-pass-strip,.no-demo-section-head>span,
+ .no-demo-pass-copy>span,.no-demo-payment-name small){
+ font-weight:650;line-height:1.4;
+}
+.no-demo-app :is(.no-demo-filter button,.no-demo-segment button,
+ .no-demo-bottom button,.no-demo-sidebar nav button){font-weight:650;}
