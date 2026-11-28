@@ -5,11 +5,11 @@ import {canUsePush,getNotificationPermission,isIOS,isPWAInstalled,showTestNotifi
 import './notification-style.css';
 
 export const notificationSamples = {
- game:{label:'Game night',type:'GAME NIGHT',title:'The table is set',message:'A new poker night is scheduled. Open PKR to view details and RSVP.',tone:'blue'},
- rsvp:{label:'RSVP',type:'RSVP UPDATE',title:'Your seat is confirmed',message:'You are on the list for the next game night.',tone:'lime'},
- results:{label:'Results',type:'GAME RESULTS',title:'The results are in',message:'Your latest game results and standings are ready.',tone:'blue'},
- payment:{label:'Payments',type:'PAYMENT UPDATE',title:'Settlement to review',message:'A payment record needs your attention in PKR.',tone:'lime'},
- host:{label:'Host alerts',type:'HOST ACTION',title:'Player approval needed',message:'A player has requested access to your club.',tone:'coral'},
+ game:{label:'Game night',type:'GAME NIGHT',title:'The night is on.',message:'A new game is scheduled. Check the details and RSVP.',tone:'blue'},
+ rsvp:{label:'RSVP',type:'RSVP UPDATE',title:'Your seat is confirmed',message:'You are on the list. See who else is playing.',tone:'lime'},
+ results:{label:'Results',type:'GAME RESULTS',title:'The results are in',message:'See your game results and the updated standings.',tone:'blue'},
+ payment:{label:'Payments',type:'PAYMENT UPDATE',title:'Settlement to review',message:'A payment record needs your attention.',tone:'lime'},
+ host:{label:'Host alerts',type:'HOST ACTION',title:'Approval needed',message:'A player has requested access to your club.',tone:'coral'},
 } as const;
 
 type SampleKey=keyof typeof notificationSamples;
@@ -69,7 +69,7 @@ export default function NotificationStyleTester({
       <div>
         <span className="pkr-notify-overline">OPTION C · THE NIGHT IS ON</span>
         <h2>Notification appearance & tests</h2>
-        <p>See how a PKR banner looks at the top of the app, then test the notification your phone displays.</p>
+        <p>Two separate styles: a fully branded banner inside PKR, and the standard iPhone or Android notification.</p>
       </div>
       <img src="/brand/pkr-option-c-icon-v1-192.png" alt="PKR Option C app icon" width={62} height={62}/>
     </div>
@@ -94,7 +94,7 @@ export default function NotificationStyleTester({
     </div>
     <div className="pkr-account-actions pkr-notify-actions">
       <button type="button" className="pkr-notify-preview-button"
-        onClick={showBanner} data-testid="preview-top-notification">Preview top banner</button>
+        onClick={showBanner} data-testid="preview-top-notification">Show PKR in-app banner</button>
       <button type="button" className="pkr-primary-outline" disabled={!deviceReady||sendingDevice}
         onClick={()=>void localDeviceTest()} data-testid="test-local-device-notification">
         {sendingDevice?'Requesting…':'Test device appearance'}
@@ -104,8 +104,12 @@ export default function NotificationStyleTester({
         {realBusy?'Sending…':'Send real push test'}
       </button>
     </div>
-    <p className="pkr-notify-explain">The top banner is a visual preview only. Device appearance tests require permission but do not contact the PKR server. The real push test checks server-to-device delivery and requires registration for your selected club.</p>
-    <p className="pkr-notify-explain">Phone notification colours, text layout and sound are controlled by iOS or Android. PKR supplies its official icon, title and message.</p>
+    <p className="pkr-notify-explain">The bright PKR banner is an in-app example only. The device appearance button shows a genuine system notification without sending it from the server. The real push test checks server acceptance for this club.</p>
+    <p className="pkr-notify-explain">iPhone and Android choose the background, text colours, alert sound and layout of system banners. On iPhone, the notification icon comes from your installed PKR Home Screen app, which can remain cached.</p>
+    <div className="pkr-notify-icon-help">
+      <img src="/brand/pkr-option-c-icon-v1-192.png" alt="New blue, coral and citron PKR icon" width={43} height={43}/>
+      <p><strong>Still seeing the old gold icon?</strong> The iPhone's installed app icon is outdated. First finish and sync any unsaved game actions and confirm you can sign in again. Then remove the old Home Screen shortcut, <a href="/install">reinstall PKR using Safari</a>, and enable notifications again for your clubs. Simply refreshing the page may not update the iPhone icon.</p>
+    </div>
     {!deviceReady&&<p className="pkr-notify-explain">To test a phone notification, enable notifications above and open the installed PKR app (required on iPhone).</p>}
     {deviceStatus&&<p role="status" className="pkr-notify-device-status">{deviceStatus}</p>}
     {realStatus&&<p role="status" className="pkr-notify-device-status" data-testid="real-push-test-result">{realStatus}</p>}
@@ -114,7 +118,7 @@ export default function NotificationStyleTester({
       <div className={'pkr-notify-top-card pkr-notify-top-card--'+displayed.tone} role="status" aria-label="PKR notification preview">
         <img src="/brand/pkr-option-c-icon-v1-192.png" alt="" width={50} height={50}/>
         <div className="pkr-notify-top-copy">
-          <span className="pkr-notify-top-kicker">{displayed.type} · PKR PREVIEW</span>
+          <span className="pkr-notify-top-kicker"><span className="pkr-notify-live-dot" aria-hidden="true"/>PKR <b> / </b> {displayed.type}</span>
           <strong>{displayed.title}</strong>
           <p>{displayed.message}</p>
         </div>
