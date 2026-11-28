@@ -47,6 +47,8 @@ import './pkr-brand-system.css';
 // Approved canonical PKR Night Is On identity, after all legacy paint.
 import './pkr-night-is-on.css';
 import './pkr-night-marketing.css';
+// Exact approved Light mode paint is applied after all legacy casino CSS.
+import './pkr-night-light.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

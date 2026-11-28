@@ -3,10 +3,12 @@ export type PkrGlyphName='home'|'games'|'cards'|'players'|'users'|'insights'|'se
  |'account'|'settings'|'bell'|'bell-off'|'grid'|'trophy'|'search'|'spade'|'qr'|'user-add'|'shield-check'
  |'check'|'copy'|'share'|'link'|'phone'|'history'|'clock'|'warning'|'refresh'|'table'|'medal'
  |'volume'|'volume-off'|'chevron-right'|'dice'|'rabbit'|'map-pin'|'lock'|'broadcast'|'close'|'help'
- |'arrow-up-right'|'arrow-down-left'|'heart'|'club'|'diamond';
+ |'arrow-up-right'|'arrow-down-left'|'heart'|'club'|'diamond'|'sun'|'moon';
 const cards=<><rect x="4" y="4" width="12" height="16" rx="2"/><path d="m8 10 2-2 2 2-2 2-2-2Z"/><path d="m15 8 5 2v11a2 2 0 0 1-2 2H9"/></>;
 const members=<><circle cx="8" cy="8" r="3"/><circle cx="17" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2H2Z"/><path d="M15 14c4 0 7 2 7 6h-6"/></>;
 const shapes:Record<PkrGlyphName,ReactNode>={
+ sun:<><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></>,
+ moon:<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>,
  home:<><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9"/><path d="M9 21v-7h6v7"/></>,
  games:cards,cards,
  players:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2"/><circle cx="18" cy="9" r="2"/><path d="M17 15c3 0 4 2 4 5"/></>,
