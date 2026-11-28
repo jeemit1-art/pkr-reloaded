@@ -132,8 +132,9 @@ export async function showTestNotification():Promise<boolean> {
   try{
     const reg=await getSwReg();
     if(!reg)return false;
-    await reg.showNotification('PKR · Notification preview',{
-      body:'The night is on. Your device can display official PKR notifications.',
+    await reg.showNotification('The night is on! · Test',{
+      // Keep native iOS copy short: iOS already shows the installed app name.
+      body:'Your PKR game-night alerts are ready.',
       icon:'/brand/pkr-option-c-icon-v1-192.png',
       badge:'/brand/pkr-notification-badge-v1.png',
       tag:'pkr-test-alert',
