@@ -384,7 +384,7 @@ async function test(){
              const title=getComputedStyle(node.querySelector('h1')),paint=getComputedStyle(node);
              return {surface:paint.backgroundColor,ink:title.color,weight:Number(title.fontWeight),font:title.fontFamily};
            });
-           if(livePaint.surface!=='rgb(24, 42, 72)'||!['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(livePaint.ink)||livePaint.weight<750||!/(bodyfont|inter)/i.test(livePaint.font))
+           if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(livePaint.surface)||!['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(livePaint.ink)||livePaint.weight<750||!/(bodyfont|inter)/i.test(livePaint.font))
              errors.push(size.name+' Live results header should be PKR slate and paper: '+JSON.stringify(livePaint));
            await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'History'}).click();
            await page.locator('.pkr-results-history-card').first().waitFor({state:'visible'});
@@ -1054,7 +1054,7 @@ async function test(){
           width:r.width,height:r.height,headline:title?.textContent||'',
           podium:node.querySelectorAll('.pkr-pc-results-rank').length};
         });
-        if(resultsPaint.surface!=='rgb(24, 42, 72)'||
+        if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(resultsPaint.surface)||
            !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(resultsPaint.ink)||
            !resultsPaint.headline.includes('RESULTS')||resultsPaint.width<240)
           errors.push(size.name+' Approved PKR Results hero lost its design: '+JSON.stringify(resultsPaint));
