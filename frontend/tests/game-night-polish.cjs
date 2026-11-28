@@ -294,7 +294,7 @@ async function checkOutstandingDashboardRecords(page){
 async function checkPlayers(page,label){
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=members');
  const brand=page.getByTestId('private-club-players');await brand.waitFor({state:'visible'});
- assert.equal(await colour(brand,'backgroundColor'),'rgb(21, 31, 53)','Players must use the official PKR slate banner');
+ assert.equal(await colour(brand,'backgroundColor'),'rgba(0, 0, 0, 0)','Players heading must flow directly on the approved PKR canvas');
  assert.match(await brand.locator('h1').innerText(),/THE CREW/);
  assert.equal((await brand.locator('.pkr-pc-members-count strong').innerText()).trim(),'4','Real member count from fixture is preserved');
  assert.match(await brand.locator('.pkr-pc-members-count').innerText(),/club members/);
