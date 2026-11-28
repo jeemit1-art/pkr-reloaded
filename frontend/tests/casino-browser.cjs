@@ -39,7 +39,7 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   const hero=games.locator('.pkr-no-games-hero');await hero.waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Older casino preference must not change design');
-  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark','Older light preference must not change design');
+  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),mode==='light'?'light':'dark','Stored colour mode must be honoured without changing the official PKR brand');
   const nav=games.locator('.pkr-cf-filters button');
   assert.equal(await nav.count(),3,'Keep Upcoming, Live and Completed game filters');
   const visual=await page.evaluate(()=>{

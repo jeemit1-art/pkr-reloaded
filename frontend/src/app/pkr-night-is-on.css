@@ -1195,3 +1195,30 @@ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-th
   padding-bottom:calc(10px + max(var(--pkr-safe-area-bottom,0px),env(safe-area-inset-bottom,0px)))!important;
  }
 }
+
+/* Financial/document headline on game-detail pages must remain crisp on slate,
+   not inherit the light app's dark general-purpose ink. */
+@layer pkr-personal{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-app.pkr-game-detail :is(.pkr-casino-game-summary,.pkr-game-summary)
+ :is(h1,h2,h3,.display,.pkr-game-title,.pkr-game-name){
+  color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
+  text-shadow:none!important;filter:none!important;font-family:var(--font-body),Inter,Arial,sans-serif!important;
+ }
+ /* Gold and silver badge ink must come from the contrast-tested rank palette,
+    not from the generic light-heading rule used by the podium. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-results-page :is(.pkr-pc-results-rank,.pkr-standings-podium-card,.pkr-results-ledger-row)
+ .pkr-rank-chip{
+  color:var(--pkr-rank-ink,#0B0D14)!important;
+  -webkit-text-fill-color:var(--pkr-rank-ink,#0B0D14)!important;
+  background:var(--pkr-rank-fill,#1046F8)!important;
+  border-color:var(--pkr-rank-edge,#F5F5EF)!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-results-page :is(.pkr-pc-results-rank,.pkr-standings-podium-card,.pkr-results-ledger-row)
+ .pkr-rank-chip :is(span,strong,b,small,svg){
+  color:var(--pkr-rank-ink,#0B0D14)!important;
+  -webkit-text-fill-color:var(--pkr-rank-ink,#0B0D14)!important;
+ }
+}

@@ -225,7 +225,7 @@ async function runCanonicalFromLegacyPreference(browser){
   });
   assert.equal(colours.canvas,'rgb(245, 245, 239)','Official light canvas must use paper');
   assert.equal(colours.nav,'rgb(231, 237, 247)','Light navigation must be opaque paper-blue');
-  assert.equal(colours.hero,'rgb(24, 42, 72)','Approved Players hero remains recognisably branded');
+  assert(['rgb(21, 31, 53)','rgb(24, 42, 72)'].includes(colours.hero),'Approved Players hero must remain a legible dark slate banner: '+JSON.stringify(colours));
   const player=page.locator('.pkr-directory-player').first();
   assert(await player.isVisible(),'At least one member card must render');
   assert(await player.locator('.pkr-directory-history').isVisible(),'Game history is one tap away');

@@ -264,3 +264,18 @@ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-th
 html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)):has(.pkr-primary-mobile-utility) body{
  background:#F5F5EF!important;background-image:none!important;
 }
+
+@layer pkr-personal{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-app.pkr-game-detail :is(.pkr-casino-game-summary,.pkr-game-summary)
+ :is(h1,h2,h3,.display,.pkr-game-title,.pkr-game-name){
+  color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
+  font-family:var(--font-body),Inter,Arial,sans-serif!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-results-page :is(.pkr-pc-results-rank,.pkr-standings-podium-card,.pkr-results-ledger-row)
+ .pkr-rank-chip{
+  color:var(--pkr-rank-ink,#0B0D14)!important;
+  -webkit-text-fill-color:var(--pkr-rank-ink,#0B0D14)!important;
+ }
+}
