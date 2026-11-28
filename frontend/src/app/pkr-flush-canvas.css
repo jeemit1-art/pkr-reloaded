@@ -381,3 +381,24 @@
  .pkr-gn-home-switch,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-gn-payment-filters)
  :is(button,a){font-weight:650!important;}
 }
+
+/* Solid canvas has to win over older deep-blue nested page wrappers.
+   This affects only page backgrounds, never the blue feature hero. */
+@layer pkr-personal {
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="dark"]:not(:has(#gameScreen)) body
+ :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-app.pkr-game-detail,
+ .pkr-primary-page,.pkr-schedule-page,.pkr-vnext-insights,
+ .pkr-gn-payment-workspace,.pkr-gn-payments,.pkr-player-home,
+ .pkr-gn-home,.pkr-results-page,.pkr-account-page,.pkr-install-vnext){
+  background-color:#0B0D14!important;
+  background-image:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) body
+ :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-app.pkr-game-detail,
+ .pkr-primary-page,.pkr-schedule-page,.pkr-vnext-insights,
+ .pkr-gn-payment-workspace,.pkr-gn-payments,.pkr-player-home,
+ .pkr-gn-home,.pkr-results-page,.pkr-account-page,.pkr-install-vnext){
+  background-color:#F5F3EC!important;
+  background-image:none!important;
+ }
+}
