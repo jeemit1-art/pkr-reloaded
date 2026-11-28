@@ -138,8 +138,21 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.reload({waitUntil:'networkidle'});
  await page.getByRole('heading',{name:'Account & settings'}).waitFor();
- await page.waitForFunction(offset=>document.documentElement.classList.contains('pkr-contained-scroll')&&
-  Math.abs(document.body.scrollTop-offset)<=3,accountOffset,{timeout:8000});
+ // Refresh can alter the Account page height. The saved last-action
+ // position may clamp to the new bottom: it must still be fully accessible.
+ await page.waitForFunction(offset=>{
+  if(!document.documentElement.classList.contains('pkr-contained-scroll'))return false;
+  const body=document.body,top=body.scrollTop;
+  if(Math.abs(top-offset)<=3)return true;
+  const maxTop=Math.max(0,body.scrollHeight-body.clientHeight);
+  const button=Array.from(document.querySelectorAll('button')).find(el=>el.textContent?.trim()==='Sign out');
+  const header=document.querySelector('.pkr-primary-mobile-utility');
+  const footer=document.querySelector('.pkr-primary-bottom-nav');
+  if(!button||!header||!footer)return false;
+  const r=button.getBoundingClientRect(),h=header.getBoundingClientRect(),f=footer.getBoundingClientRect();
+  return offset>=maxTop-120&&top>=maxTop-3&&r.top>=h.bottom-1&&r.bottom<=f.top+1;
+ },accountOffset,{timeout:8000});
+ await unobscuredAction(signOut,'The restored last Account action');
  await stationaryRoot(page,'Account refresh restoration');
  await page.goBack();
  await page.getByTestId('player-dashboard').waitFor();
