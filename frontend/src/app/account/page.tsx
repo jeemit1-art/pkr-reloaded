@@ -24,6 +24,7 @@ export default function AccountSettings(){
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
+ const [pushTestResult,setPushTestResult]=useState('');
  const [installed,setInstalled]=useState<boolean|null>(null);
  const [permission,setPermission]=useState('unknown');
  const [displayDetails,setDisplayDetails]=useState('');
@@ -82,12 +83,12 @@ export default function AccountSettings(){
   finally{setBusy(false)}
  }
  async function test(){
-  if(!selected||busy)return;setBusy(true);
+  if(!selected||busy)return;setBusy(true);setPushTestResult('Requesting a real push test…');
   try{
    const ok=await sendRealTestNotification(selected);
-   setNotice(ok?'A real test was accepted by the push service. Check your notification centre; your phone controls the volume.':
-     'The notification service did not accept the test. Check your device settings.');
-  }catch{setNotice('Unable to send a test notification.')}
+   setPushTestResult(ok?'The push service accepted the test request. Check your phone notification centre; delivery is not guaranteed.':
+     'The push service did not accept the test. Check this device’s notification settings and PKR registration.');
+  }catch{setPushTestResult('Unable to send a real push notification. Please check your connection and try again.')}
   finally{setBusy(false)}
  }
  async function managePlan(){
@@ -142,7 +143,7 @@ export default function AccountSettings(){
     <h2>Notifications for this club</h2>
     <label className="pkr-account-label">Poker club
      <select aria-label="Settings poker club" value={selected} onChange={e=>{
-      const id=e.target.value;setSelected(id);setNotice('');
+      const id=e.target.value;setSelected(id);setNotice('');setPushTestResult('');
       try{localStorage.setItem('pkr_preferred_room',id)}catch{}
       window.dispatchEvent(new CustomEvent('pkr:room-changed',{detail:id}));
      }}>
@@ -166,7 +167,7 @@ export default function AccountSettings(){
       </div>}
     </>}
    </section>
-   <NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} onSendReal={test}/>
+   <NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} realStatus={pushTestResult} onSendReal={test}/>
    <section className="pkr-primary-panel">
     <h2>Sounds & accessibility</h2>
     <ForegroundSoundToggle/>
