@@ -1,0 +1,357 @@
+/* PKR FLUSH CANVAS — review build, 29 November 2026.
+   Screen compositions, not a recoloured stack of cards.
+   Only the canonical personal PKR interface; the live poker canvas,
+   game calculations, settlement values and public marketing are excluded. */
+@layer pkr-personal {
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
+  --pkr-flush-canvas:#0B0D14;
+  --pkr-flush-ink:#F5F5EF;
+  --pkr-flush-muted:#BECADF;
+  --pkr-flush-line:#36435A;
+  --pkr-flush-active:#C7FF3A;
+  --pkr-flush-button:#15253F;
+  --pkr-flush-hero:#1046F8;
+  --pkr-flush-nav:#0D1424;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
+  --pkr-flush-canvas:#F5F3EC;
+  --pkr-flush-ink:#122039;
+  --pkr-flush-muted:#52627A;
+  --pkr-flush-line:#CED4D9;
+  --pkr-flush-active:#1046F8;
+  --pkr-flush-button:#E9EDF2;
+  --pkr-flush-hero:#1046F8;
+  --pkr-flush-nav:#10213B;
+  --pkr-personal-canvas:#F5F3EC!important;
+  --pkr-personal-surface:#F5F3EC!important;
+  --pkr-personal-raised:#EAEDEB!important;
+  --pkr-personal-ink:#122039!important;
+  --pkr-personal-muted:#52627A!important;
+  --bg:#F5F3EC!important;
+  --bg2:#F5F3EC!important;
+  --bg3:#EAEDEB!important;
+  --pkr-a-bg:#F5F3EC!important;
+  --pkr-a-surface:#F5F3EC!important;
+  --pkr-a-raised:#EAEDEB!important;
+  color-scheme:light!important;
+ }
+ /* The product itself supplies the canvas. Keep the fixed native scrollport
+    and safe-area geometry exactly as it was. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) body,
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-app.pkr-game-detail,.pkr-primary-page,
+ .pkr-schedule-page,.pkr-vnext-insights,.pkr-gn-payment-workspace,.pkr-gn-payments,
+ .pkr-player-home,.pkr-gn-home,.pkr-results-page,.pkr-account-page,.pkr-install-vnext,
+ .pkr-pc-new-games,.pkr-privateclub-host-surface,.pkr-privateclub-player-surface){
+  background:var(--pkr-flush-canvas)!important;
+  background-image:none!important;
+  color:var(--pkr-flush-ink)!important;
+ }
+ /* One editorial heading language in Home, Games, Players, Results, Payments. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-section-heading,.pkr-primary-page-head,.pkr-gn-payments-heading,
+ .pkr-results-room-bar,.pkr-cf-section-line,.pkr-cf-explore-title,
+ .pkr-pc-results-heading,.pkr-pc-members-intro){
+  background:transparent!important;background-image:none!important;
+  border:0!important;box-shadow:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-section-heading,.pkr-primary-page-head,.pkr-cf-section-line) :is(h1,h2,h3){
+  color:var(--pkr-flush-ink)!important;-webkit-text-fill-color:var(--pkr-flush-ink)!important;
+  font-family:var(--font-body),Inter,Arial,sans-serif!important;
+  letter-spacing:-.05em!important;text-shadow:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-section-heading,.pkr-primary-page-head,.pkr-cf-section-line,.pkr-cf-explore-title) > span{
+  color:var(--pkr-flush-active)!important;-webkit-text-fill-color:var(--pkr-flush-active)!important;
+  letter-spacing:.14em!important;
+ }
+ /* Hero is a full-width stage, not another floating tile.
+    Retain blue and the approved poker insignia. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero,.pkr-no-player-pass,
+ .pkr-pc-entrance,.pkr-pc-player-scene,.pkr-pc-members-hero,
+ .pkr-pc-results-hero,.pkr-pc-cashier-hero,.pkr-no-payments-hero,
+ .pkr-results-live-hero,.pkr-results-command-hero,
+ .pkr-schedule-hero,.pkr-cf-hero,.pkr-dual-hero,.pkr-gn-home-hero){
+  border-radius:0!important;
+  box-shadow:none!important;
+  border:0!important;
+  background-image:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero){
+  background:#1046F8!important;
+  border-left:5px solid #C7FF3A!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero) :is(h1,h2,p){
+  text-shadow:none!important;
+ }
+ /* One connected statistic rail rather than three separate tiles. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-stats,.pkr-rsvp-stats,.pkr-dual-metrics,.pkr-cf-hero-metrics,
+ .pkr-insights-payment-summary,.pkr-gn-payment-totals){
+  gap:0!important;
+  background:transparent!important;
+  border-top:1px solid var(--pkr-flush-line)!important;
+  border-bottom:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  overflow:visible!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-stat,.pkr-rsvp-stats>button,.pkr-dual-metrics>button,
+ .pkr-insights-payment-summary>div,.pkr-gn-payment-totals>div){
+  background:transparent!important;
+  background-image:none!important;
+  border:0!important;
+  border-right:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  min-width:0!important;
+  padding:17px clamp(9px,2.2vw,24px)!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-stats,.pkr-rsvp-stats,.pkr-dual-metrics)>:last-child,
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-insights-payment-summary>div:last-child{
+  border-right:0!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-no-stat :is(strong,small,span){
+  line-height:1.35!important;
+ }
+ /* An upcoming game remains a featured ticket, but sits directly on the page
+    instead of floating in a shadowed rectangle. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-next-ticket,.pkr-no-player-next,.pkr-pc-lobby-ticket,
+ .pkr-cf-game-ticket,.pkr-rsvp-session,.pkr-gn-payment-summary){
+  background:transparent!important;background-image:none!important;
+  border:0!important;border-top:1px solid var(--pkr-flush-line)!important;
+  border-bottom:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;box-shadow:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-ticket-intro,.pkr-no-player-next-top,
+ .pkr-no-games .pkr-pc-lobby-ticket-top){
+  background:transparent!important;
+  color:var(--pkr-flush-active)!important;
+  border:0!important;border-bottom:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-ticket-footer,.pkr-no-player-next-actions,.pkr-pc-lobby-actions){
+  border:0!important;
+  border-top:1px solid var(--pkr-flush-line)!important;
+  background:transparent!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-ticket-copy h3,.pkr-no-player-next h3,
+ .pkr-cf-game-ticket h2,.pkr-pc-lobby-session-copy h2){
+  color:var(--pkr-flush-ink)!important;-webkit-text-fill-color:var(--pkr-flush-ink)!important;
+  text-shadow:none!important;
+ }
+ /* Host and player tools become an editorial action directory. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-tools-grid,.pkr-no-player-links,.pkr-pc-host-tools,
+ .pkr-cf-explore,.pkr-rsvp-workflow-grid){
+  gap:0!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-tools-grid>button,.pkr-no-player-links>button,
+ .pkr-pc-host-tools>button,.pkr-cf-explore .pkr-pc-lobby-bottom-actions>button){
+  background:transparent!important;background-image:none!important;
+  border:0!important;
+  border-bottom:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;box-shadow:none!important;
+  min-height:70px!important;padding:14px 12px!important;
+  color:var(--pkr-flush-ink)!important;
+  text-align:left!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-tools-grid>button,.pkr-no-player-links>button,
+ .pkr-pc-host-tools>button):hover{
+  background:var(--pkr-flush-button)!important;
+ }
+ /* Real members and game rows share one ledger treatment. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-member-roster,.pkr-pc-lobby-grid,.pkr-cf-session-list,.pkr-cf-games-grid,
+ .pkr-vnext-game-list,.pkr-results-history,.pkr-gn-payment-list,
+ .pkr-gn-payment-ledger,.pkr-insights-ledger,.pkr-gn-payment-workflow){
+  background:transparent!important;border:0!important;box-shadow:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-directory-player,.pkr-historical-player-row,.pkr-member-roster>div,
+ .pkr-vnext-game-row,.pkr-results-ledger-row,.pkr-record-row,
+ .pkr-gn-payment-card,.pkr-insights-transaction-row,.pkr-dual-data-card,
+ .pkr-pc-results-history>article,.pkr-pc-lobby-game,.pkr-cf-last-night){
+  background:transparent!important;background-image:none!important;
+  border:0!important;
+  border-bottom:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;box-shadow:none!important;
+  min-width:0!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-directory-player,.pkr-historical-player-row,.pkr-member-roster>div,
+ .pkr-vnext-game-row,.pkr-results-ledger-row,.pkr-gn-payment-card):hover{
+  background:var(--pkr-flush-button)!important;
+ }
+ /* Payment, result and account overviews must feel like sections of the same
+    app, not nested floating rectangles. Leave editable form fields and
+    modals alone; these need actual surfaces for usability. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-primary-panel,.pkr-vnext-card,.pkr-no-appearance,
+ .pkr-dual-card,.pkr-dual-panel,.pkr-dual-summary,
+ .pkr-room-outstanding,.pkr-insights-kpi,.pkr-insights-trend,
+ .pkr-results-record-card,.pkr-pc-results-ribbon,
+ .pkr-gn-payment-sections,.pkr-gn-payment-workspace,
+ .pkr-rsvp-card,.pkr-rsvp-how,.pkr-cf-empty,.pkr-pc-host-tools,
+ .pkr-pc-results-podium){
+  background:transparent!important;background-image:none!important;
+  border:0!important;border-top:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;box-shadow:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-rsvp-how-grid,.pkr-rsvp-roster,.pkr-rsvp-attendance,
+ .pkr-pc-rsvp-quick,.pkr-gn-payment-filters,.pkr-cf-filters){
+  background:transparent!important;background-image:none!important;
+  border-radius:0!important;box-shadow:none!important;
+ }
+ /* Tabs form a single underlined navigation row, not a box with pill buttons. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
+ .pkr-gn-home-switch,.pkr-gn-payment-sections,
+ .pkr-insights-settle-tabs,.pkr-pc-lobby-filter,.pkr-cf-filters,
+ .pkr-gn-payment-filters){
+  background:transparent!important;background-image:none!important;
+  border:0!important;border-bottom:1px solid var(--pkr-flush-line)!important;
+  border-radius:0!important;box-shadow:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
+ .pkr-gn-home-switch,.pkr-insights-settle-tabs,.pkr-pc-lobby-filter,
+ .pkr-cf-filters,.pkr-gn-payment-filters)
+ :is(button,a){
+  background:transparent!important;
+  border:0!important;
+  border-bottom:3px solid transparent!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  color:var(--pkr-flush-muted)!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
+ .pkr-gn-home-switch,.pkr-insights-settle-tabs,.pkr-pc-lobby-filter,
+ .pkr-cf-filters,.pkr-gn-payment-filters)
+ :is(button,a):is(.active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]){
+  background:transparent!important;
+  border-color:var(--pkr-flush-active)!important;
+  color:var(--pkr-flush-ink)!important;
+ }
+ /* The visual game state is a single ledger, but the actual poker table,
+    seats, chips and win/loss rules remain unchanged. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-no-games .pkr-cf-hero-metrics>button,.pkr-rsvp-stats>button){
+  background:transparent!important;
+  background-image:none!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+ }
+ /* Keep the nav itself a solid full-width band, never a transparent overlay. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-primary-mobile-utility,.pkr-primary-sidebar,.pkr-primary-bottom-nav.pkr-universal-bottom-nav){
+  box-shadow:none!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ }
+ /* Legible light version: editorial ink on warm paper rather than a stack of
+    white cards on blue-grey. Blue is for headings/actions, never tiny text. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) body,
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-app.pkr-game-detail,.pkr-primary-page,
+ .pkr-schedule-page,.pkr-vnext-insights,.pkr-gn-payment-workspace,.pkr-gn-payments,
+ .pkr-player-home,.pkr-gn-home,.pkr-results-page,.pkr-account-page,.pkr-install-vnext){
+  background:#F5F3EC!important;color:#122039!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-no-stat,.pkr-rsvp-stats>button,.pkr-no-tools-grid>button,
+ .pkr-no-player-links>button,.pkr-rsvp-card,.pkr-primary-panel,
+ .pkr-gn-payment-card,.pkr-gn-payment-summary,.pkr-no-next-ticket,
+ .pkr-no-player-next,.pkr-directory-player,.pkr-pc-lobby-ticket,
+ .pkr-cf-game-ticket,.pkr-member-roster>div,.pkr-vnext-game-row,
+ .pkr-dual-card,.pkr-dual-panel,.pkr-insights-kpi,.pkr-room-outstanding){
+  background:transparent!important;
+  color:#122039!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-no-section-heading h2,.pkr-no-ticket-copy h3,
+ .pkr-no-player-next h3,.pkr-primary-panel h2,.pkr-no-appearance h2,
+ .pkr-cf-section-line h2,.pkr-vnext-insights h2,
+ .pkr-pc-lobby-session-copy h2,.pkr-member-roster strong,
+ .pkr-directory-player strong,.pkr-results-page h2,
+ .pkr-gn-payment-heading h2,.pkr-gn-payment-card h3){
+  color:#122039!important;-webkit-text-fill-color:#122039!important;
+  text-shadow:none!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-no-section-heading p,.pkr-no-ticket-copy p,
+ .pkr-no-stat>span,.pkr-no-stat small,.pkr-primary-panel p,
+ .pkr-primary-page-head p,.pkr-pc-lobby-session-copy p,
+ .pkr-directory-player small,.pkr-member-roster small,
+ .pkr-gn-payment-footnote,.pkr-no-player-next p,
+ .pkr-results-page small,.pkr-rsvp-helper){
+  color:#52627A!important;-webkit-text-fill-color:#52627A!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero,
+ .pkr-no-player-pass,.pkr-pc-results-hero,.pkr-pc-cashier-hero){
+  background:#1046F8!important;color:#F5F5EF!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero,
+ .pkr-no-player-pass,.pkr-pc-results-hero,.pkr-pc-cashier-hero)
+ :is(h1,h2,h3){
+  color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
+ .pkr-gn-home-switch,.pkr-insights-settle-tabs,.pkr-pc-lobby-filter,
+ .pkr-cf-filters,.pkr-gn-payment-filters) :is(button,a):not(.active):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-current="page"]){
+  color:#52627A!important;-webkit-text-fill-color:#52627A!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
+ .pkr-gn-home-switch,.pkr-insights-settle-tabs,.pkr-pc-lobby-filter,
+ .pkr-cf-filters,.pkr-gn-payment-filters)
+ :is(button,a):is(.active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]){
+  color:#1046F8!important;-webkit-text-fill-color:#1046F8!important;
+ }
+ /* Maintain positive / negative values and obvious destructive controls. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.is-profit,.pkr-gn-gain,.pkr-vnext-positive,.pkr-results-positive){
+  color:#097647!important;-webkit-text-fill-color:#097647!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.is-loss,.pkr-gn-loss,.pkr-vnext-negative,.pkr-results-negative){
+  color:#B92740!important;-webkit-text-fill-color:#B92740!important;
+ }
+ @media(max-width:640px){
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  :is(.pkr-no-stat,.pkr-rsvp-stats>button){
+   min-height:94px!important;padding:12px 8px!important;
+  }
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  :is(.pkr-no-tools-grid,.pkr-no-player-links,.pkr-rsvp-workflow-grid){
+   grid-template-columns:minmax(0,1fr)!important;
+  }
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  :is(.pkr-cf-game-ticket,.pkr-pc-lobby-ticket,.pkr-rsvp-card){
+   padding-inline:12px!important;
+  }
+ }
+ @media(prefers-reduced-motion:reduce){
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) *{
+   scroll-behavior:auto!important;
+  }
+ }
+}

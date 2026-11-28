@@ -2,6 +2,8 @@ import {notFound} from 'next/navigation';
 import type {Metadata} from 'next';
 import DesignReviewClient from '@/components/DesignReviewClient';
 import './design-review.css';
+// The same flush design language on the fictional Host/Player preview.
+import './flush-review.css';
 
 export const metadata:Metadata={
  title:'PKR Design Review — The Night Is On',
