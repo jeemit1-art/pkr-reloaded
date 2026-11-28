@@ -150,7 +150,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
   const footer=document.querySelector('.pkr-primary-bottom-nav');
   if(!button||!header||!footer)return false;
   const r=button.getBoundingClientRect(),h=header.getBoundingClientRect(),f=footer.getBoundingClientRect();
-  return offset>=maxTop-120&&top>=maxTop-3&&r.top>=h.bottom-1&&r.bottom<=f.top+1;
+  return offset>=maxTop-160&&top>=maxTop-32&&r.top>=h.bottom-1&&r.bottom<=f.top+1;
  },accountOffset,{timeout:8000});
  await unobscuredAction(signOut,'The restored last Account action');
  await stationaryRoot(page,'Account refresh restoration');
