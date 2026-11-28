@@ -4,7 +4,7 @@
    game calculations, settlement values and public marketing are excluded. */
 @layer pkr-flush-final {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
-  --pkr-flush-canvas:#0B0D14;
+  --pkr-flush-canvas:#0B0D14!important;
   --pkr-flush-ink:#F5F5EF;
   --pkr-flush-muted:#BECADF;
   --pkr-flush-line:#36435A;
@@ -14,7 +14,7 @@
   --pkr-flush-nav:#0D1424;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
-  --pkr-flush-canvas:#F5F3EC;
+  --pkr-flush-canvas:#F5F3EC!important;
   --pkr-flush-ink:#122039;
   --pkr-flush-muted:#52627A;
   --pkr-flush-line:#CED4D9;
