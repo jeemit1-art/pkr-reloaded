@@ -1181,3 +1181,17 @@
   }
  }
 }
+
+/* An installed PWA's body is a separate, fixed scroll surface. Match its
+   canvas to the status bar; old unlayered white-canvas declarations lose. */
+html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="dark"]:not(:has(#gameScreen)):has(.pkr-primary-mobile-utility),
+html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="dark"]:not(:has(#gameScreen)):has(.pkr-primary-mobile-utility) body{
+ background:#0B0D14!important;background-image:none!important;
+}
+@media(max-width:1099px){
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-primary-bottom-nav.pkr-universal-bottom-nav{
+  /* Simulation and real-device safe area both apply, no padding gap. */
+  padding-bottom:calc(10px + max(var(--pkr-safe-area-bottom,0px),env(safe-area-inset-bottom,0px)))!important;
+ }
+}

@@ -259,3 +259,8 @@
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  .pkr-primary-colour-mode svg{color:#1046F8!important;}
 }
+
+html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)):has(.pkr-primary-mobile-utility),
+html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)):has(.pkr-primary-mobile-utility) body{
+ background:#F5F5EF!important;background-image:none!important;
+}
