@@ -1,11 +1,11 @@
 /* PKR EXCLUSIVE PAINT COMPILED: brand modes are intentional, never mapped to obsolete palette. */
 /* Approved PKR bright mode: one brand, two surfaces. The actual gameplay
    canvas (#gameScreen) is intentionally excluded; game maths and data untouched.
-   PKR Blue, Coral, Citron, Open Chip K remain identical in both modes. */
+   PKR Blue, Citron, Option C cards remain identical in both modes. */
 @layer pkr-personal{
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
   --pkr-no-ink:#0B0D14!important;--pkr-no-paper:#F5F5EF!important;--pkr-no-blue:#1046F8!important;
-  --pkr-no-citron:#C7FF3A!important;--pkr-no-coral:#FF5A4D!important;
+  --pkr-no-citron:#C7FF3A!important;--pkr-no-coral:#1046F8!important;
   --pkr-personal-canvas:#F5F5EF!important;--pkr-personal-surface:#FFFFFF!important;
   --pkr-personal-raised:#EAF0F8!important;--pkr-personal-line:#B6C6DA!important;
   --pkr-personal-control:#607594!important;--pkr-personal-ink:#121B2D!important;
@@ -87,7 +87,7 @@
  :is(.pkr-persistent-room,.pkr-primary-sidebar-footer) :is(span,strong,label){
   color:#334A68!important;
  }
- /* Keep signature electric-blue banner, coral cut corner and citron CTA. */
+ /* Keep signature electric-blue banner, navy cut corner and citron CTA. */
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero){
   background:#1046F8!important;color:#F5F5EF!important;border-color:#567BFF!important;
@@ -151,7 +151,7 @@
   color:#1046F8!important;-webkit-text-fill-color:#1046F8!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
- .pkr-no-stat:nth-child(2) strong{color:#B92740!important;-webkit-text-fill-color:#B92740!important}
+ .pkr-no-stat:nth-child(2) strong{color:#1046F8!important;-webkit-text-fill-color:#1046F8!important}
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-ticket-footer button,.pkr-no-player-secondary,.pkr-gn-payment-filters,
  .pkr-section-tabs,.pkr-cf-filters,.pkr-no-player-next-actions button:not(.pkr-no-player-primary),
