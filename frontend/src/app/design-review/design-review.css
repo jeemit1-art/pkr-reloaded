@@ -1,11 +1,11 @@
 /* This CSS contains only isolated design-review elements and must not affect
    live auth, real games, the poker table or personal appearance settings. */
 /* Isolated, no-login product design review. Intentionally not the production app.
-   Uses approved Open Chip K, ink/blue/coral/citron; no abstract imagery. */
-.no-demo-app{--ink:#0B0D14;--paper:#F5F5EF;--blue:#1046F8;--coral:#FF5A4D;--citron:#C7FF3A;--slate:#182139;--surface:#151F34;--raise:#1D2B45;--muted:#BECBDE;--line:#425878;--gain:#2ACB91;--loss:#FF7468;--card:#17243C;--header:#0D1424;
+   Uses approved Open Chip K, ink/blue/citron; no abstract imagery. */
+.no-demo-app{--ink:#0B0D14;--paper:#F5F5EF;--blue:#1046F8;--coral:#F5F5EF;--citron:#C7FF3A;--slate:#182139;--surface:#151F34;--raise:#1D2B45;--muted:#BECBDE;--line:#425878;--gain:#2ACB91;--loss:#FF7468;--card:#17243C;--header:#0D1424;
  min-height:100dvh;display:flex;position:relative;background:var(--ink);color:var(--paper);font-family:var(--font-body),Inter,Arial,sans-serif;
  font-synthesis:none;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-.no-demo-app.mode-light{--ink:#F5F5EF;--paper:#121A2C;--slate:#F7F9FC;--surface:#fff;--raise:#EDF1F9;--muted:#45546A;--line:#B7C7DC;--card:#fff;--header:#E7EDF7;--gain:#097647;--loss:#B92740;}
+.no-demo-app.mode-light{--ink:#F5F5EF;--paper:#121A2C;--slate:#F7F9FC;--surface:#fff;--raise:#EDF1F9;--muted:#45546A;--line:#B7C7DC;--card:#fff;--header:#E7EDF7;--gain:#097647;--loss:#B92740;--coral:#1046F8;}
 .no-demo-app *, .no-demo-app *::before, .no-demo-app *::after{box-sizing:border-box}
 .no-demo-app h1,.no-demo-app h2,.no-demo-app h3,.no-demo-app p{margin:0}
 .no-demo-app button,.no-demo-app a{font:inherit;-webkit-tap-highlight-color:transparent}
@@ -43,7 +43,7 @@
 .no-demo-segment button.active{background:var(--blue);color:#fff}
 .no-demo-content{max-width:1120px;margin:0 auto;padding:15px clamp(16px,3.5vw,42px) 90px;display:grid;gap:19px}
 .no-demo-hero{position:relative;background:var(--blue);color:#F5F5EF;border:1px solid #6687FF;border-radius:21px;min-height:255px;padding:24px clamp(19px,4vw,35px);overflow:hidden;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;gap:8px;box-shadow:0 12px 32px #0004}
-.no-demo-cut{position:absolute;right:0;top:0;width:clamp(80px,24%,215px);height:130px;background:var(--coral);clip-path:polygon(30% 0,100% 0,100% 100%);z-index:-1;pointer-events:none}
+.no-demo-cut{position:absolute;right:0;top:0;width:clamp(80px,24%,215px);height:130px;background:#071E61;clip-path:polygon(30% 0,100% 0,100% 100%);z-index:-1;pointer-events:none}
 .no-demo-hero-row{align-self:stretch;display:flex;justify-content:space-between;align-items:center;gap:14px;font:850 10px var(--font-body),Inter,sans-serif;letter-spacing:.11em}
 .no-demo-eyebrow{font:850 11px var(--font-body),Inter,sans-serif;letter-spacing:.15em;margin-top:13px!important}
 .no-demo-hero h1{font:900 italic clamp(40px,7vw,77px)/1.03 var(--font-body),Inter,sans-serif;letter-spacing:-.06em}
@@ -84,7 +84,7 @@
 .no-demo-kpi>span{color:var(--muted);font-size:10px;font-weight:850;letter-spacing:.1em}
 .no-demo-kpi>strong{font-size:clamp(22px,4vw,38px);line-height:1.1;letter-spacing:-.04em;color:var(--paper)}
 .no-demo-kpi.kpi-0>strong{color:var(--citron)}.no-demo-kpi.kpi-1>strong{color:var(--coral)}
-.mode-light .no-demo-kpi.kpi-0>strong{color:var(--blue)}.mode-light .no-demo-kpi.kpi-1>strong{color:#B9324B}
+.mode-light .no-demo-kpi.kpi-0>strong{color:var(--blue)}.mode-light .no-demo-kpi.kpi-1>strong{color:#1046F8}
 .no-demo-kpi>small{color:var(--muted);font-size:11px;line-height:1.4}
 .no-demo-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .no-demo-quick-grid button{display:flex;align-items:center;gap:11px;min-height:65px;padding:15px;border-radius:12px;background:var(--raise);color:var(--paper);border:1px solid var(--line);text-align:left;font-weight:800;font-size:13px}
@@ -257,3 +257,6 @@
 }
 @media(max-width:349px){.no-demo-quick-grid{grid-template-columns:1fr}.no-demo-numbered b{width:32px;height:32px}.no-demo-numbered{padding-right:8px}.no-demo-people-hero h1{font-size:30px}.no-demo-hero-row{font-size:8px}.no-demo-topbar{padding-inline:9px}.no-demo-mobile-logo small{font-size:6px}.no-demo-live-pill{font-size:8px}}
 @media(prefers-reduced-motion:reduce){.no-demo-app *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* On light surfaces, blue accessory cards use white text. */
+.mode-light .no-demo-badge.coral,.mode-light .no-demo-numbered b:nth-child(2),.mode-light .no-demo-avatar.av-1{color:#FFFFFF}

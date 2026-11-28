@@ -5,7 +5,7 @@ import path from 'node:path';
 export const size={width:512,height:512};
 export const contentType='image/png';
 export default async function Icon(){
- const icon=await readFile(path.join(process.cwd(),'public','brand','pkr-option-c-icon-v1.svg'));
+ const icon=await readFile(path.join(process.cwd(),'public','brand','pkr-option-c-icon-v2.svg'));
  const src='data:image/svg+xml;base64,'+icon.toString('base64');
  return new ImageResponse(<div style={{display:'flex',width:'512px',height:'512px',background:'#0B0D14'}}><img alt="PKR" src={src} width={512} height={512}/></div>,size);
 }
