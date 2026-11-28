@@ -948,7 +948,7 @@ async function test(){
         await page.getByTestId('game-night-hub').waitFor({state:'visible',timeout:10000});
         if(new URL(page.url()).searchParams.get('tab')!=='night')
          errors.push(size.name+' RSVP sharing workspace did not open');
-        await page.getByRole('heading',{name:'Share once. Always up to date.'})
+        await page.getByRole('heading',{name:'One link. Everyone in.'})
          .waitFor({state:'visible',timeout:12000}).catch(()=>
           errors.push(size.name+' Current RSVP/WhatsApp sharing workspace did not render'));
        }
