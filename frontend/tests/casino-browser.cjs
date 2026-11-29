@@ -64,7 +64,7 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
     })};
   });
   assert(visual.documentWidth<=viewport.width+3,'Horizontal page overflow: '+JSON.stringify(visual));
-  assert.equal(visual.banner,'rgb(16, 70, 248)','The approved PKR blue must be present: '+JSON.stringify(visual));
+  assert.equal(visual.banner,'rgb(24, 36, 58)','The approved PKR slate must be present: '+JSON.stringify(visual));
   assert.equal(visual.bannerImage,'none','No abstract hero image');
   assert.match(visual.heading,/THE NIGHT IS ON/,'Official headline');
   assert(/Inter|bodyFont/i.test(visual.headingFont),'Bundled sharp typography');

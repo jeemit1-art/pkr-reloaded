@@ -146,7 +146,7 @@ async function test(){
           font:getComputedStyle(document.querySelector('.pkr-l2-hero h1')).fontFamily,
         };
       });
-      if(theme.background!=='rgb(11, 13, 20)'||theme.primary.toLowerCase()!=='#1046f8'||theme.ink.toLowerCase()!=='#f5f5ef')
+      if(theme.background!=='rgb(11, 13, 20)'||theme.primary.toLowerCase()!=='#18243a'||theme.ink.toLowerCase()!=='#f5f5ef')
         errors.push(size.name+' PKR ink/blue/citron palette mismatch: '+JSON.stringify(theme));
       if(theme.proBorder!=='rgb(199, 255, 58)')
         errors.push(size.name+' Pro plan must use citron border: '+theme.proBorder);
@@ -293,7 +293,7 @@ async function test(){
          pass:!!pass&&pass.getBoundingClientRect().height>100,mark:pass?.querySelector('img')?.getAttribute('src'),
          payments:[...document.querySelectorAll('.pkr-no-stat')].some(el=>el.textContent?.includes('PAYMENTS'))};
        });
-       if(brand.blue!=='rgb(16, 70, 248)'||!brand.title.includes('THE NIGHT')||brand.action!=='rgb(199, 255, 58)'||
+       if(brand.blue!=='rgb(24, 36, 58)'||!brand.title.includes('THE NIGHT')||brand.action!=='rgb(199, 255, 58)'||
           brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark!=='/brand/pkr-powerplay-wordmark-badge.svg'||!brand.payments)
          errors.push(size.name+' PKR host banner, game pass and functional record cards regressed: '+JSON.stringify(brand));
        await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
@@ -951,7 +951,7 @@ async function test(){
            stageRight:box.right,metrics:metrics?.querySelectorAll('button').length,
            blue:getComputedStyle(stage).backgroundColor};
         });
-        if(!geometry||geometry.metrics!==3||geometry.blue!=='rgb(16, 70, 248)'||
+        if(!geometry||geometry.metrics!==3||geometry.blue!=='rgb(24, 36, 58)'||
            geometry.width<220||geometry.height>550||geometry.copyWidth<165||
            geometry.statsRight>geometry.stageRight+3)
           errors.push(size.name+' Approved PKR Games hero/metric layout collapsed: '+JSON.stringify(geometry));
