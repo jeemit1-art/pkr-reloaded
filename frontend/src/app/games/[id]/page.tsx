@@ -2,6 +2,7 @@
 import RecordMetric from '@/components/RecordMetric';
 import AppDialog from '@/components/AppDialog';
 import GroupResultsShareDialog from '@/components/GroupResultsShareDialog';
+import GameRecap from '@/components/GameRecap';
 import PkrGlyph from '@/components/PkrGlyph';
 
 import { useEffect, useState } from "react";
@@ -277,6 +278,8 @@ export default function GamePage() {
             <PkrGlyph name="insights"/> View Results
           </button>
         )}
+
+        {game.status==='settled'&&<GameRecap key={game.id} game={game} isHost={isHost} onShare={()=>setShowResultsShare(true)}/>}
 
         {/* Payment collection is a separate step after final results and end game. */}
         {isHost&&game.status==='settled'&&(

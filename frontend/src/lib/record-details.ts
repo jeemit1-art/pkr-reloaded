@@ -87,6 +87,7 @@ async function settledPaymentResults(game:Game):Promise<ResultsData>{
 }
 async function settledRecords(request:RecordRequest,signal?:AbortSignal){
   const games=(await api.games.list(roomId(request))).filter(game=>game.status==='settled'&&
+    (!request.gameId||game.id===request.gameId)&&(!request.gameIds||request.gameIds.includes(game.id))&&
     (request.period!=='90d'||game.scheduled_at>=Math.floor(Date.now()/1000)-90*86400));
   check(signal);
   const records:Array<{game:Game;data:ResultsData}>=[];
@@ -287,7 +288,7 @@ export async function loadRecordDetail(request:RecordRequest,signal?:AbortSignal
         ' - '+(net<0?'net to pay ':net>0?'net to receive ':'net ')+fmt(Math.abs(net))};
     }
     return {rows:transferRows(payments,request.playerId),summary:payments.length+' transfers - '+fmt(payments.reduce((sum,row)=>sum+row.transfer.amount,0))+
-      (request.period==='90d'?' - last 90 days':' - all time'),warning};
+      (request.gameId||request.gameIds?' - selected game(s)':request.period==='90d'?' - last 90 days':' - all time'),warning};
   }
   const game=await api.games.get(gameId(request));check(signal);
   if(request.kind==='game'){
@@ -317,17 +318,18 @@ export async function loadRecordDetail(request:RecordRequest,signal?:AbortSignal
   if(request.filter==='bought-in')players=players.filter(player=>player.buy_ins>0);
   if(request.filter==='cashed-out')players=players.filter(player=>player.cashout!=null);
   if(request.filter==='seated')players=players.filter(player=>Number.isInteger(player.seat_number)&&Number(player.seat_number)>0);
-  if(request.measure==='buyins'){
+  if(request.measure==='buyins'||request.measure==='cashouts'){
     let total=0,missing=0;
+    const cashouts=request.measure==='cashouts',label=cashouts?'Recorded cash-outs':'Recorded buy-ins';
     const rows=players.map(player=>{
-      const amount=(player as GamePlayer&{buy_in_total?:number}).buy_in_total;
-      const recorded=typeof amount==='number'&&Number.isSafeInteger(amount);
-      if(recorded)total+=amount;else missing++;
+      const amount=cashouts?player.cashout:player.buy_in_total;
+      const recorded=typeof amount==='number'&&Number.isSafeInteger(amount)&&amount>=0&&(cashouts||!player.buy_ins||amount>0);
+      if(recorded)total+=Number(amount);else missing++;
       return {id:game.id+':'+player.user_id,label:player.display_name,
-        detail:player.buy_ins+' recorded buy-in(s)',value:recorded?fmt(amount):'Amount not recorded',href:gameUrl(game)};
+        detail:cashouts?'Saved cash-out':player.buy_ins+' recorded buy-in(s)',value:recorded?fmt(Number(amount)):'Amount not recorded',href:gameUrl(game)};
     });
-    return {rows,summary:missing?'Recorded buy-ins — incomplete amounts':'Recorded buy-ins '+fmt(total),
-      warning:missing?'Some saved player buy-in amounts are unavailable. No amounts have been estimated.':undefined};
+    return {rows,summary:missing?label+' — incomplete amounts':label+' '+fmt(total),
+      warning:missing?'Some saved player amounts are unavailable. No amounts have been estimated.':undefined};
   }
   return {rows:players.map(player=>playerRow(player,game)),summary:players.length+' player records'};
 }

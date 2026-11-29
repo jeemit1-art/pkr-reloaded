@@ -253,6 +253,7 @@ export const api = {
   games: {
     list:     (eventId:string,status?:string) => req<Game[]>(`/events/${eventId}/games${status?`?status=${status}`:''}`),
     get:      (id:string)         => req<GameDetail>(`/games/${id}`),
+    hands: (id:string)=>req<Array<{id:string;hand_no:number;created_at:number;voided?:number}>>(`/games/${encodeURIComponent(id)}/hands`,{cache:'no-store'}),
     lobby:    (id:string)         => req<LobbyData>(`/games/${id}/lobby`),
     live:     (token:string)      => req<LiveData>(`/games/live/${token}`),
     results:  (token:string)      => req<ResultsData>(`/games/results/${token}`),

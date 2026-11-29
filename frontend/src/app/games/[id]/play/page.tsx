@@ -7,6 +7,7 @@ import SwipeDismissHandle from '@/components/SwipeDismissHandle';
 import {installSwipeDismiss} from '@/lib/swipe-dismiss';
 import PkrGlyph from '@/components/PkrGlyph';
 import RoomPlayerProfileEditor from '@/components/RoomPlayerProfileEditor';
+import TableSyncStatus from '@/components/TableSyncStatus';
 import {api,type RoomPlayerProfile,type RoomPlayerProfileInput} from '@/lib/api';
 import './player-quick.css';
 
@@ -358,6 +359,7 @@ export default function PlayPage() {
               <button type="button" aria-label="Seat draw" onClick={()=>{setToolsOpen(false);(window as any).openSeatRandomiser?.();}}><PkrGlyph name="dice"/><span>Seat<br/>Draw</span></button>
               <button type="button" aria-label="Rabbit hunt" onClick={()=>{setToolsOpen(false);(window as any).openRabbitHunt?.();}}><PkrGlyph name="rabbit"/><span>Rabbit<br/>Hunt</span></button>
             </div>
+            <TableSyncStatus gameId={gameId} onReview={()=>{setToolsOpen(false);(window as any).pkrReviewPendingEdits?.();}}/>
             <div className="pkr-tools-reconciliation-note">Save Results becomes available after all cash-outs are recorded, the bank balances and synchronisation is clear.</div>
           </div>
         </AppDialog>}
@@ -1556,6 +1558,14 @@ window.pkrReviewPendingEdits = async function() {
 
 window.pkrSyncPendingActions = flushOfflineQueue;
 window.pkrHasPendingActions = function() { return _offlineQueue.length > 0; };
+// Read-only status of the existing journal. No second replay queue is created.
+window.pkrGetSyncStatus = function() {
+  if(_pkrTableDisposed)return null;
+  return {gameId:_ctx.gameId,online:_isOnline&&navigator.onLine,browserOnline:navigator.onLine,pending:_offlineQueue.length,flushing:_flushingQueue,conflict:_syncConflict,error:!!_syncError};
+};
+window.pkrRetryExistingQueue=function(){
+  if(!_pkrTableDisposed&&navigator.onLine&&!_flushingQueue&&!_syncConflict){_isOnline=true;return flushOfflineQueue();}
+};
 
 async function loadGameFromPkr() {
   var ctx = getPkrCtx();

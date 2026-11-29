@@ -7,6 +7,7 @@ import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '@/lib/room-payment-schedule';
 import PlayerGameNightAccess from './PlayerGameNightAccess';
 import PrivateClubPlayerHome from './PrivateClubPlayerHome';
+import PlayerSessionCard from '@/components/PlayerSessionCard';
 import ClubEngagementPanel from './ClubEngagementPanel';
 import ClubExtrasPanel from './ClubExtrasPanel';
 import RecordMetric from './RecordMetric';
@@ -202,6 +203,8 @@ export default function PlayerRoomDashboard({
     {!paymentsOnly&&next&&['scheduled','lobby'].includes(next.status)&&<div id="pkr-player-rsvp">
       <PlayerGameNightAccess key={room.id+':'+next.id+':'+(memberId||'')} game={next} memberName={memberName||''}/>
     </div>}
+
+    {!paymentsOnly&&next&&memberId&&<PlayerSessionCard key={room.id+':'+memberId+':'+next.id} game={next} roomId={room.id} memberId={memberId}/>}
 
     <section className="gn-player-payments gn-player-card" id="pkr-my-payments" aria-label="My settlement payments" aria-busy={loadingPayments}>
       <header className="gn-player-section-heading"><h3>My payments</h3>
