@@ -31,6 +31,9 @@ const fixture=(pathname,method,body)=>{
   if(pathname==='/auth/device-session/start'&&method==='POST')
     return {refresh_token:'a'.repeat(64),expires_in:45*86400}; // synthetic approved account
   if(method==='OPTIONS')return {};
+  if(method==='GET'&&pathname==='/notifications')return {available:false,items:[],unread:0};
+  if(method==='GET'&&pathname==='/notifications/preferences')return {available:false,preferences:[]};
+  if(method==='GET'&&pathname==='/notifications/quiet-hours')return {available:false,quiet:null};
   if(pathname==='/auth/me')return user;
   if(pathname==='/events')return [room,archivedRoom];
   if(pathname==='/events/'+archivedRoom.id+'/reopen'&&method==='POST')return {ok:true};
@@ -792,6 +795,8 @@ async function test(){
          else if(await seatMap.locator('button').count()!==8)errors.push(size.name+' RSVP seat count is not based on game');
        }
        const choices=page.locator('.pkr-guest-options');
+       // A landscape RSVP can hydrate its custom options after the shell paints.
+       await choices.getByRole('button',{name:/May not come/}).waitFor({state:'visible',timeout:12000}).catch(()=>{});
        const maybe=choices.getByRole('button',{name:/May not come/});
        const out=choices.getByRole('button',{name:/Out/});
        const coming=choices.getByRole('button',{name:/Coming after work/});
