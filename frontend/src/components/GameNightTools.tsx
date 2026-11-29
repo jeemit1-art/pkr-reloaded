@@ -15,7 +15,6 @@ import {isCurrentGame} from '@/lib/game-status';
 import {rsvpChoiceLabel} from '@/lib/rsvp-choices';
 import ClubEngagementPanel from './ClubEngagementPanel';
 import ClubExtrasPanel from './ClubExtrasPanel';
-import './GameNightTools.css';
 
 type Props={event:EventDetail;games:Game[];isHost:boolean;isGroupOwner?:boolean;userId?:string|null;onMembers:()=>void;onSchedule:()=>void;onScheduleDate?:(ts:number)=>void};
 type Data={game:GameDetail;board:RsvpBoardData|null;results:ResultsData|null;boardError:string;resultsError:string};

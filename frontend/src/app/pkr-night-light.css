@@ -4,21 +4,14 @@
    PKR Blue, Citron, Option C cards remain identical in both modes. */
 @layer pkr-personal{
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
-  --pkr-no-ink:#0B0D14!important;--pkr-no-paper:#F5F5EF!important;--pkr-no-blue:var(--pkr-slate-hero,#18243A)!important;
-  --pkr-no-citron:#C7FF3A!important;--pkr-no-coral:var(--pkr-slate-accent,#C7FF3A)!important;
-  --pkr-personal-canvas:#F5F5EF!important;--pkr-personal-surface:#FFFFFF!important;
-  --pkr-personal-raised:#EAF0F8!important;--pkr-personal-line:#B6C6DA!important;
-  --pkr-personal-control:#607594!important;--pkr-personal-ink:#121B2D!important;
-  --pkr-personal-muted:#4D5F79!important;--pkr-personal-primary:var(--pkr-slate-line,#415779)!important;
-  --pkr-personal-accent:var(--pkr-slate-accent,#C7FF3A)!important;--pkr-personal-accent-surface:#E7F0FF!important;
-  --pkr-personal-accent-line:#97B1ED!important;--pkr-personal-nav:#E7EDF7!important;
-  --pkr-personal-on-dark:#F5F5EF!important;--pkr-personal-on-dark-gold:#C7FF3A!important;
-  --pkr-personal-on-gold:#0B0D14!important;--pkr-personal-scheme:light!important;
-  --pkr-personal-gain:#097647!important;--pkr-personal-gain-surface:#E2F3EB!important;
-  --pkr-personal-gain-line:#6ABFA3!important;--pkr-personal-loss:#B92740!important;
-  --pkr-personal-loss-surface:#FFF0F2!important;--pkr-personal-loss-line:#DD8A99!important;
-  --pkr-personal-warning:#85510E!important;--pkr-personal-warning-surface:#FFF3DE!important;
-  --pkr-personal-shadow:#41577918!important;
+  --pkr-no-ink:var(--pkr-brand-ink)!important;--pkr-no-paper:var(--pkr-brand-paper)!important;--pkr-no-blue:var(--pkr-slate-hero,#18243A)!important;
+  --pkr-no-citron:var(--pkr-brand-lime)!important;--pkr-no-coral:var(--pkr-personal-accent)!important;
+  
+  
+  
+  
+  
+  
   --casino-cta:#C7FF3A!important;--casino-cta-ink:#0B0D14!important;
   --pkr-a-bg:#F5F5EF!important;--pkr-a-surface:#FFFFFF!important;
   --pkr-a-raised:#EAF0F8!important;--pkr-a-line:#C1CCDF!important;

@@ -4,26 +4,16 @@
  * Only personal style "private-club"; excludes the protected live poker table.
  */
 html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
- --pkr-personal-canvas:#090910;
- --pkr-personal-surface:#15131f;
- --pkr-personal-raised:#201b2d;
- --pkr-personal-line:#665461;
- --pkr-personal-control:#c9b6bb;
- --pkr-personal-ink:#fff9f4;
- --pkr-personal-muted:#d5c9ce;
- --pkr-personal-primary:#9a2439;
- --pkr-personal-primary-deep:#601729;
- --pkr-personal-accent:#ffcc9d;
- --pkr-personal-accent-surface:#3a1f30;
- --pkr-personal-accent-line:#c87976;
- --pkr-personal-nav:#100e18;
- --pkr-personal-hero:#25101d;
- --pkr-personal-hero-deep:#0a0c16;
- --pkr-personal-hero-live:#163b35;
- --pkr-personal-on-dark:#fffdfa;
- --pkr-personal-on-dark-muted:#e3d8d9;
- --pkr-personal-gold-fill:#ffcf8d;
- --pkr-personal-on-gold:#171019;
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
  --casino-cta:linear-gradient(145deg,#ffefd0 0%,#ffbf78 72%,#e78e4f 100%);
  --casino-cta-ink:#161019;
  --pkr-vg-ink:#fffaf6;

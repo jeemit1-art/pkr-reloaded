@@ -5,9 +5,6 @@
  * Older structural CSS remains available to legacy components and gameplay.
  */
 @layer pkr-workspace {
- /* Shared slate surfaces. Logo artwork retains its original brand colours. */
- :root{--pkr-slate-hero:#18243A;--pkr-slate-panel:#151D2E;--pkr-slate-raised:#26364D;--pkr-slate-line:#415779;--pkr-slate-accent:#C7FF3A;}
- html[data-pkr-personal-theme="light"]{--pkr-slate-accent:#334155;}
 
 html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) {
  --pkr-ui-canvas:#0B0D14;--pkr-ui-panel:#151D2E;--pkr-ui-field:#18243A;--pkr-ui-text:#F5F5EF;--pkr-ui-muted:#C6D3E7;--pkr-ui-line:#415779;--pkr-ui-accent:var(--pkr-slate-accent);--pkr-ui-blue:var(--pkr-slate-hero,#18243A);--pkr-ui-gain:#2ACB91;--pkr-ui-loss:#FF7468;--pkr-ui-gutter:clamp(16px,2.25vw,40px);--pkr-ui-h1:clamp(36px,4.1vw,64px);--pkr-ui-h2:clamp(22px,1.75vw,28px);--pkr-ui-font:var(--font-body),Inter,Arial,sans-serif;--pkr-ui-gap:20px;--pkr-ui-hero-pad:clamp(22px,2.25vw,36px);

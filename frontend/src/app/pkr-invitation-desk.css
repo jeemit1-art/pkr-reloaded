@@ -3,17 +3,13 @@
    or casino theme selectors. Preserve all sharing and RSVP event handlers. */
 @layer pkr-invitation-desk {
  .pkr-invite-workflow{
-  --id-ink:#F5F5EF;--id-muted:#C6D3E7;--id-panel:#151D2E;--id-field:#18243A;--id-line:#415779;--id-accent:#C7FF3A;
-  --id-gain:#2ACB91;--id-warning:#F4D49A;--id-loss:#FF7468;
+  --id-ink:var(--pkr-personal-ink);--id-muted:var(--pkr-personal-muted);--id-panel:var(--pkr-personal-surface);--id-field:var(--pkr-personal-raised);--id-line:var(--pkr-personal-line);--id-accent:var(--pkr-personal-accent);
+  --id-gain:var(--pkr-personal-gain);--id-warning:var(--pkr-personal-warning);--id-loss:var(--pkr-personal-loss);
   display:flex!important;flex-direction:column!important;gap:24px!important;min-width:0!important;width:100%!important;
   max-width:none!important;margin:0!important;padding:20px 0 32px!important;
   background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;
   color:var(--id-ink)!important;-webkit-text-fill-color:var(--id-ink)!important;
   font:400 15px/1.5 var(--font-body),Inter,Arial,sans-serif!important;
- }
- html[data-pkr-personal-theme="light"] .pkr-invite-workflow{
-  --id-ink:#122039;--id-muted:#465B77;--id-panel:#FFFFFF;--id-field:#E9EDF4;--id-line:#BFCBDC;--id-accent:#334155;
-  --id-gain:#097647;--id-warning:#85510E;--id-loss:#B92740;
  }
  .pkr-invite-workflow *,.pkr-invite-workflow *::before,.pkr-invite-workflow *::after{box-sizing:border-box!important}
  .pkr-invite-workflow :is(h1,h2,h3,p,strong,small){
@@ -56,7 +52,7 @@
  .pkr-invite-buttons>button{flex:0 1 auto!important}
  /* A single intentionally slate lead panel, in both appearances. */
  .pkr-invite-workflow :is(.pkr-invite-empty-hero,.pkr-invite-session){
-  --id-ink:#F5F5EF;--id-muted:#C6D3E7;--id-line:#415779;--id-field:#26364D;--id-accent:#C7FF3A;
+  --id-ink:var(--pkr-brand-paper);--id-muted:var(--pkr-brand-muted);--id-line:var(--pkr-slate-line);--id-field:var(--pkr-slate-raised);--id-accent:var(--pkr-brand-lime);
   display:grid!important;align-items:center!important;gap:24px!important;min-width:0!important;
   background:#18243A!important;background-image:none!important;border:1px solid #415779!important;
   border-left:4px solid #C7FF3A!important;border-radius:12px!important;box-shadow:none!important;

@@ -6,29 +6,26 @@
    game calculations, settlement values and public marketing are excluded. */
 @layer pkr-flush-final {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
-  --pkr-private-flat-20261129-canvas:#0B0D14!important;
-  --pkr-private-flat-20261129-ink:#F5F5EF;
-  --pkr-private-flat-20261129-muted:#BECADF;
-  --pkr-private-flat-20261129-line:#36435A;
-  --pkr-private-flat-20261129-active:#C7FF3A;
-  --pkr-private-flat-20261129-button:#15253F;
+  --pkr-private-flat-20261129-canvas:var(--pkr-personal-canvas);
+  --pkr-private-flat-20261129-ink:var(--pkr-personal-ink);
+  --pkr-private-flat-20261129-muted:var(--pkr-personal-muted);
+  --pkr-private-flat-20261129-line:var(--pkr-personal-line);
+  --pkr-private-flat-20261129-active:var(--pkr-personal-accent);
+  --pkr-private-flat-20261129-button:var(--pkr-personal-raised);
   --pkr-private-flat-20261129-hero:var(--pkr-slate-hero,#18243A);
-  --pkr-private-flat-20261129-nav:#0D1424;
+  --pkr-private-flat-20261129-nav:var(--pkr-personal-nav);
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
-  --pkr-private-flat-20261129-canvas:#F5F3EC!important;
-  --pkr-private-flat-20261129-ink:#122039;
-  --pkr-private-flat-20261129-muted:#52627A;
-  --pkr-private-flat-20261129-line:#CED4D9;
-  --pkr-private-flat-20261129-active:var(--pkr-slate-accent,#C7FF3A);
-  --pkr-private-flat-20261129-button:#E9EDF2;
+  --pkr-private-flat-20261129-canvas:var(--pkr-personal-canvas);
+  --pkr-private-flat-20261129-ink:var(--pkr-personal-ink);
+  --pkr-private-flat-20261129-muted:var(--pkr-personal-muted);
+  --pkr-private-flat-20261129-line:var(--pkr-personal-line);
+  --pkr-private-flat-20261129-active:var(--pkr-personal-accent);
+  --pkr-private-flat-20261129-button:var(--pkr-personal-raised);
   --pkr-private-flat-20261129-hero:var(--pkr-slate-hero,#18243A);
-  --pkr-private-flat-20261129-nav:#10213B;
-  --pkr-personal-canvas:#F5F3EC!important;
-  --pkr-personal-surface:#F5F3EC!important;
-  --pkr-personal-raised:#EAEDEB!important;
-  --pkr-personal-ink:#122039!important;
-  --pkr-personal-muted:#52627A!important;
+  --pkr-private-flat-20261129-nav:var(--pkr-personal-nav);
+  
+  
   --bg:#F5F3EC!important;
   --bg2:#F5F3EC!important;
   --bg3:#EAEDEB!important;

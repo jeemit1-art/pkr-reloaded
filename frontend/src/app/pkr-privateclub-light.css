@@ -3,40 +3,23 @@
  * Hero photography remains dark for legibility, while working surfaces become light.
  */
 html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
- --pkr-personal-canvas:#f9f4f1;
- --pkr-personal-surface:#fffdfb;
- --pkr-personal-raised:#f4e9ec;
- --pkr-personal-line:#d9bdc6;
- --pkr-personal-control:#a07887;
- --pkr-personal-ink:#302431;
- --pkr-personal-muted:#654d5d;
- --pkr-personal-primary:#8b294b;
- --pkr-personal-primary-deep:#691f39;
- --pkr-personal-accent:#87324e;
- --pkr-personal-accent-surface:#f8e4e9;
- --pkr-personal-accent-line:#cb98a6;
- --pkr-personal-nav:#fffcf9;
- --pkr-personal-shadow:#35202b20;
- --pkr-personal-hero:#24101d;
- --pkr-personal-hero-deep:#140e1a;
- --pkr-personal-hero-live:#185645;
- --pkr-personal-gain:#186448;
- --pkr-personal-gain-surface:#e2f3e9;
- --pkr-personal-gain-line:#8bb49d;
- --pkr-personal-loss:#ac334e;
- --pkr-personal-loss-surface:#fae9ed;
- --pkr-personal-loss-line:#dea5b0;
- --pkr-personal-warning:#79501d;
- --pkr-personal-warning-surface:#fff1d9;
- --pkr-personal-warning-line:#d7b67d;
- --pkr-personal-on-dark:#fffaf6;
- --pkr-personal-on-dark-muted:#f6dfdf;
- --pkr-personal-on-dark-gold:#ffcd98;
- --pkr-personal-on-gold:#251321;
- --pkr-personal-gold-fill:#f7c58a;
- --pkr-personal-danger-fill:#a52e48;
- --pkr-personal-warning-fill:#805b29;
- --pkr-personal-scheme:light;
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
  --pkr-vg-ink:#302431;
  --pkr-vg-muted:#654d5d;
  --pkr-vg-cream:#78324b;

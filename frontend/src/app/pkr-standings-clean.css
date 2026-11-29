@@ -10,9 +10,6 @@
   background:transparent!important;background-image:none!important;border:0!important;
   padding:0!important;box-shadow:none!important;margin:0 0 24px!important;
  }
- html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) .pkr-standings-clean{
-  --rs-ink:#122039;--rs-muted:#465B77;--rs-line:#BFCBDC;--rs-hover:#E9EDF4;--rs-accent:#334155;--rs-gain:#097647;--rs-loss:#B92740;
- }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-standings-clean :is(.pkr-results-command-leaders,.pkr-results-board){
   box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:none!important;
   background:transparent!important;background-image:none!important;
