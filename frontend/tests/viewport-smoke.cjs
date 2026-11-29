@@ -294,7 +294,7 @@ async function test(){
          payments:[...document.querySelectorAll('.pkr-no-stat')].some(el=>el.textContent?.includes('PAYMENTS'))};
        });
        if(brand.blue!=='rgb(16, 70, 248)'||!brand.title.includes('THE NIGHT')||brand.action!=='rgb(199, 255, 58)'||
-          brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark!=='/brand/pkr-night-mark.svg'||!brand.payments)
+          brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark!=='/brand/pkr-powerplay-wordmark-badge.svg'||!brand.payments)
          errors.push(size.name+' PKR host banner, game pass and functional record cards regressed: '+JSON.stringify(brand));
        await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
      }
