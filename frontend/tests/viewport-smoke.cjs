@@ -72,6 +72,14 @@ const sizes=[
  {name:'tablet-landscape',width:1024,height:768},
  {name:'desktop',width:1440,height:900},
 ];
+async function chooseSavedLayout(page,mode){
+ await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});
+ const choices=page.getByRole('group',{name:'Poker room appearance choices'});
+ await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
+ await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
+ await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
+}
 async function test(){
  const browser=await chromium.launch({headless:true});
  const errors=[];
@@ -269,11 +277,10 @@ async function test(){
     const status=response?.error?404:200;
     await route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS'},body:JSON.stringify(response)});
    });
-   for(const item of [{id:'dashboard',url:'/dashboard',ready:'[data-testid="dual-dashboard"]'},{id:'insights',url:'/insights',ready:'.pkr-vnext-insights'},{id:'schedule',url:'/schedule',ready:'.pkr-schedule-page'},{id:'room',url:'/events/test-room',ready:'[data-testid="private-club-games"]'},{id:'game-detail',url:'/games/test-game',ready:'.pkr-game-detail'},{id:'rsvp',url:'/games/test-game/rsvp',ready:'.pkr-guest'},{id:'live-table',url:'/games/test-game/play',ready:'#gameScreen'},{id:'install',url:'/install?group=test-room',ready:'.pkr-install-vnext'}]){
+   for(const item of [{id:'dashboard',url:'/dashboard?home=night',ready:'[data-testid="dual-dashboard"]'},{id:'insights',url:'/insights',ready:'.pkr-vnext-insights'},{id:'schedule',url:'/schedule',ready:'.pkr-schedule-page'},{id:'room',url:'/events/test-room',ready:'[data-testid="private-club-games"]'},{id:'game-detail',url:'/games/test-game',ready:'.pkr-game-detail'},{id:'rsvp',url:'/games/test-game/rsvp',ready:'.pkr-guest'},{id:'live-table',url:'/games/test-game/play',ready:'#gameScreen'},{id:'install',url:'/install?group=test-room',ready:'.pkr-install-vnext'}]){
     try{
      await page.goto(BASE+item.url,{waitUntil:'domcontentloaded',timeout:40000});
      if(item.id==='dashboard'){
-       await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Game night',exact:true}).click();
        await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
        const brand=await page.evaluate(()=>{
         const hero=document.querySelector('.pkr-no-hero'),action=hero?.querySelector('.pkr-no-hero-cta');
@@ -286,7 +293,7 @@ async function test(){
        if(brand.blue!=='rgb(16, 70, 248)'||!brand.title.includes('THE NIGHT')||brand.action!=='rgb(199, 255, 58)'||
           brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark!=='/brand/pkr-night-mark.svg'||!brand.payments)
          errors.push(size.name+' PKR host banner, game pass and functional record cards regressed: '+JSON.stringify(brand));
-       await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
+       await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
      }
      await page.locator(item.ready).waitFor({state:'visible',timeout:25000});
      await page.waitForTimeout(350);
@@ -327,21 +334,23 @@ async function test(){
      if(item.id==='dashboard'){
        await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
        await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='command');
-       await page.locator('.pkr-dual-switch-actions button[aria-pressed="true"]').first().waitFor();
+       await page.locator('.pkr-home-priority-grid').first().waitFor({state:'visible'});
        await page.locator('.pkr-dual-hero-command').waitFor({state:'visible'});
        await page.locator('.pkr-dual-root .pkr-room-outstanding-total').waitFor({state:'visible'});
        if(await page.locator('.pkr-pro-hero').count())
          errors.push(size.name+' old dashboard hero still rendered');
        await page.screenshot({path:path.join(output,size.name+'-dashboard-command.png'),fullPage:false});
-       // Approval contract: visual hierarchy matches the supplied dual-dashboard prototype.
+       // Approval contract: unified hierarchy removes duplicate branding and appearance bars.
        // These are computed-style assertions, not just existence/overflow checks.
        const visualContract=await page.evaluate(()=>{
          const payment=document.querySelector('.pkr-dual-command .pkr-room-outstanding');
          const hero=document.querySelector('.pkr-dual-hero-command');
          const oldTopbar=document.querySelector('.pkr-app.pkr-dashboard > .pkr-topbar');
-         const brand=document.querySelector('.pkr-dual-brand-copy strong');
          return {
-           brandVisible:brand instanceof HTMLElement&&brand.getBoundingClientRect().width>20,
+           duplicateToolbar:!!document.querySelector('.pkr-dual-toolbar'),
+           duplicateAppearanceBar:!!document.querySelector('.pkr-dual-switcher'),
+           settingsAvailable:!!document.querySelector('.pkr-home-room-settings'),
+           priorityGrid:!!document.querySelector('.pkr-home-priority-grid'),
            oldTopbarHidden:!oldTopbar||getComputedStyle(oldTopbar).display==='none',
            paymentBackground:payment?getComputedStyle(payment).backgroundColor:'',
            paymentText:payment?getComputedStyle(payment).color:'',
@@ -350,24 +359,19 @@ async function test(){
            heroGradient:hero?getComputedStyle(hero).backgroundImage:'',
            heroHeading:hero?.querySelector('h3')?getComputedStyle(hero.querySelector('h3')).color:'',
            heroOverlays:hero?['::before','::after'].map(p=>{const s=getComputedStyle(hero,p);return {content:s.content,display:s.display,background:s.backgroundImage};}):[],
-           accountVisible:!!document.querySelector('.pkr-dual-account-trigger'),
          };
        });
-       if(!visualContract.brandVisible||!visualContract.oldTopbarHidden||!visualContract.accountVisible)
-         errors.push(size.name+' mockup header/branding contract failed '+JSON.stringify(visualContract));
+       if(visualContract.duplicateToolbar||visualContract.duplicateAppearanceBar||!visualContract.oldTopbarHidden||!visualContract.settingsAvailable||!visualContract.priorityGrid)
+         errors.push(size.name+' unified Home must remove duplicated bars and retain Room settings: '+JSON.stringify(visualContract));
        if(visualContract.paymentBackground!=='rgba(0, 0, 0, 0)')
          errors.push(size.name+' Full dashboard records must sit flush on the app canvas: '+JSON.stringify(visualContract));
        if(visualContract.heroSurface!=='rgb(24, 42, 72)'||visualContract.heroGradient!=='none'||
           !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visualContract.heroHeading)||visualContract.heroArtwork!=='none'||
           !visualContract.heroOverlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
          errors.push(size.name+' Dashboard should use solid slate and no abstract imagery: '+JSON.stringify(visualContract));
-       // Host switches between BOTH approved variants on every viewport.
-       const toggle=page.getByRole('button',{name:/Live Poker/});
-       if(!await toggle.isVisible())errors.push(size.name+' host layout chooser missing');
-       else {
-         await toggle.click();
-         await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
-         await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
+       // Host layout remains changeable in Account > Room settings on every device.
+       await chooseSavedLayout(page,'live');
+       {
          if(size.name==='small-phone'||size.name==='desktop'){
            await page.goto(BASE+'/results?room=test-room',{waitUntil:'domcontentloaded'});
            await page.locator('[data-testid="private-club-results"]').waitFor({state:'visible'});
@@ -407,7 +411,7 @@ async function test(){
             await page.screenshot({path:path.join(output,size.name+'-results-live-first-screen.png'),fullPage:false});
             await page.screenshot({path:path.join(output,size.name+'-results-live.png'),fullPage:true});
            await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
-           await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
+           await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
            await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
          }
          const liveSeatCount=await page.locator('.pkr-dual-felt-stage .pkr-dual-table-seat').count();
@@ -428,7 +432,7 @@ async function test(){
          if(geometry.controls.some(q=>q.w<70||q.left<0||q.right>geometry.width+1))
            errors.push(size.name+' live dashboard switch controls clipped '+JSON.stringify(geometry));
          await page.screenshot({path:path.join(output,size.name+'-dashboard-live.png'),fullPage:false});
-         await page.getByRole('button',{name:/Command Centre/}).click();
+         await chooseSavedLayout(page,'command');
          await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
          await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='command');
          if(layoutWrites!==2)errors.push(size.name+' layout toggle should save exactly two preferences');
