@@ -15,6 +15,7 @@ import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import './RoomDashboardDual.css';
 import './RoomDashboardRefit.css';
 import './DashboardDiscoverability.css';
+import './HomeDashboardHierarchy.css';
 
 type Props={
   room:Event;
