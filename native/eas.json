@@ -41,6 +41,18 @@
           "PKR_NATIVE_BUILD_PLATFORM": "ios"
         }
       }
+    },
+    "simulator": {
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
+      },
+      "ios": {
+        "simulator": true,
+        "env": {
+          "PKR_NATIVE_BUILD_PLATFORM": "ios"
+        }
+      }
     }
   },
   "submit": {
