@@ -95,7 +95,8 @@ async function runHost(browser,device){
   await page.getByRole('navigation',{name:'Game lobby filters'}).getByRole('button',{name:/Live/}).click();
   assert.equal(await page.locator('.pkr-pc-lobby-ticket.is-live').count(),1,'Live tab must show the true active game');
   await page.getByRole('navigation',{name:'Game lobby filters'}).getByRole('button',{name:/Completed/}).click();
-  assert((await page.locator('.pkr-pc-lobby-ticket').count())>=1,'Completed must display saved games');
+  await page.getByTestId('games-history-workspace').locator('.pkr-ds-history-row').first().waitFor({state:'visible'});
+   assert((await page.getByTestId('games-history-workspace').locator('.pkr-ds-history-row').count())>=1,'Completed must display saved games');
   await page.getByRole('navigation',{name:'Game lobby filters'}).getByRole('button',{name:/Upcoming/}).click();
   const going=page.getByRole('button',{name:/Going/}).first();
   await going.waitFor({state:'visible'});

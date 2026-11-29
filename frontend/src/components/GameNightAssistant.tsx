@@ -6,7 +6,9 @@ import {focusGame,hostReviewGames,recap} from '@/lib/smart-host';
 import {isLiveGame,isUnfinishedGame} from '@/lib/game-status';
 import PkrGlyph from '@/components/PkrGlyph';
 import RecordMetric from '@/components/RecordMetric';
+import HostActionCentre from '@/components/HostActionCentre';
 import {useDeviceRecord} from '@/components/useDeviceRecord';
+import CloudPlanningSync from '@/components/CloudPlanningSync';
 
 const empty={shared:false,attendance:false,physical:false};
 function parseChecks(v:unknown){const s=v as typeof empty;if(!s||typeof s.shared!=='boolean'||typeof s.attendance!=='boolean'||typeof s.physical!=='boolean')throw Error('Invalid checklist');return {shared:s.shared,attendance:s.attendance,physical:s.physical}}
@@ -50,6 +52,7 @@ export default function GameNightAssistant({roomId,userId,games,onSchedule}:{roo
  return <section className="pkr-smart pkr-smart-assistant" data-testid="game-night-assistant" aria-label="Game Night Assistant">
   <header className="pkr-smart-heading"><div><span className="pkr-smart-kicker">SMART HOST</span><h2>Game Night Assistant</h2><p>{status}{current?' · '+date(current.scheduled_at):''}</p></div>
    {current&&<button type="button" className="pkr-smart-button" onClick={()=>setRevision(v=>v+1)} disabled={snapshot.loading}>Refresh records</button>}</header>
+  <HostActionCentre key={roomId+':'+userId} roomId={roomId} games={games}/>
   {!current?<><p>Start with a date and game setup. Invitations and seat planning follow when a session is saved.</p><div className="pkr-smart-actions"><button type="button" className="pkr-smart-primary" onClick={onSchedule}>Schedule a game</button>{button('Hosting tools','/events/'+encodeURIComponent(roomId)+'?tab=games#pkr-host-tools')}</div></>:
   <>{snapshot.id===current.id&&snapshot.error&&<p role="alert">{snapshot.error}</p>}
    {!live&&!post&&<>
@@ -61,8 +64,9 @@ export default function GameNightAssistant({roomId,userId,games,onSchedule}:{roo
     {expanded&&<div className="pkr-smart-checklist">
       <div><PkrGlyph name="check"/><span><strong>Game scheduled</strong><small>{current.location||'Venue not recorded'} · {current.seats} seats</small></span></div>
       {([['shared','Invitations shared','You confirm the invitation has been sent.'],['attendance','Attendance reviewed',detail?confirmed+' confirmed RSVPs · '+seated+' assigned game seats':'Review the saved RSVP and seating records.'],['physical','Table and chips ready','Check your physical chip inventory and table before starting.']] as const).map(([key,label,sub])=><label key={key}><input type="checkbox" checked={checks.data[key]} disabled={!checks.ready} onChange={e=>checks.save({...checks.data,[key]:e.target.checked})}/><span><strong>{label}</strong><small>{sub}</small></span></label>)}
-      <p className="pkr-smart-muted">Manual checks are private to this device. They do not mark invitations as delivered or reserve seats.</p>{checks.error&&<p role="alert">{checks.error}</p>}
+      <p className="pkr-smart-muted">Manual checks are private to this account and club. They do not mark invitations as delivered or reserve seats.</p>{checks.error&&<p role="alert">{checks.error}</p>}
     </div>}
+    {expanded&&current&&<CloudPlanningSync key={roomId+':'+userId+':'+current.id} roomId={roomId} kind={'readiness:'+current.id} ready={checks.ready} data={checks.data} validate={parseChecks} saveLocal={checks.save} summary={v=>[v.shared?'Invitations shared':'Invitations not checked',v.attendance?'Attendance reviewed':'Attendance not checked',v.physical?'Table ready':'Table not checked'].join(' · ')}/>}
    </>}
    {live&&<><div className="pkr-smart-stat-row">
     <RecordMetric bare request={{kind:'players',title:'Players bought in',gameId:current.id,filter:'bought-in'}}><span>Players bought in</span><strong>{pending?.players??'—'}</strong></RecordMetric>

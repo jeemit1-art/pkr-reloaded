@@ -156,7 +156,14 @@ export type PkrNotification={
  id:string;event_id:string;category:'game'|'rsvp'|'results'|'payment'|'host';
  kind:string;title:string;body:string;target:string;created_at:number;read_at:number|null;actioned_at:number|null;
 };
+export interface HostPlanningRecord {event_id:string;kind:string;revision:number;updated_at:number|null;data:unknown;}
+export interface GameChangeHistoryPage {game_id:string;kind:'players'|'payments';rows:Record<string,unknown>[];next_offset:number|null;note:string;}
 export const api = {
+  hostPlanning:{
+    read:(roomId:string,kind:string)=>req<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+encodeURIComponent(kind),{cache:'no-store'}),
+    save:(roomId:string,kind:string,expected_revision:number,data:unknown)=>req<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+encodeURIComponent(kind),{method:'PUT',body:JSON.stringify({expected_revision,data})}),
+    history:(gameId:string,kind:'players'|'payments',offset:number)=>req<GameChangeHistoryPage>('/games/'+encodeURIComponent(gameId)+'/change-history?kind='+kind+'&offset='+offset,{cache:'no-store'}),
+  },
   notifications:{
     list:(event_id?:string)=>req<{items:PkrNotification[];unread:number;available:boolean}>(
       '/notifications'+(event_id?'?event_id='+encodeURIComponent(event_id):'')),

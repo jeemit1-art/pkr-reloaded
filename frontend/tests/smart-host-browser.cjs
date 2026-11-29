@@ -8,13 +8,25 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
  const browser=await chromium.launch({headless:true});
  try{for(const theme of ['dark','light'])for(const width of [390,1440]){
   const ctx=await browser.newContext({viewport:{width,height:width<500?873:1000},serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU',timezoneId:'Australia/Brisbane'});
-  const fixture=createFixture();let live=false;
+  const fixture=createFixture();let live=false;const planning=new Map();
   await ctx.addInitScript(({stored,theme})=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme);},{stored:initialStorage,theme});
   await ctx.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());if(u.origin===BASE)return route.continue();if(u.origin!==API&&u.origin!=='http://localhost:8787')return route.abort();
    const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
    const send=(data,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(data)});
    if(req.method()==='OPTIONS')return send({});
+   if(u.pathname.startsWith('/events/'+room.id+'/host-planning/')){
+    const kind=decodeURIComponent(u.pathname.split('/').pop()),prior=planning.get(kind)||{event_id:room.id,kind,revision:0,updated_at:null,data:null};
+    if(req.method()==='GET')return send(prior);
+    if(req.method()==='PUT'){
+     const body=JSON.parse(req.postData()||'{}');if(body.expected_revision!==prior.revision)return send({error:'Revision conflict'},409);
+     const record={event_id:room.id,kind,revision:prior.revision+1,updated_at:upcoming.created_at,data:body.data};planning.set(kind,record);return send(record);
+    }
+   }
+   if(req.method()==='GET'&&u.pathname==='/games/'+settled[0].id+'/change-history'){
+    const kind=u.searchParams.get('kind');
+    return send({game_id:settled[0].id,kind,rows:kind==='players'?[{id:1,revision:1,display_name:'Example A',old_buy_ins:0,new_buy_ins:1,old_buy_in_total:0,new_buy_in_total:5000,changed_at:settled[0].scheduled_at}]:[{id:'e',action:'confirm',previous_status:'payer_claimed',new_status:'paid',actor_name:'Example Host',created_at:settled[0].scheduled_at}],next_offset:null,note:'Recorded audit fixture'});
+   }
    if(req.method()==='GET'&&u.pathname==='/events/'+room.id+'/games')return send([...(live?[liveGame]:[upcoming]),...settled]);
    if(req.method()==='GET'&&u.pathname==='/games/'+settled[0].id+'/hands')return send([{id:'hand-one',hand_no:1,created_at:settled[0].scheduled_at,voided:0},{id:'hand-two',hand_no:2,created_at:settled[0].scheduled_at,voided:1}]);
    try{return send(fixture.resolve(u,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}
@@ -23,8 +35,11 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
   async function geometry(){const metrics=await page.evaluate(()=>Array.from(document.querySelectorAll('.pkr-smart')).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({w:e.clientWidth,scroll:e.scrollWidth})));assert(metrics.length);for(const m of metrics)assert(m.scroll<=m.w+5,JSON.stringify(m));}
   try{
    await page.goto(BASE+'/dashboard?home=night');const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
+   const actions=assistant.getByLabel('Host action centre');await actions.getByRole('button',{name:'Review actions'}).click();await wait(actions.getByText('1 membership approvals'));await wait(actions.getByText(/recorded payment actions/));await actions.getByRole('button',{name:'Hide actions'}).click();
    await assistant.getByRole('button',{name:'Show preparation checklist'}).click();
    await assistant.getByRole('checkbox',{name:/Invitations shared/}).check();await wait(assistant.getByText('2 of 4',{exact:true}));
+   const syncPlanning=assistant.getByLabel('Cross-device planning sync');await syncPlanning.getByRole('button',{name:'Check cloud copy'}).click();await wait(syncPlanning.getByText('No cloud copy yet'));await syncPlanning.getByRole('button',{name:'Save device copy to cloud'}).click();await syncPlanning.getByRole('button',{name:'Confirm save'}).click();await wait(syncPlanning.getByText('Cloud copy saved. Other signed-in devices can load it.'));
+   await assistant.getByRole('checkbox',{name:/Invitations shared/}).uncheck();await syncPlanning.getByRole('button',{name:'Load cloud copy'}).click();await syncPlanning.getByRole('button',{name:'Confirm load'}).click();assert(await assistant.getByRole('checkbox',{name:/Invitations shared/}).isChecked());
    await page.reload();await wait(assistant);await assistant.getByRole('button',{name:'Show preparation checklist'}).click();assert(await assistant.getByRole('checkbox',{name:/Invitations shared/}).isChecked());
    await page.goto(BASE+'/events/'+room.id+'?tab=games');const tools=page.getByRole('region',{name:'Host planning tools'});await wait(tools);
    await tools.getByRole('button',{name:/Chip inventory/}).click();const inventory=tools.getByRole('region',{name:'Physical chip inventory'});await wait(inventory);
@@ -43,6 +58,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    const templates=dialog.getByRole('region',{name:'Reusable game templates'});await wait(templates);
    const venue=dialog.getByPlaceholder("e.g. Mike's place");await venue.fill('Example venue');await templates.getByPlaceholder('e.g. Friday cash game').fill('Friday template');await templates.getByRole('button',{name:'Save template'}).click();await visibleText(templates,/Template saved/);await venue.fill('Changed venue');await templates.getByRole('button',{name:'Apply',exact:true}).click();assert.equal(await venue.inputValue(),'Example venue');
    await page.goto(BASE+'/games/'+settled[0].id);const recap=page.getByTestId('game-night-recap');await wait(recap);await visibleText(recap,/Saved results are reconciled/);await recap.getByRole('button',{name:/Hand records/}).click();await wait(recap.getByText('1 non-voided hand records · 1 voided. Only recorded hands are counted.'));await recap.getByRole('button',{name:'Recorded activity',exact:true}).click();await visibleText(recap,/Session created|Player result saved|RSVP record/);await geometry();
+   const changes=recap.getByLabel('Host change history');await changes.getByRole('button',{name:'View changes'}).click();await wait(changes.getByText('Example A · revision 1'));await changes.getByRole('button',{name:'Payment events'}).click();await wait(changes.getByText(/payer_claimed → paid · Example Host/));await changes.getByRole('button',{name:'Hide history'}).click();
    await recap.getByRole('button',{name:/Saved game transfers/}).click();const records=page.locator('dialog.pkr-record-dialog[open]');await wait(records);await wait(records.locator('.pkr-record-row').first());assert.equal(await records.locator('.pkr-record-row').count(),transfersFor(settled[0]).length);
    if(theme==='dark'&&width===390){
     live=true;await page.goto(BASE+'/games/'+liveGame.id+'/play');await page.getByRole('button',{name:'Open table controls'}).click();const sync=page.getByTestId('table-sync-status');await wait(sync.getByText('No queued changes',{exact:true}));
@@ -50,6 +66,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));await wait(sync.getByText('No queued changes',{exact:true}));live=false;
    }
    fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
+   const performance=page.getByRole('region',{name:'My game performance'});await performance.getByRole('button',{name:'Explore results'}).click();await wait(performance.getByText('Verified games'));assert.equal(await performance.locator('.pkr-smart-record-row').count(),5);await performance.getByRole('button',{name:'Last 10 games'}).click();await wait(performance.locator('.pkr-smart-record-row').nth(9));assert.equal(await performance.locator('.pkr-smart-record-row').count(),10);await geometry();
    await page.goto(BASE+'/events/'+room.id+'?tab=games');await wait(page.getByTestId('private-club-games'));assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0);
    assert.equal(fixture.state.writes.length,0,JSON.stringify(fixture.state.writes));console.log('PASS smart host',theme,width,'host + member, import safeguards, templates, chip plan, practice, recap, exact-game records, no writes');
   }catch(e){await page.screenshot({path:'/tmp/pkr-smart-failure-'+theme+'-'+width+'.png',fullPage:true}).catch(()=>{});console.error('FAIL',theme,width,page.url(),e);throw e}finally{await ctx.close()}

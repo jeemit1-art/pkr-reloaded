@@ -42,6 +42,9 @@ spec = importlib.util.spec_from_file_location("pkr_release", root / "scripts/dep
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 assert release.rehearse_profile_migration(db) is True
+assert release.rehearse_host_planning_migration(db) is True
+assert db.execute("SELECT COUNT(*) FROM host_planning_records").fetchone()[0] == 0
+assert db.execute("SELECT buy_ins,buy_in_total,cashout,net FROM game_players WHERE game_id='game'").fetchone() == before
 original_query = release.remote_query
 try:
     release.remote_query = lambda sql: []

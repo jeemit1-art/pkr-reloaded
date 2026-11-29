@@ -2,6 +2,7 @@
 import {useState} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import {useDeviceRecord} from '@/components/useDeviceRecord';
+import CloudPlanningSync from '@/components/CloudPlanningSync';
 import {brisbaneDate,chipSummary,parseChipPlan,parseImported,reviewCsv,IMPORT_HEADER,type ChipPlan,type ImportedSession,type ImportReview} from '@/lib/smart-host';
 import {fmt,fmtSign,type Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
@@ -39,7 +40,9 @@ function ChipInventory({userId,roomId}:{userId:string;roomId:string}){
   </div>
   {summary?<div className="pkr-smart-stat-row"><div><span>Starting stack</span><strong>{summary.stack.toLocaleString('en-AU')}</strong></div><div><span>Inventory value (chip units)</span><strong>{summary.totalValue.toLocaleString('en-AU')}</strong></div></div>:<p role="alert">Enter whole quantities and unique positive denominations.</p>}
   {summary&&<p role="status" data-tone={summary.ready?'gain':'warning'}>{summary.ready?'Enough chips for the planned starting stacks.':'The starting stack is empty or at least one denomination is short.'}</p>}
-  <p className="pkr-smart-muted">Saved per account and club on this device. This planner does not allocate chips in a live game.</p>
+  <p className="pkr-smart-muted">Saved per account and club on this device. Use Cloud sync to share saved chip plans. This planner does not allocate chips in a live game.</p>
+  <CloudPlanningSync key={userId+':'+roomId+':chips'} roomId={roomId} kind="chips" ready={saved.ready&&!draft} data={saved.data} validate={parseChipPlan} saveLocal={saved.save} summary={v=>v.players+' players · '+v.rows.length+' denominations · starting stack '+chipSummary(v).stack}/>
+  {draft&&<p className="pkr-smart-muted">Save or discard the chip draft before synchronising.</p>}
   {notice&&<p role="status">{notice}</p>}{saved.error&&<p role="alert">{saved.error}</p>}
  </section>
 }

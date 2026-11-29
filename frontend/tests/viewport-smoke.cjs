@@ -620,7 +620,7 @@ async function test(){
          errors.push(size.name+' game detail must use official surface token and bundled Inter: '+JSON.stringify(summary));
      }
      if(item.id==='install'&&size.width>=1100){
-       const card=await page.locator('.pkr-install-card').first().boundingBox();
+       const card=await page.getByTestId('friendly-install-guide').locator('.pkr-setup-panel').first().boundingBox();
        const sidebar=await page.locator('.pkr-persistent-nav').boundingBox();
        if(card&&sidebar&&card.x<sidebar.x+sidebar.width-1)errors.push(size.name+' install card hidden under sidebar');
      }

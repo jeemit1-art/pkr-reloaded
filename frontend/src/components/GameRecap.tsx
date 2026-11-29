@@ -4,6 +4,7 @@ import {api,fmt,type GameDetail} from '@/lib/api';
 import {recap,savedActivity,transferReview} from '@/lib/smart-host';
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
+import GameChangeHistory from '@/components/GameChangeHistory';
 const date=(s:number)=>new Date(s*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:boolean;onShare:()=>void}){
  const totals=recap(game),[showActivity,setShowActivity]=useState(false),[showHands,setShowHands]=useState(false);
@@ -53,6 +54,7 @@ export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:
    <div className="pkr-smart-records">{activity.slice(activityPage*10,(activityPage+1)*10).map(r=><div key={r.id}><span><strong>{r.label}</strong><small>{r.detail}</small></span><small>{date(r.at)}</small></div>)}</div>
    {activity.length===0&&<p>No timestamped activity available.</p>}
    <div className="pkr-smart-actions"><button type="button" className="pkr-smart-button" disabled={activityPage===0} onClick={()=>setActivityPage(v=>v-1)}>Previous</button><button type="button" className="pkr-smart-button" disabled={(activityPage+1)*10>=activity.length} onClick={()=>setActivityPage(v=>v+1)}>Next</button></div></div>}
+  {isHost&&<GameChangeHistory key={game.id} gameId={game.id}/>}
   <p className="pkr-smart-muted">Duration and hand totals are not estimated. Missing amounts remain unknown.</p>
  </section>
 }
