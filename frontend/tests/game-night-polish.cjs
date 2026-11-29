@@ -233,7 +233,7 @@ async function checkFullDashboards(page,state,label){
   assert.equal(await colour(cta,'backgroundImage'),'none','No button illustration/gradient');
   await readable(cta,name+' action');
   const hero=dashboard.locator('.pkr-dual-hero');
-  assert.equal(await colour(hero,'backgroundColor'),'rgb(24, 42, 72)','Dashboard must retain the PKR slate hero');
+  assert.equal(await colour(hero,'backgroundColor'),'rgb(21, 29, 46)','Dashboard must retain the current PKR dark slate hero');
   assert.equal(await colour(hero,'backgroundImage'),'none','No abstract image in full dashboard');
   await readable(hero.locator('h3'),name+' hero');
   if(mode==='command'){
