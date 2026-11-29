@@ -1,3 +1,4 @@
+import {financialBatch,financialWrite} from '../financial-audit';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -133,7 +134,7 @@ tournament.post('/games/:id/tournament/setup', authMiddleware, async (c) => {
     `).bind(generateId(),gameId,lv.level_num,lv.small_blind,lv.big_blind,
       lv.ante??0,lv.duration_secs,lv.is_break?1:0,gameId));
   }
-  const result=await c.env.DB.batch(statements);
+  const result=await financialBatch(c,gameId,'tournament_setup',statements);
   if(!result[0]?.meta?.changes)return c.json({
     error:'Another host changed the tournament while it was being configured.',
     code:'TOURNAMENT_STATE_CONFLICT',
@@ -332,7 +333,7 @@ tournament.post('/games/:id/tournament/rebuy', authMiddleware, async (c) => {
     return c.json({error:'Rebuy or add-on is not allowed at this level.',
       code:'REBUY_NOT_ALLOWED'},409);
   const now=Math.floor(Date.now()/1000);
-  const result=await c.env.DB.batch([
+  const result=await financialBatch(c,gameId,'tournament_rebuy',[
     c.env.DB.prepare(`
       UPDATE tournament_state SET total_chips_in_play=total_chips_in_play+?
       WHERE game_id=? AND status='running'
@@ -384,7 +385,7 @@ tournament.post('/games/:id/tournament/eliminate', authMiddleware, async (c) => 
   // All position counts live IN THIS INSERT; two hosts cannot assign the same
   // place based on a stale browser count. The unique player constraint prevents
   // duplicate eliminations even if the browser retries.
-  const written=await c.env.DB.prepare(`
+  const written=await financialWrite(c,gameId,'tournament_elimination',c.env.DB.prepare(`
     INSERT INTO tournament_eliminations
       (id,game_id,player_name,finishing_position,eliminated_at)
     SELECT ?,?,?,(
@@ -399,7 +400,7 @@ tournament.post('/games/:id/tournament/eliminate', authMiddleware, async (c) => 
       WHERE game_id=? AND status IN ('running','paused'))
     ON CONFLICT(game_id,player_name) DO NOTHING
   `).bind(generateId(),gameId,playerName,gameId,gameId,now,
-    gameId,gameId,gameId,playerName,gameId).run();
+    gameId,gameId,gameId,playerName,gameId),2);
   const recorded=await c.env.DB.prepare(
     'SELECT finishing_position FROM tournament_eliminations WHERE game_id=? AND player_name=?'
   ).bind(gameId,playerName).first<{finishing_position:number}>();

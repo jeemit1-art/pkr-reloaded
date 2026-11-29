@@ -157,12 +157,16 @@ export type PkrNotification={
  kind:string;title:string;body:string;target:string;created_at:number;read_at:number|null;actioned_at:number|null;
 };
 export interface HostPlanningRecord {event_id:string;kind:string;revision:number;updated_at:number|null;data:unknown;}
-export interface GameChangeHistoryPage {game_id:string;kind:'players'|'payments';rows:Record<string,unknown>[];next_offset:number|null;note:string;}
+export interface GameChangeHistoryPage {game_id:string;kind:'players'|'payments'|'actions';rows:Record<string,unknown>[];next_offset:number|null;note:string;}
+export type HistoricalInput={source_id:string;date:string;time:string;venue:string;rows:{source_name:string;member_id:string;buy_ins:number;buy_in_total:number;cashout:number}[]};
+export type HistoricalPreview={preview_hash:string;review:Omit<HistoricalInput,'rows'>&{event_id:string;total:number;rows:(HistoricalInput['rows'][number]&{member_name:string;net:number})[];payment_history:'unverified'};conflicts:{id:string;scheduled_at:number;status:string}[];already_imported:string|null;can_import:boolean};
 export const api = {
   hostPlanning:{
+    previewHistorical:(roomId:string,session:HistoricalInput)=>req<HistoricalPreview>('/events/'+encodeURIComponent(roomId)+'/historical-imports/preview',{method:'POST',body:JSON.stringify(session)}),
+    importHistorical:(roomId:string,session:HistoricalInput,preview_hash:string)=>req<{ok:boolean;game_id:string;already_imported:boolean}>('/events/'+encodeURIComponent(roomId)+'/historical-imports',{method:'POST',body:JSON.stringify({session,preview_hash,confirm:'IMPORT_REVIEWED_HISTORY'})}),
     read:(roomId:string,kind:string)=>req<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+encodeURIComponent(kind),{cache:'no-store'}),
     save:(roomId:string,kind:string,expected_revision:number,data:unknown)=>req<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+encodeURIComponent(kind),{method:'PUT',body:JSON.stringify({expected_revision,data})}),
-    history:(gameId:string,kind:'players'|'payments',offset:number)=>req<GameChangeHistoryPage>('/games/'+encodeURIComponent(gameId)+'/change-history?kind='+kind+'&offset='+offset,{cache:'no-store'}),
+    history:(gameId:string,kind:'players'|'payments'|'actions',offset:number)=>req<GameChangeHistoryPage>('/games/'+encodeURIComponent(gameId)+'/change-history?kind='+kind+'&offset='+offset,{cache:'no-store'}),
   },
   notifications:{
     list:(event_id?:string)=>req<{items:PkrNotification[];unread:number;available:boolean}>(
@@ -433,6 +437,7 @@ export interface Game {
   id:string; event_id:string; scheduled_at:number; location:string|null; notes:string|null;
   seats:number; status:string; live_token:string|null;
   results_token:string|null; created_at:number; player_count?:number; variance?:number|null;
+  historical_import?:boolean;historical_date?:string;historical_imported_at?:number;payment_history?:'unverified';
 }
 export interface Rsvp { id:string; game_id:string; display_name:string; whatsapp:string|null; status:string; created_at:number; }
 export interface GamePlayer {

@@ -15,7 +15,7 @@ try:
     responses=iter(["404","404","401"])
     def delayed(*args,**kwargs):
         if args[-1].endswith("/health"):
-            return json.dumps({"release":"settlement-v2-github-20261028","environment":"production","features":{"settlement_v2":True}})
+            return json.dumps({"release":"settlement-v2-github-20261028","environment":"production","features":{"settlement_v2":True,"financial_actor_audit":True,"historical_import":True}})
         return next(responses)
     release.command=delayed
     release.check_api_route(attempts=3,delay_seconds=0)
@@ -40,9 +40,33 @@ try:
     else:
         raise AssertionError("Persistent 404 was incorrectly accepted")
 
+    def missing_actor_flag(*args,**kwargs):
+        if args[-1].endswith("/health"):
+            return json.dumps({"release":"settlement-v2-github-20261028","environment":"production","features":{"settlement_v2":True,"historical_import":True}})
+        return "401"
+    release.command=missing_actor_flag
+    try:
+        release.check_api_route(attempts=2,delay_seconds=0)
+    except release.Stop:
+        pass
+    else:
+        raise AssertionError("Worker without active actor audit was incorrectly accepted")
+
+    def missing_history_flag(*args,**kwargs):
+        if args[-1].endswith("/health"):
+            return json.dumps({"release":"settlement-v2-github-20261028","environment":"production","features":{"settlement_v2":True,"financial_actor_audit":True}})
+        return "401"
+    release.command=missing_history_flag
+    try:
+        release.check_api_route(attempts=2,delay_seconds=0)
+    except release.Stop:
+        pass
+    else:
+        raise AssertionError("Worker without active historical import was incorrectly accepted")
+
     def wrong_release(*args,**kwargs):
         if args[-1].endswith("/health"):
-            return json.dumps({"release":"old","environment":"production","features":{"settlement_v2":True}})
+            return json.dumps({"release":"old","environment":"production","features":{"settlement_v2":True,"financial_actor_audit":True,"historical_import":True}})
         return "401"
     release.command=wrong_release
     try:

@@ -175,7 +175,7 @@ events.get('/:id/settlement-ledger', authMiddleware, async (c) => {
   if (!await requireEventRole(c,eventId,'member')) return c.json({error:'Forbidden'},403);
   // D1 batch executes these reads in a consistent transaction. Use the
   // existing settled-game records, including games with no recorded transfers.
-  const [games,transfers] = await c.env.DB.batch([
+  const [games,transfers,history] = await c.env.DB.batch([
     c.env.DB.prepare(`
       SELECT id,event_id,scheduled_at,location,notes,seats,status,
              live_token,results_token,created_at
@@ -190,9 +190,11 @@ events.get('/:id/settlement-ledger', authMiddleware, async (c) => {
       WHERE g.event_id=? AND g.status='settled'
       ORDER BY g.scheduled_at DESC,t.id
     `).bind(eventId),
+    ...(c.env.PKR_HISTORICAL_IMPORT_V1==='1'?[c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE event_id=?').bind(eventId)]:[])
   ]);
+  const historicalIds=new Set((history?.results||[]).map(r=>String((r as {game_id:string}).game_id)));
   return c.json({
-    games:games.results.map(game=>clientSafeGame(game as Record<string,unknown>)),
+    games:games.results.map(game=>({...clientSafeGame(game as Record<string,unknown>),...(historicalIds.has(String((game as any).id))?{historical_import:true,payment_history:'unverified'}:{})})),
     transfers:transfers.results,
   });
 });

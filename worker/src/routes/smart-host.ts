@@ -64,14 +64,17 @@ smart.get('/games/:id/change-history',authMiddleware,async c=>{
  if(!game||!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host required'},403);
  c.header('Cache-Control','private, no-store');
  const kind=c.req.query('kind'),raw=c.req.query('offset')||'0',offset=Number(raw);
- if(!['players','payments'].includes(kind||'')||!/^\d{1,6}$/.test(raw)||!Number.isSafeInteger(offset)||offset>100000)return c.json({error:'Invalid audit page'},400);
+ if(!['players','payments','actions'].includes(kind||'')||!/^\d{1,6}$/.test(raw)||!Number.isSafeInteger(offset)||offset>100000)return c.json({error:'Invalid audit page'},400);
  try{
-  const sql=kind==='players'?
+  if(kind==='actions'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1')return c.json({error:'Actor-attributed audit is not activated in this environment'},503);
+  const sql=kind==='actions'?
+   'SELECT a.id,a.entity_type,a.entity_id,a.operation,a.actor_id,a.action,a.request_id,a.old_json,a.new_json,a.changed_at,u.name AS actor_name FROM pkr_financial_actor_events a LEFT JOIN users u ON u.id=a.actor_id WHERE a.game_id=? ORDER BY a.id DESC LIMIT 51 OFFSET ?':
+   kind==='players'?
    'SELECT a.id,a.user_id,a.revision,a.old_buy_ins,a.new_buy_ins,a.old_buy_in_total,a.new_buy_in_total,a.old_cashout,a.new_cashout,a.old_seat_number,a.new_seat_number,a.changed_at,p.display_name FROM game_financial_audit a LEFT JOIN game_players p ON p.game_id=a.game_id AND p.user_id=a.user_id WHERE a.game_id=? ORDER BY a.id DESC LIMIT 51 OFFSET ?':
    'SELECT e.id,e.transfer_id,e.actor_id,e.action,e.previous_status,e.new_status,e.created_at,u.name AS actor_name FROM settlement_confirmation_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.game_id=? ORDER BY e.created_at DESC,e.id DESC LIMIT 51 OFFSET ?';
   const rows=(await c.env.DB.prepare(sql).bind(id,offset).all()).results;
   return c.json({game_id:id,kind,rows:rows.slice(0,50),next_offset:rows.length>50?offset+50:null,
-   note:kind==='players'?'Recorded player revisions. Actor identity is not recorded by these triggers.':'Recorded payment status changes, not bank transfer confirmations.'});
+   note:kind==='actions'?'Actor-attributed transaction history from activation onward. Unattributed actions are not assigned to a guessed account.':kind==='players'?'Original player revisions. Earlier actor identities were not recorded.':'Recorded payment status changes, not bank transfer confirmations.'});
  }catch{return failure(c);}
 });
 export default smart;

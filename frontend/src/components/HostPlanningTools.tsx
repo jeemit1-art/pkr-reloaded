@@ -4,6 +4,7 @@ import PkrGlyph from '@/components/PkrGlyph';
 import {useDeviceRecord} from '@/components/useDeviceRecord';
 import CloudPlanningSync from '@/components/CloudPlanningSync';
 import HistoricalReview from '@/components/HistoricalReview';
+import OfficialHistoryImport from '@/components/OfficialHistoryImport';
 import {brisbaneDate,chipSummary,parseChipPlan,parseImported,reviewCsv,IMPORT_HEADER,type ChipPlan,type ImportedSession,type ImportReview} from '@/lib/smart-host';
 import {fmt,fmtSign,type Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
@@ -47,7 +48,7 @@ function ChipInventory({userId,roomId}:{userId:string;roomId:string}){
   {notice&&<p role="status">{notice}</p>}{saved.error&&<p role="alert">{saved.error}</p>}
  </section>
 }
-function ImportArchive({userId,roomId,games}:{userId:string;roomId:string;games:Game[]}){
+function ImportArchive({userId,roomId,games,isOwner=false}:{userId:string;roomId:string;games:Game[];isOwner?:boolean}){
  const saved=useDeviceRecord(userId,roomId,'historical-reference',blankArchive,parseImported);
  const [review,setReview]=useState<ImportReview|null>(null),[reading,setReading]=useState(false),[notice,setNotice]=useState(''),[consent,setConsent]=useState(false);
  const [showId,setShowId]=useState(''),[query,setQuery]=useState('');
@@ -80,7 +81,7 @@ function ImportArchive({userId,roomId,games}:{userId:string;roomId:string;games:
    <label className="pkr-smart-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I reviewed this batch and agree to keep names and financial reference records on this device only. Do not use on a shared device.</label>
    <div className="pkr-smart-actions"><button type="button" className="pkr-smart-primary" disabled={!consent||!saved.ready||!!review.errors.length||!!duplicates.length||!review.sessions.length} onClick={commit}>Save reference archive</button><button type="button" className="pkr-smart-button" onClick={()=>setReview(null)}>Discard preview</button></div>
   </div>}
-  <p className="pkr-smart-muted">Device reference only. These records never create live games, change the leaderboard, transfer money or generate outstanding payments. Server-wide historical migration is a separate reconciliation process.</p>
+  <p className="pkr-smart-muted">Saving the reference archive alone never changes official results. The club owner may separately review and confirm an eligible cash-game import below. Payment evidence is not inferred.</p>
   {saved.data.length>0&&<div className="pkr-smart-review">
    <h4>Imported reference archive ({saved.data.length})</h4><label>Find imported sessions<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Date, venue or session ID"/></label>
    <div className="pkr-smart-records">{shown.slice(0,20).map(s=><button type="button" key={s.id} className="pkr-smart-record-row" onClick={()=>setShowId(s.id)}><span><strong>{s.date} · {s.venue||s.id}</strong><small>{s.players.length} player records</small></span><PkrGlyph name="chevron-right"/></button>)}</div>
@@ -88,6 +89,7 @@ function ImportArchive({userId,roomId,games}:{userId:string;roomId:string;games:
    {selected&&<div className="pkr-smart-review"><div className="pkr-smart-heading"><h4>{selected.date} · {selected.venue||selected.id}</h4><button className="pkr-smart-button" type="button" onClick={()=>setShowId('')}>Close records</button></div>
     <div className="pkr-smart-records">{selected.players.map(p=><div key={p.player}><span><strong>{p.player}</strong><small>{fmt(p.buyIn)} in · {fmt(p.cashOut)} out</small></span><strong data-tone={p.cashOut>p.buyIn?'gain':p.cashOut<p.buyIn?'loss':'normal'}>{fmtSign(p.cashOut-p.buyIn)}</strong></div>)}</div>
     <HistoricalReview key={roomId+':'+selected.id} roomId={roomId} session={selected}/>
+    {isOwner&&<OfficialHistoryImport key={'official:'+roomId+':'+selected.id} roomId={roomId} session={selected}/>}
     <button type="button" className="pkr-smart-button" onClick={()=>{if(window.confirm('Remove this local reference session? Official game records will not change.')&&saved.save(saved.data.filter(s=>s.id!==selected.id)))setShowId('')}}>Remove reference session</button></div>}
    <button type="button" className="pkr-smart-button" onClick={()=>{if(window.confirm('Remove the entire imported reference archive from this device?')&&saved.reset()){setShowId('');setNotice('Reference archive removed.')}}}>Clear device archive</button>
   </div>}
@@ -111,7 +113,7 @@ function PracticeGame(){
   {step!==0&&<button type="button" className="pkr-smart-button" onClick={reset}>Reset practice</button>}
  </section>
 }
-export default function HostPlanningTools({userId,roomId,games,onOpenTable,onSchedule}:{userId:string;roomId:string;games:Game[];onOpenTable:(id:string)=>void;onSchedule:()=>void}){
+export default function HostPlanningTools({userId,roomId,games,onOpenTable,onSchedule,isOwner=false}:{userId:string;roomId:string;games:Game[];onOpenTable:(id:string)=>void;onSchedule:()=>void;isOwner?:boolean}){
  const [opened,setOpened]=useState<'chips'|'import'|'practice'|null>(null);
  const live=games.filter(g=>g.event_id===roomId&&isLiveGame(g));
  useEffect(()=>{
@@ -127,7 +129,7 @@ export default function HostPlanningTools({userId,roomId,games,onOpenTable,onSch
   {live.length>1&&<div className="pkr-smart-review"><h3>Active sessions</h3><p>These are independently recorded games, not a linked multi-table tournament.</p><div className="pkr-smart-records">{live.map(g=><button key={g.id} type="button" className="pkr-smart-record-row" onClick={()=>onOpenTable(g.id)}><span><strong>{date(g.scheduled_at)}</strong><small>{g.location||'Venue not recorded'} · {g.seats} seats</small></span><PkrGlyph name="chevron-right"/></button>)}</div></div>}
   <div className="pkr-smart-tool-list">{([{key:'chips',title:'Chip inventory',detail:'Count and plan physical starting stacks',icon:'table'},{key:'import',title:'Historical import',detail:'Validate and review an Excel CSV export',icon:'history'},{key:'practice',title:'Practice mode',detail:'Learn the host workflow without real records',icon:'help'}] as const).map(tool=><div key={tool.key}>
    <button type="button" className="pkr-smart-record-row" aria-expanded={opened===tool.key} onClick={()=>setOpened(v=>v===tool.key?null:tool.key)}><PkrGlyph name={tool.icon}/><span><strong>{tool.title}</strong><small>{tool.detail}</small></span><PkrGlyph name="chevron-right"/></button>
-   {opened===tool.key&&<div className="pkr-smart-tool-body">{tool.key==='chips'?<ChipInventory key={userId+roomId} userId={userId} roomId={roomId}/>:tool.key==='import'?<ImportArchive key={userId+roomId} userId={userId} roomId={roomId} games={games}/>:<PracticeGame/>}</div>}
+   {opened===tool.key&&<div className="pkr-smart-tool-body">{tool.key==='chips'?<ChipInventory key={userId+roomId} userId={userId} roomId={roomId}/>:tool.key==='import'?<ImportArchive key={userId+roomId} userId={userId} roomId={roomId} games={games} isOwner={isOwner}/>:<PracticeGame/>}</div>}
   </div>)}</div>
  </section>
 }

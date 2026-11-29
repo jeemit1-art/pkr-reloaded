@@ -1,3 +1,4 @@
+import {financialBatch,financialWrite} from '../financial-audit';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env, SettleRequest, Transfer } from '../types';
@@ -56,6 +57,11 @@ games.get('/events/:eventId/games', authMiddleware, async (c) => {
   if (status) { q+=' AND g.status=?'; b.push(status); }
   q+=' ORDER BY g.scheduled_at DESC';
   const rows = await c.env.DB.prepare(q).bind(...b).all();
+  if(c.env.PKR_HISTORICAL_IMPORT_V1==='1'){
+    const imports=await c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE event_id=?').bind(eventId).all<{game_id:string}>();
+    const ids=new Set(imports.results.map(r=>r.game_id));
+    return c.json(rows.results.map(g=>({...clientSafeGame(g as Record<string,unknown>),historical_import:ids.has(String((g as any).id))})));
+  }
   return c.json(rows.results.map(clientSafeGame));
 });
 
@@ -210,7 +216,8 @@ games.get('/games/:id', authMiddleware, async (c) => {
   const transfers = game.status==='settled'
     ? (await c.env.DB.prepare('SELECT * FROM settlement_transfers WHERE game_id=?').bind(gameId).all()).results
     : [];
-  return c.json({...clientSafeGame(game), buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers});
+  const historical=c.env.PKR_HISTORICAL_IMPORT_V1==='1'?await c.env.DB.prepare('SELECT local_date,imported_at FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first<{local_date:string;imported_at:number}>():null;
+  return c.json({...clientSafeGame(game), buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
 });
 
 /* ── Update game ── */
@@ -280,9 +287,9 @@ games.post('/games/:id/cancel', authMiddleware, async (c) => {
     return c.json({error:'Cannot cancel a settled game. Unsettle it first.'},409);
   }
   if (game.status === 'cancelled') return c.json({ok:true,status:'cancelled'});
-  const result = await c.env.DB.prepare(
+  const result = await financialWrite(c,gameId,'cancel_game',c.env.DB.prepare(
     "UPDATE games SET status='cancelled' WHERE id=? AND status IN ('scheduled','lobby','active')"
-  ).bind(gameId).run();
+  ).bind(gameId),2);
   if (result.meta.changes === 0) return c.json({error:'Game state changed, reload before cancelling'},409);
   const eventName=await c.env.DB.prepare('SELECT name FROM events WHERE id=?')
     .bind(game.event_id).first<{name:string}>();
@@ -308,7 +315,7 @@ games.delete('/games/:id', authMiddleware, async(c)=>{
   // One conditional DELETE prevents a racing buy-in, hand or settlement
   // from being erased after an earlier "is this game empty?" preflight.
   // Active or settled games always retain their player/accounting records.
-  const result=await c.env.DB.prepare(`
+  const result=await financialWrite(c,gameId,'delete_unused_game',c.env.DB.prepare(`
     DELETE FROM games WHERE id=? AND status IN ('scheduled','lobby','cancelled')
     AND NOT EXISTS (
       SELECT 1 FROM game_players WHERE game_id=?
@@ -329,7 +336,7 @@ games.delete('/games/:id', authMiddleware, async(c)=>{
     AND NOT EXISTS (SELECT 1 FROM hand_actions WHERE game_id=?)
     AND NOT EXISTS (SELECT 1 FROM hand_results WHERE game_id=?)
   `).bind(gameId,gameId,gameId,gameId,gameId,gameId,gameId,gameId,
-    gameId,gameId,gameId,gameId,gameId).run();
+    gameId,gameId,gameId,gameId,gameId),3);
   if(!result.meta.changes)return c.json({
     error:'Game has active play, money, hands or tournament history. Deletion is blocked to preserve records.',
     code:'GAME_HAS_HISTORY',
@@ -506,7 +513,7 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
     ).bind(gameId));
     // D1 transaction is committed only after conditional activation.
     // A losing concurrent starter cannot add more RSVP players.
-    const outcome=await c.env.DB.batch(statements);
+    const outcome=await financialBatch(c,gameId,'start_game',statements);
     if(!outcome[outcome.length-1]?.meta?.changes) return c.json({
       error:'Game already started or closed on another device',code:'GAME_STATE_CONFLICT',
     },409);
@@ -593,7 +600,7 @@ games.post('/games/:id/seat', authMiddleware, async (c) => {
       error:'Original seat required before moving a player.',
       code:'PRECONDITION_REQUIRED',current:{seat_number:existing.seat_number},
     },428);
-    const moved=await c.env.DB.prepare(`
+    const moved=await financialWrite(c,gameId,'move_seat',c.env.DB.prepare(`
       UPDATE game_players SET seat_number=?,whatsapp=COALESCE(?,whatsapp)
       WHERE game_id=? AND user_id=? AND seat_number IS ?
       AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
@@ -602,7 +609,7 @@ games.post('/games/:id/seat', authMiddleware, async (c) => {
         AND h.voided=0 AND NOT EXISTS(
           SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
     `).bind(desired,phone,gameId,existing.user_id,expected,
-      gameId,gameId,desired,existing.user_id,gameId).run();
+      gameId,gameId,desired,existing.user_id,gameId),2);
     if (moved.meta.changes===0) {
       const current=await c.env.DB.prepare(
         'SELECT seat_number FROM game_players WHERE game_id=? AND user_id=?'
@@ -626,7 +633,7 @@ games.post('/games/:id/seat', authMiddleware, async (c) => {
     ||(await existingApprovedPlayerId(c.env.DB,game.event_id,name))
     ||(await verifiedRoomPlayerId(c.env.DB,game.event_id,name));
   const userId=approvedId||'manual_'+generateId();
-  const inserted=await c.env.DB.prepare(`
+  const inserted=await financialWrite(c,gameId,'add_player',c.env.DB.prepare(`
     INSERT INTO game_players(game_id,user_id,display_name,whatsapp,seat_number,buy_ins,created_at)
     SELECT ?,?,?,?,?,0,unixepoch()
     WHERE EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
@@ -636,7 +643,7 @@ games.post('/games/:id/seat', authMiddleware, async (c) => {
         SELECT 1 FROM hand_results r WHERE r.hand_id=h.id)))
     ON CONFLICT DO NOTHING
   `).bind(gameId,userId,name,phone,desired,gameId,gameId,desired,
-    desired,gameId).run();
+    desired,gameId),2);
   if (inserted.meta.changes===0) {
     const same=await c.env.DB.prepare(
       'SELECT seat_number FROM game_players WHERE game_id=? AND display_name=?'
@@ -675,7 +682,7 @@ games.delete('/games/:id/seat/:userId', authMiddleware, async (c) => {
   const expected=body.expected_seat_number;
   if (expected!==null&&(!Number.isSafeInteger(expected)||Number(expected)<1))
     return c.json({error:'Invalid original seat number'},400);
-  const result=await c.env.DB.prepare(`
+  const result=await financialWrite(c,gameId,'remove_player',c.env.DB.prepare(`
     DELETE FROM game_players WHERE game_id=? AND user_id=? AND seat_number IS ?
     AND buy_ins=0 AND buy_in_total=0 AND cashout IS NULL AND net IS NULL AND settled_at IS NULL
     AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
@@ -686,7 +693,7 @@ games.delete('/games/:id/seat/:userId', authMiddleware, async (c) => {
     AND NOT EXISTS (SELECT 1 FROM hands h WHERE h.game_id=?
       AND h.voided=0 AND NOT EXISTS(
         SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
-  `).bind(gameId,userId,expected,gameId,gameId,userId,gameId,userId,gameId).run();
+  `).bind(gameId,userId,expected,gameId,gameId,userId,gameId,userId,gameId),2);
   if (result.meta.changes===0) {
     const current=await c.env.DB.prepare(
       'SELECT seat_number,buy_ins,buy_in_total,cashout,net,settled_at FROM game_players WHERE game_id=? AND user_id=?'
@@ -745,20 +752,21 @@ games.put('/games/:id/buyin/:userId', authMiddleware, async (c) => {
   }
   // The write checks prior money and open-game status in ONE D1 statement.
   // A stale browser cannot overwrite another host's distinct edit.
-  const result=enabled
-    ? await c.env.DB.prepare(`
+  const statement=enabled
+    ? c.env.DB.prepare(`
       UPDATE game_players SET buy_ins=?,buy_in_total=?
       WHERE game_id=? AND user_id=? AND buy_ins=? AND buy_in_total=?
       AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
       AND EXISTS (SELECT 1 FROM game_player_revisions
         WHERE game_id=? AND user_id=? AND revision=?)
     `).bind(count,total,gameId,userId,expected_count,expected_total,
-      gameId,gameId,userId,versionRequested).run()
-    : await c.env.DB.prepare(
+      gameId,gameId,userId,versionRequested)
+    : c.env.DB.prepare(
       'UPDATE game_players SET buy_ins=?,buy_in_total=? ' +
       'WHERE game_id=? AND user_id=? AND buy_ins=? AND buy_in_total=? ' +
       "AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))"
-    ).bind(count,total,gameId,userId,expected_count,expected_total,gameId).run();
+    ).bind(count,total,gameId,userId,expected_count,expected_total,gameId);
+  const result=await financialWrite(c,gameId,'buy_in',statement);
   const current = await c.env.DB.prepare(
     'SELECT user_id,display_name,buy_ins,buy_in_total,cashout FROM game_players WHERE game_id=? AND user_id=?'
   ).bind(gameId,userId).first<any>();
@@ -831,19 +839,20 @@ games.put('/games/:id/cashout/:userId', authMiddleware, async (c) => {
     return c.json({error:'Cannot edit a settled or cancelled game'},409);
 
   // IS ? makes both NULL -> NULL and cents -> cents comparisons atomic.
-  const result=enabled
-    ? await c.env.DB.prepare(`
+  const statement=enabled
+    ? c.env.DB.prepare(`
       UPDATE game_players SET cashout=?
       WHERE game_id=? AND user_id=? AND cashout IS ?
       AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
       AND EXISTS (SELECT 1 FROM game_player_revisions
         WHERE game_id=? AND user_id=? AND revision=?)
     `).bind(cashout,gameId,userId,expected_cashout,gameId,
-      gameId,userId,versionRequested).run()
-    : await c.env.DB.prepare(
+      gameId,userId,versionRequested)
+    : c.env.DB.prepare(
       'UPDATE game_players SET cashout=? WHERE game_id=? AND user_id=? AND cashout IS ? ' +
       "AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))"
-    ).bind(cashout,gameId,userId,expected_cashout,gameId).run();
+    ).bind(cashout,gameId,userId,expected_cashout,gameId);
+  const result=await financialWrite(c,gameId,'cash_out',statement);
   const version=enabled?await c.env.DB.prepare(
     'SELECT revision FROM game_player_revisions WHERE game_id=? AND user_id=?'
   ).bind(gameId,userId).first<{revision:number}>():null;
@@ -907,10 +916,10 @@ games.post('/games/:id/cashout/:userId', authMiddleware, async (c) => {
   if (!Number.isSafeInteger(cashout) || cashout < 0) return c.json({error:'Cashout must be integer cents'},400);
   // Legacy POST can only record the FIRST cash-out. Unlike the guarded PUT,
   // it carries no expected amount, so it must never overwrite a recorded value.
-  const result = await c.env.DB.prepare(
+  const result = await financialWrite(c,gameId,'legacy_first_cash_out',c.env.DB.prepare(
     'UPDATE game_players SET cashout=? WHERE game_id=? AND user_id=? AND cashout IS NULL ' +
     "AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))"
-  ).bind(cashout,gameId,userId,gameId).run();
+  ).bind(cashout,gameId,userId,gameId),2);
   if (result.meta.changes === 0) {
     const current = await c.env.DB.prepare(
       'SELECT cashout FROM game_players WHERE game_id=? AND user_id=?'
@@ -969,9 +978,9 @@ games.put('/games/:id/players/:userId/link', authMiddleware, async (c) => {
     'SELECT user_id FROM event_members WHERE event_id=? AND user_id=?'
   ).bind(game.event_id,real_user_id).first();
   if(!verified)return c.json({error:'Select an approved member of this room'},403);
-  const linked=await c.env.DB.prepare(
+  const linked=await financialWrite(c,gameId,'link_player',c.env.DB.prepare(
     'UPDATE game_players SET user_id=? WHERE game_id=? AND user_id=? AND NOT EXISTS (SELECT 1 FROM game_players WHERE game_id=? AND user_id=?)'
-  ).bind(real_user_id,gameId,userId,gameId,real_user_id).run();
+  ).bind(real_user_id,gameId,userId,gameId,real_user_id),2);
   if(linked.meta.changes!==1)return c.json({error:'Player no longer matches this seat or member already seated'},409);
   const player = await c.env.DB.prepare('SELECT display_name FROM game_players WHERE game_id=? AND user_id=?').bind(gameId,real_user_id).first<any>();
   if (player?.display_name) {
@@ -991,7 +1000,7 @@ games.put('/games/:id/players/:userId/unlink', authMiddleware, async (c) => {
   }
   if (!await requireEventRole(c,game.event_id,'cohost')) return c.json({error:'Forbidden'},403);
   const newUserId = 'manual_' + crypto.randomUUID();
-  await c.env.DB.prepare('UPDATE game_players SET user_id=? WHERE game_id=? AND user_id=?').bind(newUserId,gameId,userId).run();
+  await financialWrite(c,gameId,'unlink_player',c.env.DB.prepare('UPDATE game_players SET user_id=? WHERE game_id=? AND user_id=?').bind(newUserId,gameId,userId),2);
   const players = await c.env.DB.prepare('SELECT * FROM game_players WHERE game_id=? ORDER BY seat_number ASC NULLS LAST').bind(gameId).all();
   return c.json({ok:true, players:players.results});
 });
@@ -1061,7 +1070,7 @@ games.post('/games/:id/settle', authMiddleware, async (c) => {
   const payload = { settlement_id:sid, game_id:gameId, results:positions, transfers, variance, settled_at:now, results_token:resultsToken };
 
   try {
-  await c.env.DB.batch([
+  await financialBatch(c,gameId,'settle_game',[
     c.env.DB.prepare('INSERT INTO settlements(id,game_id,idempotency_key,payload_json) VALUES(?,?,?,?)')
       .bind(sid,gameId,idempotency_key,JSON.stringify(payload)),
     c.env.DB.prepare("UPDATE games SET status='settled',results_token=?,variance=? WHERE id=?").bind(resultsToken,variance,gameId),
@@ -1122,15 +1131,17 @@ games.post('/games/:id/unsettle', authMiddleware, async (c) => {
   if (!game) return c.json({error:'Not found'},404);
   if (!await requireEventRole(c,game.event_id,'host')) return c.json({error:'Only host can unsettle'},403);
   if (game.status !== 'settled') return c.json({error:'Game is not settled'},400);
+  if(c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&await c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first())
+    return c.json({error:'Imported historical results are locked. Review the original source through a separate audited correction.',code:'HISTORICAL_IMPORT_LOCKED'},409);
 
-  await c.env.DB.batch([
+  await financialBatch(c,gameId,'reopen_game',[
     c.env.DB.prepare('DELETE FROM settlements WHERE game_id=?').bind(gameId),
     c.env.DB.prepare('DELETE FROM paid_carryover WHERE game_id=?').bind(gameId),
     c.env.DB.prepare("INSERT INTO paid_carryover(game_id,from_user,to_user,amount,paid_at) SELECT game_id,from_user,to_user,amount,paid_at FROM settlement_transfers WHERE game_id=? AND status='paid'").bind(gameId),
     c.env.DB.prepare('DELETE FROM settlement_transfers WHERE game_id=?').bind(gameId),
     c.env.DB.prepare('UPDATE game_players SET cashout=NULL,net=NULL,settled_at=NULL WHERE game_id=?').bind(gameId),
     c.env.DB.prepare("UPDATE games SET status='active',results_token=NULL WHERE id=?").bind(gameId),
-  ]);
+  ],3);
 
   await rebuildLeaderboard(c.env.DB, game.event_id);
 

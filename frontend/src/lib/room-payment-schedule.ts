@@ -53,18 +53,19 @@ function fromRoomLedger(roomId:string,saved:RoomLedgerData,expected?:Game[]):Roo
   for(const raw of saved.transfers){
     const game=games.get(raw?.game_id);
     const transfer=raw?validTransfer(raw):null;
-    if(!game||!transfer)throw new Error('Room ledger contains incomplete transfer data');
+    if(!game||!transfer||game.historical_import||game.payment_history==='unverified')throw new Error('Room ledger contains incomplete or unverified transfer data');
     records.push({game,transfer});
     counted.add(game.id);
   }
   return {
-    records,unavailable:[],settledGameCount:games.size,
-    gamesWithoutTransfers:[...games.values()].filter(game=>!counted.has(game.id)),
+    records,unavailable:[...games.values()].filter(game=>game.historical_import===true||game.payment_history==='unverified'),settledGameCount:games.size,
+    gamesWithoutTransfers:[...games.values()].filter(game=>!counted.has(game.id)&&!game.historical_import&&game.payment_history!=='unverified'),
     source:'room-ledger',
   };
 }
 
 async function gameTransfers(game:Game):Promise<Transfer[]>{
+  if(game.historical_import||game.payment_history==='unverified')throw new Error('Historical payment evidence was not imported');
   if(game.results_token){
     try{
       const result=await api.games.results(game.results_token);
@@ -73,7 +74,7 @@ async function gameTransfers(game:Game):Promise<Transfer[]>{
     }catch{/* Existing authenticated saved game is the fallback. */}
   }
   const saved=await api.games.get(game.id);
-  if(saved.id!==game.id||saved.status!=='settled'||!Array.isArray(saved.transfers))
+  if(saved.id!==game.id||saved.status!=='settled'||saved.historical_import||saved.payment_history==='unverified'||!Array.isArray(saved.transfers))
     throw new Error('Saved settlement is not available');
   return saved.transfers;
 }
