@@ -9,8 +9,13 @@ Club and Alerts. Source includes saved club results, account-linked personal res
 canonical member payment records and eligible payer/recipient confirmations,
 club standings, approved members, RSVP and seat choice, verified host approvals,
 private WhatsApp invitation sharing and native notification registration/test.
-Full host gameplay, scheduling, detailed financial administration and planning
-remain in the existing web console. The direct browser links never carry session tokens.
+Native host controls now include game scheduling/start, a responsive seat map,
+reviewed cash-game buy-in/cash-out edits with original values and revisions,
+approved member seat assignment and moves, removal of unused seats, game sharing,
+and actor-attributed financial history. Players can see refreshed saved live-game
+records. The notification inbox includes category preferences and quiet hours.
+Final settlement, detailed hand/stack tracking, tournament clock and advanced
+planning remain in the existing web console. The direct browser links never carry session tokens.
 These are source changes, not evidence of a signed or device-tested store release.
 
 ## Implemented source and release boundaries
@@ -36,7 +41,9 @@ These are source changes, not evidence of a signed or device-tested store releas
   PKR_NATIVE_PUSH_ENABLED. Do not turn it on until the native binary,
   APNs/FCM credentials and a controlled delivery test have succeeded.
 - These source files cannot be installed by ordinary iPhone users without
-  an Apple developer account, signed build and App Store approval.
+  an appropriately signed build and an eligible provisioning profile. Ad hoc testing
+  requires a paid Apple Developer account and registered devices, not a public listing.
+  TestFlight external testing requires beta review.
   Apple's App Review must assess PKR's poker/settlement description and
   any host subscription purchase flow. Do not claim approval is automatic.
 
@@ -107,3 +114,23 @@ access through approved membership. The host can share the room's generic
   remote native push.
 - Never put JWTs, invitation claims, transfer codes, native push tokens or
   Apple/Google signing secrets into query strings or public repository files.
+
+## Private phone testing before store publication
+
+The Android pilot workflow builds a standalone APK using the isolated staging API,
+a distinct app ID (`app.mypkr.mobile.staging`) and a disposable staging-only signing
+certificate. If the workflow passes, download the `PKR-Android-staging-pilot` artifact
+from the private GitHub Actions run, extract it, verify the included SHA-256 digest
+and install the APK on an approved test Android device. It is not a production
+signing identity; uninstall before installing a differently signed test APK.
+Use only approved staging accounts. The staging browser preview may require separate
+Vercel access. Remote push delivery is not enabled by this build.
+
+For a repeatable iOS and Android pilot, connect an owner-controlled Expo EAS project,
+commit the validated dependency lock, use `eas build --profile preview --platform android`
+for an APK and `eas build --profile preview --platform ios` for an ad hoc iOS build.
+Register iOS test devices with the Apple Developer account before generating their
+provisioning profile. Public store publication is a separate decision. Do not share
+signing credentials or device-registration links publicly. The production profile
+uses the production API and a different app identifier; never use it for the initial
+staging pilot. A successful JavaScript export is not a signed installable binary.
