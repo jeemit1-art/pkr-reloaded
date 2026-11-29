@@ -1,0 +1,49 @@
+'use strict';
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const {BASE,API,room,user,initialStorage,createFixture,upcoming,settled,liveGame,transfersFor}=require('../scripts/launch-fixture.cjs');
+const wait=(p,ms=10000)=>p.waitFor({state:'visible',timeout:ms});
+const visibleText=async(p,regex)=>{await wait(p);assert.match(await p.innerText(),regex)};
+const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Example room,Example A,100,120\nhist-one,2025-03-01,Example room,Example B,100,80\n';
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{for(const theme of ['dark','light'])for(const width of [390,1440]){
+  const ctx=await browser.newContext({viewport:{width,height:width<500?873:1000},serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU',timezoneId:'Australia/Brisbane'});
+  const fixture=createFixture();let live=false;
+  await ctx.addInitScript(({stored,theme})=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme);},{stored:initialStorage,theme});
+  await ctx.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url());if(u.origin===BASE)return route.continue();if(u.origin!==API&&u.origin!=='http://localhost:8787')return route.abort();
+   const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
+   const send=(data,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(data)});
+   if(req.method()==='OPTIONS')return send({});
+   if(req.method()==='GET'&&u.pathname==='/events/'+room.id+'/games')return send([...(live?[liveGame]:[upcoming]),...settled]);
+   if(req.method()==='GET'&&u.pathname==='/games/'+settled[0].id+'/hands')return send([{id:'hand-one',hand_no:1,created_at:settled[0].scheduled_at,voided:0},{id:'hand-two',hand_no:2,created_at:settled[0].scheduled_at,voided:1}]);
+   try{return send(fixture.resolve(u,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}
+  });
+  const page=await ctx.newPage();page.setDefaultTimeout(10000);
+  async function geometry(){const metrics=await page.evaluate(()=>Array.from(document.querySelectorAll('.pkr-smart')).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({w:e.clientWidth,scroll:e.scrollWidth})));assert(metrics.length);for(const m of metrics)assert(m.scroll<=m.w+5,JSON.stringify(m));}
+  try{
+   await page.goto(BASE+'/dashboard?home=night');const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
+   await page.goto(BASE+'/events/'+room.id+'?tab=games');const tools=page.getByRole('region',{name:'Host planning tools'});await wait(tools);
+   await tools.getByRole('button',{name:/Chip inventory/}).click();const inventory=tools.getByRole('region',{name:'Physical chip inventory'});await wait(inventory);
+   await inventory.getByLabel('available denomination 1',{exact:true}).fill('1');await visibleText(inventory,/at least one denomination is short/);await inventory.getByRole('button',{name:'Save chip set'}).click();await visibleText(inventory,/Chip set saved on this device/);await geometry();
+   await tools.getByRole('button',{name:/Practice mode/}).click();const practice=tools.getByRole('region',{name:'Practice game'});await practice.getByRole('button',{name:'Start practice'}).click();
+   assert(await practice.getByRole('button',{name:'Review practice results'}).isDisabled());for(const [name,value] of [['Alex','120'],['Morgan','90'],['Taylor','90']])await practice.getByLabel('Final points for '+name+' (demo)').fill(value);
+   await practice.getByRole('button',{name:'Review practice results'}).click();await visibleText(practice,/Practice complete/);
+   await tools.getByRole('button',{name:/Historical import/}).click();const archive=tools.getByRole('region',{name:'Historical data import'});await wait(archive);
+   const upload=async content=>archive.locator('input[type=file]').setInputFiles({name:'records.csv',mimeType:'text/csv',buffer:Buffer.from(content)});
+   await upload(csv.replace('100,80','100,81'));await wait(archive.getByText('Resolve all errors before saving.'));assert(await archive.getByRole('button',{name:'Save reference archive'}).isDisabled());
+   await upload(csv);await wait(archive.getByText('1 sessions · 2 player rows',{exact:true}));await archive.getByRole('checkbox').check();await archive.getByRole('button',{name:'Save reference archive'}).click();await visibleText(archive,/1 reviewed sessions saved/);
+   await archive.getByRole('button',{name:/2025-03-01.*Example room/}).click();await visibleText(archive,/Example A/);await geometry();
+   await upload(csv);await wait(archive.getByText(/Duplicate reference session IDs/));await archive.getByRole('checkbox').check();assert(await archive.getByRole('button',{name:'Save reference archive'}).isDisabled());
+   await tools.getByRole('button',{name:'Game templates & scheduling'}).click();const dialog=page.getByRole('dialog',{name:'Schedule a game',exact:true});await wait(dialog);
+   await dialog.locator('details').filter({hasText:'Game templates'}).locator('summary').click();
+   const templates=dialog.getByRole('region',{name:'Reusable game templates'});await wait(templates);
+   const venue=dialog.getByPlaceholder("e.g. Mike's place");await venue.fill('Example venue');await templates.getByPlaceholder('e.g. Friday cash game').fill('Friday template');await templates.getByRole('button',{name:'Save template'}).click();await visibleText(templates,/Template saved/);await venue.fill('Changed venue');await templates.getByRole('button',{name:'Apply',exact:true}).click();assert.equal(await venue.inputValue(),'Example venue');
+   await page.goto(BASE+'/games/'+settled[0].id);const recap=page.getByTestId('game-night-recap');await wait(recap);await visibleText(recap,/Saved results are reconciled/);await recap.getByRole('button',{name:/Hand records/}).click();await wait(recap.getByText('1 non-voided hand records · 1 voided. Only recorded hands are counted.'));await recap.getByRole('button',{name:'Recorded activity',exact:true}).click();await visibleText(recap,/Session created|Player result saved|RSVP record/);await geometry();
+   await recap.getByRole('button',{name:/Saved game transfers/}).click();const records=page.locator('dialog.pkr-record-dialog[open]');await wait(records);await wait(records.locator('.pkr-record-row').first());assert.equal(await records.locator('.pkr-record-row').count(),transfersFor(settled[0]).length);
+   fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
+   await page.goto(BASE+'/events/'+room.id+'?tab=games');await wait(page.getByTestId('private-club-games'));assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0);
+   assert.equal(fixture.state.writes.length,0,JSON.stringify(fixture.state.writes));console.log('PASS smart host',theme,width,'host + member, import safeguards, templates, chip plan, practice, recap, exact-game records, no writes');
+  }catch(e){await page.screenshot({path:'/tmp/pkr-smart-failure-'+theme+'-'+width+'.png',fullPage:true}).catch(()=>{});console.error('FAIL',theme,width,page.url(),e);throw e}finally{await ctx.close()}
+ }}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
