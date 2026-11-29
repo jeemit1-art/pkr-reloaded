@@ -48,6 +48,7 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
   const page=await context.newPage();page.setDefaultTimeout(5000);const label=[theme,role,width,name].join(' ');
   try{await page.goto(BASE+url,{waitUntil:'domcontentloaded'});await page.locator(typeof ready==='function'?ready(role):ready).first().waitFor({state:'visible'});await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(120);
    const result=await page.evaluate(audit);reports.push({label,...result});console.log(label+' '+result.total+' failures, '+result.issues.length+' patterns, overflow '+result.overflow);
+    if(result.total)console.error('CONTRAST_DIAGNOSTICS '+JSON.stringify({label,issues:result.issues}));
    if(process.env.PKR_STATES==='1'){
     async function state(title,selector,after){
      const target=typeof selector==='string'?page.locator(selector).first():selector;
