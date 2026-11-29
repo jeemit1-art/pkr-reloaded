@@ -35,6 +35,8 @@ jobs:
             suites: dashboard-overflow
           - name: design-primary
             suites: five-page-workspace tab-contrast flat-standings games-archive
+          - name: smart-host
+            suites: smart-host-browser
           - name: design-secondary
             suites: invitation-desk organised-service-workspaces full-home-light light-appearance-audit friendly-install-guide
     runs-on: ubuntu-24.04

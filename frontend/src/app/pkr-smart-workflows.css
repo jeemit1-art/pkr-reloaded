@@ -56,6 +56,7 @@
  .pkr-smart-chip-grid>div{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(54px,.8fr) 44px!important;gap:7px!important;align-items:center!important;min-width:0!important}
  .pkr-smart-chip-header{color:var(--sh-muted)!important;-webkit-text-fill-color:var(--sh-muted)!important;font-size:12px!important;line-height:1.25!important}
  .pkr-smart-chip-grid>div>button{padding:0!important}
+ .pkr-smart-chip-header>span{min-width:0!important;overflow-wrap:anywhere!important}.pkr-smart-chip-header>span:last-child{text-align:center!important}
  .pkr-smart-practice-steps{display:flex!important;gap:12px!important;flex-wrap:wrap!important;color:var(--sh-muted)!important;font-size:13px!important}
  .pkr-smart-practice-steps span[data-active="true"]{color:var(--sh-accent)!important;-webkit-text-fill-color:var(--sh-accent)!important;font-weight:800!important}
  .pkr-smart .pkr-smart-file{position:relative!important;overflow:hidden!important;cursor:pointer!important}
@@ -69,7 +70,7 @@
   .pkr-smart-stat-row>:nth-child(2n){border-right:0!important}
   .pkr-smart-stat-row>:nth-child(n+3){border-top:1px solid var(--sh-line)!important}
   .pkr-smart-records>div:has(.pkr-smart-actions){flex-direction:column!important;align-items:stretch!important}
-  .pkr-smart-chip-grid>div{gap:4px!important;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(42px,.7fr) 36px!important}
+  .pkr-smart-chip-grid>div{gap:4px!important;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(42px,.7fr) 44px!important}
   .pkr-smart-chip-grid input{padding:6px!important}
   .pkr-smart-chip-header{font-size:11px!important}
  }

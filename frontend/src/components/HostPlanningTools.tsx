@@ -26,7 +26,7 @@ function ChipInventory({userId,roomId}:{userId:string;roomId:string}){
   <h3>Physical chip inventory</h3><p>Enter your actual quantities before use: the starting values are examples. Chip units are physical denominations, not player money or recorded balances.</p>
   <label className="pkr-smart-short">Planned players<input type="number" min={1} max={15} value={Number.isFinite(plan.players)?plan.players:''} onChange={e=>{setDraft({...plan,players:e.target.value===''?NaN:Number(e.target.value)});setNotice('')}}/></label>
   <div className="pkr-smart-chip-grid" role="table" aria-label="Chip set">
-   <div role="row" className="pkr-smart-chip-header"><span role="columnheader">Value</span><span role="columnheader">Available</span><span role="columnheader">Per player</span><span role="columnheader">Remaining</span><span role="columnheader">Remove</span></div>
+   <div role="row" className="pkr-smart-chip-header"><span role="columnheader">Value</span><span role="columnheader">Available</span><span role="columnheader">Per player</span><span role="columnheader">Remaining</span><span role="columnheader" aria-label="Remove denomination">×</span></div>
    {plan.rows.map((r,i)=><div role="row" key={i}>
     {(['value','available','perPlayer'] as const).map(k=><input key={k} aria-label={k+' denomination '+(i+1)} type="number" min={k==='value'?1:0} max={1000000} step={1} value={Number.isFinite(r[k])?r[k]:''} onChange={e=>edit(i,k,e.target.value)}/>)}
     <strong data-tone={(summary?.rows[i].remaining??0)<0?'warning':'normal'}>{summary?summary.rows[i].remaining.toLocaleString('en-AU'):'—'}</strong>
