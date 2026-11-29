@@ -259,7 +259,7 @@ export default function App(){
        {loading&&<ActivityIndicator color={palette.navy}/>}
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
        {game?<><Text style={s.gameDate}>{savedDate(game.scheduled_at)}</Text><Body>{game.location||'Venue not recorded'} · {game.seats} seats · {game.status}</Body>
-        {game.status==='active'&&<Action label={canManage?'Open host game controls':'Open live table'} onPress={()=>setScreen(canManage?'club':'home')}/>}
+        {game.status==='active'&&canManage&&<Action label="Open host game controls" onPress={()=>setScreen('club')}/>}
        </>:!loading&&!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
        <Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/>
       </Panel>
