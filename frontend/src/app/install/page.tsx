@@ -42,6 +42,7 @@ export default function InstallGuide(){
   const [testAccepted,setTestAccepted]=useState(false);
   const [testConfirmed,setTestConfirmed]=useState(false);
   const [notice,setNotice]=useState('');
+  const [noticeArea,setNoticeArea]=useState<'install'|'alerts'>('install');
   const [copied,setCopied]=useState(false);
 
   useEffect(()=>{
@@ -130,17 +131,20 @@ export default function InstallGuide(){
   const setupStatus=!deviceReady?'Checking your device…':complete&&testConfirmed?'Setup complete':complete?'Notifications connected':installed?'App opened from Home Screen':'Ready to get started';
   const installUrl=typeof window==='undefined'?'https://mypkr.app/install':
     window.location.origin+'/install'+(group?'?group='+encodeURIComponent(group):'');
-  const roomUrl=group?'/dashboard?room='+encodeURIComponent(group):'/dashboard';
+  const roomUrl=authorised?'/dashboard?room='+encodeURIComponent(group):'/dashboard';
+  const nextStep=!installed?'pkr-setup-install':!authorised?'pkr-setup-account':'pkr-setup-alerts';
 
   function showNotice(message:string){setNotice(message);}
   async function copy(value:string,message:string){
+    setNoticeArea('install');
     try{
       await navigator.clipboard.writeText(value);
-      setCopied(true);showNotice(message);
+      setCopied(value===installUrl);showNotice(message);
     }catch{showNotice('Copy was blocked by this browser. Select and copy the link manually.');}
   }
   async function installAndroid(){
     if(!prompt)return;
+    setNoticeArea('install');
     try{
       await prompt.prompt();
       const choice=await prompt.userChoice;
@@ -152,7 +156,7 @@ export default function InstallGuide(){
   }
   async function generateCode(){
     if(transferBusy)return;
-    setTransferBusy(true);setNotice('');
+    setTransferBusy(true);setNoticeArea('install');setNotice('');
     try{
       const result=await api.auth.transferStart();
       setTransferCode(result.code);setTransferExpires(Date.now()+5*60*1000);
@@ -162,7 +166,7 @@ export default function InstallGuide(){
   }
   async function enable(){
     if(busy||!group||!authorised)return;
-    setBusy(true);setNotice('');
+    setBusy(true);setNoticeArea('alerts');setNotice('');
     try{
       if(platform==='ios'&&!installed){
         showNotice('On iPhone, first open PKR from its Home Screen icon. Then come back to this step.');return;
@@ -226,7 +230,7 @@ export default function InstallGuide(){
           <h1>Get PKR <em>ready.</em></h1>
           <p>One place for game invitations, RSVPs, results and payment records. Add PKR to your device for quick access and stay up to date with your poker club.</p>
           <div className="pkr-setup-hero-actions">
-            <a className="pkr-setup-primary" href="#pkr-setup-next">{complete?'Check your setup':'Start setup'} <PkrGlyph name="chevron-right"/></a>
+            <a className="pkr-setup-primary" href={"#"+nextStep}>{complete?'Check your setup':'Start setup'} <PkrGlyph name="chevron-right"/></a>
             <button type="button" className="pkr-setup-hero-secondary" onClick={continueToPKR}>{sessionPresent?'Continue in browser':'Sign in / get access'}</button>
           </div>
         </div>
@@ -253,7 +257,7 @@ export default function InstallGuide(){
             <div className="pkr-setup-device"><PkrGlyph name="phone"/><div><strong>{deviceReady?platformLabel:'Detecting your device'}</strong><small>{deviceReady?(installed?'Running as installed app':switchBrowser?'Browser switch recommended':browserName==='safari'?'Safari browser':'Browser version'):'Please wait a moment'}</small></div></div>
             <ol className="pkr-setup-progress" aria-label="Setup progress">
               <li data-status={installed?'done':'next'}><span>{installed?'✓':'1'}</span><div><strong>Add PKR</strong><small>{installed?'Installed app opened':'Home Screen or desktop app'}</small></div></li>
-              <li data-status={authorised?'done':installed?'next':'pending'}><span>{authorised?'✓':'2'}</span><div><strong>Connect your account</strong><small>{authorised?selectedRoom!.name:sessionPresent?'Checking club access':'Sign in or restore your membership'}</small></div></li>
+              <li data-status={authorised?'done':installed?'next':'pending'}><span>{authorised?'✓':'2'}</span><div><strong>Connect your account</strong><small>{authorised?selectedRoom!.name:sessionPresent?(roomStatus==='loading'?'Checking club access':'Club access needs attention'):'Sign in or restore your membership'}</small></div></li>
               <li data-status={registered?'done':installed&&authorised?'next':'pending'}><span>{registered?'✓':'3'}</span><div><strong>Enable notifications</strong><small>{registered?(testConfirmed?'Test received':'Registered · test recommended'):'Optional alerts for your club'}</small></div></li>
             </ol>
             <p>Installing PKR is optional. You can use the website without installing it.</p>
@@ -269,9 +273,8 @@ export default function InstallGuide(){
         </aside>
 
         <div className="pkr-setup-steps">
-          {notice&&<div role="status" className="pkr-setup-notice"><PkrGlyph name="help"/><p>{notice}</p></div>}
           {complete&&<section className="pkr-setup-panel pkr-setup-success" role="status"><PkrGlyph name="shield-check" size={32}/><div><h2>{testConfirmed?'You’re all set!':'PKR is installed and connected'}</h2><p>{testConfirmed?'You have confirmed a notification arrived on this device.':'Your device is registered for your club. Send a test below to check delivery.'}</p><button type="button" className="pkr-setup-primary" onClick={()=>router.push(roomUrl)}>Open my poker club <PkrGlyph name="chevron-right"/></button></div></section>}
-          <section className="pkr-setup-panel pkr-setup-step" aria-label="Step 1: Install PKR">
+          <section id="pkr-setup-install" className="pkr-setup-panel pkr-setup-step" aria-label="Step 1: Install PKR">
             <div className="pkr-setup-step-title"><span className="pkr-setup-number">{installed?'✓':'01'}</span><div><span className="pkr-setup-kicker">INSTALLATION</span><h2>{installed?'PKR is installed':'Add PKR to your device'}</h2><p>{installed?'You have opened PKR in its installed app.':'No app store download is needed. Follow the steps for this device.'}</p></div></div>
             {!deviceReady?<p role="status">Checking your device…</p>:installed?<div className="pkr-setup-inline-success"><PkrGlyph name="check"/> You can skip to your account and notifications.</div>:<>
               {switchBrowser&&<div className="pkr-setup-callout"><strong>Open this link in {recommendedBrowser} first</strong><p>{browserName==='in-app'?'You may be inside WhatsApp or another app’s browser. Its installation menu may not be available.':'Safari is the recommended way to add PKR to your Apple device.'} Copy this setup link, open {recommendedBrowser}, and paste it into the address bar.</p><button type="button" className="pkr-setup-primary" onClick={()=>void copy(installUrl,'Link copied. Open '+recommendedBrowser+' and paste it into the address bar.')}>{copied?'✓ Link copied':'Copy setup link'} <PkrGlyph name="copy"/></button><input aria-label="Setup URL to copy" value={installUrl} readOnly onFocus={e=>e.currentTarget.select()}/></div>}
@@ -295,16 +298,17 @@ export default function InstallGuide(){
                 {transferCode&&<div className="pkr-guided-transfer" role="status"><strong>{transferCode.match(/.{1,4}/g)?.join(' ')}</strong><button type="button" className="pkr-setup-secondary" onClick={()=>void copy(transferCode,'Private code copied. Enter it in the installed PKR Player login screen.')}>Copy code</button><p>Private account-access code. It expires after five minutes. Do not share it with anyone.</p></div>}
               </div>}
             </>}
+            {notice&&noticeArea==='install'&&<div role="status" className="pkr-setup-notice"><PkrGlyph name="help"/><p>{notice}</p></div>}
           </section>
 
-          <section className="pkr-setup-panel pkr-setup-step" aria-label="Step 2: Connect your account">
+          <section id="pkr-setup-account" className="pkr-setup-panel pkr-setup-step" aria-label="Step 2: Connect your account">
             <div className="pkr-setup-step-title"><span className="pkr-setup-number">{authorised?'✓':'02'}</span><div><span className="pkr-setup-kicker">YOUR MEMBERSHIP</span><h2>Connect your existing account</h2><p>Keep your original profile, game history and payment records.</p></div></div>
             {authorised?<div className="pkr-setup-inline-success"><PkrGlyph name="check"/> Your account has access to {selectedRoom!.name}.</div>:<><p>Open PKR and sign in. If your account is already approved, restore that account rather than joining again as a new player.</p><button type="button" className="pkr-setup-primary" onClick={()=>router.push('/mobile-login')}>Sign in or restore access <PkrGlyph name="chevron-right"/></button></>}
             <details className="pkr-setup-faq"><summary>Already a member but asked to sign in again?</summary><div><p>In your original signed-in browser, generate the private transfer code in Step 1. In the newly installed app, choose the option to transfer your existing account, and enter the code before it expires. You don't need a second host approval for a successful account transfer.</p><a href="/mobile-login?help=transfer">Open account transfer</a><p>If you cannot access the original browser, ask your host to recover your existing membership.</p><a href="/mobile-login?help=recover">Recover existing account</a></div></details>
             <details className="pkr-setup-faq"><summary>New to PKR?</summary><div><p>Ask your host for a personal invitation. Follow that invitation and complete the club's approval process. This installation guide alone is not an invitation.</p><a href="/#join">Open invitation help</a></div></details>
           </section>
 
-          <section className="pkr-setup-panel pkr-setup-step" aria-label="Step 3: Enable notifications">
+          <section id="pkr-setup-alerts" className="pkr-setup-panel pkr-setup-step" aria-label="Step 3: Enable notifications">
             <div className="pkr-setup-step-title"><span className="pkr-setup-number">{registered?'✓':'03'}</span><div><span className="pkr-setup-kicker">STAY CONNECTED</span><h2>Switch on notifications</h2><p>Get game invitations, schedule changes, results and payment reminders.</p></div></div>
             {!installed?<div className="pkr-setup-callout"><strong>Open the installed app first</strong><p>On iPhone and iPad, Home Screen installation is required for background web push notifications on supported devices. Once PKR opens from its icon, sign in and return to this setup page.</p><p>Notifications are optional. Supported browsers may also allow alerts from Account &amp; settings.</p></div>:!authorised?<div className="pkr-setup-callout"><strong>Connect your approved club first</strong><p>Notifications are linked to your membership and this device. Complete Step 2 and select your club.</p></div>:<>
               <div className="pkr-setup-status-grid"><div><small>Device permission</small><strong>{permission==='granted'?'Allowed':permission==='denied'?'Blocked':permission==='default'?'Not requested':'Unsupported'}</strong></div><div><small>Club registration</small><strong>{checking?'Checking…':registered?'Connected':'Not connected'}</strong></div></div>
@@ -313,6 +317,7 @@ export default function InstallGuide(){
               {registered&&<div className="pkr-setup-test"><h3>Test your notifications</h3><p>Send a real notification, check your phone's notification centre, then confirm if it arrived.</p><button type="button" className="pkr-setup-secondary" disabled={busy} onClick={()=>void test()}>{busy?'Sending…':'Send a real test notification'}</button>{testAccepted&&<button type="button" className="pkr-setup-primary" onClick={confirmTest}>I received the notification ✓</button>}{testConfirmed&&<p className="pkr-setup-inline-success">✓ You confirmed receiving the test.</p>}</div>}
               <details className="pkr-setup-faq"><summary>Sounds and alert preferences</summary><div><ForegroundSoundToggle/><p>Manage alert categories in <a href="/account#settings-notifications">Account &amp; settings</a>. PKR cannot override Silent Mode, Focus or device volume.</p></div></details>
             </>}
+            {notice&&noticeArea==='alerts'&&<div role="status" className="pkr-setup-notice"><PkrGlyph name="help"/><p>{notice}</p></div>}
           </section>
           <section className="pkr-setup-panel pkr-setup-help"><span className="pkr-setup-kicker">NEED A HAND?</span><h2>Common questions</h2>
             <details className="pkr-setup-faq"><summary>Do I need to install PKR?</summary><div><p>No. Games, your profile, results and payment records are also available in a supported browser. Installation gives you a quick-launch icon and can enable notifications on supported devices.</p></div></details>
@@ -321,7 +326,6 @@ export default function InstallGuide(){
             <details className="pkr-setup-faq"><summary>My old PKR icon is still showing</summary><div><p>Phones can keep an older icon cached. If you want to replace it, first make sure all game changes are synced and that you can restore your login. Only then remove the old shortcut and add PKR again. Never remove an installation with unsynced changes.</p></div></details>
             <button type="button" className="pkr-setup-secondary" onClick={continueToPKR}>{sessionPresent?'Continue using PKR':'Sign in or get access'} <PkrGlyph name="chevron-right"/></button>
           </section>
-          {notice&&<p className="pkr-setup-action-feedback" role="status">{notice}</p>}
         </div>
       </div>
     </div>
