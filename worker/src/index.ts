@@ -76,6 +76,7 @@ app.get('/health', async (c) => {
   release:'settlement-v2-github-20261028',
   features:{
     settlement_v2:c.env.PKR_SETTLEMENT_V2==='1',
+    financial_actor_audit:c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1',
     push_rooms_v2:c.env.PKR_PUSH_ROOMS_V2==='1',
     notification_centre_v1:c.env.PKR_NOTIFICATION_CENTRE_V1==='1',
     native_push:c.env.PKR_NATIVE_PUSH_ENABLED==='1',

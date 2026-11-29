@@ -27,6 +27,7 @@ export interface Env {
   PKR_CONTACT_KEY?: string;
   // Hosts manually send personal WhatsApp messages. No messaging provider secrets.
   // Disabled by default; only enable after verifying optional D1 migration.
+  PKR_FINANCIAL_ACTOR_AUDIT?: string;
   PKR_INTEGRITY_REVISIONS?: string;
   // Disabled until verified hand_stack_baselines migration and host confirmation.
   PKR_INTEGRITY_STACKS?: string;
