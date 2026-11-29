@@ -231,7 +231,7 @@ export default function App(){
  }
  function selectRoom(id:string){if(actionLock.current||id===selected)return;roomRequest.current++;setSelected(id);setScreen('home');setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  return <SafeAreaView style={s.page}>
-  <StatusBar barStyle="light-content" backgroundColor={palette.navy}/>
+  <StatusBar barStyle="light-content"/>
   <View style={s.header}><Text style={s.brand}><Text style={s.spade}>♠</Text> PKR</Text><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text></View>
   {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.coral}/><Body>Opening PKR…</Body></View>:!account?
    <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
