@@ -67,7 +67,7 @@ export default function NotificationStyleTester({
   return <section className="pkr-primary-panel pkr-notify-lab" data-testid="notification-style-settings">
     <div className="pkr-notify-lab-heading">
       <div>
-        <span className="pkr-notify-overline">OPTION C · THE NIGHT IS ON</span>
+        <span className="pkr-notify-overline">POWER PLAY · THE NIGHT IS ON</span>
         <h2>Notification appearance & tests</h2>
         <p>Two separate styles: a fully branded banner inside PKR, and the standard iPhone or Android notification.</p>
       </div>

@@ -156,6 +156,18 @@ async function runEmptyHost(browser,width=390,height=844){
   await button.waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
   assert(await page.locator('.pkr-no-empty-icon').isVisible(),'The official PKR mark must replace the old casino scenery');
+  assert.equal(await page.locator('.pkr-no-empty-icon img.pkr-powerplay-on-dark').getAttribute('src'),'/brand/pkr-powerplay-logo.svg','The real approved Power Play wordmark must replace a standalone badge in the empty state');
+  assert.equal(await page.locator('.pkr-primary-sidebar .pkr-powerplay-lockup--sidebar.pkr-powerplay-on-dark').getAttribute('src'),'/brand/pkr-powerplay-logo.svg','The sidebar must show the approved three-colour Power Play wordmark');
+  const emptyLogo=page.locator('.pkr-no-empty-icon img.pkr-powerplay-on-dark');
+  await emptyLogo.evaluate(async img=>{if('decode' in img)await img.decode();});
+  const emptyBounds=await emptyLogo.boundingBox();
+  assert(emptyBounds&&emptyBounds.width>=150&&emptyBounds.right<=width+2,
+   'The approved empty-state wordmark must be legible and stay inside the phone viewport: '+JSON.stringify(emptyBounds));
+  const compactLogo=page.locator('.pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile.pkr-powerplay-on-dark');
+  assert.equal(await compactLogo.getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+  const compactBounds=await compactLogo.boundingBox();
+  assert(compactBounds&&compactBounds.width>=80&&compactBounds.width<=130&&compactBounds.right<=width+2,
+   'Mobile PKR letters must be readable without clipping the club selector: '+JSON.stringify(compactBounds));
   assert.equal(await page.locator('.pkr-cf-table-rim').count(),0,'No illustrated fake poker table in empty state');
   assert(await page.getByText('Ready for the next deal?').isVisible(),'The new empty-state heading must be visible');
   const computed=await button.evaluate(el=>{

@@ -80,7 +80,8 @@ export function PersonalAppearanceSettings(){
  return <section className="pkr-primary-panel pkr-personal-appearance pkr-no-appearance" data-testid="personal-appearance">
   <h2>PKR identity</h2>
   <div className="pkr-no-brand-identity">
-   <img src="/brand/pkr-night-logo.svg" alt="PKR — Your Private Game Club" width={260} height={89}/>
+   <img src="/brand/pkr-night-logo.svg" className="pkr-powerplay-on-dark" alt="PKR — Your Private Game Club" width={260} height={89}/>
+   <img src="/brand/pkr-powerplay-logo-light.svg" className="pkr-powerplay-on-light" alt="PKR — Your Private Game Club" width={260} height={89}/>
    <span>THE NIGHT IS ON.</span>
   </div>
   <p>One approved PKR brand: electric blue, coral and citron. Select a display mode for this device. The same Home, Games, Players, Results and Payments functions remain available in every mode.</p>
