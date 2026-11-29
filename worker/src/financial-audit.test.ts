@@ -1,13 +1,14 @@
 import {describe,it,expect} from 'vitest';
-import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
 import {Hono} from 'hono';
 import {financialBatch,financialWrite} from './financial-audit';
 import {signJWT} from './jwt';
 import type {Env} from './types';
 import smart from './routes/smart-host';
 
-const root=new URL('../',import.meta.url);
+const sqliteName='node:sqlite',fsName='node:fs';
+const {DatabaseSync}=await import(/* @vite-ignore */ sqliteName);
+const {readFileSync}=await import(/* @vite-ignore */ fsName);
+const root=new URL('../',(import.meta as ImportMeta & {url:string}).url);
 const secret='fictional-audit-test-secret-no-live-credentials';
 function fixture(){
  const db=new DatabaseSync(':memory:');
