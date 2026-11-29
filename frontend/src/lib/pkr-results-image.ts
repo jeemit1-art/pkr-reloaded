@@ -29,7 +29,7 @@ export async function createPkrResultsImage(details:CardDetails):Promise<Blob> {
   for(const [x,y,r] of [[928,196,112],[102,1220,75]] as Array<[number,number,number]>) {
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='#182139';ctx.fill();
     ctx.lineWidth=15;ctx.strokeStyle='#C7FF3A';ctx.stroke();
-    ctx.beginPath();ctx.arc(x,y,r-24,0,Math.PI*2);ctx.lineWidth=3;ctx.strokeStyle='#1046F8';ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y,r-24,0,Math.PI*2);ctx.lineWidth=3;ctx.strokeStyle='#415779';ctx.stroke();
     ctx.beginPath();ctx.arc(x,y,r-43,0,Math.PI*2);ctx.lineWidth=8;ctx.strokeStyle='#FF5A4D';ctx.stroke();
   }
 

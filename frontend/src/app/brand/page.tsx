@@ -13,7 +13,7 @@ const assets=[
  {name:'PKR on light',img:'/brand/pkr-powerplay-logo-light.svg',desc:'Power Play wordmark with dark tagline for light backgrounds.'},
  {name:'The Night Is On campaign',img:'/brand/pkr-night-cover.svg',desc:'Branded social and messaging cover image. No abstract imagery.'},
 ];
-const colours=[['PKR Ink','#0B0D14'],['PKR Blue','#1046F8'],['PKR Coral','#FF5A4D'],['PKR Citron','#C7FF3A'],['PKR Paper','#F5F5EF'],['PKR Slate','#182139']];
+const colours=[['PKR Ink','#0B0D14'],['Wordmark Blue (logo only)','#1046F8'],['Wordmark Coral (logo only)','#FF5A4D'],['PKR Citron','#C7FF3A'],['PKR Paper','#F5F5EF'],['PKR Slate','#18243A'],['PKR Panel','#151D2E'],['PKR Border','#415779']];
 export default function BrandHub(){return <main className="pkr-marketing-editorial pkr-no-brand-hub">
  <MarketingBrandHeader/>
  <nav className="pkr-marketing-breadcrumb" aria-label="Breadcrumb"><a href="/">PKR Home</a><span>›</span><span>Brand & media</span></nav>
