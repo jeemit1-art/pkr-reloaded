@@ -577,7 +577,7 @@ export default function EventPage() {
 
         {/* The approved lounge is a true alternate composition. The old view stays functional for original styles. */}
         {tab==='games'&&<div className="pkr-pc-new-games">
-          <PrivateClubGamesLobby club={event.name} games={games} upcoming={upcoming}
+          <PrivateClubGamesLobby roomId={id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)}
             onGame={gameId=>router.push('/games/'+encodeURIComponent(gameId))}
