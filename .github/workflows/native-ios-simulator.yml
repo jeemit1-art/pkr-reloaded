@@ -1,0 +1,117 @@
+name: PKR iPhone simulator for Appetize
+on:
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-ios-simulator.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pkr-ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios-simulator:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_NATIVE_BUILD_PLATFORM: ios
+      FORCE_BUNDLING: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Confirm Xcode 27 and ARM simulator SDK
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcodebuild -version | grep -E '^Xcode 27([. ]|$)'
+          xcrun --sdk iphonesimulator --show-sdk-version
+          df -h .
+      - name: Verify native source and staging environment
+        working-directory: native
+        run: |
+          set -euo pipefail
+          npm test
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          npm ci --no-audit --no-fund
+          npx --no-install expo install --check
+          npm run typecheck
+          npm audit --omit=dev --audit-level=high
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/pkr-simulator-config.json"
+          node -e 'const c=require(process.env.RUNNER_TEMP+"/pkr-simulator-config.json"); if(c.name!=="PKR Test"||c.ios.bundleIdentifier!=="app.mypkr.mobile.staging"||c.extra.environment!=="staging")throw Error("Staging isolation failed")'
+      - name: Generate iOS native project without signing
+        working-directory: native
+        run: |
+          npx --no-install expo prebuild --platform ios --no-install --clean
+          pod install --project-directory=ios
+      - name: Compile a standalone Release simulator app
+        working-directory: native
+        run: |
+          set -euo pipefail
+          WORKSPACE=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          test -n "$WORKSPACE"
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          xcodebuild -list -workspace "$WORKSPACE"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/pkr-ios-build" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' COMPILER_INDEX_STORE_ENABLE=NO -jobs 3 build > "$RUNNER_TEMP/pkr-xcode.log" 2>&1 || { tail -n 180 "$RUNNER_TEMP/pkr-xcode.log"; exit 1; }
+          tail -n 30 "$RUNNER_TEMP/pkr-xcode.log"
+      - name: Verify simulator executable, bundle and Appetize archive
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/pkr-ios-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -type d -name '*.app' -print -quit)
+          test -n "$APP"
+          INFO="$APP/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO")" = app.mypkr.mobile.staging
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$INFO")" = iPhoneSimulator
+          BIN="$APP/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")"
+          test -s "$BIN"
+          xcrun lipo -verify_arch arm64 "$BIN"
+          xcrun vtool -show-build "$BIN" | tee "$RUNNER_TEMP/pkr-simulator-platform.txt"
+          grep -q IOSSIMULATOR "$RUNNER_TEMP/pkr-simulator-platform.txt"
+          test -s "$APP/main.jsbundle"
+          test ! -f "$APP/embedded.mobileprovision"
+          mkdir -p "$RUNNER_TEMP/pkr-appetize"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$RUNNER_TEMP/pkr-appetize/PKR-Test-iPhone-Simulator.zip"
+          cd "$RUNNER_TEMP/pkr-appetize"
+          shasum -a 256 PKR-Test-iPhone-Simulator.zip > SHA256SUMS.txt
+          printf 'Upload PKR-Test-iPhone-Simulator.zip (the inner ZIP) to Appetize as an iOS simulator app. This is an ARM64 simulator build, not a physical iPhone IPA. PKR Test uses the staging API only. Use fictional, approved staging accounts and no real player data. Remote APNs is not enabled. Source commit: %s\n' "$GITHUB_SHA" > READ-ME.txt
+          printf 'PKR_SIM_APP=%s\n' "$APP" >> "$GITHUB_ENV"
+      - name: Retain Appetize-ready iOS simulator archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PKR-iPhone-Appetize
+          path: ${{ runner.temp }}/pkr-appetize/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Install and launch the compiled app on an iPhone simulator
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/pkr-simulators.json"
+          DEVICE=$(python3 -c 'import json,os; d=json.load(open(os.environ["RUNNER_TEMP"]+"/pkr-simulators.json"))["devices"]; devices=[v for k in sorted(d,reverse=True) if ".iOS-" in k for v in d[k] if v.get("isAvailable") and v["name"].startswith("iPhone") and not any(k in v["name"].lower() for k in ["duo","fold"])]; print(devices[0]["udid"] if devices else "")')
+          test -n "$DEVICE"
+          mkdir -p "$RUNNER_TEMP/pkr-simulator-smoke"
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","boot",sys.argv[1]],check=False,timeout=120); subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],check=True,timeout=240)' "$DEVICE"
+          xcrun simctl status_bar "$DEVICE" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState discharging --batteryLevel 100 || true
+          xcrun simctl install "$DEVICE" "$PKR_SIM_APP"
+          xcrun simctl launch "$DEVICE" app.mypkr.mobile.staging
+          sleep 15
+          xcrun simctl spawn "$DEVICE" launchctl list | grep -F app.mypkr.mobile.staging
+          xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/pkr-simulator-smoke/PKR-Test-launch.png" || xcrun simctl io "$DEVICE" screenshot --display=1 "$RUNNER_TEMP/pkr-simulator-smoke/PKR-Test-launch.png"
+          test -s "$RUNNER_TEMP/pkr-simulator-smoke/PKR-Test-launch.png"
+          xcrun simctl shutdown "$DEVICE"
+      - name: Retain native simulator launch screenshot
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PKR-iPhone-launch-screenshot
+          path: ${{ runner.temp }}/pkr-simulator-smoke/
+          retention-days: 14
+          if-no-files-found: error
