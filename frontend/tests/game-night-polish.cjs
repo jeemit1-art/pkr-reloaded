@@ -62,6 +62,12 @@ function fixture(state,url,method,body){
  if(p==='/notifications/preferences')return {event_id:room.id,preferences:[],enabled:false};
  if(p==='/notifications/quiet-hours')return {event_id:room.id,enabled:false,start:null,end:null};
  if(p==='/auth/me')return user;
+ // The notification centre already exists on main, but its database migration
+ // is still feature-gated. Model the supported disabled-server response so
+ // dashboard visual tests continue to reject genuinely unexpected API calls.
+ if(p==='/notifications')return {available:false,items:[],unread:0};
+ if(p==='/notifications/preferences')return {available:false,preferences:[]};
+ if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
  if(p==='/events')return [state.memberMode?{...room,role:'member'}:room];
  if(p==='/events/'+room.id)return {...room,members};
  if(p==='/events/'+room.id+'/games')return [...(state.upcoming?[state.live?{...upcoming,status:'active'}:upcoming]:[]),finished,older];
