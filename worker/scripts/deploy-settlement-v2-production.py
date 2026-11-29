@@ -29,6 +29,8 @@ HOST = "https://pkr-reloaded-worker.jeemit1.workers.dev"
 MIGRATION = "migrations/20261027_settlement_v2.sql"
 PROFILE_MIGRATION = "migrations/20261029_room_player_profiles.sql"
 RSVP_CUSTOM_MIGRATION = "migrations/20261031_rsvp_custom_choice.sql"
+HOST_PLANNING_MIGRATION = "migrations/20261129_host_planning_sync.sql"
+HOST_PLANNING_COLUMNS = {"event_id", "user_id", "kind", "payload_json", "revision", "updated_at"}
 PROFILE_COLUMNS = {"event_id","profile_key","screen_name","avatar_data","avatar_emoji",
                    "phone_cipher","preferred_contact","private_notes","updated_by","created_at","updated_at"}
 
@@ -308,6 +310,7 @@ def preflight_backup():
             # restored production export, not only on synthetic staging rows.
             rehearse_profile_migration(conn)
             rehearse_rsvp_choice_migration(conn)
+            rehearse_host_planning_migration(conn)
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -369,6 +372,35 @@ def rehearse_rsvp_choice_migration(conn):
     if "status IN ('yes','no')" not in sql_text or "arrival_option = 'not-coming'" not in sql_text:
         raise Stop("Rehearsed RSVP schema no longer enforces original attendance constraints.")
     return True
+
+
+def rehearse_host_planning_migration(conn):
+    """Rehearse the isolated, additive planning schema on the private restored copy."""
+    migration = (ROOT / HOST_PLANNING_MIGRATION).read_text(encoding="utf-8")
+    before = {table: tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
+              for table in ("settlement_transfers", "game_players")}
+    counts = {table: conn.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
+              for table in ("games", "event_members", "events", "users")}
+    conn.executescript(migration)
+    conn.executescript(migration)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(host_planning_records)")}
+    if columns != HOST_PLANNING_COLUMNS:
+        raise Stop("Rehearsed host planning schema does not match the reviewed schema.")
+    if any(tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone()) != expected
+           for table, expected in before.items()):
+        raise Stop("Planning migration changed restored financial aggregates.")
+    if any(conn.execute("SELECT COUNT(*) FROM " + table).fetchone()[0] != expected
+           for table, expected in counts.items()):
+        raise Stop("Planning migration changed existing restored record counts.")
+    return True
+
+
+def host_planning_schema_state():
+    rows = remote_query("SELECT name FROM pragma_table_info('host_planning_records')")
+    columns = {row["name"] for row in rows}
+    if columns and columns != HOST_PLANNING_COLUMNS:
+        raise Stop("Unexpected host planning schema; no Worker deployment.")
+    return bool(columns)
 
 
 def rsvp_choice_schema_state():
@@ -509,6 +541,15 @@ def main():
         raise Stop("RSVP choice column missing after migration; no Worker deployment.")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during RSVP schema upgrade; halted.")
+    # Add only private planning storage after the production restore rehearsal.
+    if not host_planning_schema_state():
+        wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote",
+                 "--file", HOST_PLANNING_MIGRATION)
+    if not host_planning_schema_state():
+        raise Stop("Host planning schema absent; no Worker deployment.")
+    if {t: aggregate(t) for t in before} != before:
+        raise Stop("Financial aggregates changed during planning schema upgrade; halted.")
+    print("Host planning D1 schema: PRESENT", flush=True)
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars")
     print("Production Worker deployed.", flush=True)
