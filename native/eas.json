@@ -15,6 +15,12 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
       }
     },
     "production": {
