@@ -78,15 +78,17 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    assert.equal(await page.getByRole('navigation',{name:'Host game shortcuts'}).count(),0);
    if(theme==='dark'&&width===390){
     fixture.state.role='host';
-    await page.evaluate(()=>localStorage.setItem('pkr_personal_visual_style_v1','standard'));
-    // The fixture init script reapplies Private Club at each navigation. Change the
-    // root and its persisted preference after this navigation to exercise the
-    // previously hidden original theme without duplicating any host panel.
+    // The current brand provider intentionally paints Private Club. Exercise
+    // the retained CSS fallback directly, not a nonexistent user theme switch.
     await page.goto(BASE+'/events/'+room.id+'?tab=games');
-    await page.evaluate(()=>{localStorage.setItem('pkr_personal_visual_style_v1','standard');document.documentElement.dataset.pkrPersonalStyle='standard'});
+    await wait(page.getByTestId('private-club-games'));
     await wait(page.getByRole('navigation',{name:'Host game shortcuts'}));
+    await page.evaluate(()=>document.documentElement.setAttribute('data-pkr-personal-style','standard'));
+    await wait(page.locator('.pkr-pc-old-games'));
+    assert.equal(await page.getByTestId('private-club-games').isVisible(),false);
     await wait(page.getByRole('region',{name:'Host planning tools'}));
     assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),1);
+    await geometry();
    }
    assert.equal(fixture.state.writes.length,0,JSON.stringify(fixture.state.writes));console.log('PASS smart host',theme,width,'host + member, import safeguards, templates, chip plan, practice, recap, exact-game records, no writes');
   }catch(e){await page.screenshot({path:'/tmp/pkr-smart-failure-'+theme+'-'+width+'.png',fullPage:true}).catch(()=>{});console.error('FAIL',theme,width,page.url(),e);throw e}finally{await ctx.close()}
