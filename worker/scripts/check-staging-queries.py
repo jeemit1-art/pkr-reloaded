@@ -92,6 +92,9 @@ def main():
     # This must never be confused with applying changes to live or staging D1.
     notification_migration = ROOT / "migrations/20261129_notification_centre.sql"
     connection.executescript(notification_migration.read_text(encoding="utf-8"))
+    # Versioned host planning is rehearsed on an isolated schema only.
+    planning_migration = ROOT / "migrations/20261129_host_planning_sync.sql"
+    connection.executescript(planning_migration.read_text(encoding="utf-8"))
     checked = 0
     dynamic = []
     problems = []
