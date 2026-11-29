@@ -53,6 +53,15 @@ export default function AccountSettings(){
   }
   return()=>{live=false};
  },[selected,rooms]);
+ // Account loads membership details asynchronously; wait for the real settings
+ // section to exist before scrolling an incoming Room settings/Home link.
+ useEffect(()=>{
+  if(loading)return;
+  const target=window.location.hash.slice(1);
+  if(target==='pkr-account-room-appearance'||target==='pkr-account-home-display'){
+   document.getElementById(target)?.scrollIntoView({block:'start',behavior:'instant'});
+  }
+ },[loading]);
  const room=rooms.find(x=>x.id===selected);
  const canManage=room?.role==='host'||room?.role==='cohost';
  const registeredDevices=registrations?.filter(r=>r.device_count>0).length||0;
