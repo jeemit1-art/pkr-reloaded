@@ -127,15 +127,15 @@ export default function AccountSettings(){
     </div>
    </section>
    <PersonalAppearanceSettings/>
-   {canManage&&<section className="pkr-primary-panel pkr-account-appearance" data-testid="host-home-settings">
-    <h2>Your Home display</h2>
+   {canManage&&<section id="pkr-account-home-display" className="pkr-primary-panel pkr-account-appearance" data-testid="host-home-settings">
+    <h2>Home layout</h2>
     <PersonalHomeViewSettings/>
     <div className="pkr-account-actions pkr-account-preview-action">
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard?view=player&room='+encodeURIComponent(selected))}>Preview the player experience</button>
     </div>
    </section>}
-   <section className="pkr-primary-panel pkr-account-appearance">
-    <h2>Club dashboard design</h2>
+   <section id="pkr-account-room-appearance" className="pkr-primary-panel pkr-account-appearance">
+    <h2>Room settings · dashboard appearance</h2>
     {selected?<RoomExperienceChoice roomId={selected} canChange={room?.role==='host'}/>:
       <p>Join a poker club to see its selected experience.</p>}
    </section>
