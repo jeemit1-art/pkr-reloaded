@@ -95,6 +95,8 @@ def main():
     # Versioned host planning is rehearsed on an isolated schema only.
     planning_migration = ROOT / "migrations/20261129_host_planning_sync.sql"
     connection.executescript(planning_migration.read_text(encoding="utf-8"))
+    actor_migration = ROOT / "migrations/20261130_financial_actor_audit.sql"
+    connection.executescript(actor_migration.read_text(encoding="utf-8"))
     checked = 0
     dynamic = []
     problems = []
