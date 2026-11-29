@@ -363,7 +363,7 @@ async function run(){
       await page.getByRole('button',{name:/Open live RSVP board/}).waitFor();
       assert.equal(await page.locator('#pkr-share-text').count(),0,'Message composer must be removed');
       assert.equal(await page.getByRole('button',{name:/WhatsApp update/}).isEnabled(),true);
-      assert.equal(await page.locator('.pkr-rsvp-stats strong').count(),4,'RSVP totals must come from PKR');
+      assert.equal(await page.locator('.pkr-invite-stats strong').count(),4,'RSVP totals must come from PKR');
       await page.screenshot({path:path.join(output,'chromium-phone-game-night.png'),fullPage:false});
       await gotoFixturePage(page,BASE+'/results?room=test-room',{waitUntil:'domcontentloaded'});
       await page.getByRole('heading',{name:'All-time standings'}).waitFor();
