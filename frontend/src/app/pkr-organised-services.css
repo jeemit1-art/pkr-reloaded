@@ -1,0 +1,338 @@
+/* PKR EXCLUSIVE PAINT COMPILED
+ * Focused account and payment workspaces. Scoped to existing routes; live
+ * gameplay, finance semantics, settlement validation and API logic untouched.
+ */
+@layer pkr-organised-workspace {
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) {
+  --pkr-service-bg:var(--pkr-ui-canvas,#0B0D14);
+  --pkr-service-panel:var(--pkr-ui-panel,#151D2E);
+  --pkr-service-field:var(--pkr-ui-field,#18243A);
+  --pkr-service-ink:var(--pkr-ui-text,#F5F5EF);
+  --pkr-service-muted:var(--pkr-ui-muted,#C6D3E7);
+  --pkr-service-line:var(--pkr-ui-line,#415779);
+  --pkr-service-accent:var(--pkr-ui-accent,#C7FF3A);
+  --pkr-service-font:var(--font-body),Inter,Arial,sans-serif;
+  --pkr-service-gap:clamp(14px,1.5vw,24px);
+  --pkr-service-pad:clamp(16px,2vw,28px);
+ }
+ /* Account and settings: one readable workspace, four destinations. */
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-organised-account {
+  box-sizing:border-box!important;min-width:0!important;max-width:none!important;
+  padding-inline:var(--pkr-ui-gutter,20px)!important;padding-top:20px!important;
+  background:var(--pkr-service-bg)!important;color:var(--pkr-service-ink)!important;
+  font:400 16px/1.5 var(--pkr-service-font)!important;
+ }
+ .pkr-organised-account .pkr-primary-page-inner {
+  box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;margin-inline:0!important;
+ }
+ .pkr-organised-account .pkr-primary-page-head{
+  display:flex!important;justify-content:space-between!important;align-items:flex-start!important;gap:20px!important;
+  background:#1046F8!important;background-image:none!important;border:0!important;
+  border-left:5px solid #C7FF3A!important;border-radius:0!important;box-shadow:none!important;
+  color:#FFFFFF!important;padding:var(--pkr-service-pad)!important;min-height:0!important;margin:0 0 var(--pkr-service-gap)!important;
+ }
+ .pkr-organised-account .pkr-primary-page-head::after{display:none!important}
+ .pkr-organised-account .pkr-primary-page-head .pkr-primary-kicker{
+  font:750 13px/1.4 var(--pkr-service-font)!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;letter-spacing:.08em!important;
+ }
+ .pkr-organised-account .pkr-primary-page-head h1{
+  font:900 italic clamp(32px,3.5vw,56px)/1.12 var(--pkr-service-font)!important;
+  color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;margin:8px 0!important;letter-spacing:-.04em!important;text-shadow:none!important;
+ }
+ .pkr-organised-account .pkr-primary-page-head h1 em{
+  font:inherit!important;color:#C7FF3A!important;-webkit-text-fill-color:#C7FF3A!important;
+ }
+ .pkr-organised-account .pkr-primary-page-head p{
+  font:550 16px/1.5 var(--pkr-service-font)!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;margin:0!important;
+ }
+ .pkr-organised-account .pkr-settings-brand{
+  width:125px!important;height:50px!important;flex:none!important;object-fit:contain!important;
+ }
+ .pkr-settings-workspace {
+  display:grid!important;grid-template-columns:minmax(225px,290px) minmax(0,1fr)!important;align-items:start!important;
+  gap:var(--pkr-service-gap)!important;min-width:0!important;
+ }
+ .pkr-settings-index{
+  min-width:0!important;background:var(--pkr-service-panel)!important;border:1px solid var(--pkr-service-line)!important;border-radius:12px!important;
+  padding:10px!important;
+ }
+ .pkr-settings-index nav{display:grid!important;gap:4px!important;}
+ .pkr-settings-index nav>button{
+  box-sizing:border-box!important;display:grid!important;grid-template-columns:24px minmax(0,1fr) 18px!important;
+  align-items:center!important;text-align:left!important;gap:12px!important;min-height:76px!important;width:100%!important;
+  background:transparent!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+  border:1px solid transparent!important;border-radius:8px!important;box-shadow:none!important;padding:12px!important;
+  font:650 15px/1.35 var(--pkr-service-font)!important;letter-spacing:0!important;white-space:normal!important;
+ }
+ .pkr-settings-index nav>button[aria-current="page"]{
+  background:var(--pkr-service-field)!important;border-color:var(--pkr-service-accent)!important;
+  box-shadow:inset 3px 0 0 var(--pkr-service-accent)!important;
+ }
+ .pkr-settings-index nav>button>span{display:grid!important;gap:5px!important;min-width:0!important}
+ .pkr-settings-index nav>button strong{
+  font:750 15px/1.3 var(--pkr-service-font)!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+ }
+ .pkr-settings-index nav>button small{
+  font:500 12px/1.4 var(--pkr-service-font)!important;color:var(--pkr-service-muted)!important;-webkit-text-fill-color:var(--pkr-service-muted)!important;
+  white-space:normal!important;
+ }
+ .pkr-settings-index nav>button svg{color:var(--pkr-service-muted)!important}
+ .pkr-settings-index nav>button[aria-current="page"]>svg:first-child{color:var(--pkr-service-accent)!important}
+ .pkr-settings-club-context{border-top:1px solid var(--pkr-service-line)!important;padding:12px!important;margin-top:8px!important}
+ .pkr-settings-club-context .pkr-account-label{margin:0!important}
+ .pkr-organised-account .pkr-account-label{
+  font:650 14px/1.4 var(--pkr-service-font)!important;color:var(--pkr-service-muted)!important;-webkit-text-fill-color:var(--pkr-service-muted)!important;
+  display:grid!important;gap:8px!important;
+ }
+ .pkr-organised-account :is(select,input:not([type="checkbox"]):not([type="radio"]),textarea){
+  min-height:46px!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;
+  font:550 16px/1.4 var(--pkr-service-font)!important;
+  background:var(--pkr-service-field)!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+  border:1px solid var(--pkr-service-line)!important;border-radius:8px!important;box-shadow:none!important;
+ }
+ .pkr-organised-account .pkr-settings-content{
+  display:block!important;min-width:0!important;max-width:none!important;width:100%!important;gap:0!important;
+ }
+ .pkr-organised-account .pkr-settings-area{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-content:start!important;
+  gap:var(--pkr-service-gap)!important;min-width:0!important;
+ }
+ .pkr-organised-account .pkr-settings-area[hidden]{display:none!important}
+ .pkr-settings-area-heading{padding:2px 0 12px!important;border-bottom:1px solid var(--pkr-service-line)!important;min-width:0!important}
+ .pkr-settings-area-heading>span,.pkr-payment-section-head>div>span{
+  color:var(--pkr-service-accent)!important;-webkit-text-fill-color:var(--pkr-service-accent)!important;
+  font:800 12px/1.4 var(--pkr-service-font)!important;letter-spacing:.08em!important;
+ }
+ .pkr-settings-area-heading h2,.pkr-payment-section-head h2{
+  font:800 clamp(23px,1.8vw,28px)/1.2 var(--pkr-service-font)!important;
+  color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+  margin:6px 0 4px!important;letter-spacing:-.02em!important;text-shadow:none!important;
+ }
+ .pkr-settings-area-heading p,.pkr-payment-section-head p{
+  font:500 15px/1.5 var(--pkr-service-font)!important;color:var(--pkr-service-muted)!important;-webkit-text-fill-color:var(--pkr-service-muted)!important;margin:0!important;
+ }
+ .pkr-organised-account .pkr-settings-area .pkr-primary-panel{
+  box-sizing:border-box!important;min-width:0!important;min-height:0!important;height:auto!important;width:100%!important;max-width:none!important;
+  background:var(--pkr-service-panel)!important;background-image:none!important;
+  border:1px solid var(--pkr-service-line)!important;border-radius:12px!important;box-shadow:none!important;padding:var(--pkr-service-pad)!important;
+  color:var(--pkr-service-ink)!important;
+ }
+ .pkr-organised-account .pkr-primary-panel :is(h2,h3){
+  color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+  font:750 20px/1.3 var(--pkr-service-font)!important;text-shadow:none!important;margin:0 0 8px!important;
+ }
+ .pkr-organised-account .pkr-primary-panel p{
+  color:var(--pkr-service-muted)!important;-webkit-text-fill-color:var(--pkr-service-muted)!important;
+  font:500 15px/1.55 var(--pkr-service-font)!important;overflow-wrap:anywhere!important;
+ }
+ .pkr-organised-account .pkr-primary-panel :is(p strong,code,.pkr-account-notification-summary>strong){
+  color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+ }
+ .pkr-settings-person{display:flex!important;gap:18px!important;align-items:center!important;min-width:0!important;padding-bottom:22px!important;margin-bottom:22px!important;border-bottom:1px solid var(--pkr-service-line)!important;}
+ .pkr-settings-person>div{min-width:0!important}
+ .pkr-settings-avatar{flex:0 0 64px!important;width:64px!important;height:64px!important;border-radius:50%!important;display:grid!important;place-items:center!important;background:#1046F8!important;color:#FFFFFF!important;font:800 24px/1 var(--pkr-service-font)!important;}
+ .pkr-organised-account .pkr-settings-person h2{font-size:clamp(22px,2vw,30px)!important;overflow-wrap:anywhere!important}
+ .pkr-organised-account .pkr-settings-person p{margin:0!important}
+ .pkr-organised-account .pkr-account-actions{display:flex!important;flex-wrap:wrap!important;gap:10px!important;margin:12px 0 0!important;}
+ .pkr-organised-account .pkr-account-plan{
+  background:var(--pkr-service-field)!important;border:1px solid var(--pkr-service-line)!important;border-radius:8px!important;padding:12px!important;
+  color:var(--pkr-service-ink)!important;font:750 14px/1.35 var(--pkr-service-font)!important;
+ }
+ .pkr-organised-account :is(.pkr-primary-outline,.pkr-primary-action,.pkr-sound-control button){
+  min-height:46px!important;max-width:100%!important;box-sizing:border-box!important;
+  border:1px solid var(--pkr-service-line)!important;border-radius:8px!important;background:var(--pkr-service-field)!important;
+  color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+  font:700 14px/1.4 var(--pkr-service-font)!important;text-shadow:none!important;white-space:normal!important;padding:10px 15px!important;box-shadow:none!important;
+ }
+ .pkr-organised-account .pkr-primary-action{background:#C7FF3A!important;border-color:#C7FF3A!important;color:#0B0D14!important;-webkit-text-fill-color:#0B0D14!important;}
+ .pkr-organised-account :is(.pkr-account-status,.pkr-account-notice){
+  border:1px solid var(--pkr-service-line)!important;border-radius:8px!important;background:var(--pkr-service-field)!important;color:var(--pkr-service-ink)!important;
+  font:550 15px/1.5 var(--pkr-service-font)!important;padding:13px 15px!important;
+ }
+ .pkr-organised-account .pkr-account-notification-summary{border-color:var(--pkr-service-line)!important}
+ .pkr-settings-advanced,.pkr-ledger-report-details{
+  border:1px solid var(--pkr-service-line)!important;border-radius:12px!important;background:var(--pkr-service-panel)!important;min-width:0!important;
+ }
+ .pkr-settings-advanced>summary,.pkr-ledger-report-details>summary{
+  cursor:pointer!important;padding:18px!important;font:750 16px/1.45 var(--pkr-service-font)!important;color:var(--pkr-service-ink)!important;
+ }
+ .pkr-settings-advanced[open]>summary,.pkr-ledger-report-details[open]>summary{border-bottom:1px solid var(--pkr-service-line)!important}
+ .pkr-organised-account .pkr-settings-advanced .pkr-primary-panel{border:0!important;border-radius:0!important}
+ .pkr-organised-account .pkr-no-brand-identity img{max-width:min(260px,100%)!important;object-fit:contain!important}
+ .pkr-organised-account .pkr-no-mode-choices{gap:10px!important}
+ .pkr-organised-account .pkr-no-mode-choices button{min-height:52px!important;font-size:15px!important}
+ .pkr-organised-account :is(.pkr-notify-lab,.pkr-notification-preferences,.pkr-experience-choice,.pkr-no-mode-choices){min-width:0!important;max-width:100%!important}
+ /* Payments: header, balances, records and support, in that order. */
+ .pkr-gn-payment-workspace .pkr-gn-payment-sections{
+  box-sizing:border-box!important;max-width:none!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:0!important;margin:0!important;padding-top:12px!important;padding-bottom:0!important;border:0!important;
+ }
+ .pkr-gn-payment-workspace .pkr-gn-payment-sections a{min-height:52px!important;font-size:15px!important;max-width:none!important}
+ .pkr-organised-payments .pkr-no-payments-hero{
+  box-sizing:border-box!important;padding:var(--pkr-service-pad)!important;min-height:0!important;
+  margin:0 0 var(--pkr-service-gap)!important;display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+  gap:16px!important;align-items:end!important;
+ }
+ .pkr-organised-payments .pkr-pc-cashier-copy{
+  min-width:0!important;padding-right:0!important;max-width:none!important;grid-column:1/-1!important;
+ }
+ .pkr-organised-payments .pkr-pc-cashier-copy h1{
+  font-size:clamp(32px,3.6vw,56px)!important;line-height:1.12!important;
+ }
+ .pkr-organised-payments .pkr-pc-cashier-copy p{max-width:calc(100% - 140px)!important}
+ .pkr-organised-payments .pkr-pc-cashier-status{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin:12px 0 0!important}
+ .pkr-organised-payments .pkr-pc-cashier-refresh{position:static!important;width:auto!important;justify-self:start!important;grid-column:1/-1!important;min-height:46px!important;margin:0!important;padding:10px 17px!important;}
+ .pkr-payment-balance-panel,.pkr-payment-record-panel,.pkr-payment-support{
+  box-sizing:border-box!important;min-width:0!important;width:100%!important;background:var(--pkr-service-panel)!important;
+  border:1px solid var(--pkr-service-line)!important;border-radius:12px!important;padding:var(--pkr-service-pad)!important;
+  margin:0 0 var(--pkr-service-gap)!important;box-shadow:none!important;
+ }
+ .pkr-payment-section-head{
+  display:flex!important;align-items:flex-start!important;justify-content:space-between!important;flex-wrap:wrap!important;
+  gap:14px!important;margin:0 0 18px!important;min-width:0!important;
+ }
+ .pkr-payment-section-head>div{min-width:0!important}
+ .pkr-payment-context{display:flex!important;align-items:center!important;gap:12px!important;flex-wrap:wrap!important;min-width:0!important}
+ .pkr-payment-context .pkr-gn-payment-scope{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;min-width:min(300px,100%)!important;
+  margin:0!important;gap:0!important;padding:4px!important;border:1px solid var(--pkr-service-line)!important;
+  border-radius:10px!important;background:var(--pkr-service-bg)!important;
+ }
+ .pkr-payment-context .pkr-gn-payment-scope button{
+  border:0!important;border-radius:7px!important;min-height:46px!important;font-size:14px!important;padding:9px 12px!important;
+  color:var(--pkr-service-muted)!important;-webkit-text-fill-color:var(--pkr-service-muted)!important;
+ }
+ .pkr-payment-context .pkr-gn-payment-scope button[aria-pressed=true]{
+  background:var(--pkr-service-field)!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+  box-shadow:inset 0 -3px 0 var(--pkr-service-accent)!important;
+ }
+ .pkr-payment-context .pkr-gn-payment-scope button::after,.pkr-payment-record-controls .pkr-gn-payment-filters button::after{display:none!important}
+ .pkr-payment-context .pkr-gn-payment-room-label{margin:0!important;min-width:160px!important;font-size:14px!important;color:var(--pkr-service-muted)!important}
+ .pkr-payment-context select{min-height:46px!important;max-width:100%!important;background:var(--pkr-service-field)!important;color:var(--pkr-service-ink)!important;border-color:var(--pkr-service-line)!important;font-size:16px!important;}
+ .pkr-payment-context .pkr-gn-payment-view-label{margin:0!important;font-size:14px!important;color:var(--pkr-service-muted)!important}
+ .pkr-payment-balance-panel .pkr-gn-payment-totals{
+  width:100%!important;min-width:0!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:12px!important;margin:0!important;
+ }
+ .pkr-payment-balance-panel .pkr-gn-payment-total{
+  min-height:128px!important;min-width:0!important;text-align:left!important;align-items:flex-start!important;
+  padding:18px!important;background:var(--pkr-service-field)!important;background-image:none!important;
+  border:1px solid var(--pkr-service-line)!important;border-radius:10px!important;box-shadow:none!important;
+ }
+ .pkr-payment-balance-panel .pkr-gn-payment-total[aria-pressed=true]{border-color:var(--pkr-service-accent)!important;box-shadow:inset 0 0 0 1px var(--pkr-service-accent)!important}
+ .pkr-payment-balance-panel .pkr-gn-payment-total-label{
+  font:700 15px/1.4 var(--pkr-service-font)!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+ }
+ .pkr-payment-balance-panel .pkr-gn-payment-total>strong{font-size:clamp(26px,3vw,42px)!important;line-height:1.15!important;font-variant-numeric:tabular-nums!important;white-space:normal!important;overflow-wrap:anywhere!important}
+ .pkr-payment-balance-panel .pkr-gn-payment-total small{color:var(--pkr-service-muted)!important;-webkit-text-fill-color:var(--pkr-service-muted)!important;font-size:13px!important}
+ .pkr-payment-balance-panel .pkr-gn-payment-totals-note{font-size:13px!important;margin:12px 0 0!important;color:var(--pkr-service-muted)!important}
+ .pkr-payment-record-controls{border-bottom:1px solid var(--pkr-service-line)!important;padding-bottom:16px!important;margin-bottom:18px!important}
+ .pkr-payment-record-controls .pkr-gn-payment-filters{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;margin:0 0 16px!important;gap:0!important}
+ .pkr-payment-record-controls .pkr-gn-payment-filters button{justify-content:center!important;min-height:48px!important;font-size:15px!important}
+ .pkr-payment-record-controls .pkr-gn-payment-filters button[aria-pressed=true] span{background:var(--pkr-service-field)!important;color:var(--pkr-service-ink)!important}
+ .pkr-payment-record-controls .pkr-gn-payment-search-tools{
+  box-sizing:border-box!important;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:start!important;gap:12px!important;
+  padding:0!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+ }
+ .pkr-payment-record-controls .pkr-gn-payment-search-label{font:650 14px/1.4 var(--pkr-service-font)!important;color:var(--pkr-service-muted)!important;min-width:0!important;}
+ .pkr-payment-record-controls .pkr-gn-payment-search-label>span{display:flex!important;align-items:center!important;gap:10px!important;min-height:48px!important;background:var(--pkr-service-field)!important;border:1px solid var(--pkr-service-line)!important;border-radius:8px!important;padding:0 12px!important;color:var(--pkr-service-muted)!important}
+ .pkr-payment-record-controls .pkr-gn-payment-search-label input{
+  min-height:46px!important;width:100%!important;min-width:0!important;border:0!important;background:transparent!important;border-radius:0!important;
+  color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;padding:8px 0!important;font-size:16px!important;
+ }
+ .pkr-payment-record-controls .pkr-gn-payment-advanced-filters{
+  align-self:end!important;min-width:0!important;border:1px solid var(--pkr-service-line)!important;border-radius:8px!important;background:var(--pkr-service-field)!important;
+  color:var(--pkr-service-ink)!important;box-shadow:none!important;margin:0!important;
+ }
+ .pkr-payment-record-controls .pkr-gn-payment-advanced-filters[open]{grid-column:1/-1!important;}
+ .pkr-payment-record-controls .pkr-gn-payment-advanced-filters summary{min-height:48px!important;padding:12px 14px!important;font-size:14px!important;color:var(--pkr-service-ink)!important}
+ .pkr-payment-record-controls .pkr-gn-payment-filter-fields{padding:12px!important;min-width:0!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .pkr-payment-record-controls .pkr-gn-payment-filter-fields :is(input,select){min-width:0!important;max-width:100%!important;font-size:16px!important}
+ .pkr-payment-record-controls :is(.pkr-gn-payment-group-filter,.pkr-gn-payment-action-error,.pkr-gn-payment-clear-filters){grid-column:1/-1!important}
+ .pkr-payment-record-panel .pkr-gn-payment-list-heading h2{font-size:21px!important}
+ .pkr-payment-record-panel .pkr-gn-payment-list-heading>span{font-size:14px!important;color:var(--pkr-service-muted)!important}
+ .pkr-payment-record-panel .pkr-gn-payment-list{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important;min-width:0!important}
+ .pkr-payment-record-panel .pkr-gn-payment-card{
+  box-sizing:border-box!important;width:100%!important;min-width:0!important;display:grid!important;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important;gap:8px 24px!important;align-items:start!important;
+  padding:16px 0!important;background:transparent!important;border:0!important;border-bottom:1px solid var(--pkr-service-line)!important;border-radius:0!important;
+ }
+ .pkr-payment-record-panel .pkr-gn-payment-card-top{min-width:0!important;grid-column:1!important;display:flex!important;align-items:center!important;gap:12px!important}
+ .pkr-payment-record-panel .pkr-gn-payment-person{flex:1!important;min-width:0!important}
+ .pkr-payment-record-panel .pkr-gn-payment-person h3{font-size:17px!important;overflow-wrap:anywhere!important}
+ .pkr-payment-record-panel .pkr-gn-payment-person p{font-size:14px!important;overflow-wrap:anywhere!important}
+ .pkr-payment-record-panel .pkr-gn-payment-amount{flex:0 0 auto!important;white-space:nowrap!important;font:800 clamp(18px,1.5vw,24px)/1.3 var(--pkr-service-font)!important;}
+ .pkr-payment-record-panel .pkr-gn-payment-game-date{grid-column:1!important;margin:0 0 0 50px!important;font-size:13px!important;}
+ .pkr-payment-row-workflow{min-width:0!important;grid-column:2!important;grid-row:1 / span 2!important;display:grid!important;gap:8px!important;align-content:start!important;}
+ .pkr-payment-row-workflow .pkr-gn-payment-card-status{margin:0!important;min-width:0!important;gap:10px!important;flex-wrap:wrap!important}
+ .pkr-payment-row-workflow :is(.pkr-gn-payment-card-action,.pkr-gn-payment-receipt-actions,.pkr-gn-payment-notification-link){
+  width:100%!important;min-width:0!important;max-width:100%!important;margin:0!important;
+ }
+ .pkr-payment-row-workflow .pkr-gn-payment-card-note{margin:0!important;font-size:13px!important;line-height:1.5!important;}
+ .pkr-payment-row-workflow .pkr-gn-payment-notification-link{font-size:13px!important;min-height:42px!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;text-align:left!important}
+ .pkr-organised-payments :is(.pkr-gn-payment-primary,.pkr-gn-payment-secondary){
+  min-height:46px!important;box-sizing:border-box!important;font:700 14px/1.4 var(--pkr-service-font)!important;border-radius:8px!important;
+ }
+ .pkr-organised-payments .pkr-gn-payment-primary{background:#C7FF3A!important;color:#0B0D14!important;-webkit-text-fill-color:#0B0D14!important;border-color:#C7FF3A!important}
+ .pkr-organised-payments .pkr-gn-payment-secondary{background:var(--pkr-service-field)!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;border:1px solid var(--pkr-service-line)!important;}
+ .pkr-payment-record-panel .pkr-gn-payment-footnote{margin:16px 0!important;color:var(--pkr-service-muted)!important;font-size:13px!important;line-height:1.5!important}
+ .pkr-payment-record-panel .pkr-payment-support{margin:20px 0 0!important;border:0!important;border-top:1px solid var(--pkr-service-line)!important;padding:20px 0 0!important;border-radius:0!important;background:transparent!important}
+ .pkr-payment-support .pkr-gn-payment-tools{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;margin:0!important}
+ .pkr-payment-support .pkr-gn-payment-tools-link{
+  min-width:0!important;min-height:58px!important;gap:10px!important;padding:12px!important;border:1px solid var(--pkr-service-line)!important;
+  border-radius:8px!important;background:var(--pkr-service-field)!important;color:var(--pkr-service-ink)!important;-webkit-text-fill-color:var(--pkr-service-ink)!important;
+  font-size:14px!important;text-align:left!important;white-space:normal!important;
+ }
+ .pkr-payment-support .pkr-gn-payment-tools-link span{color:inherit!important;-webkit-text-fill-color:inherit!important;min-width:0!important;white-space:normal!important}
+ /* The ledger keeps operational controls visible; reports are an optional
+    labelled expansion, not a wall of duplicate dashboard panels. */
+ .pkr-gn-payment-ledger .pkr-vnext-insights{box-sizing:border-box!important;min-width:0!important;max-width:none!important;}
+ .pkr-gn-payment-ledger .pkr-payments-stage{margin-bottom:var(--pkr-service-gap)!important}
+ .pkr-gn-payment-ledger .pkr-payments-controls{gap:14px!important;flex-wrap:wrap!important}
+ .pkr-gn-payment-ledger .pkr-insights-activity-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:var(--pkr-service-gap)!important;min-width:0!important;}
+ .pkr-gn-payment-ledger .pkr-insights-settlement{grid-column:1/-1!important;min-width:0!important;width:100%!important;max-width:none!important}
+ .pkr-gn-payment-ledger .pkr-vnext-card{background:var(--pkr-service-panel)!important;border:1px solid var(--pkr-service-line)!important;border-radius:12px!important;box-shadow:none!important;min-width:0!important;}
+ .pkr-ledger-report-details{margin:var(--pkr-service-gap) 0!important;}
+ .pkr-ledger-report-details>summary{display:flex!important;justify-content:space-between!important;gap:16px!important;align-items:center!important;list-style:none!important;}
+ .pkr-ledger-report-details>summary::-webkit-details-marker{display:none}
+ .pkr-ledger-report-details>summary span{display:grid!important;gap:5px!important;min-width:0!important}
+ .pkr-ledger-report-details>summary small{font:500 13px/1.5 var(--pkr-service-font)!important;color:var(--pkr-service-muted)!important}
+ .pkr-ledger-report-details[open]>summary svg{transform:rotate(90deg)!important}
+ .pkr-ledger-report-content{min-width:0!important;padding:var(--pkr-service-pad)!important;display:grid!important;gap:var(--pkr-service-gap)!important;}
+ .pkr-gn-payment-ledger .pkr-vnext-table-scroll{max-width:100%!important;overflow-x:auto!important;min-width:0!important}
+ .pkr-gn-payment-ledger .pkr-payments-reminder-tools{
+  padding:var(--pkr-service-pad)!important;background:var(--pkr-service-panel)!important;border:1px solid var(--pkr-service-line)!important;border-radius:12px!important;
+ }
+ @media(max-width:900px){
+  .pkr-settings-workspace{grid-template-columns:minmax(0,1fr)!important;}
+  .pkr-settings-index nav{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  .pkr-settings-index nav>button{min-height:64px!important;}
+  .pkr-settings-club-context{padding:10px!important}
+  .pkr-payment-record-panel .pkr-gn-payment-card{grid-template-columns:minmax(0,1fr)!important;gap:9px!important;}
+  .pkr-payment-row-workflow{grid-column:1!important;grid-row:auto!important;}
+ }
+ @media(max-width:700px){
+  .pkr-organised-account .pkr-primary-page-head{padding:18px!important;}
+  .pkr-organised-account .pkr-settings-brand{display:none!important}
+  .pkr-organised-account .pkr-primary-page-head h1{font-size:clamp(30px,8vw,40px)!important;}
+  .pkr-settings-index nav>button{grid-template-columns:22px minmax(0,1fr)!important;gap:8px!important;padding:10px!important;}
+  .pkr-settings-index nav>button>svg:last-child,.pkr-settings-index nav>button small{display:none!important}
+  .pkr-settings-index nav>button strong{font-size:14px!important;}
+  .pkr-settings-person{gap:12px!important;}
+  .pkr-settings-avatar{width:52px!important;height:52px!important;flex-basis:52px!important;font-size:20px!important}
+  .pkr-organised-account .pkr-account-actions>*{flex:1 1 130px!important}
+  .pkr-organised-payments .pkr-no-payments-hero{padding:18px!important;}
+  .pkr-organised-payments .pkr-pc-cashier-copy p{max-width:100%!important;}
+  .pkr-organised-payments .pkr-pc-cashier-copy h1{font-size:clamp(30px,8vw,40px)!important;}
+  .pkr-payment-section-head{display:grid!important;grid-template-columns:minmax(0,1fr)!important;}
+  .pkr-payment-context{display:grid!important;grid-template-columns:minmax(0,1fr)!important;}
+  .pkr-payment-context .pkr-gn-payment-scope{min-width:0!important;width:100%!important;}
+  .pkr-payment-balance-panel .pkr-gn-payment-total{padding:12px!important;min-height:116px!important;}
+  .pkr-payment-balance-panel .pkr-gn-payment-total-label{font-size:13px!important}
+  .pkr-payment-balance-panel .pkr-gn-payment-total>strong{font-size:clamp(21px,5.6vw,32px)!important}
+  .pkr-payment-record-controls .pkr-gn-payment-search-tools{grid-template-columns:minmax(0,1fr)!important;}
+  .pkr-payment-record-controls .pkr-gn-payment-filter-fields{grid-template-columns:minmax(0,1fr)!important;}
+  .pkr-payment-support .pkr-gn-payment-tools{grid-template-columns:minmax(0,1fr)!important;}
+  .pkr-gn-payment-ledger .pkr-ledger-report-content{padding:12px!important;}
+ }
+}
