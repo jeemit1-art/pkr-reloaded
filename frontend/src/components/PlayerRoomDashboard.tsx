@@ -8,6 +8,7 @@ import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '
 import PlayerGameNightAccess from './PlayerGameNightAccess';
 import PrivateClubPlayerHome from './PrivateClubPlayerHome';
 import PlayerSessionCard from '@/components/PlayerSessionCard';
+import PlayerPerformance from '@/components/PlayerPerformance';
 import ClubEngagementPanel from './ClubEngagementPanel';
 import ClubExtrasPanel from './ClubExtrasPanel';
 import RecordMetric from './RecordMetric';
@@ -269,6 +270,8 @@ export default function PlayerRoomDashboard({
         <button type="button" className="gn-player-text-button" onClick={()=>router.push('/results?room='+encodeURIComponent(room.id)+'&view=history')}>Game history</button>
       </div>
     </section>}
+
+    {!paymentsOnly&&memberId&&ownResult&&<PlayerPerformance key={room.id+':'+memberId} roomId={room.id} memberId={memberId} leader={ownResult}/>}
 
     {!paymentsOnly&&<section className="gn-player-more" aria-label="Player tools and preferences">
       <h3>Quick links</h3>
