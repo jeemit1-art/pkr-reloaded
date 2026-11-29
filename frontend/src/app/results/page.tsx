@@ -92,6 +92,20 @@ export default function ResultsPage(){
    .finally(()=>{if(alive)setBusy(false)});
   return()=>{alive=false};
  },[]);
+ // A club switch in the persistent header/sidebar occurs before the router
+ // changes the Results query string. Update the displayed club immediately,
+ // including on same-page navigation, instead of showing stale financial
+ // results from the previously selected club.
+ useEffect(()=>{
+  const onRoomChanged=(event:globalThis.Event)=>{
+   const id=(event as CustomEvent<string>).detail;
+   if(typeof id!=='string'||id===selected||!rooms.some(room=>room.id===id))return;
+   setSelected(id);setLoading(true);setGames([]);setLeaders([]);
+   setHistoryCount(15);setNotice('');
+  };
+  window.addEventListener('pkr:room-changed',onRoomChanged);
+  return()=>window.removeEventListener('pkr:room-changed',onRoomChanged);
+ },[rooms,selected]);
  useEffect(()=>{
   if(!selected)return;
   let live=true;setLoading(true);setError('');
