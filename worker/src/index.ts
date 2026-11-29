@@ -15,6 +15,7 @@ import tournament from './routes/tournament';
 import analysis   from './routes/analysis';
 import clubPlanning from './routes/club-planning';
 import clubExtras from './routes/club-extras';
+import smartHost from './routes/smart-host';
 import payments   from './routes/payments';
 import notifications from './routes/notifications';
 import { sendPaymentReminders,sendGameReminders } from './reminders';
@@ -61,6 +62,7 @@ app.route('/',        tournament);
 app.route('/',        analysis);
 app.route('/',        clubPlanning);
 app.route('/',        clubExtras);
+app.route('/',        smartHost);
 
 // Only public capability booleans: never credentials or player information.
 // These report configuration, not proof of end-to-end device delivery.
