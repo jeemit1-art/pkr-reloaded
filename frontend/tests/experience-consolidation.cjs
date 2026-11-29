@@ -20,10 +20,14 @@ assert(account.includes('<PersonalHomeViewSettings/>'),
  'Personal Home view belongs in Account settings');
 assert(account.includes('Preview the player experience'),
  'Hosts should still be able to preview player screens');
-assert(view.includes("'pkr_home_view:v1'"),
- 'Home preference must reuse the existing saved preference key');
+assert(view.includes("'pkr_home_view:v2'"),
+ 'Unified Home must use a versioned setting so previous focus views do not override the new default');
 assert(view.includes("aria-pressed={view==='night'}")&&view.includes("aria-pressed={view==='full'}"),
  'Both Home presentation choices must be accessible');
+assert(!host.includes('pkr-dual-toolbar')&&!host.includes('pkr-dual-switcher')&&!host.includes('pkr-gn-home-switch'),
+ 'Duplicated Home branding, appearance and competing Home tabs must be removed');
+assert(account.includes('id="pkr-account-room-appearance"'),
+ 'Shared club appearance choices must remain under Room settings');
 assert(host.includes('pkr-dual-secondary-tools')&&!host.includes('pkr-dual-quick-grid'),
  'Detailed dashboard should show compact secondary tools rather than a duplicate directory');
 for(const label of ['RSVP settings','Player invitations','Calendar','Notifications'])
