@@ -97,6 +97,8 @@ def main():
     connection.executescript(planning_migration.read_text(encoding="utf-8"))
     actor_migration = ROOT / "migrations/20261130_financial_actor_audit.sql"
     connection.executescript(actor_migration.read_text(encoding="utf-8"))
+    history_migration = ROOT / "migrations/20261130_reviewed_history.sql"
+    connection.executescript(history_migration.read_text(encoding="utf-8"))
     checked = 0
     dynamic = []
     problems = []
