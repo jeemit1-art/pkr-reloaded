@@ -1,0 +1,77 @@
+'use strict';
+// Real rendered selected-state regression: computed text colour alone misses
+// brightness(0), which can turn a correctly coloured span black.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
+const active='.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]';
+const results=[];
+const cases=[
+ {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Standings','History','Insights'],strict:3}]},
+ {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-cf-filters'}]},
+ {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'.pkr-members-shortcuts',labels:['Directory','Invite & QR','Approvals']},{selector:'.pkr-member-role-filters',labels:['All','Admins','Players']}]},
+ {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.pkr-gn-payment-sections',host:true,labels:['Overview','Ledger & tools'],back:'Overview'},{selector:'.pkr-gn-payment-scope',host:true},{selector:'.pkr-gn-payment-filters'}]},
+];
+(async()=>{const browser=await chromium.launch({headless:true});
+try{
+ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const theme of (process.env.PKR_THEMES||'dark,light').split(','))for(const width of (process.env.PKR_WIDTHS||'390,1440').split(',').map(Number)){
+  const context=await browser.newContext({viewport:{width,height:width<500?873:1000},deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU'});
+  const fixture=createFixture();fixture.state.role=role;
+  await context.addInitScript(({stored,theme})=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme);},{stored:initialStorage,theme});
+  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};const send=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});if(req.method()==='OPTIONS')return send({});try{return send(fixture.resolve(url,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}});
+  const expected=theme==='light'?'rgb(51, 65, 85)':'rgb(199, 255, 58)';
+  const muted=theme==='light'?'rgb(70, 91, 119)':'rgb(198, 211, 231)';
+  for(const c of cases.filter(c=>!process.env.PKR_ROUTE||process.env.PKR_ROUTE.split(',').includes(c.name.toLowerCase()))){
+   const page=await context.newPage();page.setDefaultTimeout(8000);const label=[role,theme,width,c.name].join(' ');const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   try{
+    await page.goto(BASE+c.path,{waitUntil:'domcontentloaded'});
+    for(const g of c.groups){
+     if(g.host&&role!=='host')continue;
+     const nav=page.locator(g.selector).first();
+     // Player directory filters are only visible on Directory.
+     if(g.selector==='.pkr-member-role-filters'){
+      await page.locator('.pkr-members-shortcuts').getByRole('button',{name:'Directory',exact:true}).click();
+     }
+     await nav.waitFor({state:'visible'});
+     const options=nav.locator(':scope > :is(button,a)');
+     const count=await options.count();if(g.strict)assert.equal(count,g.strict);
+     assert(count>0,'Empty tab group '+g.selector);
+     async function check(){
+      const states=await options.evaluateAll((els,active)=>els.map(el=>{
+       const s=getComputedStyle(el);
+       const label=el.querySelector('.pkr-pc-results-tab-label')||[...el.children].find(x=>x.tagName==='SPAN'&&!x.matches('.pkr-section-count')&&!/^\s*\d+\s*$/.test(x.textContent))||el;
+       const l=getComputedStyle(label);
+       let filters=[];for(let p=label;p&&p!==el.parentElement;p=p.parentElement){const f=getComputedStyle(p).filter;if(f!=='none')filters.push(f);}
+       const counters=[...el.querySelectorAll('.pkr-section-count,small,span')].filter(e=>/^\s*\d+\s*$/.test(e.textContent)&&e.getBoundingClientRect().width>0).map(e=>({text:e.textContent,fill:getComputedStyle(e).webkitTextFillColor,filter:getComputedStyle(e).filter,bg:getComputedStyle(e).backgroundColor}));
+       return {text:el.textContent.trim(),selected:el.matches(active),fill:s.webkitTextFillColor,labelFill:l.webkitTextFillColor,underline:s.borderBottomColor,filters,counters};
+      }),active);
+      assert.equal(states.filter(x=>x.selected).length,1,'Exactly one active tab '+JSON.stringify(states));
+      for(const s of states){
+       assert.deepEqual(s.filters,[],'A tab still has a visual filter '+JSON.stringify(s));
+       assert.equal(s.fill,s.selected?expected:muted,'Button text colour '+JSON.stringify(s));
+       assert.equal(s.labelFill,s.selected?expected:muted,'Rendered label colour '+JSON.stringify(s));
+       if(s.selected)assert.equal(s.underline,expected,'Selected tab underline '+JSON.stringify(s));
+       for(const counter of s.counters)assert.equal(counter.filter,'none','Counter filter');
+      }
+     }
+     await check();
+     const selectors=g.labels?g.labels.map(name=>options.filter({hasText:name}).first()):Array.from({length:count},(_,i)=>options.nth(i));
+     for(const option of selectors){
+      if(!await option.isVisible()||!await option.isEnabled())continue;
+      await option.click();
+      // Some groups update through URL navigation. Wait for selected state.
+      await option.evaluate(e=>new Promise(resolve=>{if(e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'))return resolve(true);let done=false;const observer=new MutationObserver(()=>{if(e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]')||!e.isConnected){done=true;observer.disconnect();resolve(true)}});observer.observe(e,{attributes:true});setTimeout(()=>{if(!done){observer.disconnect();resolve(false)}},2500)})).catch(()=>{});
+      await nav.locator(':scope > :is(button,a):is('+active+')').first().waitFor({state:'visible'});
+      assert(await option.evaluate((e,selector)=>e.matches(selector),active),'Clicked tab must become selected');
+      await check();
+     }
+     if(g.back){await options.filter({hasText:g.back}).first().click();await page.locator('.pkr-gn-payment-filters').waitFor();}
+    }
+    assert.deepEqual(errors,[],'Client runtime errors');results.push({label,pass:true});console.log('PASS '+label);
+   }catch(e){results.push({label,pass:false,error:e.message});console.log('FAIL '+label+' '+e.message.slice(0,700));}
+   finally{await page.close()}
+  }await context.close();
+ }
+}finally{await browser.close()}
+const failed=results.filter(x=>!x.pass);require('node:fs').writeFileSync('/tmp/pkr-tab-contrast-report.json',JSON.stringify(results,null,2));console.log('SUMMARY '+results.length+' scenarios; '+failed.length+' failed');process.exitCode=failed.length?1:0;
+})().catch(e=>{console.error(e);process.exitCode=1});
