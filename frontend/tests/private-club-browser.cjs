@@ -57,7 +57,7 @@ async function verifyBrandMark(page,context,selector){
     intrinsic:image.naturalWidth,opacity:Number(style.opacity),
     left:rect.left,right:rect.right,top:rect.top};
  });
- assert.equal(result.src,'/brand/pkr-night-mark.svg',context+' must use approved Open Chip K');
+ assert.equal(result.src,'/brand/pkr-powerplay-wordmark-badge.svg',context+' must use the complete approved PKR wordmark badge');
  assert(result.intrinsic>0,context+' logo must load correctly: '+JSON.stringify(result));
  assert(result.width>=24&&result.height>=24,context+' mark is too small: '+JSON.stringify(result));
  assert(result.opacity>0&&result.opacity<=1,context+' logo must be visible and not obstruct copy');
