@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,Pressable,StyleSheet,Text,View} from 'react-native';
-import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment} from './api';
+import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,nativeWebOrigin,nativeEnvironment} from './api';
 import type {Room,RoomMember} from './api';
 import {currency,isCents,savedDate,verifyGames,verifyDetail,personalGames,personalResult,personalLedger,paymentStatus,paymentAction} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction} from './records';
@@ -22,12 +22,13 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'Could not verify the 
 export async function openWebWorkspace(roomId:string,gameId?:string){
  // No bearer token, invitation or transfer code is ever appended. The website
  // independently authenticates the user and enforces the room's permissions.
- const url='https://mypkr.app'+(gameId?'/games/'+encodeURIComponent(gameId)+'/play':'/events/'+encodeURIComponent(roomId));
+ if(nativeEnvironment==='unconfigured'){Alert.alert('PKR is not configured','Use an approved native build.');return;}
+ const url=nativeWebOrigin+(gameId?'/games/'+encodeURIComponent(gameId)+'/play':'/events/'+encodeURIComponent(roomId));
  try{await Linking.openURL(url)}catch{Alert.alert('Could not open PKR','Open mypkr.app in your browser and sign in there.')}
 }
 
 export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;memberId:string;refreshKey:number}){
- const [mode,setMode]=useState<'my'|'club'>('my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0);
+ const [mode,setMode]=useState<'my'|'club'>('my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
  const [detailId,setDetailId]=useState(''),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[historyError,setHistoryError]=useState('');
@@ -72,13 +73,13 @@ export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;mem
   getSavedGame(detailId).then(d=>verifyDetail(d,roomId,detailId)).then(d=>{if(active)setDetail(d)}).catch(e=>{if(active)setDetailError(errorText(e))});
   return()=>{active=false};
  },[roomId,detailId,reload,refreshKey]);
- function changeMode(value:'my'|'club'){setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
+ function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const net=state?.personal.reduce((sum,r)=>sum+(r.player.net as number),0);
  return <>
   <Panel title="Saved game results" kicker="RESULTS">
    <Small>Verified results from your club. Select a saved game to inspect the original amounts.</Small>
    <View style={s.wrap}>{(['my','club'] as const).map(m=><Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m}} onPress={()=>changeMode(m)} style={[s.pill,mode===m?s.selected:null]}><Text style={[s.pillText,mode===m?s.selectedText:null]}>{m==='my'?'My performance':'Club results'}</Text></Pressable>)}</View>
-   {mode==='my'&&<View style={s.wrap}>{[5,10,20].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:limit===n}} onPress={()=>{setState(null);setLoading(true);setLimit(n)}} style={[s.pill,limit===n?s.selected:null]}><Text style={[s.pillText,limit===n?s.selectedText:null]}>Last {n}</Text></Pressable>)}</View>}
+   {mode==='my'&&<View style={s.wrap}>{[5,10,20].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:limit===n}} onPress={()=>{if(limit!==n){setState(null);setLoading(true);setLimit(n);setDetailId('');}}} style={[s.pill,limit===n?s.selected:null]}><Text style={[s.pillText,limit===n?s.selectedText:null]}>Last {n}</Text></Pressable>)}</View>}
    {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
     {mode==='my'&&<>
      {!!historyError&&<Small>{historyError}</Small>}
@@ -88,7 +89,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;mem
      {!state.personal.length&&!historyError&&<Small>No verified results in this selection.</Small>}
      <Small>Only account-linked saved records are counted. No automatic name matching.</Small>
     </>}
-    {mode==='club'&&(state.games.length?state.games.slice(0,50).map(g=><Pressable key={g.id} accessibilityRole="button" onPress={()=>setDetailId(g.id)} style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{savedDate(g.scheduled_at)}</Text><Small>{g.location||'Venue not recorded'}{g.historical_import?' · Imported history':''}</Small></View><Text style={s.link}>View ›</Text></Pressable>):<Small>No completed games yet.</Small>)}
+    {mode==='club'&&(state.games.length?state.games.slice(0,clubLimit).map(g=><Pressable key={g.id} accessibilityRole="button" onPress={()=>setDetailId(g.id)} style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{savedDate(g.scheduled_at)}</Text><Small>{g.location||'Venue not recorded'}{g.historical_import?' · Imported history':''}</Small></View><Text style={s.link}>View ›</Text></Pressable>):<Small>No completed games yet.</Small>)}
+    {mode==='club'&&state.games.length>clubLimit&&<Action label="Show more saved games" secondary onPress={()=>setClubLimit(v=>v+20)}/>}
    </>}
   </Panel>
   {!!detailId&&<Panel title={detail?savedDate(detail.scheduled_at):'Game details'} kicker="SAVED RECORD">
@@ -109,35 +111,36 @@ export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;mem
 export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;memberId:string;refreshKey:number}){
  type Projection=ReturnType<typeof personalLedger>;
  const [data,setData]=useState<Projection|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[filter,setFilter]=useState<'open'|'all'>('open');
- const alive=useRef(false);
+ const alive=useRef(false),lock=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  useEffect(()=>{
   let active=true;setData(null);setLoading(true);setError('');
   getRoomLedger(roomId).then(r=>personalLedger(r,roomId,memberId)).then(p=>{if(active)setData(p)}).catch(e=>{if(active)setError(errorText(e))}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
  },[roomId,memberId,refreshKey,reload]);
- async function perform(id:string,gameId:string,action:PaymentAction){
-  if(busy||!alive.current)return;
-  setBusy(true);setNotice('');
+ async function perform(expected:Projection['items'][number],action:PaymentAction){
+  if(lock.current||!alive.current)return;
+  const id=expected.transfer.id,gameId=expected.game.id;
+  lock.current=true;setBusy(true);setNotice('');
   try{
    const [records,control]=await Promise.all([getRoomLedger(roomId),getSettlementControl(gameId)]);
    if(!alive.current)return;
    const projection=personalLedger(records,roomId,memberId),row=projection.items.find(r=>r.transfer.id===id&&r.game.id===gameId);
-   if(!row||control.game_id!==gameId||!paymentAction(row.transfer,memberId,control.enabled).includes(action))throw Error('This payment is not available for that action. Refresh or ask your host.');
+   if(!row||control.game_id!==gameId||row.transfer.amount!==expected.transfer.amount||row.transfer.status!==expected.transfer.status||row.transfer.from!==expected.transfer.from||row.transfer.to!==expected.transfer.to||!paymentAction(row.transfer,memberId,control.enabled).includes(action))throw Error('This payment is not available for that action. Refresh or ask your host.');
    const result=await respondToPayment(gameId,id,action);
    if(!result.ok)throw Error('Payment status not confirmed by PKR.');
    if(alive.current)setNotice('Payment status recorded. No money was transferred by PKR.');
   }catch(e){if(alive.current)setNotice(errorText(e))}
-  finally{if(alive.current){setBusy(false);setReload(n=>n+1)}}
+  finally{lock.current=false;if(alive.current){setBusy(false);setReload(n=>n+1)}}
  }
  function confirm(row:Projection['items'][number],action:PaymentAction){
   if(busy)return;
   const title=action==='sent'?'Confirm money already sent':action==='received'?'Confirm money actually received':'Report money not received';
-  Alert.alert(title,currency(row.transfer.amount)+' · '+row.counterparty+'. This updates the PKR record only. It does not transfer funds.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void perform(row.transfer.id,row.game.id,action)}]);
+  Alert.alert(title,currency(row.transfer.amount)+' · '+row.counterparty+'. This updates the PKR record only. It does not transfer funds.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void perform(row,action)}]);
  }
  const visible=data?.items.filter(r=>filter==='all'||r.transfer.status!=='paid')||[];
  return <Panel title="My payment records" kicker="PAYMENTS">
-  <Small>Only transfers recorded against your verified account are included. PKR does not send money.</Small>
+  <Small>Only transfers recorded against your verified account are included. The host must start settlement before confirmations are available. PKR does not send money.</Small>
   {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(n=>n+1)}/>:data&&<>
    <View style={s.stats}><Stat label="Recorded to pay" value={currency(data.payable)}/><Stat label="Recorded to receive" value={currency(data.receivable)}/></View>
    <Stat label="Awaiting receipt confirmation" value={currency(data.awaiting)}/>
