@@ -31,6 +31,9 @@ PROFILE_MIGRATION = "migrations/20261029_room_player_profiles.sql"
 RSVP_CUSTOM_MIGRATION = "migrations/20261031_rsvp_custom_choice.sql"
 HOST_PLANNING_MIGRATION = "migrations/20261129_host_planning_sync.sql"
 ACTOR_AUDIT_MIGRATION = "migrations/20261130_financial_actor_audit.sql"
+HISTORY_MIGRATION = "migrations/20261130_reviewed_history.sql"
+HISTORY_COLUMNS = {"game_id", "event_id", "source_key", "local_date", "preview_hash", "payload_json", "actor_id", "imported_at"}
+HISTORY_TRIGGERS = set(["trg_pkr_history_provenance_update","trg_pkr_history_provenance_delete","trg_pkr_history_games_update","trg_pkr_history_games_delete","trg_pkr_history_game_players_insert","trg_pkr_history_game_players_update","trg_pkr_history_game_players_delete","trg_pkr_history_settlement_transfers_insert","trg_pkr_history_settlement_transfers_update","trg_pkr_history_settlement_transfers_delete","trg_pkr_history_settlements_insert","trg_pkr_history_settlements_update","trg_pkr_history_settlements_delete","trg_pkr_history_settlement_notification_settings_insert","trg_pkr_history_settlement_notification_settings_update","trg_pkr_history_settlement_notification_settings_delete"])
 ACTOR_AUDIT_TABLES = {
     "pkr_financial_write_context": {"game_id", "actor_id", "action", "request_id"},
     "pkr_financial_actor_events": {"id", "game_id", "entity_type", "entity_id", "operation", "actor_id", "action", "request_id", "old_json", "new_json", "changed_at"},
@@ -321,6 +324,7 @@ def preflight_backup():
             rehearse_rsvp_choice_migration(conn)
             rehearse_host_planning_migration(conn)
             rehearse_actor_audit_migration(conn)
+            rehearse_history_migration(conn)
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -446,6 +450,35 @@ def actor_audit_schema_state():
     return True
 
 
+def rehearse_history_migration(conn):
+    before = {table: tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
+              for table in ("settlement_transfers", "game_players")}
+    counts = {table: conn.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
+              for table in ("games", "events", "event_members", "users", "settlements")}
+    migration = (ROOT / HISTORY_MIGRATION).read_text(encoding="utf-8")
+    conn.executescript(migration)
+    conn.executescript(migration)
+    if {r[1] for r in conn.execute("PRAGMA table_info(pkr_historical_imports)")} != HISTORY_COLUMNS:
+        raise Stop("Historical import schema mismatch.")
+    if {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pkr_history_%'")} != HISTORY_TRIGGERS:
+        raise Stop("Historical protection triggers incomplete.")
+    if any(tuple(int(x or 0) for x in conn.execute(aggregate_sql(t)).fetchone()) != v for t,v in before.items()):
+        raise Stop("Historical migration changed financial balances.")
+    if any(conn.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] != v for t,v in counts.items()):
+        raise Stop("Historical migration changed existing record counts.")
+    return True
+
+
+def history_schema_state():
+    columns = {r["name"] for r in remote_query("SELECT name FROM pragma_table_info('pkr_historical_imports')")}
+    triggers = {r["name"] for r in remote_query("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pkr_history_%'")}
+    if not columns and not triggers:
+        return False
+    if columns != HISTORY_COLUMNS or triggers != HISTORY_TRIGGERS:
+        raise Stop("Partial historical import schema; investigate before deployment.")
+    return True
+
+
 def host_planning_schema_state():
     rows = remote_query("SELECT name FROM pragma_table_info('host_planning_records')")
     columns = {row["name"] for row in rows}
@@ -525,7 +558,8 @@ def check_api_route(*, attempts=24, delay_seconds=5):
             if (health.get("release") == "settlement-v2-github-20261028"
                     and health.get("environment") == "production"
                     and (health.get("features") or {}).get("settlement_v2") is True
-                    and (health.get("features") or {}).get("financial_actor_audit") is True):
+                    and (health.get("features") or {}).get("financial_actor_audit") is True
+                    and (health.get("features") or {}).get("historical_import") is True):
                 print("Production Settlement V2 authenticated route and release: PASS",
                       flush=True)
                 return
@@ -610,6 +644,14 @@ def main():
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during actor audit migration; halted.")
     print("Financial actor audit schema: PRESENT", flush=True)
+    if not history_schema_state():
+        wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote",
+                 "--file", HISTORY_MIGRATION)
+    if not history_schema_state():
+        raise Stop("Historical import schema absent; no Worker deployment.")
+    if {t: aggregate(t) for t in before} != before:
+        raise Stop("Financial aggregates changed during history migration; halted.")
+    print("Historical import schema: PRESENT", flush=True)
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars")
     print("Production Worker deployed.", flush=True)
