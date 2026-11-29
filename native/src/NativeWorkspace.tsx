@@ -1,3 +1,5 @@
+import {useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,Pressable,StyleSheet,Text,View} from 'react-native';
 import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,nativeWebOrigin,nativeEnvironment} from './api';
@@ -5,18 +7,24 @@ import type {Room,RoomMember} from './api';
 import {currency,isCents,savedDate,verifyGames,verifyDetail,personalGames,personalResult,personalLedger,paymentStatus,paymentAction} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction} from './records';
 
-export const palette={bg:'#F4F6F8',paper:'#FFFFFF',ink:'#14242C',navy:'#122832',muted:'#52646E',line:'#D8E0E4',coral:'#F27457',soft:'#FFF1ED',positive:'#08784F',negative:'#B42318'};
 export function Panel({title,kicker,children}:React.PropsWithChildren<{title:string;kicker?:string}>){
+ const {palette,s}=useThemeStyles(makeStyles);
  return <View style={s.panel}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
 }
 export function Action({label,onPress,secondary=false,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){
+ const {palette,s}=useThemeStyles(makeStyles);
  return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[s.action,secondary?s.secondary:null,disabled?s.disabled:null,pressed?s.pressed:null]}><Text style={[s.actionText,secondary?s.secondaryText:null]}>{label}</Text></Pressable>;
 }
-function Small({children}:React.PropsWithChildren){return <Text style={s.muted}>{children}</Text>}
-function Failure({message,retry}:{message:string;retry:()=>void}){return <View style={s.error}><Text accessibilityRole="alert" style={s.errorText}>{message}</Text><Action label="Try again" onPress={retry} secondary/></View>}
-function Spinner(){return <View style={s.wait}><ActivityIndicator color={palette.navy}/><Small>Checking saved records…</Small></View>}
-function Amount({value,sign=false}:{value:unknown;sign?:boolean}){return <Text style={[s.amount,sign&&isCents(value)&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,sign)}</Text>}
-function Stat({label,value}:{label:string;value:string}){return <View style={s.stat}><Text style={s.statLabel}>{label}</Text><Text style={s.statValue}>{value}</Text></View>}
+function Small({children}:React.PropsWithChildren){
+ const {palette,s}=useThemeStyles(makeStyles);return <Text style={s.muted}>{children}</Text>}
+function Failure({message,retry}:{message:string;retry:()=>void}){
+ const {palette,s}=useThemeStyles(makeStyles);return <View style={s.error}><Text accessibilityRole="alert" style={s.errorText}>{message}</Text><Action label="Try again" onPress={retry} secondary/></View>}
+function Spinner(){
+ const {palette,s}=useThemeStyles(makeStyles);return <View style={s.wait}><ActivityIndicator color={palette.accentOnSurface}/><Small>Checking saved records…</Small></View>}
+function Amount({value,sign=false}:{value:unknown;sign?:boolean}){
+ const {palette,s}=useThemeStyles(makeStyles);return <Text style={[s.amount,sign&&isCents(value)&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,sign)}</Text>}
+function Stat({label,value}:{label:string;value:string}){
+ const {palette,s}=useThemeStyles(makeStyles);return <View style={s.stat}><Text style={s.statLabel}>{label}</Text><Text style={s.statValue}>{value}</Text></View>}
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Could not verify the saved records.';
 
 export async function openWebWorkspace(roomId:string,gameId?:string){
@@ -28,6 +36,7 @@ export async function openWebWorkspace(roomId:string,gameId?:string){
 }
 
 export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;memberId:string;refreshKey:number}){
+ const {palette,s}=useThemeStyles(makeStyles);
  const [mode,setMode]=useState<'my'|'club'>('my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
  const [detailId,setDetailId]=useState(''),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
@@ -109,6 +118,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;mem
 }
 
 export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;memberId:string;refreshKey:number}){
+ const {palette,s}=useThemeStyles(makeStyles);
  type Projection=ReturnType<typeof personalLedger>;
  const [data,setData]=useState<Projection|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[filter,setFilter]=useState<'open'|'all'>('open');
  const alive=useRef(false),lock=useRef(false);
@@ -159,6 +169,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;me
 }
 
 export function ClubWorkspace({room,refreshKey}:{room:Room;refreshKey:number}){
+ const {palette,s}=useThemeStyles(makeStyles);
  const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]>([]),[error,setError]=useState(''),[reload,setReload]=useState(0);
  useEffect(()=>{
   let active=true;setMembers(null);setLeaders([]);setError('');
@@ -185,29 +196,29 @@ export function ClubWorkspace({room,refreshKey}:{room:Room;refreshKey:number}){
  </>;
 }
 
-const s=StyleSheet.create({
- panel:{backgroundColor:palette.paper,borderColor:palette.line,borderWidth:1,borderRadius:20,padding:18,gap:12},
- kicker:{fontSize:11,fontWeight:'800',letterSpacing:1.4,color:palette.muted},
- heading:{fontSize:22,fontWeight:'800',color:palette.ink,letterSpacing:-0.4},
- muted:{fontSize:14,lineHeight:20,color:palette.muted,flexShrink:1},
+const makeStyles=(palette:Palette)=>StyleSheet.create({
+ panel:{backgroundColor:palette.paper,borderColor:palette.line,borderWidth:1,borderRadius:16,padding:16,gap:14},
+ kicker:{fontSize:12,fontWeight:'800',letterSpacing:1.2,color:palette.accentOnSurface},
+ heading:{fontSize:24,fontWeight:'800',color:palette.ink,letterSpacing:-0.4},
+ muted:{fontSize:15,lineHeight:22,color:palette.muted,flexShrink:1},
  row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:10,paddingVertical:11,borderBottomWidth:1,borderBottomColor:palette.line},
- rowTitle:{fontSize:15,fontWeight:'700',color:palette.ink,flexShrink:1},
+ rowTitle:{fontSize:16,fontWeight:'700',color:palette.ink,flexShrink:1},
  grow:{flex:1,minWidth:0,gap:4},
- amount:{fontSize:17,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums'],flexShrink:1,textAlign:'right'},
+ amount:{fontSize:19,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums'],flexShrink:1,textAlign:'right'},
  stats:{flexDirection:'row',flexWrap:'wrap',gap:8},
- stat:{flex:1,minWidth:95,backgroundColor:palette.bg,padding:12,borderRadius:12,gap:5},
+ stat:{flex:1,minWidth:95,backgroundColor:palette.raised,padding:12,borderRadius:12,gap:5},
  statLabel:{fontSize:12,lineHeight:16,color:palette.muted,fontWeight:'600'},
- statValue:{fontSize:17,color:palette.ink,fontWeight:'800',fontVariant:['tabular-nums']},
- action:{minHeight:48,justifyContent:'center',alignItems:'center',padding:12,borderRadius:12,backgroundColor:palette.navy},
- actionText:{fontSize:15,fontWeight:'700',color:'#fff',textAlign:'center'},
+ statValue:{fontSize:20,color:palette.ink,fontWeight:'800',fontVariant:['tabular-nums']},
+ action:{minHeight:48,justifyContent:'center',alignItems:'center',padding:12,borderRadius:12,backgroundColor:palette.accent},
+ actionText:{fontSize:16,fontWeight:'800',color:palette.accentText,textAlign:'center'},
  secondary:{backgroundColor:palette.bg,borderWidth:1,borderColor:palette.line},
  secondaryText:{color:palette.ink},
  pressed:{opacity:.75},disabled:{opacity:.5},
  wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},
  pill:{minHeight:44,justifyContent:'center',paddingHorizontal:13,paddingVertical:8,borderRadius:12,borderWidth:1,borderColor:palette.line},
  pillText:{fontSize:14,fontWeight:'700',color:palette.muted},
- selected:{backgroundColor:palette.navy,borderColor:palette.navy},selectedText:{color:'#fff'},
- link:{color:palette.ink,fontSize:14,fontWeight:'700'},
+ selected:{backgroundColor:palette.accent,borderColor:palette.accent},selectedText:{color:palette.accentText},
+ link:{color:palette.link,fontSize:14,fontWeight:'700'},
  status:{fontSize:13,color:palette.muted,fontWeight:'600'},
  resultRow:{gap:8,paddingBottom:8},
  transfer:{borderWidth:1,borderColor:palette.line,borderRadius:14,padding:12,gap:10},
@@ -216,5 +227,5 @@ const s=StyleSheet.create({
  errorText:{fontSize:14,lineHeight:20,color:palette.negative},
  wait:{gap:8,alignItems:'center',padding:15},
  rank:{width:30,height:30,alignItems:'center',justifyContent:'center',borderRadius:9,backgroundColor:palette.bg},
- rankText:{color:palette.ink,fontWeight:'800',fontSize:13}
+ rankText:{color:palette.accentOnSurface,fontWeight:'800',fontSize:13}
 });
