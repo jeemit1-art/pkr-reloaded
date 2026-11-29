@@ -112,10 +112,28 @@ const matrix=[
     const g=await guide.evaluate(el=>{const r=el.getBoundingClientRect(),s=el.querySelector('.pkr-setup-shell').getBoundingClientRect(),side=document.querySelector('.pkr-primary-sidebar'),sr=side&&getComputedStyle(side).display!=='none'?side.getBoundingClientRect().right:0;return {x:r.left,right:r.right,w:r.width,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth,shellLeft:s.left,shellRight:s.right,side:sr}});
     assert(g.scroll<=c.width+4&&g.body<=c.width+4,'Page overflow '+JSON.stringify(g));
     assert(g.shellRight<=c.width+4&&g.shellLeft>=g.side-4&&g.w>0,'Content overlapped sidebar '+JSON.stringify(g));
+    const appearance=await guide.evaluate(el=>{
+     const style=selector=>getComputedStyle(el.querySelector(selector));
+     const hero=style('.pkr-setup-hero'),benefit=style('.pkr-setup-benefits>div'),number=style('.pkr-setup-number'),title=style('.pkr-setup-step-title'),panel=style('.pkr-setup-panel');
+     const callout=el.querySelector('.pkr-setup-callout');
+     const brightSurfaces=[...el.querySelectorAll('*')].filter(node=>{
+       if(node.closest('.pkr-setup-device-preview'))return false;
+       const css=getComputedStyle(node),r=node.getBoundingClientRect();
+       return r.width>0&&r.height>0&&css.visibility!=='hidden'&&css.display!=='none'&&css.backgroundColor==='rgb(16, 70, 248)';
+     }).map(node=>String(node.className));
+     return {hero:hero.backgroundColor,heroPad:parseFloat(hero.paddingLeft),heroGap:parseFloat(hero.marginBottom),benefitPad:parseFloat(benefit.paddingLeft),stepBackground:number.backgroundColor,stepGap:parseFloat(title.marginBottom),panel:panel.backgroundColor,calloutPad:callout?parseFloat(getComputedStyle(callout).paddingLeft):null,brightSurfaces};
+    });
+    assert.equal(appearance.hero,'rgb(24, 36, 58)','Hero must use Home slate');
+    assert(appearance.heroPad>=18,'Hero padding must be retained '+JSON.stringify(appearance));
+    assert(appearance.heroGap>=14&&appearance.benefitPad>=12&&appearance.stepGap>=16,'Section spacing must survive legacy resets '+JSON.stringify(appearance));
+    assert(appearance.calloutPad===null||appearance.calloutPad>=16,'Callout padding must survive legacy resets');
+    assert.equal(appearance.stepBackground,c.theme==='light'?'rgb(233, 237, 244)':'rgb(24, 36, 58)','Step marker must use shared field surface');
+    assert.equal(appearance.panel,c.theme==='light'?'rgb(255, 255, 255)':'rgb(21, 29, 46)','Panel palette must match Home');
+    assert.deepEqual(appearance.brightSurfaces,[],'Electric-blue UI surfaces should not remain');
     assert.deepEqual(errors,[],'Client runtime errors');
     await page.evaluate(()=>{document.documentElement.scrollTop=0;document.body.scrollTop=0;window.scrollTo(0,0)});
     await page.screenshot({path:out+'/'+c.name+'.png',fullPage:true,animations:'disabled'}).catch(()=>{});
-    console.log('PASS '+c.name+' '+JSON.stringify(g));
+    console.log('PASS '+c.name+' '+JSON.stringify({layout:g,appearance}));
    }catch(e){failures.push(c.name+': '+e.message);console.log('FAIL '+c.name+' '+e.message.slice(0,600));}
    finally{await ctx.close()}
   }
