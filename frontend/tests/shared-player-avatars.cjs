@@ -86,7 +86,7 @@ async function scenario(browser,style,mode,screen,kind){
  try{
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
   // Shared crest is the real asset in every saved appearance, not an image mockup.
-  const brand=page.locator('.pkr-primary-mobile-utility .pkr-brand-mark--header');
+  const brand=page.locator('.pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile:visible').first();
   if(screen.width<1100){
    await brand.waitFor({state:'visible'});
    await brand.evaluate(async el=>{if(el instanceof HTMLImageElement)await el.decode();});

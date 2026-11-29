@@ -76,7 +76,10 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   if(empty){
    const emptyBlock=games.locator('.pkr-cf-empty');
    await emptyBlock.waitFor({state:'visible'});
-   assert(await emptyBlock.locator('.pkr-no-empty-icon img').isVisible(),'Approved PKR emblem replaces fake felt table');
+   // Power Play includes separate light/dark assets; exactly one may be visible.
+   const visibleLogo=emptyBlock.locator('.pkr-no-empty-icon img:visible');
+   assert.equal(await visibleLogo.count(),1,'Exactly one approved Power Play colourway must be visible');
+   assert(await visibleLogo.first().isVisible(),'Approved PKR wordmark replaces fake felt table');
    const action=emptyBlock.locator('.pkr-cf-schedule');
    await action.waitFor({state:'visible'});
    const button=await action.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,height:el.getBoundingClientRect().height}));
