@@ -5,7 +5,7 @@ import type {Env} from './types';
 // observe a context, and a failed mutation cannot leave attributed rows.
 // No actor identity is ever accepted from request JSON.
 type RoleRank=1|2|3;
-export async function financialBatch(c:{env:Env;get:(key:'userId')=>unknown},gameId:string,action:string,statements:D1PreparedStatement[],rank:RoleRank=2):Promise<D1Result[]>{
+export async function financialBatch(c:{env:Env;get:(key:'userId')=>unknown},gameId:string,action:string,statements:D1PreparedStatement[],rank:RoleRank=2,newGameEventId?:string):Promise<D1Result[]>{
  const env=c.env;
  if(env.PKR_FINANCIAL_ACTOR_AUDIT!=='1')return env.DB.batch(statements);
  if(!statements.length||statements.length>500)throw Error('Invalid financial write batch');
@@ -14,7 +14,10 @@ export async function financialBatch(c:{env:Env;get:(key:'userId')=>unknown},gam
  const requestId=crypto.randomUUID();
  // Recheck the authenticated actor's room role within the same transaction.
  // An absent or revoked membership violates NOT NULL and rolls back the batch.
- const begin=env.DB.prepare(`
+ const begin=newGameEventId?env.DB.prepare(`
+  INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id)
+  VALUES(?,(SELECT em.user_id FROM event_members em WHERE em.event_id=? AND em.user_id=? AND em.role='host'),?,?)
+ `).bind(gameId,newGameEventId,actor,action,requestId):env.DB.prepare(`
   INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id)
   VALUES(?,(SELECT em.user_id FROM games g JOIN event_members em ON em.event_id=g.event_id
    WHERE g.id=? AND em.user_id=? AND
