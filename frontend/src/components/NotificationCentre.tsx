@@ -57,7 +57,9 @@ export default function NotificationCentre(){
   if(!item.read_at)void change(item,'read');
   setOpen(false);router.push(safePath(item.target));
  }
- if(!available&&!error)return null;
+ // The Worker may not have the additive schema deployed yet. Hide the centre until
+ // the server explicitly reports that the feature is available.
+ if(!available)return null;
  const shown=items.filter(x=>filter==='all'||(filter==='unread'?!x.read_at:!x.actioned_at));
  return <div className="pkr-alert-centre" data-testid="pkr-notification-centre">
    <button type="button" className="pkr-alert-bell" aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')}
