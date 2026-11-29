@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {api,fmt,type GameDetail} from '@/lib/api';
-import {recap,savedActivity} from '@/lib/smart-host';
+import {recap,savedActivity,transferReview} from '@/lib/smart-host';
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
 const date=(s:number)=>new Date(s*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
@@ -10,6 +10,7 @@ export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:
  const [hands,setHands]=useState<{id:string;hand_no:number;created_at:number;voided?:number}[]|null>(null),[handsError,setHandsError]=useState(''),[loading,setLoading]=useState(false);
  const [activityPage,setActivityPage]=useState(0);
  const activity=savedActivity(game);
+ const payment=transferReview(game.transfers);
  const handCount=hands?.filter(h=>!h.voided).length;
  async function loadHands(){
   setShowHands(true);setLoading(true);setHandsError('');setHands(null);
@@ -33,6 +34,19 @@ export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:
    <button type="button" className="pkr-smart-button" aria-expanded={showHands} onClick={()=>showHands?setShowHands(false):void loadHands()}>Hand records{handCount===undefined?'':' ('+handCount+')'}</button>
    <button type="button" className="pkr-smart-button" aria-expanded={showActivity} onClick={()=>setShowActivity(v=>!v)}>Recorded activity</button>
   </div>
+  {isHost&&game.status==='settled'&&<div className="pkr-smart-review" aria-label="Saved transfer status review">
+   <h3>Payment status</h3>
+   {!payment.available?<p role="alert">Saved transfer records are unavailable. Payment status has not been verified.</p>:payment.count===0?<p>No saved transfer instructions in this record. This does not confirm that payments were received.</p>:<>
+    <div className="pkr-smart-stat-row">
+     <div><span>Marked paid</span><strong>{payment.paid}</strong></div>
+     <div><span>Owed</span><strong>{payment.owed}</strong></div>
+     <div><span>Awaiting confirmation</span><strong>{payment.claimed}</strong></div>
+     <div><span>Reported not received</span><strong>{payment.disputed}</strong></div>
+    </div>
+    {payment.unverified>0&&<p role="alert">{payment.unverified} transfer record{payment.unverified===1?' requires':'s require'} review (legacy, missing or invalid data).</p>}
+    <p>Payment statuses are separate from balanced player results. PKR does not verify receipt of funds.</p>
+   </>}
+  </div>}
   {showHands&&<div className="pkr-smart-review"><h3>Hand records</h3>{loading?<p role="status">Loading saved hands…</p>:handsError?<><p role="alert">{handsError}</p><button type="button" className="pkr-smart-button" onClick={()=>void loadHands()}>Retry</button></>:hands?<><p>{handCount} non-voided hand records · {hands.length-(handCount||0)} voided. Only recorded hands are counted.</p>
    <div className="pkr-smart-records">{hands.slice(0,12).map(h=><div key={h.id}><span><strong>Hand {h.hand_no}</strong><small>{h.created_at?date(h.created_at):'Time unavailable'}</small></span><span>{h.voided?'Voided':'Recorded'}</span></div>)}</div>{hands.length>12&&<p>Showing the latest 12 saved hand entries.</p>}</>:null}</div>}
   {showActivity&&<div className="pkr-smart-review"><h3>Recorded activity</h3><p>This timeline uses timestamps present in saved game, RSVP, result and payment records. It is not a complete edit or actor audit trail.</p>
