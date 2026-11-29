@@ -26,6 +26,7 @@ const BASE=(process.env.EXPO_PUBLIC_API_URL||'').replace(/\/$/,'');
 const KEY=BASE===STAGING_API?'pkr_native_staging_session':'pkr_native_session';
 const envKey=BASE===STAGING_API?'stage':'live';
 export const nativeEnvironment=BASE===STAGING_API?'staging':BASE===PRODUCTION_API?'production':'unconfigured';
+export const nativeWebOrigin=BASE===STAGING_API?'https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app':'https://mypkr.app';
 function assertBase(){
   if(BASE!==PRODUCTION_API&&BASE!==STAGING_API)
     throw new Error('PKR API is not configured for an approved HTTPS environment.');
