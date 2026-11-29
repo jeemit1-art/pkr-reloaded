@@ -56,6 +56,11 @@ function fixture(state,url,method,body){
  }
  if(method!=='GET')throw new Error('Unexpected API mutation: '+method+' '+p);
  const transfers=allTransfers.filter(item=>!state.noOwnPay||item.id!=='polish-own-pay');
+ // Account-based room appearance now mounts the notification inbox and its
+ // personal preference endpoints. Keep those requests synthetic, not blocked.
+ if(p==='/notifications')return {notifications:[],items:[],unread_count:0,unread:0};
+ if(p==='/notifications/preferences')return {event_id:room.id,preferences:[],enabled:false};
+ if(p==='/notifications/quiet-hours')return {event_id:room.id,enabled:false,start:null,end:null};
  if(p==='/auth/me')return user;
  if(p==='/events')return [state.memberMode?{...room,role:'member'}:room];
  if(p==='/events/'+room.id)return {...room,members};
