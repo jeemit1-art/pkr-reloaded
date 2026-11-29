@@ -85,6 +85,7 @@ export default function RoomDashboardDual({
   const [profiles,setProfiles]=useState<RoomPlayerProfile[]>([]);
   const [clock,setClock]=useState(()=>Date.now());
   const [homeView,setHomeView]=useState<'night'|'full'>('full');
+  const [hostActionRequest,setHostActionRequest]=useState(0);
   const [refreshKey,setRefreshKey]=useState(0);
   // Existing Game Night Focus remains available in Account settings, but the
   // consolidated operational dashboard is the default on every device.
@@ -252,8 +253,18 @@ export default function RoomDashboardDual({
   </section>;
 
   const focusGame=latestFeatured||settlements[0]||null;
-  const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...history,...games]} onSchedule={goCreate}/>:null;
+  const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...history,...games]} onSchedule={goCreate} actionRequest={hostActionRequest}/>:null;
   return <>
+    {canManageGames&&viewerId&&<nav className="pkr-smart-actions" aria-label="Host workspace shortcuts" style={{margin:'0 0 12px'}}>
+      <button className="pkr-smart-button" type="button" aria-controls="pkr-host-assistant" onClick={()=>{
+        setHostActionRequest(v=>v+1);
+        requestAnimationFrame(()=>{
+          const panel=document.getElementById('pkr-host-assistant');
+          if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
+        });
+      }}><PkrGlyph name="check" size={18}/> Host action centre</button>
+      <button className="pkr-smart-button" type="button" onClick={()=>router.push('/events/'+encodeURIComponent(room.id)+'?tab=games#pkr-host-tools')}><PkrGlyph name="table" size={18}/> Hosting tools</button>
+    </nav>}
     {homeView==='night'&&<div className="pkr-privateclub-host-surface">
       <PrivateClubHostHome room={room} featured={featured} active={!!active}
        going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}

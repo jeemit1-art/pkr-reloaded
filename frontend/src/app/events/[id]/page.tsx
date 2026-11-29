@@ -17,6 +17,7 @@ import GamesSectionTabs from '@/components/GamesSectionTabs';
 import GamesEmptyArena from '@/components/GamesEmptyArena';
 import PrivateClubGamesLobby from '@/components/PrivateClubGamesLobby';
 import GameTemplates from '@/components/GameTemplates';
+import HostPlanningTools from '@/components/HostPlanningTools';
 import PrivateClubMembersHero from '@/components/PrivateClubMembersHero';
 import {PokerClubStage} from '@/components/PokerClubStage';
 import { subscribePush, unsubscribePush, ensurePushForRoom, canUsePush, isPWAInstalled, isIOS, isSafari } from '@/lib/push';
@@ -576,6 +577,13 @@ export default function EventPage() {
           </button>}
         </div>
 
+        {tab==='games'&&isHost&&user?.id&&<nav className="pkr-smart-actions" aria-label="Host game shortcuts" style={{margin:'0 0 12px'}}>
+          <button type="button" className="pkr-smart-button" aria-controls="pkr-host-tools" onClick={()=>{
+            const panel=document.getElementById('pkr-host-tools');
+            if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
+          }}><PkrGlyph name="table" size={18}/> Hosting tools <PkrGlyph name="chevron-right" size={16}/></button>
+          <button type="button" className="pkr-smart-button" onClick={()=>openGameNight()}><PkrGlyph name="members" size={18}/> Manage invitations &amp; RSVPs</button>
+        </nav>}
         {/* The approved lounge is a true alternate composition. The old view stays functional for original styles. */}
         {tab==='games'&&<div className="pkr-pc-new-games">
           <PrivateClubGamesLobby roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
@@ -659,6 +667,10 @@ export default function EventPage() {
 
           </div>
         )}
+
+        {/* One shared, role-checked panel outside both theme-specific game layouts. */}
+        {tab==='games'&&isHost&&user?.id&&<HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games}
+          onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>}
 
         {/* All-time player standings — derived from settled game records. */}
         {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} roomId={id}/>}

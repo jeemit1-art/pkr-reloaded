@@ -3,7 +3,6 @@
 import {useState} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import GamesArchive from '@/components/GamesArchive';
-import HostPlanningTools from '@/components/HostPlanningTools';
 
 import type {Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
@@ -144,7 +143,6 @@ export default function PrivateClubGamesLobby(p:Props){
        <span><strong>RSVPs &amp; sharing</strong><small>Bring the crew</small></span><PkrGlyph name="chevron-right" size={18}/></button>
     </div>
   </section>}
-  {filter!=='completed'&&p.isHost&&p.userId&&<HostPlanningTools key={p.roomId+':'+p.userId} userId={p.userId} roomId={p.roomId} games={p.games} onSchedule={p.onSchedule} onOpenTable={p.onOpenTable}/>}
   <GamesArchive key={p.roomId+':'+(filter==='completed'?'archive':'overview')} roomId={p.roomId} initialFilter={filter==='completed'?'settled':'all'} completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>
  </section>;
 }
