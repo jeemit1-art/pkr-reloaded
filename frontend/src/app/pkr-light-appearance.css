@@ -288,5 +288,24 @@
    background:var(--pkr-light-field)!important;border-color:var(--pkr-light-line)!important;
    color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
   }
+
+  /* The narrow-screen performance report is a card list, not the desktop
+     table, and requires its own light surface. Keep gain/loss colours. */
+  & .pkr-insights-player-mobile-row{
+   background:var(--pkr-light-field)!important;background-image:none!important;
+   border:1px solid var(--pkr-light-line)!important;color:var(--pkr-light-ink)!important;
+  }
+  & .pkr-insights-player-mobile-row .pkr-insights-player-mobile-info strong{
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+  }
+  & .pkr-insights-player-mobile-row :is(.pkr-insights-player-mobile-info small,.pkr-insights-history-hint){
+   color:var(--pkr-light-muted)!important;-webkit-text-fill-color:var(--pkr-light-muted)!important;
+  }
+  & .pkr-insights-player-mobile-row .pkr-vnext-positive{
+   color:var(--pkr-light-gain)!important;-webkit-text-fill-color:var(--pkr-light-gain)!important;
+  }
+  & .pkr-insights-player-mobile-row .pkr-vnext-negative{
+   color:var(--pkr-light-loss)!important;-webkit-text-fill-color:var(--pkr-light-loss)!important;
+  }
  }
 }
