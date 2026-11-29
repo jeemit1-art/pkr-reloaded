@@ -67,7 +67,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   applicationName:'PKR — Your Private Game Club', manifest:'/manifest.json',
   appleWebApp:{capable:true,title:'PKR',statusBarStyle:'black'},
-  icons:{icon:[{url:'/brand/pkr-option-c-icon-v2.svg',type:'image/svg+xml'},{url:'/brand/pkr-option-c-icon-v2-512.png',type:'image/png',sizes:'512x512'}],apple:'/brand/pkr-option-c-icon-v2-180.png'},
+  icons:{icon:[{url:'/brand/pkr-powerplay-icon-v3.svg',type:'image/svg+xml'},{url:'/brand/pkr-powerplay-icon-v3-512.png',type:'image/png',sizes:'512x512'}],apple:'/brand/pkr-powerplay-icon-v3-180.png'},
   title: 'PKR — The Night Is On | Your Private Game Club',
   description:
     'The night is on. Bring your private poker crew together with PKR: invitations, RSVPs, game tracking, results and settlement records in one connected club.',

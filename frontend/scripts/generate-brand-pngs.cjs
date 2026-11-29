@@ -1,5 +1,5 @@
 'use strict';
-// Produce all raster PWA assets from the approved Option C SVG masters.
+// Produce current Power Play icons while retaining legacy versioned assets for older installations.
 const fs=require('node:fs'),path=require('node:path'),sharp=require('sharp');
 const root=path.resolve(__dirname,'../public');
 const jobs=[
@@ -14,10 +14,15 @@ const jobs=[
  ['brand/pkr-option-c-icon-v2.svg','brand/pkr-option-c-icon-v2-512.png',512,512],
  ['brand/pkr-option-c-icon-v2.svg','brand/pkr-option-c-icon-v2-1024.png',1024,1024],
  ['brand/pkr-option-c-maskable-v2.svg','brand/pkr-option-c-maskable-v2-512.png',512,512],
+ ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-192.png',192,192],
+ ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-180.png',180,180],
+ ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-512.png',512,512],
+ ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-1024.png',1024,1024],
+ ['brand/pkr-powerplay-maskable-v3.svg','brand/pkr-powerplay-maskable-v3-512.png',512,512],
  ['brand/pkr-notification-badge-v1.svg','brand/pkr-notification-badge-v1.png',96,96],
- ['brand/pkr-option-c-icon-v2.svg','icon-192.png',192,192],
- ['brand/pkr-option-c-icon-v2.svg','icon-512.png',512,512],
- ['brand/pkr-option-c-icon-v2.svg','apple-touch-icon.png',180,180],
+ ['brand/pkr-powerplay-icon-v3.svg','icon-192.png',192,192],
+ ['brand/pkr-powerplay-icon-v3.svg','icon-512.png',512,512],
+ ['brand/pkr-powerplay-icon-v3.svg','apple-touch-icon.png',180,180],
  ['brand/pkr-night-cover.svg','og-image.png',1200,630],
 ];
 (async()=>{
@@ -26,5 +31,5 @@ const jobs=[
   const target=path.join(root,dst);
   if(!fs.existsSync(target)||!fs.readFileSync(target).equals(buffer))fs.writeFileSync(target,buffer);
  }
- console.log('PKR Option C: generated '+jobs.length+' PNGs from approved SVG masters');
+ console.log('PKR Power Play: generated '+jobs.length+' PNGs from approved SVG masters');
 })().catch(error=>{console.error(error);process.exitCode=1;});
