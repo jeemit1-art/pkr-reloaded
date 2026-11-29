@@ -299,6 +299,13 @@
  .pkr-ledger-report-details>summary small{font:500 13px/1.5 var(--pkr-service-font)!important;color:var(--pkr-service-muted)!important}
  .pkr-ledger-report-details[open]>summary svg{transform:rotate(90deg)!important}
  .pkr-ledger-report-content{min-width:0!important;padding:var(--pkr-service-pad)!important;display:grid!important;gap:var(--pkr-service-gap)!important;}
+ /* The old Payments focus skin hid these reporting sections outright.
+    They now live inside the user's explicitly expanded reports drawer. */
+ .pkr-gn-payment-ledger .pkr-ledger-report-details[open] :is(.pkr-insights-trend,.pkr-insights-recent){display:block!important;}
+ .pkr-gn-payment-ledger .pkr-ledger-report-details[open] .pkr-insights-players-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;min-width:0!important;}
+ @media(max-width:900px){
+  .pkr-gn-payment-ledger .pkr-ledger-report-details[open] .pkr-insights-players-grid{grid-template-columns:minmax(0,1fr)!important;}
+ }
  .pkr-gn-payment-ledger .pkr-vnext-table-scroll{max-width:100%!important;overflow-x:auto!important;min-width:0!important}
  .pkr-gn-payment-ledger .pkr-payments-reminder-tools{
   padding:var(--pkr-service-pad)!important;background:var(--pkr-service-panel)!important;border:1px solid var(--pkr-service-line)!important;border-radius:12px!important;
