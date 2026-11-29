@@ -10,7 +10,7 @@
 .no-demo-app.mode-light{
  --ink:#F5F3EC;--paper:#122039;--surface:#F5F3EC;--card:transparent;
  --raise:#EAEEEC;--header:#11213B;--line:#CCD3D9;--muted:#52627A;
- --coral:#1046F8;--editorial:#1046F8;--gain:#097647;--loss:#B92740;
+ --coral:var(--demo-slate-accent,#C7FF3A);--editorial:var(--demo-slate-accent,#C7FF3A);--gain:#097647;--loss:#B92740;
  background:#F5F3EC;color:#122039;
 }
 .no-demo-app :is(h1,h2,h3,strong,b){text-shadow:none;filter:none}
@@ -24,7 +24,7 @@
 .no-demo-sidebar .no-demo-sidebrand small{color:#BECBDE}
 .no-demo-sidebar .no-demo-club-pill{border:0;border-left:2px solid #C7FF3A;border-radius:0;background:#172743}
 .no-demo-sidebar nav button{border:0;border-radius:0;border-left:3px solid transparent;background:transparent;color:#BAC6D8}
-.no-demo-sidebar nav button.active{background:#1C3564;color:#C7FF3A;border-left-color:#C7FF3A}
+.no-demo-sidebar nav button.active{background:var(--pkr-slate-panel,#151D2E);color:#C7FF3A;border-left-color:#C7FF3A}
 .no-demo-sidebar nav button:hover:not(.active){background:#192A45;color:#fff}
 .no-demo-sidebar .no-demo-side-kicker,.no-demo-sidebar .no-demo-sidefoot>span{color:#C7FF3A}
 .no-demo-review-strap{background:#132443;border-bottom:1px solid #354D73}
@@ -40,9 +40,9 @@
 .no-demo-hero{
  border:0;border-left:5px solid #C7FF3A;border-radius:0;box-shadow:none;
  padding:clamp(24px,3.5vw,45px);min-height:267px;gap:10px;
- background:#1046F8;color:#F5F5EF;
+ background:var(--pkr-slate-hero,#18243A);color:#F5F5EF;
 }
-.no-demo-hero .no-demo-cut{background:#052A9F}
+.no-demo-hero .no-demo-cut{background:var(--pkr-slate-hero,#18243A)}
 .no-demo-hero .no-demo-hero-desc{color:#F5F5EF}
 .no-demo-hero-row .no-demo-badge.coral{background:#C7FF3A;color:#0B0D14}
 .no-demo-hero-actions>.no-demo-primary,.no-demo-primary{border-radius:3px}
@@ -56,7 +56,7 @@
 .no-demo-pass-actions button{background:transparent;border:1px solid var(--line);border-radius:3px}
 .no-demo-pass-copy>span{color:var(--editorial)}
 .no-demo-pass-copy p svg{color:var(--editorial)}
-.no-demo-date{border-radius:0;background:#1046F8;color:#fff}
+.no-demo-date{border-radius:0;background:var(--pkr-slate-hero,#18243A);color:#fff}
 .no-demo-kpis{gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .no-demo-kpi{border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:17px clamp(9px,2.4vw,23px);min-height:115px}
 .no-demo-kpi:last-child{border-right:0}
@@ -81,7 +81,7 @@
 .no-demo-game-body{padding:15px 4px}
 .no-demo-game-body h3{font-size:clamp(21px,2.8vw,29px);letter-spacing:-.035em}
 .no-demo-game-actions{padding:0 4px 16px;border:0;gap:11px}
-.no-demo-game-actions .no-demo-primary{background:#1046F8;color:#fff;border-color:#1046F8}
+.no-demo-game-actions .no-demo-primary{background:var(--pkr-slate-hero,#18243A);color:#fff;border-color:var(--pkr-slate-line,#415779)}
 .no-demo-game-actions .no-demo-primary svg{color:#fff}
 .no-demo-filter{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;gap:12px}
 .no-demo-filter button{border-radius:0;border-bottom:3px solid transparent;background:transparent}
@@ -89,7 +89,7 @@
 .no-demo-rsvp{background:transparent;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;padding:21px 4px}
 .no-demo-rsvp>div:first-child span{color:var(--editorial)}
 .no-demo-rsvp-opts button{background:transparent;border-radius:3px}
-.no-demo-rsvp-opts button.active{background:#1046F8;color:white}
+.no-demo-rsvp-opts button.active{background:var(--pkr-slate-hero,#18243A);color:white}
 /* Player directory is a true list rather than a set of profile tiles. */
 .no-demo-people-hero{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:20px 4px 30px;min-height:0}
 .no-demo-people-hero h1{font-size:clamp(42px,7vw,86px);letter-spacing:-.07em}
@@ -102,9 +102,9 @@
 .no-demo-person:hover{background:var(--raise);border-bottom-color:var(--editorial)}
 .no-demo-person-info strong{font-size:15px}
 .no-demo-avatar{border-radius:50%;border-color:transparent}
-.no-demo-avatar.av-1{background:#193A82;color:#fff}
-.no-demo-app.mode-light .no-demo-avatar.av-1{background:#1046F8;color:#fff}
-.no-demo-drawer{background:var(--raise);border:0;border-left:4px solid #1046F8;border-radius:0}
+.no-demo-avatar.av-1{background:var(--pkr-slate-hero,#18243A);color:#fff}
+.no-demo-app.mode-light .no-demo-avatar.av-1{background:var(--pkr-slate-hero,#18243A);color:#fff}
+.no-demo-drawer{background:var(--raise);border:0;border-left:4px solid var(--pkr-slate-line,#415779);border-radius:0}
 .no-demo-drawer>div:first-child{color:var(--editorial)}
 /* Results use a shared podium rail and editorial timeline. */
 .no-demo-record-head{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:21px 4px 27px;color:var(--paper)}
@@ -119,7 +119,7 @@
 .no-demo-podium-member>span:first-child{color:var(--editorial)}
 .no-demo-podium-member:hover{background:var(--raise)}
 .no-demo-history{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:18px 5px}
-.no-demo-history-symbol{background:#1046F8;border-radius:0}
+.no-demo-history-symbol{background:var(--pkr-slate-hero,#18243A);border-radius:0}
 .no-demo-share{border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent;border-radius:0;color:var(--paper)}
 .no-demo-share:hover{background:var(--raise)}
 /* Money remains semantically red or green, but the ledger itself stays flush. */
@@ -150,7 +150,7 @@
 .no-demo-app.mode-light .no-demo-pass-strip,
 .no-demo-app.mode-light .no-demo-pass-copy>span,
 .no-demo-app.mode-light .no-demo-section-head>span,
-.no-demo-app.mode-light .no-demo-content-head>div>span{color:#1046F8}
+.no-demo-app.mode-light .no-demo-content-head>div>span{color:var(--demo-slate-accent,#C7FF3A)}
 .no-demo-app.mode-light .no-demo-pass-copy h3,
 .no-demo-app.mode-light .no-demo-game-body h3,
 .no-demo-app.mode-light .no-demo-history h3{color:#122039}
@@ -158,21 +158,21 @@
 .no-demo-app.mode-light .no-demo-game-body p{color:#52627A}
 .no-demo-app.mode-light .no-demo-kpi.kpi-1>strong,
 .no-demo-app.mode-light .no-demo-kpi>strong{color:#122039}
-.no-demo-app.mode-light .no-demo-kpi.kpi-0>strong{color:#1046F8}
-.no-demo-app.mode-light .no-demo-pass-actions button svg{color:#1046F8}
-.no-demo-app.mode-light .no-demo-quick-grid button>svg:first-child{color:#1046F8}
+.no-demo-app.mode-light .no-demo-kpi.kpi-0>strong{color:var(--demo-slate-accent,#C7FF3A)}
+.no-demo-app.mode-light .no-demo-pass-actions button svg{color:var(--demo-slate-accent,#C7FF3A)}
+.no-demo-app.mode-light .no-demo-quick-grid button>svg:first-child{color:var(--demo-slate-accent,#C7FF3A)}
 .no-demo-app.mode-light .no-demo-hero-metrics button{color:#F5F5EF}
 .no-demo-app.mode-light .no-demo-hero-metrics strong{color:#C7FF3A}
-.no-demo-app.mode-light .no-demo-filter button.active{color:#1046F8}
-.no-demo-app.mode-light .no-demo-rsvp>div:first-child span{color:#1046F8}
+.no-demo-app.mode-light .no-demo-filter button.active{color:var(--demo-slate-accent,#C7FF3A)}
+.no-demo-app.mode-light .no-demo-rsvp>div:first-child span{color:var(--demo-slate-accent,#C7FF3A)}
 .no-demo-app.mode-light .no-demo-record-head p{color:#52627A}
-.no-demo-app.mode-light .no-demo-record-head h1 em{color:#1046F8}
+.no-demo-app.mode-light .no-demo-record-head h1 em{color:var(--demo-slate-accent,#C7FF3A)}
 .no-demo-app.mode-light .no-demo-payment-name strong{color:#122039}
-.no-demo-app.mode-light .no-demo-badge.coral{background:#1046F8;color:#FFFFFF}
-.no-demo-app.mode-light .no-demo-numbered b:nth-child(2){background:#1046F8;color:white}
+.no-demo-app.mode-light .no-demo-badge.coral{background:var(--pkr-slate-hero,#18243A);color:#FFFFFF}
+.no-demo-app.mode-light .no-demo-numbered b:nth-child(2){background:var(--pkr-slate-hero,#18243A);color:white}
 .no-demo-app.mode-light .no-demo-dialog{background:#F5F3EC;color:#122039}
 .no-demo-app.mode-light .no-demo-dialog p{color:#52627A}
-.no-demo-app.mode-light .no-demo-dialog-top>span{color:#1046F8}
+.no-demo-app.mode-light .no-demo-dialog-top>span{color:var(--demo-slate-accent,#C7FF3A)}
 .no-demo-app.mode-light .no-demo-dialog-top button{color:#122039}
 .no-demo-app.mode-light .no-demo-player-pass{color:#fff}
 .no-demo-app.mode-light .no-demo-player-pass h1,

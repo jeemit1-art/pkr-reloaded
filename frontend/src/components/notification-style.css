@@ -6,12 +6,12 @@
 .pkr-notify-lab .pkr-notify-lab-heading h2{margin:5px 0 9px}
 .pkr-notify-lab .pkr-notify-lab-heading p{margin:0 0 14px}
 .pkr-notify-lab .pkr-notify-lab-heading>img{width:62px;height:62px;object-fit:contain;flex:0 0 62px;border-radius:15px}
-.pkr-notify-lab .pkr-notify-overline{font-size:10px;font-weight:850;letter-spacing:.15em;color:#1046F8}
+.pkr-notify-lab .pkr-notify-overline{font-size:10px;font-weight:850;letter-spacing:.15em;color:var(--pkr-slate-accent,#C7FF3A)}
 .pkr-notify-lab .pkr-notify-type-label{display:grid;gap:7px;max-width:360px;font-size:13px;font-weight:750;margin:13px 0;color:inherit}
 .pkr-notify-lab .pkr-notify-type-label select{width:100%;min-height:44px;font:inherit;font-size:14px}
 .pkr-notify-lab .pkr-notify-sample,
 .pkr-notify-top-layer .pkr-notify-top-card{
-  --pkr-notify-accent:#1046F8;
+  --pkr-notify-accent:var(--pkr-slate-accent,#C7FF3A);
   display:flex;align-items:flex-start;gap:13px;
   background:#0B0D14!important;color:#F5F5EF!important;
   border:1px solid #36527D!important;border-left:4px solid var(--pkr-notify-accent)!important;
@@ -88,12 +88,12 @@
 .pkr-notify-lab .pkr-notify-sample,
 .pkr-notify-top-layer .pkr-notify-top-card{
  position:relative;
- background:radial-gradient(ellipse 75% 150% at 105% -35%,rgba(20,86,255,.50),transparent 90%),linear-gradient(128deg,#0B0D14 0%,#101D3C 68%,#152E60 100%)!important;
- border:1px solid #395B97!important;
+ background:radial-gradient(ellipse 75% 150% at 105% -35%,rgba(20,86,255,.50),transparent 90%),linear-gradient(128deg,#0B0D14 0%,#101D3C 68%,var(--pkr-slate-panel,#151D2E) 100%)!important;
+ border:1px solid var(--pkr-slate-line,#415779)!important;
  border-top:3px solid var(--pkr-notify-accent)!important;
- border-left:1px solid #395B97!important;
+ border-left:1px solid var(--pkr-slate-line,#415779)!important;
  border-radius:19px!important;
- box-shadow:0 16px 44px #02050fb8,0 2px 15px #1046F843!important;
+ box-shadow:0 16px 44px #02050fb8,0 2px 15px #41577943!important;
 }
 .pkr-notify-lab .pkr-notify-sample{
  max-width:640px;
@@ -103,7 +103,7 @@
  padding:17px!important;
  width:min(100%,460px);
  min-height:116px!important;
- box-shadow:0 23px 55px #02040be0,0 0 0 1px #1046F842!important;
+ box-shadow:0 23px 55px #02040be0,0 0 0 1px #41577942!important;
 }
 .pkr-notify-lab .pkr-notify-sample img,
 .pkr-notify-top-layer .pkr-notify-top-card>img{

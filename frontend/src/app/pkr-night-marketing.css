@@ -3,7 +3,7 @@
    No abstract background pictures or stock casino scenes. The real app has its own record-backed screens. */
 html body .pkr-launch{
  --launch-ink:#F5F5EF;--launch-muted:#C4D1E3;--launch-accent:#C7FF3A;
- --launch-coral:#1046F8;--launch-paper:#0B0D14;--launch-line:#415676;
+ --launch-coral:var(--pkr-slate-accent,#C7FF3A);--launch-paper:#0B0D14;--launch-line:#415676;
  background:#0B0D14!important;color:#F5F5EF!important;
  font-family:var(--font-body),Inter,Arial,sans-serif!important;
 }
@@ -22,16 +22,16 @@ html body .pkr-launch .pkr-l2-navlinks a:hover,
 html body .pkr-launch .pkr-l2-player-link:hover{color:#C7FF3A!important}
 html body .pkr-launch .pkr-l2-hero{
  position:relative!important;overflow:hidden!important;
- background:#0B0D14!important;background-image:none!important;border-bottom:2px solid #1046F8!important;
+ background:#0B0D14!important;background-image:none!important;border-bottom:2px solid var(--pkr-slate-line,#415779)!important;
 }
 html body .pkr-launch .pkr-l2-hero::before{
  content:"";position:absolute;inset:auto -100px -130px auto;width:360px;height:360px;
- background:#1046F8!important;clip-path:polygon(100% 0,0 100%,100% 100%)!important;
+ background:var(--pkr-slate-hero,#18243A)!important;clip-path:polygon(100% 0,0 100%,100% 100%)!important;
  opacity:.17!important;z-index:0!important;pointer-events:none;
 }
 html body .pkr-launch .pkr-l2-hero::after{
  content:"";position:absolute;right:0;top:0;width:160px;height:160px;
- background:#1046F8!important;clip-path:polygon(30% 0,100% 0,100% 100%)!important;
+ background:var(--pkr-slate-hero,#18243A)!important;clip-path:polygon(30% 0,100% 0,100% 100%)!important;
  opacity:.9!important;pointer-events:none;
 }
 html body .pkr-launch .pkr-l2-hero-inner{position:relative;z-index:1}
@@ -64,13 +64,13 @@ html body .pkr-launch .pkr-l2-hero-copy>p.pkr-launch-availability{color:#C0CFE4!
 html body .pkr-launch .pkr-hero-real{filter:none!important}
 html body .pkr-launch .pkr-hero-real::before{display:none!important}
 html body .pkr-launch .pkr-hero-desktop{
- background:#15233D!important;border:2px solid #1046F8!important;border-radius:17px!important;
+ background:#15233D!important;border:2px solid var(--pkr-slate-line,#415779)!important;border-radius:17px!important;
  box-shadow:0 15px 40px #0006!important;
 }
 html body .pkr-launch .pkr-hero-desktop-header{background:#15213B!important;color:#F5F5EF!important}
 html body .pkr-launch .pkr-hero-desktop-header>span:first-child{color:#C7FF3A!important}
-html body .pkr-launch .pkr-hero-mobile{background:#121A31!important;border-color:#1046F8!important;box-shadow:0 14px 25px #0008!important}
-html body .pkr-launch .pkr-hero-real-label{background:#20345A!important;border-color:#C7FF3A!important;color:#F5F5EF!important;box-shadow:none!important}
+html body .pkr-launch .pkr-hero-mobile{background:#121A31!important;border-color:var(--pkr-slate-line,#415779)!important;box-shadow:0 14px 25px #0008!important}
+html body .pkr-launch .pkr-hero-real-label{background:var(--pkr-slate-panel,#151D2E)!important;border-color:#C7FF3A!important;color:#F5F5EF!important;box-shadow:none!important}
 html body .pkr-launch :is(.pkr-l2-ribbon,.pkr-l2-pricing){
  background:#121C2F!important;border-color:#3C5276!important;
 }
@@ -88,21 +88,21 @@ html body .pkr-launch :is(.pkr-l2-step,.pkr-l2-plan,.pkr-tour-panel,.pkr-proof-c
 html body .pkr-launch :is(.pkr-l2-step,.pkr-l2-plan,.pkr-tour-panel,.pkr-proof-card) :is(h2,h3,strong){color:#F5F5EF!important}
 html body .pkr-launch :is(.pkr-l2-step,.pkr-l2-plan,.pkr-tour-panel,.pkr-proof-card) :is(p,li,small){color:#D0DBEB!important}
 html body .pkr-launch :is(.pkr-launch-step-icon,.pkr-l2-plan-badge){
- background:#1046F8!important;color:#F5F5EF!important;border-color:#1046F8!important;
+ background:var(--pkr-slate-hero,#18243A)!important;color:#F5F5EF!important;border-color:var(--pkr-slate-line,#415779)!important;
 }
 html body .pkr-launch .pkr-l2-plan-featured{border:2px solid #C7FF3A!important;background:#1E2D48!important;box-shadow:0 0 0 1px #C7FF3A55!important}
 html body .pkr-launch .pkr-l2-plan-name{color:#C7FF3A!important}
 html body .pkr-launch .pkr-l2-price{color:#F5F5EF!important}
 html body .pkr-launch .pkr-l2-price small{color:#D7E2F0!important}
-html body .pkr-launch .pkr-tour-tabs{scrollbar-color:#1046F8 transparent!important}
-html body .pkr-launch .pkr-tour-tab{color:#F5F5EF!important;background:#203354!important;border-color:#546D92!important}
+html body .pkr-launch .pkr-tour-tabs{scrollbar-color:var(--pkr-slate-line,#415779) transparent!important}
+html body .pkr-launch .pkr-tour-tab{color:#F5F5EF!important;background:var(--pkr-slate-panel,#151D2E)!important;border-color:#546D92!important}
 html body .pkr-launch .pkr-tour-tab.selected,
-html body .pkr-launch .pkr-tour-tab[aria-selected=true]{background:#1046F8!important;color:#FFF!important;border-color:#688AFF!important}
+html body .pkr-launch .pkr-tour-tab[aria-selected=true]{background:var(--pkr-slate-hero,#18243A)!important;color:#FFF!important;border-color:var(--pkr-slate-line,#415779)!important}
 html body .pkr-launch .pkr-tour-tab.selected>span{color:#C7FF3A!important}
 html body .pkr-launch .pkr-tour-copy :is(h3,p,li){color:#F5F5EF!important}
 html body .pkr-launch .pkr-tour-copy li>span{color:#C7FF3A!important}
-html body .pkr-launch .pkr-tour-screen-top{background:#23365B!important;color:#F5F5EF!important}
-html body .pkr-launch .pkr-tour-sample-note{background:#23365B!important;color:#F5F5EF!important}
+html body .pkr-launch .pkr-tour-screen-top{background:var(--pkr-slate-panel,#151D2E)!important;color:#F5F5EF!important}
+html body .pkr-launch .pkr-tour-sample-note{background:var(--pkr-slate-panel,#151D2E)!important;color:#F5F5EF!important}
 html body .pkr-launch .pkr-proof-card-image{background:#101A2C!important;border-color:#4E6382!important}
 html body .pkr-launch .pkr-l2-pricing-note{color:#D0DCE9!important}
 html body .pkr-launch .pkr-l2-join-section{background:#101A2E!important;color:#F5F5EF!important}
@@ -118,11 +118,11 @@ html body .pkr-launch .pkr-l2-faq-item{background:#16233A!important;color:#F5F5E
 html body .pkr-launch .pkr-l2-faq-item :is(summary,p){color:#F5F5EF!important}
 html body .pkr-launch .pkr-l2-faq-item summary b{color:#C7FF3A!important}
 html body .pkr-launch .pkr-l2-last-call{
- background:#1046F8!important;background-image:none!important;border-top:3px solid #C7FF3A!important;
+ background:var(--pkr-slate-hero,#18243A)!important;background-image:none!important;border-top:3px solid #C7FF3A!important;
 }
 html body .pkr-launch .pkr-l2-last-call h2{color:#F5F5EF!important}
 html body .pkr-launch .pkr-l2-last-call p{color:#F5F5EF!important}
-html body .pkr-launch .pkr-l2-last-call>.pkr-launch-closing-screen{background:#12309C!important;border-color:#C7FF3A!important}
+html body .pkr-launch .pkr-l2-last-call>.pkr-launch-closing-screen{background:var(--pkr-slate-hero,#18243A)!important;border-color:#C7FF3A!important}
 html body .pkr-launch .pkr-l2-footer{background:#0B0D14!important;color:#F5F5EF!important}
 html body .pkr-launch .pkr-l2-footer :is(nav,p){color:#BAC9DF!important}
 html body .pkr-launch .pkr-l2-footer nav a:hover{color:#C7FF3A!important}

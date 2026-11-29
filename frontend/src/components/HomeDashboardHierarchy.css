@@ -70,7 +70,7 @@
  margin-top:9px;
  display:inline-flex;justify-content:space-between;align-items:center;gap:10px;
  min-height:44px;max-width:100%;padding:10px 15px;border:1px solid #97ACCD;
- border-radius:8px;background:#223D64;color:#F5F5EF;font-weight:750;font-size:12px;
+ border-radius:8px;background:var(--pkr-slate-panel,#151D2E);color:#F5F5EF;font-weight:750;font-size:12px;
 }
 .pkr-app.pkr-dashboard .pkr-home-tools{
  margin-top:0!important;padding-top:12px!important;padding-bottom:0!important;
@@ -103,7 +103,7 @@ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#
 }
 html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  .pkr-app.pkr-dashboard .pkr-home-rsvp-board{
- background:#E8EEF6!important;color:#122039!important;border-left-color:#1046F8!important;
+ background:#E8EEF6!important;color:#122039!important;border-left-color:var(--pkr-slate-line,#415779)!important;
 }
 html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  .pkr-app.pkr-dashboard .pkr-home-rsvp-board :is(h3,p,.pkr-dual-kicker){

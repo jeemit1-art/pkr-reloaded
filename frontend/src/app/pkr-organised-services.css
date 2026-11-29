@@ -27,8 +27,8 @@
  }
  .pkr-organised-account .pkr-primary-page-head{
   display:flex!important;justify-content:space-between!important;align-items:flex-start!important;gap:20px!important;
-  background:#1046F8!important;background-image:none!important;border:0!important;
-  border-left:5px solid #C7FF3A!important;border-radius:0!important;box-shadow:none!important;
+  background:var(--pkr-slate-hero,#18243A)!important;background-image:none!important;border:1px solid var(--pkr-slate-line)!important;
+  border-left:5px solid #C7FF3A!important;border-radius:12px!important;box-shadow:none!important;
   color:#FFFFFF!important;padding:var(--pkr-service-pad)!important;min-height:0!important;margin:0 0 var(--pkr-service-gap)!important;
  }
  .pkr-organised-account .pkr-primary-page-head::after{display:none!important}
@@ -130,7 +130,7 @@
  }
  .pkr-settings-person{display:flex!important;gap:18px!important;align-items:center!important;min-width:0!important;padding-bottom:22px!important;margin-bottom:22px!important;border-bottom:1px solid var(--pkr-service-line)!important;}
  .pkr-settings-person>div{min-width:0!important}
- .pkr-settings-avatar{flex:0 0 64px!important;width:64px!important;height:64px!important;border-radius:50%!important;display:grid!important;place-items:center!important;background:#1046F8!important;color:#FFFFFF!important;font:800 24px/1 var(--pkr-service-font)!important;}
+ .pkr-settings-avatar{flex:0 0 64px!important;width:64px!important;height:64px!important;border-radius:50%!important;display:grid!important;place-items:center!important;background:var(--pkr-slate-hero,#18243A)!important;color:#FFFFFF!important;font:800 24px/1 var(--pkr-service-font)!important;}
  .pkr-organised-account .pkr-settings-person h2{font-size:clamp(22px,2vw,30px)!important;overflow-wrap:anywhere!important}
  .pkr-organised-account .pkr-settings-person p{margin:0!important}
  .pkr-organised-account .pkr-account-actions{display:flex!important;flex-wrap:wrap!important;gap:10px!important;margin:12px 0 0!important;}
@@ -321,7 +321,7 @@
  @media(max-width:700px){
   .pkr-organised-account .pkr-primary-page-head{padding:18px!important;}
   .pkr-organised-account .pkr-settings-brand{display:none!important}
-  .pkr-organised-account .pkr-primary-page-head h1{font-size:clamp(30px,8vw,40px)!important;}
+  .pkr-organised-account .pkr-primary-page-head h1{font-size:clamp(32px,8vw,40px)!important;}
   .pkr-settings-index nav>button{grid-template-columns:22px minmax(0,1fr)!important;gap:8px!important;padding:10px!important;}
   .pkr-settings-index nav>button>svg:last-child,.pkr-settings-index nav>button small{display:none!important}
   .pkr-settings-index nav>button strong{font-size:14px!important;}
@@ -330,7 +330,7 @@
   .pkr-organised-account .pkr-account-actions>*{flex:1 1 130px!important}
   .pkr-organised-payments .pkr-no-payments-hero{padding:18px!important;}
   .pkr-organised-payments .pkr-pc-cashier-copy p{max-width:100%!important;}
-  .pkr-organised-payments .pkr-pc-cashier-copy h1{font-size:clamp(30px,8vw,40px)!important;}
+  .pkr-organised-payments .pkr-pc-cashier-copy h1{font-size:clamp(32px,8vw,40px)!important;}
   .pkr-payment-section-head{display:grid!important;grid-template-columns:minmax(0,1fr)!important;}
   .pkr-payment-context{display:grid!important;grid-template-columns:minmax(0,1fr)!important;}
   .pkr-payment-context .pkr-gn-payment-scope{min-width:0!important;width:100%!important;}

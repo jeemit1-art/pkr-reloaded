@@ -4,13 +4,13 @@
    PKR Blue, Citron, Option C cards remain identical in both modes. */
 @layer pkr-personal{
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
-  --pkr-no-ink:#0B0D14!important;--pkr-no-paper:#F5F5EF!important;--pkr-no-blue:#1046F8!important;
-  --pkr-no-citron:#C7FF3A!important;--pkr-no-coral:#1046F8!important;
+  --pkr-no-ink:#0B0D14!important;--pkr-no-paper:#F5F5EF!important;--pkr-no-blue:var(--pkr-slate-hero,#18243A)!important;
+  --pkr-no-citron:#C7FF3A!important;--pkr-no-coral:var(--pkr-slate-accent,#C7FF3A)!important;
   --pkr-personal-canvas:#F5F5EF!important;--pkr-personal-surface:#FFFFFF!important;
   --pkr-personal-raised:#EAF0F8!important;--pkr-personal-line:#B6C6DA!important;
   --pkr-personal-control:#607594!important;--pkr-personal-ink:#121B2D!important;
-  --pkr-personal-muted:#4D5F79!important;--pkr-personal-primary:#1046F8!important;
-  --pkr-personal-accent:#1046F8!important;--pkr-personal-accent-surface:#E7F0FF!important;
+  --pkr-personal-muted:#4D5F79!important;--pkr-personal-primary:var(--pkr-slate-line,#415779)!important;
+  --pkr-personal-accent:var(--pkr-slate-accent,#C7FF3A)!important;--pkr-personal-accent-surface:#E7F0FF!important;
   --pkr-personal-accent-line:#97B1ED!important;--pkr-personal-nav:#E7EDF7!important;
   --pkr-personal-on-dark:#F5F5EF!important;--pkr-personal-on-dark-gold:#C7FF3A!important;
   --pkr-personal-on-gold:#0B0D14!important;--pkr-personal-scheme:light!important;
@@ -18,17 +18,17 @@
   --pkr-personal-gain-line:#6ABFA3!important;--pkr-personal-loss:#B92740!important;
   --pkr-personal-loss-surface:#FFF0F2!important;--pkr-personal-loss-line:#DD8A99!important;
   --pkr-personal-warning:#85510E!important;--pkr-personal-warning-surface:#FFF3DE!important;
-  --pkr-personal-shadow:#13284918!important;
+  --pkr-personal-shadow:#41577918!important;
   --casino-cta:#C7FF3A!important;--casino-cta-ink:#0B0D14!important;
   --pkr-a-bg:#F5F5EF!important;--pkr-a-surface:#FFFFFF!important;
   --pkr-a-raised:#EAF0F8!important;--pkr-a-line:#C1CCDF!important;
   --pkr-a-text:#121B2D!important;--pkr-a-muted:#4D5F79!important;
   --rv-ink:#121B2D!important;--rv-muted:#4D5F79!important;
   --rv-soft:#EAF0F8!important;--rv-border:#BCC9DF!important;
-  --rv-accent:#1046F8!important;--rv-accent-strong:#1046F8!important;
+  --rv-accent:var(--pkr-slate-accent,#C7FF3A)!important;--rv-accent-strong:var(--pkr-slate-accent,#C7FF3A)!important;
   --bg:#F5F5EF!important;--bg2:#FFFFFF!important;--bg3:#EAF0F8!important;
   --white:#121B2D!important;--ivory:#121B2D!important;
-  --gold:#1046F8!important;--green:#097647!important;--red:#B92740!important;
+  --gold:var(--pkr-slate-accent,#C7FF3A)!important;--green:#097647!important;--red:#B92740!important;
   --muted:#4D5F79!important;--faint:#6C7C95!important;--border:#BCC9DF!important;
   color-scheme:light!important;
  }
@@ -42,7 +42,7 @@
  .pkr-player-home,.pkr-gn-home,.pkr-results-page,.pkr-account-page,.pkr-install-vnext){
   background:#F5F5EF!important;background-image:none!important;color:#121B2D!important;
   --bg:#F5F5EF!important;--bg2:#FFFFFF!important;--bg3:#EAF0F8!important;
-  --white:#121B2D!important;--muted:#4D5F79!important;--gold:#1046F8!important;
+  --white:#121B2D!important;--muted:#4D5F79!important;--gold:var(--pkr-slate-accent,#C7FF3A)!important;
   --pkr-a-bg:#F5F5EF!important;--pkr-a-surface:#FFFFFF!important;
   --pkr-a-raised:#EAF0F8!important;--pkr-a-line:#BCC9DF!important;
   --pkr-a-text:#121B2D!important;--pkr-a-muted:#4D5F79!important;
@@ -53,7 +53,7 @@
  :is(.pkr-primary-mobile-utility,.pkr-primary-sidebar,.pkr-primary-bottom-nav.pkr-universal-bottom-nav),
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) .pkr-primary-mobile-utility::before{
   background:#E7EDF7!important;background-image:none!important;border-color:#BCC9DF!important;
-  color:#121B2D!important;box-shadow:0 4px 15px #13284916!important;
+  color:#121B2D!important;box-shadow:0 4px 15px #41577916!important;
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
@@ -62,7 +62,7 @@
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  .pkr-primary-sidebar nav button.active,
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
- .pkr-primary-bottom-nav button.active{background:#1046F8!important;border-color:#4B74FA!important;color:#FFFFFF!important;}
+ .pkr-primary-bottom-nav button.active{background:var(--pkr-slate-hero,#18243A)!important;border-color:var(--pkr-slate-line,#415779)!important;color:#FFFFFF!important;}
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-primary-sidebar nav button.active,.pkr-primary-bottom-nav button.active)
  :is(span,small,strong,svg){color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important}
@@ -90,8 +90,8 @@
  /* Keep signature electric-blue banner, navy cut corner and citron CTA. */
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero){
-  background:#1046F8!important;color:#F5F5EF!important;border-color:#567BFF!important;
-  box-shadow:0 10px 24px #12396325!important;
+  background:var(--pkr-slate-hero,#18243A)!important;color:#F5F5EF!important;border-color:var(--pkr-slate-line,#415779)!important;
+  box-shadow:0 10px 24px #41577925!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-hero,.pkr-no-games-hero) :is(h1,p,.pkr-no-hero-kicker,.pkr-no-hero-meta){
@@ -118,7 +118,7 @@
  .pkr-insights-kpi,.pkr-vnext-game-row,.pkr-vnext-data-table){
   background:#FFFFFF!important;background-image:none!important;
   border:1px solid #C1CDE0!important;color:#121B2D!important;
-  box-shadow:0 6px 18px #172F5512!important;
+  box-shadow:0 6px 18px #41577912!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-ticket-intro,.pkr-no-player-next-top,.pkr-no-games .pkr-pc-lobby-ticket-top,
@@ -148,10 +148,10 @@
  .pkr-no-player-next-top>span,.pkr-no-tools-grid button svg:first-child,
  .pkr-no-player-links button svg:first-child,.pkr-primary-kicker,.pkr-no-appearance h2,
  .pkr-no-games .pkr-cf-kicker){
-  color:#1046F8!important;-webkit-text-fill-color:#1046F8!important;
+  color:var(--pkr-slate-accent,#C7FF3A)!important;-webkit-text-fill-color:var(--pkr-slate-accent,#C7FF3A)!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
- .pkr-no-stat:nth-child(2) strong{color:#1046F8!important;-webkit-text-fill-color:#1046F8!important}
+ .pkr-no-stat:nth-child(2) strong{color:var(--pkr-slate-accent,#C7FF3A)!important;-webkit-text-fill-color:var(--pkr-slate-accent,#C7FF3A)!important}
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-ticket-footer button,.pkr-no-player-secondary,.pkr-gn-payment-filters,
  .pkr-section-tabs,.pkr-cf-filters,.pkr-no-player-next-actions button:not(.pkr-no-player-primary),
@@ -166,7 +166,7 @@
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-section-tabs button[aria-current="page"],.pkr-section-tabs button[aria-selected="true"],
  .pkr-cf-filters button[aria-pressed="true"],.pkr-pc-lobby-filter button[aria-pressed="true"]){
-  background:#1046F8!important;color:#FFFFFF!important;border-color:#1046F8!important;
+  background:var(--pkr-slate-hero,#18243A)!important;color:#FFFFFF!important;border-color:var(--pkr-slate-line,#415779)!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-section-tabs button[aria-current="page"],.pkr-section-tabs button[aria-selected="true"],
@@ -175,11 +175,11 @@
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-confirmed,.pkr-no-ticket-footer button svg,.pkr-no-player-next-top strong){
-  color:#1046F8!important;-webkit-text-fill-color:#1046F8!important;
+  color:var(--pkr-slate-accent,#C7FF3A)!important;-webkit-text-fill-color:var(--pkr-slate-accent,#C7FF3A)!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-ticket-date,.pkr-no-games .pkr-pc-lobby-date){
-  background:#1046F8!important;color:#FFFFFF!important;border-color:#5C80F8!important;
+  background:var(--pkr-slate-hero,#18243A)!important;color:#FFFFFF!important;border-color:var(--pkr-slate-line,#415779)!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-ticket-date strong,.pkr-no-games .pkr-pc-lobby-date strong){
@@ -195,7 +195,7 @@
  .pkr-no-members,.pkr-pc-results-hero,.pkr-pc-payments-hero,
  .pkr-pc-members-hero,.pkr-results-live-hero,.pkr-results-command-hero,
  .pkr-dual-hero,.pkr-game-summary,.pkr-casino-game-summary){
-  background:#182A48!important;background-image:none!important;border-color:#4E6B94!important;
+  background:var(--pkr-slate-panel,#151D2E)!important;background-image:none!important;border-color:#4E6B94!important;
   color:#F5F5EF!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
@@ -237,7 +237,7 @@
   background:transparent!important;color:#D7E1F2!important;font-size:12px!important;}
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-no-mode-choices button[aria-pressed="true"]{
-  background:#1046F8!important;color:#FFFFFF!important;border-color:#567EFF!important;
+  background:var(--pkr-slate-hero,#18243A)!important;color:#FFFFFF!important;border-color:var(--pkr-slate-line,#415779)!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-no-mode-choices button :is(strong,small){color:inherit!important;-webkit-text-fill-color:currentColor!important}
@@ -252,12 +252,12 @@
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-primary-colour-mode{display:inline-flex!important;gap:8px!important;align-items:center!important;
   justify-content:center!important;min-height:44px!important;min-width:44px!important;
-  background:#182B49!important;color:#F5F5EF!important;border:1px solid #4E668D!important;
+  background:var(--pkr-slate-panel,#151D2E)!important;color:#F5F5EF!important;border:1px solid #4E668D!important;
   border-radius:10px!important;padding:8px!important;cursor:pointer!important;font:800 12px var(--font-body),Inter,sans-serif!important;}
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  .pkr-primary-colour-mode{background:#FFFFFF!important;color:#121B2D!important;border-color:#B6C6DA!important;}
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
- .pkr-primary-colour-mode svg{color:#1046F8!important;}
+ .pkr-primary-colour-mode svg{color:var(--pkr-slate-accent,#C7FF3A)!important;}
 }
 
 html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)):has(.pkr-primary-mobile-utility),

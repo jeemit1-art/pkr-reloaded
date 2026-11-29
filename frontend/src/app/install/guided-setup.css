@@ -9,10 +9,10 @@
   --setup-muted:var(--pkr-ui-muted,#C6D3E7);
   --setup-line:var(--pkr-ui-line,#415779);
   --setup-accent:#C7FF3A;
-  --setup-hero:#18243A;
+  --setup-hero:var(--pkr-slate-hero,#18243A);
   --setup-hero-ink:#F5F5EF;
   --setup-hero-muted:#C6D3E7;
-  --setup-hero-line:#415779;
+  --setup-hero-line:var(--pkr-slate-line,#415779);
   --setup-success:var(--pkr-ui-gain,#2ACB91);
   --setup-font:var(--font-body),Inter,Arial,sans-serif;
   --setup-gap:clamp(14px,1.6vw,24px);

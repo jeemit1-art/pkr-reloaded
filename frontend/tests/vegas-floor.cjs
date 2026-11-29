@@ -10,7 +10,7 @@ postcss.parse(css);
 const page=read('src/components/PrivateClubGamesLobby.tsx');
 assert(css.includes('font-family:var(--font-body)'), 'Use sharp, locally bundled font');
 assert(css.includes('text-shadow:none!important'),'Remove fuzzy text treatments');
-assert(css.includes("background:#1046F8"),'Use exact PKR blue');
+assert(css.includes("background:var(--pkr-slate-hero,#18243A)"),'Use the approved PKR slate surface');
 assert(css.includes("background:#C7FF3A"),'Use exact citron buttons');
 assert(css.includes("border:1px solid #C7FF3A"),'Primary buttons need visible edges');
 assert(css.includes('pkr-no-hero-cut'),'Ticket corners must be branded graphic elements');

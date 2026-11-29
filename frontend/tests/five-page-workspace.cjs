@@ -56,12 +56,17 @@ const failures=[];const metrics=[];
      return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollWidth,side:sideRight,root:rect(r),shell:rect(s),hero:h?{width:rect(h).width,left:rect(h).left,right:rect(h).right,bg:style(h).backgroundColor,heading:style(heading)?.fontSize,font:style(heading)?.fontFamily,ink:style(heading)?.webkitTextFillColor,padding:style(h).paddingLeft}:null,tabs,brandImages,retired,theme:document.documentElement.getAttribute('data-pkr-personal-theme'),layer:style(document.documentElement).getPropertyValue('--pkr-ui-canvas').trim()};
     },{heroSel,root,shell});
     metrics.push({label,...m});
+    const brightSurfaces=await page.evaluate(()=>[...document.querySelectorAll('main *, .pkr-content *, .pkr-gn-payment-workspace *')].filter(el=>{
+     const c=getComputedStyle(el),r=el.getBoundingClientRect();
+     return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none'&&!el.closest('.pkr-rank-chip,.pkr-avatar,.pkr-universal-avatar,.pkr-directory-avatar,.pkr-pc-results-face,[data-avatar]')&&c.backgroundColor==='rgb(16, 70, 248)';
+    }).map(el=>String(el.className)));
     const issues=[];
+    if(brightSurfaces.length)issues.push('Retired electric blue surface '+brightSurfaces.slice(0,5).join(', '));
     if(m.theme!==theme||!m.layer)issues.push('appearance/layer missing');
     if(m.scroll>width+4||m.bodyScroll>width+4)issues.push('document overflow '+m.scroll+'/'+m.bodyScroll);
     if(!m.root||!m.shell)issues.push('page shell missing');
     else{const workspace=name==='home'?m.shell:m.root;if(workspace.left<m.side-3||workspace.right>width+3)issues.push('sidebar/viewport overlap');if(workspace.width<(width-m.side)*.95)issues.push('workspace too narrow '+Math.round(workspace.width));if(m.shell.width<workspace.width*.89)issues.push('shell too narrow '+Math.round(m.shell.width)+'/'+Math.round(workspace.width));}
-    if(m.hero){if(m.hero.bg!=='rgb(16, 70, 248)')issues.push('hero paint '+m.hero.bg);if(parseFloat(m.hero.heading)<32)issues.push('hero title tiny '+m.hero.heading);if(m.hero.ink!=='rgb(255, 255, 255)')issues.push('hero title ink '+m.hero.ink);if(m.hero.right>width+2)issues.push('hero overflow');if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');}
+    if(m.hero){if(m.hero.bg!=='rgb(24, 36, 58)')issues.push('hero paint '+m.hero.bg);if(parseFloat(m.hero.heading)<32)issues.push('hero title tiny '+m.hero.heading);if(m.hero.ink!=='rgb(255, 255, 255)')issues.push('hero title ink '+m.hero.ink);if(m.hero.right>width+2)issues.push('hero overflow');if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');}
     for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);if(!['rgb(198, 211, 231)','rgb(245, 245, 239)','rgb(70, 91, 119)','rgb(18, 32, 57)'].includes(tab.fill))issues.push('tab ink '+tab.label+' '+tab.fill);}
     if(m.retired)issues.push('Retired P emblem in DOM');
     const badge=m.brandImages.filter(x=>x.src.endsWith('pkr-powerplay-wordmark-badge.svg'));

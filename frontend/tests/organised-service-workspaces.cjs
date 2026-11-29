@@ -48,6 +48,9 @@ const cases=[];
     for(const other of areas.filter(x=>x!==id))assert(!(await page.locator('#settings-panel-'+other).isVisible()),'Inactive area visible '+other);
     assert.equal(await page.locator('.pkr-settings-content').getAttribute('data-active-area'),id);
     await fits('.pkr-settings-workspace');await fits('#settings-panel-'+id);
+    const palette=await page.locator('.pkr-organised-account .pkr-primary-page-head').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,pad:parseFloat(getComputedStyle(el).paddingLeft)}));
+    assert.equal(palette.bg,'rgb(24, 36, 58)','Account heading must match the installation slate palette');
+    assert(palette.pad>=16,'Account heading padding was reset');
     const tab=nav.locator('button[aria-current="page"]');
     assert.equal(await tab.getAttribute('aria-controls'),'settings-panel-'+id);
     const rect=await tab.boundingBox();assert(rect&&rect.height>=44,'Settings target undersized');
@@ -78,6 +81,7 @@ const cases=[];
      await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});
      await page.locator('.pkr-payment-balance-panel').waitFor();await page.locator('.pkr-payment-record-panel').waitFor();
      await page.locator('.pkr-gn-payment-search-tools').waitFor();await fits('.pkr-payment-balance-panel');await fits('.pkr-payment-record-panel');
+     assert.equal(await page.locator('.pkr-no-payments-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 36, 58)','Payments hero must match slate');
      const scope=page.getByRole('group',{name:'Payment view'});assert.equal(await scope.count(),role==='host'?1:0);
      if(role==='host'){await scope.getByRole('button',{name:'Club payments',exact:true}).click();await scope.locator('button[aria-pressed="true"]').filter({hasText:'Club payments'}).waitFor()}
      const filters=page.getByRole('group',{name:'Payment records'});
