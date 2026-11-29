@@ -10,9 +10,10 @@ const planningEnabled=process.env.NEXT_PUBLIC_PKR_CLUB_PLANNING_V1==='1';
 type Snapshot={joins:number|null;payments:ReturnType<typeof transferReview>|null;paymentsPartial:boolean;requests:ClubMemberRequest[]|null;requestPartial:boolean;loading:boolean};
 const empty:Snapshot={joins:null,payments:null,paymentsPartial:false,requests:null,requestPartial:false,loading:true};
 const labels:Record<string,string>={buyin:'Buy-in / chips',cashout:'Cash-out',tournament_rebuy:'Tournament rebuy',addon:'Add-on'};
-export default function HostActionCentre({roomId,games}:{roomId:string;games:Game[]}){
+export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:string;games:Game[];openRequest?:number}){
  const router=useRouter(),[open,setOpen]=useState(false),[revision,setRevision]=useState(0),[state,setState]=useState<Snapshot>(empty);
  const [decision,setDecision]=useState<{request:ClubMemberRequest;status:'approved'|'declined'|'resolved'}|null>(null),[deciding,setDeciding]=useState(false),[notice,setNotice]=useState('');
+ useEffect(()=>{if(openRequest>0)setOpen(true)},[openRequest]);
  async function decide(){
   if(!decision||deciding)return;
   setDeciding(true);setNotice('');
