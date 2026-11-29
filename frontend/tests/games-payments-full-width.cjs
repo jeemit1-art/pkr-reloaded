@@ -26,10 +26,9 @@ async function verify(engine){
    await context.addInitScript(storage=>{
     Object.entries(storage).forEach(([key,value])=>localStorage.setItem(key,value));
    },initialStorage);
-   const page=await context.newPage();
-   page.setDefaultTimeout(17000);
-   page.on('pageerror',e=>errors.push('JS: '+e.message));
-   await page.route('**/*',async route=>{
+   // Route at context level so separate pages use identical fixtures
+   // without racing an earlier Next.js RSC fetch in WebKit.
+   await context.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url());
     if(url.origin===BASE)return route.continue();
     if(url.origin===API){
@@ -55,6 +54,11 @@ async function verify(engine){
     return route.abort();
    });
    for(const test of routes){
+    // Use a fresh page per view: WebKit can report an aborted Next.js RSC
+    // prefetch on navigation between the Payments queries as a page error.
+    const page=await context.newPage();
+    page.setDefaultTimeout(17000);
+    page.on('pageerror',e=>errors.push('JS: '+e.message));
     const before=errors.length;
     await page.goto(BASE+test.url,{waitUntil:'domcontentloaded'});
     await page.locator(test.ready).first().waitFor({state:'visible'});
@@ -108,6 +112,7 @@ async function verify(engine){
      await page.screenshot({path:path.join(out,width+'-'+test.name+'.png'),animations:'disabled'});
     console.log('PASS '+engine.name()+' '+width+'px '+test.name+
      ': '+Math.round(metric.shell.width)+'px content / '+Math.round(available)+'px available');
+    await page.close();
    }
    await context.close();
   }
