@@ -54,6 +54,15 @@ export default function AccountSettings(){
   }
   return()=>{live=false};
  },[selected,rooms]);
+ // Account membership loads asynchronously; scroll to requested settings
+ // after the destination section has rendered, including on narrow screens.
+ useEffect(()=>{
+  if(loading)return;
+  const target=window.location.hash.slice(1);
+  if(target==='pkr-account-room-appearance'||target==='pkr-account-home-display'){
+   document.getElementById(target)?.scrollIntoView({block:'start',behavior:'instant'});
+  }
+ },[loading]);
  const room=rooms.find(x=>x.id===selected);
  const canManage=room?.role==='host'||room?.role==='cohost';
  const registeredDevices=registrations?.filter(r=>r.device_count>0).length||0;
@@ -128,15 +137,15 @@ export default function AccountSettings(){
     </div>
    </section>
    <PersonalAppearanceSettings/>
-   {canManage&&<section className="pkr-primary-panel pkr-account-appearance" data-testid="host-home-settings">
-    <h2>Your Home display</h2>
+   {canManage&&<section id="pkr-account-home-display" className="pkr-primary-panel pkr-account-appearance" data-testid="host-home-settings">
+    <h2>Home layout</h2>
     <PersonalHomeViewSettings/>
     <div className="pkr-account-actions pkr-account-preview-action">
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard?view=player&room='+encodeURIComponent(selected))}>Preview the player experience</button>
     </div>
    </section>}
-   <section className="pkr-primary-panel pkr-account-appearance">
-    <h2>Club dashboard design</h2>
+   <section id="pkr-account-room-appearance" className="pkr-primary-panel pkr-account-appearance">
+    <h2>Room settings · dashboard appearance</h2>
     {selected?<RoomExperienceChoice roomId={selected} canChange={room?.role==='host'}/>:
       <p>Join a poker club to see its selected experience.</p>}
    </section>
