@@ -32,7 +32,7 @@ RSVP_CUSTOM_MIGRATION = "migrations/20261031_rsvp_custom_choice.sql"
 HOST_PLANNING_MIGRATION = "migrations/20261129_host_planning_sync.sql"
 ACTOR_AUDIT_MIGRATION = "migrations/20261130_financial_actor_audit.sql"
 HISTORY_MIGRATION = "migrations/20261130_reviewed_history.sql"
-HISTORY_COLUMNS = {"game_id", "event_id", "source_key", "local_date", "preview_hash", "payload_json", "actor_id", "imported_at"}
+HISTORY_COLUMNS = {"game_id", "event_id", "source_key", "local_date", "preview_hash", "payload_json", "imported_by", "imported_at"}
 HISTORY_TRIGGERS = set(["trg_pkr_history_provenance_update","trg_pkr_history_provenance_delete","trg_pkr_history_games_update","trg_pkr_history_games_delete","trg_pkr_history_game_players_insert","trg_pkr_history_game_players_update","trg_pkr_history_game_players_delete","trg_pkr_history_settlement_transfers_insert","trg_pkr_history_settlement_transfers_update","trg_pkr_history_settlement_transfers_delete","trg_pkr_history_settlements_insert","trg_pkr_history_settlements_update","trg_pkr_history_settlements_delete","trg_pkr_history_settlement_notification_settings_insert","trg_pkr_history_settlement_notification_settings_update","trg_pkr_history_settlement_notification_settings_delete"])
 ACTOR_AUDIT_TABLES = {
     "pkr_financial_write_context": {"game_id", "actor_id", "action", "request_id"},
