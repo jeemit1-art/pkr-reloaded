@@ -1,5 +1,6 @@
 import { Env } from './types';
 import {sendNativePushToEvent,sendNativePushToAccount,sendNativePushToManagers} from './native-push';
+import {storeToMembers,storeNotification,preferenceAllows,categoryFor,privateBody,privateTitle,notificationCentreEnabled} from './notification-centre';
 
 interface PushPayload {
   title: string;
@@ -157,7 +158,11 @@ async function sendToSub(
         'Content-Type':    'application/octet-stream',
         'Content-Encoding':'aes128gcm',
         'Authorization':   `vapid t=${jwt},k=${env.VAPID_PUBLIC_KEY}`,
-        'TTL':             '86400',
+        // Expire time-sensitive alerts before they become misleading.
+        'TTL':             (()=>{try{const kind=JSON.parse(plaintext).data?.type;
+          return kind==='game_reminder'?'3600':kind==='waitlist_offer'?'900':
+            kind==='game_cancelled'?'21600':'86400';
+        }catch{return '86400'}})(),
       },
       body,
     });
@@ -206,6 +211,7 @@ export async function sendPushTestToDevice(
 /** Broadcast to ALL subscribers of an event */
 export async function sendPushToEvent(env: Env, eventId: string, payload: PushPayload): Promise<number> {
   if (env.PKR_ENV === 'staging') return 0;
+  await storeToMembers(env,eventId,payload);
   const nativeAccepted=await sendNativePushToEvent(env,eventId,payload);
   const subs = await env.DB.prepare(
     env.PKR_PUSH_ROOMS_V2==='1'
@@ -215,8 +221,15 @@ export async function sendPushToEvent(env: Env, eventId: string, payload: PushPa
       :'SELECT endpoint, p256dh, auth_key FROM push_subscriptions WHERE event_id=?'
   ).bind(eventId).all<{endpoint:string; p256dh:string; auth_key:string}>();
   if (!subs.results.length) return nativeAccepted;
-  const body = JSON.stringify({ title:payload.title, body:payload.body, icon:'/icon-192.png', badge:'/icon-192.png', data:payload.data||{} });
-  const delivered = await Promise.allSettled(subs.results.map(s => sendToSub(env, s, body)));
+  const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
+  const category=categoryFor(kind);
+  const body = JSON.stringify({ title:privateTitle(payload,category), body:privateBody(payload,category), icon:'/icon-192.png', badge:'/brand/pkr-notification-badge-v1.png', data:payload.data||{} });
+  const users=await env.DB.prepare('SELECT s.endpoint,s.user_id FROM '+(env.PKR_PUSH_ROOMS_V2==='1'?'push_room_subscriptions':'push_subscriptions')+' s JOIN event_members em ON em.event_id=s.event_id AND em.user_id=s.user_id WHERE s.event_id=?').bind(eventId).all<{endpoint:string;user_id:string}>();
+  const byEndpoint=new Map(users.results.map(x=>[x.endpoint,x.user_id]));
+  const delivered = await Promise.allSettled(subs.results.map(async s=>{
+    const user=byEndpoint.get(s.endpoint);
+    return (!notificationCentreEnabled(env)||user&&await preferenceAllows(env,eventId,user,kind))?sendToSub(env,s,body):false;
+  }));
   return nativeAccepted+delivered.filter(r=>r.status==='fulfilled'&&r.value===true).length;
 }
 
@@ -230,6 +243,9 @@ export async function sendPushToAccount(
   env:Env,eventId:string,userId:string,payload:PushPayload
 ):Promise<number>{
   if(env.PKR_ENV==='staging'||env.PKR_PHONE_MEMBERS_V1!=='1'||!userId)return 0;
+  await storeNotification(env,eventId,userId,payload);
+  const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
+  if(!await preferenceAllows(env,eventId,userId,kind))return 0;
   const nativeAccepted=await sendNativePushToAccount(env,eventId,userId,payload);
   const table=env.PKR_PUSH_ROOMS_V2==='1'?'push_room_subscriptions':'push_subscriptions';
   // Both modern and legacy opt-in devices must be tied to the authenticated
@@ -240,8 +256,8 @@ export async function sendPushToAccount(
     'WHERE s.event_id=? AND s.user_id=?'
   ).bind(eventId,userId).all<{endpoint:string;p256dh:string;auth_key:string}>();
   const payloadBody=JSON.stringify({
-    title:payload.title,body:payload.body,icon:'/icon-192.png',
-    badge:'/icon-192.png',data:payload.data||{},
+    title:privateTitle(payload,categoryFor(kind)),body:privateBody(payload,categoryFor(kind)),icon:'/icon-192.png',
+    badge:'/brand/pkr-notification-badge-v1.png',data:payload.data||{},
   });
   const outcomes=await Promise.allSettled(
     rows.results.map(sub=>sendToSub(env,sub,payloadBody))
@@ -270,8 +286,9 @@ export async function sendPushToPlayer(
       "WHERE s.event_id=? AND LOWER(TRIM(u.name))=?"
     ).bind(eventId,name).all<{endpoint:string;p256dh:string;auth_key:string}>();
     if(!subs.results.length)return 0;
-    const body=JSON.stringify({title:payload.title,body:payload.body,icon:'/icon-192.png',
-      badge:'/icon-192.png',data:payload.data||{}});
+    const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
+    const body=JSON.stringify({title:privateTitle(payload,categoryFor(kind)),body:privateBody(payload,categoryFor(kind)),icon:'/icon-192.png',
+      badge:'/brand/pkr-notification-badge-v1.png',data:payload.data||{}});
     const results=await Promise.allSettled(subs.results.map(sub=>sendToSub(env,sub,body)));
     return results.filter(x=>x.status==='fulfilled'&&x.value===true).length;
   }
@@ -328,19 +345,22 @@ async function sendPushToManagers(
   env: Env, eventId: string, roles: readonly string[], payload: PushPayload
 ): Promise<number> {
   if (env.PKR_ENV === 'staging' || env.PKR_PHONE_MEMBERS_V1 !== '1') return 0;
+  await storeToMembers(env,eventId,payload,roles);
   const nativeAccepted=await sendNativePushToManagers(env,eventId,roles,payload);
+  const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
   const table=env.PKR_PUSH_ROOMS_V2==='1'?'push_room_subscriptions':'push_subscriptions';
   const managerSql =
-    "SELECT DISTINCT s.endpoint,s.p256dh,s.auth_key FROM "+table+" s " +
+    "SELECT DISTINCT s.endpoint,s.p256dh,s.auth_key,s.user_id FROM "+table+" s " +
     "JOIN event_members em ON em.event_id=s.event_id AND em.user_id=s.user_id " +
     "WHERE s.event_id=? AND em.role IN (" + roles.map(() => '?').join(',') + ")";
-  const subs = await env.DB.prepare(managerSql).bind(eventId,...roles).all<{endpoint:string;p256dh:string;auth_key:string}>();
+  const subs = await env.DB.prepare(managerSql).bind(eventId,...roles).all<{endpoint:string;p256dh:string;auth_key:string;user_id:string}>();
   if (!subs.results.length) return nativeAccepted;
   const body = JSON.stringify({
-    title:payload.title, body:payload.body, icon:'/icon-192.png',
-    badge:'/icon-192.png',data:payload.data||{}
+    title:privateTitle(payload,categoryFor(kind)), body:privateBody(payload,categoryFor(kind)), icon:'/icon-192.png',
+    badge:'/brand/pkr-notification-badge-v1.png',data:payload.data||{}
   });
-  const results = await Promise.allSettled(subs.results.map(sub=>sendToSub(env,sub,body)));
+  const results = await Promise.allSettled(subs.results.map(async sub=>
+    await preferenceAllows(env,eventId,sub.user_id,kind)?sendToSub(env,sub,body):false));
   return nativeAccepted+results.filter(r=>r.status==='fulfilled'&&r.value===true).length;
 }
 

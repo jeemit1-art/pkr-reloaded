@@ -88,6 +88,10 @@ def main():
     # Do not execute against remote D1. Optional club extras schema only.
     extras_migration = ROOT / "migrations/20261126_club_extras.sql"
     connection.executescript(extras_migration.read_text(encoding="utf-8"))
+    # Compile optional notification centre SQL on an in-memory migration only.
+    # This must never be confused with applying changes to live or staging D1.
+    notification_migration = ROOT / "migrations/20261129_notification_centre.sql"
+    connection.executescript(notification_migration.read_text(encoding="utf-8"))
     checked = 0
     dynamic = []
     problems = []

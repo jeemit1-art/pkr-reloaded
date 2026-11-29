@@ -16,6 +16,7 @@ import analysis   from './routes/analysis';
 import clubPlanning from './routes/club-planning';
 import clubExtras from './routes/club-extras';
 import payments   from './routes/payments';
+import notifications from './routes/notifications';
 import { sendPaymentReminders,sendGameReminders } from './reminders';
 import {reconcileNativeReceipts} from './native-push';
 import { advanceExpiredTournamentLevels } from './tournament-clock';
@@ -36,6 +37,7 @@ app.route('/auth',    auth);
 app.route('/events',  memberProfiles);
 app.route('/events',  historicalVisibility);
 app.route('/events',  events);
+app.route('/notifications', notifications);
 // Staging cannot initiate payments, expose a billing portal, or accept webhooks.
 app.use('/billing/*', async (c, next) => {
   if (c.env.PKR_ENV === 'staging' && c.req.path !== '/billing/plan') {

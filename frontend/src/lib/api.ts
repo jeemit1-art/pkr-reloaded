@@ -152,7 +152,25 @@ async function pub<T>(path: string, opts?: RequestInit): Promise<T> {
 
 export interface PrivateGroupContact {id:string;display_name:string;phone:string;user_id?:string|null;status:'joined'|'invited'|'awaiting_host_approval'|'approved_awaiting_member'|'removed'|'expired';returning?:boolean;created_at?:number}
 
+export type PkrNotification={
+ id:string;event_id:string;category:'game'|'rsvp'|'results'|'payment'|'host';
+ kind:string;title:string;body:string;target:string;created_at:number;read_at:number|null;actioned_at:number|null;
+};
 export const api = {
+  notifications:{
+    list:(event_id?:string)=>req<{items:PkrNotification[];unread:number;available:boolean}>(
+      '/notifications'+(event_id?'?event_id='+encodeURIComponent(event_id):'')),
+    update:(id:string,action:'read'|'actioned')=>req<{ok:boolean}>(
+      '/notifications/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({action})}),
+    preferences:(event_id:string)=>req<{available:boolean;preferences:Array<{category:'game'|'rsvp'|'results'|'payment'|'host';enabled:boolean}>}>(
+      '/notifications/preferences?event_id='+encodeURIComponent(event_id)),
+    setPreference:(event_id:string,category:string,enabled:boolean)=>req<{ok:boolean}>(
+      '/notifications/preferences',{method:'PUT',body:JSON.stringify({event_id,category,enabled})}),
+    quietHours:(event_id:string)=>req<{available:boolean;quiet:{start_hour:number;end_hour:number;timezone:string}|null}>(
+      '/notifications/quiet-hours?event_id='+encodeURIComponent(event_id)),
+    setQuietHours:(event_id:string,enabled:boolean,start_hour:number,end_hour:number,timezone:string)=>req<{ok:boolean}>(
+      '/notifications/quiet-hours',{method:'PUT',body:JSON.stringify({event_id,enabled,start_hour,end_hour,timezone})}),
+  },
   phoneInvites: {
     requestApproval:(token:string,display_name:string)=>pub<{claim:string;status:string}>(`/phone-invites/${encodeURIComponent(token)}/request-approval`,{method:'POST',body:JSON.stringify({display_name})}),
     completeApproval:(claim:string,invite_token?:string)=>pub<{ok:boolean;token:string;event_id:string;status?:string}>('/phone-invites/complete-approval',{method:'POST',body:JSON.stringify({claim,invite_token})}),

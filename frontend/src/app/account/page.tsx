@@ -5,6 +5,7 @@ import {api,clearToken,getToken,type Event,type User} from '@/lib/api';
 import {canUsePush,ensurePushForRoom,isPWAInstalled,subscribePush,unsubscribePush,sendRealTestNotification} from '@/lib/push';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
 import NotificationStyleTester from '@/components/NotificationStyleTester';
+import NotificationCategorySettings from '@/components/NotificationCategorySettings';
 import RoomExperienceChoice from '@/components/RoomExperienceChoice';
 import PersonalHomeViewSettings from '@/components/PersonalHomeViewSettings';
 import {PersonalAppearanceSettings} from '@/components/PersonalAppearance';
@@ -167,7 +168,8 @@ export default function AccountSettings(){
       </div>}
     </>}
    </section>
-   <NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} realStatus={pushTestResult} onSendReal={test}/>
+   <NotificationCategorySettings eventId={selected}/>
+    <NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} realStatus={pushTestResult} onSendReal={test}/>
    <section className="pkr-primary-panel">
     <h2>Sounds & accessibility</h2>
     <ForegroundSoundToggle/>
