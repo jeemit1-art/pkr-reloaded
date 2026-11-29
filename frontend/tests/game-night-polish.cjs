@@ -162,12 +162,19 @@ async function gotoFixturePage(page,url){
 }
 
 
+async function selectRoomAppearance(page,mode){
+ await gotoFixturePage(page,BASE+'/account');
+ const options=page.getByRole('group',{name:'Poker room appearance choices'});
+ await options.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=full');
+ await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
+}
+
 async function checkCompactHomeActions(page,label){
  const original=page.viewportSize();
  try{
-  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
-  await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Game night',exact:true}).click();
-  const hub=page.getByTestId('private-club-host-home');
+  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
+    const hub=page.getByTestId('private-club-host-home');
   await hub.waitFor({state:'visible'});
   assert.equal(await hub.locator('.pkr-no-tools-grid button').count(),4,'All four approved host shortcuts must work');
   assert.equal(await hub.locator('.pkr-no-stats button').count(),3,'Three club record links required');
@@ -197,17 +204,15 @@ async function checkCompactHomeActions(page,label){
 
 
 async function checkFullDashboards(page,state,label){
- await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
- await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
- const dashboard=page.getByTestId('dual-dashboard');
+ await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=full');
+  const dashboard=page.getByTestId('dual-dashboard');
  await dashboard.waitFor({state:'visible'});
- const choice=page.getByRole('group',{name:'Host poker room appearance'});
  for(const mode of ['command','live']){
   const name=mode==='command'?'Command Centre':'Live Poker';
-  await choice.getByRole('button',{name:new RegExp(name)}).click();
+  if(mode==='live')await selectRoomAppearance(page,mode);
   await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor();
   assert.equal(await colour(page.locator('.pkr-app.pkr-dashboard'),'backgroundColor'),'rgb(11, 13, 20)','All command layouts must use PKR ink');
-  assert.equal(await choice.getByRole('button',{name:new RegExp(name)}).getAttribute('aria-pressed'),'true');
+  assert.equal(await dashboard.getAttribute('data-layout'),mode);
   await readable(dashboard.locator('.pkr-dual-heading h2'),name+' heading');
   const tools=dashboard.locator('.pkr-dual-secondary-tools .pkr-dual-utility-strip button');
   assert(await tools.count()>=3,'Club management shortcuts must survive both layouts');
@@ -230,7 +235,7 @@ async function checkFullDashboards(page,state,label){
   await screenshot(page,label+'-branded-dashboard-'+mode);
  }
  assert.equal(state.layoutWrites,1,'Changing layout must save only the chosen setting');
- await choice.getByRole('button',{name:/Command Centre/}).click();
+ await selectRoomAppearance(page,'command');
 }
 
 
@@ -241,9 +246,8 @@ async function checkDashboardStatusContrast(page,state,label){
    state.upcoming=kind!=='empty';state.live=kind==='live';
    for(const mode of ['command','live']){
     state.layout=mode;
-    await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
-    await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
-    const status=page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"] .pkr-dual-status[data-game-state="'+kind+'"]');
+    await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=full');
+        const status=page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"] .pkr-dual-status[data-game-state="'+kind+'"]');
     await status.waitFor({state:'visible'});
     assert.equal((await status.innerText()).trim(),title,'Status wording must match the real game');
     await readable(status,label+' '+mode+' '+kind+' status');
@@ -260,9 +264,8 @@ async function checkDashboardStatusContrast(page,state,label){
 
 async function checkOutstandingDashboardRecords(page){
  const openDashboard=async()=>{
-  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
-  await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
-  const card=page.getByTestId('dual-dashboard').getByTestId('room-outstanding');
+  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=full');
+    const card=page.getByTestId('dual-dashboard').getByTestId('room-outstanding');
   await card.getByRole('button',{name:'View underlying records: outstanding room payments',exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.pkr-room-outstanding-total')?.textContent.includes('$82'));
   return card;
@@ -527,16 +530,15 @@ async function checkReportedVisualIssues(page,state,label){
   }
   await page.setViewportSize(original);await screenshot(page,label+'-historical-player-polish');
   state.historical=false;state.upcoming=false;state.layout='command';
-  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
-  await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Game night',exact:true}).click();
-  await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
+  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
+    await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
   const action=page.locator('.pkr-no-hero-cta');
   await readable(action,'New no-session PKR schedule action');
   assert.match(await action.innerText(),/SCHEDULE YOUR GAME|GAME CALENDAR/i);
   assert.equal(await colour(action,'color'),'rgb(11, 13, 20)','Schedule action needs dark ink on citron');
   await screenshot(page,label+'-no-session-contrast');
   state.upcoming=true;state.noConfirmed=true;
-  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
+  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
   const ticket=page.locator('.pkr-no-next-ticket');await ticket.waitFor({state:'visible'});
   const count=page.locator('.pkr-no-stat').first();
   await count.waitFor({state:'visible'});
@@ -607,7 +609,7 @@ async function checkPersonalAppearance(page,state,label){
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Saved Noir mode must not create a new variant');
  const routes=[
   ['/account','.pkr-account-page','.pkr-personal-appearance h2'],
-  ['/dashboard','.pkr-app.pkr-dashboard','.pkr-no-hero h1'],
+  ['/dashboard?home=night','.pkr-app.pkr-dashboard','.pkr-no-hero h1'],
   ['/events/'+room.id+'?tab=games','.pkr-app.pkr-event','.pkr-no-games-hero h1'],
   ['/events/'+room.id+'?tab=members','.pkr-app.pkr-event','.pkr-no-members h1'],
   ['/events/'+room.id+'?tab=night','.pkr-app.pkr-event','.pkr-gn-page-head,.pkr-night-title,.pkr-club-header h3'],
@@ -621,8 +623,7 @@ async function checkPersonalAppearance(page,state,label){
   for(const [route,container,heading] of routes){
    await gotoFixturePage(page,BASE+route);
    await page.locator(container).first().waitFor();
-   if(route==='/dashboard')await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Game night',exact:true}).click();
-   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light',route+' official light brand');
+      assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light',route+' official light brand');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',route+' official brand only');
    const canvas=await colour(page.locator(container).first(),'backgroundColor');
    assert.equal(canvas,'rgb(245, 243, 236)',route+' must use the approved warm-paper flush canvas');
@@ -693,11 +694,10 @@ async function checkDashboardCardReadability(page,state,label){
   });
   for(const upcoming of [false,true]){
    state.upcoming=upcoming;
-   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id);
+   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=full');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club');
-   await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
-   const panel=page.locator('.pkr-dual-table-panel');await panel.waitFor();
+      const panel=page.locator('.pkr-dual-table-panel');await panel.waitFor();
    if(upcoming){
     await panel.getByRole('button',{name:'View underlying records: Table seats',exact:true}).first().waitFor();
     await page.waitForFunction(()=>document.querySelector('.pkr-dual-table-count')?.textContent.includes('players'));
