@@ -55,6 +55,11 @@ function createFixture(){
   }
   if(method!=='GET')throw Error('Forbidden fixture mutation: '+method+' '+p);
   if(p==='/auth/me')return user;
+  // The notification centre is optional until the production schema is enabled.
+  // Keep the launch capture synthetic and fail on all other unknown requests.
+  if(p==='/notifications')return {available:false,items:[],unread:0};
+  if(p==='/notifications/preferences')return {available:false,preferences:[]};
+  if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
   if(p==='/events')return [{...room,role:state.role}];
   if(p==='/events/'+room.id)return {...room,role:state.role,members:members.map(m=>m.id===user.id?{...m,role:state.role}:m)};
   if(p==='/events/'+room.id+'/games')return [liveGame,upcoming,nextGame,...settled];
