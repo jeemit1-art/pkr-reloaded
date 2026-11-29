@@ -107,7 +107,7 @@ async function check(type,label){
  const page=await context.newPage();page.setDefaultTimeout(18000);
  page.on('pageerror',error=>unexpected.push(new Date().toISOString()+' '+page.url()+': '+(error.stack||error.message)));
  try{
-  await gotoPage(page,BASE+'/account');
+  await gotoPage(page,BASE+'/account#settings-devices');
   const settings=page.getByTestId('app-version-settings');
   const version=settings.getByTestId('running-app-version');
   await version.waitFor({state:'visible'});

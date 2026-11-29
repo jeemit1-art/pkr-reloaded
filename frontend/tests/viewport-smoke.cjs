@@ -76,7 +76,7 @@ const sizes=[
  {name:'desktop',width:1440,height:900},
 ];
 async function chooseSavedLayout(page,mode){
- await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});
+ await page.goto(BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
  const choices=page.getByRole('group',{name:'Poker room appearance choices'});
  await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
  await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
@@ -1184,7 +1184,7 @@ async function test(){
              paymentStage.height>340)
            errors.push(size.name+' Payments Command hero squashed or clipped: '+JSON.stringify(paymentStage));
        }
-       await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});
+       await page.goto(BASE+'/account#settings-notifications',{waitUntil:'domcontentloaded'});
        await page.getByRole('heading',{name:'Notifications for this club'}).waitFor({state:'visible',timeout:12000});
        await page.getByRole('heading',{name:'Sounds & accessibility'}).waitFor();
      }

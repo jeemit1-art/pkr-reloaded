@@ -307,25 +307,6 @@ export default function InsightsPage(){
     <div className="pkr-insights-kpi"><RecordMetric request={{kind:'transfers',title:"Outstanding payments",roomId:selected,filter:'outstanding',period}}><span className="pkr-insights-kpi-icon"><PkrGlyph name="settle" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Recorded outstanding</small><strong data-testid="current-outstanding">{pendingTotalText}</strong><em>{amountsIncomplete?'Total unverified':period==='all'?'All settled games':'Last 90 days'}</em></span></RecordMetric></div>
    </section>
    {loadingDetails&&<p className="pkr-insights-loader" role="status">Updating the recorded results and settlement information…</p>}
-   <div className="pkr-insights-overview-grid">
-    <section className="pkr-vnext-card pkr-insights-balance-summary">
-     <div className="pkr-vnext-card-heading"><div><h2><PkrGlyph name="settle"/> Balance Summary</h2><p>Recorded outstanding transfers across {period==='all'?'all settled games':'the last 90 days'}.</p></div>
-      <button type="button" onClick={()=>document.getElementById('pkr-settlement')?.scrollIntoView({behavior:'smooth'})}>View details →</button>
-     </div>
-     <div className="pkr-insights-balance-tiles">
-      <div><RecordMetric request={{kind:'transfers',title:"Players who owe",roomId:selected,filter:'owing',period}}><strong>{peopleOwing}</strong><span>Players owe</span><small>{pendingTotalText} outstanding recorded</small></RecordMetric></div>
-      <div><RecordMetric request={{kind:'transfers',title:"Players to receive",roomId:selected,filter:'receiving',period}}><strong>{peopleReceiving}</strong><span>To receive</span><small>{pendingTotalText} due recorded</small></RecordMetric></div>
-      <div><RecordMetric request={{kind:'transfers',title:"Paid transfers",roomId:selected,filter:'paid',period}}><strong>{paid.length}</strong><span>Transfers paid</span><small>Recorded as paid</small></RecordMetric></div>
-      <div><RecordMetric request={{kind:'transfers',title:"Outstanding transfers",roomId:selected,filter:'outstanding',period}}><strong>{outstanding.length}</strong><span>Transfers pending</span><small>{outstanding.length?'To be followed up':amountsIncomplete?'Incomplete records':'No pending transfers'}</small></RecordMetric></div>
-     </div>
-    </section>
-    <section className="pkr-vnext-card pkr-insights-trend">
-     <div className="pkr-vnext-card-heading"><div><h2><PkrGlyph name="insights"/> Games Trend</h2><p>Settled games in the last six calendar months.</p></div><span>Last 6 months</span></div>
-     <div className="pkr-vnext-bar-chart" role="group" aria-label="Settled games by month for the last six months">
-      {months.map(month=><RecordMetric key={month.key} className="pkr-vnext-bar-column" bare request={{kind:'games',title:'Settled games - '+month.label,roomId:selected,filter:'settled',month:month.key}}><strong>{month.count}</strong><div><i style={{height:(month.count/maxMonth*100)+'%'}}/></div><span>{month.label}</span></RecordMetric>)}
-     </div>
-    </section>
-   </div>
    <div className="pkr-insights-activity-grid">
     <section className="pkr-vnext-card pkr-insights-settlement" id="pkr-settlement">
      <div className="pkr-vnext-card-heading"><div><h2><PkrGlyph name="settle"/> Settlement Centre</h2><p>See who pays whom and track recorded payment status across your room.</p></div>
@@ -450,6 +431,30 @@ export default function InsightsPage(){
       <p>Payment statuses reflect the room's records. PKR does not send or receive money.</p>
      </div>}
     </section>
+   </div>
+   <details className="pkr-ledger-report-details" open={!paymentsFocus?true:undefined}>
+    <summary><span><strong>Club reports &amp; performance</strong><small>Balance summary, game trends, recent games and player results</small></span><PkrGlyph name="chevron-right" size={20}/></summary>
+    <div className="pkr-ledger-report-content">
+   <div className="pkr-insights-overview-grid">
+    <section className="pkr-vnext-card pkr-insights-balance-summary">
+     <div className="pkr-vnext-card-heading"><div><h2><PkrGlyph name="settle"/> Balance Summary</h2><p>Recorded outstanding transfers across {period==='all'?'all settled games':'the last 90 days'}.</p></div>
+      <button type="button" onClick={()=>document.getElementById('pkr-settlement')?.scrollIntoView({behavior:'smooth'})}>View details →</button>
+     </div>
+     <div className="pkr-insights-balance-tiles">
+      <div><RecordMetric request={{kind:'transfers',title:"Players who owe",roomId:selected,filter:'owing',period}}><strong>{peopleOwing}</strong><span>Players owe</span><small>{pendingTotalText} outstanding recorded</small></RecordMetric></div>
+      <div><RecordMetric request={{kind:'transfers',title:"Players to receive",roomId:selected,filter:'receiving',period}}><strong>{peopleReceiving}</strong><span>To receive</span><small>{pendingTotalText} due recorded</small></RecordMetric></div>
+      <div><RecordMetric request={{kind:'transfers',title:"Paid transfers",roomId:selected,filter:'paid',period}}><strong>{paid.length}</strong><span>Transfers paid</span><small>Recorded as paid</small></RecordMetric></div>
+      <div><RecordMetric request={{kind:'transfers',title:"Outstanding transfers",roomId:selected,filter:'outstanding',period}}><strong>{outstanding.length}</strong><span>Transfers pending</span><small>{outstanding.length?'To be followed up':amountsIncomplete?'Incomplete records':'No pending transfers'}</small></RecordMetric></div>
+     </div>
+    </section>
+    <section className="pkr-vnext-card pkr-insights-trend">
+     <div className="pkr-vnext-card-heading"><div><h2><PkrGlyph name="insights"/> Games Trend</h2><p>Settled games in the last six calendar months.</p></div><span>Last 6 months</span></div>
+     <div className="pkr-vnext-bar-chart" role="group" aria-label="Settled games by month for the last six months">
+      {months.map(month=><RecordMetric key={month.key} className="pkr-vnext-bar-column" bare request={{kind:'games',title:'Settled games - '+month.label,roomId:selected,filter:'settled',month:month.key}}><strong>{month.count}</strong><div><i style={{height:(month.count/maxMonth*100)+'%'}}/></div><span>{month.label}</span></RecordMetric>)}
+     </div>
+    </section>
+   </div>
+   <div className="pkr-insights-activity-grid pkr-ledger-recent-grid">
     <section className="pkr-vnext-card pkr-insights-recent">
      <div className="pkr-vnext-card-heading"><h2><PkrGlyph name="history"/> Recent Settled Games</h2><button type="button" onClick={()=>router.push(roomUrl('history'))}>View all →</button></div>
      {recent.length?recent.slice(0,6).map(g=><button className="pkr-vnext-game-row" key={g.id} onClick={()=>router.push('/games/'+g.id)}>
@@ -482,6 +487,8 @@ export default function InsightsPage(){
      </RecordMetric>)}</div>:<p className="pkr-vnext-empty">No settled player results recorded yet.</p>}
     </section>
    </div>
+    </div>
+   </details>
    {(upcoming.length>0||unfinished.length>0)&&<p className="pkr-insights-upcoming-note">
      {upcoming.length} upcoming/live and {unfinished.length} unfinished game{unfinished.length===1?'':'s'} are excluded from settled results.
     </p>}

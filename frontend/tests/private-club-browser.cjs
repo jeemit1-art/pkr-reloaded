@@ -274,7 +274,7 @@ async function runCanonicalFromLegacyPreference(browser){
   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});
   await page.locator('.pkr-no-payments-hero').waitFor({state:'visible'});
   assert(await page.locator('.pkr-gn-payment-workspace').isVisible(),'Payments remain interactive');
-  await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});
+  await page.goto(BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
   const settings=page.getByTestId('personal-appearance');
   await settings.waitFor({state:'visible'});
   assert(await settings.getByText('PKR identity').isVisible(),'Account should describe the official brand');

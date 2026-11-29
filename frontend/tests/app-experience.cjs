@@ -89,7 +89,7 @@ async function gotoFixturePage(page,url,options={}){
  await page.goto(url,{...options,waitUntil:'networkidle'});
 }
 async function selectRoomLayoutFromSettings(page,mode){
- await gotoFixturePage(page,BASE+'/account',{waitUntil:'domcontentloaded'});
+ await gotoFixturePage(page,BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
  const choices=page.getByRole('group',{name:'Poker room appearance choices'});
  await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
  await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
@@ -400,7 +400,7 @@ async function run(){
       await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Ledger & tools',exact:true}).click();
       await page.getByRole('heading',{name:'Payments',exact:true}).waitFor();
       await page.getByRole('button',{name:/Private reminder/}).first().waitFor();
-      await gotoFixturePage(page,BASE+'/account',{waitUntil:'domcontentloaded'});
+      await gotoFixturePage(page,BASE+'/account#settings-notifications',{waitUntil:'domcontentloaded'});
       await page.getByRole('heading',{name:'Account & settings'}).waitFor();
       await page.getByRole('heading',{name:'Notifications for this club'}).waitFor();
       await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
