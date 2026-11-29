@@ -1,8 +1,9 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import {useDeviceRecord} from '@/components/useDeviceRecord';
 import CloudPlanningSync from '@/components/CloudPlanningSync';
+import HistoricalReview from '@/components/HistoricalReview';
 import {brisbaneDate,chipSummary,parseChipPlan,parseImported,reviewCsv,IMPORT_HEADER,type ChipPlan,type ImportedSession,type ImportReview} from '@/lib/smart-host';
 import {fmt,fmtSign,type Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
@@ -86,6 +87,7 @@ function ImportArchive({userId,roomId,games}:{userId:string;roomId:string;games:
    {shown.length>20&&<p>Showing 20 matching sessions. Search by date or source ID for more.</p>}
    {selected&&<div className="pkr-smart-review"><div className="pkr-smart-heading"><h4>{selected.date} · {selected.venue||selected.id}</h4><button className="pkr-smart-button" type="button" onClick={()=>setShowId('')}>Close records</button></div>
     <div className="pkr-smart-records">{selected.players.map(p=><div key={p.player}><span><strong>{p.player}</strong><small>{fmt(p.buyIn)} in · {fmt(p.cashOut)} out</small></span><strong data-tone={p.cashOut>p.buyIn?'gain':p.cashOut<p.buyIn?'loss':'normal'}>{fmtSign(p.cashOut-p.buyIn)}</strong></div>)}</div>
+    <HistoricalReview key={roomId+':'+selected.id} roomId={roomId} session={selected}/>
     <button type="button" className="pkr-smart-button" onClick={()=>{if(window.confirm('Remove this local reference session? Official game records will not change.')&&saved.save(saved.data.filter(s=>s.id!==selected.id)))setShowId('')}}>Remove reference session</button></div>}
    <button type="button" className="pkr-smart-button" onClick={()=>{if(window.confirm('Remove the entire imported reference archive from this device?')&&saved.reset()){setShowId('');setNotice('Reference archive removed.')}}}>Clear device archive</button>
   </div>}
@@ -111,8 +113,16 @@ function PracticeGame(){
 }
 export default function HostPlanningTools({userId,roomId,games,onOpenTable,onSchedule}:{userId:string;roomId:string;games:Game[];onOpenTable:(id:string)=>void;onSchedule:()=>void}){
  const [opened,setOpened]=useState<'chips'|'import'|'practice'|null>(null);
- const live=games.filter(g=>isLiveGame(g));
- return <section className="pkr-smart pkr-smart-planning" id="pkr-host-tools" aria-label="Host planning tools">
+ const live=games.filter(g=>g.event_id===roomId&&isLiveGame(g));
+ useEffect(()=>{
+  if(window.location.hash!=='#pkr-host-tools')return;
+  const frame=requestAnimationFrame(()=>{
+   const panel=document.getElementById('pkr-host-tools');
+   if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
+  });
+  return()=>cancelAnimationFrame(frame);
+ },[roomId]);
+ return <section className="pkr-smart pkr-smart-planning" id="pkr-host-tools" tabIndex={-1} style={{scrollMarginTop:88}} aria-label="Host planning tools">
   <header className="pkr-smart-heading"><div><span className="pkr-smart-kicker">PREPARE YOUR GAME</span><h2>Hosting tools</h2><p>Reusable setup, equipment, practice and historical reference records.</p></div><button className="pkr-smart-button" type="button" onClick={onSchedule}>Game templates & scheduling</button></header>
   {live.length>1&&<div className="pkr-smart-review"><h3>Active sessions</h3><p>These are independently recorded games, not a linked multi-table tournament.</p><div className="pkr-smart-records">{live.map(g=><button key={g.id} type="button" className="pkr-smart-record-row" onClick={()=>onOpenTable(g.id)}><span><strong>{date(g.scheduled_at)}</strong><small>{g.location||'Venue not recorded'} · {g.seats} seats</small></span><PkrGlyph name="chevron-right"/></button>)}</div></div>}
   <div className="pkr-smart-tool-list">{([{key:'chips',title:'Chip inventory',detail:'Count and plan physical starting stacks',icon:'table'},{key:'import',title:'Historical import',detail:'Validate and review an Excel CSV export',icon:'history'},{key:'practice',title:'Practice mode',detail:'Learn the host workflow without real records',icon:'help'}] as const).map(tool=><div key={tool.key}>
