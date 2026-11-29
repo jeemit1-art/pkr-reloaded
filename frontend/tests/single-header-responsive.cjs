@@ -44,6 +44,7 @@ const fixtures=(u,method,withRecords=false)=>{
  if(p==='/events/'+room.id+'/settlement-ledger')return {games:[],transfers:[]};
  if(p==='/events/'+room.id+'/profiles')return {profiles:[]};
  if(p==='/events/'+room.id+'/players')return [];
+ if(p==='/games/'+game.id)return {...game,players:[{game_id:game.id,user_id:user.id,display_name:user.name,seat:1,buy_in:0,cash_out:0}],rsvps:[],transfers:[]};
  if(p==='/games/'+game.id+'/rsvp-board')return {game,event:room,players:[],guests:[],options:['19:00']};
  const saved=withRecords&&completed.find(item=>p==='/games/'+item.id);
  if(saved)return {...saved,players:[{game_id:saved.id,user_id:user.id,display_name:user.name,
