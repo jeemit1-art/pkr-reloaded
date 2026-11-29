@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {api,type Game,type GameDetail} from '@/lib/api';
-import {focusGame,recap} from '@/lib/smart-host';
+import {focusGame,hostReviewGames,recap} from '@/lib/smart-host';
 import {isLiveGame,isUnfinishedGame} from '@/lib/game-status';
 import PkrGlyph from '@/components/PkrGlyph';
 import RecordMetric from '@/components/RecordMetric';
@@ -12,27 +12,36 @@ const empty={shared:false,attendance:false,physical:false};
 function parseChecks(v:unknown){const s=v as typeof empty;if(!s||typeof s.shared!=='boolean'||typeof s.attendance!=='boolean'||typeof s.physical!=='boolean')throw Error('Invalid checklist');return {shared:s.shared,attendance:s.attendance,physical:s.physical}}
 const date=(s:number)=>new Date(s*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 export default function GameNightAssistant({roomId,userId,games,onSchedule}:{roomId:string;userId:string;games:Game[];onSchedule:()=>void}){
- const router=useRouter(),game=focusGame(games);
+ const router=useRouter(),game=focusGame(games.filter(g=>g.event_id===roomId));
+ const reviewGames=hostReviewGames(games,roomId,game?.id);
  const [snapshot,setSnapshot]=useState<{id:string;data:GameDetail|null;error:string;loading:boolean}>({id:'',data:null,error:'',loading:false});
  const [revision,setRevision]=useState(0);
  const [expanded,setExpanded]=useState(false);
  const checks=useDeviceRecord(userId,roomId,'readiness:'+(game?.id||'none'),empty,parseChecks);
  useEffect(()=>{
   if(!game?.id)return;
-  let active=true;
-  const load=()=>{setSnapshot({id:game.id,data:null,error:'',loading:true});api.games.get(game.id).then(g=>{if(active)setSnapshot({id:game.id,data:g,error:'',loading:false})})
-  .catch(()=>{if(active)setSnapshot({id:game.id,data:null,error:'Could not verify the saved game. Refresh before continuing.',loading:false})});};
+  let active=true,sequence=0;
+  const load=()=>{
+   const request=++sequence;
+   setSnapshot({id:game.id,data:null,error:'',loading:true});
+   api.games.get(game.id).then(g=>{
+    if(!active||request!==sequence)return;
+    if(g.id!==game.id||g.event_id!==roomId||!Array.isArray(g.players)||!Array.isArray(g.rsvps))throw Error('Unexpected game record');
+    setSnapshot({id:game.id,data:g,error:'',loading:false});
+   }).catch(()=>{if(active&&request===sequence)setSnapshot({id:game.id,data:null,error:'Could not verify the saved game. Refresh before continuing.',loading:false})});
+  };
   load();
   const focus=()=>{if(document.visibilityState==='visible')load()};
   window.addEventListener('focus',focus);
   return()=>{active=false;window.removeEventListener('focus',focus)};
- },[game?.id,game?.status,revision]);
+ },[game?.id,game?.status,roomId,revision]);
  const detail=snapshot.id===game?.id?snapshot.data:null;
  const current=detail||game,live=!!current&&isLiveGame(current),unfinished=!!current&&isUnfinishedGame(current);
  const closed=current?.status==='settled',post=closed||current?.status==='completed'||unfinished;
  const pending=detail?recap(detail):null;
  const confirmed=detail?.rsvps.filter(r=>r.status==='yes').length;
- const seated=detail?.players.filter(p=>p.seat_number!==null).length;
+ const seated=detail?.players.filter(p=>typeof p.seat_number==='number'&&Number.isInteger(p.seat_number)&&p.seat_number>0).length;
+ const tentative=detail?.rsvps.filter(r=>r.status==='maybe').length;
  const gamePath=current?'/games/'+encodeURIComponent(current.id):'';
  const sharing='/events/'+encodeURIComponent(roomId)+'?tab=night'+(current?'&game='+encodeURIComponent(current.id):'');
  const count=1+Number(checks.data.shared)+Number(checks.data.attendance)+Number(checks.data.physical);
@@ -45,6 +54,8 @@ export default function GameNightAssistant({roomId,userId,games,onSchedule}:{roo
   <>{snapshot.id===current.id&&snapshot.error&&<p role="alert">{snapshot.error}</p>}
    {!live&&!post&&<>
     <div className="pkr-smart-progress"><div><strong>{count} of 4</strong><span>Preparation checks</span></div><progress aria-label="Preparation checks" max={4} value={count}/></div>
+    {detail&&<div className="pkr-smart-stat-row" aria-label="Saved RSVP and seating records"><div><span>Confirmed RSVPs</span><strong>{confirmed}</strong></div><div><span>Tentative RSVPs</span><strong>{tentative}</strong></div><div><span>Assigned game seats</span><strong>{seated}</strong></div></div>}
+    {detail&&!!tentative&&<p>Follow up tentative replies in RSVPs &amp; seats before starting.</p>}
     <div className="pkr-smart-actions">{button('Review invitations',sharing)}{button('RSVPs & seats',gamePath+'/rsvp')}{button('Game details',gamePath)}</div>
     <button type="button" className="pkr-smart-link" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Hide':'Show'} preparation checklist</button>
     {expanded&&<div className="pkr-smart-checklist">
@@ -60,5 +71,11 @@ export default function GameNightAssistant({roomId,userId,games,onSchedule}:{roo
    {post&&<><p>{closed?'This session is settled. Review its saved recap and payment instructions.':'This session requires review. PKR has not assumed it is complete or settled.'}</p>
     <div className="pkr-smart-actions">{button(closed?'View recap':'Review unfinished game',gamePath)}{button('Payment records','/payments?room='+encodeURIComponent(roomId)+'&paymentsScope=club')}<button type="button" className="pkr-smart-button" onClick={onSchedule}>Schedule next game</button></div></>}
   </>}
+  {reviewGames.length>0&&<div className="pkr-smart-review" aria-label="Other sessions requiring review">
+   <h3>Other sessions requiring review ({reviewGames.length})</h3>
+   <p>These loaded sessions are past due or completed but not settled. Review each saved record; no result or payment is changed here.</p>
+   <div className="pkr-smart-records">{reviewGames.slice(0,3).map(g=><div key={g.id}><span><strong>{date(g.scheduled_at)}</strong><small>{g.location||'Venue not recorded'} · {g.status==='completed'?'Completed, not settled':g.status==='active'?'Unfinished':'Past due'}</small></span>{button('Review session','/games/'+encodeURIComponent(g.id))}</div>)}</div>
+   {reviewGames.length>3&&button('Open Games history','/events/'+encodeURIComponent(roomId)+'?tab=games')}
+  </div>}
  </section>
 }
