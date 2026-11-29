@@ -542,7 +542,7 @@ async function checkReportedVisualIssues(page,state,label){
   await count.waitFor({state:'visible'});
   await readable(ticket.locator('.pkr-no-ticket-copy h3'),'PKR game pass title');
   const heading=await colour(ticket,'backgroundColor');
-  assert.equal(heading,'rgb(23, 36, 61)','Approved PKR ticket surface is not displayed');
+  assert.equal(heading,'rgba(0, 0, 0, 0)','Upcoming game ticket should flow directly onto the approved PKR canvas');
   const confirmed=await count.locator('strong').innerText();
   assert.equal(confirmed,'0','Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
