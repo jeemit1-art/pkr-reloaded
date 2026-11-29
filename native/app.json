@@ -3,7 +3,7 @@
     "name": "PKR",
     "slug": "pkr-mobile",
     "scheme": "pkr",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
