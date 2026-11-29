@@ -35,6 +35,9 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
   async function geometry(){const metrics=await page.evaluate(()=>Array.from(document.querySelectorAll('.pkr-smart')).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({w:e.clientWidth,scroll:e.scrollWidth})));assert(metrics.length);for(const m of metrics)assert(m.scroll<=m.w+5,JSON.stringify(m));}
   try{
    await page.goto(BASE+'/dashboard?home=night');const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
+   const shortcut=page.getByRole('navigation',{name:'Host workspace shortcuts'});
+   await wait(shortcut);await shortcut.getByRole('button',{name:'Host action centre',exact:true}).click();
+   await wait(assistant.getByRole('button',{name:'Hide actions'}));await assistant.getByRole('button',{name:'Hide actions'}).click();
    const actions=assistant.getByLabel('Host action centre');await actions.getByRole('button',{name:'Review actions'}).click();await wait(actions.getByText('1 membership approvals'));await wait(actions.getByText(/recorded payment actions/));await actions.getByRole('button',{name:'Hide actions'}).click();
    await assistant.getByRole('button',{name:'Show preparation checklist'}).click();
    await assistant.getByRole('checkbox',{name:/Invitations shared/}).check();await wait(assistant.getByText('2 of 4',{exact:true}));
@@ -42,6 +45,9 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    await assistant.getByRole('checkbox',{name:/Invitations shared/}).uncheck();await syncPlanning.getByRole('button',{name:'Load cloud copy'}).click();await syncPlanning.getByRole('button',{name:'Confirm load'}).click();assert(await assistant.getByRole('checkbox',{name:/Invitations shared/}).isChecked());
    await page.reload();await wait(assistant);await assistant.getByRole('button',{name:'Show preparation checklist'}).click();assert(await assistant.getByRole('checkbox',{name:/Invitations shared/}).isChecked());
    await page.goto(BASE+'/events/'+room.id+'?tab=games');const tools=page.getByRole('region',{name:'Host planning tools'});await wait(tools);
+   const hostShortcuts=page.getByRole('navigation',{name:'Host game shortcuts'});await wait(hostShortcuts);
+   await hostShortcuts.getByRole('button',{name:'Hosting tools',exact:true}).click();assert.equal(await tools.count(),1);
+   assert.equal(await tools.evaluate(el=>document.activeElement===el),true);
    await tools.getByRole('button',{name:/Chip inventory/}).click();const inventory=tools.getByRole('region',{name:'Physical chip inventory'});await wait(inventory);
    await inventory.getByLabel('available denomination 1',{exact:true}).fill('1');await visibleText(inventory,/at least one denomination is short/);await inventory.getByRole('button',{name:'Save chip set'}).click();await visibleText(inventory,/Chip set saved on this device/);await geometry();
    await tools.getByRole('button',{name:/Practice mode/}).click();const practice=tools.getByRole('region',{name:'Practice game'});await practice.getByRole('button',{name:'Start practice'}).click();
@@ -52,6 +58,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    await upload(csv.replace('100,80','100,81'));await wait(archive.getByText('Resolve all errors before saving.'));assert(await archive.getByRole('button',{name:'Save reference archive'}).isDisabled());
    await upload(csv);await wait(archive.getByText('1 sessions · 2 player rows',{exact:true}));await archive.getByRole('checkbox').check();await archive.getByRole('button',{name:'Save reference archive'}).click();await visibleText(archive,/1 reviewed sessions saved/);
    await archive.getByRole('button',{name:/2025-03-01.*Example room/}).click();await visibleText(archive,/Example A/);await geometry();
+   const comparison=archive.getByRole('region',{name:'Verify imported session'});await comparison.getByRole('button',{name:'Check saved games'}).click();await wait(comparison.getByText(/No saved game on this Brisbane date/));assert.equal(await comparison.getByRole('button',{name:'Download comparison report'}).count(),0);await comparison.getByRole('button',{name:'Close comparison'}).click();await geometry();
    await upload(csv);await wait(archive.getByText(/Duplicate reference session IDs/));await archive.getByRole('checkbox').check();assert(await archive.getByRole('button',{name:'Save reference archive'}).isDisabled());
    await tools.getByRole('button',{name:'Game templates & scheduling'}).click();const dialog=page.getByRole('dialog',{name:'Schedule a game',exact:true});await wait(dialog);
    await dialog.locator('details').filter({hasText:'Game templates'}).locator('summary').click();
@@ -68,6 +75,19 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
    const performance=page.getByRole('region',{name:'My game performance'});await performance.getByRole('button',{name:'Explore results'}).click();await wait(performance.getByText('Verified games'));assert.equal(await performance.locator('.pkr-smart-record-row').count(),5);await performance.getByRole('button',{name:'Last 10 games'}).click();await wait(performance.locator('.pkr-smart-record-row').nth(9));assert.equal(await performance.locator('.pkr-smart-record-row').count(),10);await geometry();
    await page.goto(BASE+'/events/'+room.id+'?tab=games');await wait(page.getByTestId('private-club-games'));assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0);
+   assert.equal(await page.getByRole('navigation',{name:'Host game shortcuts'}).count(),0);
+   if(theme==='dark'&&width===390){
+    fixture.state.role='host';
+    await page.evaluate(()=>localStorage.setItem('pkr_personal_visual_style_v1','standard'));
+    // The fixture init script reapplies Private Club at each navigation. Change the
+    // root and its persisted preference after this navigation to exercise the
+    // previously hidden original theme without duplicating any host panel.
+    await page.goto(BASE+'/events/'+room.id+'?tab=games');
+    await page.evaluate(()=>{localStorage.setItem('pkr_personal_visual_style_v1','standard');document.documentElement.dataset.pkrPersonalStyle='standard'});
+    await wait(page.getByRole('navigation',{name:'Host game shortcuts'}));
+    await wait(page.getByRole('region',{name:'Host planning tools'}));
+    assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),1);
+   }
    assert.equal(fixture.state.writes.length,0,JSON.stringify(fixture.state.writes));console.log('PASS smart host',theme,width,'host + member, import safeguards, templates, chip plan, practice, recap, exact-game records, no writes');
   }catch(e){await page.screenshot({path:'/tmp/pkr-smart-failure-'+theme+'-'+width+'.png',fullPage:true}).catch(()=>{});console.error('FAIL',theme,width,page.url(),e);throw e}finally{await ctx.close()}
  }}finally{await browser.close()}
