@@ -1,0 +1,48 @@
+/* PKR EXCLUSIVE PAINT COMPILED: shared navigation tab states.
+ * Keep tab text paired with the actual light/dark workspace canvas.
+ * Do not apply dark primary-action lettering to transparent tab labels.
+ * The first layer wins over legacy important paint; no live table changes.
+ */
+@layer pkr-tab-contrast {
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
+  --pkr-tab-selected:#C7FF3A;
+  --pkr-tab-muted:#C6D3E7;
+  --pkr-tab-count-bg:#26364D;
+  --pkr-tab-line:#415779;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
+  --pkr-tab-selected:#334155;
+  --pkr-tab-muted:#465B77;
+  --pkr-tab-count-bg:#E9EDF4;
+  --pkr-tab-line:#BFCBDC;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-home-switch,.pkr-gn-payment-sections,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-pc-lobby-filter,.pkr-gn-payment-filters,.pkr-gn-payment-scope,.pkr-settlement-record-filters,.pkr-results-filters){
+  background:transparent!important;background-image:none!important;
+  border-color:var(--pkr-tab-line)!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-home-switch,.pkr-gn-payment-sections,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-pc-lobby-filter,.pkr-gn-payment-filters,.pkr-gn-payment-scope,.pkr-settlement-record-filters,.pkr-results-filters)>:is(button,a){
+  color:var(--pkr-tab-muted)!important;-webkit-text-fill-color:var(--pkr-tab-muted)!important;
+  filter:none!important;text-shadow:none!important;
+  background:transparent!important;background-image:none!important;
+  border-bottom:3px solid transparent!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-home-switch,.pkr-gn-payment-sections,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-pc-lobby-filter,.pkr-gn-payment-filters,.pkr-gn-payment-scope,.pkr-settlement-record-filters,.pkr-results-filters)>:is(button,a):is(.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]){
+  color:var(--pkr-tab-selected)!important;-webkit-text-fill-color:var(--pkr-tab-selected)!important;
+  border-bottom-color:var(--pkr-tab-selected)!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-home-switch,.pkr-gn-payment-sections,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-pc-lobby-filter,.pkr-gn-payment-filters,.pkr-gn-payment-scope,.pkr-settlement-record-filters,.pkr-results-filters)>:is(button,a) :is(span,small,svg){
+  color:inherit!important;-webkit-text-fill-color:inherit!important;
+  filter:none!important;text-shadow:none!important;
+ }
+ /* Counts are neutral metadata, not red alerts or active tab labels. */
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-home-switch,.pkr-gn-payment-sections,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-pc-lobby-filter,.pkr-gn-payment-filters,.pkr-gn-payment-scope,.pkr-settlement-record-filters,.pkr-results-filters)>:is(button,a) .pkr-section-count,
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-cf-filters,.pkr-pc-lobby-filter)>button>small,
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-gn-payment-filters>button>span{
+  color:var(--pkr-tab-muted)!important;-webkit-text-fill-color:var(--pkr-tab-muted)!important;
+  background:var(--pkr-tab-count-bg)!important;background-image:none!important;filter:none!important;
+  border-color:var(--pkr-tab-line)!important;
+ }
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-home-switch,.pkr-gn-payment-sections,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-pc-lobby-filter,.pkr-gn-payment-filters,.pkr-gn-payment-scope,.pkr-settlement-record-filters,.pkr-results-filters)>:is(button,a):focus-visible{
+  outline:2px solid var(--pkr-tab-selected)!important;outline-offset:2px!important;
+ }
+}
