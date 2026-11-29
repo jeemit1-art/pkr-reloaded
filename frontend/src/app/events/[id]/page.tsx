@@ -556,7 +556,7 @@ export default function EventPage() {
       </div>
 
       {/* The Games subtabs are secondary navigation; the five primary areas stay visible. */}
-            <div className="pkr-content" style={{maxWidth:960,margin:'0 auto',padding:'24px 16px',position:'relative',zIndex:1}}>
+            <div className="pkr-content" style={{width:'100%',maxWidth:'none',minWidth:0,boxSizing:'border-box',margin:0,padding:'24px 16px',position:'relative',zIndex:1}}>
         {pushError&&<div role="alert" className="pkr-unfinished-note" style={{marginBottom:12}}>{pushError}</div>}
         {(tab==='games'||tab==='night')&&<GamesSectionTabs roomId={id}
           active={tab==='night'?'rsvps':'sessions'}

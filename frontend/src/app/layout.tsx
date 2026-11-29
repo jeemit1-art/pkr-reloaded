@@ -57,6 +57,8 @@ import './pkr-palette-unified.css';
 import './pkr-flush-canvas.css';
 // Enforce the official Power Play wordmark across installed-app navigation and empty states.
 import './pkr-powerplay-identity.css';
+// Full-width Games and Payments must follow the approved Power Play skin.
+import './pkr-full-width-pages.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

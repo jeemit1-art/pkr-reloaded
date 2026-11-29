@@ -508,6 +508,13 @@
    margin-left:auto!important;
    margin-right:auto!important;
   }
+  /* Home deliberately keeps its 1600px editorial cap. Games instead uses
+     the entire available workspace on ultrawide monitors. */
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-app.pkr-event > .pkr-content {
+   max-width:none!important;
+   margin-inline:0!important;
+  }
   html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
   .pkr-app.pkr-dashboard :is(.pkr-privateclub-host-surface,.pkr-privateclub-home,.pkr-no-host,.pkr-gn-home,.pkr-dual-root){
    box-sizing:border-box!important;

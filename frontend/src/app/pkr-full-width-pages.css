@@ -1,0 +1,89 @@
+/* Full-width Games and Payments workspaces. Financial records, gameplay and
+   the fixed player table are untouched. Use the width beside the 218px desktop
+   navigation once; never inherit the legacy 960px/760px mobile-style caps. */
+@layer pkr-personal {
+ html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-app.pkr-event > .pkr-content {
+  box-sizing:border-box!important;
+  display:block;
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  margin-inline:0!important;
+  padding-inline:clamp(14px,2.4vw,42px)!important;
+ }
+ /* Overview and ledger are siblings within one full-width page; leave the
+    fixed sidebar outside that page instead of recentering a narrow column. */
+ html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payment-workspace {
+  box-sizing:border-box!important;
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  margin-inline:0!important;
+ }
+ html.pkr-game-night:not(:has(#gameScreen))
+ .pkr-gn-payment-workspace > :is(.pkr-gn-payment-sections,.pkr-gn-payments,.pkr-gn-payment-ledger) {
+  box-sizing:border-box!important;
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  margin-inline:0!important;
+ }
+ html.pkr-game-night:not(:has(#gameScreen))
+ .pkr-gn-payment-workspace > :is(.pkr-gn-payment-sections,.pkr-gn-payments) {
+  padding-inline:clamp(14px,2.5vw,36px)!important;
+ }
+ html.pkr-game-night:not(:has(#gameScreen))
+ .pkr-gn-payment-workspace > .pkr-gn-payment-sections {
+  justify-content:flex-start!important;
+ }
+ html.pkr-game-night:not(:has(#gameScreen))
+ .pkr-gn-payment-workspace > .pkr-gn-payment-sections > a {
+  flex:0 1 230px!important;
+  min-width:0!important;
+ }
+ @media(min-width:1100px) {
+  html.pkr-game-night:not(:has(#gameScreen)) body:has(.pkr-primary-sidebar) .pkr-gn-payment-workspace {
+   margin-left:218px!important;
+   margin-right:0!important;
+   width:calc(100% - 218px)!important;
+   max-width:calc(100% - 218px)!important;
+  }
+  /* The old ledger alone added another 218px sidebar margin. Remove it:
+     the outer workspace now handles that offset for both Payments views. */
+  html.pkr-game-night:not(:has(#gameScreen)) body:has(.pkr-primary-sidebar)
+  .pkr-gn-payment-workspace > .pkr-gn-payment-ledger {
+   margin-left:0!important;
+   width:100%!important;
+   max-width:none!important;
+  }
+ }
+ /* WebKit reserves scrollbar width in media queries: 1440px desktop can
+    report a 1438px CSS viewport. Start the desktop card grid at 1400px. */
+ @media(min-width:1400px) {
+  html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payments .pkr-gn-payment-list {
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   align-items:start;
+  }
+  html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-app.pkr-event .pkr-pc-lobby-tickets {
+   display:grid!important;
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   align-items:start;
+  }
+ }
+ @media(min-width:2100px) {
+  html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payments .pkr-gn-payment-list {
+   grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  }
+  html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-app.pkr-event .pkr-pc-lobby-tickets {
+   grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  }
+ }
+ @media(max-width:700px) {
+  html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payment-workspace > .pkr-gn-payment-sections > a {
+   flex:1 1 0!important;
+  }
+ }
+}

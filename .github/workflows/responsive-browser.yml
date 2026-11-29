@@ -30,7 +30,7 @@ jobs:
           - name: appearance-and-updates
             suites: private-club-browser game-night-polish app-release-updates swipe-data-windows casino-browser shared-player-avatars
           - name: all-viewports
-            suites: viewport-smoke
+            suites: viewport-smoke games-payments-full-width
           - name: dashboard-overflow
             suites: dashboard-overflow
     runs-on: ubuntu-24.04

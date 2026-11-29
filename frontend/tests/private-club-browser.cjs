@@ -161,12 +161,12 @@ async function runEmptyHost(browser,width=390,height=844){
   const emptyLogo=page.locator('.pkr-no-empty-icon img.pkr-powerplay-on-dark');
   await emptyLogo.evaluate(async img=>{if('decode' in img)await img.decode();});
   const emptyBounds=await emptyLogo.boundingBox();
-  assert(emptyBounds&&emptyBounds.width>=150&&emptyBounds.right<=width+2,
+  assert(emptyBounds&&emptyBounds.width>=150&&emptyBounds.x+emptyBounds.width<=width+2,
    'The approved empty-state wordmark must be legible and stay inside the phone viewport: '+JSON.stringify(emptyBounds));
   const compactLogo=page.locator('.pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile.pkr-powerplay-on-dark');
   assert.equal(await compactLogo.getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
   const compactBounds=await compactLogo.boundingBox();
-  assert(compactBounds&&compactBounds.width>=80&&compactBounds.width<=130&&compactBounds.right<=width+2,
+  assert(compactBounds&&compactBounds.width>=80&&compactBounds.width<=130&&compactBounds.x+compactBounds.width<=width+2,
    'Mobile PKR letters must be readable without clipping the club selector: '+JSON.stringify(compactBounds));
   assert.equal(await page.locator('.pkr-cf-table-rim').count(),0,'No illustrated fake poker table in empty state');
   assert(await page.getByText('Ready for the next deal?').isVisible(),'The new empty-state heading must be visible');
