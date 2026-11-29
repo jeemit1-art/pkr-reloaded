@@ -23,6 +23,8 @@
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-home-switch,.pkr-gn-payment-sections,.pkr-insights-settle-tabs,.pkr-cf-filters,.pkr-pc-lobby-filter,.pkr-gn-payment-filters,.pkr-gn-payment-scope,.pkr-settlement-record-filters,.pkr-results-filters)>:is(button,a){
   color:var(--pkr-tab-muted)!important;-webkit-text-fill-color:var(--pkr-tab-muted)!important;
   filter:none!important;text-shadow:none!important;
+  /* Selection is immediate; never interpolate through invisible text or underline. */
+  transition:none!important;animation:none!important;
   background:transparent!important;background-image:none!important;
   border-bottom:3px solid transparent!important;
  }
