@@ -488,3 +488,32 @@
   font-weight:650!important;line-height:1.4!important;
  }
 }
+
+
+/* Desktop width regression: legacy 960px/1000px caps left wide monitors
+   looking like a narrow phone/tablet layout. Use the space available beside
+   the persistent desktop navigation without touching mobile or the play table. */
+@layer pkr-flush-final {
+ @media (min-width:1200px) {
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-app.pkr-dashboard > .pkr-content,
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-app.pkr-event > .pkr-content {
+   box-sizing:border-box!important;
+   width:100%!important;
+   max-width:1600px!important;
+   min-width:0!important;
+   padding-left:clamp(24px,2.6vw,48px)!important;
+   padding-right:clamp(24px,2.6vw,48px)!important;
+   margin-left:auto!important;
+   margin-right:auto!important;
+  }
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-app.pkr-dashboard :is(.pkr-privateclub-host-surface,.pkr-privateclub-home,.pkr-no-host,.pkr-gn-home,.pkr-dual-root){
+   box-sizing:border-box!important;
+   width:100%!important;
+   max-width:none!important;
+   min-width:0!important;
+  }
+ }
+}
