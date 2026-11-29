@@ -529,7 +529,7 @@ function DashboardInner() {
           history={featuredHistory} members={featuredMembers} leaders={featuredLeaders}
           viewerIsHost={featuredRoom.role==='host'}
           viewerCanManageGames={featuredRoom.role==='host'||featuredRoom.role==='cohost'}
-          userName={user?.name}
+          userName={user?.name} viewerId={user?.id}
           planName={user?.plan==='trial'?'TRIAL':user?.plan==='lifetime'?'LIFETIME':(user?.plan||'').toUpperCase()}
           searchValue={search} onSearchChange={setSearch}
           onRefreshData={()=>setFeaturedRefresh(v=>v+1)} refreshing={featuredRefreshing} refreshError={featuredRefreshError}

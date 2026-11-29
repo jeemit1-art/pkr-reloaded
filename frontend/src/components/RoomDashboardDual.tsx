@@ -5,6 +5,7 @@ import {useRouter} from 'next/navigation';
 import {api,fmt,fmtDate,fmtSign,type Event,type EventMember,type Game,type GameDetail,
   type LeaderboardEntry,type RoomDashboardLayout,type RoomPlayerProfile} from '@/lib/api';
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
+import GameNightAssistant from '@/components/GameNightAssistant';
 import GameNightHostHome from '@/components/GameNightHostHome';
 import PrivateClubHostHome from '@/components/PrivateClubHostHome';
 import RecordMetric from '@/components/RecordMetric';
@@ -33,6 +34,7 @@ type Props={
   onMembers?:()=>void;
   onHistory?:()=>void;
   userName?:string;
+  viewerId?:string;
   planName?:string;
   searchValue?:string;
   onSearchChange?:(text:string)=>void;
@@ -69,7 +71,7 @@ function PlayerAvatar({name,image,size='normal'}:{name:string;image?:string|null
 export default function RoomDashboardDual({
   room,games,history=[],leaders=[],members=[],viewerIsHost,viewerCanManageGames,
   onCreateGame,onInvite,onScan,onMembers,onHistory,
-  onRefreshData,refreshing,refreshError,
+  onRefreshData,refreshing,refreshError,viewerId,
 }:Props){
   const router=useRouter();
   const canManageGames=viewerCanManageGames??viewerIsHost;
@@ -250,6 +252,7 @@ export default function RoomDashboardDual({
   </section>;
 
   const focusGame=latestFeatured||settlements[0]||null;
+  const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...games,...history]} onSchedule={goCreate}/>:null;
   return <>
     {homeView==='night'&&<div className="pkr-privateclub-host-surface">
       <PrivateClubHostHome room={room} featured={featured} active={!!active}
@@ -277,6 +280,7 @@ export default function RoomDashboardDual({
       onAppearance={()=>selectHomeView('full')} onRsvpSettings={goRsvpSettings}
       onAccount={goNotificationSettings} onRoom={openRoom} refreshing={refreshing} refreshError={refreshError}
       onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/></div>:null}
+    {homeView==='night'&&smartHost}
     <section hidden={homeView!=='full'} className={'pkr-dual-root pkr-dual-'+layout} data-testid="dual-dashboard"
     data-layout={layout} data-room-id={room.id} aria-label="Poker room dashboard">
     <div className="pkr-dual-shell">
@@ -318,6 +322,7 @@ export default function RoomDashboardDual({
         </section>
         <RoomOutstandingCard roomId={room.id}/>
         </div>
+        {smartHost}
         {featureHub}
         <div className="pkr-dual-metrics">
           {featured?<RecordMetric bare request={{kind:'players',title:'Recorded buy-ins',gameId:featured.id,measure:'buyins'}}><span><PkrGlyph name="settle"/> Recorded buy-ins</span><strong>{money(totalBuyins)}</strong><small>{active?'Current live table':'Saved game records'}</small></RecordMetric>:
@@ -384,6 +389,7 @@ export default function RoomDashboardDual({
           </section>
           <RoomOutstandingCard roomId={room.id}/>
         </div>
+        {smartHost}
         {featureHub}
         <div className="pkr-dual-highlights">
           <button type="button" onClick={goPayments}><span><DashIcon name="wallet"/></span><strong>{paymentLabel}</strong><small>Outstanding payments</small></button>

@@ -18,7 +18,7 @@ export default function GameTemplates({userId,roomId,setup,arrivalTimes,onApply}
   if(saved.save([...saved.data,next])){setSelected(next.id);setName('');setNotice('Template saved on this device.');}
  }
  return <section className="pkr-smart pkr-smart-template" aria-label="Reusable game templates">
-  <div className="pkr-smart-heading"><div><span className="pkr-smart-kicker">SMART HOST</span><h3>Game templates</h3><p>Reuse the format, venue, notes, seats, blinds and arrival options. Dates, repeat schedules and passwords are never saved.</p></div></div>
+  <div className="pkr-smart-heading"><div><span className="pkr-smart-kicker">SMART HOST</span><h3>Game templates</h3><p>Reuse the format, venue, notes, seats, tournament starting chips and arrival options. Dates, repeat schedules and passwords are never saved.</p></div></div>
   <p className="pkr-smart-muted">Saved for this account and club on this device only. Avoid sensitive information in template notes.</p>
   <div className="pkr-smart-fields">
    <label>Saved template<select value={selected} onChange={e=>{setSelected(e.target.value);setNotice('')}} disabled={!saved.ready}><option value="">Choose a template</option>{saved.data.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>

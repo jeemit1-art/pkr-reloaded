@@ -16,6 +16,7 @@ import GameNightTools from '@/components/GameNightTools';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
 import GamesEmptyArena from '@/components/GamesEmptyArena';
 import PrivateClubGamesLobby from '@/components/PrivateClubGamesLobby';
+import GameTemplates from '@/components/GameTemplates';
 import PrivateClubMembersHero from '@/components/PrivateClubMembersHero';
 import {PokerClubStage} from '@/components/PokerClubStage';
 import { subscribePush, unsubscribePush, ensurePushForRoom, canUsePush, isPWAInstalled, isIOS, isSafari } from '@/lib/push';
@@ -577,7 +578,7 @@ export default function EventPage() {
 
         {/* The approved lounge is a true alternate composition. The old view stays functional for original styles. */}
         {tab==='games'&&<div className="pkr-pc-new-games">
-          <PrivateClubGamesLobby roomId={id} club={event.name} games={games} upcoming={upcoming}
+          <PrivateClubGamesLobby roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)}
             onGame={gameId=>router.push('/games/'+encodeURIComponent(gameId))}
@@ -1247,6 +1248,7 @@ export default function EventPage() {
               <p>Set the game format, date and table size. Fine-tune the optional details whenever you need them.</p>
             </div>
             <div className="pkr-create-game-form" style={{display:'grid',gap:14}}>
+              {isHost&&user?.id&&<details className="pkr-create-game-details"><summary><strong>Game templates</strong><span>Reuse saved settings on this device</span></summary><div className="pkr-create-game-details-body"><GameTemplates key={id+':'+user.id} userId={user.id} roomId={id} setup={form} arrivalTimes={arrivalTimes} onApply={template=>{setForm(previous=>({...previous,...template.setup,repeat:'none',game_password:''}));setArrivalTimes(template.arrivalTimes);}}/></div></details>}
               <div>
                 <div className="lbl" style={{marginBottom:6}}>Date & Time *</div>
                 <input className="inp" type="datetime-local" value={form.scheduled_at} onChange={e=>setForm(f=>({...f,scheduled_at:e.target.value}))}/>
