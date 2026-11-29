@@ -7,12 +7,16 @@ import type {Env} from '../types';
 const historical=new Hono<{Bindings:Env}>();
 const enabled=(c:any)=>c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&c.env.PKR_HISTORICAL_IMPORT_V1==='1';
 type SourceRow={game_id:string;preview_hash:string};
+class HistoricalValidationError extends Error {}
+function validationMessage(e:unknown){return e instanceof HistoricalValidationError?e.message:'Historical input or server records could not be verified. Review the original source and retry.';}
 async function review(c:any,eventId:string,raw:unknown){
- const input=parseHistoricalInput(raw);
+ let input:ReturnType<typeof parseHistoricalInput>;
+ try{input=parseHistoricalInput(raw)}catch(e){throw new HistoricalValidationError(e instanceof Error?e.message:'Invalid historical input')}
+
  const members=(await c.env.DB.prepare('SELECT em.user_id,u.name FROM event_members em JOIN users u ON u.id=em.user_id WHERE em.event_id=?').bind(eventId).all()).results as {user_id:string;name:string}[];
  const mapped=input.rows.map(r=>{
   const member=members.find(m=>m.user_id===r.member_id);
-  if(!member)throw Error('All source rows must be explicitly mapped to currently approved club members.');
+  if(!member)throw new HistoricalValidationError('All source rows must be explicitly mapped to currently approved club members.');
   return {...r,member_name:member.name,net:r.cashout-r.buy_in_total};
  });
  const canonical={event_id:eventId,...input,rows:mapped,payment_history:'unverified' as const};
@@ -31,7 +35,7 @@ historical.post('/events/:id/historical-imports/preview',authMiddleware,async c=
   const {canonical,hash,source,conflicts}=await review(c,eventId,JSON.parse(raw));
   if(source&&source.preview_hash!==hash)return c.json({error:'Source session ID already belongs to a different import'},409);
   return c.json({preview_hash:hash,review:canonical,conflicts,already_imported:source?.game_id||null,can_import:!source&&!conflicts.length});
- }catch(e){return c.json({error:e instanceof Error?e.message:'Historical preview could not be verified'},400)}
+ }catch(e){return c.json({error:validationMessage(e)},400)}
 });
 historical.post('/events/:id/historical-imports',authMiddleware,async c=>{
  const eventId=requiredRouteParam(c.req.param('id'));
@@ -44,7 +48,7 @@ historical.post('/events/:id/historical-imports',authMiddleware,async c=>{
   raw=JSON.parse(body);
   if(raw.confirm!=='IMPORT_REVIEWED_HISTORY'||typeof raw.preview_hash!=='string'||!(/^[a-f0-9]{64}$/).test(raw.preview_hash))return c.json({error:'Explicit reviewed import confirmation required'},428);
   checked=await review(c,eventId,raw.session);
- }catch(e){return c.json({error:e instanceof Error?e.message:'Invalid historical input'},400)}
+ }catch(e){return c.json({error:validationMessage(e)},400)}
  const {canonical:s,hash,source,conflicts}=checked;
  if(hash!==raw.preview_hash)return c.json({error:'Records or member identities changed. Preview and review again.'},409);
  if(source)return source.preview_hash===hash?c.json({ok:true,game_id:source.game_id,already_imported:true}):c.json({error:'Source ID already imported with different data'},409);
