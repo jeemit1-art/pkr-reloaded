@@ -9,7 +9,7 @@ const results=[];
 const cases=[
  {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Standings','History','Insights'],strict:3}]},
  {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-cf-filters'}]},
- {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'.pkr-members-shortcuts',host:true,labels:['Directory','Invite & QR','Approvals']},{selector:'.pkr-member-role-filters',host:true,labels:['All','Admins','Players']}]},
+ {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'.pkr-members-shortcuts',labels:['Directory','Invite & QR','Approvals']},{selector:'.pkr-member-role-filters',labels:['All','Admins','Players']}]},
  {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.pkr-gn-payment-sections',host:true,labels:['Overview','Ledger & tools'],back:'Overview'},{selector:'.pkr-gn-payment-scope',host:true},{selector:'.pkr-gn-payment-filters'}]},
 ];
 (async()=>{const browser=await chromium.launch({headless:true});
@@ -62,6 +62,7 @@ try{
       // Some groups update through URL navigation. Wait for selected state.
       await option.evaluate(e=>new Promise(resolve=>{if(e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'))return resolve(true);let done=false;const observer=new MutationObserver(()=>{if(e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]')||!e.isConnected){done=true;observer.disconnect();resolve(true)}});observer.observe(e,{attributes:true});setTimeout(()=>{if(!done){observer.disconnect();resolve(false)}},2500)})).catch(()=>{});
       await nav.locator(':scope > :is(button,a):is('+active+')').first().waitFor({state:'visible'});
+      assert(await option.evaluate((e,selector)=>e.matches(selector),active),'Clicked tab must become selected');
       await check();
      }
      if(g.back){await options.filter({hasText:g.back}).first().click();await page.locator('.pkr-gn-payment-filters').waitFor();}
