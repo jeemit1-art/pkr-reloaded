@@ -91,7 +91,7 @@ export default function InstallGuide(){
     setTestAccepted(false);setTestConfirmed(false);
     if(!group||!authorised){setChecking(false);setSubscribed(false);return;}
     let alive=true;
-    setChecking(true);
+    setSubscribed(false);setChecking(true);
     setSubState();
     async function check(){
       try{
@@ -128,7 +128,7 @@ export default function InstallGuide(){
   const platformLabel=platform==='ios'?'iPhone or iPad':platform==='android'?'Android phone or tablet':'Desktop or laptop';
   const recommendedBrowser=platform==='ios'?'Safari':platform==='android'?'Chrome':'Chrome or Edge';
   const switchBrowser=browserName==='in-app'||(platform==='ios'&&browserName!=='safari');
-  const setupStatus=!deviceReady?'Checking your device…':complete&&testConfirmed?'Setup complete':complete?'Notifications connected':installed?'App opened from Home Screen':'Ready to get started';
+  const setupStatus=!deviceReady?'Checking your device…':complete&&testConfirmed?'Setup complete':complete?'Notifications connected':installed?'PKR opened as an app':'Ready to get started';
   const installUrl=typeof window==='undefined'?'https://mypkr.app/install':
     window.location.origin+'/install'+(group?'?group='+encodeURIComponent(group):'');
   const roomUrl=authorised?'/dashboard?room='+encodeURIComponent(group):'/dashboard';
@@ -159,7 +159,7 @@ export default function InstallGuide(){
     setTransferBusy(true);setNoticeArea('install');setNotice('');
     try{
       const result=await api.auth.transferStart();
-      setTransferCode(result.code);setTransferExpires(Date.now()+5*60*1000);
+      setTransferCode(result.code);setTransferExpires(Date.now()+Math.max(0,Math.min(300,result.expires_in||300))*1000);
       showNotice('Keep this code private. Enter it on the Player login screen in the installed PKR app within five minutes.');
     }catch(e:any){showNotice(e?.message||'Could not create a transfer code. Check you are signed in to your original browser.');}
     finally{setTransferBusy(false);}
@@ -266,7 +266,7 @@ export default function InstallGuide(){
             <h2>Your poker club</h2>
             {!deviceReady?<p role="status">Checking this device…</p>:!sessionPresent?<><p>Sign in to see your clubs. This setup link does not grant club membership.</p><button type="button" className="pkr-setup-secondary" onClick={()=>router.push('/mobile-login')}>Sign in or restore access</button></>:roomStatus==='loading'?<p role="status">Checking your club membership…</p>:roomStatus==='error'?<><p role="alert">Club access could not be checked. Please retry or sign in again.</p><button type="button" className="pkr-setup-secondary" onClick={()=>setRoomRetry(n=>n+1)}>Retry club check</button><a href="/mobile-login">Sign-in help</a></>:<>
               {selectedRoom&&<p className="pkr-setup-club-name"><PkrGlyph name="check"/><strong>{selectedRoom.name}</strong></p>}
-              {(rooms.length>1||(!selectedRoom&&rooms.length>0))&&<label htmlFor="pkr-setup-room">Choose your club<select id="pkr-setup-room" value={selectedRoom?.id||''} onChange={e=>chooseRoom(e.target.value)}><option value="">Choose a poker room</option>{rooms.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select></label>}
+              {(rooms.length>1||(!selectedRoom&&rooms.length>0))&&<label htmlFor="pkr-setup-room">Choose your club<select id="pkr-setup-room" value={selectedRoom?.id||''} disabled={busy||checking} onChange={e=>chooseRoom(e.target.value)}><option value="">Choose a poker room</option>{rooms.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select></label>}
               {!selectedRoom&&<p>{group?'This account does not have verified access to the club in this link. Choose an available club or contact your host.':'Choose a club above, or ask your host for an invitation.'}</p>}
             </>}
           </section>
