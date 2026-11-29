@@ -8,7 +8,7 @@ type RoleRank=1|2|3;
 export async function financialBatch(c:{env:Env;get:(key:'userId')=>unknown},gameId:string,action:string,statements:D1PreparedStatement[],rank:RoleRank=2):Promise<D1Result[]>{
  const env=c.env;
  if(env.PKR_FINANCIAL_ACTOR_AUDIT!=='1')return env.DB.batch(statements);
- if(!statements.length||statements.length>200)throw Error('Invalid financial write batch');
+ if(!statements.length||statements.length>500)throw Error('Invalid financial write batch');
  const actor=c.get('userId');
  if(typeof actor!=='string'||!actor||!gameId||!(/^[a-z][a-z0-9_]{0,63}$/).test(action))throw Error('Verified financial actor required');
  const requestId=crypto.randomUUID();
