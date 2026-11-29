@@ -47,7 +47,7 @@
   font:700 14px/1.35 var(--font-body),Inter,sans-serif!important;
   text-align:center!important;white-space:normal!important;overflow-wrap:normal!important;box-shadow:none!important;text-shadow:none!important;filter:none!important;cursor:pointer;
  }
- .pkr-invite-workflow button.pkr-invite-primary{background:#C7FF3A!important;border-color:#C7FF3A!important;color:#0B0D14!important;-webkit-text-fill-color:#0B0D14!important}
+ .pkr-invite-workflow button.pkr-invite-primary:not(.pkr-invite-more-content button):not(.pkr-invite-stats>button){background:#C7FF3A!important;border-color:#C7FF3A!important;color:#0B0D14!important;-webkit-text-fill-color:#0B0D14!important}
  .pkr-invite-workflow button:is(.pkr-invite-primary,.pkr-invite-settings-link) :is(svg,span,strong){color:inherit!important;-webkit-text-fill-color:inherit!important;filter:none!important}
  .pkr-invite-workflow button svg,.pkr-invite-workflow summary svg{flex-shrink:0!important;filter:none!important}
  .pkr-invite-workflow button:disabled{opacity:.55!important;cursor:not-allowed!important}
