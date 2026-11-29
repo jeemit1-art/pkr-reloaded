@@ -1,7 +1,7 @@
 /* One approved Power Play identity. No alternate hand-typed PKR wordmarks.
  * Load after legacy themes. Never alter gameplay, monetary colours or app navigation behaviour. */
 @layer pkr-personal {
- .pkr-primary-sidebar .pkr-persistent-brand.pkr-no-desktop-brand.pkr-powerplay-sidebar-brand{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-sidebar .pkr-persistent-brand.pkr-no-desktop-brand.pkr-powerplay-sidebar-brand{
   display:flex!important;align-items:center!important;justify-content:flex-start!important;
   width:100%!important;min-width:0!important;max-width:100%!important;
   padding:5px 0 10px!important;margin:0 0 12px!important;
@@ -10,21 +10,21 @@
  .pkr-powerplay-lockup{display:block!important;object-fit:contain!important;
   object-position:left center!important;opacity:1!important;filter:none!important;
   pointer-events:none;user-select:none;-webkit-user-drag:none;}
- .pkr-primary-sidebar .pkr-powerplay-lockup--sidebar{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-sidebar .pkr-powerplay-lockup--sidebar{
   width:min(100%,184px)!important;height:auto!important;aspect-ratio:1200/410!important;
   max-width:100%!important;max-height:none!important;flex:0 1 auto!important;
  }
- .pkr-primary-mobile-utility .pkr-primary-mobile-mark.pkr-no-mobile-brand.pkr-powerplay-mobile-brand{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-mobile-utility .pkr-primary-mobile-mark.pkr-no-mobile-brand.pkr-powerplay-mobile-brand{
   display:flex!important;align-items:center!important;justify-content:flex-start!important;
   flex:0 0 113px!important;width:113px!important;min-width:113px!important;
   max-width:113px!important;height:39px!important;min-height:39px!important;
   padding:0!important;margin:0!important;overflow:visible!important;background:transparent!important;
  }
- .pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile{
   display:block!important;width:113px!important;height:39px!important;
   max-width:none!important;max-height:none!important;flex:none!important;
  }
- .pkr-no-games .pkr-cf-empty .pkr-no-empty-icon.pkr-powerplay-empty-brand{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-games .pkr-cf-empty .pkr-no-empty-icon.pkr-powerplay-empty-brand{
   display:flex!important;align-items:center!important;justify-content:center!important;
   width:235px!important;min-width:0!important;max-width:100%!important;
   height:82px!important;max-height:82px!important;flex:0 0 235px!important;
@@ -32,29 +32,29 @@
   border:0!important;border-radius:0!important;box-shadow:none!important;
   background:transparent!important;background-image:none!important;overflow:visible!important;
  }
- .pkr-no-games .pkr-cf-empty .pkr-powerplay-lockup--empty{
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-games .pkr-cf-empty .pkr-powerplay-lockup--empty{
   width:100%!important;height:100%!important;max-width:100%!important;
   max-height:100%!important;object-position:center!important;
  }
  @media (max-width:700px){
-  .pkr-primary-mobile-utility .pkr-primary-mobile-mark.pkr-no-mobile-brand.pkr-powerplay-mobile-brand{
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-mobile-utility .pkr-primary-mobile-mark.pkr-no-mobile-brand.pkr-powerplay-mobile-brand{
    flex-basis:108px!important;width:108px!important;min-width:108px!important;max-width:108px!important;
    height:38px!important;min-height:38px!important;
   }
-  .pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile{
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile{
    width:108px!important;height:38px!important;
   }
-  .pkr-no-games .pkr-cf-empty .pkr-no-empty-icon.pkr-powerplay-empty-brand{
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-games .pkr-cf-empty .pkr-no-empty-icon.pkr-powerplay-empty-brand{
    flex:0 0 66px!important;width:195px!important;height:66px!important;
    max-width:100%!important;max-height:66px!important;margin:0 0 10px!important;
   }
  }
  @media (max-width:359px){
-  .pkr-primary-mobile-utility .pkr-primary-mobile-mark.pkr-no-mobile-brand.pkr-powerplay-mobile-brand{
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-mobile-utility .pkr-primary-mobile-mark.pkr-no-mobile-brand.pkr-powerplay-mobile-brand{
    flex:0 0 86px!important;width:86px!important;min-width:86px!important;max-width:86px!important;
    height:30px!important;min-height:30px!important;
   }
-  .pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile{
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile{
    width:86px!important;height:30px!important;
   }
  }
