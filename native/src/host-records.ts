@@ -1,4 +1,5 @@
-import {isCents, type SavedDetail, type SavedPlayer} from './records';
+import type {SavedDetail,SavedPlayer} from './records';
+const isCents=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
 export type LivePlayer=SavedPlayer&{revision?:number};
 export type LiveDetail=Omit<SavedDetail,'players'>&{players:LivePlayer[];buy_in?:number;format?:string;rsvps?:{id:string;display_name:string;status:string;seat_number?:number|null}[]};
 export type AuditRow={id:number;entity_type:string;entity_id:string;operation:string;actor_id:string|null;actor_name:string|null;action:string;old_json:string|null;new_json:string|null;changed_at:number};
