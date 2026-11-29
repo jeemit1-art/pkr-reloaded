@@ -105,7 +105,7 @@
   --pkr-workspace-muted:#465B77;
   --pkr-workspace-line:#BCC9DA;
   --pkr-workspace-surface:#F1F4FA;
-  --pkr-workspace-accent:#1046F8;
+  --pkr-workspace-accent:var(--pkr-slate-accent,#C7FF3A);
  }
  /* Neither an old 960px content cap nor a recentered nested stage should
     waste the desktop workspace beside the permanent navigation. */
