@@ -32,6 +32,8 @@ const fixtures=(u,method,withRecords=false)=>{
  if(method==='POST'&&p==='/auth/device-session/start')return {refresh_token:'a'.repeat(64),expires_in:3888000};
  if(method!=='GET')return {error:'Unexpected synthetic API mutation: '+method+' '+p};
  if(p==='/notifications')return {available:false,items:[],unread:0};
+ if(p==='/notifications/preferences')return {available:false,preferences:[]};
+ if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
  if(p==='/auth/me')return user;
  if(p==='/events')return [room];
  if(p==='/events/'+room.id)return {...room,members:[]};
