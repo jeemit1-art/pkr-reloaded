@@ -58,11 +58,18 @@
    width:86px!important;height:30px!important;
   }
  }
- /* Only one official colourway is visible in each device appearance.
-  * Keep the visibility rules in the same cascade layer as the logo sizing. */
+ /* Hide the unused colourway, including account branding and themed icons.
+  * Match the legacy private-club selectors' specificity: they use :has(#gameScreen). */
  .pkr-powerplay-on-light{display:none!important}
- html[data-pkr-personal-theme="light"] .pkr-powerplay-on-dark{display:none!important}
- html[data-pkr-personal-theme="light"] .pkr-powerplay-on-light{display:block!important}
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-no-games .pkr-cf-empty .pkr-no-empty-icon,.pkr-no-brand-identity)
+ img.pkr-powerplay-on-light{display:none!important}
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-no-games .pkr-cf-empty .pkr-no-empty-icon,.pkr-no-brand-identity)
+ img.pkr-powerplay-on-dark{display:none!important}
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-no-games .pkr-cf-empty .pkr-no-empty-icon,.pkr-no-brand-identity)
+ img.pkr-powerplay-on-light{display:block!important}
 }
 /* Keep non-Private-Club skins using the same wordmark even outside personalised paint. */
 .pkr-primary-sidebar .pkr-powerplay-lockup--sidebar{display:block;max-width:100%;height:auto;object-fit:contain}
