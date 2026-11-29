@@ -1,12 +1,12 @@
-/** PKR approved The Night Is On identity (Power Play spade P, sweeping blue and coral accents).
- * Keep all themes using one source asset instead of rebuilding marks per screen.
- * Decorative appearances are hidden from screen readers. */
+/** One in-app identity, derived directly from the complete approved PKR wordmark.
+ * The badge retains P, K and R; the retired isolated P is not an in-app logo.
+ * Decorative instances are hidden from screen readers. */
 export default function PkrBrandMark({className='',decorative=true}:{
  className?:string;decorative?:boolean;
 }){
- return <img src="/brand/pkr-night-mark.svg"
+ return <img src="/brand/pkr-powerplay-wordmark-badge.svg"
    className={'pkr-brand-mark '+className}
-   alt={decorative?'':'PKR Power Play spade P emblem'}
+   alt={decorative?'':'PKR Power Play'}
    aria-hidden={decorative?true:undefined}
-   width={144} height={144} loading="eager" decoding="async"/>;
+   width={120} height={48} loading="eager" decoding="async"/>;
 }
