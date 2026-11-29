@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import AppExperience from '@/components/AppExperience';
 import Script from 'next/script';
 // Canonical workspace layer is declared first to isolate legacy important paint.
+import './pkr-light-appearance.css';
 import './install/guided-setup.css';
 import './pkr-organised-services.css';
 import './pkr-workspace.css';

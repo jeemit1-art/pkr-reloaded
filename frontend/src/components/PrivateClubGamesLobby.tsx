@@ -108,8 +108,8 @@ export default function PrivateClubGamesLobby(p:Props){
      {p.isHost&&!done&&<div className="pkr-pc-host-tools" aria-label="Host session controls">
        {!liveNow&&<button type="button" onClick={()=>p.onRsvpSettings(game.id)}><PkrGlyph name="settings" size={16}/> RSVP settings</button>}
        {!liveNow&&<button type="button" onClick={()=>p.onQuickSeat(game.id)}><PkrGlyph name="table" size={16}/> Quick seat</button>}
-       {!liveNow&&<button type="button" onClick={()=>p.onCancel(game.id)}>Cancel game</button>}
-       {!liveNow&&p.isOwner&&<button type="button" onClick={()=>p.onDelete(game.id)}>Delete</button>}
+       {!liveNow&&<button type="button" data-pkr-destructive="true" onClick={()=>p.onCancel(game.id)}>Cancel game</button>}
+       {!liveNow&&p.isOwner&&<button type="button" data-pkr-destructive="true" onClick={()=>p.onDelete(game.id)}>Delete</button>}
      </div>}
     </article>;
    })}
