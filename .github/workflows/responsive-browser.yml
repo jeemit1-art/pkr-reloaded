@@ -33,6 +33,10 @@ jobs:
             suites: viewport-smoke games-payments-full-width
           - name: dashboard-overflow
             suites: dashboard-overflow
+          - name: design-primary
+            suites: five-page-workspace tab-contrast flat-standings games-archive
+          - name: design-secondary
+            suites: invitation-desk organised-service-workspaces full-home-light light-appearance-audit friendly-install-guide
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -55,6 +59,7 @@ jobs:
       - name: Validate read-only record breakdowns and tournament structures
         working-directory: frontend
         run: |
+          node tests/design-system-ownership.cjs
           node tests/personal-palette.cjs
           node tests/record-details.cjs
           node tests/room-payment-schedule.cjs
