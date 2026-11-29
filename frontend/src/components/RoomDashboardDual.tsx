@@ -252,7 +252,7 @@ export default function RoomDashboardDual({
   </section>;
 
   const focusGame=latestFeatured||settlements[0]||null;
-  const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...games,...history]} onSchedule={goCreate}/>:null;
+  const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...history,...games]} onSchedule={goCreate}/>:null;
   return <>
     {homeView==='night'&&<div className="pkr-privateclub-host-surface">
       <PrivateClubHostHome room={room} featured={featured} active={!!active}
@@ -322,7 +322,7 @@ export default function RoomDashboardDual({
         </section>
         <RoomOutstandingCard roomId={room.id}/>
         </div>
-        {smartHost}
+        {homeView==='full'&&smartHost}
         {featureHub}
         <div className="pkr-dual-metrics">
           {featured?<RecordMetric bare request={{kind:'players',title:'Recorded buy-ins',gameId:featured.id,measure:'buyins'}}><span><PkrGlyph name="settle"/> Recorded buy-ins</span><strong>{money(totalBuyins)}</strong><small>{active?'Current live table':'Saved game records'}</small></RecordMetric>:
@@ -389,7 +389,7 @@ export default function RoomDashboardDual({
           </section>
           <RoomOutstandingCard roomId={room.id}/>
         </div>
-        {smartHost}
+        {homeView==='full'&&smartHost}
         {featureHub}
         <div className="pkr-dual-highlights">
           <button type="button" onClick={goPayments}><span><DashIcon name="wallet"/></span><strong>{paymentLabel}</strong><small>Outstanding payments</small></button>

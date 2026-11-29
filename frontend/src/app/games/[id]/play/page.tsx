@@ -1561,7 +1561,10 @@ window.pkrHasPendingActions = function() { return _offlineQueue.length > 0; };
 // Read-only status of the existing journal. No second replay queue is created.
 window.pkrGetSyncStatus = function() {
   if(_pkrTableDisposed)return null;
-  return {gameId:_ctx.gameId,online:_isOnline&&navigator.onLine,pending:_offlineQueue.length,flushing:_flushingQueue,conflict:_syncConflict,error:!!_syncError};
+  return {gameId:_ctx.gameId,online:_isOnline&&navigator.onLine,browserOnline:navigator.onLine,pending:_offlineQueue.length,flushing:_flushingQueue,conflict:_syncConflict,error:!!_syncError};
+};
+window.pkrRetryExistingQueue=function(){
+  if(!_pkrTableDisposed&&navigator.onLine&&!_flushingQueue&&!_syncConflict){_isOnline=true;return flushOfflineQueue();}
 };
 
 async function loadGameFromPkr() {

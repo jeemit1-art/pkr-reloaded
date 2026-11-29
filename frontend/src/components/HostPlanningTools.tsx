@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import {useDeviceRecord} from '@/components/useDeviceRecord';
-import {chipSummary,parseChipPlan,parseImported,reviewCsv,IMPORT_HEADER,type ChipPlan,type ImportedSession,type ImportReview} from '@/lib/smart-host';
+import {brisbaneDate,chipSummary,parseChipPlan,parseImported,reviewCsv,IMPORT_HEADER,type ChipPlan,type ImportedSession,type ImportReview} from '@/lib/smart-host';
 import {fmt,fmtSign,type Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
 const initialChips:ChipPlan={players:9,rows:[{value:25,available:100,perPlayer:8},{value:100,available:100,perPlayer:8},{value:500,available:50,perPlayer:2}]};
@@ -23,7 +23,7 @@ function ChipInventory({userId,roomId}:{userId:string;roomId:string}){
   setNotice('');setDraft({...plan,rows:plan.rows.map((r,j)=>j===i?{...r,[k]:raw===''?NaN:Number(raw)}:r)});
  }
  return <section className="pkr-smart-section" aria-label="Physical chip inventory">
-  <h3>Physical chip inventory</h3><p>Count your chip set and plan starting stacks. Chip units are physical denominations, not player money or recorded balances.</p>
+  <h3>Physical chip inventory</h3><p>Enter your actual quantities before use: the starting values are examples. Chip units are physical denominations, not player money or recorded balances.</p>
   <label className="pkr-smart-short">Planned players<input type="number" min={1} max={15} value={Number.isFinite(plan.players)?plan.players:''} onChange={e=>{setDraft({...plan,players:e.target.value===''?NaN:Number(e.target.value)});setNotice('')}}/></label>
   <div className="pkr-smart-chip-grid" role="table" aria-label="Chip set">
    <div role="row" className="pkr-smart-chip-header"><span role="columnheader">Value</span><span role="columnheader">Available</span><span role="columnheader">Per player</span><span role="columnheader">Remaining</span><span role="columnheader">Remove</span></div>
@@ -47,7 +47,7 @@ function ImportArchive({userId,roomId,games}:{userId:string;roomId:string;games:
  const saved=useDeviceRecord(userId,roomId,'historical-reference',blankArchive,parseImported);
  const [review,setReview]=useState<ImportReview|null>(null),[reading,setReading]=useState(false),[notice,setNotice]=useState(''),[consent,setConsent]=useState(false);
  const [showId,setShowId]=useState(''),[query,setQuery]=useState('');
- const officialDates=new Set(games.map(g=>new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Brisbane',year:'numeric',month:'2-digit',day:'2-digit'}).format(g.scheduled_at*1000)));
+ const officialDates=new Set(games.map(g=>brisbaneDate(g.scheduled_at*1000)));
  const warnings=review?.sessions.filter(s=>officialDates.has(s.date))||[];
  const duplicates=review?.sessions.filter(s=>saved.data.some(old=>old.id===s.id))||[];
  const shown=saved.data.filter(s=>[s.id,s.date,s.venue].join(' ').toLowerCase().includes(query.trim().toLowerCase()));

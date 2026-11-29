@@ -23,9 +23,9 @@ export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:
   <p data-tone={totals.reconciled?'gain':'warning'}>{totals.reconciled?'Saved results are reconciled.':'Saved results require verification. A balanced game is not assumed.'}</p>
   <div className="pkr-smart-stat-row">
    <RecordMetric bare request={{kind:'players',title:'Recorded participating players',gameId:game.id,filter:'bought-in'}}><span>Players bought in</span><strong>{totals.players}</strong></RecordMetric>
-   <RecordMetric bare request={{kind:'players',title:'Recorded cash-outs',gameId:game.id,filter:'cashed-out'}}><span>Players cashed out</span><strong>{totals.cashouts}</strong></RecordMetric>
-   <RecordMetric bare request={{kind:'players',title:'Recorded buy-ins',gameId:game.id,filter:'bought-in'}}><span>Total recorded in</span><strong>{totals.buyIns===null?'—':fmt(totals.buyIns)}</strong></RecordMetric>
-   <RecordMetric bare request={{kind:'players',title:'Recorded cash-outs',gameId:game.id,filter:'cashed-out'}}><span>Total recorded out</span><strong>{totals.cashOuts===null?'—':fmt(totals.cashOuts)}</strong></RecordMetric>
+   <RecordMetric bare request={{kind:'players',title:'Recorded cash-outs',gameId:game.id,filter:'bought-in',measure:'cashouts'}}><span>Players cashed out</span><strong>{totals.cashouts}</strong></RecordMetric>
+   <RecordMetric bare request={{kind:'players',title:'Recorded buy-ins',gameId:game.id,filter:'bought-in',measure:'buyins'}}><span>Total recorded in</span><strong>{totals.buyIns===null?'—':fmt(totals.buyIns)}</strong></RecordMetric>
+   <RecordMetric bare request={{kind:'players',title:'Recorded cash-outs',gameId:game.id,filter:'bought-in',measure:'cashouts'}}><span>Total recorded out</span><strong>{totals.cashOuts===null?'—':fmt(totals.cashOuts)}</strong></RecordMetric>
   </div>
   <div className="pkr-smart-actions">
    <RecordMetric bare className="pkr-smart-button" request={{kind:'players',title:'Saved player results',gameId:game.id}}>Player results</RecordMetric>

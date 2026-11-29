@@ -21,7 +21,7 @@ export function parseTemplate(value:unknown):GameTemplate|null {
  const t=value as GameTemplate,s=t.setup;
  if(!safeText(t.id,80)||!t.id||!safeText(t.name,60)||!t.name.trim()||!s||
  !safeText(s.location,180)||!safeText(s.notes,400)||!FORMATS.includes(s.format as typeof FORMATS[number])||
- !/^(?:[6-9]|1[0-5])$/.test(s.seats)||!safeText(s.small_blind,12)||!safeText(s.big_blind,12)||
+ typeof s.seats!=='string'||!/^(?:[6-9]|1[0-5])$/.test(s.seats)||!safeText(s.small_blind,12)||!safeText(s.big_blind,12)||
  !safeText(s.starting_chips,12)||!Array.isArray(t.arrivalTimes)||t.arrivalTimes.length<1||t.arrivalTimes.length>8||
  t.arrivalTimes.some(x=>typeof x!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(x))||new Set(t.arrivalTimes).size!==t.arrivalTimes.length)return null;
  const a=s.small_blind===''?null:moneyCents(s.small_blind),b=s.big_blind===''?null:moneyCents(s.big_blind);
@@ -56,14 +56,17 @@ export function focusGame(games:Game[],now=Math.floor(Date.now()/1000)):Game|nul
 }
 export function recap(g:GameDetail) {
  const players=g.players.filter(p=>Number.isSafeInteger(p.buy_ins)&&p.buy_ins>0);
- const complete=players.filter(p=>Number.isSafeInteger(p.cashout));
- const knownIn=players.filter(p=>Number.isSafeInteger(p.buy_in_total)&&Number(p.buy_in_total)>=0);
+ const complete=players.filter(p=>Number.isSafeInteger(p.cashout)&&Number(p.cashout)>=0);
+ const knownIn=players.filter(p=>Number.isSafeInteger(p.buy_in_total)&&Number(p.buy_in_total)>0);
  const transfers=Array.isArray(g.transfers)?g.transfers:null;
- return {players:players.length,allPlayers:g.players.length,cashouts:complete.length,
-  buyIns:knownIn.length===players.length?knownIn.reduce((n,p)=>n+Number(p.buy_in_total),0):null,
-  cashOuts:complete.length===players.length?complete.reduce((n,p)=>n+Number(p.cashout),0):null,
+ const buyIns=players.length>0&&knownIn.length===players.length?knownIn.reduce((n,p)=>n+Number(p.buy_in_total),0):null;
+ const cashOuts=players.length>0&&complete.length===players.length?complete.reduce((n,p)=>n+Number(p.cashout),0):null;
+ const other=g.players.filter(p=>!players.includes(p));
+ return {players:players.length,allPlayers:g.players.length,cashouts:complete.length,buyIns,cashOuts,
   transfers:transfers?.length??null,paid:transfers?.filter(t=>t.status==='paid').length??null,
-  reconciled:g.status==='settled'&&g.variance===0};
+  reconciled:g.status==='settled'&&g.variance===0&&buyIns!==null&&cashOuts===buyIns&&
+   players.every(p=>Number.isSafeInteger(p.net)&&p.net===Number(p.cashout)-Number(p.buy_in_total))&&
+   other.every(p=>[p.buy_ins,p.buy_in_total,p.cashout,p.net].every(v=>v==null||v===0))};
 }
 export function personalPlayer(g:GameDetail,id:string):GamePlayer|null {
  // No matching on display names: unlinked guest records must be resolved by a host.
@@ -104,7 +107,12 @@ function isoDate(s:string):string|null {
  if(!Number.isFinite(time)||new Date(time).toISOString().slice(0,10)!==v||v<'2000-01-01')return null;
  return v;
 }
-export function reviewCsv(raw:string,today=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'})):ImportReview{
+export function brisbaneDate(value:Date|number=new Date()):string{
+ const parts=new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Brisbane',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(value);
+ const get=(key:string)=>parts.find(p=>p.type===key)?.value||'';
+ return get('year')+'-'+get('month')+'-'+get('day');
+}
+export function reviewCsv(raw:string,today=brisbaneDate()):ImportReview{
  let rows:string[][];try{rows=csvRows(raw);}catch(e){return {sessions:[],errors:[(e as Error).message]};}
  if(!rows.length||rows[0].map(s=>s.toLowerCase()).join(',')!==IMPORT_HEADER)return {sessions:[],errors:['Use the exact six-column CSV template.']};
  if(rows.length<2)return {sessions:[],errors:['No player records found.']};
