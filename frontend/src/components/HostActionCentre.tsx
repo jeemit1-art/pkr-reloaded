@@ -1,0 +1,71 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {useRouter} from 'next/navigation';
+import {api,type Game,type ClubMemberRequest} from '@/lib/api';
+import {isLiveGame} from '@/lib/game-status';
+import {hostReviewGames,transferReview} from '@/lib/smart-host';
+import {loadRoomTransfers} from '@/lib/room-payment-schedule';
+
+const planningEnabled=process.env.NEXT_PUBLIC_PKR_CLUB_PLANNING_V1==='1';
+type Snapshot={joins:number|null;payments:ReturnType<typeof transferReview>|null;paymentsPartial:boolean;requests:ClubMemberRequest[]|null;requestPartial:boolean;loading:boolean};
+const empty:Snapshot={joins:null,payments:null,paymentsPartial:false,requests:null,requestPartial:false,loading:true};
+const labels:Record<string,string>={buyin:'Buy-in / chips',cashout:'Cash-out',tournament_rebuy:'Tournament rebuy',addon:'Add-on'};
+export default function HostActionCentre({roomId,games}:{roomId:string;games:Game[]}){
+ const router=useRouter(),[open,setOpen]=useState(false),[revision,setRevision]=useState(0),[state,setState]=useState<Snapshot>(empty);
+ const live=games.filter(g=>g.event_id===roomId&&isLiveGame(g));
+ const liveIds=[...new Set(live.map(g=>g.id))].sort();
+ const liveKey=liveIds.join('|');
+ const unfinished=hostReviewGames(games,roomId);
+ useEffect(()=>{
+  if(!open)return;
+  let active=true,sequence=0;
+  const controller=new AbortController();
+  async function load(){
+   const request=++sequence;
+   setState({...empty,loading:true});
+   const [joins,ledger,requests]=await Promise.allSettled([
+    api.events.joinRequests(roomId),
+    loadRoomTransfers(roomId,undefined,controller.signal),
+    planningEnabled?Promise.allSettled(liveIds.slice(0,10).map(id=>api.club.memberRequests(id).then(r=>{
+      if(!r.can_manage||r.game_status!=='active'||!Array.isArray(r.requests)||r.requests.some(x=>x.game_id!==id))throw Error('Unexpected request records');
+      return r.requests;
+    }))):Promise.resolve(null)
+   ]);
+   if(!active||sequence!==request)return;
+   const requestResults=requests.status==='fulfilled'?requests.value:null;
+   const records=requestResults?.flatMap(r=>r.status==='fulfilled'?r.value:[])||[];
+   setState({
+    joins:joins.status==='fulfilled'&&Array.isArray(joins.value.requests)?joins.value.requests.length:null,
+    payments:ledger.status==='fulfilled'?transferReview(ledger.value.records.map(x=>x.transfer)):null,
+    paymentsPartial:ledger.status==='fulfilled'&&ledger.value.unavailable.length>0,
+    requests:requestResults?records.filter(x=>x.status==='pending'||x.status==='approved'):null,
+    requestPartial:!!requestResults&&(liveIds.length>10||requestResults.some(r=>r.status==='rejected')||requestResults.some(r=>r.status==='fulfilled'&&r.value.length>=80)),
+    loading:false
+   });
+  }
+  void load();
+  const focus=()=>{if(document.visibilityState==='visible')void load()};
+  window.addEventListener('focus',focus);
+  return()=>{active=false;controller.abort();window.removeEventListener('focus',focus)};
+ // A stable list of live game IDs is the scope for this read.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[open,roomId,liveKey,revision]);
+ const url='/events/'+encodeURIComponent(roomId);
+ const payments=state.payments;
+ const payCount=payments?payments.owed+payments.claimed+payments.disputed:null;
+ const jump=(name:string,to:string)=><button type="button" className="pkr-smart-button" onClick={()=>router.push(to)}>{name} ›</button>;
+ return <div className="pkr-smart-review" aria-label="Host action centre">
+  <header className="pkr-smart-heading"><div><h3>Host action centre</h3><p>One place to find tasks that need your attention.</p></div><button type="button" className="pkr-smart-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Hide actions':'Review actions'}</button></header>
+  {open&&<>
+   <div className="pkr-smart-actions"><button type="button" className="pkr-smart-button" disabled={state.loading} onClick={()=>setRevision(v=>v+1)}>Refresh actions</button></div>
+   {state.loading?<p role="status">Checking club records…</p>:<div className="pkr-smart-records">
+    <div><span><strong>{state.joins===null?'—':state.joins} membership approvals</strong><small>{state.joins===null?'Approval records unavailable or restricted to the owner.':'Approve only recognised members.'}</small></span>{jump('Players',url+'?tab=members')}</div>
+    <div><span><strong>{state.requests===null?'—':(state.requestPartial?'At least ':'')+state.requests.length} open player requests</strong><small>{!planningEnabled?'Player requests are not enabled.':state.requests===null?'Request records unavailable.':state.requestPartial?'Some request records may be missing.':'Pending approval or approved but not resolved.'}</small></span>{jump('Game Night',url+'?tab=night'+(liveIds[0]?'&game='+encodeURIComponent(liveIds[0]):''))}</div>
+    <div><span><strong>{unfinished.length} loaded unfinished sessions</strong><small>Past due or completed but not settled.</small></span>{jump('Games',url+'?tab=games')}</div>
+    <div><span><strong>{payCount===null?'—':(state.paymentsPartial?'At least ':'')+payCount} recorded payment actions</strong><small>{payments?payments.claimed+' awaiting receipt confirmation · '+payments.disputed+' reported not received · '+payments.unverified+' unverified/legacy records': 'Settlement records could not be verified.'}</small></span>{jump('Payments','/payments?room='+encodeURIComponent(roomId)+'&paymentsScope=club')}</div>
+   </div>}
+   {state.requests&&state.requests.slice(0,5).map(r=><div className="pkr-smart-records" key={r.id}><div><span><strong>{r.member_name} · {labels[r.kind]||r.kind}</strong><small>{r.status==='approved'?'Approved — still needs handling':'Pending approval'}</small></span>{jump('Review request',url+'?tab=night&game='+encodeURIComponent(r.game_id))}</div></div>)}
+   <p className="pkr-smart-muted">Counts use saved records, not predicted transactions. An unavailable source is never counted as zero. All decisions and payments remain in their existing controls.</p>
+  </>}
+ </div>
+}
