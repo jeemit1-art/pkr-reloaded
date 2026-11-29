@@ -45,6 +45,11 @@ async function verify(engine){
       return route.fulfill({status:404,contentType:'application/json',body:'{"error":"Synthetic endpoint unavailable"}'});
      }
     }
+    // The existing room-sharing view loads a QR-code library from a CDN.
+    // Block it in the isolated test without recording that expected block as
+    // a layout or data-access failure. Reject every other external request.
+    if(url.origin==='https://cdnjs.cloudflare.com'&&url.pathname==='/ajax/libs/qrcodejs/1.0.0/qrcode.min.js')
+     return route.abort();
     if(url.protocol==='https:'||url.protocol==='http:')
      errors.push('External request blocked: '+url.origin+url.pathname);
     return route.abort();
