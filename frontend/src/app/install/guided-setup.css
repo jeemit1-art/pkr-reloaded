@@ -144,7 +144,7 @@
  .pkr-setup-notice p{margin:0;color:var(--setup-text);min-width:0}
  .pkr-setup-notice>svg{flex-shrink:0;color:var(--setup-accent)}
  @media(min-width:1100px){
-  html:has(.pkr-primary-sidebar) .pkr-setup-modern{margin-left:214px!important;width:calc(100% - 214px)!important;}
+  html:has(.pkr-primary-sidebar) .pkr-setup-modern{box-sizing:border-box!important;margin-left:218px!important;margin-right:0!important;width:calc(100% - 218px)!important;max-width:calc(100% - 218px)!important;}
  }
  @media(max-width:1000px){
   .pkr-setup-layout{grid-template-columns:minmax(0,1fr);}
