@@ -5,13 +5,23 @@ const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 
 const brand='public/brand/';
-for(const asset of ['pkr-night-mark.svg','pkr-night-logo.svg','pkr-night-icon.svg','pkr-night-cover.svg']){
+for(const asset of ['pkr-powerplay-wordmark-badge.svg','pkr-night-logo.svg','pkr-night-icon.svg','pkr-night-cover.svg']){
  const svg=read(brand+asset);
  assert(svg.startsWith('<svg'),'Official SVG missing: '+asset);
  assert(svg.includes('#1046F8')&&svg.includes('#F5F5EF'),'Official blue/paper PKR identity colours missing: '+asset);
  assert(svg.includes('#FF695F'),'Approved coral motion accent missing: '+asset);
 }
-assert(read(brand+'pkr-night-mark.svg').includes('PKR Power Play spade P symbol'),'Power Play emblem must be named');
+const approvedBadge=read(brand+'pkr-powerplay-wordmark-badge.svg');
+const approvedCompact=read(brand+'pkr-powerplay-wordmark-compact.svg');
+const pathsOf=svg=>[...svg.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map(m=>m[1]);
+assert.deepEqual(pathsOf(approvedBadge),pathsOf(approvedCompact),'In-app badge must preserve all approved P/K/R artwork exactly');
+assert.deepEqual(pathsOf(approvedCompact),pathsOf(read(brand+'pkr-powerplay-logo.svg')),'Compact wordmark must retain the complete original wordmark');
+assert.equal(read(brand+'pkr-night-mark.svg'),approvedBadge,'Old emblem URL must serve the corrected full-wordmark badge');
+assert(approvedBadge.includes('fill="#0B0D14"'),'Badge must use contrast-safe dark backing');
+const scanSource=dir=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(item=>item.isDirectory()?scanSource(path.join(dir,item.name)):[path.join(dir,item.name)]);
+for(const file of scanSource(path.join(root,'src')).filter(f=>/\.(tsx?|css|jsx?|mjs)$/.test(f))){
+ assert(!fs.readFileSync(file,'utf8').includes('/brand/pkr-night-mark.svg'),'Retired emblem reference in runtime source: '+file);
+}
 for(const cssFile of ['src/app/pkr-night-is-on.css','src/app/pkr-night-marketing.css','src/app/pkr-night-light.css']){
  assert(read(cssFile).includes('PKR EXCLUSIVE PAINT COMPILED'),'The legacy token mapper must not rewrite exact approved PKR colour values: '+cssFile);
 }
@@ -30,8 +40,8 @@ assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-maskable-v3-512.pn
 assert(read('src/app/opengraph-image.tsx').includes('pkr-night-cover.svg'),'Social image must follow the approved brand');
 assert(read('src/app/icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Android app icon must follow Power Play');
 assert(read('src/app/apple-icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Apple icon must follow Power Play');
-assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-night-mark.svg'),'Every app logo must be approved');
-assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-night-logo.svg'),'Public wordmark must be approved');
+assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-powerplay-wordmark-badge.svg'),'Every compact in-app logo must use the full approved wordmark');
+assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-powerplay-logo.svg'),'Public wordmark must use the canonical full asset');
 const nav=read('src/components/PersistentNavigation.tsx');
 const empty=read('src/components/PrivateClubGamesLobby.tsx');
 assert(nav.includes('pkr-powerplay-lockup--sidebar')&&nav.includes('/brand/pkr-powerplay-logo.svg'),'Desktop shell must use the official full Power Play wordmark, not a mark plus hand-typed PKR');
@@ -56,7 +66,7 @@ assert(read('src/components/NotificationStyleTester.tsx').includes('POWER PLAY Â
 assert(layout.includes("import './pkr-powerplay-identity.css'"),'Approved wordmark overrides must load after legacy navigation themes');
 assert(read('src/app/page.tsx').includes('THE NIGHT<br/><em>IS ON.</em>'),'Main landing headline must be approved');
 const share=read('src/lib/pkr-results-image.ts');
-assert(share.includes('/brand/pkr-night-mark.svg'),'Result sharing must show approved emblem');
+assert(share.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'Result sharing must show the complete approved PKR wordmark');
 assert(share.includes("'#2ACB91'")&&share.includes("'#FF7468'"),'Profit and loss colours must remain meaningful');
 for(const p of ['src/app/pricing/page.tsx','src/app/home-poker-settlement/page.tsx','src/app/home-poker-game-tracker/page.tsx','src/app/poker-tournament-manager/page.tsx']){
  assert(read(p).includes('<MarketingBrandHeader/>'),'Official logo not used on '+p);
@@ -79,4 +89,4 @@ for(const anchor of ['.no-demo-kpis','.no-demo-game','.no-demo-person','.no-demo
 }
 assert(flush.includes('#F5F3EC'),'Warm light canvas colour must be consistent');
 assert(flush.includes('PKR EXCLUSIVE PAINT COMPILED'),'Approved flat canvas must not be recoloured by the legacy PostCSS compiler');
-console.log('PASS Power Play citron/silver/blue logos, versioned PWA icons, finance-safe colours and responsive branding');
+console.log('PASS complete approved PKR wordmark geometry, retired emblem exclusion, versioned device icons, finance-safe colours and responsive branding');
