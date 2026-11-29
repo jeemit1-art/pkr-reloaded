@@ -184,7 +184,7 @@ export default function App(){
   if(!room||!me)return;const key=scope;
   await action(async()=>{
    if(!PROJECT_ID)throw Error('Native alerts require a configured EAS project and signed device build.');
-   if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('pkr-game-updates',{name:'PKR game updates',importance:Notifications.AndroidImportance.HIGH,vibrationPattern:[0,250,100,250,100,250],sound:'pkr-alert.wav'});
+   if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('pkr-game-updates',{name:'PKR game updates',importance:Notifications.AndroidImportance.HIGH,vibrationPattern:[0,250,100,250,100,250],sound:'pkr_alert.wav'});
    let permission=await Notifications.getPermissionsAsync();
    if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
    if(!permission.granted)throw Error('Notifications were not allowed. Open your phone settings to enable them.');
