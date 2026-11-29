@@ -10,6 +10,8 @@ export interface Env {
   PKR_PHONE_MEMBERS_V1?: string;
   // Additive multi-room push mapping; enable only after applying 20261026_push_rooms.sql.
   PKR_PUSH_ROOMS_V2?: string;
+  // Additive and disabled until migration is tested and applied.
+  PKR_NOTIFICATION_CENTRE_V1?: string;
   // Native Expo/Apple/Android push stays off until signed builds and
   // APNs/FCM credentials have passed real-device tests.
   PKR_NATIVE_PUSH_ENABLED?: string;

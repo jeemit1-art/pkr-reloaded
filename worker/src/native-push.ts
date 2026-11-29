@@ -1,4 +1,5 @@
 import type {Env} from './types';
+import {preferenceAllows,categoryFor,privateBody,privateTitle} from './notification-centre';
 
 /** Native iOS/Android push via Expo's hosted relay. All recipient selections
  * are verified server-side against current room membership. The web push
@@ -79,8 +80,8 @@ function message(payload:NativePayload,token:string){
   const route=typeof d.url==='string'&&d.url.startsWith('/')?d.url:'/instant';
   return {
     to:token,
-    title:payload.title.slice(0,120),
-    body:payload.body.slice(0,260),
+    title:privateTitle(payload,categoryFor(typeof d.type==='string'?d.type:'general')).slice(0,120),
+    body:privateBody(payload,categoryFor(typeof d.type==='string'?d.type:'general')).slice(0,260),
     sound:'pkr-alert.wav',
     channelId:'pkr-game-updates',
     priority:'high',
@@ -123,9 +124,13 @@ async function sendBatch(env:Env,batch:Recipient[],payload:NativePayload):Promis
 async function deliver(env:Env,eventId:string,payload:NativePayload,userId?:string,roles?:readonly string[]):Promise<number>{
   if(!nativePushReady(env))return 0;
   const items=await recipients(env,eventId,userId,roles);
+  const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
+  const decisions=await Promise.all(items.map(async item=>
+    await preferenceAllows(env,eventId,item.record.userId,kind)));
+  const permitted=items.filter((_,index)=>decisions[index]);
   let accepted=0;
-  for(let i=0;i<items.length;i+=100)
-    accepted+=await sendBatch(env,items.slice(i,i+100),payload);
+  for(let i=0;i<permitted.length;i+=100)
+    accepted+=await sendBatch(env,permitted.slice(i,i+100),payload);
   return accepted;
 }
 export const sendNativePushToEvent=(env:Env,eventId:string,payload:NativePayload)=>

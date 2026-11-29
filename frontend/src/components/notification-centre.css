@@ -1,0 +1,37 @@
+/* Compact notification action sits above the footer, never inside gameplay. */
+.pkr-alert-centre{position:fixed;right:clamp(12px,3vw,32px);bottom:calc(106px + env(safe-area-inset-bottom));z-index:950;pointer-events:none}
+.pkr-alert-centre button{cursor:pointer}
+.pkr-alert-bell{pointer-events:auto;position:relative;min-height:48px;border-radius:25px!important;
+ display:flex;align-items:center;gap:8px;padding:9px 15px!important;background:#10244B!important;
+ color:#F5F5EF!important;border:1px solid #4778D9!important;box-shadow:0 8px 28px #02091690}
+.pkr-alert-bell>span:first-child{font-size:22px;color:#C7FF3A}
+.pkr-alert-bell-word{font-size:12px;font-weight:800}
+.pkr-alert-count{position:absolute;top:-9px;right:-8px;border:2px solid #0B0D14;color:#09121D;background:#C7FF3A;
+ border-radius:30px;min-width:22px;padding:2px 5px;font-size:11px;font-weight:900}
+.pkr-alert-overlay{position:fixed;inset:0;background:#02040C99;pointer-events:auto;
+ display:flex;justify-content:flex-end;align-items:flex-start;padding:calc(72px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom))}
+.pkr-alert-panel{width:min(100%,440px);max-height:100%;display:flex;flex-direction:column;overflow:hidden;
+ background:#0E162A!important;color:#F7F9FF!important;border:1px solid #4565A1;border-radius:19px;
+ box-shadow:0 20px 55px #000c}
+.pkr-alert-panel header{padding:19px 18px 12px;background:linear-gradient(120deg,#121E39,#1747B1)}
+.pkr-alert-panel header>button{float:right;border:1px solid #5B81CD;border-radius:10px;background:#142E60;color:white;font-size:23px;width:34px;height:34px}
+.pkr-alert-kicker{font-size:10px;letter-spacing:.12em;color:#C7FF3A;font-weight:850}
+.pkr-alert-panel h2{font-size:25px;margin:8px 0 4px;color:#FFF}
+.pkr-alert-panel header p{font-size:12px;color:#DBE8FF;margin:0}
+.pkr-alert-panel nav{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid #33486F}
+.pkr-alert-panel nav button{padding:7px 12px;border-radius:18px;background:#1C3156;border:1px solid #45618F;color:#FFF;font-weight:700;font-size:12px}
+.pkr-alert-panel nav button[aria-pressed=true]{background:#C7FF3A;color:#0B0D14;border-color:#C7FF3A}
+.pkr-alert-items{overflow-y:auto;flex:1;min-height:0;padding:10px 14px}
+.pkr-alert-item{border:1px solid #2C4268;border-radius:13px;margin:6px 0 12px;padding:12px;background:#14203A}
+.pkr-alert-item.unread{border-left:4px solid #C7FF3A;background:#182D53}
+.pkr-alert-item-main{width:100%;display:grid;gap:5px;background:transparent;border:0;text-align:left;color:#E7EEFF;padding:0}
+.pkr-alert-category{color:#C7FF3A;font-size:10px;letter-spacing:.04em;text-transform:uppercase}
+.pkr-alert-item-main strong{font-size:15px;color:#FFF}
+.pkr-alert-item-main>span:last-child{font-size:12px;color:#CBD8F2;line-height:1.4}
+.pkr-alert-item-actions{display:flex;gap:12px;margin-top:9px}
+.pkr-alert-item-actions button,.pkr-alert-panel footer button{border:0;background:none;color:#B9DAFF;font-size:12px;font-weight:800}
+.pkr-alert-panel footer{display:flex;justify-content:space-between;padding:14px 18px;border-top:1px solid #2F4264}
+.pkr-alert-error{color:#FF9F95;padding:0 14px;font-size:13px}
+.pkr-alert-empty{text-align:center;padding:27px 8px;color:#CAD6EE}
+@media(min-width:760px){.pkr-alert-centre{bottom:22px}.pkr-alert-overlay{padding-top:55px;padding-bottom:25px}}
+@media(max-width:350px){.pkr-alert-bell-word{display:none}.pkr-alert-bell{padding:9px 12px!important}.pkr-alert-panel header{padding:13px}}

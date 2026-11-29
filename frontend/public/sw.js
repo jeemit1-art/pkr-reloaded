@@ -46,7 +46,8 @@ self.addEventListener('push', event => {
   // Vibration is supported by some Android browsers; iOS controls alert
   // sound, volume and vibration through system settings and Focus.
   const pattern=urgent?[220,100,220,100,300]:important?[180,80,180,80,220]:[140,75,140];
-  event.waitUntil(self.registration.showNotification(title, {
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(title, {
     body,
     icon:'/brand/pkr-option-c-icon-v1-192.png',
     // Android uses a monochrome small badge; the OS controls its tint.
@@ -58,7 +59,13 @@ self.addEventListener('push', event => {
     vibrate:pattern,
     data:{...(data.data||{}),url:route||data.data?.url},
     actions:[{action:'view',title:'Open PKR'},{action:'dismiss',title:'Dismiss'}],
-  }));
+    }),
+    // Foreground PKR banner: no new subscription or extra push network call.
+    (typeof self.clients?.matchAll==='function'?self.clients.matchAll({type:'window',includeUncontrolled:true}):Promise.resolve([])).then(cs=>{
+      cs.forEach(client=>{try{client.postMessage({type:'pkr:incoming-notification',
+        title,body,category:kind,data:{...(data.data||{}),url:route||data.data?.url}})}catch{}});
+    }),
+  ]));
 });
 
 self.addEventListener('notificationclick', event => {
@@ -71,12 +78,16 @@ self.addEventListener('notificationclick', event => {
   let url='/dashboard';
   try{
     const candidate=new URL(target,self.location.origin);
-    if(candidate.origin===self.location.origin && /^\/(dashboard|events|games|schedule|insights|install)(\/|$)/.test(candidate.pathname))
+    if(candidate.origin===self.location.origin && /^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(candidate.pathname))
       url=candidate.pathname+candidate.search;
   }catch{ /* safe fallback */ }
   event.waitUntil(
     clients.matchAll({ type:'window', includeUncontrolled:true }).then(cs => {
-      for (const c of cs) { if ('focus' in c) { c.navigate(url); return c.focus(); } }
+      // Do not navigate away from a live hand or an active table.
+      // Opening a separate window preserves unsaved chip and game state.
+      const isLive=c=>{try{return /^\/games\/[^/]+\/(play|tv)\/?$/.test(new URL(c.url).pathname)}catch{return false}};
+      const safe=cs.find(c=>!isLive(c)&&'focus' in c);
+      if(safe){safe.navigate(url);return safe.focus();}
       return clients.openWindow(url);
     })
   );
