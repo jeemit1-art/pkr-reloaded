@@ -15,7 +15,7 @@ fs.mkdirSync(PUBLIC,{recursive:true});
 const manifest={schema:1,sourceCommit:process.env.GITHUB_SHA||'unpublished',fixtureDate:FIXED_TIME,sampleData:true,
  description:'Actual PKR screens, rendered from the application with fictional River City Poker records. No production data or device status bars are simulated.',screens:[],boards:[],checks:[],errors:[]};
 const sizes={mobile:{width:430,height:873,dpr:2,installed:true},desktop:{width:1440,height:900,dpr:1,installed:false},tablet:{width:1024,height:1366,dpr:1,installed:true}};
-const BLOCKED_NOTIFICATION_GUIDANCE='Notifications are blocked in your phone settings. On iPhone, open Settings → Notifications → PKR, allow alerts, then return to this screen. On Android, check the Chrome or PKR app notification permission.';
+const BLOCKED_NOTIFICATION_GUIDANCE='Notifications are blockedOpen your device’s notification settings and allow alerts for PKR (or the browser where applicable). Return here after changing the permission.';
 const html=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function contextFor(browser,size,{signedIn=true,role='host'}={}){
  const fixture=createFixture();fixture.state.role=role;
@@ -148,7 +148,7 @@ async function captureCase(page,size,item,errors){
 const fullDashboard=mode=>async page=>{
  // Real room appearance is now changed under Account > Room settings.
  await settle(page);
- await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});
+ await page.goto(BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
  const appearance=page.getByRole('group',{name:'Poker room appearance choices'});
  await appearance.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
  await settle(page);
@@ -171,7 +171,7 @@ async function captureApp(browser){
     {id:prefix+'calendar',title:'Calendar and schedule',category:'Planning & club',route:'/schedule?room='+room.id,ready:'.pkr-schedule-game'},
     {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'.pkr-game-summary'},
     {id:prefix+'rsvp',title:'RSVP board and seat selection',category:'Planning & club',route:'/games/'+upcoming.id+'/rsvp',ready:'.pkr-guest-options'},
-    {id:prefix+'sharing',title:'Live RSVPs and WhatsApp sharing',category:'Planning & club',route:'/events/'+room.id+'?tab=night&game='+upcoming.id,ready:'.pkr-rsvp-stats'},
+    {id:prefix+'sharing',title:'Live RSVPs and WhatsApp sharing',category:'Planning & club',route:'/events/'+room.id+'?tab=night&game='+upcoming.id,ready:'[data-testid="game-night-hub"] [aria-label="Live RSVP totals"]'},
     {id:prefix+'players',title:'Player profiles and membership',category:'Players & access',route:'/events/'+room.id+'?tab=members',ready:'.pkr-member-roster'},
     {id:prefix+'invites',title:'Private invitations and QR tools',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=invite',ready:'.pkr-member-invite',focus:'.pkr-member-invite'},
     {id:prefix+'approvals',title:'Host approval requests',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=requests',ready:'.pkr-member-request-card',focus:'.pkr-member-request-card'},
@@ -185,8 +185,8 @@ async function captureApp(browser){
     },top:false},
     {id:prefix+'payments',title:'Payments overview',category:'Payments',route:'/payments?room='+room.id,ready:'.pkr-gn-payment-totals[aria-busy="false"]'},
     {id:prefix+'payment-ledger',title:'Payment ledger and tools',category:'Payments',route:'/payments?room='+room.id+'&paymentsView=ledger',ready:'.pkr-vnext-insights'},
-    {id:prefix+'account',title:'Account and appearance settings',category:'Settings & access',route:'/account',ready:'.pkr-account-appearance'},
-    {id:prefix+'notifications',title:'Club notifications and device settings',category:'Settings & access',route:'/account',ready:'.pkr-account-status',focus:'.pkr-account-status'},
+    {id:prefix+'account',title:'Account and appearance settings',category:'Settings & access',route:'/account#settings-appearance',ready:'#pkr-account-room-appearance'},
+    {id:prefix+'notifications',title:'Club notifications and device settings',category:'Settings & access',route:'/account#settings-notifications',ready:'.pkr-account-status',focus:'.pkr-account-status'},
     {id:prefix+'install',title:'Install, reconnect and notification guidance',category:'Settings & access',route:'/install?group='+room.id,ready:'.pkr-install-vnext',allowedAlerts:label==='mobile'?[BLOCKED_NOTIFICATION_GUIDANCE]:[]}
    );
    for(const item of items)await captureCase(page,size,item,errors);
@@ -237,7 +237,7 @@ async function captureApp(browser){
      await page.getByRole('heading',{name:'To receive — underlying records',exact:true}).waitFor({state:'visible'});
      assert.equal(await page.locator('.pkr-gn-payment-card').count(),3);
     },top:false},errors);
-    await captureCase(page,size,{id:'mobile-appearance',title:'Room appearance and layout choices',category:'Settings & access',route:'/account',ready:'.pkr-account-appearance',focus:'.pkr-account-appearance'},errors);
+    await captureCase(page,size,{id:'mobile-appearance',title:'Room appearance and layout choices',category:'Settings & access',route:'/account#settings-appearance',ready:'#pkr-account-room-appearance',focus:'#pkr-account-room-appearance'},errors);
     await captureCase(page,size,{id:'mobile-analysis',title:'Hand analysis and player statistics',category:'Results & records',route:'/games/'+settled[0].id+'/analysis',ready:'.pkr-analysis-player-record'},errors);
     await captureCase(page,size,{id:'mobile-shared-results',title:'Shared game results and settlements',category:'Results & records',route:'/games/results/'+settled[0].results_token,ready:'.section-header'},errors);
     await captureCase(page,size,{id:'mobile-live-spectator',title:'Player live table view',category:'Live gameplay',route:'/games/live/'+liveGame.live_token,ready:'#liveTableFelt'},errors);

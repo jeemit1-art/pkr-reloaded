@@ -146,7 +146,7 @@ async function test(){
           font:getComputedStyle(document.querySelector('.pkr-l2-hero h1')).fontFamily,
         };
       });
-      if(theme.background!=='rgb(11, 13, 20)'||theme.primary.toLowerCase()!=='#18243a'||theme.ink.toLowerCase()!=='#f5f5ef')
+      if(theme.background!=='rgb(11, 13, 20)'||theme.primary.toLowerCase()!=='#c7ff3a'||theme.ink.toLowerCase()!=='#f5f5ef')
         errors.push(size.name+' PKR ink/blue/citron palette mismatch: '+JSON.stringify(theme));
       if(theme.proBorder!=='rgb(199, 255, 58)')
         errors.push(size.name+' Pro plan must use citron border: '+theme.proBorder);
@@ -368,7 +368,7 @@ async function test(){
          errors.push(size.name+' unified Home must remove duplicated bars and retain Room settings: '+JSON.stringify(visualContract));
        if(visualContract.paymentBackground!=='rgba(0, 0, 0, 0)')
          errors.push(size.name+' Full dashboard records must sit flush on the app canvas: '+JSON.stringify(visualContract));
-       if(visualContract.heroSurface!=='rgb(24, 42, 72)'||visualContract.heroGradient!=='none'||
+       if(visualContract.heroSurface!=='rgb(21, 29, 46)'||visualContract.heroGradient!=='none'||
           !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visualContract.heroHeading)||visualContract.heroArtwork!=='none'||
           !visualContract.heroOverlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
          errors.push(size.name+' Dashboard should use solid slate and no abstract imagery: '+JSON.stringify(visualContract));
@@ -614,7 +614,7 @@ async function test(){
            surface:s.getPropertyValue('--pkr-a-surface').trim(),
            font:heading.fontFamily};
        });
-       if(summary.height<245||summary.image!=='none'||summary.background!=='rgb(24, 42, 72)'||summary.colour!=='rgb(245, 245, 239)')
+       if(summary.height<245||summary.image!=='none'||summary.background!=='rgb(21, 29, 46)'||summary.colour!=='rgb(245, 245, 239)')
          errors.push(size.name+' game detail must retain geometry and solid branded slate: '+JSON.stringify(summary));
        if(summary.surface.toLowerCase()!=='#151d2e'||!/(bodyfont|inter)/i.test(summary.font))
          errors.push(size.name+' game detail must use official surface token and bundled Inter: '+JSON.stringify(summary));
@@ -635,7 +635,7 @@ async function test(){
            overlays:['::before','::after'].map(p=>{const a=getComputedStyle(node,p);return {content:a.content,display:a.display,background:a.backgroundImage};})};
        });
        if(item.id==='insights'){
-         if(visual.colour!=='rgb(24, 42, 72)'||visual.background!=='none')
+         if(visual.colour!=='rgb(21, 29, 46)'||visual.background!=='none')
            errors.push(size.name+' Insights must use solid branded slate header: '+JSON.stringify(visual));
          const insightsTheme=await page.locator('.pkr-vnext-insights').evaluate(node=>{
            const card=node.querySelector('.pkr-insights-kpi');
@@ -644,7 +644,7 @@ async function test(){
          if(insightsTheme.background!=='rgb(11, 13, 20)'||insightsTheme.card!=='rgba(0, 0, 0, 0)')
            errors.push(size.name+' Insights rows must flow on a solid PKR ink canvas: '+JSON.stringify(insightsTheme));
        }else{
-         if(visual.colour!=='rgb(24, 42, 72)'||visual.background!=='none'||
+         if(visual.colour!=='rgb(21, 29, 46)'||visual.background!=='none'||
             !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visual.heading)||visual.art!=='none'||
             !visual.overlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
            errors.push(size.name+' '+item.id+' hero or no-abstract-image contract regressed: '+JSON.stringify(visual));

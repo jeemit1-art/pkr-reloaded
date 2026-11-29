@@ -265,7 +265,7 @@ async function run(){
         ['/payments?room=test-room','.pkr-vnext-insights'],
         ['/events/test-room?tab=games','[data-testid="private-club-games"]'],
         ['/events/test-room?tab=members','[data-testid="private-club-players"]'],
-        ['/account','.pkr-account-appearance']
+        ['/account#settings-appearance','#pkr-account-room-appearance']
       ]){
         await gotoFixturePage(page,BASE+route,{waitUntil:'domcontentloaded'});
         if(route.startsWith('/payments'))await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Ledger & tools',exact:true}).click();

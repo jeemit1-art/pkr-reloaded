@@ -66,7 +66,18 @@ const failures=[];const metrics=[];
     if(m.scroll>width+4||m.bodyScroll>width+4)issues.push('document overflow '+m.scroll+'/'+m.bodyScroll);
     if(!m.root||!m.shell)issues.push('page shell missing');
     else{const workspace=name==='home'?m.shell:m.root;if(workspace.left<m.side-3||workspace.right>width+3)issues.push('sidebar/viewport overlap');if(workspace.width<(width-m.side)*.95)issues.push('workspace too narrow '+Math.round(workspace.width));if(m.shell.width<workspace.width*.89)issues.push('shell too narrow '+Math.round(m.shell.width)+'/'+Math.round(workspace.width));}
-    if(m.hero){if(m.hero.bg!=='rgb(24, 36, 58)')issues.push('hero paint '+m.hero.bg);if(parseFloat(m.hero.heading)<32)issues.push('hero title tiny '+m.hero.heading);if(m.hero.ink!=='rgb(255, 255, 255)')issues.push('hero title ink '+m.hero.ink);if(m.hero.right>width+2)issues.push('hero overflow');if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');}
+    // The Players directory is intentionally a flush editorial heading, not
+    // a feature masthead. Assert its actual approved surface and matching
+    // text in both modes, with unchanged size and width requirements.
+    if(m.hero){
+     const expectedSurface=name==='players'?'rgba(0, 0, 0, 0)':'rgb(24, 36, 58)';
+     const expectedInk=name==='players'?(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)'):'rgb(255, 255, 255)';
+     if(m.hero.bg!==expectedSurface)issues.push('hero paint '+m.hero.bg+' expected '+expectedSurface);
+     if(parseFloat(m.hero.heading)<32)issues.push('hero title tiny '+m.hero.heading);
+     if(m.hero.ink!==expectedInk)issues.push('hero title ink '+m.hero.ink+' expected '+expectedInk);
+     if(m.hero.right>width+2)issues.push('hero overflow');
+     if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');
+    }
     for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);if(tab.selected?tab.fill!==(theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)'):tab.fill!==(theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)'))issues.push('tab ink '+tab.label+' '+tab.fill);}
     if(m.retired)issues.push('Retired P emblem in DOM');
     const badge=m.brandImages.filter(x=>x.src.endsWith('pkr-powerplay-wordmark-badge.svg'));

@@ -94,6 +94,7 @@ try{for(const c of cases.filter(c=>!process.env.PKR_CASES||process.env.PKR_CASES
   }
   if(result.total)issues.push(result.total+' text contrast failures');if(result.overflow>4)issues.push('horizontal overflow');if(errors.length)issues.push(...errors);
   reports.push({label,...result,surfaces,errors:issues});console.log((issues.length?'FAIL ':'PASS ')+label+' '+result.total+' contrast failures, overflow '+result.overflow);
+   if(result.total)console.error('CONTRAST_DIAGNOSTICS '+JSON.stringify({label,issues:result.issues}));
   if(c.id==='command-empty'||process.env.PKR_SCREENSHOTS==='1')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',fullPage:false,animations:'disabled'});
  }catch(e){reports.push({label,error:e.message});console.log('FAIL '+label+' '+e.message.slice(0,350));}finally{await ctx.close();}
 }}finally{await browser.close();}
