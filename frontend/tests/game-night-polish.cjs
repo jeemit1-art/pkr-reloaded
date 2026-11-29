@@ -438,7 +438,16 @@ async function checkPayments(page,state,label){
  await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/From Casey Brooks/);
  await page.getByRole('button',{name:'Confirm received',exact:true}).waitFor();
  await screenshot(page,label+'-mine-receiving-records');
- await page.getByRole('group',{name:'Payment view'}).getByRole('button',{name:'Club',exact:true}).click();
+ // The reorganised payment workspace uses explicit, accessible scope
+ // names. Keep the actual click, URL/selection check and every money assertion.
+ const paymentView=page.getByRole('group',{name:'Payment view'});
+ const mine=paymentView.getByRole('button',{name:'My payments',exact:true});
+ const club=paymentView.getByRole('button',{name:'Club payments',exact:true});
+ assert.equal(await mine.getAttribute('aria-pressed'),'true','Personal scope must be selected before switching');
+ await club.click();
+ await page.waitForURL(url=>url.searchParams.get('paymentsScope')==='club');
+ assert.equal(await club.getAttribute('aria-pressed'),'true','Club payments must be selected');
+ assert.equal(await mine.getAttribute('aria-pressed'),'false','Personal and club scopes are mutually exclusive');
  await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).click();
  await page.getByRole('heading',{name:'Awaiting payment — underlying records',exact:true}).waitFor();
  assert.deepEqual((await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents()).sort(),['$12','$47']);
@@ -796,14 +805,36 @@ async function run(){
    await checkRsvps(page,state,label);
    await checkReportedVisualIssues(page,state,label);
    await checkSettledResultShare(page,state,label);
-   await checkPayments(page,state,label);
-   await checkFinancialIntegrityReview(page,state,label);
-   const canvas=await page.locator('.pkr-gn-payment-workspace').evaluate(node=>({colour:getComputedStyle(node).backgroundColor,image:getComputedStyle(node).backgroundImage}));
-   assert.equal(canvas.colour,'rgb(11, 13, 20)','Payments shares approved PKR ink canvas');
-   assert.equal(canvas.image,'none','Payments screen must not have scenic background images');
-   assert.equal(await page.evaluate(()=>document.body.style.overflow),'','Modal scroll locks must be released');
-   await checkPersonalAppearance(page,state,label);
+   // These independent scenarios start from fresh fixture routes. Report
+   // each one in the same CI run instead of hiding later failures behind
+   // the first failed selector. Any failed stage still fails the suite.
+   const stageFailures=[];
+   async function stage(name,check){
+    try{await check();console.log('PASS',label,name);}
+    catch(error){
+     const message=label+' / '+name+': '+(error.stack||error.message);
+     stageFailures.push(message);console.error(message);
+     await screenshot(page,label+'-'+name+'-failure').catch(()=>{});
+    }
+   }
+   await stage('payment-scope-and-records',()=>checkPayments(page,state,label));
+   state.noOwnPay=false;state.integrityIssue=false;state.memberMode=false;
+   await stage('financial-integrity-review',()=>checkFinancialIntegrityReview(page,state,label));
+   state.noOwnPay=false;state.integrityIssue=false;state.memberMode=false;
+   await stage('payment-canvas-and-scroll-lock',async()=>{
+    // Check the current page's lock before navigation so a leaked modal
+    // cannot be hidden by refreshing the document.
+    assert.equal(await page.evaluate(()=>document.body.style.overflow),'','Modal scroll locks must be released');
+    await gotoFixturePage(page,BASE+'/payments?room='+room.id+'&paymentsScope=mine');
+    await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
+    const canvas=await page.locator('.pkr-gn-payment-workspace').evaluate(node=>({colour:getComputedStyle(node).backgroundColor,image:getComputedStyle(node).backgroundImage}));
+    assert.equal(canvas.colour,'rgb(11, 13, 20)','Payments shares approved PKR ink canvas');
+    assert.equal(canvas.image,'none','Payments screen must not have scenic background images');
+   });
+   await stage('personal-appearance',()=>checkPersonalAppearance(page,state,label));
+   // Preserve all original network assertions and propagate all stage failures.
    assert.deepEqual(unexpected,[],'Unexpected API request or runtime error');
+   if(stageFailures.length)throw Error(stageFailures.join('\n\n'));
    console.log('PASS',label,'appearance, SVG icons, exact records and payment scope');
   }catch(error){failures.push(label+': '+error.stack);if(requestFailures.length)console.error(label+' failed API requests: '+JSON.stringify(requestFailures));await screenshot(page,label+'-failure').catch(()=>{});}
   finally{await context.close();await browser.close();}
