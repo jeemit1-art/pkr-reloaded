@@ -22,7 +22,7 @@
         "expo-notifications",
         {
           "sounds": [
-            "./assets/pkr-alert.wav"
+            "./assets/pkr_alert.wav"
           ],
           "defaultChannel": "pkr-game-updates"
         }
