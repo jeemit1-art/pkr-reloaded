@@ -174,7 +174,7 @@ async function gotoFixturePage(page,url){
 
 
 async function selectRoomAppearance(page,mode){
- await gotoFixturePage(page,BASE+'/account');
+ await gotoFixturePage(page,BASE+'/account#settings-appearance');
  const options=page.getByRole('group',{name:'Poker room appearance choices'});
  await options.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=full');
@@ -603,7 +603,7 @@ async function checkSettledResultShare(page,state,label){
 
 async function checkPersonalAppearance(page,state,label){
  const original=page.viewportSize();
- await gotoFixturePage(page,BASE+'/account');
+ await gotoFixturePage(page,BASE+'/account#settings-appearance');
  const appearance=page.getByTestId('personal-appearance');
  await appearance.waitFor({state:'visible'});
  assert.match(await appearance.innerText(),/PKR identity/);
@@ -619,7 +619,7 @@ async function checkPersonalAppearance(page,state,label){
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light','Saved light preference must use branded paper surfaces');
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Saved Noir mode must not create a new variant');
  const routes=[
-  ['/account','.pkr-account-page','.pkr-personal-appearance h2'],
+  ['/account#settings-appearance','.pkr-account-page','.pkr-personal-appearance h2'],
   ['/dashboard?home=night','.pkr-app.pkr-dashboard','.pkr-no-hero h1'],
   ['/events/'+room.id+'?tab=games','.pkr-app.pkr-event','.pkr-no-games-hero h1'],
   ['/events/'+room.id+'?tab=members','.pkr-app.pkr-event','.pkr-no-members h1'],
@@ -686,7 +686,7 @@ async function checkPersonalAppearance(page,state,label){
   }
  }
  await page.setViewportSize(original);
- await gotoFixturePage(page,BASE+'/account');
+ await gotoFixturePage(page,BASE+'/account#settings-appearance');
  assert.equal(await appearance.locator('[data-style-option]').count(),0);
 }
 
