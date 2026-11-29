@@ -8,8 +8,10 @@ import {
  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession
 } from './src/api';
-import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,openWebWorkspace,palette,Panel,Action} from './src/NativeWorkspace';
+import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,palette,Panel,Action} from './src/NativeWorkspace';
 import {verifyGames,savedDate} from './src/records';
+import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
+import NotificationWorkspace from './src/NotificationWorkspace';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
 type Screen='home'|'results'|'payments'|'club'|'alerts';
@@ -257,10 +259,12 @@ export default function App(){
        {loading&&<ActivityIndicator color={palette.navy}/>}
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
        {game?<><Text style={s.gameDate}>{savedDate(game.scheduled_at)}</Text><Body>{game.location||'Venue not recorded'} · {game.seats} seats · {game.status}</Body>
-        {game.status==='active'&&<><Body>The full live table is still in PKR’s existing browser console.</Body><Action label={canManage?'Open live table ↗':'Open club in browser ↗'} onPress={()=>void openWebWorkspace(room.id,canManage?game.id:undefined)}/></>}
+        {game.status==='active'&&<Action label={canManage?'Open host game controls':'Open live table'} onPress={()=>setScreen(canManage?'club':'home')}/>}
        </>:!loading&&!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
        <Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/>
       </Panel>
+      {game?.status==='active'&&!canManage&&<LiveWorkspace key={scope+':'+game.id} roomId={room.id} gameId={game.id} memberId={me.id} refreshKey={refreshKey}/>}
+      {canManage&&<Panel title="Host control centre" kicker="GAME MANAGEMENT"><Body>Schedule, start, manage seats and review recorded amounts and financial changes.</Body><Action label="Open native host controls" onPress={()=>setScreen('club')}/></Panel>}
       {!!currentSnapshot.rsvpError&&<Panel title="RSVP unavailable"><Body>{currentSnapshot.rsvpError}</Body><Action label="Retry" secondary onPress={()=>void loadRoom(scope)}/></Panel>}
       {!!board&&!!game&&<Panel title="Your RSVP" kicker="ARRIVAL AND SEAT">
        <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body>
@@ -281,6 +285,7 @@ export default function App(){
      {screen==='results'&&<ResultsWorkspace key={'results:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey}/>}
      {screen==='payments'&&<PaymentsWorkspace key={'payments:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey}/>}
      {screen==='club'&&<>
+      {canManage&&<HostWorkspace key={'host:'+scope} room={room} memberId={me.id} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/>}
       {isHost&&<>
        <Panel title="Player approvals" kicker="HOST ACTIONS">
         {!!currentSnapshot.requestError?<Text accessibilityRole="alert" style={s.message}>{currentSnapshot.requestError}</Text>:currentSnapshot.requests.length?currentSnapshot.requests.map(r=><View key={r.id} style={s.request}><Text style={s.rowName}>{r.name}</Text><Body>Expected: {r.expected_member}</Body><Body>Phone: {r.phone}</Body><View style={s.wrap}><Action label="Approve" disabled={busy} onPress={()=>Alert.alert('Approve this member?',r.name,[{text:'Cancel',style:'cancel'},{text:'Approve',onPress:()=>void decide(r,true)}])}/><Action label="Decline" secondary disabled={busy} onPress={()=>Alert.alert('Decline this request?',r.name,[{text:'Cancel',style:'cancel'},{text:'Decline',style:'destructive',onPress:()=>void decide(r,false)}])}/></View></View>):<Body>{loading?'Checking requests…':'No requests pending.'}</Body>}
@@ -289,12 +294,14 @@ export default function App(){
       </>}
       <ClubWorkspace key={'club:'+scope} room={room} refreshKey={refreshKey}/>
      </>}
-     {screen==='alerts'&&<Panel title="Native game-night alerts">
+     {screen==='alerts'&&<>
+      <NotificationWorkspace key={'alerts:'+scope} roomId={room.id} refreshKey={refreshKey} onOpen={category=>setScreen(category==='payment'?'payments':category==='results'?'results':category==='host'?'club':'home')}/>
+      <Panel title="Native game-night alerts">
       <Body>Alerts are enabled separately for each room. Device sound, Focus and notification permissions are controlled by iOS or Android.</Body>
       <Text style={s.message}>{room.name} · {currentSnapshot.alertsOn?'Alerts selected':'Alerts off'}</Text>
       {currentSnapshot.alertsOn?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>}
       <Body>A push-service acceptance is not confirmation of device delivery. A signed device build and actual delivery testing are required.</Body>
-     </Panel>}
+     </Panel></>}
     </>}
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
     <Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/>
