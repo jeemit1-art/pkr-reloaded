@@ -67,7 +67,7 @@ async function verifyBrandMark(page,context,selector){
 async function runHost(browser,device){
  const [name,w,h]=device;const {page,ctx,failures}=await boot(browser,w,h);
  try{
-  await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+  await page.goto(BASE+'/dashboard?home=night',{waitUntil:'domcontentloaded'});
   // The approved lounge is the default, and its legacy Home-view switch is intentionally hidden.
   try{await page.getByTestId('private-club-host-home').waitFor({state:'visible'});}catch(error){
    const info=await page.evaluate(()=>({url:location.href,style:document.documentElement.getAttribute('data-pkr-personal-style'),theme:document.documentElement.getAttribute('data-pkr-personal-theme'),body:document.body.innerText.slice(0,1600),rendered:!!document.querySelector('[data-testid="private-club-host-home"]'),display:document.querySelector('.pkr-privateclub-host-surface')?getComputedStyle(document.querySelector('.pkr-privateclub-host-surface')).display:null}));
@@ -248,7 +248,7 @@ async function runCanonicalFromLegacyPreference(browser){
   assert.equal(await player.locator('.pkr-directory-extra').count(),0,'Member details must collapse');
   await validate(page,'official brand members');
   await page.screenshot({path:path.join(output,'players-official-iphone.png')});
-  await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+  await page.goto(BASE+'/dashboard?home=night',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
   const host=await page.locator('.pkr-no-hero').evaluate(el=>getComputedStyle(el).backgroundColor);
   assert.equal(host,'rgb(16, 70, 248)','Host hero must be official blue');
