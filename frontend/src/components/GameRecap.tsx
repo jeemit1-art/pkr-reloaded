@@ -22,6 +22,7 @@ export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:
  return <section className="pkr-smart pkr-smart-recap" aria-label="Saved game night recap" data-testid="game-night-recap">
   <header className="pkr-smart-heading"><div><span className="pkr-smart-kicker">THE NIGHT IN REVIEW</span><h2>Game night recap</h2><p>{date(game.scheduled_at)} · {game.location||'Venue not recorded'}</p></div>
    {isHost&&totals.reconciled&&game.results_token&&<button type="button" className="pkr-smart-button" onClick={onShare}><PkrGlyph name="share"/> Share results</button>}</header>
+  {game.historical_import&&<div className="pkr-smart-review"><h3>Reviewed historical import</h3><p>Official saved player results from an owner-reviewed source. Payment evidence was not imported and the settlement time is unknown. Routine financial changes are locked.</p>{game.historical_imported_at&&<small>Imported {date(game.historical_imported_at)}</small>}</div>}
   <p data-tone={totals.reconciled?'gain':'warning'}>{totals.reconciled?'Saved results are reconciled.':'Saved results require verification. A balanced game is not assumed.'}</p>
   <div className="pkr-smart-stat-row">
    <RecordMetric bare request={{kind:'players',title:'Recorded participating players',gameId:game.id,filter:'bought-in'}}><span>Players bought in</span><strong>{totals.players}</strong></RecordMetric>
@@ -31,7 +32,7 @@ export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:
   </div>
   <div className="pkr-smart-actions">
    <RecordMetric bare className="pkr-smart-button" request={{kind:'players',title:'Saved player results',gameId:game.id}}>Player results</RecordMetric>
-   <RecordMetric bare className="pkr-smart-button" request={{kind:'transfers',title:'Saved game transfers',gameId:game.id,roomId:game.event_id,gameIds:[game.id]}}>Settlement records{totals.transfers===null?'':' ('+totals.transfers+')'}</RecordMetric>
+   {game.historical_import?<span className="pkr-smart-muted">Historical payment evidence unavailable</span>:<RecordMetric bare className="pkr-smart-button" request={{kind:'transfers',title:'Saved game transfers',gameId:game.id,roomId:game.event_id,gameIds:[game.id]}}>Settlement records{totals.transfers===null?'':' ('+totals.transfers+')'}</RecordMetric>}
    <button type="button" className="pkr-smart-button" aria-expanded={showHands} onClick={()=>showHands?setShowHands(false):void loadHands()}>Hand records{handCount===undefined?'':' ('+handCount+')'}</button>
    <button type="button" className="pkr-smart-button" aria-expanded={showActivity} onClick={()=>setShowActivity(v=>!v)}>Recorded activity</button>
   </div>
