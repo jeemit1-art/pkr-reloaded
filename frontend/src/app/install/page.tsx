@@ -195,7 +195,7 @@ export default function InstallGuide(){
     </header>
     <section className="pkr-install-card" aria-label="Updated PKR app icon">
       <strong>New PKR app icon</strong>
-      <p>PKR now uses the dark Option C icon with the PKR letters. New installs use it automatically. Existing iPhone and Android home-screen icons may stay cached by the phone even after the app itself updates.</p>
+      <p>PKR now uses the Power Play icon with a citron spade P and electric-blue and coral motion accents. New installs use it automatically. Existing iPhone and Android home-screen icons may stay cached by the phone even after the app itself updates.</p>
       <p>If the old icon remains, first ensure your game changes have synced and you can restore your approved login. Then remove the old Home Screen shortcut and add PKR again from Safari (iPhone) or Chrome (Android). Do not remove an installation with unsynced changes.</p>
     </section>
     <nav className="pkr-install-progress" aria-label="Phone setup progress">

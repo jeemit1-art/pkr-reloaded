@@ -49,7 +49,7 @@ self.addEventListener('push', event => {
   event.waitUntil(Promise.all([
     self.registration.showNotification(title, {
     body,
-    icon:'/brand/pkr-option-c-icon-v1-192.png',
+    icon:'/brand/pkr-powerplay-icon-v3-192.png',
     // Android uses a monochrome small badge; the OS controls its tint.
     badge:'/brand/pkr-notification-badge-v1.png',
     tag:kind+':'+(data.data?.gameId||data.data?.eventId||'general')+':'+

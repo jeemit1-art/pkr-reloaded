@@ -35,7 +35,7 @@ export default function LiveNotificationBanner({inGame}:{inGame:boolean}){
    /rsvp|waitlist|approval/.test(banner.kind)?'#C7FF3A':'#2675FF';
  return <div className="pkr-live-banner-wrap" data-testid="pkr-live-notification">
    <div className="pkr-live-banner" role="status" style={{borderTopColor:highlight}}>
-     <img src="/brand/pkr-option-c-icon-v2-192.png" alt="" width={44} height={44}/>
+     <img src="/brand/pkr-powerplay-icon-v3-192.png" alt="" width={44} height={44}/>
      <div><span>PKR · THE NIGHT IS ON</span>
        <strong>{banner.title}</strong><p>{banner.body}</p>
        <button type="button" onClick={()=>{setBanner(null);window.location.assign(banner.target)}}>View update ↗</button>

@@ -71,7 +71,7 @@ export default function NotificationStyleTester({
         <h2>Notification appearance & tests</h2>
         <p>Two separate styles: a fully branded banner inside PKR, and the standard iPhone or Android notification.</p>
       </div>
-      <img src="/brand/pkr-option-c-icon-v1-192.png" alt="PKR Option C app icon" width={62} height={62}/>
+      <img src="/brand/pkr-powerplay-icon-v3-192.png" alt="PKR Power Play app icon" width={62} height={62}/>
     </div>
 
     <label className="pkr-notify-type-label" htmlFor="pkr-notify-example">
@@ -84,7 +84,7 @@ export default function NotificationStyleTester({
     </label>
 
     <div className={'pkr-notify-sample pkr-notify-sample--'+sample.tone} data-testid="notification-style-sample">
-      <img src="/brand/pkr-option-c-icon-v1-192.png" alt="" width={49} height={49}/>
+      <img src="/brand/pkr-powerplay-icon-v3-192.png" alt="" width={49} height={49}/>
       <div className="pkr-notify-sample-copy">
         <span>{sample.type} <b>·</b> PKR</span>
         <strong>{sample.title}</strong>
@@ -107,8 +107,8 @@ export default function NotificationStyleTester({
     <p className="pkr-notify-explain">The bright PKR banner is an in-app example only. The device appearance button shows a genuine system notification without sending it from the server. The real push test checks server acceptance for this club.</p>
     <p className="pkr-notify-explain">iPhone and Android choose the background, text colours, alert sound and layout of system banners. On iPhone, the notification icon comes from your installed PKR Home Screen app, which can remain cached.</p>
     <div className="pkr-notify-icon-help">
-      <img src="/brand/pkr-option-c-icon-v1-192.png" alt="New blue, coral and citron PKR icon" width={43} height={43}/>
-      <p><strong>Still seeing the old gold icon?</strong> The iPhone's installed app icon is outdated. First finish and sync any unsaved game actions and confirm you can sign in again. Then remove the old Home Screen shortcut, <a href="/install">reinstall PKR using Safari</a>, and enable notifications again for your clubs. Simply refreshing the page may not update the iPhone icon.</p>
+      <img src="/brand/pkr-powerplay-icon-v3-192.png" alt="New blue, coral and citron PKR icon" width={43} height={43}/>
+      <p><strong>Still seeing an older PKR icon?</strong> The iPhone's installed app icon is outdated. First finish and sync any unsaved game actions and confirm you can sign in again. Then remove the old Home Screen shortcut, <a href="/install">reinstall PKR using Safari</a>, and enable notifications again for your clubs. Simply refreshing the page may not update the iPhone icon.</p>
     </div>
     {!deviceReady&&<p className="pkr-notify-explain">To test a phone notification, enable notifications above and open the installed PKR app (required on iPhone).</p>}
     {deviceStatus&&<p role="status" className="pkr-notify-device-status">{deviceStatus}</p>}
@@ -116,7 +116,7 @@ export default function NotificationStyleTester({
 
     {displayed&&<div className="pkr-notify-top-layer" data-testid="notification-top-banner">
       <div className={'pkr-notify-top-card pkr-notify-top-card--'+displayed.tone} role="status" aria-label="PKR notification preview">
-        <img src="/brand/pkr-option-c-icon-v1-192.png" alt="" width={50} height={50}/>
+        <img src="/brand/pkr-powerplay-icon-v3-192.png" alt="" width={50} height={50}/>
         <div className="pkr-notify-top-copy">
           <span className="pkr-notify-top-kicker"><span className="pkr-notify-live-dot" aria-hidden="true"/>PKR <b> / </b> {displayed.type}</span>
           <strong>{displayed.title}</strong>
