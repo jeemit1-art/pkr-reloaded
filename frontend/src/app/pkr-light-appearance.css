@@ -35,26 +35,29 @@
   & :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-app.pkr-game-detail,.pkr-results-page,.pkr-primary-page,.pkr-gn-payment-workspace,.pkr-vnext-insights,.pkr-schedule-page){
    background:var(--pkr-light-canvas)!important;background-image:none!important;color:var(--pkr-light-ink)!important;
   }
-  /* The same opaque, light shell on every destination. */
+  /* Keep the approved solid navy chrome in light mode; only the workspace is paper. */
   & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-primary-bottom-nav.pkr-universal-bottom-nav), & .pkr-primary-mobile-utility::before{
-   background:var(--pkr-light-panel)!important;background-image:none!important;border-color:var(--pkr-light-line)!important;
-   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+   background:#11213B!important;background-image:none!important;border-color:#344664!important;
+   color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
    box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   }
   & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-primary-bottom-nav) :is(button,a,small,span,strong,svg){
-   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+   color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
   }
   & .pkr-persistent-room{
-   background:var(--pkr-light-field)!important;border:1px solid var(--pkr-light-line)!important;color:var(--pkr-light-ink)!important;
+   background:#18243A!important;border:1px solid #415779!important;color:#F5F5EF!important;
   }
   & .pkr-persistent-room :is(button,span,small,strong){
-   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+   color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
   }
   & :is(.pkr-primary-club-name,.pkr-primary-view-clubs,.pkr-primary-colour-mode){
-   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+   color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
+  }
+  & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility) select{
+   background:#18243A!important;border-color:#415779!important;color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
   }
   & :is(.pkr-primary-sidebar nav button,.pkr-primary-bottom-nav button):not(.active):not([aria-current="page"]){
-   background:transparent!important;box-shadow:none!important;color:var(--pkr-light-muted)!important;-webkit-text-fill-color:var(--pkr-light-muted)!important;
+   background:transparent!important;box-shadow:none!important;color:#C6D3E7!important;-webkit-text-fill-color:#C6D3E7!important;
   }
   & :is(.pkr-primary-sidebar nav button,.pkr-primary-bottom-nav button):is(.active,[aria-current="page"]){
    background:var(--pkr-light-hero)!important;border-color:var(--pkr-light-hero-line)!important;color:var(--pkr-light-lime)!important;
@@ -63,23 +66,39 @@
   & :is(.pkr-primary-sidebar nav button,.pkr-primary-bottom-nav button):is(.active,[aria-current="page"]) :is(span,small,strong,svg){
    color:var(--pkr-light-lime)!important;-webkit-text-fill-color:var(--pkr-light-lime)!important;
   }
+  /* The logo variant follows its actual surface, not the page preference. */
+  & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility) img.pkr-powerplay-on-dark{display:block!important;}
+  & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility) img.pkr-powerplay-on-light{display:none!important;}
   /* Dark slate remains a purposeful brand panel, never an accidental dark
      island. Pair the fixed dark surface with its own on-dark colours. */
-  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-members,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments,.pkr-game-summary.pkr-casino-game-summary){
+  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments,.pkr-game-summary.pkr-casino-game-summary){
    background:var(--pkr-light-hero)!important;background-image:none!important;
    color:var(--pkr-light-hero-ink)!important;border-color:var(--pkr-light-hero-line)!important;
    --pkr-ui-text:#F5F5EF;--pkr-ui-muted:#C6D3E7;--pkr-ui-accent:#C7FF3A;
    --pkr-personal-ink:#F5F5EF!important;--pkr-personal-muted:#C6D3E7!important;
    --pkr-personal-accent:#C7FF3A!important;--pkr-personal-gain:#2ACB91!important;--pkr-personal-loss:#FF7468!important;
   }
-  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-members,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments,.pkr-game-summary.pkr-casino-game-summary) :is(h1,h2,h3){
+  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments,.pkr-game-summary.pkr-casino-game-summary) :is(h1,h2,h3){
    color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;text-shadow:none!important;
   }
-  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-members,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments) :is(h1 em,.pkr-no-hero-kicker,.pkr-pc-overline,.pkr-cf-hero-kicker,.pkr-primary-kicker,.pkr-experience-eyebrow){
+  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments) :is(h1 em,.pkr-no-hero-kicker,.pkr-pc-overline,.pkr-cf-hero-kicker,.pkr-primary-kicker,.pkr-experience-eyebrow){
    color:var(--pkr-light-lime)!important;-webkit-text-fill-color:var(--pkr-light-lime)!important;
   }
-  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-members,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments) p{
+  & :is(.pkr-no-host-hero,.pkr-no-player-pass,.pkr-no-games-hero,.pkr-no-results,.pkr-no-payments-hero,.pkr-organised-account .pkr-primary-page-head,.pkr-experience-stage.pkr-experience-payments) p{
    color:var(--pkr-light-hero-muted)!important;-webkit-text-fill-color:var(--pkr-light-hero-muted)!important;
+  }
+  & .pkr-no-members{
+   background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;
+   color:var(--pkr-light-ink)!important;
+  }
+  & .pkr-no-members h1{
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;text-shadow:none!important;
+  }
+  & .pkr-no-members :is(h1 em,.pkr-pc-overline){
+   color:var(--pkr-light-active)!important;-webkit-text-fill-color:var(--pkr-light-active)!important;
+  }
+  & .pkr-no-members .pkr-pc-members-intro p{
+   color:var(--pkr-light-muted)!important;-webkit-text-fill-color:var(--pkr-light-muted)!important;
   }
   & .pkr-no-role{
    background:var(--pkr-light-lime)!important;border-color:var(--pkr-light-lime)!important;color:#0B0D14!important;-webkit-text-fill-color:#0B0D14!important;
