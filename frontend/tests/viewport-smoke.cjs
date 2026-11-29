@@ -411,7 +411,7 @@ async function test(){
             await page.screenshot({path:path.join(output,size.name+'-results-live-first-screen.png'),fullPage:false});
             await page.screenshot({path:path.join(output,size.name+'-results-live.png'),fullPage:true});
            await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
-           await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
+           await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
            await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
          }
          const liveSeatCount=await page.locator('.pkr-dual-felt-stage .pkr-dual-table-seat').count();
