@@ -245,11 +245,18 @@
    outline:2px solid #334155!important;outline-offset:3px!important;
   }
 
-  /* The sidebar's auxiliary controls are part of the light shell too. */
+  /* Auxiliary controls belong to the navy chrome in both appearances.
+     Keep descendant labels and icons on the same dark surface. */
   & .pkr-primary-sidebar-footer button{
-   background:var(--pkr-light-field)!important;background-image:none!important;
-   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
-   border:1px solid var(--pkr-light-line)!important;box-shadow:none!important;
+   background:#18243A!important;background-image:none!important;
+   color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
+   border:1px solid #415779!important;box-shadow:none!important;
+  }
+  & .pkr-primary-sidebar-footer button :is(span,small,strong,svg){
+   color:#F5F5EF!important;-webkit-text-fill-color:#F5F5EF!important;
+  }
+  & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-primary-bottom-nav) :is(button,a,select):focus-visible{
+   outline:2px solid #C7FF3A!important;outline-offset:3px!important;
   }
   & .pkr-primary-sidebar-footer button:is(.active,[aria-current="page"]){
    background:var(--pkr-light-hero)!important;color:var(--pkr-light-lime)!important;
