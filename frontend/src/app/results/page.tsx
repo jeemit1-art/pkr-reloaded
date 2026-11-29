@@ -265,7 +265,7 @@ export default function ResultsPage(){
        description="Lifetime results from settled games. Select a player to review their saved history."
        aside={<RecordMetric bare className="pkr-results-board-counter"
          request={{kind:'leaders',title:'Ranked players',roomId:selected}}>{ordered.length} ranked players</RecordMetric>}/>
-    <div className={'pkr-results-standings-layout pkr-results-layout-'+experience}>
+    <div className={'pkr-results-standings-layout pkr-standings-clean pkr-results-layout-'+experience}>
       {experience==='command'&&ordered.length>0&&
        <aside className="pkr-results-command-leaders" aria-label="Top three club performers">
         <span className="pkr-results-board-eyebrow"><PkrGlyph name="insights"/> THE PERFORMANCE DESK</span>
@@ -273,7 +273,7 @@ export default function ResultsPage(){
         <p>Lifetime net results from completed games.</p>
         <div className="pkr-results-command-podium">
           {ordered.slice(0,3).map((player,i)=><RecordMetric key={player.user_id||player.display_name}
-            className={'pkr-results-command-leader pkr-results-command-leader-'+i}
+            bare className={'pkr-results-command-leader pkr-results-command-leader-'+i}
             request={{kind:'player',title:player.display_name+' — game history',roomId:selected,
               playerId:player.user_id,playerName:player.display_name}}>
             <span className="pkr-results-command-place pkr-rank-chip" style={rankChipStyle(i+1)}>{i===0?<PkrGlyph name="trophy"/>:'0'+(i+1)}</span>
@@ -283,7 +283,7 @@ export default function ResultsPage(){
           </RecordMetric>)}
         </div>
         <div className="pkr-results-command-foot"><PkrGlyph name="spade"/>
-         Tap a player to inspect their saved results</div>
+         Select a player to view their game history.</div>
        </aside>}
       <section className={'pkr-results-board pkr-results-board-'+experience} aria-label="Club player standings">
        <div className="pkr-results-board-heading">
@@ -313,7 +313,7 @@ export default function ResultsPage(){
             <span>RANK</span><span>PLAYER</span><span>GAMES</span><span>RESULT</span><span/>
           </div>
           {visibleStandings.map((player,i)=><RecordMetric key={player.user_id||player.display_name}
-            className="pkr-results-ledger-row" request={{
+            bare className="pkr-results-ledger-row" request={{
               kind:'player',title:player.display_name+' — game history',roomId:selected,
               playerId:player.user_id,playerName:player.display_name}}>
             <span className="pkr-results-ledger-position pkr-rank-chip" style={rankChipStyle(i+1)}>{String(i+1).padStart(2,'0')}</span>
@@ -328,7 +328,7 @@ export default function ResultsPage(){
         </div>:
         <div className="pkr-results-live-ranking" aria-label="Players ranked at the poker table">
           {visibleStandings.map((player,i)=><RecordMetric key={player.user_id||player.display_name}
-            className="pkr-results-live-player" request={{
+            bare className="pkr-results-live-player" request={{
              kind:'player',title:player.display_name+' — game history',roomId:selected,
              playerId:player.user_id,playerName:player.display_name}}>
             <span className="pkr-results-live-chip pkr-rank-chip" style={rankChipStyle(i+1)}>{i+1}</span>
