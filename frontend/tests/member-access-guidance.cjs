@@ -24,7 +24,8 @@ async function run(engine){
         if(req.method()==='GET'&&url.pathname==='/auth/me'){
           if(variant==='expired') {status=401;response={error:'Expired session'};}
           else response=member;
-        }else if(req.method()==='GET'&&url.pathname==='/events')response=[];
+        }else if(req.method()==='GET'&&url.pathname==='/notifications')response={available:false,items:[],unread:0};
+        else if(req.method()==='GET'&&url.pathname==='/events')response=[];
         else if(req.method()==='POST'&&url.pathname==='/auth/device-session/start'){
           response={refresh_token:'a'.repeat(64),expires_in:45*86400};
         }else if(req.method()==='POST'&&url.pathname==='/auth/transfer/redeem'){
