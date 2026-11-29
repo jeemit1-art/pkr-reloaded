@@ -65,8 +65,8 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
  const [selected,setSelected]=useState<LivePlayer|null>(null),[count,setCount]=useState(''),[buyIn,setBuyIn]=useState(''),[cash,setCash]=useState(''),[destination,setDestination]=useState<number|null>(null);
  const [newSeat,setNewSeat]=useState<number|null>(null),[newMember,setNewMember]=useState('');
  const [audit,setAudit]=useState(false),[auditRows,setAuditRows]=useState<AuditRow[]>([]),[offset,setOffset]=useState<number|null>(0),[auditError,setAuditError]=useState(''),[auditBusy,setAuditBusy]=useState(false),[showCompleted,setShowCompleted]=useState(false);
- const alive=useRef(false),lock=useRef(false),scope=useRef('');
- scope.current=room.id+':'+memberId;
+ const alive=useRef(false),lock=useRef(false),scope=useRef(''),gameRef=useRef(gameId),auditRequest=useRef(0);
+ scope.current=room.id+':'+memberId;gameRef.current=gameId;
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  async function verifiedHost(){
   const r=await getRoomDetail(room.id);
@@ -85,7 +85,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   return()=>{active=false};
  },[room.id,memberId,reload,refreshKey]);
  useEffect(()=>{
-  let active=true;setDetail(null);setSelected(null);setNewSeat(null);setNewMember('');setAudit(false);setAuditRows([]);setOffset(0);setAuditError('');
+  let active=true;auditRequest.current++;setAuditBusy(false);setDetail(null);setSelected(null);setNewSeat(null);setNewMember('');setAudit(false);setAuditRows([]);setOffset(0);setAuditError('');
   if(!gameId)return;
   getLiveGame(gameId).then(g=>verifyLive(g,room.id,gameId)).then(g=>{if(active)setDetail(g)}).catch(e=>{if(active)setError(errorText(e))});
   return()=>{active=false};
@@ -99,13 +99,13 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
    if(!alive.current||scope.current!==key)return;
    await work();
    if(alive.current&&scope.current===key){setNotice('Change confirmed by PKR.');setReload(v=>v+1);onChanged()}
-  }catch(e){if(alive.current){setError(errorText(e)+' Refresh the saved record before trying again.');setReload(v=>v+1)}}
+  }catch(e){if(alive.current){setNotice(errorText(e)+' Refresh the saved record before trying again.');setReload(v=>v+1)}}
   finally{lock.current=false;if(alive.current)setBusy(false)}
  }
  async function fresh(id:string){const g=verifyLive(await getLiveGame(id),room.id,id);if(!alive.current)throw Error('Workspace closed.');return g;}
  function editPlayer(p:LivePlayer){setNewSeat(null);setSelected(p);setCount(String(p.buy_ins));setBuyIn(dollars(p.buy_in_total));setCash(dollars(p.cashout));setDestination(p.seat_number)}
  function chooseEmpty(n:number){setSelected(null);setNewSeat(n);setNewMember('')}
- function chooseGame(id:string){if(busy||id===gameId)return;setGameId(id);setError('');setNotice('');setStartPassword('')}
+ function chooseGame(id:string){if(busy||id===gameId)return;auditRequest.current++;gameRef.current=id;setAuditBusy(false);setDetail(null);setSelected(null);setGameId(id);setError('');setNotice('');setStartPassword('')}
  function prepareSchedule(){
   try{const input=scheduleInput(date,time,location,notes,seats,format,password);
    confirm('Schedule this game?',savedDate(input.scheduled_at)+' · '+input.seats+' seats · '+(input.location||'Venue not recorded')+'. Existing players may be notified.',()=>void run(async()=>{
@@ -145,10 +145,11 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
  }
  function move(){
   if(!selected||!detail)return;const p=selected,id=detail.id,target=destination;
+  if(!members.some(m=>m.id===p.user_id)){setError('This seat is not linked to an approved member. Review its identity in the browser console before moving it.');return;}
   confirm('Move player?',p.display_name+' · '+(p.seat_number||'Unassigned')+' → '+(target||'Unassigned'),()=>void run(async()=>{
    const g=await fresh(id);reviewedPlayer(g,p);if(target!==null&&g.players.some(x=>x.user_id!==p.user_id&&x.seat_number===target))throw Error('That seat is now occupied.');
    if(!alive.current)return;
-   const r=await assignSeat(id,{display_name:p.display_name,seat_number:target,expected_seat_number:p.seat_number});if(!r.ok)throw Error('Seat change not confirmed.');
+   const r=await assignSeat(id,{display_name:p.display_name,user_id:p.user_id,seat_number:target,expected_seat_number:p.seat_number});if(!r.ok)throw Error('Seat change not confirmed.');
   }));
  }
  function remove(){
@@ -167,12 +168,12 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   }));
  }
  async function loadAudit(next=0){
-  if(auditBusy||!detail)return;const id=detail.id;setAuditBusy(true);setAuditError('');
+  if(auditBusy||!detail)return;const id=detail.id,request=++auditRequest.current;const valid=()=>alive.current&&gameRef.current===id&&auditRequest.current===request;setAuditBusy(true);setAuditError('');
   try{const page=await getActorHistory(id,next);
    if(page.game_id!==id||page.kind!=='actions'||!Array.isArray(page.rows)||page.rows.some(r=>!r||typeof r.action!=='string'||!Number.isSafeInteger(r.id)||!Number.isSafeInteger(r.changed_at)))throw Error('Audit history could not be verified.');
-   if(alive.current){setAuditRows(old=>next?[...new Map([...old,...page.rows].map(r=>[r.id,r])).values()]:page.rows);setOffset(page.next_offset);setAudit(true);}
-  }catch(e){if(alive.current)setAuditError(errorText(e))}
-  finally{if(alive.current)setAuditBusy(false)}
+   if(valid()){setAuditRows(old=>next?[...new Map([...old,...page.rows].map(r=>[r.id,r])).values()]:page.rows);setOffset(page.next_offset);setAudit(true);}
+  }catch(e){if(valid())setAuditError(errorText(e))}
+  finally{if(valid())setAuditBusy(false)}
  }
  const t=detail?totals(detail):null,editable=!!detail&&canEdit(detail)&&!busy;
  return <>
@@ -180,7 +181,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
    <Body>Schedule games and manage recorded cash-game amounts on your phone. Every financial write uses the existing server safeguards and actor audit.</Body>
    {loading&&<ActivityIndicator color={palette.navy}/>}
    {!!error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}
-   {!!notice&&<Text accessibilityRole="status" style={s.notice}>{notice}</Text>}
+   {!!notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
    <View style={s.wrap}><Choice label="Open games" selected={!showCompleted} disabled={busy} onPress={()=>setShowCompleted(false)}/><Choice label="Completed" selected={showCompleted} disabled={busy} onPress={()=>setShowCompleted(true)}/></View>
    {games.filter(g=>showCompleted?g.status==='settled':open(g)).sort((a,b)=>showCompleted?b.scheduled_at-a.scheduled_at:a.scheduled_at-b.scheduled_at).slice(0,50).map(g=><Pressable accessibilityRole="button" accessibilityState={{selected:gameId===g.id}} disabled={busy} onPress={()=>chooseGame(g.id)} style={[s.row,gameId===g.id?s.current:null]} key={g.id}><View style={s.grow}><Text style={s.name}>{savedDate(g.scheduled_at)}</Text><Text style={s.label}>{g.location||'Venue not recorded'} · {g.format||'Format not recorded'} · {g.status}</Text></View><Text style={s.link}>Open ›</Text></Pressable>)}
    <Action label={schedule?'Hide schedule form':'Schedule a game'} disabled={busy} onPress={()=>setSchedule(v=>!v)}/>
@@ -221,7 +222,8 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
      <Action label="Review cash-out" disabled={busy||!cash} onPress={()=>saveCash()}/>
      {selected.cashout!==null&&<Action label="Clear recorded cash-out" secondary disabled={busy} onPress={()=>saveCash(true)}/>}
      <Body>Move to a vacant seat</Body><View style={s.wrap}><Choice label="Unassigned" selected={destination===null} onPress={()=>setDestination(null)} disabled={busy}/>{Array.from({length:detail.seats},(_,i)=>i+1).filter(n=>!detail.players.some(p=>p.user_id!==selected.user_id&&p.seat_number===n)).map(n=><Choice key={n} label={'Seat '+n} selected={destination===n} onPress={()=>setDestination(n)} disabled={busy}/>)}</View>
-     <Action label="Review seat move" disabled={busy||destination===selected.seat_number} secondary onPress={move}/>
+     {!members.some(m=>m.id===selected.user_id)&&<Body>Unlinked guest seats require identity review in the browser console before a move.</Body>}
+     <Action label="Review seat move" disabled={busy||destination===selected.seat_number||!members.some(m=>m.id===selected.user_id)} secondary onPress={move}/>
      {selected.buy_ins===0&&selected.buy_in_total===0&&selected.cashout===null&&<Action label="Remove unused player" disabled={busy} secondary onPress={remove}/>}
     </>}
     <Action label="Close player" secondary disabled={busy} onPress={()=>setSelected(null)}/>
