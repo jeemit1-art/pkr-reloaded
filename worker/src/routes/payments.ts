@@ -1,3 +1,4 @@
+import {financialBatch,financialWrite} from '../financial-audit';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -27,11 +28,11 @@ payments.put('/games/:id/transfers/:tid/status', authMiddleware, async (c) => {
         .bind(tid,gameId).first<{status:string}>()
     : null;
   const now = Math.floor(Date.now() / 1000);
-  const result = await c.env.DB.prepare(
+  const result = await financialWrite(c,gameId,'host_payment_override',c.env.DB.prepare(
     // Legacy migration status means unknown payment history. Refuse to overwrite
     // it via routine payment controls; an audited reconciliation is separate.
     "UPDATE settlement_transfers SET status=?, paid_at=?, last_reminded_at=NULL WHERE id=? AND game_id=? AND status!='legacy'"
-  ).bind(status, status === 'paid' ? now : null, tid, gameId).run();
+  ).bind(status, status === 'paid' ? now : null, tid, gameId),2);
   if (result.meta.changes === 0) {
     const existing = await c.env.DB.prepare(
       'SELECT status FROM settlement_transfers WHERE id=? AND game_id=?'
@@ -208,9 +209,9 @@ payments.post('/games/:id/transfers/:tid/respond',authMiddleware,async(c)=>{
     return c.json({error:'The payer must first mark the payment as sent'},409);
   const next=payer?'payer_claimed':action==='received'?'paid':'not_received';
   const now=Math.floor(Date.now()/1000);
-  const result=await c.env.DB.prepare(
+  const result=await financialWrite(c,game.id,'member_payment_confirmation',c.env.DB.prepare(
     'UPDATE settlement_transfers SET status=?,paid_at=?,last_reminded_at=? WHERE id=? AND game_id=? AND status=?'
-  ).bind(next,next==='paid'?now:null,action==='not_received'?now:null,tid,game.id,prev).run();
+  ).bind(next,next==='paid'?now:null,action==='not_received'?now:null,tid,game.id,prev),1);
   if(!result.meta.changes)return c.json({error:'Payment changed on another device; refresh and review'},409);
   await writeAudit(c,game.id,tid,action,prev,next);
   const notifyId=payer?transfer.to_user:transfer.from_user;
@@ -251,7 +252,7 @@ payments.post('/games/:id/transfers/bulk-status',authMiddleware,async(c)=>{
   const statements=changes.map(r=>c.env.DB.prepare(
     'UPDATE settlement_transfers SET status=?,paid_at=?,last_reminded_at=NULL WHERE game_id=? AND id=? AND status=?'
   ).bind(next,next==='paid'?now:null,game.id,r.id,r.status));
-  const affected=await c.env.DB.batch(statements);
+  const affected=await financialBatch(c,game.id,'bulk_payment_status',statements);
   const updated=affected.filter(x=>x.meta?.changes===1).length;
   for(let i=0;i<changes.length;i++){
     if(affected[i]?.meta?.changes===1)
