@@ -669,7 +669,7 @@ export default function EventPage() {
         )}
 
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
-        {tab==='games'&&isHost&&user?.id&&<HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games}
+        {tab==='games'&&isHost&&user?.id&&<HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
           onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>}
 
         {/* All-time player standings — derived from settled game records. */}
