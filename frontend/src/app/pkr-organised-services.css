@@ -321,7 +321,7 @@
  @media(max-width:700px){
   .pkr-organised-account .pkr-primary-page-head{padding:18px!important;}
   .pkr-organised-account .pkr-settings-brand{display:none!important}
-  .pkr-organised-account .pkr-primary-page-head h1{font-size:clamp(30px,8vw,40px)!important;}
+  .pkr-organised-account .pkr-primary-page-head h1{font-size:clamp(32px,8vw,40px)!important;}
   .pkr-settings-index nav>button{grid-template-columns:22px minmax(0,1fr)!important;gap:8px!important;padding:10px!important;}
   .pkr-settings-index nav>button>svg:last-child,.pkr-settings-index nav>button small{display:none!important}
   .pkr-settings-index nav>button strong{font-size:14px!important;}
@@ -330,7 +330,7 @@
   .pkr-organised-account .pkr-account-actions>*{flex:1 1 130px!important}
   .pkr-organised-payments .pkr-no-payments-hero{padding:18px!important;}
   .pkr-organised-payments .pkr-pc-cashier-copy p{max-width:100%!important;}
-  .pkr-organised-payments .pkr-pc-cashier-copy h1{font-size:clamp(30px,8vw,40px)!important;}
+  .pkr-organised-payments .pkr-pc-cashier-copy h1{font-size:clamp(32px,8vw,40px)!important;}
   .pkr-payment-section-head{display:grid!important;grid-template-columns:minmax(0,1fr)!important;}
   .pkr-payment-context{display:grid!important;grid-template-columns:minmax(0,1fr)!important;}
   .pkr-payment-context .pkr-gn-payment-scope{min-width:0!important;width:100%!important;}
