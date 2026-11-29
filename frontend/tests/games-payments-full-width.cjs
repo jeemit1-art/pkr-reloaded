@@ -97,7 +97,8 @@ async function verify(engine){
      assert(metric.grid.split(' ').filter(Boolean).length>=2,
       'Wide '+test.name+' should use multiple readable card columns: '+JSON.stringify(metric));
     }
-    if(width<=768&&metric.grid&&metric.cardCount>0){
+    // A 768px tablet has enough room for two usable ticket cards; phones remain single-column.
+    if(width<=600&&metric.grid&&metric.cardCount>0){
      assert(metric.grid.split(' ').filter(Boolean).length<=1,
       'Small '+test.name+' should retain a single card column: '+JSON.stringify(metric));
     }
