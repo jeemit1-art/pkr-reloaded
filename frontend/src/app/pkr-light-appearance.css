@@ -110,7 +110,7 @@
   & :is(.pkr-pc-host-tools,.pkr-pc-rsvp-quick) button :is(span,svg){
    color:inherit!important;-webkit-text-fill-color:inherit!important;
   }
-  & .pkr-pc-host-tools button[data-payment-danger="true"],
+  & .pkr-pc-host-tools button[data-pkr-destructive="true"],
   & .pkr-pc-rsvp-quick button:last-child,
   & :is(.pkr-app.pkr-game-detail,.pkr-organised-account) .btn-danger{
    background:var(--pkr-light-loss-bg)!important;border-color:#D995A2!important;color:var(--pkr-light-loss)!important;-webkit-text-fill-color:var(--pkr-light-loss)!important;
