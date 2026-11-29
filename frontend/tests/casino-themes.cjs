@@ -15,7 +15,7 @@ const css=read('src/app/pkr-night-is-on.css');
 assert(app.includes('PKR identity')&&!app.includes('data-style-option='),'No new theme variant selector');
 assert(boot.includes("'private-club'"),'Canonical HTML composition must be applied pre-hydration');
 for(const label of ['Home','Games','Players','Results','Payments'])assert(read('src/components/PersistentNavigation.tsx').includes("name:'"+label+"'"),'Navigation missing '+label);
-assert(css.includes('--pkr-no-ink:#0B0D14'),'The design must have one ink');
+assert(css.includes('--pkr-no-ink:var(--pkr-brand-ink)'),'The design must have one ink');
 assert(css.includes(':not(:has(#gameScreen))'),'Protected gameplay must be excluded');
 assert(read('src/lib/personal-appearance.ts').includes("!/^\\/games\\/[^/]+\\/(play|tv)"),'Live poker remains separate');
 console.log('PASS PKR identity consistency: one approved brand, five destinations, archived theme data intact');

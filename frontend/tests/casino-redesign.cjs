@@ -16,7 +16,8 @@ assert(games.includes("useState<Filter>('upcoming')"),'Upcoming/live/completed f
 for(const action of ['onQuickSeat','onRsvpSettings','onCancel','onDelete','onWatch','onRsvp','onShare','onOpenTable']){
  assert(games.includes(action),'Game-night callbacks unavailable: '+action);
 }
-assert(games.includes('p.settled.slice()')&&games.includes('p.unfinished.map'),'Game archive must use actual records');
+const archive=read('src/components/GamesArchive.tsx');
+assert(games.includes('p.settled.slice()')&&games.includes('unfinished={p.unfinished}')&&archive.includes('[...completed,...unfinished]')&&archive.includes('gameIds:games.map(g=>g.id)'),'Game archive must use actual records');
 assert(games.includes("p.onRsvp(game.id,'yes')"),'RSVP must use the existing authorisation path');
 assert(!games.includes('/images/casino/'),'No casino stock art in the official Games composition');
 assert(!games.includes('pkr-cf-hero-photo'),'No scenic hero image in active Games');

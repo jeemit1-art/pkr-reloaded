@@ -87,6 +87,6 @@ for(const anchor of ['.pkr-no-stats','.pkr-cf-game-ticket','.pkr-member-roster',
 for(const anchor of ['.no-demo-kpis','.no-demo-game','.no-demo-person','.no-demo-podium','.no-demo-payment-row','.no-demo-app.mode-light']){
  assert(reviewDesign.includes(anchor),'Missing preview treatment: '+anchor);
 }
-assert(flush.includes('#F5F3EC'),'Warm light canvas colour must be consistent');
+assert(read('src/app/pkr-personal.css').includes('--pkr-personal-canvas:#F5F3EC')&&flush.includes('--pkr-private-flat-20261129-canvas:var(--pkr-personal-canvas)'),'Warm light canvas must come from canonical palette');
 assert(flush.includes('PKR EXCLUSIVE PAINT COMPILED'),'Approved flat canvas must not be recoloured by the legacy PostCSS compiler');
 console.log('PASS complete approved PKR wordmark geometry, retired emblem exclusion, versioned device icons, finance-safe colours and responsive branding');

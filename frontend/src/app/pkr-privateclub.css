@@ -3,44 +3,25 @@
  * It does not change records, permission checks, game sessions, or financial logic. */
 .pkr-privateclub-host-surface,.pkr-pc-new-games,.pkr-privateclub-player{display:none!important}
 html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
- --pkr-personal-canvas:#06150E;
- --pkr-personal-surface:#0C261C;
- --pkr-personal-raised:#163429;
- --pkr-personal-line:#456C55;
- --pkr-personal-control:#769F81;
- --pkr-personal-ink:#F9F6ED;
- --pkr-personal-muted:#D8DBCE;
- --pkr-personal-primary:#155F3E;
- --pkr-personal-primary-deep:#0B3D29;
- --pkr-personal-accent:#F7D890;
- --pkr-personal-accent-surface:#36402A;
- --pkr-personal-accent-line:#C6A15B;
- --pkr-personal-nav:#06140F;
- --pkr-personal-hero:#062C1C;
- --pkr-personal-hero-live:#115639;
- --pkr-personal-hero-deep:#04170E;
- --pkr-personal-hero-glow:#296A46;
- --pkr-personal-hero-live-glow:#3D8358;
- --pkr-personal-on-dark:#FFF9EB;
- --pkr-personal-on-dark-muted:#E2E3D9;
- --pkr-personal-on-dark-gold:#F7D890;
- --pkr-personal-on-dark-gain:#91ECB6;
- --pkr-personal-on-dark-loss:#FFABAF;
- --pkr-personal-gold-fill:#EDC56E;
- --pkr-personal-on-gold:#21160B;
- --pkr-personal-gain:#89E4B0;
- --pkr-personal-gain-surface:#184632;
- --pkr-personal-gain-line:#537F62;
- --pkr-personal-loss:#FFB4AF;
- --pkr-personal-loss-surface:#51242C;
- --pkr-personal-loss-line:#AA6B73;
- --pkr-personal-warning:#F6D088;
- --pkr-personal-warning-surface:#4A3926;
- --pkr-personal-warning-line:#A18B60;
- --pkr-personal-danger-fill:#99364D;
- --pkr-personal-warning-fill:#835D25;
- --pkr-personal-shadow:#00000068;
- --pkr-personal-scheme:dark;
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
  --casino-rim:#E5B968;
  --casino-spark:rgba(255,208,109,.32);
  --casino-cta:linear-gradient(165deg,#FFF2BD 0%,#F6D687 36%,#E1AE4E 80%,#C68B37 100%);

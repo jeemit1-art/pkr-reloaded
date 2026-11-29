@@ -4,27 +4,18 @@
    Protect the live poker table, financial semantics, layout hit targets, and existing callbacks. */
 @layer pkr-personal {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)){
-  --pkr-no-ink:#0B0D14!important;--pkr-no-blue:var(--pkr-slate-hero,#18243A)!important;--pkr-no-coral:#C7FF3A!important;
-  --pkr-no-citron:#C7FF3A!important;--pkr-no-paper:#F5F5EF!important;--pkr-no-slate:#182139!important;
-  --pkr-no-surface:#141C2D!important;--pkr-no-raised:#1E2942!important;--pkr-no-border:#364765!important;
-  --pkr-no-muted:#C0CBDF!important;--pkr-no-profit:#2ACB91!important;--pkr-no-loss:#FF7468!important;
-  --pkr-personal-canvas:#0B0D14!important;--pkr-personal-surface:#151D2E!important;--pkr-personal-raised:#1D2940!important;
-  --pkr-personal-line:#3E5071!important;--pkr-personal-control:#7486A6!important;
-  --pkr-personal-ink:#F5F5EF!important;--pkr-personal-muted:#C0CBDF!important;--pkr-personal-primary:var(--pkr-slate-line,#415779)!important;
-  --pkr-personal-primary-deep:var(--pkr-slate-line,#415779)!important;--pkr-personal-accent:#C7FF3A!important;
-  --pkr-personal-accent-surface:#29384B!important;--pkr-personal-accent-line:#98BD45!important;
-  --pkr-personal-nav:#0D1424!important;--pkr-personal-hero:var(--pkr-slate-hero,#18243A)!important;--pkr-personal-hero-live:var(--pkr-slate-hero,#18243A)!important;
-  --pkr-personal-hero-deep:var(--pkr-slate-panel,#151D2E)!important;--pkr-personal-hero-glow:var(--pkr-slate-line,#415779)!important;
-  --pkr-personal-on-dark:#F5F5EF!important;--pkr-personal-on-dark-muted:#DAE4F3!important;
-  --pkr-personal-on-dark-gold:#C7FF3A!important;--pkr-personal-on-dark-gain:#2ACB91!important;
-  --pkr-personal-on-dark-loss:#FF7468!important;--pkr-personal-gold-fill:#C7FF3A!important;
-  --pkr-personal-on-gold:#0B0D14!important;--pkr-personal-gain:#2ACB91!important;
-  --pkr-personal-gain-surface:#123A33!important;--pkr-personal-gain-line:#327C63!important;
-  --pkr-personal-loss:#FF7468!important;--pkr-personal-loss-surface:#41242F!important;--pkr-personal-loss-line:#AA4F58!important;
-  --pkr-personal-warning:#FFCB88!important;--pkr-personal-warning-surface:#453322!important;
-  --pkr-personal-warning-line:#B48B50!important;--pkr-personal-danger-fill:#AC3742!important;
-  --pkr-personal-warning-fill:#9C662E!important;--pkr-personal-shadow:#0007!important;
-  --pkr-personal-scheme:dark!important;
+  --pkr-no-ink:var(--pkr-brand-ink)!important;--pkr-no-blue:var(--pkr-slate-hero,#18243A)!important;--pkr-no-coral:var(--pkr-personal-accent)!important;
+  --pkr-no-citron:var(--pkr-brand-lime)!important;--pkr-no-paper:var(--pkr-brand-paper)!important;--pkr-no-slate:var(--pkr-slate-hero)!important;
+  --pkr-no-surface:var(--pkr-slate-panel)!important;--pkr-no-raised:var(--pkr-slate-raised)!important;--pkr-no-border:var(--pkr-slate-line)!important;
+  --pkr-no-muted:var(--pkr-brand-muted)!important;--pkr-no-profit:var(--pkr-personal-on-dark-gain)!important;--pkr-no-loss:var(--pkr-personal-on-dark-loss)!important;
+  
+  
+  
+  
+  
+  
+  
+  
   --casino-rim:var(--pkr-slate-line,#415779)!important;--casino-spark:transparent!important;--casino-cta:#C7FF3A!important;
   --casino-cta-ink:#0B0D14!important;--casino-radius:16px!important;--casino-nav-glow:transparent!important;
   --casino-art:none!important;--pkr-vg-ink:#F5F5EF!important;--pkr-vg-cream:#F5F5EF!important;

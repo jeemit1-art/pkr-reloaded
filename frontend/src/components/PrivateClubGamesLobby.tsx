@@ -2,13 +2,14 @@
 
 import {useState} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
+import GamesArchive from '@/components/GamesArchive';
 
 import type {Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
 
 type Filter='upcoming'|'live'|'completed';
 type Props={
- club:string;games:Game[];upcoming:Game[];unfinished:Game[];settled:Game[];
+ roomId:string;club:string;games:Game[];upcoming:Game[];unfinished:Game[];settled:Game[];
  isHost:boolean;isOwner:boolean;
  onSchedule:()=>void;onGame:(id:string)=>void;onOpenTable:(id:string)=>void;
  onWatch:(id:string)=>void;onRsvp:(id:string,choice?:'yes'|'maybe'|'no')=>void;
@@ -33,8 +34,7 @@ export default function PrivateClubGamesLobby(p:Props){
  const scheduled=p.upcoming.filter(game=>!isLiveGame(game));
  const completed=p.settled.slice().sort((a,b)=>b.scheduled_at-a.scheduled_at);
  const counts={upcoming:scheduled.length,live:live.length,completed:completed.length};
- const visible=filter==='upcoming'?scheduled:filter==='live'?live:completed;
- const lastNight=completed[0]||null;
+ const visible=filter==='upcoming'?scheduled:filter==='live'?live:[];
  const heroLabel=live.length?'LIVE TABLE IN PLAY':scheduled.length?'YOUR NEXT POKER NIGHT':'THE FLOOR IS YOURS';
  const emptyCopy=filter==='upcoming'
    ?(p.isHost?'Pick a date, invite the crew and get the cards moving.':'Your host has not scheduled the next session yet.')
@@ -59,18 +59,18 @@ export default function PrivateClubGamesLobby(p:Props){
     </button>)}
   </nav>
 
-  <div className="pkr-cf-section-line">
+  {filter!=='completed'&&<div className="pkr-cf-section-line">
     <div><span className="pkr-cf-suit" aria-hidden="true">♠</span>
       <div><span className="pkr-cf-kicker">{filter==='upcoming'?'THE NEXT DEAL':filter==='live'?'TABLES IN ACTION':'THE GAME ARCHIVE'}</span>
        <h2>{filter==='upcoming'?'Upcoming nights':filter==='live'?'Live on the floor':'Completed sessions'}</h2></div>
     </div>
     {p.isHost&&<button type="button" className="pkr-cf-host-quick" onClick={p.onSchedule}><PkrGlyph name="schedule" size={18}/> <span>Host a game</span></button>}
-  </div>
+  </div>}
 
-  {visible.length>0?<div className="pkr-pc-lobby-tickets pkr-cf-session-list">
+  {filter!=='completed'&&(visible.length>0?<div className="pkr-pc-lobby-tickets pkr-cf-session-list">
    {visible.map((game,index)=>{
     const liveNow=isLiveGame(game);
-    const done=filter==='completed';
+    const done=game.status==='settled';
     const label=liveNow?'LIVE NOW':done?'RECORDED SESSION':index===0?'NEXT DEAL':'ON THE CALENDAR';
     return <article className={'pkr-pc-lobby-ticket pkr-cf-game-ticket'+(index===0?' is-featured':'')+(liveNow?' is-live':'')} key={game.id}>
      <div className="pkr-pc-lobby-ticket-top">
@@ -114,7 +114,7 @@ export default function PrivateClubGamesLobby(p:Props){
     </article>;
    })}
   </div>:
-  <section className="pkr-cf-empty" role="status" aria-label={filter==='upcoming'?'No upcoming games':filter==='live'?'No live games':'No completed games'}>
+  <section className="pkr-cf-empty" role="status" aria-label={filter==='upcoming'?'No upcoming games':'No live games'}>
    <span className="pkr-no-empty-icon pkr-powerplay-empty-brand" aria-hidden="true">
     <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
       className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-dark" alt="" decoding="async"/>
@@ -122,32 +122,17 @@ export default function PrivateClubGamesLobby(p:Props){
       className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-light" alt="" decoding="async"/>
    </span>
    <div className="pkr-cf-empty-content">
-    <h2>{filter==='upcoming'?'Ready for the next deal?':filter==='live'?'No live table right now':'No completed nights yet'}</h2>
-    <button type="button" className="pkr-cf-schedule" onClick={filter==='upcoming'&&p.isHost?p.onSchedule:filter==='completed'?p.onResults:p.onCalendar}>
-     <PkrGlyph name={filter==='upcoming'&&p.isHost?'schedule':filter==='completed'?'trophy':'clock'} size={21}/>
-     <span>{filter==='upcoming'&&p.isHost?'HOST YOUR NEXT GAME':filter==='completed'?'VIEW LEADERBOARD':'OPEN GAME CALENDAR'}</span>
+    <h2>{filter==='upcoming'?'Ready for the next deal?':'No live table right now'}</h2>
+    <button type="button" className="pkr-cf-schedule" onClick={filter==='upcoming'&&p.isHost?p.onSchedule:p.onCalendar}>
+     <PkrGlyph name={filter==='upcoming'&&p.isHost?'schedule':'clock'} size={21}/>
+     <span>{filter==='upcoming'&&p.isHost?'HOST YOUR NEXT GAME':'OPEN GAME CALENDAR'}</span>
      <PkrGlyph name="chevron-right" size={19}/>
     </button>
     <p>{emptyCopy}</p>
    </div>
-  </section>}
+  </section>)}
 
-  {filter==='upcoming'&&lastNight&&<section className="pkr-cf-last-night" aria-label="Most recent completed poker game">
-    <div className="pkr-cf-last-night-crest" aria-hidden="true"><PkrGlyph name="trophy" size={24}/></div>
-    <div><span className="pkr-cf-kicker">FROM THE ARCHIVES · {completed.length} GAMES PLAYED</span>
-     <h3>The last game night</h3><p>{gameDate(lastNight.scheduled_at,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</p></div>
-    <button type="button" onClick={()=>openGame(lastNight)} aria-label="Open most recent completed game"><PkrGlyph name="chevron-right" size={23}/></button>
-  </section>}
-
-  {p.unfinished.length>0&&<section className="pkr-pc-unfinished pkr-cf-unfinished" aria-label="Historical unfinished game sessions">
-    <div className="pkr-pc-unfinished-summary"><PkrGlyph name="history" size={20}/>
-     <span><strong>{p.unfinished.length} unfinished historical game{p.unfinished.length===1?'':'s'}</strong>
-     <small>Preserved for review; not counted as live.</small></span></div>
-    <div className="pkr-pc-unfinished-list">{p.unfinished.map(game=><button type="button" key={game.id} onClick={()=>openGame(game)}>
-     <span>{gameDate(game.scheduled_at,{day:'numeric',month:'short',year:'numeric'})} · {gameTime(game.scheduled_at)}</span><PkrGlyph name="chevron-right" size={18}/></button>)}</div>
-  </section>}
-
-  <section className="pkr-cf-explore" aria-label="More ways to play">
+  {filter!=='completed'&&<section className="pkr-cf-explore" aria-label="More ways to play">
     <div className="pkr-cf-explore-title"><span className="pkr-cf-kicker">BEYOND THE TABLE</span><h2>YOUR CLUB. YOUR NIGHT.</h2></div>
     <div className="pkr-pc-lobby-bottom-actions">
       <button type="button" onClick={p.onCalendar}><span className="pkr-cf-tool-icon calendar"><PkrGlyph name="schedule" size={25}/></span>
@@ -157,6 +142,7 @@ export default function PrivateClubGamesLobby(p:Props){
       <button type="button" onClick={p.onSharing}><span className="pkr-cf-tool-icon invite"><PkrGlyph name="members" size={25}/></span>
        <span><strong>RSVPs &amp; sharing</strong><small>Bring the crew</small></span><PkrGlyph name="chevron-right" size={18}/></button>
     </div>
-  </section>
+  </section>}
+  <GamesArchive key={p.roomId+':'+(filter==='completed'?'archive':'overview')} roomId={p.roomId} initialFilter={filter==='completed'?'settled':'all'} completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>
  </section>;
 }

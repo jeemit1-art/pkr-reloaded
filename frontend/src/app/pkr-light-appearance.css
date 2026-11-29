@@ -5,25 +5,25 @@
  */
 @layer pkr-light-appearance {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)){
-  --pkr-light-canvas:#F5F3EC;
-  --pkr-light-panel:#FFFFFF;
-  --pkr-light-field:#E9EDF4;
-  --pkr-light-ink:#122039;
-  --pkr-light-muted:#465B77;
-  --pkr-light-line:#BFCBDC;
-  --pkr-light-active:#334155;
-  --pkr-light-gain:#097647;
-  --pkr-light-loss:#B92740;
-  --pkr-light-gain-bg:#E2F3EB;
-  --pkr-light-loss-bg:#FFF0F2;
-  --pkr-light-warning:#85510E;
-  --pkr-light-warning-bg:#FFF3DE;
-  --pkr-light-hero:#18243A;
-  --pkr-light-hero-panel:#151D2E;
-  --pkr-light-hero-muted:#C6D3E7;
-  --pkr-light-hero-ink:#F5F5EF;
-  --pkr-light-hero-line:#415779;
-  --pkr-light-lime:#C7FF3A;
+  --pkr-light-canvas:var(--pkr-personal-canvas);
+  --pkr-light-panel:var(--pkr-personal-surface);
+  --pkr-light-field:var(--pkr-personal-raised);
+  --pkr-light-ink:var(--pkr-personal-ink);
+  --pkr-light-muted:var(--pkr-personal-muted);
+  --pkr-light-line:var(--pkr-personal-line);
+  --pkr-light-active:var(--pkr-personal-accent);
+  --pkr-light-gain:var(--pkr-personal-gain);
+  --pkr-light-loss:var(--pkr-personal-loss);
+  --pkr-light-gain-bg:var(--pkr-personal-gain-surface);
+  --pkr-light-loss-bg:var(--pkr-personal-loss-surface);
+  --pkr-light-warning:var(--pkr-personal-warning);
+  --pkr-light-warning-bg:var(--pkr-personal-warning-surface);
+  --pkr-light-hero:var(--pkr-slate-hero);
+  --pkr-light-hero-panel:var(--pkr-slate-panel);
+  --pkr-light-hero-muted:var(--pkr-brand-muted);
+  --pkr-light-hero-ink:var(--pkr-brand-paper);
+  --pkr-light-hero-line:var(--pkr-slate-line);
+  --pkr-light-lime:var(--pkr-brand-lime);
   color-scheme:light!important;
  }
  /* All declarations below are qualified by the single light appearance

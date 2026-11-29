@@ -359,14 +359,14 @@ async function checkPlayers(page,label){
 async function checkRsvps(page,state,label){
  state.upcoming=false;
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=night');
- const empty=page.locator('.pkr-rsvp-empty-hero');await empty.waitFor();
+ const empty=page.locator('.pkr-invite-empty-hero');await empty.waitFor();
  assert.match(await empty.innerText(),/Get the next game in motion/);
  for(const selector of ['h2','p'])await readable(empty.locator(selector),'RSVP empty '+selector);
  for(const name of [/Schedule a game/,/Past game nights/]){
   const action=empty.getByRole('button',{name});assert(await action.isVisible());await readable(action,'RSVP empty action');
  }
  assert(await page.getByRole('heading',{name:'A better way to run game night'}).isVisible(),'Functional steps should be visible');
- const more=page.locator('details.pkr-rsvp-more');
+ const more=page.locator('details.pkr-invite-more');
  assert(await more.isVisible(),'Optional tools remain discoverable without cluttering the page');
  await more.locator('summary').click();
  assert(await more.getByRole('button',{name:/Notification preferences/}).isVisible(),'Notification settings stay available');
@@ -376,8 +376,8 @@ async function checkRsvps(page,state,label){
  await page.getByRole('button',{name:'Close game scheduler',exact:true}).click();
  state.upcoming=true;
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=night');
- await page.locator('.pkr-rsvp-stats').waitFor();
- assert.equal(await page.locator('.pkr-rsvp-stats > button').count(),4);
+ await page.locator('.pkr-invite-stats').waitFor();
+ assert.equal(await page.locator('.pkr-invite-stats > button').count(),4);
  assert(await page.getByRole('button',{name:/WhatsApp invitation/}).isVisible(),'Invitation must be a visible host action');
  assert(await page.getByRole('button',{name:/WhatsApp update/}).isVisible(),'Actual attendance updates must be available');
  assert(await page.getByRole('button',{name:'Copy live RSVP link'}).isVisible(),'Live link must be usable outside WhatsApp');
@@ -387,16 +387,16 @@ async function checkRsvps(page,state,label){
   assert.equal(await page.locator('.pkr-record-row strong').innerText(),name);
   await closeSheet(page);
  }
- const followups=page.locator('details.pkr-rsvp-followup');
+ const followups=page.locator('details.pkr-invite-followup');
  assert(await followups.isVisible(),'Private reminders should be a clear optional section');
  await followups.locator('summary').click();
- assert.match(await followups.locator('.pkr-rsvp-followup-person strong').innerText(),/Taylor Reed/);
+ assert.match(await followups.locator('.pkr-invite-followup-person strong').innerText(),/Taylor Reed/);
  assert(await followups.getByRole('button',{name:/Remind privately|Copy reminder/}).isVisible(),'Private contact options must remain functional');
- const coords=await page.locator('.pkr-rsvp-workflow').evaluate(root=>{
-  const session=root.querySelector('.pkr-rsvp-session')?.getBoundingClientRect();
-  const stats=root.querySelector('.pkr-rsvp-stats')?.getBoundingClientRect();
-  const primary=root.querySelector('.pkr-rsvp-invite')?.getBoundingClientRect();
-  const next=root.querySelector('.pkr-rsvp-roster')?.getBoundingClientRect();
+ const coords=await page.locator('.pkr-invite-workflow').evaluate(root=>{
+  const session=root.querySelector('.pkr-invite-session')?.getBoundingClientRect();
+  const stats=root.querySelector('.pkr-invite-stats')?.getBoundingClientRect();
+  const primary=root.querySelector('.pkr-invite-invite')?.getBoundingClientRect();
+  const next=root.querySelector('.pkr-invite-roster')?.getBoundingClientRect();
   return {sessionBottom:session?.bottom,statsTop:stats?.top,statsBottom:stats?.bottom,
    primaryTop:primary?.top,primaryBottom:primary?.bottom,nextTop:next?.top,
    overflow:root.scrollWidth>root.clientWidth+2};
@@ -406,7 +406,7 @@ async function checkRsvps(page,state,label){
  assert(coords.primaryTop-coords.statsBottom>=9,'Invitation must be visually separated from metrics: '+JSON.stringify(coords));
  assert(coords.nextTop-coords.primaryBottom>=9,'Roster must not overlap sharing cards: '+JSON.stringify(coords));
  await screenshot(page,label+'-rsvp-scheduled');
- await page.locator('.pkr-rsvp-stats > button').nth(1).click();
+ await page.locator('.pkr-invite-stats > button').nth(1).click();
  await page.waitForURL('**/games/'+upcoming.id+'/rsvp');
  await page.locator('.pkr-guest-hero').getByRole('heading',{name:room.name,exact:true}).waitFor();
  assert.equal(await page.locator('.pkr-guest-stats > div').last().locator('strong').innerText(),'6');
