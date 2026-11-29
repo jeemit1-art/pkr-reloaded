@@ -21,21 +21,21 @@
 }
 .pkr-app.pkr-dashboard .pkr-home-priority-grid{
  display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);
- gap:clamp(10px,1.25vw,20px);width:100%;min-width:0;align-items:stretch;
+ gap:clamp(10px,1.25vw,20px);width:100%;min-width:0;align-items:start;
 }
 .pkr-app.pkr-dashboard .pkr-home-priority-grid>*{
  min-width:0;width:100%;box-sizing:border-box;margin:0!important;
 }
 .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-dual-nextgame{
- display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;
- gap:17px;min-height:240px;padding:clamp(17px,2.2vw,26px);
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ gap:17px;min-height:0;padding:clamp(17px,2.2vw,26px);
 }
 .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-dual-rsvp-summary{
  display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;
 }
 .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding{
  box-sizing:border-box!important;padding:clamp(17px,2vw,25px)!important;
- min-width:0!important;min-height:0!important;height:100%;
+ min-width:0!important;min-height:0!important;height:auto;
 }
 .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding:before{
  content:none!important;display:none!important;
@@ -50,8 +50,8 @@
  min-width:0;max-width:100%;flex:1;
 }
 .pkr-app.pkr-dashboard .pkr-home-rsvp-board{
- display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
- gap:10px;padding:clamp(18px,2.2vw,27px);
+ display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+ gap:12px;padding:clamp(18px,2.2vw,27px);min-height:225px;
  background:#182A48;border-left:4px solid #C7FF3A;
  color:#F5F5EF;
 }
@@ -67,6 +67,7 @@
  margin:0;color:#D2DCF0;font-size:13px;line-height:1.5;font-weight:600;
 }
 .pkr-app.pkr-dashboard .pkr-home-rsvp-board button{
+ margin-top:9px;
  display:inline-flex;justify-content:space-between;align-items:center;gap:10px;
  min-height:44px;max-width:100%;padding:10px 15px;border:1px solid #97ACCD;
  border-radius:8px;background:#223D64;color:#F5F5EF;font-weight:750;font-size:12px;
@@ -117,6 +118,11 @@ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:no
 }
 @media(min-width:1100px){
  .pkr-app.pkr-dashboard .pkr-install-prompt{display:none!important}
+}
+@media(min-width:1101px){
+ .pkr-app.pkr-dashboard .pkr-home-live-priority{
+  grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);
+ }
 }
 @media(max-width:1100px){
  .pkr-app.pkr-dashboard .pkr-home-priority-grid{
