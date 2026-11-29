@@ -4,15 +4,19 @@ This folder contains a **real Expo/React Native application**, not a WebView/PWA
 
 The existing production website at https://mypkr.app remains the primary host gameplay
 console. **PKR Reloaded** at https://mypkr.app/dashboard is the browser-based option for players
-in a private poker group. The native application provides rooms, game dates, native
-RSVP and seat choice, verified host approval, personal WhatsApp invitation sharing,
-and native notification registration/test. Full game-play/financial administration
-is still on the existing web console, pending native feature parity.
+in a private poker group. The native application now has five native workspaces: Home, Results, Payments,
+Club and Alerts. Source includes saved club results, account-linked personal results,
+canonical member payment records and eligible payer/recipient confirmations,
+club standings, approved members, RSVP and seat choice, verified host approvals,
+private WhatsApp invitation sharing and native notification registration/test.
+Full host gameplay, scheduling, detailed financial administration and planning
+remain in the existing web console. The direct browser links never carry session tokens.
+These are source changes, not evidence of a signed or device-tested store release.
 
-## What works and what does not
+## Implemented source and release boundaries
 
 - Approved users sign in with a single-use, five-minute transfer code. Generate
-  it inside the **original authenticated browser** at https://mypkr.app/install.
+  it inside the **original authenticated browser** at the corresponding environment's /install page.
   The app stores its JWT in Expo SecureStore, never in a URL or analytics.
 - Only authorised members can see private rooms and their RSVP boards. Host
   approval remains required before access is granted.
@@ -42,12 +46,15 @@ Requires Node 22.13+, Expo SDK 58, an Expo account and for iOS build signing
 an Apple Developer Program account. A Mac with Xcode is optional if using EAS
 cloud builds. Remote push needs an actual signed device build.
 
-1. In \`native/\`, run \`npm install\` and \`npx expo install --check\`.
-   Commit the generated \`package-lock.json\` after validating it. Never use
-   \`npm --force\` to force incompatible dependencies.
-2. Set \`EXPO_PUBLIC_API_URL\` to the **exact deployed production Worker URL**
-   shown in Vercel's \`NEXT_PUBLIC_API_URL\`. This URL is public but must be
-   verified; do not copy an unverified staging endpoint.
+1. Run the native-check GitHub workflow. It tests fictional saved records,
+   resolves and validates the dependency lock, performs a clean install,
+   Expo compatibility check, typecheck, security audit and both JavaScript
+   platform exports. Commit the verified generated lock before signed distribution.
+   Never use npm --force to force incompatible dependencies.
+2. EAS profiles explicitly select the known isolated staging Worker for preview/development
+   and the verified production Worker for production. Local builds must explicitly select
+   one of those exact HTTPS origins. Staging and production sessions/RSVP/alert keys are
+   isolated; a staging build must use its staging browser for transfer codes.
 3. Run \`npx eas-cli init\` to create or connect an Expo EAS project, then
    use the assigned EAS project ID for \`EXPO_PUBLIC_EAS_PROJECT_ID\`.
 4. Verify and reserve app identifiers before signing. The identifiers
@@ -66,6 +73,19 @@ cloud builds. Remote push needs an actual signed device build.
    screen display, notification tap, settings opt-out and app update.
 8. Submit through App Store Connect / Google Play when review requirements are
    satisfied. **Store approval is not yet part of this repository release**.
+
+## Native result and payment safeguards
+
+- Saved game views verify room, game, settled status and unique player identities.
+- Personal performance uses the existing room-scoped linked leaderboard references,
+  never automatic same-name matches. Incomplete linked selections do not show an aggregate net.
+- Personal payments use actual saved transfer rows and exact authenticated account IDs.
+  Historical imports and legacy transfers remain explicitly unverified, with no inferred debt.
+- Confirmations only update the existing server record after explicit confirmation and a fresh
+  scope, amount, status and settlement-control check. No funds are transferred by the app.
+- Results, payment and club screens are remounted per account and room. Session refreshes
+  cannot restore a token after a different session is established or cleared. Older unscoped
+  local RSVP edit keys are not silently reused across accounts; use the original browser if needed.
 
 ## No-install player flow
 
