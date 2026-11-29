@@ -58,7 +58,9 @@
    max-width:none!important;
   }
  }
- @media(min-width:1440px) {
+ /* WebKit reserves scrollbar width in media queries: 1440px desktop can
+    report a 1438px CSS viewport. Start the desktop card grid at 1400px. */
+ @media(min-width:1400px) {
   html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payments .pkr-gn-payment-list {
    grid-template-columns:repeat(2,minmax(0,1fr))!important;
    align-items:start;
