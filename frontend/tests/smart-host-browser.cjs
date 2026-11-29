@@ -1,6 +1,6 @@
 'use strict';
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
-const {BASE,API,room,user,initialStorage,createFixture,upcoming,settled,liveGame,transfersFor}=require('../scripts/launch-fixture.cjs');
+const {BASE,API,FIXED_TIME,room,user,initialStorage,createFixture,upcoming,settled,liveGame,transfersFor}=require('../scripts/launch-fixture.cjs');
 const wait=(p,ms=10000)=>p.waitFor({state:'visible',timeout:ms});
 const visibleText=async(p,regex)=>{await wait(p);assert.match(await p.innerText(),regex)};
 const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Example room,Example A,100,120\nhist-one,2025-03-01,Example room,Example B,100,80\n';
@@ -19,10 +19,13 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    if(req.method()==='GET'&&u.pathname==='/games/'+settled[0].id+'/hands')return send([{id:'hand-one',hand_no:1,created_at:settled[0].scheduled_at,voided:0},{id:'hand-two',hand_no:2,created_at:settled[0].scheduled_at,voided:1}]);
    try{return send(fixture.resolve(u,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}
   });
-  const page=await ctx.newPage();page.setDefaultTimeout(10000);
+  const page=await ctx.newPage();page.setDefaultTimeout(10000);await page.clock.setFixedTime(new Date(FIXED_TIME));
   async function geometry(){const metrics=await page.evaluate(()=>Array.from(document.querySelectorAll('.pkr-smart')).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({w:e.clientWidth,scroll:e.scrollWidth})));assert(metrics.length);for(const m of metrics)assert(m.scroll<=m.w+5,JSON.stringify(m));}
   try{
    await page.goto(BASE+'/dashboard?home=night');const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
+   await assistant.getByRole('button',{name:'Show preparation checklist'}).click();
+   await assistant.getByRole('checkbox',{name:/Invitations shared/}).check();await wait(assistant.getByText('2 of 4',{exact:true}));
+   await page.reload();await wait(assistant);await assistant.getByRole('button',{name:'Show preparation checklist'}).click();assert(await assistant.getByRole('checkbox',{name:/Invitations shared/}).isChecked());
    await page.goto(BASE+'/events/'+room.id+'?tab=games');const tools=page.getByRole('region',{name:'Host planning tools'});await wait(tools);
    await tools.getByRole('button',{name:/Chip inventory/}).click();const inventory=tools.getByRole('region',{name:'Physical chip inventory'});await wait(inventory);
    await inventory.getByLabel('available denomination 1',{exact:true}).fill('1');await visibleText(inventory,/at least one denomination is short/);await inventory.getByRole('button',{name:'Save chip set'}).click();await visibleText(inventory,/Chip set saved on this device/);await geometry();
@@ -41,6 +44,11 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    const venue=dialog.getByPlaceholder("e.g. Mike's place");await venue.fill('Example venue');await templates.getByPlaceholder('e.g. Friday cash game').fill('Friday template');await templates.getByRole('button',{name:'Save template'}).click();await visibleText(templates,/Template saved/);await venue.fill('Changed venue');await templates.getByRole('button',{name:'Apply',exact:true}).click();assert.equal(await venue.inputValue(),'Example venue');
    await page.goto(BASE+'/games/'+settled[0].id);const recap=page.getByTestId('game-night-recap');await wait(recap);await visibleText(recap,/Saved results are reconciled/);await recap.getByRole('button',{name:/Hand records/}).click();await wait(recap.getByText('1 non-voided hand records · 1 voided. Only recorded hands are counted.'));await recap.getByRole('button',{name:'Recorded activity',exact:true}).click();await visibleText(recap,/Session created|Player result saved|RSVP record/);await geometry();
    await recap.getByRole('button',{name:/Saved game transfers/}).click();const records=page.locator('dialog.pkr-record-dialog[open]');await wait(records);await wait(records.locator('.pkr-record-row').first());assert.equal(await records.locator('.pkr-record-row').count(),transfersFor(settled[0]).length);
+   if(theme==='dark'&&width===390){
+    live=true;await page.goto(BASE+'/games/'+liveGame.id+'/play');await page.getByRole('button',{name:'Open table controls'}).click();const sync=page.getByTestId('table-sync-status');await wait(sync.getByText('No queued changes',{exact:true}));
+    await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await wait(sync.getByText('Recovery needed',{exact:true}));
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')));await wait(sync.getByText('No queued changes',{exact:true}));live=false;
+   }
    fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
    await page.goto(BASE+'/events/'+room.id+'?tab=games');await wait(page.getByTestId('private-club-games'));assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0);
    assert.equal(fixture.state.writes.length,0,JSON.stringify(fixture.state.writes));console.log('PASS smart host',theme,width,'host + member, import safeguards, templates, chip plan, practice, recap, exact-game records, no writes');
