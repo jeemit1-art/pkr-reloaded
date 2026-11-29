@@ -33,13 +33,13 @@ export async function createPkrResultsImage(details:CardDetails):Promise<Blob> {
     ctx.beginPath();ctx.arc(x,y,r-43,0,Math.PI*2);ctx.lineWidth=8;ctx.strokeStyle='#FF5A4D';ctx.stroke();
   }
 
-  // Use the same approved Open Chip K mark as all app screens; never replace it with a generic spade.
+  // Use the original complete PKR wordmark, never an isolated P or substitute lettering.
   try{
-    const crest=new Image();crest.src='/brand/pkr-night-mark.svg';
-    await crest.decode();ctx.drawImage(crest,89,77,88,88);
+    const crest=new Image();crest.src='/brand/pkr-powerplay-wordmark-compact.svg';
+    await crest.decode();ctx.drawImage(crest,89,91,203,70.4);
   }catch{/* Keep sharing available if an asset is temporarily unavailable. */}
   ctx.fillStyle='#C7FF3A';ctx.textAlign='left';ctx.font='700 29px Arial, sans-serif';
-  ctx.fillText('PKR  /  YOUR PRIVATE GAME CLUB',195,136);
+  ctx.fillText('YOUR PRIVATE GAME CLUB',316,136);
   ctx.fillStyle='#F5F5EF';ctx.font='900 italic 76px Arial, sans-serif';ctx.fillText('THE RESULTS.',95,275);
   ctx.font='600 37px Arial, sans-serif';ctx.fillStyle='#D3E1F5';
   ctx.fillText(fit(ctx,details.room,750),96,350);

@@ -188,7 +188,7 @@ export default function InstallGuide(){
 
   return <main className="pkr-onboarding pkr-install-vnext pkr-guided-setup">
     <header className="pkr-install-hero">
-      <a href="/dashboard" className="pkr-install-brand"><PkrBrandMark className="pkr-brand-mark--install"/> <span>PKR</span></a>
+      <a href="/dashboard" className="pkr-install-brand" aria-label="PKR home"><PkrBrandMark className="pkr-brand-mark--install" decorative={false}/></a>
       <span className="pkr-eyebrow">EASY PHONE SETUP</span>
       <h1>Get PKR ready on your phone.</h1>
       <p>Use PKR straight from WhatsApp. Add it to your Home Screen for quicker access and, on iPhone, to receive background notifications.</p>

@@ -59,7 +59,7 @@ export default function DesignReviewClient(){
 
  function nextPass(){
   return <section className="no-demo-pass" aria-label="Next game night ticket">
-   <div className="no-demo-pass-strip"><span>01 / GAME NIGHT PASS</span><img src="/brand/pkr-night-mark.svg" alt="" width={31} height={31}/></div>
+   <div className="no-demo-pass-strip"><span>01 / GAME NIGHT PASS</span><img src="/brand/pkr-powerplay-wordmark-badge.svg" alt="" width={85} height={34}/></div>
    <div className="no-demo-pass-main">
     <div className="no-demo-date"><strong>05</strong><span>DEC</span></div>
     <div className="no-demo-pass-copy"><span>UPCOMING GAME</span><h3>Saturday Night Poker</h3><p><Glyph name="clock" size={16}/> 7:00 pm · Saturday, 5 December</p><p><Glyph name="map-pin" size={16}/> River City Club</p><Badge tone="citron">{confirmed} confirmed · 9 seats</Badge></div>
@@ -76,7 +76,7 @@ export default function DesignReviewClient(){
 
  return <div className={'no-demo-app mode-'+mode}>
   <aside className="no-demo-sidebar" aria-label="Demo navigation">
-   <div className="no-demo-sidebrand"><img src="/brand/pkr-night-mark.svg" alt="PKR" width={56} height={56}/><div><strong>PKR</strong><small>YOUR PRIVATE GAME CLUB</small></div></div>
+   <div className="no-demo-sidebrand"><img src="/brand/pkr-powerplay-logo.svg" alt="PKR" width={1200} height={410}/></div>
    <span className="no-demo-side-kicker">THE NIGHT IS ON.</span>
    <div className="no-demo-club-pill"><Glyph name="club" size={16}/><span>{selectedClub}</span></div>
    <nav aria-label="PKR demo areas">{tabs.map(t=><button key={t.name} type="button" onClick={()=>select(t.name)} className={area===t.name?'active':''} aria-current={area===t.name?'page':undefined}><Glyph name={t.icon} size={21}/><span>{t.name}</span></button>)}</nav>
@@ -84,7 +84,7 @@ export default function DesignReviewClient(){
   </aside>
   <div className="no-demo-workspace">
    <header className="no-demo-topbar">
-    <div className="no-demo-mobile-logo"><img src="/brand/pkr-night-mark.svg" alt="PKR" width={42} height={42}/><div><strong>PKR</strong><small>YOUR PRIVATE GAME CLUB</small></div></div>
+    <div className="no-demo-mobile-logo"><img src="/brand/pkr-powerplay-wordmark-compact.svg" alt="PKR" width={1110} height={385}/></div>
     <div className="no-demo-top-venue"><span className="no-demo-top-label">CLUB</span><strong>{selectedClub}</strong></div>
     <span className="no-demo-live-pill"><span/> DESIGN PREVIEW</span>
    </header>
@@ -110,7 +110,7 @@ export default function DesignReviewClient(){
       <p className="no-demo-eyebrow">UPCOMING GAME</p><h1>THE NIGHT<br/><em>IS ON.</em></h1><p className="no-demo-hero-desc">Your crew. Your table. Your night.</p>
       <div className="no-demo-hero-actions"><button type="button" className="no-demo-primary" onClick={()=>select('Games')}>VIEW GAME NIGHT <Glyph name="chevron-right"/></button><span>{confirmed} confirmed RSVPs</span></div>
      </header>:<header className="no-demo-player-pass">
-      <div className="no-demo-pass-top"><span>YOUR CLUB PASS</span><img src="/brand/pkr-night-mark.svg" alt="PKR" width={72} height={72}/></div>
+      <div className="no-demo-pass-top"><span>YOUR CLUB PASS</span><img src="/brand/pkr-powerplay-wordmark-badge.svg" alt="PKR" width={100} height={40}/></div>
       <h1>{selectedClub}</h1><strong>PKR / CLUB MEMBER</strong>
      </header>}
      <div className="no-demo-section-head"><span>{role==='host'?'YOUR CLUB':'THE NIGHT IS ON.'}</span><h2>{role==='host'?'Your next game night':'Your next game'}</h2><p>{role==='host'?'Everything for the next session, in one place.':'Game details, RSVP and your playing history.'}</p></div>
@@ -146,7 +146,7 @@ export default function DesignReviewClient(){
      {selected&&<section className="no-demo-drawer" aria-label="Selected player"><div><span>PLAYER PASS / {String(selected.id).padStart(2,'0')}</span><button onClick={()=>setSelectedPlayer(null)} aria-label="Close player details"><Glyph name="close"/></button></div><h3>{selected.name}</h3><p>Screen name @{selected.tag} · {selected.played} games played</p><div><span>Illustrative result</span><strong className={moneyClass(selected.net)}>{selected.net>0?'+':''}{asMoney(selected.net)}</strong></div><button className="no-demo-outline" onClick={()=>select('Results')}>View game history <Glyph name="chevron-right"/></button></section>}
     </>}
     {area==='Results'&&<>
-     <header className="no-demo-record-head"><div><span>PKR / CLUB RESULTS</span><h1>THE <em>RESULTS.</em></h1><p>{selectedClub} · Every game has a story.</p></div><img src="/brand/pkr-night-mark.svg" alt="" width={72} height={72}/></header>
+     <header className="no-demo-record-head"><div><span>PKR / CLUB RESULTS</span><h1>THE <em>RESULTS.</em></h1><p>{selectedClub} · Every game has a story.</p></div><img src="/brand/pkr-powerplay-wordmark-badge.svg" alt="" width={100} height={40}/></header>
      <div className="no-demo-content-head"><div><span>LEADERBOARD</span><h2>Top performers</h2></div><Badge tone="citron">2 settled games</Badge></div>
      <div className="no-demo-podium">{initialPlayers.slice(0,3).map((p,i)=><button className={'no-demo-podium-member rank-'+i} type="button" key={p.id} onClick={()=>showPlayer(p.id)}><span>#{i+1}</span><span className={'no-demo-avatar av-'+i}>{p.initials}</span><strong>{p.name}</strong><small>{p.played} games played</small><b className={moneyClass(p.net)}>{p.net>0?'+':''}{asMoney(p.net)}</b></button>)}</div>
      <div className="no-demo-content-head"><div><span>GAME HISTORY</span><h2>Past sessions</h2></div></div>
@@ -154,7 +154,7 @@ export default function DesignReviewClient(){
      <button className="no-demo-share" type="button" onClick={()=>go('Share club results')}><Glyph name="share"/> Share results graphic <Glyph name="chevron-right"/></button>
     </>}
     {area==='Payments'&&<>
-     <header className="no-demo-record-head payment"><div><span>PKR / PAYMENT RECORDS</span><h1>THE <em>LEDGER.</em></h1><p>Review who owes whom after the last hand.</p></div><img src="/brand/pkr-night-mark.svg" alt="" width={72} height={72}/></header>
+     <header className="no-demo-record-head payment"><div><span>PKR / PAYMENT RECORDS</span><h1>THE <em>LEDGER.</em></h1><p>Review who owes whom after the last hand.</p></div><img src="/brand/pkr-powerplay-wordmark-badge.svg" alt="" width={100} height={40}/></header>
      <div className="no-demo-payment-summary"><div><span>TO RECEIVE</span><strong className="gain">{asMoney(paymentOutstanding.filter(x=>x.direction==='Receive').reduce((v,x)=>v+x.amount,0))}</strong><small>Outstanding records</small></div><div><span>TO PAY</span><strong className="loss">{asMoney(paymentOutstanding.filter(x=>x.direction==='Pay').reduce((v,x)=>v+x.amount,0))}</strong><small>Outstanding records</small></div></div>
      <div className="no-demo-content-head"><div><span>SETTLEMENT TRACKER</span><h2>{role==='host'?'Club transactions':'My payment records'}</h2></div><Badge tone="coral">{paymentOutstanding.length} to review</Badge></div>
      <div className="no-demo-payment-list">{viewPayments.map(m=><article className="no-demo-payment-row" key={m.id}><span className={'no-demo-avatar av-'+(m.id%3)}>{m.name.split(' ').map(x=>x[0]).join('')}</span><div className="no-demo-payment-name"><strong>{m.name}</strong><small>{m.direction==='Pay'?'Payment owed':'Payment expected'}</small></div><div className="no-demo-payment-amount"><strong className={m.direction==='Pay'?'loss':'gain'}>{asMoney(m.amount)}</strong><small>{m.status}</small></div><button type="button" disabled={role==='player'} className={'no-demo-mark '+(m.status==='Settled'?'done':'')} onClick={()=>setSettled(p=>p.includes(m.id)?p.filter(id=>id!==m.id):[...p,m.id])} aria-label={(m.status==='Settled'?'Mark outstanding for ':'Mark settled for ')+m.name}>{m.status==='Settled'?'Settled':'Settle'}</button></article>)}</div>
@@ -166,7 +166,7 @@ export default function DesignReviewClient(){
   {dialog&&<div className="no-demo-dialog-mask" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setDialog(null);}}>
    <section role="dialog" aria-modal="true" aria-label={dialog} className="no-demo-dialog">
     <div className="no-demo-dialog-top"><span>PKR / DEMONSTRATION</span><button onClick={()=>setDialog(null)} aria-label="Close dialog"><Glyph name="close" size={20}/></button></div>
-    <img src="/brand/pkr-night-mark.svg" alt="" width={62} height={62}/>
+    <img src="/brand/pkr-powerplay-wordmark-badge.svg" alt="" width={100} height={40}/>
     <h2>{dialog}</h2>
     <p>This is an interactive design walkthrough using fictional club data. Real invitations, sessions, payments and player changes are unavailable in review mode.</p>
     {dialog.includes('RSVP')&&<div className="no-demo-rsvp-opts">{(['Going','Maybe','Not going'] as const).map(x=><button key={x} className={myRsvp===x?'active':''} onClick={()=>{setRsvp(x);setDialog(null);}}>{x}</button>)}</div>}

@@ -1,4 +1,4 @@
-/* PKR Open Chip K official logo. One original, sharp SVG shared by every visual theme.
+/* PKR full-wordmark identity. Original approved vector artwork, never a standalone emblem.
  * Repeat subtly, never on top of live gameplay or interactive controls.
  * All marks are decorative except the surrounding navigation / landing links. */
 .pkr-brand-mark{
@@ -52,7 +52,7 @@
   content:"";position:absolute;right:8px;top:4px;
   width:clamp(32px,5vw,54px);height:clamp(32px,5vw,54px);
   pointer-events:none;user-select:none;z-index:0;opacity:.11;
-  background:url('/brand/pkr-night-mark.svg') center/contain no-repeat;
+  background:none;
  }
  html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(
   .pkr-primary-page-head,.pkr-gn-payments-heading,.pkr-results-room-bar
@@ -111,4 +111,48 @@
  @media(prefers-reduced-motion:reduce){
   .pkr-brand-mark{transition:none!important;animation:none!important}
  }
+}
+
+/* Compact brand badge: the same original P/K/R paths on a contrast-safe dark
+ * backing. Never stretch the wordmark into legacy square emblem slots. */
+@layer pkr-workspace {
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-no-ticket-mark,.pkr-no-pass-mark) {
+  display:block!important;width:100px!important;height:40px!important;
+  min-width:100px!important;max-width:100%!important;max-height:none!important;
+  flex:0 0 100px!important;object-fit:contain!important;aspect-ratio:5/2!important;
+  opacity:1!important;filter:none!important;transform:none!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-results-chip {
+  top:20px!important;right:20px!important;width:125px!important;height:50px!important;
+  opacity:1!important;max-width:100%!important;transform:none!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-results-chip img {
+  width:100%!important;height:100%!important;object-fit:contain!important;
+  aspect-ratio:5/2!important;filter:none!important;transform:none!important;
+ }
+ /* The Payments hero already displays the approved wordmark in the shell;
+    keep its decoration subtle and away from payment controls. */
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-brand-mark--payments {
+  width:125px!important;height:50px!important;aspect-ratio:5/2!important;
+  top:20px!important;right:20px!important;opacity:1!important;transform:none!important;
+  object-fit:contain!important;filter:none!important;max-height:none!important;
+ }
+ @media(max-width:700px){
+  html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-no-results-chip,.pkr-brand-mark--payments){
+   display:none!important;
+  }
+  html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-no-ticket-mark,.pkr-no-pass-mark){
+   width:85px!important;height:34px!important;min-width:85px!important;flex-basis:85px!important;
+  }
+ }
+ .pkr-install-brand .pkr-brand-mark--install{
+  width:126px!important;height:auto!important;max-width:100%!important;
+  aspect-ratio:5/2!important;flex:0 0 126px!important;object-fit:contain!important;
+ }
+}
+html body .pkr-launch .pkr-launch-signin-mark{
+ width:120px!important;height:48px!important;max-width:100%!important;
+}
+html body .pkr-launch .pkr-launch-signin-mark img{
+ width:120px!important;height:48px!important;object-fit:contain!important;
 }
