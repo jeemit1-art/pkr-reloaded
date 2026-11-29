@@ -56,6 +56,9 @@ function fixture(state,url,method,body){
  }
  if(method!=='GET')throw new Error('Unexpected API mutation: '+method+' '+p);
  const transfers=allTransfers.filter(item=>!state.noOwnPay||item.id!=='polish-own-pay');
+ if(p==='/notifications')return {available:false,unread:0,items:[]};
+ if(p==='/notifications/preferences')return {available:false,preferences:[]};
+ if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
  if(p==='/auth/me')return user;
  if(p==='/events')return [state.memberMode?{...room,role:'member'}:room];
  if(p==='/events/'+room.id)return {...room,members};

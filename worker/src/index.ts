@@ -75,6 +75,7 @@ app.get('/health', async (c) => {
   features:{
     settlement_v2:c.env.PKR_SETTLEMENT_V2==='1',
     push_rooms_v2:c.env.PKR_PUSH_ROOMS_V2==='1',
+    notification_centre_v1:c.env.PKR_NOTIFICATION_CENTRE_V1==='1',
     native_push:c.env.PKR_NATIVE_PUSH_ENABLED==='1',
     phone_members_v1:c.env.PKR_PHONE_MEMBERS_V1==='1',
     club_planning_v1:c.env.PKR_CLUB_PLANNING_V1==='1',

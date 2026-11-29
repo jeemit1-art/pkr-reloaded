@@ -29,6 +29,9 @@ function fixture(url,method,body){
    return {refresh_token:'a'.repeat(64),expires_in:45*86400}; // synthetic old-member enrolment
  if(method!=='GET')throw new Error('Unexpected API write: '+method+' '+url.pathname);
  const p=url.pathname;
+ if(p==='/notifications')return {available:false,unread:0,items:[]};
+ if(p==='/notifications/preferences')return {available:false,preferences:[]};
+ if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
  if(p==='/auth/me')return user;
  if(p==='/events')return [simulateMember?{...room,role:'member'}:room];
  if(p==='/events/test-room')return {...room,members:simulateMember

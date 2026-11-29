@@ -54,7 +54,10 @@ function createFixture(){
    state.writes.push({method,path:p,body:data});state.layout=data.layout;return {event_id:room.id,layout:state.layout,updated_at:now};
   }
   if(method!=='GET')throw Error('Forbidden fixture mutation: '+method+' '+p);
-  if(p==='/auth/me')return user;
+  if(p==='/notifications')return {available:false,unread:0,items:[]};
+ if(p==='/notifications/preferences')return {available:false,preferences:[]};
+ if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
+ if(p==='/auth/me')return user;
   if(p==='/events')return [{...room,role:state.role}];
   if(p==='/events/'+room.id)return {...room,role:state.role,members:members.map(m=>m.id===user.id?{...m,role:state.role}:m)};
   if(p==='/events/'+room.id+'/games')return [liveGame,upcoming,nextGame,...settled];

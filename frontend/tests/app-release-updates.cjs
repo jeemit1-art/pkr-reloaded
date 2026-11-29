@@ -30,6 +30,9 @@ function fixture(url,method){
  if(method==='OPTIONS')return {};
  if(method!=='GET')throw new Error('Unexpected API mutation: '+method+' '+url.pathname);
  const p=url.pathname;
+ if(p==='/notifications')return {available:false,unread:0,items:[]};
+ if(p==='/notifications/preferences')return {available:false,preferences:[]};
+ if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
  if(p==='/auth/me')return user;
  if(p==='/events')return [room];
  if(p==='/events/'+room.id)return {...room,members};

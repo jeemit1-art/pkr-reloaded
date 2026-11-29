@@ -31,6 +31,9 @@ const fixture=(pathname,method,body)=>{
   if(pathname==='/auth/device-session/start'&&method==='POST')
     return {refresh_token:'a'.repeat(64),expires_in:45*86400}; // synthetic approved account
   if(method==='OPTIONS')return {};
+  if(pathname==='/notifications')return {available:false,unread:0,items:[]};
+  if(pathname==='/notifications/preferences')return {available:false,preferences:[]};
+  if(pathname==='/notifications/quiet-hours')return {available:false,quiet:null};
   if(pathname==='/auth/me')return user;
   if(pathname==='/events')return [room,archivedRoom];
   if(pathname==='/events/'+archivedRoom.id+'/reopen'&&method==='POST')return {ok:true};
