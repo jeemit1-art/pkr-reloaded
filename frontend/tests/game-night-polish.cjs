@@ -625,11 +625,11 @@ async function checkPersonalAppearance(page,state,label){
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light',route+' official light brand');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',route+' official brand only');
    const canvas=await colour(page.locator(container).first(),'backgroundColor');
-   assert.equal(canvas,'rgb(245, 245, 239)',route+' must use branded paper, not an older casino theme');
+   assert.equal(canvas,'rgb(245, 243, 236)',route+' must use the approved warm-paper flush canvas');
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(231, 237, 247)',route+' must use opaque PKR light navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(17, 33, 59)',route+' must use the approved solid deep-navy navigation');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);
