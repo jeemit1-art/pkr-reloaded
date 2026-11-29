@@ -1,0 +1,186 @@
+/* PKR EXCLUSIVE PAINT COMPILED: preserve official brand colours without legacy compiler remap. */
+/* PKR unified Home hierarchy — only layout and discoverability.
+   No gameplay, ledger, Worker or persistent-navigation geometry is changed. */
+.pkr-app.pkr-dashboard .pkr-home-heading-row{
+ display:flex;align-items:flex-end;justify-content:space-between;
+ flex-wrap:wrap;gap:12px;min-width:0;
+}
+.pkr-app.pkr-dashboard .pkr-home-heading-row>div{min-width:0}
+.pkr-app.pkr-dashboard .pkr-home-room-settings{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ min-height:44px;padding:9px 12px;white-space:normal;text-align:center;
+ border:1px solid var(--pkr-personal-line,#3E5071);border-radius:10px;
+ color:var(--pkr-personal-ink,#F5F5EF);background:transparent;
+ font:750 12px/1.3 var(--font-body),Inter,sans-serif;cursor:pointer;
+}
+.pkr-app.pkr-dashboard .pkr-home-room-settings svg{
+ width:17px;height:17px;flex:0 0 17px;color:var(--pkr-personal-accent,#C7FF3A);
+}
+.pkr-app.pkr-dashboard .pkr-home-room-settings:hover{
+ border-color:var(--pkr-personal-accent-line,#98BD45);
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid{
+ display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);
+ gap:clamp(10px,1.25vw,20px);width:100%;min-width:0;align-items:start;
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid>*{
+ min-width:0;width:100%;box-sizing:border-box;margin:0!important;
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-dual-nextgame{
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ gap:17px;min-height:0;padding:clamp(17px,2.2vw,26px);
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-dual-rsvp-summary{
+ display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding{
+ box-sizing:border-box!important;padding:clamp(17px,2vw,25px)!important;
+ min-width:0!important;min-height:0!important;height:auto;
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding:before{
+ content:none!important;display:none!important;
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding-footer{
+ min-width:0;display:flex;flex-wrap:wrap;gap:8px;
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding-controls{
+ min-width:0;flex:1 1 100%;width:100%;
+}
+.pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding-open{
+ min-width:0;max-width:100%;flex:1;
+}
+.pkr-app.pkr-dashboard .pkr-home-rsvp-board{
+ display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+ gap:12px;padding:clamp(18px,2.2vw,27px);min-height:225px;
+ background:#182A48;border-left:4px solid #C7FF3A;
+ color:#F5F5EF;
+}
+.pkr-app.pkr-dashboard .pkr-home-rsvp-board .pkr-dual-kicker{
+ display:flex;align-items:center;gap:6px;color:#C7FF3A;font-weight:850;
+ font-size:11px;letter-spacing:.09em;
+}
+.pkr-app.pkr-dashboard .pkr-home-rsvp-board h3{
+ margin:4px 0 0;color:#F5F5EF;
+ font:800 clamp(21px,2.3vw,30px)/1.2 var(--font-body),Inter,sans-serif;
+}
+.pkr-app.pkr-dashboard .pkr-home-rsvp-board p{
+ margin:0;color:#D2DCF0;font-size:13px;line-height:1.5;font-weight:600;
+}
+.pkr-app.pkr-dashboard .pkr-home-rsvp-board button{
+ margin-top:9px;
+ display:inline-flex;justify-content:space-between;align-items:center;gap:10px;
+ min-height:44px;max-width:100%;padding:10px 15px;border:1px solid #97ACCD;
+ border-radius:8px;background:#223D64;color:#F5F5EF;font-weight:750;font-size:12px;
+}
+.pkr-app.pkr-dashboard .pkr-home-tools{
+ margin-top:0!important;padding-top:12px!important;padding-bottom:0!important;
+}
+.pkr-app.pkr-dashboard .pkr-home-tools .pkr-dual-secondary-heading{margin-bottom:8px}
+.pkr-app.pkr-dashboard .pkr-home-tools .pkr-dual-utility-strip{
+ display:flex;gap:8px;flex-wrap:wrap;min-width:0;
+}
+.pkr-app.pkr-dashboard .pkr-home-tools .pkr-dual-utility-strip button{
+ flex:0 1 auto;min-width:0;min-height:44px;
+ font-size:12px!important;font-weight:750!important;
+ background:transparent!important;
+ border:1px solid var(--pkr-personal-line,#3E5071)!important;
+ color:var(--pkr-personal-ink,#F5F5EF)!important;
+ border-radius:9px!important;
+}
+.pkr-app.pkr-dashboard .pkr-home-tools .pkr-dual-utility-strip button svg{
+ color:var(--pkr-personal-accent,#C7FF3A)!important;
+}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-dual-nextgame{
+ background:transparent!important;border:1px solid var(--pkr-private-flat-20261129-line,#36435A)!important;
+ border-left:4px solid var(--pkr-private-flat-20261129-active,#C7FF3A)!important;
+ border-radius:0!important;box-shadow:none!important;
+}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding{
+ background:transparent!important;border:1px solid var(--pkr-private-flat-20261129-line,#36435A)!important;
+ border-radius:0!important;box-shadow:none!important;
+}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-app.pkr-dashboard .pkr-home-rsvp-board{
+ background:#E8EEF6!important;color:#122039!important;border-left-color:#1046F8!important;
+}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-app.pkr-dashboard .pkr-home-rsvp-board :is(h3,p,.pkr-dual-kicker){
+ color:#122039!important;
+}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-app.pkr-dashboard .pkr-home-rsvp-board button{
+ background:#10213B!important;color:#FFFFFF!important;border-color:#10213B!important;
+}
+.pkr-account-page :is(#pkr-account-room-appearance,#pkr-account-home-display){
+ scroll-margin-top:calc(90px + env(safe-area-inset-top));
+}
+@media(min-width:1100px){
+ .pkr-app.pkr-dashboard .pkr-install-prompt{display:none!important}
+}
+@media(min-width:1101px){
+ .pkr-app.pkr-dashboard .pkr-home-live-priority{
+  grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);
+ }
+}
+@media(max-width:1100px){
+ .pkr-app.pkr-dashboard .pkr-home-priority-grid{
+  grid-template-columns:minmax(0,1fr);
+ }
+ .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-dual-nextgame{
+  min-height:0;
+ }
+}
+@media(max-width:600px){
+ .pkr-app.pkr-dashboard .pkr-home-heading-row{align-items:flex-start;gap:9px}
+ .pkr-app.pkr-dashboard .pkr-home-room-settings{
+  font-size:12px;min-height:44px;max-width:100%;
+ }
+ .pkr-app.pkr-dashboard .pkr-home-priority-grid{gap:11px}
+ .pkr-app.pkr-dashboard .pkr-home-priority-grid .pkr-room-outstanding{padding:15px!important}
+ .pkr-app.pkr-dashboard .pkr-home-tools .pkr-dual-utility-strip button{
+  flex:1 1 calc(50% - 8px);min-width:0;white-space:normal;
+ }
+ .pkr-app.pkr-dashboard .pkr-home-rsvp-board{padding:18px}
+}
+@media(max-width:359px){
+ .pkr-app.pkr-dashboard .pkr-home-tools .pkr-dual-utility-strip button{
+  flex:1 1 100%;
+ }
+}
+
+/* The 218px desktop navigation must keep the actual PKR wordmark and its
+   small subline on two tidy lines, never split the tagline word-by-word. */
+@layer pkr-personal {
+ @media (min-width:1100px) {
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-primary-sidebar .pkr-no-desktop-brand{
+   display:flex!important;flex-flow:row nowrap!important;align-items:center!important;
+   gap:8px!important;margin:0 0 16px!important;padding:6px 2px 12px!important;
+   max-width:100%!important;overflow:visible!important;
+  }
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-primary-sidebar .pkr-no-desktop-brand .pkr-brand-mark--sidebar{
+   width:42px!important;height:42px!important;flex:0 0 42px!important;
+  }
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-primary-sidebar .pkr-no-desktop-brand>span{
+   display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+   justify-content:center!important;gap:2px!important;
+   flex:1 1 auto!important;width:auto!important;min-width:0!important;
+   padding:0!important;white-space:nowrap!important;
+  }
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-primary-sidebar .pkr-no-desktop-brand>span>strong{
+   font-size:27px!important;line-height:1!important;
+  }
+  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-primary-sidebar .pkr-no-desktop-brand>span>small{
+   display:block!important;width:auto!important;max-width:none!important;
+   white-space:nowrap!important;overflow:visible!important;word-break:normal!important;
+   font:750 6px/1.2 var(--font-body),Inter,sans-serif!important;
+   letter-spacing:0!important;
+  }
+ }
+}

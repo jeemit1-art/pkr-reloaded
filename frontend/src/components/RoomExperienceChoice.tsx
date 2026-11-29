@@ -33,8 +33,7 @@ export default function RoomExperienceChoice({roomId,canChange}:{roomId:string;c
  }
  return <div className="pkr-experience-choice" data-testid="pkr-room-appearance" data-room-id={roomId}
    data-layout={layout}>
-   <p>Choose the <strong>Command Centre</strong> or <strong>Live Poker</strong> layout for the Full dashboard and related club screens.
-    This is shared with your club. Game night remains available on Home.</p>
+   <p>Choose the <strong>Command Centre</strong> or <strong>Live Poker</strong> layout for the club's Home overview and related screens. This is shared with the club; Game Night Focus remains available under your personal Home display settings.</p>
    <div className="pkr-experience-choice-options" role="group" aria-label="Poker room appearance choices">
     <button type="button" onClick={()=>void choose('command')}
       disabled={!canChange||loading||saving}

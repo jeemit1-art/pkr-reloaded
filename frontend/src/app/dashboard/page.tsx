@@ -427,7 +427,7 @@ function DashboardInner() {
 
       {/* Install banner */}
       {showInstallBanner && (
-        <div style={{background:'var(--bg3)',borderBottom:'1px solid var(--border)',
+        <div className="pkr-install-prompt" style={{background:'var(--bg3)',borderBottom:'1px solid var(--border)',
           padding:'10px 20px',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}>
           <div>
             <span style={{fontSize:13,color:'var(--ivory)',fontWeight:500}}>Optional phone shortcut</span>

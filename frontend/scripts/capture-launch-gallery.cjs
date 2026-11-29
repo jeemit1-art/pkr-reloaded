@@ -146,12 +146,13 @@ async function captureCase(page,size,item,errors){
  }
 }
 const fullDashboard=mode=>async page=>{
- // Preserve the actual Game Night / Full dashboard toggle. The former
- // "Club control centre" button was removed from the approved design.
- const group=page.getByRole('group',{name:'Home view'});
- await group.getByRole('button',{name:'Full dashboard',exact:true}).click();
- const appearance=page.getByRole('group',{name:'Host poker room appearance'});
+ // Real room appearance is now changed under Account > Room settings.
+ await settle(page);
+ await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});
+ const appearance=page.getByRole('group',{name:'Poker room appearance choices'});
  await appearance.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ await settle(page);
+ await page.goto(BASE+'/dashboard?room='+room.id+'&home=full',{waitUntil:'domcontentloaded'});
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
 };
 const openTableTools=async page=>{await page.getByRole('button',{name:'Open table controls'}).click();await page.locator('.pkr-table-tools-dialog').waitFor({state:'visible'});};
@@ -161,9 +162,9 @@ async function captureApp(browser){
   try{
    const prefix=label+'-';
    const items=[
-    {id:prefix+'home',title:'Game night home',category:'Planning & club',route:'/dashboard?room='+room.id,ready:'[data-testid="private-club-host-home"]'},
-    {id:prefix+'command-centre',title:'Full dashboard · Command Centre',category:'Dashboard layouts',route:'/dashboard?room='+room.id,ready:'.pkr-app.pkr-dashboard',action:fullDashboard('command')},
-    {id:prefix+'live-dashboard',title:'Full dashboard · Live Poker',category:'Dashboard layouts',route:'/dashboard?room='+room.id,ready:'.pkr-app.pkr-dashboard',action:fullDashboard('live')},
+    {id:prefix+'home',title:'Game Night Focus (optional)',category:'Planning & club',route:'/dashboard?room='+room.id+'&home=night',ready:'[data-testid="private-club-host-home"]'},
+    {id:prefix+'command-centre',title:'Full dashboard · Command Centre',category:'Dashboard layouts',route:'/dashboard?room='+room.id+'&home=full',ready:'.pkr-app.pkr-dashboard',action:fullDashboard('command')},
+    {id:prefix+'live-dashboard',title:'Full dashboard · Live Poker',category:'Dashboard layouts',route:'/dashboard?room='+room.id+'&home=full',ready:'.pkr-app.pkr-dashboard',action:fullDashboard('live')},
    ];
    if(label==='mobile'||label==='desktop')items.push(
     {id:prefix+'games',title:'Game sessions',category:'Planning & club',route:'/events/'+room.id+'?tab=games',ready:'[data-testid="private-club-games"]'},
