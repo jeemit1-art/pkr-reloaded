@@ -15,6 +15,7 @@ import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import './RoomDashboardDual.css';
 import './RoomDashboardRefit.css';
 import './DashboardDiscoverability.css';
+import './HomeDashboardHierarchy.css';
 
 type Props={
   room:Event;
@@ -66,34 +67,36 @@ function PlayerAvatar({name,image,size='normal'}:{name:string;image?:string|null
 }
 
 export default function RoomDashboardDual({
-  room,games,history=[],leaders=[],members=[],rooms=[],viewerIsHost,viewerCanManageGames,
-  onRoomSelect,onCreateGame,onInvite,onScan,onMembers,onHistory,
-  userName,planName,searchValue,onSearchChange,onSignOut,onPlan,onRefreshData,refreshing,refreshError,
+  room,games,history=[],leaders=[],members=[],viewerIsHost,viewerCanManageGames,
+  onCreateGame,onInvite,onScan,onMembers,onHistory,
+  onRefreshData,refreshing,refreshError,
 }:Props){
   const router=useRouter();
   const canManageGames=viewerCanManageGames??viewerIsHost;
   const [layout,setLayout]=useState<RoomDashboardLayout>('command');
   const [layoutReady,setLayoutReady]=useState(false);
   const [layoutError,setLayoutError]=useState('');
-  const [saving,setSaving]=useState(false);
   const [gameDetail,setGameDetail]=useState<GameDetail|null>(null);
   const [gameError,setGameError]=useState(false);
   const [ledger,setLedger]=useState<RoomTransferLoad|null>(null);
   const [ledgerError,setLedgerError]=useState(false);
   const [profiles,setProfiles]=useState<RoomPlayerProfile[]>([]);
-  const [roomMenu,setRoomMenu]=useState(false);
-  const [accountMenu,setAccountMenu]=useState(false);
   const [clock,setClock]=useState(()=>Date.now());
-  const [homeView,setHomeView]=useState<'night'|'full'>('night');
+  const [homeView,setHomeView]=useState<'night'|'full'>('full');
   const [refreshKey,setRefreshKey]=useState(0);
-  // A personal home view is separate from the host's room-wide appearance.
-  // The existing authoritative command/live preference is never overwritten.
+  // Existing Game Night Focus remains available in Account settings, but the
+  // consolidated operational dashboard is the default on every device.
+  // A ?home=night/full link is supported for existing focused-view tests.
   useEffect(()=>{
-    try{if(localStorage.getItem('pkr_home_view:v1')==='full')setHomeView('full');}catch{}
+    try{
+      const requested=new URLSearchParams(window.location.search).get('home');
+      const stored=localStorage.getItem('pkr_home_view:v2');
+      setHomeView(requested==='night'||requested==='full'?requested:stored==='night'?'night':'full');
+    }catch{setHomeView('full');}
   },[]);
   const selectHomeView=(next:'night'|'full')=>{
     setHomeView(next);
-    try{localStorage.setItem('pkr_home_view:v1',next);}catch{}
+    try{localStorage.setItem('pkr_home_view:v2',next);}catch{}
   };
   useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
   const current=useMemo(()=>games.filter(game=>isCurrentGame(game)).sort((a,b)=>{
@@ -161,19 +164,6 @@ export default function RoomDashboardDual({
     return()=>{mounted=false};
   },[room.id]);
 
-  async function choose(next:RoomDashboardLayout){
-    if(!viewerIsHost||saving||!layoutReady||next===layout)return;
-    setSaving(true);setLayoutError('');
-    try{
-      const saved=await api.events.saveDashboardLayout(room.id,next);
-      if(saved.event_id!==room.id||saved.layout!==next)throw Error('The saved layout did not match.');
-      setLayout(saved.layout);
-      window.dispatchEvent(new CustomEvent('pkr:room-experience-saved',{detail:{roomId:room.id,layout:saved.layout}}));
-    }catch(e){
-      setLayoutError(e instanceof Error?e.message:'Unable to save room layout. Nothing changed.');
-      // No optimistic changes; current dashboard is unchanged on a failed write.
-    }finally{setSaving(false);}
-  }
   const openRoom=()=>router.push('/events/'+encodeURIComponent(room.id));
   const openGame=()=>featured&&router.push('/games/'+encodeURIComponent(featured.id));
   const openTable=()=>{
@@ -210,7 +200,6 @@ export default function RoomDashboardDual({
   const rsvps=gameDetail&&featured&&gameDetail.id===featured.id?gameDetail.rsvps:[];
   const going=rsvps.filter(r=>r.status==='yes');
   const maybe=rsvps.filter(r=>r.status==='maybe');
-  const otherRooms=rooms.filter(r=>r.id!==room.id&&r.status!=='ended');
   const roomMembers=members.length?members.length:room.member_count||0;
   const countAvailable=featured&&gameDetail?Math.max(0,featured.seats-seated.length):null;
   const leaderboard=leaders.slice().sort((a,b)=>b.total_net-a.total_net).slice(0,4);
@@ -249,11 +238,12 @@ export default function RoomDashboardDual({
 
   // All five primary destinations stay in the persistent navigation. These
   // small links expose host-only tasks without duplicating the navigation.
-  const featureHub=<section className="pkr-dual-block pkr-dual-secondary-tools" aria-label="Additional club tools">
-    <div className="pkr-dual-secondary-heading"><h3>Club management</h3><small>Useful extras for the host</small></div>
+  const featureHub=<section className="pkr-dual-block pkr-dual-secondary-tools pkr-home-tools" aria-label="Useful host actions">
+    <div className="pkr-dual-secondary-heading"><h3>Quick actions</h3><small>Only the tools relevant to your club</small></div>
     <div className="pkr-dual-utility-strip">
-      {canManageGames&&<button type="button" onClick={goRsvpSettings}><DashIcon name="table"/> RSVP settings</button>}
-      {canManageGames&&<button type="button" onClick={goMembers}><DashIcon name="people"/> Player invitations</button>}
+      {featured&&<button type="button" onClick={goGameNight}><DashIcon name="table"/> RSVPs & WhatsApp</button>}
+      {canManageGames&&featured&&<button type="button" onClick={goRsvpSettings}><DashIcon name="table"/> RSVP settings</button>}
+      {canManageGames&&<button type="button" onClick={goInvite}><DashIcon name="people"/> Player invitations</button>}
       <button type="button" onClick={goSchedule}><DashIcon name="calendar"/> Calendar</button>
       <button type="button" onClick={goNotificationSettings}><DashIcon name="chip"/> Notifications</button>
     </div>
@@ -261,10 +251,6 @@ export default function RoomDashboardDual({
 
   const focusGame=latestFeatured||settlements[0]||null;
   return <>
-    <div className="pkr-gn-home-switch" role="group" aria-label="Home view">
-      <button type="button" aria-pressed={homeView==='night'} onClick={()=>selectHomeView('night')}>Game night</button>
-      <button type="button" aria-pressed={homeView==='full'} onClick={()=>selectHomeView('full')}>Full dashboard</button>
-    </div>
     {homeView==='night'&&<div className="pkr-privateclub-host-surface">
       <PrivateClubHostHome room={room} featured={featured} active={!!active}
        going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}
@@ -294,68 +280,11 @@ export default function RoomDashboardDual({
     <section hidden={homeView!=='full'} className={'pkr-dual-root pkr-dual-'+layout} data-testid="dual-dashboard"
     data-layout={layout} data-room-id={room.id} aria-label="Poker room dashboard">
     <div className="pkr-dual-shell">
-      <header className="pkr-dual-toolbar">
-        <div className="pkr-dual-toolbar-lead">
-          <span className="pkr-dual-suit"><PkrGlyph name="spade" size={32}/></span>
-          <div className="pkr-dual-brand-copy"><strong>PKR</strong><small>PRIVATE POKER CLUB</small></div>
-          {planName&&<span className="pkr-dual-plan-pill">{planName}</span>}
-        </div>
-        {onSearchChange&&<label className="pkr-dual-search"><PkrGlyph name="search"/>
-          <input aria-label="Search poker rooms" value={searchValue||''}
-            onChange={event=>onSearchChange(event.target.value)} placeholder="Search poker rooms…"/>
-        </label>}
-        {rooms.length>1&&onRoomSelect?
-          <div className="pkr-dual-room-selector">
-            <button type="button" aria-expanded={roomMenu} aria-haspopup="listbox"
-              onClick={()=>setRoomMenu(v=>!v)}>{room.name} <span aria-hidden="true">⌄</span></button>
-            {roomMenu&&<div className="pkr-dual-room-menu" role="listbox">
-              {[room,...otherRooms].map(r=><button key={r.id} type="button" role="option"
-                aria-selected={r.id===room.id} onClick={()=>{setRoomMenu(false);onRoomSelect(r.id);}}>
-                {r.name}{r.id===room.id&&<PkrGlyph name="check" size={16}/>}</button>)}
-            </div>}
-          </div>:
-          <button className="pkr-dual-room-label" type="button" onClick={openRoom}>
-            {room.name} <span>↗</span></button>}
-        {onSignOut&&<div className="pkr-dual-account">
-          <button className="pkr-dual-account-trigger" type="button" aria-label="Open account menu"
-            aria-expanded={accountMenu} onClick={()=>setAccountMenu(v=>!v)}>
-            {(userName||'P').trim().slice(0,1).toUpperCase()}
-          </button>
-          {accountMenu&&<div className="pkr-dual-account-popover">
-            <strong>{userName||'PKR member'}</strong>
-            {onSearchChange&&<label className="pkr-dual-account-search">
-              <span>Search rooms</span>
-              <input aria-label="Search poker rooms in account menu" value={searchValue||''}
-                onChange={event=>onSearchChange(event.target.value)} placeholder="Room name…"/>
-            </label>}
-            {onPlan&&<button type="button" onClick={()=>{setAccountMenu(false);onPlan();}}>Manage plan</button>}
-            <button type="button" onClick={()=>{setAccountMenu(false);onSignOut();}}>Sign out</button>
-          </div>}
-        </div>}
-      </header>
-      <div className="pkr-dual-switcher" aria-label="Poker room appearance">
-        <div className="pkr-dual-switcher-heading">
-          <span className="pkr-dual-diamond"><PkrGlyph name="grid"/></span>
-          <div><strong>Room appearance</strong>
-            <small>{viewerIsHost?'Shared club layout · Full dashboard and related screens':
-              'Command Centre or Live Poker · selected by your host'}</small></div>
-        </div>
-        {viewerIsHost&&<div className="pkr-dual-switch-actions" role="group" aria-label="Host poker room appearance">
-          <button type="button" aria-pressed={layoutReady&&layout==='command'}
-            disabled={!layoutReady||saving} onClick={()=>void choose('command')}
-            className={layout==='command'?'active':''}>
-            <PkrGlyph name="grid"/> <span>Command Centre</span></button>
-          <button type="button" aria-pressed={layoutReady&&layout==='live'}
-            disabled={!layoutReady||saving} onClick={()=>void choose('live')}
-            className={layout==='live'?'active':''}>
-            <PkrGlyph name="table"/> <span>Live Poker</span></button>
-        </div>}
-      </div>
       {layoutError&&<p role="alert" className="pkr-dual-error">{layoutError}</p>}
       {!layoutReady?<div role="status" className="pkr-dual-wait">Loading the room's saved layout…</div>:layout==='command'?<>
-        <div className="pkr-dual-heading">
-          <span className="pkr-dual-kicker">YOUR ROOM DASHBOARD</span>
-          <h2>Everything for <em>game night.</em></h2>
+        <div className="pkr-dual-heading pkr-home-heading-row">
+          <div><span className="pkr-dual-kicker">YOUR ROOM DASHBOARD</span><h2>Everything for <em>game night.</em></h2></div>
+          <button type="button" className="pkr-home-room-settings" onClick={()=>router.push('/account#pkr-account-room-appearance')}><PkrGlyph name="settings"/> Room settings</button>
         </div>
         <section className="pkr-dual-hero pkr-dual-hero-command">
           <div className="pkr-dual-hero-text">
@@ -372,7 +301,7 @@ export default function RoomDashboardDual({
           <div className="pkr-dual-hero-image" aria-hidden="true"><PkrGlyph name="spade" size={72}/></div>
           <CasinoStageArt kind="games"/>
         </section>
-        <RoomOutstandingCard roomId={room.id}/>
+        <div className="pkr-home-priority-grid">
         <section className={'pkr-dual-nextgame'+(!featured?' pkr-nextgame-empty':'')}>
           <div><span className="pkr-dual-kicker"><PkrGlyph name="schedule"/> NEXT GAME NIGHT</span>
             <h3>{featured?niceDate(featured.scheduled_at):'No session scheduled'}</h3>
@@ -387,6 +316,9 @@ export default function RoomDashboardDual({
             <button className="pkr-schedule-cta" type="button" onClick={featured?goRsvp:goCreate}><PkrGlyph name="schedule"/><span>{featured?'RSVP & game details':'Schedule a game'}</span><span aria-hidden="true">→</span></button>
           </div>
         </section>
+        <RoomOutstandingCard roomId={room.id}/>
+        </div>
+        {featureHub}
         <div className="pkr-dual-metrics">
           {featured?<RecordMetric bare request={{kind:'players',title:'Recorded buy-ins',gameId:featured.id,measure:'buyins'}}><span><PkrGlyph name="settle"/> Recorded buy-ins</span><strong>{money(totalBuyins)}</strong><small>{active?'Current live table':'Saved game records'}</small></RecordMetric>:
             <button type="button" onClick={openRoom}><span><PkrGlyph name="settle"/> Recorded buy-ins</span><strong>—</strong><small>Open a live game to view</small></button>}
@@ -420,10 +352,9 @@ export default function RoomDashboardDual({
               </button>):<p className="pkr-dual-empty">Game and payment history will appear here.</p>}
           </section>
         </div>
-        {featureHub}
       </>:<>
-        <div className="pkr-dual-heading"><span className="pkr-dual-kicker">YOUR LIVE POKER HUB</span>
-          <h2>The table is <em>calling.</em></h2></div>
+        <div className="pkr-dual-heading pkr-home-heading-row"><div><span className="pkr-dual-kicker">YOUR LIVE POKER HUB</span><h2>The table is <em>calling.</em></h2></div>
+          <button type="button" className="pkr-home-room-settings" onClick={()=>router.push('/account#pkr-account-room-appearance')}><PkrGlyph name="settings"/> Room settings</button></div>
         <section className="pkr-dual-hero pkr-dual-hero-live">
           <div className="pkr-dual-hero-text">
             <div className="pkr-dual-eyebrow"><span>TONIGHT'S GAME</span><span className="pkr-dual-status" data-game-state={active?'live':featured?'upcoming':'empty'}>{liveLabel}</span></div>
@@ -442,6 +373,18 @@ export default function RoomDashboardDual({
           </div><div className="pkr-dual-hero-image pkr-dual-hero-cards" aria-hidden="true"><PkrGlyph name="spade" size={72}/></div>
           <CasinoStageArt kind="games"/>
         </section>
+        <div className="pkr-home-priority-grid pkr-home-live-priority">
+          <section className="pkr-home-rsvp-board" aria-label="Upcoming game and attendance">
+            <span className="pkr-dual-kicker"><PkrGlyph name="schedule"/> GAME NIGHT & RSVPs</span>
+            <h3>{featured?niceDate(featured.scheduled_at):'No game scheduled'}</h3>
+            <p>{featured?seatText+' · '+going.length+' going · '+maybe.length+' maybe':'Schedule a game to start collecting RSVPs.'}</p>
+            <button type="button" onClick={featured?goGameNight:goCreate}>
+              {featured?'View live RSVPs & WhatsApp':'Schedule a game'} <span aria-hidden="true">→</span>
+            </button>
+          </section>
+          <RoomOutstandingCard roomId={room.id}/>
+        </div>
+        {featureHub}
         <div className="pkr-dual-highlights">
           <button type="button" onClick={goPayments}><span><DashIcon name="wallet"/></span><strong>{paymentLabel}</strong><small>Outstanding payments</small></button>
           <RecordMetric bare disabled={!featured} request={{kind:'rsvps',title:'RSVPs not confirmed going',gameId:featured?.id,filter:'not-confirmed'}}><span><DashIcon name="calendar"/></span><strong>{featured?rsvps.length-going.length:'—'}</strong><small>Not confirmed going</small></RecordMetric>
@@ -533,8 +476,6 @@ export default function RoomDashboardDual({
               <small>{transfer.paid_at?niceDate(transfer.paid_at):'Paid date not recorded'}</small></span>
             </button>)}</div>:<p className="pkr-dual-empty">No confirmed payments recorded in this room.</p>}
         </section>
-        <RoomOutstandingCard roomId={room.id}/>
-        {featureHub}
       </>}
     </div>
   </section>
