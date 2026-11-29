@@ -217,3 +217,10 @@
 }
 .no-demo-app :is(.no-demo-filter button,.no-demo-segment button,
  .no-demo-bottom button,.no-demo-sidebar nav button){font-weight:650;}
+
+/* The preview uses the real full or compact wordmark, matching production. */
+.no-demo-app .no-demo-sidebrand img{width:100%;max-width:185px;height:auto;object-fit:contain}
+.no-demo-app .no-demo-mobile-logo img{width:108px;height:auto;object-fit:contain}
+.no-demo-app img[src="/brand/pkr-powerplay-wordmark-badge.svg"]{width:100px;height:40px;max-width:100%;object-fit:contain;flex-shrink:0}
+.no-demo-app .no-demo-pass-strip img{width:85px;height:34px}
+@media(max-width:700px){.no-demo-app .no-demo-record-head>img{display:none}}
