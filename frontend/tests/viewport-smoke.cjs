@@ -791,6 +791,9 @@ async function test(){
          else if(await seatMap.locator('button').count()!==8)errors.push(size.name+' RSVP seat count is not based on game');
        }
        const choices=page.locator('.pkr-guest-options');
+       // Layout navigation can hydrate a landscape RSVP after the first paint.
+       // Wait for the actual fictional response buttons before asserting layout.
+       await choices.getByRole('button',{name:/May not come/}).waitFor({state:'visible',timeout:12000}).catch(()=>{});
        const maybe=choices.getByRole('button',{name:/May not come/});
        const out=choices.getByRole('button',{name:/Out/});
        const coming=choices.getByRole('button',{name:/Coming after work/});
