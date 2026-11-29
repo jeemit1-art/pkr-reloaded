@@ -34,7 +34,9 @@ These are source changes, not evidence of a signed or device-tested store releas
   DeviceNotRegistered. Push receipts are checked hourly. Receipt acceptance
   does **not** guarantee notification display.
 - A short, original poker-chip alert sound is bundled for the native
-  application and enabled on the high-importance Android channel. iOS
+  application and enabled on the high-importance Android channel. The Android
+  resource is `pkr_alert.wav`; EAS iOS builds retain `pkr-alert.wav` to match
+  the existing push payload. For manual iOS prebuild use `PKR_NATIVE_BUILD_PLATFORM=ios`. iOS
   notification volume, Silent Mode and Focus remain controlled by Apple.
   Android channel sound/vibration are also subject to device settings.
 - Real push is **deliberately disabled by default** using
