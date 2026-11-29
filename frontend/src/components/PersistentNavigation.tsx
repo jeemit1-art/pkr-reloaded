@@ -137,7 +137,10 @@ export default function PersistentNavigation(){
   <aside className="pkr-persistent-nav pkr-primary-sidebar" aria-label={areaLabel}>
    <div className="pkr-persistent-brand pkr-no-desktop-brand pkr-powerplay-sidebar-brand">
     <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar"
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar pkr-powerplay-on-dark"
+      alt="PKR — The Night Is On" decoding="async"/>
+    <img src="/brand/pkr-powerplay-logo-light.svg" width={1200} height={410}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar pkr-powerplay-on-light"
       alt="PKR — The Night Is On" decoding="async"/>
    </div>
    <div className="pkr-persistent-room">
@@ -174,7 +177,9 @@ export default function PersistentNavigation(){
   <div className="pkr-primary-mobile-utility" aria-label="Poker club and account">
    <span className="pkr-primary-mobile-mark pkr-no-mobile-brand pkr-powerplay-mobile-brand" aria-hidden="true">
     <img src="/brand/pkr-powerplay-wordmark-compact.svg" width={1110} height={385}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile" alt="" decoding="async"/>
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile pkr-powerplay-on-dark" alt="" decoding="async"/>
+    <img src="/brand/pkr-powerplay-wordmark-compact-light.svg" width={1110} height={385}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile pkr-powerplay-on-light" alt="" decoding="async"/>
    </span><span className="pkr-no-mobile-role">{member?'PLAYER':'HOST'}</span>
    {roomChoices.length>1?
      <select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>

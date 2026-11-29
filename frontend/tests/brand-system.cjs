@@ -41,6 +41,9 @@ assert(empty.includes('pkr-powerplay-lockup--empty')&&empty.includes('/brand/pkr
 const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');
 assert(compact.includes('url(#silver)')&&compact.includes('url(#blue)')&&compact.includes('url(#lime)'),'Mobile letters must keep the three approved colours');
 assert(!compact.includes('THE NIGHT IS ON'),'Compact header should not shrink the tagline to unreadable sizes');
+const compactLight=read('public/brand/pkr-powerplay-wordmark-compact-light.svg');
+assert(compactLight.includes('url(#silver)')&&compactLight.includes('url(#blue)')&&compactLight.includes('url(#lime)'),'Light mode must also keep the approved three colours');
+assert(read('src/app/pkr-powerplay-identity.css').includes('html[data-pkr-personal-theme="light"] .pkr-powerplay-on-dark'),'Light appearance must switch to the approved high-contrast logo');
 for(const p of ['src/app/games/[id]/rsvp/page.tsx','src/app/phone-invite/[token]/page.tsx','src/app/mobile-login/page.tsx']){
  const src=read(p);
  assert(src.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'PKR entry/RSVP screen must show the official multicolour compact logo: '+p);

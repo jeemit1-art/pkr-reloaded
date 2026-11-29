@@ -117,7 +117,9 @@ export default function PrivateClubGamesLobby(p:Props){
   <section className="pkr-cf-empty" role="status" aria-label={filter==='upcoming'?'No upcoming games':filter==='live'?'No live games':'No completed games'}>
    <span className="pkr-no-empty-icon pkr-powerplay-empty-brand" aria-hidden="true">
     <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--empty" alt="" decoding="async"/>
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-dark" alt="" decoding="async"/>
+    <img src="/brand/pkr-powerplay-logo-light.svg" width={1200} height={410}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-light" alt="" decoding="async"/>
    </span>
    <div className="pkr-cf-empty-content">
     <h2>{filter==='upcoming'?'Ready for the next deal?':filter==='live'?'No live table right now':'No completed nights yet'}</h2>

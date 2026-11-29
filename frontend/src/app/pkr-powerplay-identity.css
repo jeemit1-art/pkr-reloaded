@@ -59,6 +59,10 @@
   }
  }
 }
+/* Only one official colourway is visible in each device appearance. */
+.pkr-powerplay-on-light{display:none!important}
+html[data-pkr-personal-theme="light"] .pkr-powerplay-on-dark{display:none!important}
+html[data-pkr-personal-theme="light"] .pkr-powerplay-on-light{display:block!important}
 /* Keep non-Private-Club skins using the same wordmark even outside personalised paint. */
 .pkr-primary-sidebar .pkr-powerplay-lockup--sidebar{display:block;max-width:100%;height:auto;object-fit:contain}
 .pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile{display:block;max-width:100%;height:auto;object-fit:contain}
