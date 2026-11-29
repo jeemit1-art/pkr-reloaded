@@ -36,7 +36,7 @@
    background:var(--pkr-light-canvas)!important;background-image:none!important;color:var(--pkr-light-ink)!important;
   }
   /* The same opaque, light shell on every destination. */
-  & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-primary-bottom-nav.pkr-universal-bottom-nav,.pkr-primary-mobile-utility::before){
+  & :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-primary-bottom-nav.pkr-universal-bottom-nav), & .pkr-primary-mobile-utility::before{
    background:var(--pkr-light-panel)!important;background-image:none!important;border-color:var(--pkr-light-line)!important;
    color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
    box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
@@ -224,6 +224,38 @@
   & :is(input[type="checkbox"],input[type="radio"]){accent-color:#334155!important}
   & :is(button,a,input,select,textarea,summary):focus-visible{
    outline:2px solid #334155!important;outline-offset:3px!important;
+  }
+
+  /* The sidebar's auxiliary controls are part of the light shell too. */
+  & .pkr-primary-sidebar-footer button{
+   background:var(--pkr-light-field)!important;background-image:none!important;
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+   border:1px solid var(--pkr-light-line)!important;box-shadow:none!important;
+  }
+  & .pkr-primary-sidebar-footer button:is(.active,[aria-current="page"]){
+   background:var(--pkr-light-hero)!important;color:var(--pkr-light-lime)!important;
+   -webkit-text-fill-color:var(--pkr-light-lime)!important;border-color:var(--pkr-light-hero-line)!important;
+  }
+  & .pkr-primary-sidebar-footer button:is(.active,[aria-current="page"]) :is(span,small,strong,svg){
+   color:var(--pkr-light-lime)!important;-webkit-text-fill-color:var(--pkr-light-lime)!important;
+  }
+  & .pkr-experience-stage.pkr-experience-payments .pkr-experience-command-stat{
+   background:var(--pkr-light-hero-panel)!important;background-image:none!important;border:1px solid var(--pkr-light-hero-line)!important;border-radius:8px!important;
+  }
+  & .pkr-experience-stage.pkr-experience-payments .pkr-experience-command-stat strong{
+   color:var(--pkr-light-lime)!important;-webkit-text-fill-color:var(--pkr-light-lime)!important;
+  }
+  & .pkr-experience-stage.pkr-experience-payments .pkr-experience-command-stat :is(span,small){
+   color:var(--pkr-light-hero-muted)!important;-webkit-text-fill-color:var(--pkr-light-hero-muted)!important;
+  }
+  & .pkr-payments-controls-links>span{
+   color:var(--pkr-light-muted)!important;-webkit-text-fill-color:var(--pkr-light-muted)!important;
+  }
+  & .pkr-app.pkr-game-detail .pkr-metric-trigger .display~div{
+   color:var(--pkr-light-muted)!important;-webkit-text-fill-color:var(--pkr-light-muted)!important;
+  }
+  & #settings-panel-appearance :is(.pkr-experience-choice-options,[data-testid="host-home-settings"],.pkr-no-mode-choices) button small{
+   color:#394C67!important;-webkit-text-fill-color:#394C67!important;
   }
  }
 }
