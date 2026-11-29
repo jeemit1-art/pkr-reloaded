@@ -43,7 +43,7 @@ export default function GamePage() {
   }, [id]);
 
   useEffect(()=>{
-    if(!isHost||game?.status!=='settled')return;
+    if(!isHost||game?.status!=='settled'||game?.historical_import)return;
     let active=true;
     api.games.settlementControl(id).then(value=>{
       if(active){setSettlementControl(value);setReminderChoice(value.reminders_enabled)}
@@ -53,7 +53,7 @@ export default function GamePage() {
         :'Payment notification controls are currently unavailable.');
     });
     return()=>{active=false};
-  },[isHost,game?.status,id]);
+  },[isHost,game?.status,game?.historical_import,id]);
 
   async function sendSettlementNotifications(){
     if(sendingSettlement)return;
@@ -282,7 +282,7 @@ export default function GamePage() {
         {game.status==='settled'&&<GameRecap key={game.id} game={game} isHost={isHost} onShare={()=>setShowResultsShare(true)}/>}
 
         {/* Payment collection is a separate step after final results and end game. */}
-        {isHost&&game.status==='settled'&&(
+        {isHost&&game.status==='settled'&&!game.historical_import&&(
           <section className="card" aria-label="Settlement notification centre"
             style={{padding:'16px',marginBottom:16,border:'1px solid var(--gold-dim)'}}>
             <h3 style={{fontSize:16,margin:'0 0 8px'}}>Settlement notifications</h3>
@@ -398,7 +398,7 @@ export default function GamePage() {
         )}
 
         {/* Host actions */}
-        {isHost && game.status!=='cancelled' && (
+        {isHost && game.status!=='cancelled' && !game.historical_import && (
           <div style={{marginTop:24}}>
             <div style={{fontSize:9,letterSpacing:'0.18em',textTransform:'uppercase',
               color:'var(--faint)',fontFamily:'var(--font-body),sans-serif',fontWeight:500,marginBottom:12}}>
