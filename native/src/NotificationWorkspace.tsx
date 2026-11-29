@@ -1,0 +1,75 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
+import {Action,Panel,palette} from './NativeWorkspace';
+import {getNotices,markNoticeRead,getNoticePreferences,saveNoticePreference,getQuietHours,saveQuietHours} from './api';
+import type {Notice,NoticeCategory,NoticePreferences,QuietHours} from './api';
+import {savedDate} from './records';
+const categories:readonly {id:NoticeCategory;label:string}[]=[{id:'game',label:'Game updates'},{id:'rsvp',label:'RSVP and attendance'},{id:'results',label:'Saved results'},{id:'payment',label:'Payment record updates'},{id:'host',label:'Host requests'}];
+const validCategory=(x:string):x is NoticeCategory=>categories.some(c=>c.id===x);
+const errorText=(e:unknown)=>e instanceof Error?e.message:'Notification records unavailable.';
+const hour=(s:string)=>/^\d{1,2}$/.test(s)&&Number(s)>=0&&Number(s)<=23;
+export default function NotificationWorkspace({roomId,refreshKey,onOpen}:{roomId:string;refreshKey:number;onOpen:(category:NoticeCategory)=>void}){
+ const [items,setItems]=useState<Notice[]|null>(null),[prefs,setPrefs]=useState<NoticePreferences|null>(null),[quiet,setQuiet]=useState<QuietHours|null>(null);
+ const [available,setAvailable]=useState<boolean|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[busy,setBusy]=useState(false);
+ const [enabled,setEnabled]=useState(false),[start,setStart]=useState('22'),[end,setEnd]=useState('07'),[timezone,setTimezone]=useState('Australia/Brisbane');
+ const alive=useRef(false),lock=useRef(false);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
+ useEffect(()=>{
+  let active=true;setLoading(true);setError('');setItems(null);setPrefs(null);
+  Promise.all([getNotices(roomId),getNoticePreferences(roomId),getQuietHours(roomId)]).then(([inbox,p,q])=>{
+   if(!active)return;
+   if(!Array.isArray(inbox.items)||inbox.items.some(i=>!i||i.event_id!==roomId||typeof i.id!=='string'||typeof i.title!=='string'||typeof i.body!=='string'||!Number.isSafeInteger(i.created_at))||new Set(inbox.items.map(i=>i.id)).size!==inbox.items.length||!Array.isArray(p.preferences)||p.preferences.some(i=>!validCategory(i.category)||typeof i.enabled!=='boolean'))throw Error('Notification room or preference records could not be verified.');
+   setItems(inbox.items);setAvailable(inbox.available&&p.available&&q.available);setPrefs(p);setQuiet(q.quiet);
+   setEnabled(!!q.quiet);setStart(q.quiet?String(q.quiet.start_hour).padStart(2,'0'):'22');setEnd(q.quiet?String(q.quiet.end_hour).padStart(2,'0'):'07');setTimezone(q.quiet?.timezone||'Australia/Brisbane');
+  }).catch(e=>{if(active)setError(errorText(e))}).finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false};
+ },[roomId,refreshKey,reload]);
+ async function run(work:()=>Promise<{ok:boolean}>,message:string){
+  if(lock.current||!alive.current||!available)return;
+  lock.current=true;setBusy(true);setNotice('');setError('');
+  try{const r=await work();if(!r.ok)throw Error('Server did not confirm the update.');if(alive.current)setNotice(message)}
+  catch(e){if(alive.current)setError(errorText(e))}
+  finally{lock.current=false;if(alive.current){setBusy(false);setReload(v=>v+1)}}
+ }
+ function quietSave(){
+  if(enabled&&(!hour(start)||!hour(end)||Number(start)===Number(end))){setError('Enter different start and finish hours, from 00 to 23.');return;}
+  try{new Intl.DateTimeFormat('en-AU',{timeZone:timezone});}catch{setError('Enter a valid timezone.');return;}
+  void run(()=>saveQuietHours(roomId,enabled?{enabled:true,start_hour:Number(start),end_hour:Number(end),timezone}:{enabled:false}),'Quiet hours updated.');
+ }
+ return <>
+  <Panel title="Notification centre" kicker="YOUR CLUB INBOX">
+   <Text style={s.body}>Saved notifications for this club. Quiet or missed device notifications can still appear here.</Text>
+   {loading?<ActivityIndicator color={palette.navy}/>:error?<Text accessibilityRole="alert" style={s.warning}>{error}</Text>:!available?<Text style={s.body}>The inbox is not enabled in this environment.</Text>:<>
+    <Text style={s.count}>{items?.filter(i=>i.read_at==null).length||0} unread in the latest {items?.length||0} records</Text>
+    {items?.length?items.map(i=><View key={i.id} style={[s.item,i.read_at==null?s.unread:null]}>
+     <Text style={s.title}>{i.title}</Text><Text style={s.body}>{i.body}</Text><Text style={s.caption}>{savedDate(i.created_at)} · {i.read_at==null?'Unread':'Read'}</Text>
+     {i.read_at==null&&<Action label="Mark as read" secondary disabled={busy} onPress={()=>void run(()=>markNoticeRead(i.id),'Notification marked as read.')}/>}
+     {validCategory(i.category)&&<Action label={i.category==='payment'?'Open payment records':i.category==='results'?'Open results':i.category==='host'?'Open club':'Open game night'} secondary disabled={busy} onPress={()=>onOpen(i.category as NoticeCategory)}/>}
+    </View>):<Text style={s.body}>No notifications have been recorded for this club.</Text>}
+   </>}
+   {!!notice&&<Text style={s.warning}>{notice}</Text>}
+   <Action label="Refresh inbox" secondary disabled={busy} onPress={()=>setReload(v=>v+1)}/>
+  </Panel>
+  {available&&prefs&&<Panel title="Club notification preferences">
+   {categories.map(c=><View key={c.id} style={s.pref}><Text style={s.prefText}>{c.label}</Text><Switch accessibilityLabel={c.label} value={prefs.preferences.find(p=>p.category===c.id)?.enabled!==false} disabled={busy||loading} onValueChange={v=>void run(()=>saveNoticePreference(roomId,c.id,v),c.label+' preference updated.')}/></View>)}
+   <View style={s.pref}><Text style={s.prefText}>Quiet hours</Text><Switch accessibilityLabel="Quiet hours" value={enabled} disabled={busy} onValueChange={setEnabled}/></View>
+   {enabled&&<>
+    <Text style={s.body}>Notifications within this window remain in your inbox. Times use the selected timezone.</Text>
+    <Text style={s.caption}>Start hour (00–23)</Text><TextInput accessibilityLabel="Quiet hours start" value={start} onChangeText={setStart} keyboardType="number-pad" maxLength={2} editable={!busy} style={s.field}/>
+    <Text style={s.caption}>End hour (00–23)</Text><TextInput accessibilityLabel="Quiet hours end" value={end} onChangeText={setEnd} keyboardType="number-pad" maxLength={2} editable={!busy} style={s.field}/>
+    <Text style={s.caption}>Timezone</Text><TextInput accessibilityLabel="Quiet hours timezone" value={timezone} onChangeText={setTimezone} autoCapitalize="none" autoCorrect={false} editable={!busy} style={s.field}/>
+   </>}
+   {quiet&&<Text style={s.body}>Saved: {String(quiet.start_hour).padStart(2,'0')}:00 – {String(quiet.end_hour).padStart(2,'0')}:00 · {quiet.timezone}</Text>}
+   <Action label="Save quiet hours" disabled={busy||loading} onPress={quietSave}/>
+  </Panel>}
+ </>;
+}
+const s=StyleSheet.create({
+ body:{fontSize:14,lineHeight:21,color:palette.muted},title:{fontSize:16,fontWeight:'800',color:palette.ink},
+ caption:{fontSize:12,color:palette.muted},count:{fontSize:15,fontWeight:'800',color:palette.ink},
+ item:{borderColor:palette.line,borderWidth:1,borderRadius:12,padding:12,gap:8},
+ unread:{borderLeftWidth:4,borderLeftColor:palette.coral},
+ warning:{backgroundColor:palette.soft,borderRadius:10,padding:12,color:palette.ink,fontSize:14,lineHeight:20},
+ pref:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,minHeight:48},prefText:{flex:1,fontSize:15,fontWeight:'700',color:palette.ink},
+ field:{minHeight:48,backgroundColor:palette.bg,color:palette.ink,borderColor:palette.line,borderWidth:1,borderRadius:10,paddingHorizontal:12,fontSize:16}
+});
