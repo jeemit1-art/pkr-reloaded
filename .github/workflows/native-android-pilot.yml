@@ -1,0 +1,75 @@
+name: PKR Android private staging APK
+on:
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-android-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  staging-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Validate native source and isolated configuration
+        working-directory: native
+        run: |
+          npm test
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          npm ci --no-audit --no-fund
+          npx --no-install expo install --check
+          npm run typecheck
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/pkr-pilot-config.json"
+          node -e 'const c=require(process.env.RUNNER_TEMP+"/pkr-pilot-config.json");if(c.name!=="PKR Test"||c.android.package!=="app.mypkr.mobile.staging"||c.ios.bundleIdentifier!=="app.mypkr.mobile.staging"||c.extra.environment!=="staging")throw Error("Pilot isolation failed")'
+      - name: Generate Android native project
+        working-directory: native
+        run: npx --no-install expo prebuild --platform android --no-install --clean
+      - name: Compile standalone Android staging APK
+        working-directory: native/android
+        run: |
+          if [ -n "${JAVA_HOME_17_X64:-}" ]; then
+            export JAVA_HOME="$JAVA_HOME_17_X64"
+            export PATH="$JAVA_HOME/bin:$PATH"
+          fi
+          ./gradlew --no-daemon :app:assembleRelease
+      - name: Sign a disposable staging-only APK and verify package
+        working-directory: native/android
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$BUILD_TOOLS"
+          AAPT="$(dirname "$BUILD_TOOLS")/aapt"
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$APK"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='app.mypkr.mobile.staging'"
+          KEY="$RUNNER_TEMP/pkr-disposable-pilot.p12"
+          PASS=$(openssl rand -hex 24)
+          trap 'rm -f "$KEY"' EXIT
+          keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass "$PASS" -keypass "$PASS" -alias staging-pilot -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=PKR Disposable Staging Pilot'
+          mkdir -p "$RUNNER_TEMP/pkr-android-pilot"
+          "$BUILD_TOOLS" sign --ks "$KEY" --ks-key-alias staging-pilot --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" "$APK"
+          "$BUILD_TOOLS" verify --verbose "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk"
+          "$AAPT" dump badging "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" | grep -F "package: name='app.mypkr.mobile.staging'"
+          cd "$RUNNER_TEMP/pkr-android-pilot"
+          sha256sum PKR-Test-staging.apk > SHA256SUMS.txt
+          printf 'PKR Test - staging only. This disposable test certificate is not a production signing identity. Uninstall before installing a differently signed pilot. Use approved staging accounts only. Remote push requires separate EAS/FCM configuration.\n' > READ-ME.txt
+      - name: Retain signed private staging APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PKR-Android-staging-pilot
+          path: ${{ runner.temp }}/pkr-android-pilot/
+          retention-days: 14
+          if-no-files-found: error
