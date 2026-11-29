@@ -1,0 +1,74 @@
+'use strict';
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
+const routes=[
+ ['home','/dashboard?home=night','[data-testid="private-club-host-home"]','.pkr-no-host-hero','.pkr-app.pkr-dashboard','.pkr-app.pkr-dashboard>.pkr-content'],
+ ['games','/events/'+room.id+'?tab=games','[data-testid="private-club-games"]','.pkr-no-games-hero','.pkr-app.pkr-event','.pkr-app.pkr-event>.pkr-content'],
+ ['players','/events/'+room.id+'?tab=members','.pkr-no-members','.pkr-no-members','.pkr-app.pkr-event','.pkr-app.pkr-event>.pkr-content'],
+ ['results','/results?room='+room.id,'[data-testid="private-club-results"]','.pkr-no-results','.pkr-results-page','.pkr-primary-page-inner'],
+ ['payments','/payments?room='+room.id,'[data-testid="private-club-cashier"]','.pkr-no-payments-hero','.pkr-gn-payment-workspace','.pkr-gn-payments'],
+ ['ledger','/payments?room='+room.id+'&paymentsView=ledger','.pkr-gn-payment-ledger .pkr-vnext-insights',null,'.pkr-gn-payment-workspace','.pkr-gn-payment-ledger']
+];
+const sizes=process.env.PKR_WIDTHS?process.env.PKR_WIDTHS.split(',').map(Number):[320,390,768,1440,2200];
+const themes=process.env.PKR_THEMES?process.env.PKR_THEMES.split(','):['dark','light'];
+const roles=process.env.PKR_ROLES?process.env.PKR_ROLES.split(','):['host','member'];
+const only=process.env.PKR_ROUTE;
+const out='/tmp/pkr-five-pages';fs.mkdirSync(out,{recursive:true});
+const failures=[];const metrics=[];
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+ for(const role of roles)for(const theme of themes)for(const width of sizes){
+  const context=await browser.newContext({viewport:{width,height:width<500?873:1000},deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU',timezoneId:'Australia/Brisbane'});
+  const fixture=createFixture();fixture.state.role=role;
+  await context.addInitScript(({stored,theme})=>{
+   Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));
+   localStorage.setItem('pkr_personal_visual_style_v1','private-club');
+   localStorage.setItem('pkr_personal_appearance_v1',theme);
+  },{stored:initialStorage,theme});
+  await context.route('**/*',async route=>{
+   const req=route.request(),url=new URL(req.url());
+   if(url.origin===BASE)return route.continue();
+   if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();
+   try{return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(fixture.resolve(url,req.method(),req.postData()))})}
+   catch(e){return route.fulfill({status:404,contentType:'application/json',body:'{"error":"Synthetic endpoint unavailable"}'})}
+  });
+  for(const [name,url,ready,hero,root,shell] of routes){
+   if(only&&name!==only||role!=='host'&&name==='ledger')continue;
+   const page=await context.newPage();page.setDefaultTimeout(14000);
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const label=role+' '+theme+' '+width+' '+name;
+   try{
+    await page.goto(BASE+url,{waitUntil:'domcontentloaded'});
+    let marker=ready,heroSel=hero;
+    if(name==='home'&&role!=='host'){marker='[data-testid="private-club-player-home"]';heroSel='.pkr-no-player-pass'}
+    await page.locator(marker).first().waitFor({state:'visible'});await page.evaluate(()=>document.fonts.ready);
+    const m=await page.evaluate(({heroSel,root,shell})=>{
+     const el=s=>document.querySelector(s),rect=e=>e?.getBoundingClientRect().toJSON(),style=e=>e&&getComputedStyle(e);
+     const h=heroSel&&el(heroSel),heading=h&&h.querySelector('h1'),s=el(shell),r=el(root),side=el('.pkr-primary-sidebar');
+     const sideRight=side&&style(side).display!=='none'?rect(side).right:0;
+     const tabEls=[...document.querySelectorAll('.pkr-section-tabs>button,.pkr-members-shortcuts>button,.pkr-member-role-filters>button,.pkr-cf-filters>button,.pkr-gn-payment-sections>button,.pkr-gn-payment-scope>button,.pkr-gn-payment-filters>button')].filter(e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=='hidden');
+     const tabs=tabEls.map(e=>({label:e.textContent.trim().slice(0,35),font:parseFloat(style(e).fontSize),color:style(e).color,fill:style(e).webkitTextFillColor,height:rect(e).height,scroll:e.scrollWidth,w:e.clientWidth}));
+     return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollWidth,side:sideRight,root:rect(r),shell:rect(s),hero:h?{width:rect(h).width,left:rect(h).left,right:rect(h).right,bg:style(h).backgroundColor,heading:style(heading)?.fontSize,font:style(heading)?.fontFamily,ink:style(heading)?.webkitTextFillColor,padding:style(h).paddingLeft}:null,tabs,theme:document.documentElement.getAttribute('data-pkr-personal-theme'),layer:style(document.documentElement).getPropertyValue('--pkr-ui-canvas').trim()};
+    },{heroSel,root,shell});
+    metrics.push({label,...m});
+    const issues=[];
+    if(m.theme!==theme||!m.layer)issues.push('appearance/layer missing');
+    if(m.scroll>width+4||m.bodyScroll>width+4)issues.push('document overflow '+m.scroll+'/'+m.bodyScroll);
+    if(!m.root||!m.shell)issues.push('page shell missing');
+    else{const workspace=name==='home'?m.shell:m.root;if(workspace.left<m.side-3||workspace.right>width+3)issues.push('sidebar/viewport overlap');if(workspace.width<(width-m.side)*.95)issues.push('workspace too narrow '+Math.round(workspace.width));if(m.shell.width<workspace.width*.89)issues.push('shell too narrow '+Math.round(m.shell.width)+'/'+Math.round(workspace.width));}
+    if(m.hero){if(m.hero.bg!=='rgb(16, 70, 248)')issues.push('hero paint '+m.hero.bg);if(parseFloat(m.hero.heading)<32)issues.push('hero title tiny '+m.hero.heading);if(m.hero.ink!=='rgb(255, 255, 255)')issues.push('hero title ink '+m.hero.ink);if(m.hero.right>width+2)issues.push('hero overflow');if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');}
+    for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);if(!['rgb(198, 211, 231)','rgb(245, 245, 239)','rgb(70, 91, 119)','rgb(18, 32, 57)'].includes(tab.fill))issues.push('tab ink '+tab.label+' '+tab.fill);}
+    if(errors.length)issues.push('page error '+errors.slice(0,1).join());
+    if(issues.length){failures.push({label,issues});console.log('FAIL '+label+': '+issues.join('; '));}else console.log('PASS '+label+' root '+Math.round(m.root.width)+'px'+(m.hero?' hero '+m.hero.heading+' '+m.hero.bg:'')+' tabs '+m.tabs.length);
+    if(role==='host'&&[390,1440].includes(width)&&name!=='ledger')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'}).catch(()=>{});
+   }catch(e){failures.push({label,issues:[e.message.slice(0,280)]});console.log('FAIL '+label+' '+e.message.slice(0,250))}
+   finally{await page.close()}
+  }
+  await context.close();
+ }
+ }finally{await browser.close()}
+ fs.writeFileSync(out+'/metrics.json',JSON.stringify(metrics,null,2));fs.writeFileSync(out+'/failures.json',JSON.stringify(failures,null,2));
+ console.log('SUMMARY '+metrics.length+' rendered; '+failures.length+' failed');process.exitCode=failures.length?1:0;
+})().catch(e=>{console.error(e.message);process.exitCode=1});
