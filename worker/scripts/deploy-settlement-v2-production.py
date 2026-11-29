@@ -30,6 +30,15 @@ MIGRATION = "migrations/20261027_settlement_v2.sql"
 PROFILE_MIGRATION = "migrations/20261029_room_player_profiles.sql"
 RSVP_CUSTOM_MIGRATION = "migrations/20261031_rsvp_custom_choice.sql"
 HOST_PLANNING_MIGRATION = "migrations/20261129_host_planning_sync.sql"
+ACTOR_AUDIT_MIGRATION = "migrations/20261130_financial_actor_audit.sql"
+ACTOR_AUDIT_TABLES = {
+    "pkr_financial_write_context": {"game_id", "actor_id", "action", "request_id"},
+    "pkr_financial_actor_events": {"id", "game_id", "entity_type", "entity_id", "operation", "actor_id", "action", "request_id", "old_json", "new_json", "changed_at"},
+}
+ACTOR_AUDIT_TRIGGERS = {"trg_pkr_actor_" + table + "_" + operation
+                        for table in ("game_players", "settlement_transfers", "games", "tournament_rebuys", "tournament_eliminations", "tournament_state")
+                        for operation in ("insert", "update", "delete")}
+
 HOST_PLANNING_COLUMNS = {"event_id", "user_id", "kind", "payload_json", "revision", "updated_at"}
 PROFILE_COLUMNS = {"event_id","profile_key","screen_name","avatar_data","avatar_emoji",
                    "phone_cipher","preferred_contact","private_notes","updated_by","created_at","updated_at"}
@@ -311,6 +320,7 @@ def preflight_backup():
             rehearse_profile_migration(conn)
             rehearse_rsvp_choice_migration(conn)
             rehearse_host_planning_migration(conn)
+            rehearse_actor_audit_migration(conn)
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -395,6 +405,47 @@ def rehearse_host_planning_migration(conn):
     return True
 
 
+def rehearse_actor_audit_migration(conn):
+    """Add triggers only on the private restore; do not backfill invented actors."""
+    before = {table: tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
+              for table in ("settlement_transfers", "game_players")}
+    counts = {table: conn.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
+              for table in ("games", "events", "event_members", "users", "settlements")}
+    migration = (ROOT / ACTOR_AUDIT_MIGRATION).read_text(encoding="utf-8")
+    conn.executescript(migration)
+    conn.executescript(migration)
+    for table, columns in ACTOR_AUDIT_TABLES.items():
+        if {r[1] for r in conn.execute("PRAGMA table_info(" + table + ")")} != columns:
+            raise Stop("Actor audit schema mismatch on restored database.")
+    triggers = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pkr_actor_%'")}
+    if triggers != ACTOR_AUDIT_TRIGGERS:
+        raise Stop("Actor audit triggers incomplete on restored database.")
+    if conn.execute("SELECT COUNT(*) FROM pkr_financial_write_context").fetchone()[0]:
+        raise Stop("Unexpected persistent financial audit context.")
+    if any(tuple(int(x or 0) for x in conn.execute(aggregate_sql(t)).fetchone()) != v for t,v in before.items()):
+        raise Stop("Actor audit migration altered restored financial balances.")
+    if any(conn.execute("SELECT COUNT(*) FROM " + t).fetchone()[0] != v for t,v in counts.items()):
+        raise Stop("Actor audit migration altered restored record counts.")
+    return True
+
+
+def actor_audit_schema_state():
+    states = []
+    for table, required in ACTOR_AUDIT_TABLES.items():
+        columns = {r["name"] for r in remote_query("SELECT name FROM pragma_table_info('" + table + "')")}
+        if columns and columns != required:
+            raise Stop("Unexpected financial actor schema. Stop deployment.")
+        states.append(bool(columns))
+    triggers = {r["name"] for r in remote_query("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_pkr_actor_%'")}
+    if not any(states) and not triggers:
+        return False
+    if not all(states) or triggers != ACTOR_AUDIT_TRIGGERS:
+        raise Stop("Partial actor audit schema; investigate before deployment.")
+    if remote_query("SELECT COUNT(*) AS n FROM pkr_financial_write_context")[0]["n"]:
+        raise Stop("Persistent actor context found; investigate before deployment.")
+    return True
+
+
 def host_planning_schema_state():
     rows = remote_query("SELECT name FROM pragma_table_info('host_planning_records')")
     columns = {row["name"] for row in rows}
@@ -473,7 +524,8 @@ def check_api_route(*, attempts=24, delay_seconds=5):
                 raise Stop("Production health response invalid; refusing activation.") from exc
             if (health.get("release") == "settlement-v2-github-20261028"
                     and health.get("environment") == "production"
-                    and (health.get("features") or {}).get("settlement_v2") is True):
+                    and (health.get("features") or {}).get("settlement_v2") is True
+                    and (health.get("features") or {}).get("financial_actor_audit") is True):
                 print("Production Settlement V2 authenticated route and release: PASS",
                       flush=True)
                 return
@@ -550,6 +602,14 @@ def main():
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during planning schema upgrade; halted.")
     print("Host planning D1 schema: PRESENT", flush=True)
+    if not actor_audit_schema_state():
+        wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote",
+                 "--file", ACTOR_AUDIT_MIGRATION)
+    if not actor_audit_schema_state():
+        raise Stop("Actor audit schema absent; no Worker deployment.")
+    if {t: aggregate(t) for t in before} != before:
+        raise Stop("Financial aggregates changed during actor audit migration; halted.")
+    print("Financial actor audit schema: PRESENT", flush=True)
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars")
     print("Production Worker deployed.", flush=True)
