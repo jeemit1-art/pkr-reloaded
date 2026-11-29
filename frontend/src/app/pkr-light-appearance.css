@@ -110,7 +110,7 @@
   & :is(.pkr-pc-host-tools,.pkr-pc-rsvp-quick) button :is(span,svg){
    color:inherit!important;-webkit-text-fill-color:inherit!important;
   }
-  & .pkr-pc-host-tools button:has(svg[data-icon="trash"]),
+  & .pkr-pc-host-tools button[data-payment-danger="true"],
   & .pkr-pc-rsvp-quick button:last-child,
   & :is(.pkr-app.pkr-game-detail,.pkr-organised-account) .btn-danger{
    background:var(--pkr-light-loss-bg)!important;border-color:#D995A2!important;color:var(--pkr-light-loss)!important;-webkit-text-fill-color:var(--pkr-light-loss)!important;
@@ -256,6 +256,37 @@
   }
   & #settings-panel-appearance :is(.pkr-experience-choice-options,[data-testid="host-home-settings"],.pkr-no-mode-choices) button small{
    color:#394C67!important;-webkit-text-fill-color:#394C67!important;
+  }
+
+  /* Record drilldowns and optional reporting panels are light surfaces. */
+  & .pkr-record-dialog{
+   background:var(--pkr-light-panel)!important;color:var(--pkr-light-ink)!important;
+   border-color:var(--pkr-light-line)!important;
+  }
+  & .pkr-record-dialog :is(.pkr-record-heading,.pkr-record-body,.pkr-record-footer,.pkr-record-list,.pkr-record-row){
+   background:var(--pkr-light-panel)!important;background-image:none!important;border-color:var(--pkr-light-line)!important;
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+  }
+  & .pkr-record-dialog :is(.pkr-record-heading button,.pkr-record-pagination button,.pkr-record-footer button){
+   background:var(--pkr-light-field)!important;border:1px solid var(--pkr-light-line)!important;
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+  }
+  & .pkr-record-dialog :is(.pkr-record-heading h2,.pkr-record-heading h3,.pkr-record-row strong){
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+  }
+  & .pkr-record-dialog :is(.pkr-record-search,.pkr-record-row small,.pkr-record-empty,.pkr-record-footer p){
+   color:var(--pkr-light-muted)!important;-webkit-text-fill-color:var(--pkr-light-muted)!important;
+  }
+  & .pkr-record-dialog .pkr-record-error{
+   background:var(--pkr-light-loss-bg)!important;border-color:#D995A2!important;color:var(--pkr-light-loss)!important;
+  }
+  & .pkr-insights-balance-row strong,
+  & .pkr-insights-recent button strong{
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
+  }
+  & .pkr-insights-player-name .pkr-insights-rank{
+   background:var(--pkr-light-field)!important;border-color:var(--pkr-light-line)!important;
+   color:var(--pkr-light-ink)!important;-webkit-text-fill-color:var(--pkr-light-ink)!important;
   }
  }
 }
