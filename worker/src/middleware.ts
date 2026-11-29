@@ -126,7 +126,7 @@ export function corsHeaders(origin: string, frontendUrl?: string, staging=false)
   const ao = isPkrPreview ? origin : (allowed.find(a => a === origin) ?? allowed[0] ?? '*');
   return {
     'Access-Control-Allow-Origin':      ao,
-    'Access-Control-Allow-Methods':     'GET,POST,PUT,DELETE,OPTIONS',
+    'Access-Control-Allow-Methods':     'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers':     'Content-Type,Authorization',
     'Access-Control-Allow-Credentials': 'true',
   };
