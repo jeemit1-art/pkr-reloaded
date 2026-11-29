@@ -174,7 +174,19 @@ async function run(){
     await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
     assert.equal(await page.locator('.pkr-dual-toolbar').count(),0,'Duplicate branding toolbar must be removed');
     assert.equal(await page.locator('.pkr-dual-switcher').count(),0,'Room appearance bar belongs in Room settings');
-    assert(await page.locator('.pkr-home-room-settings').isVisible(),'Room settings must be accessible from Home');
+    const settingsButton=page.locator('.pkr-home-room-settings');
+    assert(await settingsButton.isVisible(),'Room settings must be accessible from Home');
+    await settingsButton.click();
+    const settingsPanel=page.locator('#pkr-account-room-appearance');
+    await settingsPanel.waitFor({state:'visible'});
+    assert.equal(new URL(page.url()).hash,'#pkr-account-room-appearance','Room settings action must open the right settings section');
+    const position=await settingsPanel.evaluate(panel=>{
+      const r=panel.getBoundingClientRect();return {top:r.top,bottom:r.bottom,viewport:innerHeight};
+    });
+    assert(position.top<position.viewport-40&&position.bottom>0,
+      'The Room settings anchor must be scrolled into view after async loading: '+JSON.stringify(position));
+    await gotoFixturePage(page,BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
+    await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor({state:'visible'});
     await page.getByTestId('room-outstanding-amount').filter({hasText:'$100'}).waitFor();
     if(engine==='chromium'&&name==='phone'){
       // Regression for the real screenshot: when the old Worker and both old
