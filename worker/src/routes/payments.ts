@@ -20,6 +20,7 @@ payments.put('/games/:id/transfers/:tid/status', authMiddleware, async (c) => {
   if (!await requireEventRole(c, game.event_id, 'cohost')) {
     return c.json({ error: 'Only host or co-host can change payment status' }, 403);
   }
+  if(await historicalLocked(c,gameId))return c.json({error:'Imported history has no verified payment records'},409);
   if (game.status !== 'settled') {
     return c.json({ error: 'Payment status can only be changed on a settled game' }, 409);
   }
@@ -59,6 +60,7 @@ interface PayTransfer {
 }
 const safeMoney=(cents:number)=>String.fromCharCode(36)+(cents/100).toFixed(2);
 const v2=(c:any)=>c.env.PKR_SETTLEMENT_V2==='1';
+async function historicalLocked(c:any,gameId:string){return c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&!!await c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first();}
 async function settledGame(c:any,gameId:string):Promise<PayGame|null>{
   return c.env.DB.prepare(
     'SELECT id,event_id,status,results_token FROM games WHERE id=?'
@@ -85,6 +87,7 @@ payments.get('/games/:id/settlement-control',authMiddleware,async(c)=>{
   const game=await settledGame(c,requiredRouteParam(c.req.param('id')));
   if(!game)return c.json({error:'Game not found'},404);
   if(!await requireEventRole(c,game.event_id,'member'))return c.json({error:'Room membership required'},403);
+  if(await historicalLocked(c,game.id))return c.json({error:'Imported history has no verified payment records'},409);
   if(game.status!=='settled')return c.json({error:'Save the final results before sending settlements'},409);
   const settings=await c.env.DB.prepare('SELECT * FROM settlement_notification_settings WHERE game_id=?')
     .bind(game.id).first<any>();
@@ -109,6 +112,7 @@ payments.post('/games/:id/settlement-control/broadcast',authMiddleware,async(c)=
   const game=await settledGame(c,requiredRouteParam(c.req.param('id')));
   if(!game)return c.json({error:'Game not found'},404);
   if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host only'},403);
+  if(await historicalLocked(c,game.id))return c.json({error:'Imported history has no verified payment records'},409);
   if(game.status!=='settled')return c.json({error:'Settle and save game results first'},409);
   const body=await c.req.json().catch(()=>({})) as {reminders_enabled?:unknown};
   if(body.reminders_enabled!==undefined&&typeof body.reminders_enabled!=='boolean')
@@ -161,6 +165,7 @@ payments.put('/games/:id/settlement-control/reminders',authMiddleware,async(c)=>
   const game=await settledGame(c,requiredRouteParam(c.req.param('id')));
   if(!game)return c.json({error:'Game not found'},404);
   if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host only'},403);
+  if(await historicalLocked(c,game.id))return c.json({error:'Imported history has no verified payment records'},409);
   if(game.status!=='settled')return c.json({error:'Game not settled'},409);
   const body=await c.req.json().catch(()=>({})) as {enabled?:unknown};
   if(typeof body.enabled!=='boolean')return c.json({error:'enabled must be a boolean'},400);
@@ -181,6 +186,7 @@ payments.post('/games/:id/transfers/:tid/respond',authMiddleware,async(c)=>{
   const game=await settledGame(c,requiredRouteParam(c.req.param('id')));
   if(!game)return c.json({error:'Game not found'},404);
   if(!await requireEventRole(c,game.event_id,'member'))return c.json({error:'Room membership required'},403);
+  if(await historicalLocked(c,game.id))return c.json({error:'Imported history has no verified payment records'},409);
   if(game.status!=='settled')return c.json({error:'Game not settled'},409);
   const collection=await c.env.DB.prepare(
     'SELECT enabled FROM settlement_notification_settings WHERE game_id=?'
@@ -233,6 +239,7 @@ payments.post('/games/:id/transfers/bulk-status',authMiddleware,async(c)=>{
   const game=await settledGame(c,requiredRouteParam(c.req.param('id')));
   if(!game)return c.json({error:'Game not found'},404);
   if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host only'},403);
+  if(await historicalLocked(c,game.id))return c.json({error:'Imported history has no verified payment records'},409);
   if(game.status!=='settled')return c.json({error:'Game not settled'},409);
   const body=await c.req.json().catch(()=>({})) as {ids?:unknown;status?:unknown};
   const ids=Array.isArray(body.ids)?body.ids:[];
