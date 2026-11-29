@@ -1,4 +1,4 @@
-name: PKR native TypeScript and package checks
+name: PKR native TypeScript, records and bundle checks
 on:
   pull_request:
     paths:
@@ -8,9 +8,13 @@ on:
 permissions:
   contents: read
 jobs:
-  typecheck:
+  native-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -18,12 +22,38 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Install native dependencies without store credentials
+      - name: Test native records with fictional data (no API or credentials)
         working-directory: native
-        run: npm install --no-audit --no-fund --package-lock=false
+        run: npm test
+      - name: Resolve native dependency lock and clean install
+        working-directory: native
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          npm ci --no-audit --no-fund
+      - name: Verify installed Expo SDK dependencies
+        working-directory: native
+        run: npx --no-install expo install --check
       - name: Type-check genuine React Native screens
         working-directory: native
         run: npm run typecheck
-      - name: Validate app config (no native signing)
+      - name: Native dependency security check
         working-directory: native
-        run: npx expo config --type public --json > /tmp/pkr-native-public-config.json
+        run: npm audit --omit=dev --audit-level=high
+      - name: Validate app config (no signing)
+        working-directory: native
+        run: npx --no-install expo config --type public --json > "${RUNNER_TEMP}/pkr-native-public-config.json"
+      - name: Build iOS JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform ios --output-dir "${RUNNER_TEMP}/pkr-native-ios" --clear
+      - name: Build Android JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform android --output-dir "${RUNNER_TEMP}/pkr-native-android" --clear
+      - name: Retain generated dependency lock for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-reviewed-dependency-lock
+          path: native/package-lock.json
+          retention-days: 14
+          if-no-files-found: error

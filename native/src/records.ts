@@ -1,0 +1,106 @@
+// Pure projections of canonical saved records. No name matching, no inferred
+// transfer directions, no fabricated payment evidence and no network writes.
+export type SavedGame={
+ id:string;event_id:string;scheduled_at:number;location:string|null;seats:number;
+ status:string;results_token:string|null;historical_import?:boolean;
+ payment_history?:'unverified';format?:string;
+};
+export type SavedPlayer={
+ game_id:string;user_id:string;display_name:string;seat_number:number|null;
+ buy_ins:number;buy_in_total?:number|null;cashout:number|null;net:number|null;
+ settled_at?:number|null;
+};
+export type PaymentState='owed'|'payer_claimed'|'paid'|'not_received'|'legacy';
+export type SavedTransfer={
+ id:string;game_id:string;from:string;to:string;from_name:string;to_name:string;
+ amount:number;status:PaymentState;paid_at?:number|null;
+};
+export type Ledger={games:SavedGame[];transfers:SavedTransfer[]};
+export type Leader={
+ user_id:string;display_name:string;games_played:number;games_won:number;
+ total_net:number;biggest_win:number;biggest_loss:number;
+ identity_review_required?:boolean;source_game_players?:{game_id:string;user_id:string}[];
+};
+export type SavedDetail=SavedGame&{players:SavedPlayer[];transfers?:unknown[];event_name?:string};
+export type PaymentAction='sent'|'received'|'not_received';
+export const isCents=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value);
+const validId=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=256;
+const historyUnknown=(g:SavedGame)=>g.historical_import===true||g.payment_history==='unverified';
+export function currency(cents:unknown,signed=false){
+ if(!isCents(cents))return 'Not recorded';
+ const prefix=cents<0?'-':signed&&cents>0?'+':'';
+ return prefix+'$'+(Math.abs(cents)/100).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+export function savedDate(epoch:number){
+ if(!isCents(epoch)||epoch<0||epoch>253402300799)return 'Date not recorded';
+ return new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Brisbane',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(epoch*1000));
+}
+export function verifyGames(games:SavedGame[],roomId:string){
+ if(!Array.isArray(games)||games.some(g=>!g||!validId(g.id)||g.event_id!==roomId||!isCents(g.scheduled_at))||new Set(games.map(g=>g.id)).size!==games.length)
+  throw Error('Room game records could not be verified.');
+ return games;
+}
+export function verifyDetail(detail:SavedDetail,roomId:string,gameId:string){
+ if(!detail||detail.event_id!==roomId||detail.id!==gameId||detail.status!=='settled'||!Array.isArray(detail.players))
+  throw Error('Saved game does not belong to the selected room or is not settled.');
+ if(detail.players.some(p=>!p||p.game_id!==gameId||!validId(p.user_id)||typeof p.display_name!=='string'||!isCents(p.buy_ins)||p.buy_ins<0||
+  (p.buy_in_total!=null&&(!isCents(p.buy_in_total)||p.buy_in_total<0))||
+  (p.cashout!=null&&(!isCents(p.cashout)||p.cashout<0))||
+  (p.net!=null&&!isCents(p.net)))||new Set(detail.players.map(p=>p.user_id)).size!==detail.players.length)
+  throw Error('Saved player records are incomplete or invalid.');
+ return detail;
+}
+export function personalGames(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string,limit:number){
+ const settled=verifyGames(games,roomId).filter(g=>g.status==='settled');
+ if(!leader||leader.user_id!==memberId||leader.identity_review_required||!Array.isArray(leader.source_game_players))
+  throw Error('Your linked history needs verification before personal performance can be shown.');
+ if(![5,10,20].includes(limit))throw Error('Invalid history selection.');
+ const refs=new Map<string,Set<string>>();
+ for(const ref of leader.source_game_players){
+  if(!ref||!validId(ref.game_id)||!validId(ref.user_id))throw Error('Invalid linked game reference.');
+  const ids=refs.get(ref.game_id)||new Set<string>();ids.add(ref.user_id);refs.set(ref.game_id,ids);
+ }
+ const wanted=settled.filter(g=>refs.has(g.id)).sort((a,b)=>b.scheduled_at-a.scheduled_at).slice(0,limit);
+ return {wanted,refs,missing:Math.max(0,Math.min(refs.size,limit)-wanted.length)};
+}
+export function personalResult(detail:SavedDetail,roomId:string,gameId:string,ids:Set<string>|undefined){
+ const saved=verifyDetail(detail,roomId,gameId);
+ const matches=saved.players.filter(p=>ids?.has(p.user_id));
+ if(ids?.size!==1||matches.length!==1||!isCents(matches[0].net))throw Error('Player history link is ambiguous or result is missing.');
+ return matches[0];
+}
+export function paymentAction(t:SavedTransfer,memberId:string,enabled:boolean):PaymentAction[]{
+ if(!enabled||!isCents(t.amount)||t.amount<=0||t.from===t.to)return [];
+ if(t.from===memberId&&(t.status==='owed'||t.status==='not_received'))return ['sent'];
+ if(t.to===memberId&&t.status==='payer_claimed')return ['received','not_received'];
+ return [];
+}
+export function paymentStatus(state:PaymentState){
+ return ({owed:'Outstanding',payer_claimed:'Sent — awaiting receipt',paid:'Recorded received',not_received:'Not received',legacy:'Historical — unverified'} as const)[state]||'Unverified status';
+}
+export function personalLedger(ledger:Ledger,roomId:string,memberId:string){
+ if(!ledger||!Array.isArray(ledger.games)||!Array.isArray(ledger.transfers)||!validId(memberId))throw Error('Payment records could not be verified.');
+ const games=verifyGames(ledger.games,roomId);
+ if(games.some(g=>g.status!=='settled'))throw Error('Payment records include an unsettled game.');
+ const byGame=new Map(games.map(g=>[g.id,g])),seen=new Set<string>();
+ const items: {transfer:SavedTransfer;game:SavedGame;direction:'pay'|'receive';counterparty:string}[]=[];
+ let payable=0,receivable=0,awaiting=0,unverified=0;
+ for(const t of ledger.transfers){
+  const game=byGame.get(t?.game_id);
+  if(!t||!game||!validId(t.id)||seen.has(t.id)||!validId(t.from)||!validId(t.to)||t.from===t.to||!isCents(t.amount)||t.amount<=0||
+    typeof t.from_name!=='string'||typeof t.to_name!=='string'||!['owed','payer_claimed','paid','not_received','legacy'].includes(t.status))
+   throw Error('Payment records are incomplete or contain duplicate entries.');
+  seen.add(t.id);
+  if(historyUnknown(game))throw Error('An imported result unexpectedly contains payment instructions.');
+  if(t.from!==memberId&&t.to!==memberId)continue;
+  const direction=t.from===memberId?'pay':'receive';
+  items.push({transfer:t,game,direction,counterparty:direction==='pay'?t.to_name:t.from_name});
+  if(t.status==='legacy')unverified++;
+  else if(t.status==='payer_claimed')awaiting+=t.amount;
+  else if(t.status==='owed'||t.status==='not_received'){
+   if(direction==='pay')payable+=t.amount;else receivable+=t.amount;
+  }
+ }
+ if(![payable,receivable,awaiting].every(isCents))throw Error('Payment totals exceed the supported amount range.');
+ return {items,payable,receivable,awaiting,unverified,historicalGames:games.filter(historyUnknown).length};
+}

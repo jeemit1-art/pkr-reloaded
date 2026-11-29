@@ -1,513 +1,337 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {
-  ActivityIndicator,AppState,Alert,Platform,Pressable,RefreshControl,ScrollView,
-  Share,StatusBar,StyleSheet,Text,TextInput,View
-} from 'react-native';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {ActivityIndicator,AppState,Alert,Platform,Pressable,RefreshControl,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,SafeAreaView} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
-  type Room,type Player,type Game,type RsvpBoard,type JoinRequest,
-  getSession,clearSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
-  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,
-  unregisterNative,testNative,nativeOptInKey,nativeRsvpKey
+ type Room,type Player,type Game,type RsvpBoard,type JoinRequest,
+ getSession,clearSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
+ saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
+ nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession
 } from './src/api';
+import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,openWebWorkspace,palette,Panel,Action} from './src/NativeWorkspace';
+import {verifyGames,savedDate} from './src/records';
 
-const GOLD='#eac37b',BG='#0b1113',PANEL='#182323',INK='#f5f1e7',MUTED='#a5b5ae';
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
-type Screen='home'|'approvals'|'alerts';
-
+type Screen='home'|'results'|'payments'|'club'|'alerts';
+const tabs:readonly {id:Screen;label:string;glyph:string}[]=[
+ {id:'home',label:'Home',glyph:'♠'},{id:'results',label:'Results',glyph:'▥'},
+ {id:'payments',label:'Payments',glyph:'$'},{id:'club',label:'Club',glyph:'♣'},{id:'alerts',label:'Alerts',glyph:'◉'}
+];
+type Snapshot={key:string;games:Game[];board:RsvpBoard|null;requests:JoinRequest[];rsvpError:string;requestError:string;alertsOn:boolean;hasRsvpKey:boolean};
+type Draft={key:string;choice:string;seat:number|null;dirty:boolean};
+const emptySnapshot:Snapshot={key:'',games:[],board:null,requests:[],rsvpError:'',requestError:'',alertsOn:false,hasRsvpKey:false};
+const emptyDraft:Draft={key:'',choice:'',seat:null,dirty:false};
+const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR could not complete this request.';
+const gameOrder=(a:Game,b:Game)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at;
+const nextGame=(games:Game[])=>[...games].sort(gameOrder).find(g=>['scheduled','lobby','active'].includes(g.status));
+const rsvpFor=(board:RsvpBoard|null,person:Player)=>board?.guests.find(g=>g.display_name.trim().toLocaleLowerCase()===person.name.trim().toLocaleLowerCase());
+const choicesFor=(board:RsvpBoard)=>board.responses?.length?board.responses:[...board.options.map(value=>({value,label:value,status:'yes' as const})),{value:'late',label:'Late',status:'yes' as const},{value:'not-coming',label:'Not coming',status:'no' as const}];
 Notifications.setNotificationHandler({
-  handleNotification:async()=>({
-    shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:true
-  })
+ handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:true})
 });
-function dateTime(epoch:number){
-  return new Intl.DateTimeFormat('en-AU',{
-    weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'
-  }).format(new Date(epoch*1000));
+function Body({children}:React.PropsWithChildren){return <Text style={s.muted}>{children}</Text>}
+function Choice({text,selected,onPress,disabled=false}:{text:string;selected:boolean;onPress:()=>void;disabled?:boolean}){
+ return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected?s.choiceSelected:null,disabled?s.disabled:null]}><Text style={[s.choiceText,selected?s.choiceTextSelected:null]}>{text}</Text></Pressable>;
 }
-function Btn({text,onPress,secondary=false,disabled=false}:{
-  text:string;onPress:()=>void;secondary?:boolean;disabled?:boolean
-}){
-  return <Pressable accessibilityRole="button" accessibilityState={{disabled}}
-    disabled={disabled} onPress={onPress}
-    style={({pressed})=>[
-      styles.button,secondary?styles.buttonOutline:styles.buttonGold,
-      disabled?styles.disabled:null,pressed?styles.pressed:null
-    ]}>
-    <Text style={[styles.buttonText,secondary?styles.buttonTextLight:null]}>{text}</Text>
-  </Pressable>;
+function Row({label,value}:{label:string;value:string}){
+ return <View style={s.row}><Text style={s.rowName}>{label}</Text><Text style={s.rowStatus}>{value}</Text></View>;
 }
-function Choice({text,selected,onPress}:{
-  text:string;selected:boolean;onPress:()=>void
-}){
-  return <Pressable accessibilityRole="button" accessibilityState={{selected}}
-    onPress={onPress} style={[styles.choice,selected?styles.choiceSelected:null]}>
-    <Text style={[styles.choiceText,selected?styles.choiceTextSelected:null]}>{text}</Text>
-  </Pressable>;
-}
-function Card({title,children}:React.PropsWithChildren<{title:string}>){
-  return <View style={styles.card}><Text style={styles.cardHeading}>{title}</Text>{children}</View>;
-}
-
 export default function App(){
-  const [ready,setReady]=useState(false);
-  const [signedIn,setSignedIn]=useState(false);
-  const [transfer,setTransfer]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [message,setMessage]=useState('');
-  const [me,setMe]=useState<Player|null>(null);
-  const [rooms,setRooms]=useState<Room[]>([]);
-  const [selected,setSelected]=useState('');
-  const [screen,setScreen]=useState<Screen>('home');
-  const [games,setGames]=useState<Game[]>([]);
-  const [board,setBoard]=useState<RsvpBoard|null>(null);
-  const [requests,setRequests]=useState<JoinRequest[]>([]);
-  const [choice,setChoice]=useState('');
-  const [seat,setSeat]=useState<number|null>(null);
-  const [hasRsvpKey,setHasRsvpKey]=useState(false);
-  const [pushToken,setPushToken]=useState('');
-  const [alertsOn,setAlertsOn]=useState(false);
-  const [inviteName,setInviteName]=useState('');
-  const [invitePhone,setInvitePhone]=useState('');
-  const [refreshing,setRefreshing]=useState(false);
-
-  const room=rooms.find(r=>r.id===selected);
-  const isHost=room?.role==='host';
-  const gamesSorted=useMemo(()=>[...games].sort((a,b)=>{
-    if(a.status==='active'&&b.status!=='active')return -1;
-    if(b.status==='active'&&a.status!=='active')return 1;
-    return a.scheduled_at-b.scheduled_at;
-  }),[games]);
-  const game=gamesSorted.find(g=>['scheduled','lobby','active'].includes(g.status));
-  const settled=gamesSorted.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at);
-  const myRsvp=board?.guests.find(g=>
-    g.display_name.trim().toLocaleLowerCase()===me?.name.trim().toLocaleLowerCase());
-  const takenSeats=useMemo(()=>{
-    if(!board)return new Set<number>();
-    return new Set<number>([
-      ...board.players.map(p=>p.seat_number),
-      ...board.guests.filter(g=>g.status==='yes'&&g.id!==myRsvp?.id)
-        .map(g=>g.seat_number).filter((n):n is number=>n!==null)
-    ]);
-  },[board,myRsvp?.id]);
-
-  const loadAccount=useCallback(async()=>{
-    const token=await getSession();
-    if(!token){setSignedIn(false);setReady(true);return;}
-    try{
-      const [person,list]=await Promise.all([getMe(),getRooms()]);
-      setMe(person);setRooms(list.filter(x=>x.status!=='ended'));
-      setSelected(old=>list.some(r=>r.id===old)?old:list.find(r=>r.status!=='ended')?.id||'');
-      setSignedIn(true);setMessage('');
-    }catch(e:any){setMessage(e?.message||'Cannot load your rooms.');}
-    finally{setReady(true);}
-  },[]);
-
-  useEffect(()=>{
-    void loadAccount();
-    const handler=Notifications.addNotificationResponseReceivedListener(response=>{
-      const data=response.notification.request.content.data;
-      const eventId=typeof data?.eventId==='string'?data.eventId:'';
-      if(eventId)setSelected(eventId);
-      setScreen('home');
-    });
-    const listener=AppState.addEventListener('change',state=>{
-      if(state==='active')void loadAccount();
-    });
-    return()=>{handler.remove();listener.remove();};
-  },[loadAccount]);
-
-  const loadRoom=useCallback(async(id:string,quiet=false)=>{
-    if(!id)return;
-    if(!quiet)setBusy(true);
-    try{
-      const list=await getGames(id);
-      setGames(list);
-      const next=[...list].sort((a,b)=>{
-        if(a.status==='active'&&b.status!=='active')return -1;
-        if(b.status==='active'&&a.status!=='active')return 1;
-        return a.scheduled_at-b.scheduled_at;
-      }).find(g=>['scheduled','lobby','active'].includes(g.status));
-      const b=next&&['scheduled','lobby'].includes(next.status)?
-        await getRsvp(next.id).catch(()=>null):null;
-      setBoard(b);
-      if(b&&next){
-        const token=await SecureStore.getItemAsync(nativeRsvpKey(next.id));
-        setHasRsvpKey(!!token);
-        const self=b.guests.find(g=>
-          g.display_name.trim().toLocaleLowerCase()===me?.name.trim().toLocaleLowerCase());
-        setChoice(self?.arrival_option||'');
-        setSeat(self?.seat_number||null);
-      }else{setChoice('');setSeat(null);setHasRsvpKey(false);}
-      const selectedRoom=rooms.find(r=>r.id===id);
-      if(selectedRoom?.role==='host'){
-        const pending=await getJoinRequests(id).catch(()=>({requests:[] as JoinRequest[]}));
-        setRequests(pending.requests);
-      }else setRequests([]);
-      setAlertsOn((await SecureStore.getItemAsync(nativeOptInKey(id)))==='on');
-      setMessage('');
-    }catch(e:any){setMessage(e?.message||'Room details unavailable.');setGames([]);setBoard(null);}
-    finally{if(!quiet)setBusy(false);}
-  },[me?.name,rooms]);
-
-  useEffect(()=>{
-    if(!selected||!me)return;
-    void loadRoom(selected);
-    const interval=setInterval(()=>{
-      if(AppState.currentState==='active')void loadRoom(selected,true);
-    },30000);
-    return()=>clearInterval(interval);
-  },[selected,me?.id,loadRoom]);
-
-  const restoreNotifications=useCallback(async(id:string)=>{
-    if(!id||!PROJECT_ID||!signedIn)return;
-    const preferred=await SecureStore.getItemAsync(nativeOptInKey(id));
-    if(preferred!=='on')return;
-    const permission=await Notifications.getPermissionsAsync();
-    if(!permission.granted)return;
-    const token=(await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;
-    if(token){
-      await registerNative(id,token,Platform.OS==='ios'?'ios':'android');
-      setPushToken(token);
-      await SecureStore.setItemAsync('pkr_native_device_token',token);
-    }
-  },[signedIn]);
-
-  useEffect(()=>{
-    if(!selected||!signedIn)return;
-    void restoreNotifications(selected).catch(()=>{});
-  },[selected,signedIn,restoreNotifications]);
-
-  async function redeem(){
-    if(busy)return;
-    setBusy(true);setMessage('');
-    try{await redeemTransferCode(transfer);setTransfer('');await loadAccount();}
-    catch(e:any){setMessage(e?.message||'Cannot restore access.');}
-    finally{setBusy(false);}
+ const [ready,setReady]=useState(false),[account,setAccount]=useState<{person:Player;rooms:Room[]}|null>(null);
+ const [selected,setSelected]=useState(''),[screen,setScreen]=useState<Screen>('home');
+ const [snapshot,setSnapshot]=useState<Snapshot>(emptySnapshot),[draft,setDraft]=useState<Draft>(emptyDraft);
+ const [transfer,setTransfer]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
+ const [refreshing,setRefreshing]=useState(false),[refreshKey,setRefreshKey]=useState(0),[message,setMessage]=useState('');
+ const [roomError,setRoomError]=useState(''),[inviteName,setInviteName]=useState(''),[invitePhone,setInvitePhone]=useState('');
+ const [pushToken,setPushToken]=useState('');
+ const me=account?.person,rooms=account?.rooms||[];
+ const room=rooms.find(r=>r.id===selected),scope=me&&room?me.id+':'+room.id:'';
+ const isHost=room?.role==='host',canManage=isHost||room?.role==='cohost';
+ const currentSnapshot=snapshot.key===scope?snapshot:emptySnapshot;
+ const game=nextGame(currentSnapshot.games),board=currentSnapshot.board;
+ const settled=useMemo(()=>currentSnapshot.games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at),[currentSnapshot.games]);
+ const savedRsvp=me?rsvpFor(board,me):undefined;
+ const rsvpKey=scope&&game?scope+':'+game.id:'';
+ const choice=draft.key===rsvpKey?draft.choice:savedRsvp?.arrival_option||'';
+ const seat=draft.key===rsvpKey?draft.seat:savedRsvp?.seat_number||null;
+ const choices=board?choicesFor(board):[];
+ const choiceStatus=choices.find(c=>c.value===choice)?.status;
+ const occupied=useMemo(()=>new Set([...(board?.players||[]).map(p=>p.seat_number),...(board?.guests||[]).filter(g=>g.id!==savedRsvp?.id&&g.status==='yes').map(g=>g.seat_number).filter((n):n is number=>n!==null)]),[board,savedRsvp?.id]);
+ const scopeRef=useRef(scope),accountRef=useRef(account),draftRef=useRef(draft);
+ scopeRef.current=scope;accountRef.current=account;draftRef.current=draft;
+ const pendingNotification=useRef(''),accountRequest=useRef(0),roomRequest=useRef(0),signingOut=useRef(false),actionLock=useRef(false);
+ function setDraftChoice(value:string,nextSeat:number|null){setDraft({key:rsvpKey,choice:value,seat:nextSeat,dirty:true})}
+ const loadAccount=useCallback(async()=>{
+  if(signingOut.current)return;
+  const request=++accountRequest.current,valid=()=>!signingOut.current&&request===accountRequest.current;
+  try{
+   const token=await getSession();
+   if(!valid())return;
+   if(!token){setAccount(null);setSelected('');setSnapshot(emptySnapshot);return}
+   const [person,list]=await Promise.all([getMe(),getRooms()]);
+   if(!valid())return;
+   if(!person?.id||typeof person.name!=='string'||!Array.isArray(list))throw Error('Account records could not be verified.');
+   const approved=list.filter(r=>r&&typeof r.id==='string'&&r.status!=='ended'&&['host','cohost','member'].includes(r.role||''));
+   const target=pendingNotification.current;pendingNotification.current='';
+   setAccount({person,rooms:approved});
+   setSelected(old=>approved.some(r=>r.id===target)?target:approved.some(r=>r.id===old)?old:approved[0]?.id||'');
+   if(target&&approved.some(r=>r.id===target))setScreen('home');
+   setMessage('');
+  }catch(e){
+   if(!valid())return;
+   if(isExpiredSession(e)){await clearSession();if(valid()){setAccount(null);setSelected('');setSnapshot(emptySnapshot)}}
+   if(valid())setMessage(errorText(e));
+  }finally{if(valid())setReady(true)}
+ },[]);
+ useEffect(()=>{
+  const notification=()=>setRefreshKey(k=>k+1);
+  const response=(r:Notifications.NotificationResponse)=>{
+   const data=r.notification.request.content.data;
+   if(typeof data?.eventId==='string')pendingNotification.current=data.eventId;
+   void loadAccount();notification();
+  };
+  const sub=Notifications.addNotificationResponseReceivedListener(response);
+  const foreground=AppState.addEventListener('change',state=>{if(state==='active'){void loadAccount();notification()}});
+  void loadAccount();
+  return()=>{sub.remove();foreground.remove()};
+ },[loadAccount]);
+ const loadRoom=useCallback(async(key:string,quiet=false)=>{
+  const a=accountRef.current,id=key.slice(key.indexOf(':')+1);
+  if(!a||!key||!a.rooms.some(r=>r.id===id)||scopeRef.current!==key)return;
+  const request=++roomRequest.current,valid=()=>!signingOut.current&&request===roomRequest.current&&scopeRef.current===key;
+  if(!quiet)setLoading(true);
+  try{
+   const games=verifyGames(await getGames(id),id),next=nextGame(games);
+   if(!valid())return;
+   let rsvpError='',requestError='';
+   const [b,requests,opt]=await Promise.all([
+    next&&['scheduled','lobby'].includes(next.status)?getRsvp(next.id).catch(e=>{rsvpError=errorText(e);return null}):Promise.resolve(null),
+    a.rooms.find(r=>r.id===id)?.role==='host'?getJoinRequests(id).then(r=>r.requests).catch(e=>{requestError=errorText(e);return [] as JoinRequest[]}):Promise.resolve([] as JoinRequest[]),
+    SecureStore.getItemAsync(nativeOptInKey(id,a.person.id))
+   ]);
+   if(!valid())return;
+   if(b&&(!next||b.game.id!==next.id||b.event.id!==id))throw Error('RSVP belongs to a different game.');
+   if(!Array.isArray(requests))throw Error('Invalid pending request records.');
+   const edit=b&&next?await SecureStore.getItemAsync(nativeRsvpKey(next.id,a.person.id)):null;
+   if(!valid())return;
+   setSnapshot({key,games,board:b,requests,rsvpError,requestError,alertsOn:opt==='on',hasRsvpKey:!!edit});
+   setRoomError('');
+   const self=rsvpFor(b,a.person),dk=next?key+':'+next.id:'';
+   if(!draftRef.current.dirty||draftRef.current.key!==dk)setDraft({key:dk,choice:self?.arrival_option||'',seat:self?.seat_number||null,dirty:false});
+  }catch(e){if(valid()){setSnapshot(emptySnapshot);setRoomError(errorText(e));}}
+  finally{if(valid())setLoading(false)}
+ },[]);
+ useEffect(()=>{
+  if(!scope)return;
+  void loadRoom(scope);
+  const interval=setInterval(()=>{if(AppState.currentState==='active'&&screen==='home'&&!actionLock.current)void loadRoom(scope,true)},30000);
+  return()=>clearInterval(interval);
+ },[scope,screen,refreshKey,loadRoom]);
+ useEffect(()=>{
+  if(!scope||!me||!room||!PROJECT_ID)return;
+  let active=true;
+  async function restore(){
+   const preferred=await SecureStore.getItemAsync(nativeOptInKey(room!.id,me!.id));
+   if(preferred!=='on'||!active||scopeRef.current!==scope||signingOut.current)return;
+   const permission=await Notifications.getPermissionsAsync();
+   if(!permission.granted||!active)return;
+   const token=(await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;
+   if(!active||scopeRef.current!==scope||signingOut.current||!token)return;
+   await registerNative(room!.id,token,Platform.OS==='ios'?'ios':'android');
+   if(active&&scopeRef.current===scope){await SecureStore.setItemAsync(nativeDeviceKey,token);setPushToken(token);}
   }
+  void restore().catch(()=>{});
+  return()=>{active=false};
+ },[scope,me?.id,room?.id]);
 
-  async function saveResponse(){
-    if(!game||!board||!me||!choice)return;
-    setBusy(true);setMessage('');
-    try{
-      const saved=await SecureStore.getItemAsync(nativeRsvpKey(game.id));
-      if(myRsvp&&!saved)throw new Error(
-        'An RSVP with your name exists in a different browser. To avoid duplicate responses, change it there or contact the host.'
-      );
-      const result=await saveRsvp(game.id,{
-        display_name:me.name,arrival_option:choice,
-        seat_number:choice==='not-coming'?null:seat,
-        ...(saved?{edit_token:saved}:{})
-      });
-      if(result.edit_token)await SecureStore.setItemAsync(nativeRsvpKey(game.id),result.edit_token);
-      await loadRoom(selected,true);
-      setMessage('RSVP saved. Your host can see the update.');
-    }catch(e:any){setMessage(e?.message||'Could not save your RSVP.');}
-    finally{setBusy(false);}
-  }
-  async function decide(request:JoinRequest,approve:boolean){
-    if(busy)return;
-    setBusy(true);setMessage('');
-    try{
-      await decideJoin(selected,request.id,approve);
-      await loadRoom(selected,true);
-      setMessage(approve?
-        request.name+' approved. They can return to their WhatsApp invitation to finish joining.':
-        request.name+' declined.');
-    }catch(e:any){setMessage(e?.message||'Could not update request.');}
-    finally{setBusy(false);}
-  }
-  async function invite(){
-    if(!room||!inviteName.trim()||!invitePhone.trim())return;
-    setBusy(true);setMessage('');
-    try{
-      const result=await inviteMember(room.id,inviteName.trim(),invitePhone.trim());
-      setInviteName('');setInvitePhone('');
-      await Share.share({message:'Join my PKR poker room: '+result.whatsapp_url});
-      setMessage('Personal invitation created. Send it privately using WhatsApp.');
-    }catch(e:any){setMessage(e?.message||'Could not create invitation.');}
-    finally{setBusy(false);}
-  }
-  async function enableAlerts(){
-    if(!selected)return;
-    setBusy(true);setMessage('');
-    try{
-      if(!PROJECT_ID)throw new Error(
-        'Native notifications require an EAS project and signed app. Complete the App Store setup first.'
-      );
-      if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('pkr-game-updates',{
-        name:'Poker night & payments',
-        importance:Notifications.AndroidImportance.HIGH,
-        vibrationPattern:[0,250,100,250,100,250],sound:'pkr-alert.wav'
-      });
-      let permission=await Notifications.getPermissionsAsync();
-      if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
-      if(!permission.granted)throw new Error(
-        'Notifications were not allowed. Enable PKR alerts in your phone settings.'
-      );
-      const token=(await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;
-      await registerNative(selected,token,Platform.OS==='ios'?'ios':'android');
-      await SecureStore.setItemAsync(nativeOptInKey(selected),'on');
-      await SecureStore.setItemAsync('pkr_native_device_token',token);
-      setPushToken(token);setAlertsOn(true);
-      setMessage('Native notifications registered for '+room?.name+'. Run a real test below.');
-    }catch(e:any){setMessage(e?.message||'Could not enable native notifications.');}
-    finally{setBusy(false);}
-  }
-  async function disableAlerts(){
-    setBusy(true);setMessage('');
-    try{
-      const token=pushToken||await SecureStore.getItemAsync('pkr_native_device_token');
-      if(token)await unregisterNative(selected,token);
-      await SecureStore.setItemAsync(nativeOptInKey(selected),'off');
-      setAlertsOn(false);setMessage('Notifications disabled for this room.');
-    }catch(e:any){setMessage(e?.message||'Could not disable notifications.');}
-    finally{setBusy(false);}
-  }
-  async function testAlert(){
-    const token=pushToken||await SecureStore.getItemAsync('pkr_native_device_token');
-    if(!token){setMessage('Enable notifications first.');return;}
-    setBusy(true);setMessage('');
-    try{
-      const result=await testNative(selected,token);
-      setMessage(result.accepted
-        ?'Test accepted by the push service. Check your phone: delivery and sound depend on its settings.'
-        :'The push service did not accept the test.');
-    }catch(e:any){setMessage(e?.message||'Could not send a test.');}
-    finally{setBusy(false);}
-  }
-  async function signOut(){
-    setBusy(true);
-    try{
-      const token=pushToken||await SecureStore.getItemAsync('pkr_native_device_token');
-      if(token)for(const r of rooms){
-        await unregisterNative(r.id,token).catch(()=>{});
-        await SecureStore.deleteItemAsync(nativeOptInKey(r.id));
-      }
-      await clearSession();
-      setSignedIn(false);setMe(null);setRooms([]);setSelected('');setMessage('');
-    }finally{setBusy(false);}
-  }
-  async function shareRoom(){
-    if(!room)return;
-    await Share.share({message:'Already approved in '+room.name+
-      '? Open your private PKR dashboard — no installation needed: '+
-      'https://mypkr.app/dashboard?room='+encodeURIComponent(room.id)});
-  }
-  const refresh=()=>{setRefreshing(true);void loadRoom(selected,true).finally(()=>setRefreshing(false));};
-
-  return <View style={styles.page}>
-    <StatusBar barStyle="light-content"/>
-    <View style={styles.header}>
-      <Text style={styles.brand}><Text style={styles.spade}>♠</Text> PKR</Text>
-      <Text style={styles.headerRight}>NATIVE · PRIVATE GROUPS</Text>
-    </View>
-    {!ready?<View style={styles.loading}>
-      <ActivityIndicator size="large" color={GOLD}/><Text style={styles.muted}>Opening PKR…</Text>
-    </View>:
-    !signedIn?<ScrollView contentContainerStyle={styles.body}>
-      <Text style={styles.kicker}>ONE-TIME APPROVED LOGIN</Text>
-      <Text style={styles.headline}>Welcome to poker night.</Text>
-      <Card title="Restore your approved PKR account">
-        <Text style={styles.muted}>If you already joined from WhatsApp, open
-          mypkr.app/install in that browser. Tap Generate transfer code,
-          then enter the private 16-character code below. Your host does not
-          need to approve you again.</Text>
-        <TextInput style={styles.field} value={transfer} onChangeText={setTransfer}
-          autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Transfer code"
-          placeholder="XXXX XXXX XXXX XXXX" placeholderTextColor="#778982" maxLength={23}/>
-        <Btn text={busy?'Checking…':'Restore access →'} disabled={busy} onPress={()=>void redeem()}/>
-      </Card>
-      <Card title="New member?">
-        <Text style={styles.muted}>Your host sends a personal WhatsApp invitation.
-          You can join immediately in the browser without installing an app.
-          Install this native app only if you want it on your phone.</Text>
-      </Card>
-      {!!message&&<Text accessibilityRole="alert" style={styles.message}>{message}</Text>}
-    </ScrollView>:
-    <ScrollView contentContainerStyle={styles.body}
-      refreshControl={<RefreshControl tintColor={GOLD} refreshing={refreshing} onRefresh={refresh}/>}>
-      <Text style={styles.kicker}>YOUR PRIVATE POKER CLUB</Text>
-      <Text style={styles.headline}>{screen==='approvals'?'Player approvals':
-        screen==='alerts'?'Notification settings':'Poker night, sorted.'}</Text>
-      <Text style={styles.muted}>Hello, {me?.name?.split(' ')[0]}. PKR is ready.</Text>
-      {rooms.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false}
-        style={styles.roomTabs} contentContainerStyle={{gap:8}}>
-        {rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected}
-          onPress={()=>{setSelected(r.id);setScreen('home');}}/>)}
-      </ScrollView>}
-      {!rooms.length?<Card title="No poker rooms yet">
-        <Text style={styles.muted}>Ask your host to send a personal WhatsApp invitation
-          and join through the browser. Your approved rooms appear here automatically.</Text>
-      </Card>:<>
-        <View style={styles.navigation}>
-          <Choice text="Games" selected={screen==='home'} onPress={()=>setScreen('home')}/>
-          {isHost&&<Choice text={'Approvals'+(requests.length?' · '+requests.length:'')}
-            selected={screen==='approvals'} onPress={()=>setScreen('approvals')}/>}
-          <Choice text="Alerts" selected={screen==='alerts'} onPress={()=>setScreen('alerts')}/>
-        </View>
-        {screen==='home'&&<>
-          <Card title={room?.name||'Your room'}>
-            <Text style={styles.muted}>Private room · {room?.role==='host'?'Host':room?.role==='cohost'?'Co-host':'Member'}</Text>
-            <Btn text="Share approved-member link" secondary onPress={()=>void shareRoom()}/>
-          </Card>
-          {game?<Card title={game.status==='active'?'Game in progress':'Next poker night'}>
-            <Text style={styles.gameDate}>{dateTime(game.scheduled_at)}</Text>
-            {!!game.location&&<Text style={styles.muted}>{game.location}</Text>}
-            <Text style={styles.muted}>Status: {game.status} · {game.seats} seats</Text>
-            {game.status==='active'&&<Text style={styles.muted}>
-              The full poker table remains in the existing browser app.
-            </Text>}
-          </Card>:<Card title="No upcoming game">
-            <Text style={styles.muted}>Your host hasn't scheduled the next session yet.</Text>
-          </Card>}
-          {!!board&&!!game&&<Card title="Your RSVP">
-            <Text style={styles.muted}>{board.guests.filter(g=>g.status==='yes').length} players coming</Text>
-            {myRsvp&&<Text style={styles.help}>Saved: {myRsvp.status==='no'?'Not coming':myRsvp.arrival_option}
-              {myRsvp.seat_number?' · Seat '+myRsvp.seat_number:''}</Text>}
-            {myRsvp&&!hasRsvpKey?
-              <Text style={styles.help}>An RSVP under your name exists elsewhere.
-                To edit it, use the original browser or ask your host.</Text>:
-              <>
-                <View style={styles.choiceRow}>
-                  {board.options.map(time=><Choice key={time} text={time}
-                    selected={choice===time} onPress={()=>setChoice(time)}/>)}
-                  <Choice text="Late" selected={choice==='late'} onPress={()=>setChoice('late')}/>
-                  <Choice text="Not coming" selected={choice==='not-coming'} onPress={()=>{
-                    setChoice('not-coming');setSeat(null);
-                  }}/>
-                </View>
-                {!!choice&&choice!=='not-coming'&&<View>
-                  <Text style={styles.sectionCaption}>Choose an available seat (optional)</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{gap:7,marginBottom:16}}>
-                    <Choice text="Any" selected={seat===null} onPress={()=>setSeat(null)}/>
-                    {Array.from({length:board.game.seats},(_,i)=>i+1)
-                      .filter(n=>!takenSeats.has(n)||n===myRsvp?.seat_number)
-                      .map(n=><Choice key={n} text={'Seat '+n} selected={seat===n}
-                        onPress={()=>setSeat(n)}/>)}
-                  </ScrollView>
-                </View>}
-                <Btn text={busy?'Saving…':'Save RSVP →'} disabled={busy||!choice}
-                  onPress={()=>void saveResponse()}/>
-              </>}
-          </Card>}
-          {!!board&&<Card title="Who's coming">
-            {board.guests.length===0?<Text style={styles.muted}>No responses yet.</Text>:
-              board.guests.map(g=><View key={g.id} style={styles.playerRow}>
-                <Text style={styles.rowName}>{g.display_name}</Text>
-                <Text style={styles.rowStatus}>{g.status==='no'?'Not coming':
-                  (g.arrival_option==='late'?'Late':g.arrival_option)+
-                  (g.seat_number?' · Seat '+g.seat_number:'')}</Text>
-              </View>)}
-          </Card>}
-          {!!settled.length&&<Card title="Latest results">
-            {settled.slice(0,3).map(g=><View key={g.id} style={styles.playerRow}>
-              <Text style={styles.rowName}>{dateTime(g.scheduled_at)}</Text>
-              <Text style={styles.rowStatus}>Settled</Text>
-            </View>)}
-            <Text style={styles.help}>Detailed results and private payments are
-              available in PKR's full browser experience.</Text>
-          </Card>}
-        </>}
-        {screen==='approvals'&&isHost&&<>
-          <Card title={'Requests awaiting approval · '+requests.length}>
-            {!requests.length?<Text style={styles.muted}>No requests pending.</Text>:
-              requests.map(r=><View key={r.id} style={styles.request}>
-                <Text style={styles.rowName}>{r.name}</Text>
-                <Text style={styles.muted}>Expected: {r.expected_member}</Text>
-                <Text style={styles.muted}>Phone: {r.phone}</Text>
-                <View style={styles.buttonRow}>
-                  <Btn text="Approve" disabled={busy} onPress={()=>void decide(r,true)}/>
-                  <Btn text="Decline" secondary disabled={busy} onPress={()=>void decide(r,false)}/>
-                </View>
-              </View>)}
-          </Card>
-          <Card title="Invite another player privately">
-            <Text style={styles.muted}>Create a personal, one-use link.
-              You'll select WhatsApp in the share sheet; nothing sends automatically.</Text>
-            <TextInput style={styles.field} value={inviteName} onChangeText={setInviteName}
-              accessibilityLabel="Player name" placeholder="Player name" placeholderTextColor="#778982"/>
-            <TextInput style={styles.field} value={invitePhone} onChangeText={setInvitePhone}
-              accessibilityLabel="Player mobile" placeholder="Mobile number" placeholderTextColor="#778982"
-              keyboardType="phone-pad"/>
-            <Btn text={busy?'Creating…':'Create WhatsApp invitation →'}
-              disabled={busy||inviteName.trim().length<2||invitePhone.trim().length<8}
-              onPress={()=>void invite()}/>
-          </Card>
-        </>}
-        {screen==='alerts'&&<Card title="Native game-night alerts">
-          <Text style={styles.muted}>Enable notifications once per room. On Android,
-            PKR requests a high-importance notification channel. iPhone sound,
-            Silent Mode and Focus remain controlled by iOS.</Text>
-          <Text style={styles.help}>Room: {room?.name} · {alertsOn?'Alerts selected':'Alerts off'}</Text>
-          {alertsOn?
-            <Btn text={busy?'Updating…':'Turn alerts off'} disabled={busy} secondary onPress={()=>void disableAlerts()}/>:
-            <Btn text={busy?'Updating…':'Enable native alerts'} disabled={busy} onPress={()=>void enableAlerts()}/>}
-          {alertsOn&&<Btn text={busy?'Sending…':'Send a real test notification'} secondary
-            disabled={busy} onPress={()=>void testAlert()}/>}
-          <Text style={styles.help}>A push-service acceptance is not confirmation
-            that the phone displayed the notification. On-device testing is required.</Text>
-        </Card>}
+ async function action(work:()=>Promise<void>){
+  if(actionLock.current||signingOut.current)return;
+  actionLock.current=true;setBusy(true);setMessage('');
+  try{await work()}catch(e){setMessage(errorText(e))}
+  finally{actionLock.current=false;setBusy(false)}
+ }
+ function requireScope(key:string){if(!key||scopeRef.current!==key||signingOut.current)throw Error('Your selected room or account changed. Refresh and try again.')}
+ async function redeem(){await action(async()=>{await redeemTransferCode(transfer);setTransfer('');await loadAccount()})}
+ async function saveResponse(){
+  if(!game||!board||!me||!choice||!room||!choices.some(c=>c.value===choice))return;
+  const key=scope;
+  await action(async()=>{
+   requireScope(key);
+   const edit=await SecureStore.getItemAsync(nativeRsvpKey(game.id,me.id));
+   if(savedRsvp&&!edit)throw Error('An RSVP under your name exists elsewhere. To avoid duplicates, edit it in the original browser or ask your host.');
+   requireScope(key);
+   const r=await saveRsvp(game.id,{display_name:me.name,arrival_option:choice,seat_number:choiceStatus==='yes'?seat:null,...(edit?{edit_token:edit}:{})});
+   if(!r.ok)throw Error('The RSVP update could not be confirmed.');
+   if(r.edit_token)await SecureStore.setItemAsync(nativeRsvpKey(game.id,me.id),r.edit_token);
+   requireScope(key);setDraft(d=>({...d,dirty:false}));draftRef.current={...draftRef.current,dirty:false};
+   await loadRoom(key,true);setMessage('RSVP saved. Your host can see the update.');
+  });
+ }
+ async function decide(request:JoinRequest,approve:boolean){
+  if(!isHost||!room)return;const key=scope;
+  await action(async()=>{requireScope(key);const r=await decideJoin(room.id,request.id,approve);if(!r.ok)throw Error('Approval not confirmed.');requireScope(key);await loadRoom(key,true);setMessage(approve?request.name+' approved. They can return to their personal invitation.':request.name+' declined.')});
+ }
+ async function invite(){
+  if(!room||!isHost||inviteName.trim().length<2||invitePhone.trim().length<8)return;const key=scope;
+  await action(async()=>{requireScope(key);const result=await inviteMember(room.id,inviteName.trim(),invitePhone.trim());requireScope(key);
+   if(typeof result.whatsapp_url!=='string'||!/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//.test(result.whatsapp_url))throw Error('Invitation share link could not be verified.');
+   setInviteName('');setInvitePhone('');await Share.share({message:'Join my private PKR club: '+result.whatsapp_url});setMessage('Personal invitation created. Share it privately using WhatsApp.');
+  });
+ }
+ async function enableAlerts(){
+  if(!room||!me)return;const key=scope;
+  await action(async()=>{
+   if(!PROJECT_ID)throw Error('Native alerts require a configured EAS project and signed device build.');
+   if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('pkr-game-updates',{name:'PKR game updates',importance:Notifications.AndroidImportance.HIGH,vibrationPattern:[0,250,100,250,100,250],sound:'pkr-alert.wav'});
+   let permission=await Notifications.getPermissionsAsync();
+   if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
+   if(!permission.granted)throw Error('Notifications were not allowed. Open your phone settings to enable them.');
+   const token=(await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;
+   requireScope(key);if(!token)throw Error('Native device registration did not return a token.');
+   const r=await registerNative(room.id,token,Platform.OS==='ios'?'ios':'android');
+   if(!r.registered)throw Error('The server did not confirm native notification registration.');
+   await SecureStore.setItemAsync(nativeOptInKey(room.id,me.id),'on');await SecureStore.setItemAsync(nativeDeviceKey,token);
+   requireScope(key);setPushToken(token);await loadRoom(key,true);setMessage('Native notifications registered. Run a delivery test on this device.');
+  });
+ }
+ async function disableAlerts(){
+  if(!room||!me)return;const key=scope;
+  await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);
+   if(token){const r=await unregisterNative(room.id,token);if(!r.ok)throw Error('Opt-out could not be confirmed.')}
+   await SecureStore.setItemAsync(nativeOptInKey(room.id,me.id),'off');requireScope(key);await loadRoom(key,true);setMessage('Notifications disabled for this room.');
+  });
+ }
+ async function testAlert(){
+  if(!room||!me)return;const key=scope;
+  await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token)throw Error('Enable notifications first.');
+   const result=await testNative(room.id,token);requireScope(key);setMessage(result.accepted?'The push service accepted your test. Check actual delivery and sound on the phone.':'The push service did not accept the test.');
+  });
+ }
+ async function signOut(){
+  if(actionLock.current||signingOut.current)return;
+  signingOut.current=true;accountRequest.current++;roomRequest.current++;setBusy(true);
+  let warning=false;
+  try{
+   const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);
+   if(token&&me)for(const r of rooms){
+    try{const opted=await SecureStore.getItemAsync(nativeOptInKey(r.id,me.id));if(opted==='on'){await unregisterNative(r.id,token);await SecureStore.deleteItemAsync(nativeOptInKey(r.id,me.id));}}catch{warning=true;}
+   }
+   await clearSession();await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
+   scopeRef.current='';setAccount(null);setSelected('');setSnapshot(emptySnapshot);setDraft(emptyDraft);setScreen('home');setPushToken('');
+   setInviteName('');setInvitePhone('');setTransfer('');
+   setMessage(warning?'Signed out. Server notification deregistration could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
+  }catch(e){setMessage('Sign-out could not be completed: '+errorText(e))}
+  finally{signingOut.current=false;setBusy(false);setReady(true)}
+ }
+ async function shareRoom(){
+  if(!room)return;await action(async()=>{await Share.share({message:'Already approved in '+room.name+'? Open your private PKR dashboard: '+nativeWebOrigin+'/dashboard?room='+encodeURIComponent(room.id)})});
+ }
+ function refresh(){
+  setRefreshing(true);setRefreshKey(k=>k+1);void Promise.all([loadAccount(),scope?loadRoom(scope,true):Promise.resolve()]).finally(()=>setRefreshing(false));
+ }
+ function selectRoom(id:string){if(actionLock.current||id===selected)return;roomRequest.current++;setSelected(id);setScreen('home');setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
+ return <SafeAreaView style={s.page}>
+  <StatusBar barStyle="light-content"/>
+  <View style={s.header}><Text style={s.brand}><Text style={s.spade}>♠</Text> PKR</Text><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text></View>
+  {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.coral}/><Body>Opening PKR…</Body></View>:!account?
+   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+    <Text style={s.kicker}>YOUR PRIVATE CLUB</Text><Text style={s.headline}>Poker night, sorted.</Text>
+    <Panel title="Restore your approved account">
+     <Body>In the original signed-in browser, open {nativeWebOrigin.replace('https://','')}/install and generate a five-minute transfer code. Your host does not need to approve you again.</Body>
+     <TextInput style={s.field} value={transfer} onChangeText={setTransfer} secureTextEntry autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Transfer code" placeholder="16-character code" placeholderTextColor={palette.muted} maxLength={23}/>
+     <Action label={busy?'Checking…':'Restore access'} disabled={busy||!transfer.trim()||nativeEnvironment==='unconfigured'} onPress={()=>void redeem()}/>
+     {nativeEnvironment==='unconfigured'&&<Text style={s.message}>This build is not configured for an approved PKR API environment.</Text>}
+     <Action label="Retry saved session" secondary disabled={busy} onPress={()=>void loadAccount()}/>
+    </Panel>
+    <Panel title="New member?"><Body>Ask your host for a private WhatsApp invitation. You can join in your browser without installing the native app.</Body></Panel>
+    {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
+   </ScrollView>:
+   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.coral} refreshing={refreshing} onRefresh={refresh}/>}>
+    <Text style={s.kicker}>{room?.name||'YOUR PRIVATE CLUB'}</Text>
+    <Text style={s.headline}>{screen==='results'?'Your results':screen==='payments'?'Payment records':screen==='club'?'Your club':screen==='alerts'?'Notification settings':'Poker night, sorted.'}</Text>
+    <Body>Hello, {me?.name.split(' ')[0]}. {room?room.role==='host'?'Club host':room.role==='cohost'?'Co-host':'Approved member':'Your account is ready.'}</Body>
+    {rooms.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.roomTabs} contentContainerStyle={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy} onPress={()=>selectRoom(r.id)}/>)}</ScrollView>}
+    {!room||!me?<Panel title="No approved clubs"><Body>Ask your host to send a personal invitation and join in your browser. Pull to refresh after approval.</Body></Panel>:<>
+     {screen==='home'&&<>
+      <Panel title={game?game.status==='active'?'Game in progress':'Next poker night':loading?'Loading your games':'No upcoming game'} kicker="GAME NIGHT">
+       {loading&&<ActivityIndicator color={palette.navy}/>}
+       {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
+       {game?<><Text style={s.gameDate}>{savedDate(game.scheduled_at)}</Text><Body>{game.location||'Venue not recorded'} · {game.seats} seats · {game.status}</Body>
+        {game.status==='active'&&<><Body>The full live table is still in PKR’s existing browser console.</Body><Action label={canManage?'Open live table ↗':'Open club in browser ↗'} onPress={()=>void openWebWorkspace(room.id,canManage?game.id:undefined)}/></>}
+       </>:!loading&&!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
+       <Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/>
+      </Panel>
+      {!!currentSnapshot.rsvpError&&<Panel title="RSVP unavailable"><Body>{currentSnapshot.rsvpError}</Body><Action label="Retry" secondary onPress={()=>void loadRoom(scope)}/></Panel>}
+      {!!board&&!!game&&<Panel title="Your RSVP" kicker="ARRIVAL AND SEAT">
+       <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body>
+       {savedRsvp&&<Text style={s.message}>Saved: {savedRsvp.status==='no'?'Not coming':choices.find(c=>c.value===savedRsvp.arrival_option)?.label||savedRsvp.arrival_option}{savedRsvp.seat_number?' · Seat '+savedRsvp.seat_number:''}</Text>}
+       {savedRsvp&&!currentSnapshot.hasRsvpKey?<Body>An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.</Body>:<>
+        <View style={s.wrap}>{choices.map(c=><Choice key={c.value} text={c.label} selected={choice===c.value} disabled={busy} onPress={()=>setDraftChoice(c.value,c.status==='yes'?seat:null)}/>)}</View>
+        {choiceStatus==='yes'&&<><Body>Choose an available seat (optional).</Body><View style={s.wrap}><Choice text="Any" selected={seat===null} disabled={busy} onPress={()=>setDraftChoice(choice,null)}/>{Array.from({length:board.game.seats},(_,i)=>i+1).filter(n=>!occupied.has(n)||n===savedRsvp?.seat_number).map(n=><Choice key={n} text={'Seat '+n} selected={seat===n} disabled={busy} onPress={()=>setDraftChoice(choice,n)}/>)}</View></>}
+        <Action label={busy?'Saving…':'Save RSVP'} disabled={busy||!choice||!choiceStatus} onPress={()=>void saveResponse()}/>
+       </>}
+      </Panel>}
+      {!!board&&<Panel title="Who’s coming">{board.guests.length?board.guests.map(g=><Row key={g.id} label={g.display_name} value={(g.status==='no'?'Not coming':choices.find(c=>c.value===g.arrival_option)?.label||g.arrival_option)+(g.seat_number?' · Seat '+g.seat_number:'')}/>):<Body>No responses yet.</Body>}</Panel>}
+      <Panel title="Latest saved results" kicker="HISTORY">
+       {settled.length?settled.slice(0,3).map(g=><Row key={g.id} label={savedDate(g.scheduled_at)} value={g.historical_import?'Imported':'Settled'}/>):<Body>No saved results yet.</Body>}
+       <Action label="View results and performance" secondary onPress={()=>setScreen('results')}/>
+       <Action label="My payment records" secondary onPress={()=>setScreen('payments')}/>
+      </Panel>
+     </>}
+     {screen==='results'&&<ResultsWorkspace key={'results:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey}/>}
+     {screen==='payments'&&<PaymentsWorkspace key={'payments:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey}/>}
+     {screen==='club'&&<>
+      {isHost&&<>
+       <Panel title="Player approvals" kicker="HOST ACTIONS">
+        {!!currentSnapshot.requestError?<Text accessibilityRole="alert" style={s.message}>{currentSnapshot.requestError}</Text>:currentSnapshot.requests.length?currentSnapshot.requests.map(r=><View key={r.id} style={s.request}><Text style={s.rowName}>{r.name}</Text><Body>Expected: {r.expected_member}</Body><Body>Phone: {r.phone}</Body><View style={s.wrap}><Action label="Approve" disabled={busy} onPress={()=>Alert.alert('Approve this member?',r.name,[{text:'Cancel',style:'cancel'},{text:'Approve',onPress:()=>void decide(r,true)}])}/><Action label="Decline" secondary disabled={busy} onPress={()=>Alert.alert('Decline this request?',r.name,[{text:'Cancel',style:'cancel'},{text:'Decline',style:'destructive',onPress:()=>void decide(r,false)}])}/></View></View>):<Body>{loading?'Checking requests…':'No requests pending.'}</Body>}
+       </Panel>
+       <Panel title="Invite a player"><Body>Create a personal, one-use link. Choose WhatsApp in the share sheet; nothing sends automatically.</Body><TextInput style={s.field} value={inviteName} onChangeText={setInviteName} placeholder="Player name" placeholderTextColor={palette.muted} accessibilityLabel="Player name"/><TextInput style={s.field} value={invitePhone} onChangeText={setInvitePhone} placeholder="Mobile number" placeholderTextColor={palette.muted} accessibilityLabel="Player mobile" keyboardType="phone-pad"/><Action label="Create WhatsApp invitation" disabled={busy||inviteName.trim().length<2||invitePhone.trim().length<8} onPress={()=>void invite()}/></Panel>
       </>}
-      {!!message&&<Text accessibilityRole="alert" style={styles.message}>{message}</Text>}
-      <Btn text="Refresh my rooms" secondary onPress={()=>void loadAccount()}/>
-      <Pressable accessibilityRole="button" onPress={()=>Alert.alert('Sign out of PKR?',
-        'You can restore access with a new transfer code.',[
-          {text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}
-        ])}>
-        <Text style={styles.signOut}>Sign out</Text>
-      </Pressable>
-      <Text style={styles.footer}>PKR native preview · private poker management</Text>
-    </ScrollView>}
-  </View>;
+      <ClubWorkspace key={'club:'+scope} room={room} refreshKey={refreshKey}/>
+     </>}
+     {screen==='alerts'&&<Panel title="Native game-night alerts">
+      <Body>Alerts are enabled separately for each room. Device sound, Focus and notification permissions are controlled by iOS or Android.</Body>
+      <Text style={s.message}>{room.name} · {currentSnapshot.alertsOn?'Alerts selected':'Alerts off'}</Text>
+      {currentSnapshot.alertsOn?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>}
+      <Body>A push-service acceptance is not confirmation of device delivery. A signed device build and actual delivery testing are required.</Body>
+     </Panel>}
+    </>}
+    {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
+    <Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','You can restore access with a new transfer code.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable>
+    <Text style={s.footer}>PKR · Private club management</Text>
+   </ScrollView>}
+  {!!account&&rooms.length>0&&<View style={s.bottomNav}>
+   {tabs.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:screen===t.id,disabled:busy}} disabled={busy} accessibilityLabel={t.label} onPress={()=>{setScreen(t.id);setMessage('')}} style={[s.navItem,screen===t.id?s.navSelected:null]}><Text accessible={false} style={[s.navGlyph,screen===t.id?s.navTextSelected:null]}>{t.glyph}</Text><Text style={[s.navLabel,screen===t.id?s.navTextSelected:null]}>{t.label}{t.id==='club'&&isHost&&currentSnapshot.requests.length?' · '+currentSnapshot.requests.length:''}</Text></Pressable>)}
+  </View>}
+ </SafeAreaView>;
 }
-
-const styles=StyleSheet.create({
-  page:{flex:1,backgroundColor:BG,paddingTop:Platform.OS==='android'?StatusBar.currentHeight:48},
-  header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',
-    borderBottomWidth:1,borderBottomColor:'#33413b',paddingVertical:13,paddingHorizontal:18},
-  brand:{fontSize:25,fontWeight:'900',color:INK,letterSpacing:1},
-  spade:{color:GOLD},
-  headerRight:{color:GOLD,fontSize:9,fontWeight:'800',letterSpacing:1.2},
-  body:{paddingHorizontal:18,paddingTop:27,paddingBottom:74,gap:14},
-  loading:{flex:1,alignItems:'center',justifyContent:'center',gap:16},
-  kicker:{fontSize:10,color:GOLD,letterSpacing:2,fontWeight:'800'},
-  headline:{fontSize:31,fontWeight:'900',color:INK,letterSpacing:-1},
-  muted:{color:MUTED,fontSize:13,lineHeight:20,marginBottom:12},
-  card:{backgroundColor:PANEL,borderWidth:1,borderColor:'#3a4941',borderRadius:17,
-    padding:18,gap:9,marginBottom:3},
-  cardHeading:{fontSize:21,fontWeight:'800',color:INK},
-  field:{minHeight:47,borderWidth:1,borderColor:'#5b675a',backgroundColor:'#111e1f',
-    color:INK,borderRadius:10,paddingHorizontal:13,fontSize:16},
-  button:{borderRadius:10,minHeight:47,paddingHorizontal:13,paddingVertical:12,
-    alignItems:'center',justifyContent:'center',marginTop:3},
-  buttonGold:{backgroundColor:GOLD},
-  buttonOutline:{borderWidth:1,borderColor:'#a18e64',backgroundColor:'#243130'},
-  buttonText:{fontSize:13,fontWeight:'800',color:'#132023'},
-  buttonTextLight:{color:INK},
-  pressed:{opacity:.75},
-  disabled:{opacity:.45},
-  message:{color:'#f5d5a6',backgroundColor:'#28382a',borderColor:'#b58d54',
-    borderWidth:1,padding:13,borderRadius:10,fontSize:13,lineHeight:19},
-  roomTabs:{flexGrow:0,maxHeight:60},
-  navigation:{flexDirection:'row',flexWrap:'wrap',gap:8,marginVertical:7},
-  choiceRow:{flexDirection:'row',flexWrap:'wrap',gap:8,marginVertical:10},
-  choice:{borderWidth:1,borderColor:'#5b675a',paddingVertical:12,
-    paddingHorizontal:13,borderRadius:10,backgroundColor:'#172625'},
-  choiceSelected:{borderColor:GOLD,backgroundColor:'#594b2d'},
-  choiceText:{fontSize:12,color:INK,fontWeight:'700'},
-  choiceTextSelected:{color:'#ffefc6'},
-  gameDate:{fontSize:21,fontWeight:'800',color:GOLD},
-  help:{fontSize:12,lineHeight:18,color:'#c3d7ca'},
-  sectionCaption:{fontSize:12,color:MUTED,marginBottom:8,fontWeight:'700'},
-  playerRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',
-    gap:12,paddingVertical:11,borderBottomColor:'#334239',borderBottomWidth:1},
-  rowName:{color:INK,fontWeight:'700',fontSize:13,flexShrink:1},
-  rowStatus:{color:'#b3d6b7',fontSize:11,flexShrink:1,textAlign:'right'},
-  request:{paddingVertical:15,gap:4,borderBottomColor:'#334239',borderBottomWidth:1},
-  buttonRow:{flexDirection:'row',gap:10,flexWrap:'wrap',marginTop:10},
-  signOut:{fontSize:13,color:'#d8b8ac',textAlign:'center',padding:15},
-  footer:{color:'#8a9d95',textAlign:'center',fontSize:11,marginTop:9},
+const s=StyleSheet.create({
+ page:{flex:1,backgroundColor:palette.navy,paddingTop:Platform.OS==='android'?StatusBar.currentHeight||0:0},
+ header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,borderBottomWidth:1,borderBottomColor:'#2B424D',backgroundColor:palette.navy,paddingVertical:13,paddingHorizontal:18},
+ brand:{fontSize:27,fontWeight:'900',color:'#FFFFFF',letterSpacing:1},spade:{color:palette.coral},
+ headerLabel:{color:'#F4C4B8',fontSize:11,fontWeight:'800',letterSpacing:1.1,flexShrink:1,textAlign:'right'},
+ body:{paddingHorizontal:16,paddingTop:22,paddingBottom:28,gap:14,backgroundColor:palette.bg,flexGrow:1},
+ loading:{flex:1,alignItems:'center',justifyContent:'center',gap:16,backgroundColor:palette.bg},
+ kicker:{fontSize:12,color:palette.muted,letterSpacing:1.4,fontWeight:'800'},
+ headline:{fontSize:32,fontWeight:'900',color:palette.ink,letterSpacing:-0.8},
+ muted:{color:palette.muted,fontSize:15,lineHeight:22},
+ field:{minHeight:48,borderWidth:1,borderColor:'#B7C4CC',backgroundColor:palette.bg,color:palette.ink,borderRadius:12,paddingHorizontal:13,fontSize:16},
+ message:{color:palette.ink,backgroundColor:palette.soft,borderColor:'#E9BDB0',borderWidth:1,padding:13,borderRadius:12,fontSize:14,lineHeight:21},
+ roomTabs:{flexGrow:0,maxHeight:88},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},
+ choice:{borderWidth:1,borderColor:palette.line,minHeight:44,justifyContent:'center',paddingVertical:10,paddingHorizontal:13,borderRadius:12,backgroundColor:palette.bg},
+ choiceSelected:{borderColor:palette.navy,backgroundColor:palette.navy},
+ choiceText:{fontSize:14,color:palette.ink,fontWeight:'700'},choiceTextSelected:{color:'#FFFFFF'},disabled:{opacity:.5},
+ gameDate:{fontSize:23,fontWeight:'800',color:palette.ink},
+ row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12,paddingVertical:11,borderBottomColor:palette.line,borderBottomWidth:1},
+ rowName:{color:palette.ink,fontWeight:'700',fontSize:15,flexShrink:1},
+ rowStatus:{color:palette.muted,fontSize:13,flexShrink:1,textAlign:'right'},
+ request:{paddingVertical:15,gap:8,borderBottomColor:palette.line,borderBottomWidth:1},
+ signOut:{fontSize:15,color:palette.negative,textAlign:'center',padding:15},
+ footer:{color:palette.muted,textAlign:'center',fontSize:12,marginTop:9},
+ bottomNav:{backgroundColor:palette.navy,borderTopWidth:1,borderTopColor:'#2B424D',flexDirection:'row',gap:3,paddingHorizontal:5,paddingVertical:7},
+ navItem:{flex:1,minWidth:0,minHeight:56,alignItems:'center',justifyContent:'center',paddingHorizontal:1,paddingVertical:5,gap:3,borderRadius:12},
+ navSelected:{backgroundColor:'#29414C',borderBottomWidth:2,borderBottomColor:palette.coral},
+ navGlyph:{fontSize:20,fontWeight:'800',color:'#C4D2D8'},navLabel:{fontSize:11,fontWeight:'700',color:'#C4D2D8',textAlign:'center'},
+ navTextSelected:{color:'#FFFFFF'}
 });

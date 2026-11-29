@@ -3,9 +3,9 @@
     "name": "PKR",
     "slug": "pkr-mobile",
     "scheme": "pkr",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,

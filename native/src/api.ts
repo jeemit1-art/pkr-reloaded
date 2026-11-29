@@ -1,58 +1,100 @@
 import * as SecureStore from 'expo-secure-store';
+import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 
 export type Room={
   id:string;name:string;role?:string;status?:string;member_count?:number;game_count?:number
 };
 export type Player={id:string;name:string;email:string;avatar_url?:string|null};
-export type Game={
-  id:string;event_id:string;scheduled_at:number;location:string|null;
-  seats:number;status:string;results_token:string|null
-};
+export type Game=SavedGame;
+export type RoomMember={id:string;name:string;role:string;avatar_url?:string|null};
+export type RoomDetail=Room&{members:RoomMember[]};
+export type SettlementControl={game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
 export type RsvpBoard={
   game:{id:string;status:string;seats:number;scheduled_at:number;location:string|null};
   event:{id:string;name:string};
   options:string[];
+  responses?:{value:string;label:string;status:'yes'|'maybe'|'no'}[];
   guests:{id:string;display_name:string;arrival_option:string;status:string;
     seat_number:number|null}[];
   players:{display_name:string;seat_number:number}[];
 };
 export type JoinRequest={id:string;name:string;expected_member:string;phone:string;requested_at:number};
 
-const KEY='pkr_native_session';
+export const PRODUCTION_API='https://pkr-reloaded-worker.jeemit1.workers.dev';
+export const STAGING_API='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const BASE=(process.env.EXPO_PUBLIC_API_URL||'').replace(/\/$/,'');
+const KEY=BASE===STAGING_API?'pkr_native_staging_session':'pkr_native_session';
+const envKey=BASE===STAGING_API?'stage':'live';
+export const nativeEnvironment=BASE===STAGING_API?'staging':BASE===PRODUCTION_API?'production':'unconfigured';
+export const nativeWebOrigin=BASE===STAGING_API?'https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app':'https://mypkr.app';
 function assertBase(){
-  if(!/^https:\/\/[A-Za-z0-9.-]+(?::443)?$/.test(BASE))
-    throw new Error('PKR native API is not configured. Set EXPO_PUBLIC_API_URL to the production HTTPS Worker URL.');
+  if(BASE!==PRODUCTION_API&&BASE!==STAGING_API)
+    throw new Error('PKR API is not configured for an approved HTTPS environment.');
 }
-export const getSession=()=>SecureStore.getItemAsync(KEY);
-export const setSession=(jwt:string)=>SecureStore.setItemAsync(KEY,jwt);
-export const clearSession=()=>SecureStore.deleteItemAsync(KEY);
-
+let generation=0;
+let sessionQueue:Promise<unknown>=Promise.resolve();
+function serialize<T>(work:()=>Promise<T>):Promise<T>{
+  const next=sessionQueue.then(work,work);sessionQueue=next.catch(()=>undefined);return next;
+}
+export const getSession=()=>serialize(()=>SecureStore.getItemAsync(KEY));
+export const setSession=(jwt:string)=>{
+  generation++;return serialize(()=>SecureStore.setItemAsync(KEY,jwt));
+};
+export const clearSession=()=>{
+  generation++;return serialize(()=>SecureStore.deleteItemAsync(KEY));
+};
+class SessionExpired extends Error{}
+export const isExpiredSession=(e:unknown)=>e instanceof SessionExpired;
+let refreshFlight:{generation:number;token:string;promise:Promise<string>}|null=null;
+async function refreshSession(token:string,epoch:number){
+ if(refreshFlight?.generation===epoch&&refreshFlight.token===token)return refreshFlight.promise;
+ const promise=(async()=>{
+   if(generation!==epoch)throw new SessionExpired('Your PKR session changed. Sign in again.');
+   const current=await getSession();
+   if(generation!==epoch||!current)throw new SessionExpired('Your PKR session expired.');
+   if(current!==token)return current;
+   const refreshed=await fetch(BASE+'/auth/refresh',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}}).catch(()=>null);
+   const newJwt=refreshed?.ok?(await refreshed.json() as {token?:string}).token:null;
+   if(!newJwt)throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+   return serialize(async()=>{
+    if(generation!==epoch)throw new SessionExpired('Your PKR session changed.');
+    const latest=await SecureStore.getItemAsync(KEY);
+    if(!latest)throw new SessionExpired('Your PKR session expired.');
+    if(latest!==token)return latest;
+    await SecureStore.setItemAsync(KEY,newJwt);return newJwt;
+   });
+ })();
+ refreshFlight={generation:epoch,token,promise};
+ try{return await promise;}finally{if(refreshFlight?.promise===promise)refreshFlight=null;}
+}
 async function raw<T>(
   path:string,options:{method?:'GET'|'POST'|'DELETE';body?:unknown;token?:string;retry?:boolean}={}
 ):Promise<T>{
   assertBase();
-  const token=options.token===undefined?await getSession():options.token;
-  const response=await fetch(BASE+path,{
+  if(!path.startsWith('/')||path.startsWith('//'))throw Error('Invalid PKR API path');
+  const epoch=generation,token=options.token===undefined?await getSession():options.token;
+  if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
+  const request=async(jwt:string|null)=>fetch(BASE+path,{
     method:options.method||'GET',
-    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    headers:{'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},
     ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
   });
-  if(response.status===401 && options.retry!==false && token){
-    const refreshed=await fetch(BASE+'/auth/refresh',{
-      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}
-    }).catch(()=>null);
-    if(refreshed?.ok){
-      const newJwt=(await refreshed.json() as {token?:string}).token;
-      if(newJwt){await setSession(newJwt);return raw<T>(path,{...options,token:newJwt,retry:false});}
-    }
-    throw new Error('Your PKR session expired. Restore your access with a new code.');
+  let response=await request(token);
+  if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
+  if(response.status===401&&options.retry!==false&&token){
+    const newJwt=await refreshSession(token,epoch);
+    if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
+    response=await request(newJwt);
   }
+  if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   if(!response.ok){
+    if(response.status===401&&token)throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
     const data=await response.json().catch(()=>({})) as {error?:string};
     throw new Error(data.error||'PKR request failed ('+response.status+').');
   }
-  return await response.json() as T;
+  const data=await response.json() as T;
+  if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
+  return data;
 }
 export async function redeemTransferCode(code:string):Promise<void>{
   const normalized=code.toUpperCase().replace(/[\s-]/g,'');
@@ -67,6 +109,12 @@ export async function redeemTransferCode(code:string):Promise<void>{
 export const getMe=()=>raw<Player>('/auth/me');
 export const getRooms=()=>raw<Room[]>('/events');
 export const getGames=(roomId:string)=>raw<Game[]>('/events/'+encodeURIComponent(roomId)+'/games');
+export const getSavedGame=(gameId:string)=>raw<SavedDetail>('/games/'+encodeURIComponent(gameId));
+export const getRoomDetail=(roomId:string)=>raw<RoomDetail>('/events/'+encodeURIComponent(roomId));
+export const getLeaders=(roomId:string)=>raw<Leader[]>('/events/'+encodeURIComponent(roomId)+'/leaderboard');
+export const getRoomLedger=(roomId:string)=>raw<Ledger>('/events/'+encodeURIComponent(roomId)+'/settlement-ledger');
+export const getSettlementControl=(gameId:string)=>raw<SettlementControl>('/games/'+encodeURIComponent(gameId)+'/settlement-control');
+export const respondToPayment=(gameId:string,transferId:string,action:PaymentAction)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/respond',{method:'POST',body:{action}});
 export const getRsvp=(gameId:string)=>
   raw<RsvpBoard>('/games/'+encodeURIComponent(gameId)+'/rsvp-board');
 export const saveRsvp=(gameId:string,body:{
@@ -95,5 +143,7 @@ export const testNative=(roomId:string,token:string)=>
   raw<{accepted:boolean;meaning:string}>('/events/'+encodeURIComponent(roomId)+'/native-test-push',{
     method:'POST',body:{token}
 });
-export const nativeRsvpKey=(gameId:string)=>'pkr_rsvp_'+gameId;
-export const nativeOptInKey=(roomId:string)=>'pkr_alerts_'+roomId;
+const safeKey=(v:string)=>Array.from(v).map(c=>c.codePointAt(0)!.toString(16)).join('_');
+export const nativeRsvpKey=(gameId:string,memberId:string)=>'pkr_rsvp_'+envKey+'.'+safeKey(memberId)+'.'+safeKey(gameId);
+export const nativeOptInKey=(roomId:string,memberId:string)=>'pkr_alerts_'+envKey+'.'+safeKey(memberId)+'.'+safeKey(roomId);
+export const nativeDeviceKey='pkr_native_device_token_'+envKey;
