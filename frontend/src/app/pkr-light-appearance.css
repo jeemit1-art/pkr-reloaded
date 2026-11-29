@@ -330,6 +330,12 @@
   & .pkr-dual-root .pkr-dual-hero :is(h3,.pkr-dual-hero-text p,.pkr-dual-eyebrow>span:not(.pkr-dual-status),.pkr-dual-hero-text p .pkr-record-action){
    color:var(--pkr-light-hero-ink)!important;-webkit-text-fill-color:var(--pkr-light-hero-ink)!important;
   }
+  & .pkr-dual-root .pkr-dual-hero .pkr-dual-countdown{
+   background:var(--pkr-light-hero-panel)!important;background-image:none!important;
+   border:1px solid var(--pkr-light-hero-line)!important;border-radius:8px!important;
+   color:var(--pkr-light-hero-ink)!important;-webkit-text-fill-color:var(--pkr-light-hero-ink)!important;
+   padding:12px 16px!important;
+  }
   & .pkr-dual-root .pkr-dual-hero :is(p small,.pkr-dual-countdown span){
    color:var(--pkr-light-hero-muted)!important;-webkit-text-fill-color:var(--pkr-light-hero-muted)!important;
   }
