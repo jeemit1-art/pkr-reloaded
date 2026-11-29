@@ -15,6 +15,11 @@ const cases=[];
    const label=role+' '+theme+' '+width;
    const context=await browser.newContext({viewport:{width,height:width<500?873:1000},deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU',timezoneId:'Australia/Brisbane'});
    const fixture=createFixture();fixture.state.role=role;
+   const resolveFixture=(url,method,body)=>{
+    if(url.pathname==='/notifications/preferences')return {available:true,preferences:[{category:'game',enabled:true},{category:'payment',enabled:true}]};
+    if(url.pathname==='/notifications/quiet-hours')return {available:true,quiet:null};
+    return fixture.resolve(url,method,body);
+   };
    await context.addInitScript(({stored,theme})=>{
     Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));
     localStorage.setItem('pkr_personal_visual_style_v1','private-club');
@@ -24,7 +29,7 @@ const cases=[];
     const req=route.request(),url=new URL(req.url());
     if(url.origin===BASE)return route.continue();
     if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();
-    try{return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(fixture.resolve(url,req.method(),req.postData()))})}
+    try{return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(resolveFixture(url,req.method(),req.postData()))})}
     catch(e){return route.fulfill({status:404,contentType:'application/json',body:'{"error":"Synthetic endpoint unavailable"}'})}
    });
    const page=await context.newPage();page.setDefaultTimeout(12000);
@@ -74,7 +79,7 @@ const cases=[];
      await page.locator('.pkr-payment-balance-panel').waitFor();await page.locator('.pkr-payment-record-panel').waitFor();
      await page.locator('.pkr-gn-payment-search-tools').waitFor();await fits('.pkr-payment-balance-panel');await fits('.pkr-payment-record-panel');
      const scope=page.getByRole('group',{name:'Payment view'});assert.equal(await scope.count(),role==='host'?1:0);
-     if(role==='host'){await scope.getByRole('button',{name:'Club payments',exact:true}).click();assert.equal(await scope.getByRole('button',{name:'Club payments',exact:true}).getAttribute('aria-pressed'),'true')}
+     if(role==='host'){await scope.getByRole('button',{name:'Club payments',exact:true}).click();await scope.locator('button[aria-pressed="true"]').filter({hasText:'Club payments'}).waitFor()}
      const filters=page.getByRole('group',{name:'Payment records'});
      await filters.getByRole('button',{name:/History/}).click();
      await page.getByRole('heading',{name:'Payment history',exact:true}).waitFor();
