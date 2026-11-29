@@ -46,6 +46,7 @@ async function run(engine){
         else if(authorised&&method==='GET'&&p==='/events/room-two/leaderboard')data=[];
         else if(authorised&&method==='GET'&&p==='/events/room-two/settlement-ledger')data={games:[],transfers:[]};
         else if(authorised&&method==='GET'&&p==='/events/room-two/dashboard-layout')data={event_id:'room-two',layout:'command',updated_at:null};
+        else if(authorised&&method==='GET'&&p==='/games/upcoming-two')data={...game,players:[],rsvps:[],transfers:[]};
         else if(authorised&&method==='GET'&&p==='/games/upcoming-two/rsvp-board')data={
           event:secondRoom,game,version:1,guests,players:[],options:['19:00']};
         else if(authorised&&method==='POST'&&p==='/games/upcoming-two/rsvp-board'){
@@ -111,7 +112,7 @@ async function run(engine){
         assert.equal(guests.length,1,'Revisiting a saved RSVP must not duplicate it');
         assert.equal(guests[0].status,'no');
       }else{
-        assert.equal(requests.some(x=>x.includes('/events/room-two/')||x.includes('/games/upcoming-two/')),false,
+        assert.equal(requests.some(x=>x.includes('/events/room-two/')||x.includes('/games/upcoming-two')),false,
           'Unapproved user must not access private room data using only a shared URL');
         assert.equal(await page.getByText('Second Test Club').count(),0);
       }
