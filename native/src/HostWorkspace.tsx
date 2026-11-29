@@ -1,0 +1,266 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {Action,Panel,openWebWorkspace,palette} from './NativeWorkspace';
+import {getGames,getLiveGame,getRoomDetail,createGame,startGame,assignSeat,removeSeat,updateBuyin,updateCashout,getActorHistory,nativeWebOrigin} from './api';
+import type {Room,RoomMember} from './api';
+import {currency,savedDate,verifyGames,type SavedGame} from './records';
+import {verifyLive,canEdit,reviewedPlayer,buyinBody,cashoutBody,totals,scheduleInput,auditChanges,type LiveDetail,type LivePlayer,type AuditRow,type ScheduleInput} from './host-records';
+
+const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR request could not be confirmed.';
+const open=(g:SavedGame)=>g.status==='scheduled'||g.status==='lobby'||g.status==='active';
+const dollars=(n:number|null|undefined)=>typeof n==='number'?(n/100).toFixed(2):'';
+function Field({label,value,onChange,placeholder='',numeric=false,secret=false,disabled=false}:{label:string;value:string;onChange:(s:string)=>void;placeholder?:string;numeric?:boolean;secret?:boolean;disabled?:boolean}){
+ return <View style={s.fieldBox}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={palette.muted} keyboardType={numeric?'decimal-pad':'default'} autoCorrect={false} autoCapitalize="none" secureTextEntry={secret} editable={!disabled} style={s.field}/></View>;
+}
+function Choice({label,selected,onPress,disabled=false}:{label:string;selected:boolean;onPress:()=>void;disabled?:boolean}){
+ return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected?s.selected:null,disabled?s.disabled:null]}><Text style={[s.choiceText,selected?s.selectedText:null]}>{label}</Text></Pressable>;
+}
+function Body({children}:React.PropsWithChildren){return <Text style={s.body}>{children}</Text>}
+function Stat({label,value}:{label:string;value:string}){return <View style={s.stat}><Text style={s.label}>{label}</Text><Text style={s.amount}>{value}</Text></View>}
+function Money({value,signed=false}:{value:number|null|undefined;signed?:boolean}){return <Text style={[s.money,signed&&typeof value==='number'&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,signed)}</Text>}
+function confirm(title:string,message:string,action:()=>void){
+ Alert.alert(title,message,[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:action}]);
+}
+function playerEqual(a:LivePlayer,b:LivePlayer){return a.user_id===b.user_id&&a.display_name===b.display_name&&a.seat_number===b.seat_number&&a.buy_ins===b.buy_ins&&a.buy_in_total===b.buy_in_total&&a.cashout===b.cashout&&a.revision===b.revision;}
+export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string;gameId:string;memberId:string;refreshKey:number}){
+ const [game,setGame]=useState<LiveDetail|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ useEffect(()=>{
+  let active=true,busy=false;
+  const refresh=async()=>{
+   if(busy||!active)return;busy=true;
+   try{const data=verifyLive(await getLiveGame(gameId),roomId,gameId);if(active){setGame(data);setError('')}}
+   catch(e){if(active){setGame(null);setError(errorText(e))}}finally{busy=false;if(active)setLoading(false)}
+  };
+  void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>{active=false;clearInterval(timer)};
+ },[roomId,gameId,refreshKey]);
+ const self=game?.players.find(p=>p.user_id===memberId);
+ return <Panel title="Live table" kicker="SAVED GAME RECORD">
+  {loading?<ActivityIndicator color={palette.navy}/>:error?<Text accessibilityRole="alert" style={s.notice}>{error}</Text>:game&&<>
+   <Body>{savedDate(game.scheduled_at)} · {game.status}</Body>
+   {self?<View style={s.ledger}><Stat label="Your recorded buy-ins" value={currency(self.buy_in_total)}/><Stat label="Your cash-out" value={currency(self.cashout)}/></View>:<Body>Your account is not linked to a seated player yet. Ask your host if your seat is missing.</Body>}
+   <SeatMap game={game}/>
+   <Body>Recorded amounts are refreshed from the server. They are not an inferred live chip stack or a payment confirmation.</Body>
+  </>}
+ </Panel>;
+}
+function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlayer)=>void;onEmpty?:(seat:number)=>void}){
+ const {width}=useWindowDimensions(),wide=width>=720,t=totals(game);
+ const occupied=new Map(game.players.filter(p=>p.seat_number!==null).map(p=>[p.seat_number,p]));
+ return <View style={s.table}>
+  <View style={s.felt}><Text style={s.feltKicker}>♠  PKR TABLE  ♣</Text><Text style={s.feltTotal}>{t.missingIn?'Not complete':currency(t.recordedIn)}</Text><Text style={s.feltLabel}>RECORDED BUY-INS · {game.players.length} REGISTERED</Text></View>
+  <View style={s.seats}>{Array.from({length:game.seats},(_,i)=>i+1).map(n=>{
+   const p=occupied.get(n),enabled=!!(p?onSelect:onEmpty);
+   return <Pressable key={n} accessibilityRole={enabled?'button':undefined} accessibilityLabel={'Seat '+n+(p?', '+p.display_name:', vacant')} disabled={!enabled} onPress={()=>p?onSelect?.(p):onEmpty?.(n)} style={[s.seat,{width:wide?'31%':'48%'},!p?s.emptySeat:null]}>
+    <View style={s.seatHeading}><Text style={s.seatBadge}>{String(n).padStart(2,'0')}</Text><Text style={s.seatName}>{p?p.display_name:'Vacant'}</Text></View>
+    {p?<><Text style={s.label}>Recorded in · {p.buy_ins}</Text><Money value={p.buy_in_total}/><Text style={s.label}>Cash-out</Text><Money value={p.cashout}/>{typeof p.cashout==='number'&&typeof p.buy_in_total==='number'&&<Money value={p.cashout-p.buy_in_total} signed/>}</>:<Text style={s.label}>{enabled?'Assign player':'Available'}</Text>}
+   </Pressable>
+  })}</View>
+  {game.players.filter(p=>p.seat_number===null).map(p=><Pressable key={p.user_id} disabled={!onSelect} accessibilityRole={onSelect?'button':undefined} onPress={()=>onSelect?.(p)} style={s.row}><Text style={s.name}>{p.display_name} · Unassigned</Text><Money value={p.buy_in_total}/></Pressable>)}
+ </View>;
+}
+export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void}){
+ const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(''),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
+ const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
+ const [schedule,setSchedule]=useState(false),[date,setDate]=useState(''),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
+ const [selected,setSelected]=useState<LivePlayer|null>(null),[count,setCount]=useState(''),[buyIn,setBuyIn]=useState(''),[cash,setCash]=useState(''),[destination,setDestination]=useState<number|null>(null);
+ const [newSeat,setNewSeat]=useState<number|null>(null),[newMember,setNewMember]=useState('');
+ const [audit,setAudit]=useState(false),[auditRows,setAuditRows]=useState<AuditRow[]>([]),[offset,setOffset]=useState<number|null>(0),[auditError,setAuditError]=useState(''),[auditBusy,setAuditBusy]=useState(false),[showCompleted,setShowCompleted]=useState(false);
+ const alive=useRef(false),lock=useRef(false),scope=useRef(''),gameRef=useRef(gameId),auditRequest=useRef(0);
+ scope.current=room.id+':'+memberId;gameRef.current=gameId;
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
+ async function verifiedHost(){
+  const r=await getRoomDetail(room.id);
+  if(r.id!==room.id||!Array.isArray(r.members)||!r.members.some(m=>m.id===memberId&&(m.role==='host'||m.role==='cohost')))throw Error('Verified host or co-host access is required.');
+  return r.members;
+ }
+ useEffect(()=>{
+  let active=true;setLoading(true);setError('');
+  Promise.all([getRoomDetail(room.id),getGames(room.id)]).then(([r,gs])=>{
+   if(!active)return;
+   if(r.id!==room.id||!Array.isArray(r.members)||!r.members.some(m=>m.id===memberId&&['host','cohost'].includes(m.role)))throw Error('Verified host or co-host access is required.');
+   const list=verifyGames(gs,room.id);
+   setMembers(r.members);setGames(list);
+   setGameId(old=>list.some(g=>g.id===old)?old:[...list].sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at).find(open)?.id||'');
+  }).catch(e=>{if(active){setError(errorText(e));setGames([]);setMembers([]);setGameId('');setDetail(null)}}).finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false};
+ },[room.id,memberId,reload,refreshKey]);
+ useEffect(()=>{
+  let active=true;auditRequest.current++;setAuditBusy(false);setDetail(null);setSelected(null);setNewSeat(null);setNewMember('');setAudit(false);setAuditRows([]);setOffset(0);setAuditError('');
+  if(!gameId)return;
+  getLiveGame(gameId).then(g=>verifyLive(g,room.id,gameId)).then(g=>{if(active)setDetail(g)}).catch(e=>{if(active)setError(errorText(e))});
+  return()=>{active=false};
+ },[gameId,room.id,refreshKey,reload]);
+ async function run(work:()=>Promise<void>){
+  if(lock.current||!alive.current)return;
+  lock.current=true;setBusy(true);setNotice('');setError('');
+  const key=scope.current;
+  try{
+   await verifiedHost();
+   if(!alive.current||scope.current!==key)return;
+   await work();
+   if(alive.current&&scope.current===key){setNotice('Change confirmed by PKR.');setReload(v=>v+1);onChanged()}
+  }catch(e){if(alive.current){setNotice(errorText(e)+' Refresh the saved record before trying again.');setReload(v=>v+1)}}
+  finally{lock.current=false;if(alive.current)setBusy(false)}
+ }
+ async function fresh(id:string){const g=verifyLive(await getLiveGame(id),room.id,id);if(!alive.current)throw Error('Workspace closed.');return g;}
+ function editPlayer(p:LivePlayer){setNewSeat(null);setSelected(p);setCount(String(p.buy_ins));setBuyIn(dollars(p.buy_in_total));setCash(dollars(p.cashout));setDestination(p.seat_number)}
+ function chooseEmpty(n:number){setSelected(null);setNewSeat(n);setNewMember('')}
+ function chooseGame(id:string){if(busy||id===gameId)return;auditRequest.current++;gameRef.current=id;setAuditBusy(false);setDetail(null);setSelected(null);setGameId(id);setError('');setNotice('');setStartPassword('')}
+ function prepareSchedule(){
+  try{const input=scheduleInput(date,time,location,notes,seats,format,password);
+   confirm('Schedule this game?',savedDate(input.scheduled_at)+' · '+input.seats+' seats · '+(input.location||'Venue not recorded')+'. Existing players may be notified.',()=>void run(async()=>{
+    const latest=verifyGames(await getGames(room.id),room.id);
+    if(latest.some(g=>g.status!=='cancelled'&&g.scheduled_at===input.scheduled_at))throw Error('A saved game already exists at this date and time.');
+    if(!alive.current)return;
+    const created=await createGame(room.id,input);
+    if(!created||created.event_id!==room.id||created.scheduled_at!==input.scheduled_at||!created.id)throw Error('New game response was not verified.');
+    setGameId(created.id);setSchedule(false);setPassword('');
+   }));
+  }catch(e){setError(errorText(e))}
+ }
+ function start(){
+  if(!detail)return;const id=detail.id,secret=startPassword;
+  confirm('Start this game?',savedDate(detail.scheduled_at)+' · Confirmed RSVPs may be assigned seats by PKR.',()=>void run(async()=>{
+   const g=await fresh(id);if(g.status!=='scheduled'&&g.status!=='lobby')throw Error('The game is no longer scheduled.');
+   const result=await startGame(id,secret);if(!result.ok)throw Error('Start not confirmed.');setStartPassword('');
+  }));
+ }
+ function saveBuy(){
+  if(!selected||!detail)return;const p=selected,id=detail.id;
+  try{const body=buyinBody(p,count,buyIn);
+   confirm('Confirm recorded buy-ins',p.display_name+' · '+p.buy_ins+' / '+currency(p.buy_in_total)+' → '+body.count+' / '+currency(body.total),()=>void run(async()=>{
+    reviewedPlayer(await fresh(id),p);if(!alive.current)return;
+    const r=await updateBuyin(id,p.user_id,body);if(!r.ok||r.buy_ins!==body.count||r.buy_in_total!==body.total)throw Error('Saved buy-in was not confirmed.');
+   }));
+  }catch(e){setError(errorText(e))}
+ }
+ function saveCash(clear=false){
+  if(!selected||!detail)return;const p=selected,id=detail.id;
+  try{const body=cashoutBody(p,cash,clear);
+   confirm(clear?'Clear cash-out record?':'Confirm recorded cash-out',p.display_name+' · '+currency(p.cashout)+' → '+currency(body.cashout)+'. This records an amount only.',()=>void run(async()=>{
+    reviewedPlayer(await fresh(id),p);if(!alive.current)return;
+    const r=await updateCashout(id,p.user_id,body);if(!r.ok||r.cashout!==body.cashout)throw Error('Saved cash-out was not confirmed.');
+   }));
+  }catch(e){setError(errorText(e))}
+ }
+ function move(){
+  if(!selected||!detail)return;const p=selected,id=detail.id,target=destination;
+  if(!members.some(m=>m.id===p.user_id)){setError('This seat is not linked to an approved member. Review its identity in the browser console before moving it.');return;}
+  confirm('Move player?',p.display_name+' · '+(p.seat_number||'Unassigned')+' → '+(target||'Unassigned'),()=>void run(async()=>{
+   const g=await fresh(id);reviewedPlayer(g,p);if(target!==null&&g.players.some(x=>x.user_id!==p.user_id&&x.seat_number===target))throw Error('That seat is now occupied.');
+   if(!alive.current)return;
+   const r=await assignSeat(id,{display_name:p.display_name,user_id:p.user_id,seat_number:target,expected_seat_number:p.seat_number});if(!r.ok)throw Error('Seat change not confirmed.');
+  }));
+ }
+ function remove(){
+  if(!selected||!detail)return;const p=selected,id=detail.id;
+  confirm('Remove unused player?',p.display_name+' will be removed only if no recorded money or hand history exists.',()=>void run(async()=>{
+   reviewedPlayer(await fresh(id),p);if(!alive.current)return;
+   const r=await removeSeat(id,p.user_id,p.seat_number);if(!r.ok)throw Error('Player removal not confirmed.');
+  }));
+ }
+ function add(){
+  if(!detail||newSeat===null||!newMember)return;const id=detail.id,seat=newSeat,member=members.find(m=>m.id===newMember);if(!member)return;
+  confirm('Assign approved member?',member.name+' · Seat '+seat,()=>void run(async()=>{
+   const g=await fresh(id);if(!canEdit(g)||g.players.some(p=>p.seat_number===seat||p.user_id===member.id||p.display_name.toLowerCase()===member.name.toLowerCase()))throw Error('Seat or player already exists. Refresh the table.');
+   if(!alive.current)return;
+   const r=await assignSeat(id,{display_name:member.name,user_id:member.id,seat_number:seat});if(!r.ok)throw Error('Seat assignment not confirmed.');
+  }));
+ }
+ async function loadAudit(next=0){
+  if(auditBusy||!detail)return;const id=detail.id,request=++auditRequest.current;const valid=()=>alive.current&&gameRef.current===id&&auditRequest.current===request;setAuditBusy(true);setAuditError('');
+  try{const page=await getActorHistory(id,next);
+   if(page.game_id!==id||page.kind!=='actions'||!Array.isArray(page.rows)||page.rows.some(r=>!r||typeof r.action!=='string'||!Number.isSafeInteger(r.id)||!Number.isSafeInteger(r.changed_at)))throw Error('Audit history could not be verified.');
+   if(valid()){setAuditRows(old=>next?[...new Map([...old,...page.rows].map(r=>[r.id,r])).values()]:page.rows);setOffset(page.next_offset);setAudit(true);}
+  }catch(e){if(valid())setAuditError(errorText(e))}
+  finally{if(valid())setAuditBusy(false)}
+ }
+ const t=detail?totals(detail):null,editable=!!detail&&canEdit(detail)&&!busy;
+ return <>
+  <Panel title="Game management" kicker="HOST CONTROL">
+   <Body>Schedule games and manage recorded cash-game amounts on your phone. Every financial write uses the existing server safeguards and actor audit.</Body>
+   {loading&&<ActivityIndicator color={palette.navy}/>}
+   {!!error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}
+   {!!notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
+   <View style={s.wrap}><Choice label="Open games" selected={!showCompleted} disabled={busy} onPress={()=>setShowCompleted(false)}/><Choice label="Completed" selected={showCompleted} disabled={busy} onPress={()=>setShowCompleted(true)}/></View>
+   {games.filter(g=>showCompleted?g.status==='settled':open(g)).sort((a,b)=>showCompleted?b.scheduled_at-a.scheduled_at:a.scheduled_at-b.scheduled_at).slice(0,50).map(g=><Pressable accessibilityRole="button" accessibilityState={{selected:gameId===g.id}} disabled={busy} onPress={()=>chooseGame(g.id)} style={[s.row,gameId===g.id?s.current:null]} key={g.id}><View style={s.grow}><Text style={s.name}>{savedDate(g.scheduled_at)}</Text><Text style={s.label}>{g.location||'Venue not recorded'} · {g.format||'Format not recorded'} · {g.status}</Text></View><Text style={s.link}>Open ›</Text></Pressable>)}
+   <Action label={schedule?'Hide schedule form':'Schedule a game'} disabled={busy} onPress={()=>setSchedule(v=>!v)}/>
+   {schedule&&<>
+    <Field label="Date (YYYY-MM-DD)" value={date} onChange={setDate} placeholder="2026-12-12" disabled={busy}/>
+    <Field label="Time (Brisbane HH:MM)" value={time} onChange={setTime} disabled={busy}/>
+    <Field label="Venue" value={location} onChange={setLocation} disabled={busy}/>
+    <Field label="Notes" value={notes} onChange={setNotes} disabled={busy}/>
+    <Field label="Seats (2–15)" value={seats} onChange={setSeats} numeric disabled={busy}/>
+    <View style={s.wrap}>{(['cash','tournament','rebuy','freezeout'] as const).map(f=><Choice key={f} label={f} selected={format===f} onPress={()=>setFormat(f)} disabled={busy}/>)}</View>
+    <Field label="Optional start password" value={password} onChange={setPassword} secret disabled={busy}/>
+    <Action label="Review and schedule" disabled={busy} onPress={prepareSchedule}/>
+   </>}
+   <Action label="Refresh saved games" secondary disabled={busy} onPress={()=>setReload(v=>v+1)}/>
+  </Panel>
+  {!!detail&&<>
+   <Panel title={detail.status==='settled'?'Completed game':'Game control'} kicker={detail.status.toUpperCase()}>
+    <Body>{savedDate(detail.scheduled_at)} · {detail.location||'Venue not recorded'}</Body>
+    {(detail.status==='scheduled'||detail.status==='lobby')&&<><Field label="Game start password (if set)" value={startPassword} onChange={setStartPassword} secret disabled={busy}/><Action label="Start game" disabled={busy} onPress={start}/></>}
+    {!!detail.historical_import&&<Text style={s.notice}>Reviewed historical import. Financial records are locked and payment evidence was not imported.</Text>}
+    {t&&<><View style={s.ledger}><Stat label="Recorded in" value={t.missingIn?'Incomplete':currency(t.recordedIn)}/><Stat label="Recorded out" value={currency(t.recordedOut)}/></View><View style={s.ledger}><Stat label="Difference (in − out)" value={t.missingIn?'Incomplete':currency(t.difference,true)}/><Stat label="Cash-outs missing" value={String(t.missingOut)}/></View></>}
+    <SeatMap game={detail} onSelect={editable?editPlayer:undefined} onEmpty={editable?chooseEmpty:undefined}/>
+    <Body>{editable?'Select a seat to edit recorded amounts, move a player or assign an approved member.':'Seat details are read-only in this game state or format.'}</Body>
+    <Action label="Share game details" secondary onPress={()=>void Share.share({message:room.name+' · '+savedDate(detail.scheduled_at)+' · '+(detail.location||'Venue not recorded')+'\n'+nativeWebOrigin+'/events/'+encodeURIComponent(room.id)})}/>
+   </Panel>
+   {editable&&newSeat!==null&&<Panel title={'Assign seat '+newSeat}>
+    <Body>Choose an approved member by account. No automatic name matching.</Body>
+    {members.filter(m=>!detail.players.some(p=>p.user_id===m.id||p.display_name.toLowerCase()===m.name.toLowerCase())).map(m=><Choice key={m.id} label={m.name} selected={newMember===m.id} disabled={busy} onPress={()=>setNewMember(m.id)}/>)}
+    <Action label="Review seat assignment" disabled={busy||!newMember} onPress={add}/>
+    <Action label="Cancel" secondary onPress={()=>{setNewSeat(null);setNewMember('')}}/>
+   </Panel>}
+   {selected&&detail.status==='active'&&detail.format==='cash'&&<Panel title={selected.display_name} kicker={'SEAT '+(selected.seat_number||'UNASSIGNED')}>
+    {!detail.players.some(p=>playerEqual(p,selected))?<Text style={s.notice}>The selected record changed. Reopen the seat before saving.</Text>:<>
+     <Field label="Recorded buy-in count" value={count} onChange={setCount} numeric disabled={busy}/>
+     <Field label="Total recorded buy-ins ($)" value={buyIn} onChange={setBuyIn} numeric disabled={busy}/>
+     <Action label="Review buy-in change" disabled={busy||!buyIn||!count} onPress={saveBuy}/>
+     <Field label="Recorded cash-out ($)" value={cash} onChange={setCash} numeric disabled={busy}/>
+     <Action label="Review cash-out" disabled={busy||!cash} onPress={()=>saveCash()}/>
+     {selected.cashout!==null&&<Action label="Clear recorded cash-out" secondary disabled={busy} onPress={()=>saveCash(true)}/>}
+     <Body>Move to a vacant seat</Body><View style={s.wrap}><Choice label="Unassigned" selected={destination===null} onPress={()=>setDestination(null)} disabled={busy}/>{Array.from({length:detail.seats},(_,i)=>i+1).filter(n=>!detail.players.some(p=>p.user_id!==selected.user_id&&p.seat_number===n)).map(n=><Choice key={n} label={'Seat '+n} selected={destination===n} onPress={()=>setDestination(n)} disabled={busy}/>)}</View>
+     {!members.some(m=>m.id===selected.user_id)&&<Body>Unlinked guest seats require identity review in the browser console before a move.</Body>}
+     <Action label="Review seat move" disabled={busy||destination===selected.seat_number||!members.some(m=>m.id===selected.user_id)} secondary onPress={move}/>
+     {selected.buy_ins===0&&selected.buy_in_total===0&&selected.cashout===null&&<Action label="Remove unused player" disabled={busy} secondary onPress={remove}/>}
+    </>}
+    <Action label="Close player" secondary disabled={busy} onPress={()=>setSelected(null)}/>
+   </Panel>}
+   {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
+    {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review final results in the existing settlement console.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
+    <Body>Final settlement, hand recording, tournament clock and live chip-stack management still use the established browser console. Native changes never calculate an unofficial live stack or write a settlement from a stale snapshot.</Body>
+    <Action label="Open full game console ↗" secondary onPress={()=>void openWebWorkspace(room.id,detail.id)}/>
+   </Panel>}
+   <Panel title="Financial change history" kicker="AUDIT">
+    <Body>See who made recorded financial adjustments, including before and after values from the server audit.</Body>
+    <Action label={audit?'Refresh audit':'View audit history'} secondary disabled={auditBusy||busy} onPress={()=>void loadAudit()}/>
+    {auditBusy&&<ActivityIndicator color={palette.navy}/>}
+    {!!auditError&&<Text accessibilityRole="alert" style={s.notice}>{auditError}</Text>}
+    {audit&&<>
+     {!auditRows.length&&<Body>No recorded actor events for this game.</Body>}
+     {auditRows.map(r=><View key={r.id} style={s.audit}><Text style={s.name}>{r.action.replace(/_/g,' ')}</Text><Body>{r.actor_name||'Actor not recorded'} · {savedDate(r.changed_at)}</Body>{auditChanges(r).map(c=><Text key={c.label} style={s.body}>{c.label}: {c.money?currency(c.before):String(c.before??'Not recorded')} → {c.money?currency(c.after):String(c.after??'Not recorded')}</Text>)}</View>)}
+     {offset!==null&&offset>0&&<Action label="More audit records" disabled={auditBusy||busy} secondary onPress={()=>void loadAudit(offset)}/>}
+     <Body>Older unattributed transactions remain unattributed. These are saved records, not bank confirmations.</Body>
+    </>}
+   </Panel>
+  </>}
+ </>;
+}
+const s=StyleSheet.create({
+ fieldBox:{gap:5},label:{fontSize:12,lineHeight:17,fontWeight:'600',color:palette.muted},
+ body:{fontSize:14,lineHeight:21,color:palette.muted},field:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:12,backgroundColor:palette.bg,color:palette.ink,paddingHorizontal:12,fontSize:16},
+ wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},choice:{minHeight:44,justifyContent:'center',padding:11,borderWidth:1,borderColor:palette.line,borderRadius:11},choiceText:{color:palette.ink,fontSize:14,fontWeight:'700'},
+ selected:{backgroundColor:palette.navy,borderColor:palette.navy},selectedText:{color:'#fff'},disabled:{opacity:.5},
+ row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,padding:12,borderWidth:1,borderColor:palette.line,borderRadius:12},
+ current:{backgroundColor:'#E9F2F4',borderColor:'#7D9DAA'},grow:{flex:1,minWidth:0,gap:4},name:{fontSize:15,color:palette.ink,fontWeight:'800',flexShrink:1},link:{fontSize:14,color:palette.ink,fontWeight:'700'},
+ ledger:{flexDirection:'row',flexWrap:'wrap',gap:8},stat:{flex:1,minWidth:110,padding:12,backgroundColor:palette.bg,borderRadius:11,gap:5},
+ amount:{fontSize:19,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
+ notice:{color:palette.ink,backgroundColor:palette.soft,borderRadius:10,padding:12,fontSize:14,lineHeight:20},
+ table:{backgroundColor:'#102E35',borderRadius:18,padding:10,gap:10},felt:{backgroundColor:'#145646',borderWidth:3,borderColor:'#A5BEA9',borderRadius:60,alignItems:'center',padding:24,gap:7},
+ feltKicker:{color:'#D6EAD9',fontWeight:'800',letterSpacing:2,fontSize:12},feltTotal:{fontSize:29,fontWeight:'900',color:'#FFFFFF',fontVariant:['tabular-nums']},feltLabel:{fontSize:11,fontWeight:'700',color:'#D6EAD9',textAlign:'center'},
+ seats:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8},seat:{padding:11,borderRadius:12,backgroundColor:'#F9FBFC',gap:4,minHeight:92},emptySeat:{backgroundColor:'#D8E7E3'},
+ seatHeading:{flexDirection:'row',alignItems:'center',gap:7},seatBadge:{backgroundColor:'#DDE7EB',color:palette.ink,borderRadius:6,padding:5,fontWeight:'900',fontSize:12},seatName:{flex:1,fontSize:14,fontWeight:'800',color:palette.ink},money:{fontSize:16,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
+ audit:{borderBottomWidth:1,borderBottomColor:palette.line,paddingVertical:10,gap:5}
+});

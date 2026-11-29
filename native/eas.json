@@ -9,18 +9,37 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
+      },
+      "ios": {
+        "env": {
+          "PKR_NATIVE_BUILD_PLATFORM": "ios"
+        }
       }
     },
     "preview": {
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false,
+        "env": {
+          "PKR_NATIVE_BUILD_PLATFORM": "ios"
+        }
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker.jeemit1.workers.dev"
+      },
+      "ios": {
+        "env": {
+          "PKR_NATIVE_BUILD_PLATFORM": "ios"
+        }
       }
     }
   },

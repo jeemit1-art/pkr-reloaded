@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
+import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
 
 export type Room={
   id:string;name:string;role?:string;status?:string;member_count?:number;game_count?:number
@@ -68,7 +69,7 @@ async function refreshSession(token:string,epoch:number){
  try{return await promise;}finally{if(refreshFlight?.promise===promise)refreshFlight=null;}
 }
 async function raw<T>(
-  path:string,options:{method?:'GET'|'POST'|'DELETE';body?:unknown;token?:string;retry?:boolean}={}
+  path:string,options:{method?:'GET'|'POST'|'PUT'|'PATCH'|'DELETE';body?:unknown;token?:string;retry?:boolean;gamePassword?:boolean}={}
 ):Promise<T>{
   assertBase();
   if(!path.startsWith('/')||path.startsWith('//'))throw Error('Invalid PKR API path');
@@ -81,15 +82,15 @@ async function raw<T>(
   });
   let response=await request(token);
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
-  if(response.status===401&&options.retry!==false&&token){
+  if(response.status===401&&options.retry!==false&&token&&!options.gamePassword){
     const newJwt=await refreshSession(token,epoch);
     if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
     response=await request(newJwt);
   }
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   if(!response.ok){
-    if(response.status===401&&token)throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
     const data=await response.json().catch(()=>({})) as {error?:string};
+    if(response.status===401&&token&&!(options.gamePassword&&data.error==='Wrong password'))throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
     throw new Error(data.error||'PKR request failed ('+response.status+').');
   }
   const data=await response.json() as T;
@@ -147,3 +148,22 @@ const safeKey=(v:string)=>Array.from(v).map(c=>c.codePointAt(0)!.toString(16)).j
 export const nativeRsvpKey=(gameId:string,memberId:string)=>'pkr_rsvp_'+envKey+'.'+safeKey(memberId)+'.'+safeKey(gameId);
 export const nativeOptInKey=(roomId:string,memberId:string)=>'pkr_alerts_'+envKey+'.'+safeKey(memberId)+'.'+safeKey(roomId);
 export const nativeDeviceKey='pkr_native_device_token_'+envKey;
+
+export const getLiveGame=(id:string)=>raw<LiveDetail>('/games/'+encodeURIComponent(id));
+export const createGame=(roomId:string,body:ScheduleInput)=>raw<Game>('/events/'+encodeURIComponent(roomId)+'/games',{method:'POST',body,retry:false});
+export const startGame=(id:string,password:string)=>raw<{ok:boolean}>('/games/'+encodeURIComponent(id)+'/start',{method:'POST',body:{password},retry:false,gamePassword:true});
+export const updateBuyin=(id:string,userId:string,body:{count:number;total:number;expected_count:number;expected_total:number;expected_revision?:number})=>raw<{ok:boolean;buy_ins:number;buy_in_total:number;revision?:number}>('/games/'+encodeURIComponent(id)+'/buyin/'+encodeURIComponent(userId),{method:'PUT',body,retry:false});
+export const updateCashout=(id:string,userId:string,body:{cashout:number|null;expected_cashout:number|null;expected_revision?:number})=>raw<{ok:boolean;cashout:number|null;revision?:number}>('/games/'+encodeURIComponent(id)+'/cashout/'+encodeURIComponent(userId),{method:'PUT',body,retry:false});
+export const assignSeat=(id:string,body:{display_name:string;seat_number:number|null;user_id?:string;expected_seat_number?:number|null})=>raw<{ok:boolean}>('/games/'+encodeURIComponent(id)+'/seat',{method:'POST',body,retry:false});
+export const removeSeat=(id:string,userId:string,expected_seat_number:number|null)=>raw<{ok:boolean}>('/games/'+encodeURIComponent(id)+'/seat/'+encodeURIComponent(userId),{method:'DELETE',body:{expected_seat_number},retry:false});
+export const getActorHistory=(id:string,offset=0)=>raw<AuditPage>('/games/'+encodeURIComponent(id)+'/change-history?kind=actions&offset='+offset);
+export type Notice={id:string;event_id:string;category:string;kind:string;title:string;body:string;target:string|null;read_at:number|null;actioned_at:number|null;created_at:number};
+export type NoticeCategory='game'|'rsvp'|'results'|'payment'|'host';
+export type NoticePreferences={available:boolean;preferences:{category:NoticeCategory;enabled:boolean}[]};
+export type QuietHours={start_hour:number;end_hour:number;timezone:string};
+export const getNotices=(roomId:string)=>raw<{items:Notice[];unread:number;available:boolean}>('/notifications?event_id='+encodeURIComponent(roomId));
+export const markNoticeRead=(id:string)=>raw<{ok:boolean}>('/notifications/'+encodeURIComponent(id),{method:'PATCH',body:{action:'read'}});
+export const getNoticePreferences=(roomId:string)=>raw<NoticePreferences>('/notifications/preferences?event_id='+encodeURIComponent(roomId));
+export const saveNoticePreference=(roomId:string,category:NoticeCategory,enabled:boolean)=>raw<{ok:boolean}>('/notifications/preferences',{method:'PUT',body:{event_id:roomId,category,enabled},retry:false});
+export const getQuietHours=(roomId:string)=>raw<{available:boolean;quiet:QuietHours|null}>('/notifications/quiet-hours?event_id='+encodeURIComponent(roomId));
+export const saveQuietHours=(roomId:string,body:{enabled:boolean;start_hour?:number;end_hour?:number;timezone?:string})=>raw<{ok:boolean}>('/notifications/quiet-hours',{method:'PUT',body:{event_id:roomId,...body},retry:false});

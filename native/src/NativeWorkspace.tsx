@@ -179,7 +179,7 @@ export function ClubWorkspace({room,refreshKey}:{room:Room;refreshKey:number}){
    <Small>Entries requiring identity review are excluded from this view. Historical results only.</Small>
   </Panel>}
   {(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">
-   <Small>Full live gameplay, club settings and administration remain available in the existing browser console while native host controls are developed.</Small>
+   <Small>Native host controls are available above. Detailed planning, hand recording, tournament clock and final settlement remain in the browser console.</Small>
    <Action label="Open PKR host console ↗" onPress={()=>void openWebWorkspace(room.id)}/>
   </Panel>}
  </>;
