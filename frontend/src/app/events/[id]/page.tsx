@@ -582,7 +582,7 @@ export default function EventPage() {
             const panel=document.getElementById('pkr-host-tools');
             if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
           }}><PkrGlyph name="table" size={18}/> Hosting tools <PkrGlyph name="chevron-right" size={16}/></button>
-          <button type="button" className="pkr-smart-button" onClick={()=>openGameNight()}><PkrGlyph name="members" size={18}/> RSVPs &amp; Sharing</button>
+          <button type="button" className="pkr-smart-button" onClick={()=>openGameNight()}><PkrGlyph name="members" size={18}/> Manage invitations &amp; RSVPs</button>
         </nav>}
         {/* The approved lounge is a true alternate composition. The old view stays functional for original styles. */}
         {tab==='games'&&<div className="pkr-pc-new-games">
