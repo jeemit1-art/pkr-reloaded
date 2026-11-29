@@ -51,7 +51,7 @@ historical.post('/events/:id/historical-imports',authMiddleware,async c=>{
  if(conflicts.length)return c.json({error:'A saved game exists on this date. Compare it rather than creating a duplicate.'},409);
  const gameId=generateId(),sid=generateId(),now=Math.floor(Date.now()/1000),actor=c.get('userId');
  const positions=s.rows.map(r=>({user_id:r.member_id,display_name:r.source_name,buy_ins:r.buy_ins,buy_in_total:r.buy_in_total,cashout:r.cashout,net:r.net}));
- const payload={settlement_id:sid,game_id:gameId,results:positions,transfers:[],variance:0,settled_at:now,results_token:null,payment_history:'unverified',historical_import:true};
+ const payload={settlement_id:sid,game_id:gameId,results:positions,transfers:[],variance:0,settled_at:null,results_token:null,payment_history:'unverified',historical_import:true};
  try{
   // The date check, role check, membership check, unique source and all official
   // rows are committed together. A conflict rolls back even the audit events.
@@ -65,7 +65,7 @@ historical.post('/events/:id/historical-imports',authMiddleware,async c=>{
    ...positions.map(p=>c.env.DB.prepare(`
     INSERT INTO game_players(game_id,user_id,display_name,buy_ins,buy_in_total,cashout,net,settled_at,created_at)
     VALUES(?,(SELECT user_id FROM event_members WHERE event_id=? AND user_id=?),?,?,?,?,?,?,?)
-   `).bind(gameId,eventId,p.user_id,p.display_name,p.buy_ins,p.buy_in_total,p.cashout,p.net,s.scheduled_at,now)),
+   `).bind(gameId,eventId,p.user_id,p.display_name,p.buy_ins,p.buy_in_total,p.cashout,p.net,null,now)),
    c.env.DB.prepare('INSERT INTO settlements(id,game_id,idempotency_key,payload_json,created_at) VALUES(?,?,?,?,?)').bind(sid,gameId,'history:'+gameId,JSON.stringify(payload),now),
    c.env.DB.prepare('INSERT INTO pkr_historical_imports(game_id,event_id,source_key,local_date,preview_hash,payload_json,imported_by,imported_at) VALUES(?,?,?,?,?,?,?,?)').bind(gameId,eventId,s.source_id,s.date,hash,JSON.stringify(s),actor,now)
   ];
