@@ -1,3 +1,5 @@
+import {useThemeStyles,ThemeProvider,useTheme,Wordmark,AppearanceControl,Hero,GamePass} from './src/theme';
+import type {Palette} from './src/theme-tokens';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,Alert,Platform,Pressable,RefreshControl,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,SafeAreaView} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -8,7 +10,7 @@ import {
  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession
 } from './src/api';
-import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,palette,Panel,Action} from './src/NativeWorkspace';
+import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspacePanel,Action} from './src/NativeWorkspace';
 import {verifyGames,savedDate} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
@@ -31,14 +33,20 @@ const choicesFor=(board:RsvpBoard)=>board.responses?.length?board.responses:[...
 Notifications.setNotificationHandler({
  handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:true})
 });
-function Body({children}:React.PropsWithChildren){return <Text style={s.muted}>{children}</Text>}
+function Body({children}:React.PropsWithChildren){
+ const {palette,s}=useThemeStyles(makeStyles);return <Text style={s.muted}>{children}</Text>}
 function Choice({text,selected,onPress,disabled=false}:{text:string;selected:boolean;onPress:()=>void;disabled?:boolean}){
+ const {palette,s}=useThemeStyles(makeStyles);
  return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected?s.choiceSelected:null,disabled?s.disabled:null]}><Text style={[s.choiceText,selected?s.choiceTextSelected:null]}>{text}</Text></Pressable>;
 }
 function Row({label,value}:{label:string;value:string}){
+ const {palette,s}=useThemeStyles(makeStyles);
  return <View style={s.row}><Text style={s.rowName}>{label}</Text><Text style={s.rowStatus}>{value}</Text></View>;
 }
-export default function App(){
+export default function App(){return <ThemeProvider><AppBody/></ThemeProvider>}
+function AppBody(){
+ const {palette,s}=useThemeStyles(makeStyles);
+ const {mode}=useTheme();
  const [ready,setReady]=useState(false),[account,setAccount]=useState<{person:Player;rooms:Room[]}|null>(null);
  const [selected,setSelected]=useState(''),[screen,setScreen]=useState<Screen>('home');
  const [snapshot,setSnapshot]=useState<Snapshot>(emptySnapshot),[draft,setDraft]=useState<Draft>(emptyDraft);
@@ -233,11 +241,12 @@ export default function App(){
  }
  function selectRoom(id:string){if(actionLock.current||id===selected)return;roomRequest.current++;setSelected(id);setScreen('home');setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  return <SafeAreaView style={s.page}>
-  <StatusBar barStyle="light-content"/>
-  <View style={s.header}><Text style={s.brand}><Text style={s.spade}>♠</Text> PKR</Text><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text></View>
-  {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.coral}/><Body>Opening PKR…</Body></View>:!account?
+  <StatusBar barStyle={mode==='dark'?'light-content':'dark-content'}/>
+  <View style={s.header}><Wordmark width={140}/><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text></View>
+  <AppearanceControl/>
+  {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.accent}/><Body>Opening PKR…</Body></View>:!account?
    <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-    <Text style={s.kicker}>YOUR PRIVATE CLUB</Text><Text style={s.headline}>Poker night, sorted.</Text>
+    <Hero kicker="YOUR PRIVATE CLUB" title="Your table. Your people." detail="Connect your existing PKR membership."/>
     <Panel title="Restore your approved account">
      <Body>In the original signed-in browser, open {nativeWebOrigin.replace('https://','')}/install and generate a five-minute transfer code. Your host does not need to approve you again.</Body>
      <TextInput style={s.field} value={transfer} onChangeText={setTransfer} secureTextEntry autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Transfer code" placeholder="16-character code" placeholderTextColor={palette.muted} maxLength={23}/>
@@ -248,17 +257,15 @@ export default function App(){
     <Panel title="New member?"><Body>Ask your host for a private WhatsApp invitation. You can join in your browser without installing the native app.</Body></Panel>
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
    </ScrollView>:
-   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.coral} refreshing={refreshing} onRefresh={refresh}/>}>
-    <Text style={s.kicker}>{room?.name||'YOUR PRIVATE CLUB'}</Text>
-    <Text style={s.headline}>{screen==='results'?'Your results':screen==='payments'?'Payment records':screen==='club'?'Your club':screen==='alerts'?'Notification settings':'Poker night, sorted.'}</Text>
-    <Body>Hello, {me?.name.split(' ')[0]}. {room?room.role==='host'?'Club host':room.role==='cohost'?'Co-host':'Approved member':'Your account is ready.'}</Body>
+   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.accent} refreshing={refreshing} onRefresh={refresh}/>}>
+    {screen==='home'?<Hero kicker={room?.name||'YOUR PRIVATE CLUB'} title={canManage?'Your game night.':'Your seat awaits.'} role={room?canManage?room.role==='host'?'HOST':'CO-HOST':'PLAYER':undefined} detail={'Hello, '+(me?.name.split(' ')[0]||'member')+'. '+(canManage?'Manage your club, sessions and results.':'View your next session, RSVP and club records.')}/>:<><Text style={s.kicker}>{room?.name||'YOUR PRIVATE CLUB'}</Text><Text style={s.headline}>{screen==='results'?'Your results':screen==='payments'?'Payment records':screen==='club'?canManage?'Host control centre':'Your club':'Notification centre'}</Text><Body>{room?canManage?'Host workspace':'Player workspace':'Your account is ready.'}</Body></>}
     {rooms.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.roomTabs} contentContainerStyle={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy} onPress={()=>selectRoom(r.id)}/>)}</ScrollView>}
     {!room||!me?<Panel title="No approved clubs"><Body>Ask your host to send a personal invitation and join in your browser. Pull to refresh after approval.</Body></Panel>:<>
      {screen==='home'&&<>
       <Panel title={game?game.status==='active'?'Game in progress':'Next poker night':loading?'Loading your games':'No upcoming game'} kicker="GAME NIGHT">
-       {loading&&<ActivityIndicator color={palette.navy}/>}
+       {loading&&<ActivityIndicator color={palette.accentOnSurface}/>}
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
-       {game?<><Text style={s.gameDate}>{savedDate(game.scheduled_at)}</Text><Body>{game.location||'Venue not recorded'} · {game.seats} seats · {game.status}</Body>
+       {game?<><GamePass date={savedDate(game.scheduled_at)} venue={game.location||'Venue not recorded'} status={game.status} seats={game.seats} confirmed={board?board.guests.filter(g=>g.status==='yes').length:undefined}/>
         {game.status==='active'&&canManage&&<Action label="Open host game controls" onPress={()=>setScreen('club')}/>}
        </>:!loading&&!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
        <Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/>
@@ -313,22 +320,22 @@ export default function App(){
   </View>}
  </SafeAreaView>;
 }
-const s=StyleSheet.create({
- page:{flex:1,backgroundColor:palette.navy,paddingTop:Platform.OS==='android'?StatusBar.currentHeight||0:0},
- header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,borderBottomWidth:1,borderBottomColor:'#2B424D',backgroundColor:palette.navy,paddingVertical:13,paddingHorizontal:18},
- brand:{fontSize:27,fontWeight:'900',color:'#FFFFFF',letterSpacing:1},spade:{color:palette.coral},
- headerLabel:{color:'#F4C4B8',fontSize:11,fontWeight:'800',letterSpacing:1.1,flexShrink:1,textAlign:'right'},
- body:{paddingHorizontal:16,paddingTop:22,paddingBottom:28,gap:14,backgroundColor:palette.bg,flexGrow:1},
+const makeStyles=(palette:Palette)=>StyleSheet.create({
+ page:{flex:1,backgroundColor:palette.chrome,paddingTop:Platform.OS==='android'?StatusBar.currentHeight||0:0},
+ header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,borderBottomWidth:1,borderBottomColor:palette.line,backgroundColor:palette.chrome,paddingVertical:9,paddingHorizontal:18},
+ brand:{fontSize:27,fontWeight:'900',color:'#FFFFFF',letterSpacing:1},spade:{color:palette.accent},
+ headerLabel:{color:palette.chromeMuted,fontSize:11,fontWeight:'800',letterSpacing:1.1,flexShrink:1,textAlign:'right'},
+ body:{paddingHorizontal:12,paddingTop:14,paddingBottom:28,gap:14,backgroundColor:palette.bg,flexGrow:1},
  loading:{flex:1,alignItems:'center',justifyContent:'center',gap:16,backgroundColor:palette.bg},
- kicker:{fontSize:12,color:palette.muted,letterSpacing:1.4,fontWeight:'800'},
+ kicker:{fontSize:12,color:palette.accentOnSurface,letterSpacing:1.2,fontWeight:'800'},
  headline:{fontSize:32,fontWeight:'900',color:palette.ink,letterSpacing:-0.8},
  muted:{color:palette.muted,fontSize:15,lineHeight:22},
- field:{minHeight:48,borderWidth:1,borderColor:'#B7C4CC',backgroundColor:palette.bg,color:palette.ink,borderRadius:12,paddingHorizontal:13,fontSize:16},
- message:{color:palette.ink,backgroundColor:palette.soft,borderColor:'#E9BDB0',borderWidth:1,padding:13,borderRadius:12,fontSize:14,lineHeight:21},
+ field:{minHeight:48,borderWidth:1,borderColor:palette.line,backgroundColor:palette.field,color:palette.ink,borderRadius:12,paddingHorizontal:13,fontSize:16},
+ message:{color:palette.ink,backgroundColor:palette.soft,borderColor:palette.line,borderWidth:1,padding:13,borderRadius:12,fontSize:14,lineHeight:21},
  roomTabs:{flexGrow:0,maxHeight:88},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},
  choice:{borderWidth:1,borderColor:palette.line,minHeight:44,justifyContent:'center',paddingVertical:10,paddingHorizontal:13,borderRadius:12,backgroundColor:palette.bg},
- choiceSelected:{borderColor:palette.navy,backgroundColor:palette.navy},
- choiceText:{fontSize:14,color:palette.ink,fontWeight:'700'},choiceTextSelected:{color:'#FFFFFF'},disabled:{opacity:.5},
+ choiceSelected:{borderColor:palette.accent,backgroundColor:palette.accent},
+ choiceText:{fontSize:14,color:palette.ink,fontWeight:'700'},choiceTextSelected:{color:palette.accentText},disabled:{opacity:.5},
  gameDate:{fontSize:23,fontWeight:'800',color:palette.ink},
  row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12,paddingVertical:11,borderBottomColor:palette.line,borderBottomWidth:1},
  rowName:{color:palette.ink,fontWeight:'700',fontSize:15,flexShrink:1},
@@ -336,9 +343,9 @@ const s=StyleSheet.create({
  request:{paddingVertical:15,gap:8,borderBottomColor:palette.line,borderBottomWidth:1},
  signOut:{fontSize:15,color:palette.negative,textAlign:'center',padding:15},
  footer:{color:palette.muted,textAlign:'center',fontSize:12,marginTop:9},
- bottomNav:{backgroundColor:palette.navy,borderTopWidth:1,borderTopColor:'#2B424D',flexDirection:'row',gap:3,paddingHorizontal:5,paddingVertical:7},
+ bottomNav:{backgroundColor:palette.chrome,borderTopWidth:1,borderTopColor:palette.line,flexDirection:'row',gap:3,paddingHorizontal:5,paddingVertical:7},
  navItem:{flex:1,minWidth:0,minHeight:56,alignItems:'center',justifyContent:'center',paddingHorizontal:1,paddingVertical:5,gap:3,borderRadius:12},
- navSelected:{backgroundColor:'#29414C',borderBottomWidth:2,borderBottomColor:palette.coral},
- navGlyph:{fontSize:20,fontWeight:'800',color:'#C4D2D8'},navLabel:{fontSize:11,fontWeight:'700',color:'#C4D2D8',textAlign:'center'},
- navTextSelected:{color:'#FFFFFF'}
+ navSelected:{backgroundColor:palette.selected,borderBottomWidth:2,borderBottomColor:palette.accent},
+ navGlyph:{fontSize:23,fontWeight:'800',color:palette.chromeMuted},navLabel:{fontSize:12,fontWeight:'700',color:palette.chromeMuted,textAlign:'center'},
+ navTextSelected:{color:palette.selectedInk}
 });
