@@ -44,6 +44,8 @@ spec.loader.exec_module(release)
 assert release.rehearse_profile_migration(db) is True
 assert release.rehearse_host_planning_migration(db) is True
 assert release.rehearse_actor_audit_migration(db) is True
+assert release.rehearse_history_migration(db) is True
+assert db.execute("SELECT COUNT(*) FROM pkr_historical_imports").fetchone()[0] == 0
 assert db.execute("SELECT COUNT(*) FROM pkr_financial_actor_events").fetchone()[0] == 0
 assert db.execute("SELECT COUNT(*) FROM host_planning_records").fetchone()[0] == 0
 assert db.execute("SELECT buy_ins,buy_in_total,cashout,net FROM game_players WHERE game_id='game'").fetchone() == before
