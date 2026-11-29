@@ -168,6 +168,14 @@
   gap:0!important;margin:0!important;padding-top:12px!important;padding-bottom:0!important;border:0!important;
  }
  .pkr-gn-payment-workspace .pkr-gn-payment-sections a{min-height:52px!important;font-size:15px!important;max-width:none!important}
+ /* Installed mobile scroll padding includes the fixed 64px header plus 12px
+    focus clearance. Leave enough real space for a focused section link to
+    remain visible during a small non-zero scroll; never change the scrollport. */
+ @media(max-width:1099px){
+  html.pkr-contained-scroll .pkr-gn-payment-workspace .pkr-gn-payment-sections{
+   padding-top:28px!important;
+  }
+ }
  .pkr-organised-payments .pkr-no-payments-hero{
   box-sizing:border-box!important;padding:var(--pkr-service-pad)!important;min-height:0!important;
   margin:0 0 var(--pkr-service-gap)!important;display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
@@ -252,6 +260,25 @@
  .pkr-payment-record-panel .pkr-gn-payment-list-heading h2{font-size:21px!important}
  .pkr-payment-record-panel .pkr-gn-payment-list-heading>span{font-size:14px!important;color:var(--pkr-service-muted)!important}
  .pkr-payment-record-panel .pkr-gn-payment-list{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:0!important;min-width:0!important}
+ /* This layer owns the record geometry; later cosmetic layers cannot override
+    its important declarations. Each column has its own full readable card. */
+ @media(min-width:1400px){
+  .pkr-payment-record-panel .pkr-gn-payment-list{
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   gap:0 24px!important;align-items:start!important;
+  }
+  .pkr-payment-record-panel .pkr-gn-payment-card{
+   grid-template-columns:minmax(0,1fr)!important;gap:9px!important;
+  }
+  .pkr-payment-record-panel .pkr-payment-row-workflow{
+   grid-column:1!important;grid-row:auto!important;
+  }
+ }
+ @media(min-width:2100px){
+  .pkr-payment-record-panel .pkr-gn-payment-list{
+   grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  }
+ }
  .pkr-payment-record-panel .pkr-gn-payment-card{
   box-sizing:border-box!important;width:100%!important;min-width:0!important;display:grid!important;
   grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important;gap:8px 24px!important;align-items:start!important;
