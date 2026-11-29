@@ -136,3 +136,21 @@ provisioning profile. Public store publication is a separate decision. Do not sh
 signing credentials or device-registration links publicly. The production profile
 uses the production API and a different app identifier; never use it for the initial
 staging pilot. A successful JavaScript export is not a signed installable binary.
+
+## Power Play native appearance (0.4.0)
+
+Native uses the final approved PKR Power Play slate, midnight ink, citron and paper
+palette from the current web release, not the earlier navy/grey companion styling.
+Dark is the default; Appearance in the header provides Dark, Light and Follow device.
+The setting is local, never alters an account or record, and does not remount the app.
+The official full compact wordmark variants and icon masters are exact copies of the
+web assets; npm postinstall produces crisp local PNGs from those masters, with no
+remote image dependency. Red is reserved for losses, payables and genuine warnings;
+blue/coral are retained in the original logo. Existing game and permission logic is unchanged.
+
+For Windows browser testing on Appetize use the Android staging APK, or the iPhone
+simulator workflow artifact PKR-iPhone-Appetize. Extract the outer artifact and upload
+PKR-Test-iPhone-Simulator.zip to Appetize. This ARM64 simulator app is not a signed
+physical-device IPA and requires no paid Apple membership. The workflow also launches
+an actual simulator and retains a launch screenshot. Use approved staging accounts only.
+Appetize must load the new binary; changing the website does not update native styling.
