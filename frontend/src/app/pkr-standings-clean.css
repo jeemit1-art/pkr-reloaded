@@ -4,7 +4,7 @@
  */
 @layer pkr-standings-clean {
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-standings-clean{
-  --rs-ink:#F5F5EF;--rs-muted:#C6D3E7;--rs-line:#415779;--rs-hover:#18243A;--rs-accent:#C7FF3A;--rs-gain:#2ACB91;--rs-loss:#FF7468;
+  --rs-ink:var(--pkr-personal-ink);--rs-muted:var(--pkr-personal-muted);--rs-line:var(--pkr-personal-line);--rs-hover:var(--pkr-personal-raised);--rs-accent:var(--pkr-personal-accent);--rs-gain:var(--pkr-personal-gain);--rs-loss:var(--pkr-personal-loss);
   display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:24px!important;
   align-items:start!important;min-width:0!important;width:100%!important;
   background:transparent!important;background-image:none!important;border:0!important;

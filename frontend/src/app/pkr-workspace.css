@@ -7,10 +7,7 @@
 @layer pkr-workspace {
 
 html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) {
- --pkr-ui-canvas:#0B0D14;--pkr-ui-panel:#151D2E;--pkr-ui-field:#18243A;--pkr-ui-text:#F5F5EF;--pkr-ui-muted:#C6D3E7;--pkr-ui-line:#415779;--pkr-ui-accent:var(--pkr-slate-accent);--pkr-ui-blue:var(--pkr-slate-hero,#18243A);--pkr-ui-gain:#2ACB91;--pkr-ui-loss:#FF7468;--pkr-ui-gutter:clamp(16px,2.25vw,40px);--pkr-ui-h1:clamp(36px,4.1vw,64px);--pkr-ui-h2:clamp(22px,1.75vw,28px);--pkr-ui-font:var(--font-body),Inter,Arial,sans-serif;--pkr-ui-gap:20px;--pkr-ui-hero-pad:clamp(22px,2.25vw,36px);
-}
-html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen)) {
- --pkr-ui-canvas:#F5F3EC;--pkr-ui-panel:#FFFFFF;--pkr-ui-field:#E9EDF4;--pkr-ui-text:#122039;--pkr-ui-muted:#465B77;--pkr-ui-line:#BFCBDC;--pkr-ui-accent:var(--pkr-slate-accent,#C7FF3A);--pkr-ui-gain:#097647;--pkr-ui-loss:#B92740;
+ --pkr-ui-canvas:var(--pkr-personal-canvas);--pkr-ui-panel:var(--pkr-personal-surface);--pkr-ui-field:var(--pkr-personal-raised);--pkr-ui-text:var(--pkr-personal-ink);--pkr-ui-muted:var(--pkr-personal-muted);--pkr-ui-line:var(--pkr-personal-line);--pkr-ui-accent:var(--pkr-slate-accent);--pkr-ui-blue:var(--pkr-slate-hero,#18243A);--pkr-ui-gain:var(--pkr-personal-gain);--pkr-ui-loss:var(--pkr-personal-loss);--pkr-ui-gutter:clamp(16px,2.25vw,40px);--pkr-ui-h1:clamp(36px,4.1vw,64px);--pkr-ui-h2:clamp(22px,1.75vw,28px);--pkr-ui-font:var(--font-body),Inter,Arial,sans-serif;--pkr-ui-gap:20px;--pkr-ui-hero-pad:clamp(22px,2.25vw,36px);
 }
 html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event,.pkr-results-page,.pkr-gn-payment-workspace) {
  box-sizing:border-box!important;min-width:0!important;background:var(--pkr-ui-canvas)!important;background-image:none!important;color:var(--pkr-ui-text)!important;font-family:var(--pkr-ui-font)!important;font-size:16px!important;line-height:1.5!important;
