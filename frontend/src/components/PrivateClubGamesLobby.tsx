@@ -59,18 +59,18 @@ export default function PrivateClubGamesLobby(p:Props){
     </button>)}
   </nav>
 
-  <div className="pkr-cf-section-line">
+  {filter!=='completed'&&<div className="pkr-cf-section-line">
     <div><span className="pkr-cf-suit" aria-hidden="true">♠</span>
       <div><span className="pkr-cf-kicker">{filter==='upcoming'?'THE NEXT DEAL':filter==='live'?'TABLES IN ACTION':'THE GAME ARCHIVE'}</span>
        <h2>{filter==='upcoming'?'Upcoming nights':filter==='live'?'Live on the floor':'Completed sessions'}</h2></div>
     </div>
     {p.isHost&&<button type="button" className="pkr-cf-host-quick" onClick={p.onSchedule}><PkrGlyph name="schedule" size={18}/> <span>Host a game</span></button>}
-  </div>
+  </div>}
 
   {filter!=='completed'&&(visible.length>0?<div className="pkr-pc-lobby-tickets pkr-cf-session-list">
    {visible.map((game,index)=>{
     const liveNow=isLiveGame(game);
-    const done=filter==='completed';
+    const done=game.status==='settled';
     const label=liveNow?'LIVE NOW':done?'RECORDED SESSION':index===0?'NEXT DEAL':'ON THE CALENDAR';
     return <article className={'pkr-pc-lobby-ticket pkr-cf-game-ticket'+(index===0?' is-featured':'')+(liveNow?' is-live':'')} key={game.id}>
      <div className="pkr-pc-lobby-ticket-top">
@@ -114,7 +114,7 @@ export default function PrivateClubGamesLobby(p:Props){
     </article>;
    })}
   </div>:
-  <section className="pkr-cf-empty" role="status" aria-label={filter==='upcoming'?'No upcoming games':filter==='live'?'No live games':'No completed games'}>
+  <section className="pkr-cf-empty" role="status" aria-label={filter==='upcoming'?'No upcoming games':'No live games'}>
    <span className="pkr-no-empty-icon pkr-powerplay-empty-brand" aria-hidden="true">
     <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
       className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-dark" alt="" decoding="async"/>
@@ -122,10 +122,10 @@ export default function PrivateClubGamesLobby(p:Props){
       className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-light" alt="" decoding="async"/>
    </span>
    <div className="pkr-cf-empty-content">
-    <h2>{filter==='upcoming'?'Ready for the next deal?':filter==='live'?'No live table right now':'No completed nights yet'}</h2>
-    <button type="button" className="pkr-cf-schedule" onClick={filter==='upcoming'&&p.isHost?p.onSchedule:filter==='completed'?p.onResults:p.onCalendar}>
-     <PkrGlyph name={filter==='upcoming'&&p.isHost?'schedule':filter==='completed'?'trophy':'clock'} size={21}/>
-     <span>{filter==='upcoming'&&p.isHost?'HOST YOUR NEXT GAME':filter==='completed'?'VIEW LEADERBOARD':'OPEN GAME CALENDAR'}</span>
+    <h2>{filter==='upcoming'?'Ready for the next deal?':'No live table right now'}</h2>
+    <button type="button" className="pkr-cf-schedule" onClick={filter==='upcoming'&&p.isHost?p.onSchedule:p.onCalendar}>
+     <PkrGlyph name={filter==='upcoming'&&p.isHost?'schedule':'clock'} size={21}/>
+     <span>{filter==='upcoming'&&p.isHost?'HOST YOUR NEXT GAME':'OPEN GAME CALENDAR'}</span>
      <PkrGlyph name="chevron-right" size={19}/>
     </button>
     <p>{emptyCopy}</p>
@@ -143,6 +143,6 @@ export default function PrivateClubGamesLobby(p:Props){
        <span><strong>RSVPs &amp; sharing</strong><small>Bring the crew</small></span><PkrGlyph name="chevron-right" size={18}/></button>
     </div>
   </section>}
-  <GamesArchive key={p.roomId+':'+(filter==='completed'?'archive':'overview')} roomId={p.roomId} completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>
+  <GamesArchive key={p.roomId+':'+(filter==='completed'?'archive':'overview')} roomId={p.roomId} initialFilter={filter==='completed'?'settled':'all'} completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>
  </section>;
 }

@@ -18,9 +18,9 @@ const PAGE=8;
 
 /** Read-only summaries derived from the same authorised room game list as
  * Games. No inferred cash amounts, player identities or changed game status. */
-export default function GamesArchive({roomId,completed,unfinished,onGame,onResults,isHost}:
- {roomId:string;completed:Game[];unfinished:Game[];onGame:(id:string)=>void;onResults:()=>void;isHost:boolean}){
- const [filter,setFilter]=useState<ArchiveFilter>('all');
+export default function GamesArchive({roomId,completed,unfinished,onGame,onResults,isHost,initialFilter='all'}:
+ {roomId:string;completed:Game[];unfinished:Game[];onGame:(id:string)=>void;onResults:()=>void;isHost:boolean;initialFilter?:ArchiveFilter}){
+ const [filter,setFilter]=useState<ArchiveFilter>(initialFilter);
  const [query,setQuery]=useState('');
  const [page,setPage]=useState(0);
  const history=useMemo(()=>[...new Map([...completed,...unfinished].map(g=>[g.id,g])).values()].sort((a,b)=>b.scheduled_at-a.scheduled_at),[completed,unfinished]);
