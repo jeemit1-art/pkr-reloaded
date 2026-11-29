@@ -81,7 +81,7 @@ export default function PhoneInvite(){
  },[claim,token]);
 
  return <main className="pkr-onboarding" style={{maxWidth:590,margin:'24px auto',padding:'24px 18px 85px'}}>
-   <a href="/" style={{color:'var(--gold)',textDecoration:'none',fontWeight:800,letterSpacing:'.06em'}} aria-label="PKR home"><img src="/brand/pkr-night-mark.svg" alt="" width={28} height={28} style={{verticalAlign:"middle",marginRight:7}}/>PKR</a>
+   <a href="/" style={{color:'var(--gold)',textDecoration:'none',fontWeight:800,letterSpacing:'.06em'}} aria-label="PKR home"><img src="/brand/pkr-powerplay-wordmark-compact.svg" alt="PKR Power Play" width={120} height={42} style={{display:'inline-block',width:120,height:42,verticalAlign:'middle'}}/></a>
    <section className="pkr-onboard-pending" aria-label="Join your private poker room">
      <span className="pkr-eyebrow">YOUR PRIVATE POKER ROOM</span>
      <h1 style={{fontFamily:'var(--font-display),serif',fontSize:'clamp(26px,5vw,35px)',color:'var(--white)',margin:'7px 0'}}>

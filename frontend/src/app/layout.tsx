@@ -55,6 +55,8 @@ import './pkr-rsvp-refinement.css';
 import './pkr-palette-unified.css';
 // Review-only flush canvas: edge-to-edge sections, quiet lists, no stacked tiles.
 import './pkr-flush-canvas.css';
+// Enforce the official Power Play wordmark across installed-app navigation and empty states.
+import './pkr-powerplay-identity.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 
@@ -82,7 +84,7 @@ export const metadata: Metadata = {
       'Your table. Your people. Organise private poker nights, players, RSVPs, game records and results in one PKR club.',
     url: 'https://mypkr.app',
     siteName: 'PKR',
-    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'PKR Option C: The Night Is On.' }],
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'PKR Power Play: The Night Is On.' }],
     type: 'website',
     locale: 'en_AU',
   },
