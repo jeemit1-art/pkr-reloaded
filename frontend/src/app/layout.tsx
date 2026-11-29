@@ -55,6 +55,8 @@ import './pkr-rsvp-refinement.css';
 import './pkr-palette-unified.css';
 // Review-only flush canvas: edge-to-edge sections, quiet lists, no stacked tiles.
 import './pkr-flush-canvas.css';
+// The final responsive width contract applies consistently to Games and Payments.
+import './pkr-full-width-pages.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 
