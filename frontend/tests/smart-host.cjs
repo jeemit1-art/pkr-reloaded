@@ -21,4 +21,13 @@ const g={id:'game',status:'settled',variance:0,created_at:1,players:[{user_id:'a
 assert.equal(recap(g).reconciled,true);assert.equal(recap(g).buyIns,20000);assert.equal(recap(g).cashOuts,20000);assert.equal(personalPlayer(g,'b').net,-2000);assert.equal(personalPlayer(g,'Alex'),null);
 assert.equal(recap({...g,players:[{...g.players[0],buy_in_total:0},g.players[1]]}).buyIns,null);assert.equal(recap({...g,players:[{...g.players[0],net:3000},g.players[1]]}).reconciled,false);assert.equal(recap({...g,players:[]}).reconciled,false);assert.equal(savedActivity(g).length,3);
 const now=1800000000;assert.equal(focusGame([{id:'future',status:'scheduled',scheduled_at:now+100},{id:'live',status:'active',scheduled_at:now-100}],now).id,'live');
+const {hostReviewGames,transferReview}=lib;
+const club='club';
+const review=[{id:'live',event_id:club,status:'active',scheduled_at:now},{id:'old',event_id:club,status:'active',scheduled_at:now-3*86400},{id:'done',event_id:club,status:'completed',scheduled_at:now-100},{id:'old',event_id:club,status:'active',scheduled_at:now-3*86400},{id:'other',event_id:'other',status:'completed',scheduled_at:now},{id:'settled',event_id:club,status:'settled',scheduled_at:now},{id:'cancelled',event_id:club,status:'cancelled',scheduled_at:now}];
+assert.deepEqual(hostReviewGames(review,club,'live',now).map(g=>g.id),['done','old']);
+assert.deepEqual(hostReviewGames(review,club,'done',now).map(g=>g.id),['old']);
+assert.equal(transferReview(null).available,false);
+assert.equal(transferReview([]).count,0);
+assert.deepEqual(transferReview([{id:'a',amount:100,status:'paid'},{id:'b',amount:200,status:'owed'},{id:'c',amount:300,status:'payer_claimed'},{id:'d',amount:400,status:'not_received'},{id:'e',amount:500,status:'legacy'},{id:'f',amount:-1,status:'paid'},{id:'a',amount:100,status:'paid'},{amount:99}]),{available:true,count:8,paid:1,owed:1,claimed:1,disputed:1,unverified:4});
+assert.equal(recap({...g,players:[g.players[0],{...g.players[1],user_id:'a'}]}).reconciled,false);
 console.log('PASS Smart Host: exact cents, Brisbane dates, templates, chip limits, balanced imports, identity, scoped storage, recap verification and session selection');

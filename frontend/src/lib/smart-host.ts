@@ -54,6 +54,34 @@ export function focusGame(games:Game[],now=Math.floor(Date.now()/1000)):Game|nul
  const active=list.filter(g=>isCurrentGame(g,now)).sort((a,b)=>Number(isLiveGame(b,now))-Number(isLiveGame(a,now))||a.scheduled_at-b.scheduled_at);
  return active[0]||list.filter(g=>g.status==='completed'||isUnfinishedGame(g,now)||g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at)[0]||null;
 }
+/** Only loaded, club-scoped sessions are considered; this is not a complete club audit. */
+export function hostReviewGames(games:Game[],roomId:string,focusId?:string,now=Math.floor(Date.now()/1000)):Game[]{
+ return [...new Map(games.filter(g=>g.event_id===roomId&&g.id).map(g=>[g.id,g])).values()]
+  .filter(g=>g.id!==focusId&&(g.status==='completed'||isUnfinishedGame(g,now)))
+  .sort((a,b)=>b.scheduled_at-a.scheduled_at||a.id.localeCompare(b.id));
+}
+/** Payment records are reviewed independently of the arithmetic of the saved game.
+ * Unknown or legacy statuses are not included in the outstanding or paid totals.
+ * This is a read-only view, not a declaration that funds were received. */
+export function transferReview(transfers:unknown){
+ const result={available:Array.isArray(transfers),count:0,paid:0,owed:0,claimed:0,disputed:0,unverified:0};
+ if(!Array.isArray(transfers))return result;
+ const seen=new Set<string>();
+ for(const row of transfers){
+  result.count++;
+  if(!row||!whole(row.amount,1,Number.MAX_SAFE_INTEGER)||
+     (typeof row.id==='string'&&row.id&&seen.has(row.id))){
+   result.unverified++;continue;
+  }
+  if(typeof row.id==='string'&&row.id)seen.add(row.id);
+  if(row.status==='paid')result.paid++;
+  else if(row.status==='owed')result.owed++;
+  else if(row.status==='payer_claimed')result.claimed++;
+  else if(row.status==='not_received')result.disputed++;
+  else result.unverified++;
+ }
+ return result;
+}
 export function recap(g:GameDetail) {
  const players=g.players.filter(p=>Number.isSafeInteger(p.buy_ins)&&p.buy_ins>0);
  const complete=players.filter(p=>Number.isSafeInteger(p.cashout)&&Number(p.cashout)>=0);
@@ -62,9 +90,12 @@ export function recap(g:GameDetail) {
  const buyIns=players.length>0&&knownIn.length===players.length?knownIn.reduce((n,p)=>n+Number(p.buy_in_total),0):null;
  const cashOuts=players.length>0&&complete.length===players.length?complete.reduce((n,p)=>n+Number(p.cashout),0):null;
  const other=g.players.filter(p=>!players.includes(p));
+ const uniquePlayers=g.players.every(p=>typeof p.user_id==='string'&&p.user_id.length>0)&&
+  new Set(g.players.map(p=>p.user_id)).size===g.players.length;
+ const validTotals=Number.isSafeInteger(buyIns)&&Number.isSafeInteger(cashOuts);
  return {players:players.length,allPlayers:g.players.length,cashouts:complete.length,buyIns,cashOuts,
   transfers:transfers?.length??null,paid:transfers?.filter(t=>t.status==='paid').length??null,
-  reconciled:g.status==='settled'&&g.variance===0&&buyIns!==null&&cashOuts===buyIns&&
+  reconciled:g.status==='settled'&&g.variance===0&&uniquePlayers&&validTotals&&buyIns!==null&&cashOuts===buyIns&&
    players.every(p=>Number.isSafeInteger(p.net)&&p.net===Number(p.cashout)-Number(p.buy_in_total))&&
    other.every(p=>[p.buy_ins,p.buy_in_total,p.cashout,p.net].every(v=>v==null||v===0))};
 }
