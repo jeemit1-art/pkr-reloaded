@@ -32,6 +32,16 @@ assert(read('src/app/icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Android a
 assert(read('src/app/apple-icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Apple icon must follow Power Play');
 assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-night-mark.svg'),'Every app logo must be approved');
 assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-night-logo.svg'),'Public wordmark must be approved');
+const nav=read('src/components/PersistentNavigation.tsx');
+const empty=read('src/components/PrivateClubGamesLobby.tsx');
+assert(nav.includes('pkr-powerplay-lockup--sidebar')&&nav.includes('/brand/pkr-powerplay-logo.svg'),'Desktop shell must use the official full Power Play wordmark, not a mark plus hand-typed PKR');
+assert(nav.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'Mobile shell must use official PKR multicolour lettering');
+assert(!nav.includes('<strong>PKR</strong>')&&!nav.includes('pkr-no-mobile-wordmark'),'No hand-built white PKR substitutes in app shell');
+assert(empty.includes('pkr-powerplay-lockup--empty')&&empty.includes('/brand/pkr-powerplay-logo.svg'),'Game empty state must use approved wordmark');
+const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');
+assert(compact.includes('url(#silver)')&&compact.includes('url(#blue)')&&compact.includes('url(#lime)'),'Mobile letters must keep the three approved colours');
+assert(!compact.includes('THE NIGHT IS ON'),'Compact header should not shrink the tagline to unreadable sizes');
+assert(layout.includes("import './pkr-powerplay-identity.css'"),'Approved wordmark overrides must load after legacy navigation themes');
 assert(read('src/app/page.tsx').includes('THE NIGHT<br/><em>IS ON.</em>'),'Main landing headline must be approved');
 const share=read('src/lib/pkr-results-image.ts');
 assert(share.includes('/brand/pkr-night-mark.svg'),'Result sharing must show approved emblem');

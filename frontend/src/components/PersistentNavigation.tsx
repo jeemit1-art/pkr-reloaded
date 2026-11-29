@@ -5,7 +5,7 @@ import {usePathname,useRouter} from 'next/navigation';
 import {api,type Event,getToken} from '@/lib/api';
 import {scrollPageTo} from '@/lib/page-scroll';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
-import PkrBrandMark from '@/components/PkrBrandMark';
+
 import './PrimaryNavigation.css';
 import {usePersonalAppearance} from '@/components/PersonalAppearance';
 
@@ -135,7 +135,11 @@ export default function PersistentNavigation(){
  const areaLabel=member?'Player navigation':'PKR main navigation';
  return <>
   <aside className="pkr-persistent-nav pkr-primary-sidebar" aria-label={areaLabel}>
-   <div className="pkr-persistent-brand pkr-no-desktop-brand"><PkrBrandMark className="pkr-brand-mark--sidebar"/> <span><strong>PKR</strong><small>YOUR PRIVATE GAME CLUB</small></span></div>
+   <div className="pkr-persistent-brand pkr-no-desktop-brand pkr-powerplay-sidebar-brand">
+    <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar"
+      alt="PKR — The Night Is On" decoding="async"/>
+   </div>
    <div className="pkr-persistent-room">
     <span>YOUR POKER CLUB</span><strong title={roomLabel}>{roomLabel}</strong>
     {roomChoices.length>1&&<label htmlFor="pkr-desktop-club">Switch club</label>}
@@ -168,7 +172,10 @@ export default function PersistentNavigation(){
    </div>
   </aside>
   <div className="pkr-primary-mobile-utility" aria-label="Poker club and account">
-   <span className="pkr-primary-mobile-mark pkr-no-mobile-brand" aria-hidden="true"><PkrBrandMark className="pkr-brand-mark--header"/><span className="pkr-no-mobile-wordmark">PKR<small>YOUR PRIVATE GAME CLUB</small></span></span><span className="pkr-no-mobile-role">{member?'PLAYER':'HOST'}</span>
+   <span className="pkr-primary-mobile-mark pkr-no-mobile-brand pkr-powerplay-mobile-brand" aria-hidden="true">
+    <img src="/brand/pkr-powerplay-wordmark-compact.svg" width={1110} height={385}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile" alt="" decoding="async"/>
+   </span><span className="pkr-no-mobile-role">{member?'PLAYER':'HOST'}</span>
    {roomChoices.length>1?
      <select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>
        {roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}

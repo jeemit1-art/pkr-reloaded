@@ -55,6 +55,8 @@ import './pkr-rsvp-refinement.css';
 import './pkr-palette-unified.css';
 // Review-only flush canvas: edge-to-edge sections, quiet lists, no stacked tiles.
 import './pkr-flush-canvas.css';
+// Enforce the official Power Play wordmark across installed-app navigation and empty states.
+import './pkr-powerplay-identity.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

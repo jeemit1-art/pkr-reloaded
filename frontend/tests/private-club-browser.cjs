@@ -156,6 +156,8 @@ async function runEmptyHost(browser,width=390,height=844){
   await button.waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
   assert(await page.locator('.pkr-no-empty-icon').isVisible(),'The official PKR mark must replace the old casino scenery');
+  assert.equal(await page.locator('.pkr-no-empty-icon img').getAttribute('src'),'/brand/pkr-powerplay-logo.svg','The real approved Power Play wordmark must replace a standalone badge in the empty state');
+  assert.equal(await page.locator('.pkr-primary-sidebar .pkr-powerplay-lockup--sidebar').getAttribute('src'),'/brand/pkr-powerplay-logo.svg','The sidebar must show the approved three-colour Power Play wordmark');
   assert.equal(await page.locator('.pkr-cf-table-rim').count(),0,'No illustrated fake poker table in empty state');
   assert(await page.getByText('Ready for the next deal?').isVisible(),'The new empty-state heading must be visible');
   const computed=await button.evaluate(el=>{
