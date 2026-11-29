@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import AppExperience from '@/components/AppExperience';
 import Script from 'next/script';
+// Canonical workspace layer is declared first to isolate legacy important paint.
+import './pkr-workspace.css';
 import './pkr-personal.css';
 import localFont from 'next/font/local';
 // Structural source styles are compiled into mutually exclusive personal and legacy paint.
