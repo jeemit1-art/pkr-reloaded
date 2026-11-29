@@ -21,6 +21,7 @@ database_id = "03577857-fc94-49ed-bd1b-5cd658aa0978"
 [vars]
 PKR_ENV = "staging"
 PKR_FINANCIAL_ACTOR_AUDIT = "1"
+PKR_HISTORICAL_IMPORT_V1 = "1"
 PKR_NOTIFICATION_CENTRE_V1 = "1"
 # Public OAuth client ID; keep the Google CLIENT SECRET and JWT SECRET in Cloudflare Secrets only.
 GOOGLE_CLIENT_ID = "385656194684-ost4dd5uumdphq17v5ostvu2ohqrrfgf.apps.googleusercontent.com"
@@ -47,6 +48,7 @@ database_id = "03577857-fc94-49ed-bd1b-5cd658aa0978"
 [previews.vars]
 PKR_ENV = "staging"
 PKR_FINANCIAL_ACTOR_AUDIT = "1"
+PKR_HISTORICAL_IMPORT_V1 = "1"
 PKR_NOTIFICATION_CENTRE_V1 = "1"
 GOOGLE_CLIENT_ID = "385656194684-ost4dd5uumdphq17v5ostvu2ohqrrfgf.apps.googleusercontent.com"
 FRONTEND_URL = "https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app"
