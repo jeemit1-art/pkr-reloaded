@@ -68,7 +68,7 @@ function PlayerAvatar({name,image,size='normal'}:{name:string;image?:string|null
 
 export default function RoomDashboardDual({
   room,games,history=[],leaders=[],members=[],viewerIsHost,viewerCanManageGames,
-  onRoomSelect,onCreateGame,onInvite,onScan,onMembers,onHistory,
+  onCreateGame,onInvite,onScan,onMembers,onHistory,
   onRefreshData,refreshing,refreshError,
 }:Props){
   const router=useRouter();
