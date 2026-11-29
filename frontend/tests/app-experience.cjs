@@ -78,6 +78,14 @@ async function hitVisible(locator){
 }
 async function loaded(page){await page.locator('.pkr-record-dialog .pkr-record-body[aria-busy="false"]').waitFor();assert.equal(await page.locator('.pkr-record-error').count(),0);}
 async function closeSheet(page){await hitVisible(page.locator('.pkr-record-footer').getByRole('button',{name:'Done',exact:true}));await page.locator('.pkr-record-footer').getByRole('button',{name:'Done',exact:true}).click();await page.locator('.pkr-record-dialog').waitFor({state:'detached'});}
+async function selectRoomLayoutFromSettings(page,mode){
+ await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});
+ const choices=page.getByRole('group',{name:'Poker room appearance choices'});
+ await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
+ await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
+ await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
+}
 async function run(){
  const errors=[];
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
@@ -155,12 +163,11 @@ async function run(){
     await page.setViewportSize({width,height:Math.min(height,380)});await page.waitForTimeout(100);
     await hitVisible(page.getByRole('button',{name:'Close record details'}));await closeSheet(page);await page.setViewportSize({width,height});
     await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
-    // Retain the full Command/Live regression coverage behind the new Home view.
-    await page.getByRole('group',{name:'Home view'}).getByRole('button',{name:'Full dashboard',exact:true}).click();
+    // Unified Home is the default; dashboard appearance lives in Account > Room settings.
     await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
-    await page.locator('.pkr-dual-switch-actions button[aria-pressed="true"]').first().waitFor();
-    assert.equal(await page.getByRole('button',{name:/Command Centre/}).getAttribute('aria-pressed'),'true');
-    assert.equal(await page.getByRole('button',{name:/Live Poker/}).getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('.pkr-dual-toolbar').count(),0,'Duplicate branding toolbar must be removed');
+    assert.equal(await page.locator('.pkr-dual-switcher').count(),0,'Room appearance bar belongs in Room settings');
+    assert(await page.locator('.pkr-home-room-settings').isVisible(),'Room settings must be accessible from Home');
     await page.getByTestId('room-outstanding-amount').filter({hasText:'$100'}).waitFor();
     if(engine==='chromium'&&name==='phone'){
       // Regression for the real screenshot: when the old Worker and both old
@@ -220,7 +227,7 @@ async function run(){
       'Host cannot discover RSVP settings from Home');
     assert(await dashboardTools.getByRole('button',{name:/Player invitations/}).isVisible(),
       'Host cannot discover player invitations from Home');
-    await page.getByRole('button',{name:/Live Poker/}).click();
+    await selectRoomLayoutFromSettings(page,'live');
     await page.getByTestId('dual-dashboard').locator('.pkr-dual-table-panel').waitFor();
     assert.equal(await page.locator('[data-testid="dual-dashboard"] .pkr-dual-secondary-tools').count(),1,
       'Live Poker must retain the same compact host actions as Command Centre');
@@ -258,7 +265,7 @@ async function run(){
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
     assert.equal(layoutWrites,1,'Reload must reuse the saved server layout, not write again');
-    await page.getByRole('button',{name:/Command Centre/}).click();
+    await selectRoomLayoutFromSettings(page,'command');
     await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
     assert.equal(layoutWrites,2,'Returning to Command Centre must save exactly once');
     await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='command');
