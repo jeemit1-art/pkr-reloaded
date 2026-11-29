@@ -12,6 +12,17 @@ const empty:Snapshot={joins:null,payments:null,paymentsPartial:false,requests:nu
 const labels:Record<string,string>={buyin:'Buy-in / chips',cashout:'Cash-out',tournament_rebuy:'Tournament rebuy',addon:'Add-on'};
 export default function HostActionCentre({roomId,games}:{roomId:string;games:Game[]}){
  const router=useRouter(),[open,setOpen]=useState(false),[revision,setRevision]=useState(0),[state,setState]=useState<Snapshot>(empty);
+ const [decision,setDecision]=useState<{request:ClubMemberRequest;status:'approved'|'declined'|'resolved'}|null>(null),[deciding,setDeciding]=useState(false),[notice,setNotice]=useState('');
+ async function decide(){
+  if(!decision||deciding)return;
+  setDeciding(true);setNotice('');
+  try{
+   const result=await api.club.reviewRequest(decision.request.game_id,decision.request.id,decision.status);
+   if(!result.ok||result.status!==decision.status)throw Error('Unconfirmed decision');
+   setNotice('Request '+decision.status+'. No buy-in, cash-out, chip or payment record was changed.');
+  }catch{setNotice('The decision could not be confirmed. Check the refreshed request list before trying again.');}
+  finally{setDecision(null);setDeciding(false);setRevision(v=>v+1);}
+ }
  const live=games.filter(g=>g.event_id===roomId&&isLiveGame(g));
  const liveIds=[...new Set(live.map(g=>g.id))].sort();
  const liveKey=liveIds.join('|');
@@ -64,8 +75,10 @@ export default function HostActionCentre({roomId,games}:{roomId:string;games:Gam
     <div><span><strong>{unfinished.length} loaded unfinished sessions</strong><small>Past due or completed but not settled.</small></span>{jump('Games',url+'?tab=games')}</div>
     <div><span><strong>{payCount===null?'—':(state.paymentsPartial?'At least ':'')+payCount} recorded payment actions</strong><small>{payments?payments.claimed+' awaiting receipt confirmation · '+payments.disputed+' reported not received · '+payments.unverified+' unverified/legacy records': 'Settlement records could not be verified.'}</small></span>{jump('Payments','/payments?room='+encodeURIComponent(roomId)+'&paymentsScope=club')}</div>
    </div>}
-   {state.requests&&state.requests.slice(0,5).map(r=><div className="pkr-smart-records" key={r.id}><div><span><strong>{r.member_name} · {labels[r.kind]||r.kind}</strong><small>{r.status==='approved'?'Approved — still needs handling':'Pending approval'}</small></span>{jump('Review request',url+'?tab=night&game='+encodeURIComponent(r.game_id))}</div></div>)}
-   <p className="pkr-smart-muted">Counts use saved records, not predicted transactions. An unavailable source is never counted as zero. All decisions and payments remain in their existing controls.</p>
+   {state.requests&&state.requests.slice(0,5).map(r=><div className="pkr-smart-section" key={r.id}><div className="pkr-smart-records"><div><span><strong>{r.member_name} · {labels[r.kind]||r.kind}</strong><small>{r.status==='approved'?'Approved — still needs handling':'Pending approval'}{r.note?' · '+r.note:''}</small></span>{jump('Open game night',url+'?tab=night&game='+encodeURIComponent(r.game_id))}</div></div><div className="pkr-smart-actions">{(r.status==='pending'?['approved','declined'] as const:['resolved'] as const).map(status=><button type="button" key={status} className="pkr-smart-button" disabled={deciding||!!decision} onClick={()=>setDecision({request:r,status})}>{status==='approved'?'Approve request':status==='declined'?'Decline request':'Mark handled'}</button>)}</div></div>)}
+   {decision&&<div className="pkr-smart-review"><p role="alert">Confirm {decision.status} for {decision.request.member_name}? This changes the request only, not money or chips.</p><div className="pkr-smart-actions"><button type="button" className="pkr-smart-primary" disabled={deciding} onClick={()=>void decide()}>Confirm request decision</button><button type="button" className="pkr-smart-button" disabled={deciding} onClick={()=>setDecision(null)}>Cancel</button></div></div>}
+   {notice&&<p role="status">{notice}</p>}
+   <p className="pkr-smart-muted">Counts use saved records, not predicted transactions. An unavailable source is never counted as zero. Request decisions do not record money. Use the guarded game and payment controls for transactions.</p>
   </>}
  </div>
 }
