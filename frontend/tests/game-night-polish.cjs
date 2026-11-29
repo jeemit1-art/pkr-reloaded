@@ -656,6 +656,23 @@ async function checkPersonalAppearance(page,state,label){
    if(size.width===original.width)await screenshot(page,label+'-official-'+route.split('?')[0].split('/').filter(Boolean).join('-'));
   }
  }
+ if(original.width>=1200){
+  // Wide-desktop regression: page content must not remain trapped in the
+  // old 960px tablet-sized column when the navigation has its own sidebar.
+  await page.setViewportSize({width:1668,height:900});
+  for(const route of ['/dashboard','/events/'+room.id+'?tab=games']){
+   await gotoFixturePage(page,BASE+route);
+   const content=page.locator('.pkr-app .pkr-content').first();
+   await content.waitFor({state:'visible'});
+   const sizes=await content.evaluate(node=>({
+    width:Math.round(node.getBoundingClientRect().width),
+    viewport:window.innerWidth
+   }));
+   const minUsableWidth=(sizes.viewport-218)*.88;
+   assert(sizes.width>=minUsableWidth,
+    route+' should fill the desktop space beside navigation, not use legacy tablet width: '+JSON.stringify(sizes));
+  }
+ }
  await page.setViewportSize(original);
  await gotoFixturePage(page,BASE+'/account');
  assert.equal(await appearance.locator('[data-style-option]').count(),0);
