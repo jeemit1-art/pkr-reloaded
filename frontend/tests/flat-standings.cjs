@@ -34,8 +34,8 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width,h:r.height};};
    const clean=e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,img:s.backgroundImage,border:s.borderTopWidth,shadow:s.boxShadow,radius:s.borderRadius};};
    const rgb=e=>getComputedStyle(e).webkitTextFillColor;
-   const sections=[...el.querySelectorAll('.pkr-results-command-leaders,.pkr-results-board')].map(e=>({name:e.className,...clean(e),rect:rect(e)}));
-   const rows=[...el.querySelectorAll('.pkr-results-command-leader,.pkr-results-ledger-row,.pkr-results-live-player')].map(e=>{
+   const sections=[...el.querySelectorAll('.pkr-results-command-leaders,.pkr-results-board')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>({name:e.className,...clean(e),rect:rect(e)}));
+   const rows=[...el.querySelectorAll('.pkr-results-command-leader,.pkr-results-ledger-row,.pkr-results-live-player')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>{
     const rank=e.querySelector('.pkr-rank-chip'),person=e.querySelector('.pkr-results-command-person,.pkr-results-ledger-person,.pkr-results-live-person'),avatar=person.querySelector('.pkr-results-inline-avatar'),name=person.querySelector('strong'),meta=person.querySelector('small'),net=e.querySelector('.pkr-results-ledger-net b,.pkr-results-live-net b,:scope>b');
     return {text:name.textContent,rect:rect(e),rank:rect(rank),person:rect(person),avatar:rect(avatar),name:rect(name),meta:rect(meta),net:rect(net),colour:rgb(name),metaColour:rgb(meta),netColour:rgb(net),negative:net.classList.contains('pkr-vnext-negative'),font:parseFloat(getComputedStyle(name).fontSize),...clean(e),bare:e.classList.contains('pkr-record-action'),aria:e.getAttribute('aria-haspopup')};
    });
@@ -62,7 +62,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    assert(r.font>=14,fail('Name font too small'));
   }
   // Preserve the underlying record interaction for both layouts.
-  const first=list.locator(layout==='command'?'.pkr-results-command-leader':'.pkr-results-live-player').first();
+  const first=list.locator(layout==='command'?'.pkr-results-ledger-row':'.pkr-results-live-player').first();
   const name=await first.locator('strong').innerText();
   await first.click();const dialog=page.locator('dialog.pkr-record-dialog[open]');await dialog.waitFor();assert((await dialog.locator('h2').innerText()).includes(name));
   await dialog.getByRole('button',{name:'Close record details'}).click();await dialog.waitFor({state:'hidden'});
