@@ -57,6 +57,11 @@ games.get('/events/:eventId/games', authMiddleware, async (c) => {
   if (status) { q+=' AND g.status=?'; b.push(status); }
   q+=' ORDER BY g.scheduled_at DESC';
   const rows = await c.env.DB.prepare(q).bind(...b).all();
+  if(c.env.PKR_HISTORICAL_IMPORT_V1==='1'){
+    const imports=await c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE event_id=?').bind(eventId).all<{game_id:string}>();
+    const ids=new Set(imports.results.map(r=>r.game_id));
+    return c.json(rows.results.map(g=>({...clientSafeGame(g as Record<string,unknown>),historical_import:ids.has(String((g as any).id))})));
+  }
   return c.json(rows.results.map(clientSafeGame));
 });
 
@@ -211,7 +216,8 @@ games.get('/games/:id', authMiddleware, async (c) => {
   const transfers = game.status==='settled'
     ? (await c.env.DB.prepare('SELECT * FROM settlement_transfers WHERE game_id=?').bind(gameId).all()).results
     : [];
-  return c.json({...clientSafeGame(game), buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers});
+  const historical=c.env.PKR_HISTORICAL_IMPORT_V1==='1'?await c.env.DB.prepare('SELECT local_date,imported_at FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first<{local_date:string;imported_at:number}>():null;
+  return c.json({...clientSafeGame(game), buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
 });
 
 /* ── Update game ── */
@@ -1125,6 +1131,8 @@ games.post('/games/:id/unsettle', authMiddleware, async (c) => {
   if (!game) return c.json({error:'Not found'},404);
   if (!await requireEventRole(c,game.event_id,'host')) return c.json({error:'Only host can unsettle'},403);
   if (game.status !== 'settled') return c.json({error:'Game is not settled'},400);
+  if(c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&await c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first())
+    return c.json({error:'Imported historical results are locked. Review the original source through a separate audited correction.',code:'HISTORICAL_IMPORT_LOCKED'},409);
 
   await financialBatch(c,gameId,'reopen_game',[
     c.env.DB.prepare('DELETE FROM settlements WHERE game_id=?').bind(gameId),
