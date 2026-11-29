@@ -15,6 +15,12 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
    const send=(data,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(data)});
    if(req.method()==='OPTIONS')return send({});
+   if(req.method()==='POST'&&u.pathname==='/events/'+room.id+'/historical-imports/preview'){
+    const data=JSON.parse(req.postData()||'{}');assert.equal(data.source_id,'hist-one');assert.equal(data.time,'19:00');
+    assert.deepEqual(data.rows.map(r=>[r.member_id,r.buy_ins,r.buy_in_total,r.cashout]),[[user.id,2,10000,12000],['launch-player-1',2,10000,8000]]);
+    return send({preview_hash:'a'.repeat(64),review:{...data,event_id:room.id,total:20000,payment_history:'unverified',rows:data.rows.map((r,i)=>({...r,member_name:i?'Jordan Lee':'Alex Morgan',net:r.cashout-r.buy_in_total}))},conflicts:[],already_imported:null,can_import:true});
+   }
+   if(req.method()==='POST'&&u.pathname==='/events/'+room.id+'/historical-imports')throw Error('No official posting is allowed in this browser fixture');
    if(u.pathname.startsWith('/events/'+room.id+'/host-planning/')){
     const kind=decodeURIComponent(u.pathname.split('/').pop()),prior=planning.get(kind)||{event_id:room.id,kind,revision:0,updated_at:null,data:null};
     if(req.method()==='GET')return send(prior);
@@ -60,6 +66,13 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    await upload(csv);await wait(archive.getByText('1 sessions · 2 player rows',{exact:true}));await archive.getByRole('checkbox').check();await archive.getByRole('button',{name:'Save reference archive'}).click();await visibleText(archive,/1 reviewed sessions saved/);
    await archive.getByRole('button',{name:/2025-03-01.*Example room/}).click();await visibleText(archive,/Example A/);await geometry();
    const comparison=archive.getByRole('region',{name:'Verify imported session'});await comparison.getByRole('button',{name:'Check saved games'}).click();await wait(comparison.getByText(/No saved game on this Brisbane date/));assert.equal(await comparison.getByRole('button',{name:'Download comparison report'}).count(),0);await comparison.getByRole('button',{name:'Close comparison'}).click();await geometry();
+   const official=archive.getByRole('region',{name:'Official historical result import'});await official.getByRole('button',{name:'Prepare official import'}).click();
+   const check=official.getByRole('button',{name:'Preview official import'});await wait(check);assert(await check.isDisabled());
+   await official.getByLabel('Original game start time (Brisbane)').fill('19:00');
+   await official.getByLabel('Approved member for Example A').selectOption(user.id);await official.getByLabel('Approved member for Example B').selectOption('launch-player-1');
+   await official.getByLabel('Recorded buy-in count for Example A').fill('2');await official.getByLabel('Recorded buy-in count for Example B').fill('2');
+   await check.click();await wait(official.getByText('Review the official result'));const confirm=official.getByRole('button',{name:'Confirm official historical import'});assert(await confirm.isDisabled());await official.getByRole('checkbox').check();assert(await confirm.isEnabled());await geometry();
+   await official.getByRole('button',{name:'Close official import'}).click();
    await upload(csv);await wait(archive.getByText(/Duplicate reference session IDs/));await archive.getByRole('checkbox').check();assert(await archive.getByRole('button',{name:'Save reference archive'}).isDisabled());
    await tools.getByRole('button',{name:'Game templates & scheduling'}).click();const dialog=page.getByRole('dialog',{name:'Schedule a game',exact:true});await wait(dialog);
    await dialog.locator('details').filter({hasText:'Game templates'}).locator('summary').click();
