@@ -445,9 +445,17 @@ async function checkPayments(page,state,label){
  const club=paymentView.getByRole('button',{name:'Club payments',exact:true});
  assert.equal(await mine.getAttribute('aria-pressed'),'true','Personal scope must be selected before switching');
  await club.click();
+ // replaceState changes the address synchronously; Next's useSearchParams
+ // render follows asynchronously. Await the committed accessible state,
+ // not just the URL, without fixed sleeps or bypassing the real interaction.
  await page.waitForURL(url=>url.searchParams.get('paymentsScope')==='club');
+ await paymentView.getByRole('button',{name:'Club payments',exact:true,pressed:true}).waitFor({state:'visible',timeout:10000});
+ await paymentView.getByRole('button',{name:'My payments',exact:true,pressed:false}).waitFor({state:'visible',timeout:10000});
  assert.equal(await club.getAttribute('aria-pressed'),'true','Club payments must be selected');
  assert.equal(await mine.getAttribute('aria-pressed'),'false','Personal and club scopes are mutually exclusive');
+ assert.equal(new URL(page.url()).searchParams.get('paymentGroup'),null,'Changing scope must reset the previous personal group');
+ await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).waitFor({state:'visible',timeout:10000});
+ assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).locator('strong').innerText(),'$59','Club amount must agree with saved records before drill-down');
  await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).click();
  await page.getByRole('heading',{name:'Awaiting payment — underlying records',exact:true}).waitFor();
  assert.deepEqual((await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents()).sort(),['$12','$47']);
