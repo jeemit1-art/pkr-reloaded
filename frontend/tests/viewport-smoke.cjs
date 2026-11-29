@@ -355,8 +355,8 @@ async function test(){
        });
        if(!visualContract.brandVisible||!visualContract.oldTopbarHidden||!visualContract.accountVisible)
          errors.push(size.name+' mockup header/branding contract failed '+JSON.stringify(visualContract));
-       if(!['rgb(24, 36, 58)','rgb(21, 29, 46)'].includes(visualContract.paymentBackground))
-         errors.push(size.name+' Full dashboard record card must use branded slate: '+JSON.stringify(visualContract));
+       if(visualContract.paymentBackground!=='rgba(0, 0, 0, 0)')
+         errors.push(size.name+' Full dashboard records must sit flush on the app canvas: '+JSON.stringify(visualContract));
        if(visualContract.heroSurface!=='rgb(24, 42, 72)'||visualContract.heroGradient!=='none'||
           !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visualContract.heroHeading)||visualContract.heroArtwork!=='none'||
           !visualContract.heroOverlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
@@ -589,7 +589,12 @@ async function test(){
        await page.locator('.pkr-primary-sidebar').waitFor({state:'attached'});
        const canvas=await page.locator(canvasSelectors[item.id]).first().evaluate(node=>{
          const s=getComputedStyle(node);
-         return {colour:s.backgroundColor,image:s.backgroundImage,repeat:s.backgroundRepeat,attachment:s.backgroundAttachment};
+         return {colour:s.backgroundColor,image:s.backgroundImage,repeat:s.backgroundRepeat,attachment:s.backgroundAttachment,
+          token:s.getPropertyValue('--pkr-private-flat-20261129-canvas').trim(),
+          rootToken:getComputedStyle(document.documentElement).getPropertyValue('--pkr-private-flat-20261129-canvas').trim(),
+          htmlMatches:document.documentElement.matches('html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))'),
+          inline:node.getAttribute('style'),rootClass:document.documentElement.className,
+          rootTheme:document.documentElement.dataset.pkrPersonalTheme};
        });
        if(canvas.colour!=='rgb(11, 13, 20)'||canvas.image!=='none')
          errors.push(size.name+' '+item.id+' must use PKR solid ink canvas: '+JSON.stringify(canvas));
@@ -629,8 +634,8 @@ async function test(){
            const card=node.querySelector('.pkr-insights-kpi');
            return {background:getComputedStyle(node).backgroundColor,card:card?getComputedStyle(card).backgroundColor:null};
          });
-         if(insightsTheme.background!=='rgb(11, 13, 20)'||insightsTheme.card!=='rgb(24, 36, 58)')
-           errors.push(size.name+' Insights tiles must use official PKR ink/slate: '+JSON.stringify(insightsTheme));
+         if(insightsTheme.background!=='rgb(11, 13, 20)'||insightsTheme.card!=='rgba(0, 0, 0, 0)')
+           errors.push(size.name+' Insights rows must flow on a solid PKR ink canvas: '+JSON.stringify(insightsTheme));
        }else{
          if(visual.colour!=='rgb(24, 42, 72)'||visual.background!=='none'||
             !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visual.heading)||visual.art!=='none'||
@@ -715,6 +720,12 @@ async function test(){
        if(await page.locator('.pkr-insights-kpis .pkr-insights-kpi').count()!==5)errors.push(size.name+' insights KPI count mismatch');
        // Owner-authorised paid historical transfers must count as paid, not as
        // an outstanding balance. No obsolete warning remains after the audit.
+       // The summary and status controls arrive from independent synthetic API
+       // calls. Inspect them after they have settled, not during a viewport change.
+       await page.waitForFunction(()=>{
+         const total=document.querySelector('[data-testid="current-outstanding"]')?.textContent?.trim();
+         return total==='$75'&&document.querySelectorAll('.pkr-payment-status-select').length===2;
+       },null,{timeout:10000}).catch(()=>{});
        const current=await page.getByTestId('current-outstanding').textContent();
        if(current?.trim()!=='$75')
         errors.push(size.name+' recorded paid history incorrectly included in outstanding: '+current);

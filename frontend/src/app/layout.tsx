@@ -53,6 +53,8 @@ import './pkr-night-light.css';
 import './pkr-rsvp-refinement.css';
 // Remove decorative coral across PKR without touching financial loss semantics.
 import './pkr-palette-unified.css';
+// Review-only flush canvas: edge-to-edge sections, quiet lists, no stacked tiles.
+import './pkr-flush-canvas.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

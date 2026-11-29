@@ -181,11 +181,13 @@ async function checkCompactHomeActions(page,label){
     return {screen:innerWidth,overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)>innerWidth+4,
       hero:hero?getComputedStyle(hero).backgroundColor:null,
       buttons:buttons.map(el=>({width:bounds(el).width,height:bounds(el).height,left:bounds(el).left,right:bounds(el).right,clip:el.scrollWidth>el.clientWidth+4})),
-      ticket:ticket?getComputedStyle(ticket).backgroundColor:null};
+      ticket:ticket?getComputedStyle(ticket).backgroundColor:null,
+      ticketBorder:ticket?getComputedStyle(ticket).borderTopStyle:null};
    });
    assert(!geometry.overflow,'Host Home overflow at '+width+': '+JSON.stringify(geometry));
    assert.equal(geometry.hero,'rgb(16, 70, 248)','Approved PKR host hero must be blue');
-   assert.equal(geometry.ticket,'rgb(23, 36, 61)','Real branded game pass missing');
+   assert.equal(geometry.ticket,'rgba(0, 0, 0, 0)','Approved game pass must sit flush on the page');
+   assert.equal(geometry.ticketBorder,'solid','Flush game pass must retain a clear section divider');
    assert(geometry.buttons.every(b=>b.width>90&&b.height>=44&&b.left>=-1&&b.right<=width+2&&!b.clip),
     'Host shortcuts must remain sharp and tappable '+width+' '+JSON.stringify(geometry));
    if(width===430)await screenshot(page,label+'-night-is-on-home-430');
@@ -292,7 +294,7 @@ async function checkOutstandingDashboardRecords(page){
 async function checkPlayers(page,label){
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=members');
  const brand=page.getByTestId('private-club-players');await brand.waitFor({state:'visible'});
- assert.equal(await colour(brand,'backgroundColor'),'rgb(21, 31, 53)','Players must use the official PKR slate banner');
+ assert.equal(await colour(brand,'backgroundColor'),'rgba(0, 0, 0, 0)','Players heading must flow directly on the approved PKR canvas');
  assert.match(await brand.locator('h1').innerText(),/THE CREW/);
  assert.equal((await brand.locator('.pkr-pc-members-count strong').innerText()).trim(),'4','Real member count from fixture is preserved');
  assert.match(await brand.locator('.pkr-pc-members-count').innerText(),/club members/);
@@ -540,7 +542,7 @@ async function checkReportedVisualIssues(page,state,label){
   await count.waitFor({state:'visible'});
   await readable(ticket.locator('.pkr-no-ticket-copy h3'),'PKR game pass title');
   const heading=await colour(ticket,'backgroundColor');
-  assert.equal(heading,'rgb(23, 36, 61)','Approved PKR ticket surface is not displayed');
+  assert.equal(heading,'rgba(0, 0, 0, 0)','Upcoming game ticket should flow directly onto the approved PKR canvas');
   const confirmed=await count.locator('strong').innerText();
   assert.equal(confirmed,'0','Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
@@ -623,11 +625,11 @@ async function checkPersonalAppearance(page,state,label){
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light',route+' official light brand');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',route+' official brand only');
    const canvas=await colour(page.locator(container).first(),'backgroundColor');
-   assert.equal(canvas,'rgb(245, 245, 239)',route+' must use branded paper, not an older casino theme');
+   assert.equal(canvas,'rgb(245, 243, 236)',route+' must use the approved warm-paper flush canvas');
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(231, 237, 247)',route+' must use opaque PKR light navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(17, 33, 59)',route+' must use the approved solid deep-navy navigation');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);

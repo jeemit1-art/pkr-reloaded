@@ -96,7 +96,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
   });
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark',id+' first load must use approved dark ink by default');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',id+' should use the approved private club default style');
-   assert(paint.ticket&&paint.ticket!=='rgba(0, 0, 0, 0)',id+' ticket must be opaque');
+   assert.equal(paint.ticket,'rgba(0, 0, 0, 0)',id+' next-game ticket must sit flush on the PKR canvas');
    assert.equal(paint.ticketImage,'none',id+' official ticket must not show abstract or gradient casino imagery');
    assert(paint.nav&&paint.nav!=='rgba(0, 0, 0, 0)',id+' nav must remain fully opaque');
  }

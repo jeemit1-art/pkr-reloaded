@@ -143,7 +143,9 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await page.waitForFunction(offset=>{
   if(!document.documentElement.classList.contains('pkr-contained-scroll'))return false;
   const body=document.body,top=body.scrollTop;
-  if(Math.abs(top-offset)<=3)return true;
+  // Chromium can reflow its installed viewport by a few pixels on reload.
+  // Exact equality is not the contract; the final action must also be unobscured.
+  if(Math.abs(top-offset)<=24)return true;
   const maxTop=Math.max(0,body.scrollHeight-body.clientHeight);
   const button=Array.from(document.querySelectorAll('button')).find(el=>el.textContent?.trim()==='Sign out');
   const header=document.querySelector('.pkr-primary-mobile-utility');

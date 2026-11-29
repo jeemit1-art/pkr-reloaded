@@ -223,9 +223,21 @@ async function runCanonicalFromLegacyPreference(browser){
    const hero=document.querySelector('.pkr-no-members');
    return {canvas:getComputedStyle(app).backgroundColor,nav:getComputedStyle(nav).backgroundColor,hero:getComputedStyle(hero).backgroundColor};
   });
-  assert.equal(colours.canvas,'rgb(245, 245, 239)','Official light canvas must use paper');
-  assert.equal(colours.nav,'rgb(231, 237, 247)','Light navigation must be opaque paper-blue');
-  assert.equal(colours.hero,'rgb(255, 255, 255)','Light Players hero should be genuinely white paper with dark typography: '+JSON.stringify(colours));
+  const flushDiagnostic=await page.evaluate(()=>{
+   const root=document.documentElement,app=document.querySelector('.pkr-app.pkr-event');
+   const query='html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))';
+   const sheetNames=[...document.styleSheets].map(s=>s.href||'inline').slice(-14);
+   return {rootClasses:root.className,theme:root.getAttribute('data-pkr-personal-theme'),
+    style:root.getAttribute('data-pkr-personal-style'),matches:root.matches(query),
+    hasGameScreen:Boolean(document.getElementById('gameScreen')),
+    flushCanvas:getComputedStyle(root).getPropertyValue('--pkr-flush-canvas').trim(),
+    appBackground:getComputedStyle(app).backgroundColor,
+    stylesheets:sheetNames};
+  });
+  console.log('FLUSH_ACTUAL_BROWSER_DIAGNOSTICS',JSON.stringify(flushDiagnostic));
+  assert.equal(colours.canvas,'rgb(245, 243, 236)','Approved light canvas must use warm paper');
+  assert.equal(colours.nav,'rgb(17, 33, 59)','Light mode retains solid navy navigation');
+  assert.equal(colours.hero,'rgba(0, 0, 0, 0)','Players content should sit directly on the warm canvas: '+JSON.stringify(colours));
   const player=page.locator('.pkr-directory-player').first();
   assert(await player.isVisible(),'At least one member card must render');
   assert(await player.locator('.pkr-directory-history').isVisible(),'Game history is one tap away');
