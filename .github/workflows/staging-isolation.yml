@@ -43,6 +43,7 @@ jobs:
         run: python3 worker/scripts/test-phone-member-migration.py
       - name: Test private room-player profiles migration in disposable SQLite
         run: python3 worker/scripts/test-room-profiles-migration.py
+        run: python3 worker/scripts/test-mobile-release-migration.py
       - name: Test additive club planning schema in disposable SQLite
         run: python3 worker/scripts/test-club-planning-migration.py
       - name: Test optional club extras and free-game schema in disposable SQLite
