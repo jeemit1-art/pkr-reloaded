@@ -7,7 +7,7 @@ import {useSavedView} from '@/lib/use-saved-view';
 import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
 export default function TVPage(){
  const {id}=useParams<{id:string}>();
- const read=useCallback(async(signal:AbortSignal)=>verifyClock(await api.games.getTournament(id,{signal,cache:'no-store'})),[id]);
+ const read=useCallback(async(signal:AbortSignal)=>verifyClock(await api.clubExtras.getTournament(id,{signal,cache:'no-store'})),[id]);
  const saved=useSavedView(id,read,15000),{data,checkedAt,status,refresh}=saved;
  const [now,setNow]=useState(Date.now());
  useEffect(()=>{const t=setInterval(()=>{if(document.visibilityState==='visible')setNow(Date.now())},1000);return()=>clearInterval(t)},[]);
