@@ -5,21 +5,6 @@
   "sampleData": true,
   "screens": [
     {
-      "id": "mobile-home",
-      "title": "Game night home",
-      "category": "Planning & club",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-home.png",
-      "webImage": "mobile-home.webp",
-      "publicPath": "/demo/launch-20261127/mobile-home.webp",
-      "route": "/dashboard?room=launch-room"
-    },
-    {
       "id": "mobile-command-centre",
       "title": "Full dashboard · Command Centre",
       "category": "Dashboard layouts",
@@ -32,7 +17,8 @@
       "image": "mobile-command-centre.png",
       "webImage": "mobile-command-centre.webp",
       "publicPath": "/demo/launch-20261127/mobile-command-centre.webp",
-      "route": "/dashboard?room=launch-room"
+      "route": "/dashboard?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-live-dashboard",
@@ -47,7 +33,8 @@
       "image": "mobile-live-dashboard.png",
       "webImage": "mobile-live-dashboard.webp",
       "publicPath": "/demo/launch-20261127/mobile-live-dashboard.webp",
-      "route": "/dashboard?room=launch-room"
+      "route": "/dashboard?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-games",
@@ -62,7 +49,8 @@
       "image": "mobile-games.png",
       "webImage": "mobile-games.webp",
       "publicPath": "/demo/launch-20261127/mobile-games.webp",
-      "route": "/events/launch-room?tab=games"
+      "route": "/events/launch-room?tab=games",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-calendar",
@@ -77,7 +65,8 @@
       "image": "mobile-calendar.png",
       "webImage": "mobile-calendar.webp",
       "publicPath": "/demo/launch-20261127/mobile-calendar.webp",
-      "route": "/schedule?room=launch-room"
+      "route": "/schedule?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-game-detail",
@@ -92,52 +81,8 @@
       "image": "mobile-game-detail.png",
       "webImage": "mobile-game-detail.webp",
       "publicPath": "/demo/launch-20261127/mobile-game-detail.webp",
-      "route": "/games/launch-upcoming"
-    },
-    {
-      "id": "mobile-rsvp",
-      "title": "RSVP board and seat selection",
-      "category": "Planning & club",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-rsvp.png",
-      "webImage": "mobile-rsvp.webp",
-      "publicPath": "/demo/launch-20261127/mobile-rsvp.webp",
-      "route": "/games/launch-upcoming/rsvp"
-    },
-    {
-      "id": "mobile-sharing",
-      "title": "Live RSVPs and WhatsApp sharing",
-      "category": "Planning & club",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-sharing.png",
-      "webImage": "mobile-sharing.webp",
-      "publicPath": "/demo/launch-20261127/mobile-sharing.webp",
-      "route": "/events/launch-room?tab=night&game=launch-upcoming"
-    },
-    {
-      "id": "mobile-players",
-      "title": "Player profiles and membership",
-      "category": "Players & access",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-players.png",
-      "webImage": "mobile-players.webp",
-      "publicPath": "/demo/launch-20261127/mobile-players.webp",
-      "route": "/events/launch-room?tab=members"
+      "route": "/games/launch-upcoming",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-invites",
@@ -152,7 +97,8 @@
       "image": "mobile-invites.png",
       "webImage": "mobile-invites.webp",
       "publicPath": "/demo/launch-20261127/mobile-invites.webp",
-      "route": "/events/launch-room?tab=members&view=invite"
+      "route": "/events/launch-room?tab=members&view=invite",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-approvals",
@@ -167,22 +113,8 @@
       "image": "mobile-approvals.png",
       "webImage": "mobile-approvals.webp",
       "publicPath": "/demo/launch-20261127/mobile-approvals.webp",
-      "route": "/events/launch-room?tab=members&view=requests"
-    },
-    {
-      "id": "mobile-results",
-      "title": "Player standings",
-      "category": "Results & records",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-results.png",
-      "webImage": "mobile-results.webp",
-      "publicPath": "/demo/launch-20261127/mobile-results.webp",
-      "route": "/results?room=launch-room"
+      "route": "/events/launch-room?tab=members&view=requests",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-history",
@@ -197,7 +129,8 @@
       "image": "mobile-history.png",
       "webImage": "mobile-history.webp",
       "publicPath": "/demo/launch-20261127/mobile-history.webp",
-      "route": "/results?room=launch-room&view=history"
+      "route": "/results?room=launch-room&view=history",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-insights",
@@ -212,37 +145,8 @@
       "image": "mobile-insights.png",
       "webImage": "mobile-insights.webp",
       "publicPath": "/demo/launch-20261127/mobile-insights.webp",
-      "route": "/results?room=launch-room&view=insights"
-    },
-    {
-      "id": "mobile-records",
-      "title": "Underlying player records",
-      "category": "Results & records",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-records.png",
-      "webImage": "mobile-records.webp",
-      "publicPath": "/demo/launch-20261127/mobile-records.webp",
-      "route": "/events/launch-room?tab=members"
-    },
-    {
-      "id": "mobile-payments",
-      "title": "Payments overview",
-      "category": "Payments",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-payments.png",
-      "webImage": "mobile-payments.webp",
-      "publicPath": "/demo/launch-20261127/mobile-payments.webp",
-      "route": "/payments?room=launch-room"
+      "route": "/results?room=launch-room&view=insights",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-payment-ledger",
@@ -257,7 +161,8 @@
       "image": "mobile-payment-ledger.png",
       "webImage": "mobile-payment-ledger.webp",
       "publicPath": "/demo/launch-20261127/mobile-payment-ledger.webp",
-      "route": "/payments?room=launch-room&paymentsView=ledger"
+      "route": "/payments?room=launch-room&paymentsView=ledger",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-account",
@@ -272,7 +177,8 @@
       "image": "mobile-account.png",
       "webImage": "mobile-account.webp",
       "publicPath": "/demo/launch-20261127/mobile-account.webp",
-      "route": "/account"
+      "route": "/account",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-notifications",
@@ -287,7 +193,8 @@
       "image": "mobile-notifications.png",
       "webImage": "mobile-notifications.webp",
       "publicPath": "/demo/launch-20261127/mobile-notifications.webp",
-      "route": "/account"
+      "route": "/account",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-install",
@@ -302,22 +209,8 @@
       "image": "mobile-install.png",
       "webImage": "mobile-install.webp",
       "publicPath": "/demo/launch-20261127/mobile-install.webp",
-      "route": "/install?group=launch-room"
-    },
-    {
-      "id": "mobile-live-table",
-      "title": "Live cash table · 9 players",
-      "category": "Live gameplay",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-live-table.png",
-      "webImage": "mobile-live-table.webp",
-      "publicPath": "/demo/launch-20261127/mobile-live-table.webp",
-      "route": "/games/launch-live/play"
+      "route": "/install?group=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-table-tools",
@@ -332,7 +225,8 @@
       "image": "mobile-table-tools.png",
       "webImage": "mobile-table-tools.webp",
       "publicPath": "/demo/launch-20261127/mobile-table-tools.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-table-compact",
@@ -347,7 +241,8 @@
       "image": "mobile-table-compact.png",
       "webImage": "mobile-table-compact.webp",
       "publicPath": "/demo/launch-20261127/mobile-table-compact.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-player-details",
@@ -362,7 +257,8 @@
       "image": "mobile-player-details.png",
       "webImage": "mobile-player-details.webp",
       "publicPath": "/demo/launch-20261127/mobile-player-details.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-bank-records",
@@ -377,22 +273,8 @@
       "image": "mobile-bank-records.png",
       "webImage": "mobile-bank-records.webp",
       "publicPath": "/demo/launch-20261127/mobile-bank-records.webp",
-      "route": "/games/launch-live/play"
-    },
-    {
-      "id": "mobile-tournament",
-      "title": "Tournament timer and blinds",
-      "category": "Live gameplay",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-tournament.png",
-      "webImage": "mobile-tournament.webp",
-      "publicPath": "/demo/launch-20261127/mobile-tournament.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-table-13",
@@ -407,7 +289,8 @@
       "image": "mobile-table-13.png",
       "webImage": "mobile-table-13.webp",
       "publicPath": "/demo/launch-20261127/mobile-table-13.webp",
-      "route": "/games/launch-dense/play"
+      "route": "/games/launch-dense/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-table-13-lower",
@@ -422,7 +305,8 @@
       "image": "mobile-table-13-lower.png",
       "webImage": "mobile-table-13-lower.webp",
       "publicPath": "/demo/launch-20261127/mobile-table-13-lower.webp",
-      "route": "/games/launch-dense/play"
+      "route": "/games/launch-dense/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-payment-records",
@@ -437,22 +321,8 @@
       "image": "mobile-payment-records.png",
       "webImage": "mobile-payment-records.webp",
       "publicPath": "/demo/launch-20261127/mobile-payment-records.webp",
-      "route": "/payments?room=launch-room"
-    },
-    {
-      "id": "mobile-appearance",
-      "title": "Room appearance and layout choices",
-      "category": "Settings & access",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-appearance.png",
-      "webImage": "mobile-appearance.webp",
-      "publicPath": "/demo/launch-20261127/mobile-appearance.webp",
-      "route": "/account"
+      "route": "/payments?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-analysis",
@@ -467,7 +337,8 @@
       "image": "mobile-analysis.png",
       "webImage": "mobile-analysis.webp",
       "publicPath": "/demo/launch-20261127/mobile-analysis.webp",
-      "route": "/games/launch-settled-0/analysis"
+      "route": "/games/launch-settled-0/analysis",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-shared-results",
@@ -482,7 +353,8 @@
       "image": "mobile-shared-results.png",
       "webImage": "mobile-shared-results.webp",
       "publicPath": "/demo/launch-20261127/mobile-shared-results.webp",
-      "route": "/games/results/launch-results-0"
+      "route": "/games/results/launch-results-0",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-live-spectator",
@@ -497,67 +369,8 @@
       "image": "mobile-live-spectator.png",
       "webImage": "mobile-live-spectator.webp",
       "publicPath": "/demo/launch-20261127/mobile-live-spectator.webp",
-      "route": "/games/live/launch-live-view"
-    },
-    {
-      "id": "mobile-hand-tracker",
-      "title": "Hand tracking controls",
-      "category": "Live gameplay",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-hand-tracker.png",
-      "webImage": "mobile-hand-tracker.webp",
-      "publicPath": "/demo/launch-20261127/mobile-hand-tracker.webp",
-      "route": "/games/launch-hands/play"
-    },
-    {
-      "id": "desktop-home",
-      "title": "Game night home",
-      "category": "Planning & club",
-      "viewport": {
-        "width": 1440,
-        "height": 900
-      },
-      "width": 1440,
-      "height": 900,
-      "image": "desktop-home.png",
-      "webImage": "desktop-home.webp",
-      "publicPath": "/demo/launch-20261127/desktop-home.webp",
-      "route": "/dashboard?room=launch-room"
-    },
-    {
-      "id": "desktop-command-centre",
-      "title": "Full dashboard · Command Centre",
-      "category": "Dashboard layouts",
-      "viewport": {
-        "width": 1440,
-        "height": 900
-      },
-      "width": 1440,
-      "height": 900,
-      "image": "desktop-command-centre.png",
-      "webImage": "desktop-command-centre.webp",
-      "publicPath": "/demo/launch-20261127/desktop-command-centre.webp",
-      "route": "/dashboard?room=launch-room"
-    },
-    {
-      "id": "desktop-live-dashboard",
-      "title": "Full dashboard · Live Poker",
-      "category": "Dashboard layouts",
-      "viewport": {
-        "width": 1440,
-        "height": 900
-      },
-      "width": 1440,
-      "height": 900,
-      "image": "desktop-live-dashboard.png",
-      "webImage": "desktop-live-dashboard.webp",
-      "publicPath": "/demo/launch-20261127/desktop-live-dashboard.webp",
-      "route": "/dashboard?room=launch-room"
+      "route": "/games/live/launch-live-view",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-games",
@@ -572,7 +385,8 @@
       "image": "desktop-games.png",
       "webImage": "desktop-games.webp",
       "publicPath": "/demo/launch-20261127/desktop-games.webp",
-      "route": "/events/launch-room?tab=games"
+      "route": "/events/launch-room?tab=games",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-calendar",
@@ -587,7 +401,8 @@
       "image": "desktop-calendar.png",
       "webImage": "desktop-calendar.webp",
       "publicPath": "/demo/launch-20261127/desktop-calendar.webp",
-      "route": "/schedule?room=launch-room"
+      "route": "/schedule?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-game-detail",
@@ -602,7 +417,8 @@
       "image": "desktop-game-detail.png",
       "webImage": "desktop-game-detail.webp",
       "publicPath": "/demo/launch-20261127/desktop-game-detail.webp",
-      "route": "/games/launch-upcoming"
+      "route": "/games/launch-upcoming",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-rsvp",
@@ -617,7 +433,8 @@
       "image": "desktop-rsvp.png",
       "webImage": "desktop-rsvp.webp",
       "publicPath": "/demo/launch-20261127/desktop-rsvp.webp",
-      "route": "/games/launch-upcoming/rsvp"
+      "route": "/games/launch-upcoming/rsvp",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-sharing",
@@ -632,7 +449,8 @@
       "image": "desktop-sharing.png",
       "webImage": "desktop-sharing.webp",
       "publicPath": "/demo/launch-20261127/desktop-sharing.webp",
-      "route": "/events/launch-room?tab=night&game=launch-upcoming"
+      "route": "/events/launch-room?tab=night&game=launch-upcoming",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-players",
@@ -647,7 +465,8 @@
       "image": "desktop-players.png",
       "webImage": "desktop-players.webp",
       "publicPath": "/demo/launch-20261127/desktop-players.webp",
-      "route": "/events/launch-room?tab=members"
+      "route": "/events/launch-room?tab=members",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-invites",
@@ -662,7 +481,8 @@
       "image": "desktop-invites.png",
       "webImage": "desktop-invites.webp",
       "publicPath": "/demo/launch-20261127/desktop-invites.webp",
-      "route": "/events/launch-room?tab=members&view=invite"
+      "route": "/events/launch-room?tab=members&view=invite",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-approvals",
@@ -677,7 +497,8 @@
       "image": "desktop-approvals.png",
       "webImage": "desktop-approvals.webp",
       "publicPath": "/demo/launch-20261127/desktop-approvals.webp",
-      "route": "/events/launch-room?tab=members&view=requests"
+      "route": "/events/launch-room?tab=members&view=requests",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-results",
@@ -692,7 +513,8 @@
       "image": "desktop-results.png",
       "webImage": "desktop-results.webp",
       "publicPath": "/demo/launch-20261127/desktop-results.webp",
-      "route": "/results?room=launch-room"
+      "route": "/results?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-history",
@@ -707,7 +529,8 @@
       "image": "desktop-history.png",
       "webImage": "desktop-history.webp",
       "publicPath": "/demo/launch-20261127/desktop-history.webp",
-      "route": "/results?room=launch-room&view=history"
+      "route": "/results?room=launch-room&view=history",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-insights",
@@ -722,7 +545,8 @@
       "image": "desktop-insights.png",
       "webImage": "desktop-insights.webp",
       "publicPath": "/demo/launch-20261127/desktop-insights.webp",
-      "route": "/results?room=launch-room&view=insights"
+      "route": "/results?room=launch-room&view=insights",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-records",
@@ -737,7 +561,8 @@
       "image": "desktop-records.png",
       "webImage": "desktop-records.webp",
       "publicPath": "/demo/launch-20261127/desktop-records.webp",
-      "route": "/events/launch-room?tab=members"
+      "route": "/events/launch-room?tab=members",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-payments",
@@ -752,7 +577,8 @@
       "image": "desktop-payments.png",
       "webImage": "desktop-payments.webp",
       "publicPath": "/demo/launch-20261127/desktop-payments.webp",
-      "route": "/payments?room=launch-room"
+      "route": "/payments?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-payment-ledger",
@@ -767,7 +593,8 @@
       "image": "desktop-payment-ledger.png",
       "webImage": "desktop-payment-ledger.webp",
       "publicPath": "/demo/launch-20261127/desktop-payment-ledger.webp",
-      "route": "/payments?room=launch-room&paymentsView=ledger"
+      "route": "/payments?room=launch-room&paymentsView=ledger",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-account",
@@ -782,7 +609,8 @@
       "image": "desktop-account.png",
       "webImage": "desktop-account.webp",
       "publicPath": "/demo/launch-20261127/desktop-account.webp",
-      "route": "/account"
+      "route": "/account",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-notifications",
@@ -797,7 +625,8 @@
       "image": "desktop-notifications.png",
       "webImage": "desktop-notifications.webp",
       "publicPath": "/demo/launch-20261127/desktop-notifications.webp",
-      "route": "/account"
+      "route": "/account",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-install",
@@ -812,22 +641,8 @@
       "image": "desktop-install.png",
       "webImage": "desktop-install.webp",
       "publicPath": "/demo/launch-20261127/desktop-install.webp",
-      "route": "/install?group=launch-room"
-    },
-    {
-      "id": "desktop-live-table",
-      "title": "Live cash table · 9 players",
-      "category": "Live gameplay",
-      "viewport": {
-        "width": 1440,
-        "height": 900
-      },
-      "width": 1440,
-      "height": 900,
-      "image": "desktop-live-table.png",
-      "webImage": "desktop-live-table.webp",
-      "publicPath": "/demo/launch-20261127/desktop-live-table.webp",
-      "route": "/games/launch-live/play"
+      "route": "/install?group=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-table-tools",
@@ -842,7 +657,8 @@
       "image": "desktop-table-tools.png",
       "webImage": "desktop-table-tools.webp",
       "publicPath": "/demo/launch-20261127/desktop-table-tools.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-table-compact",
@@ -857,7 +673,8 @@
       "image": "desktop-table-compact.png",
       "webImage": "desktop-table-compact.webp",
       "publicPath": "/demo/launch-20261127/desktop-table-compact.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-player-details",
@@ -872,7 +689,8 @@
       "image": "desktop-player-details.png",
       "webImage": "desktop-player-details.webp",
       "publicPath": "/demo/launch-20261127/desktop-player-details.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-bank-records",
@@ -887,7 +705,8 @@
       "image": "desktop-bank-records.png",
       "webImage": "desktop-bank-records.webp",
       "publicPath": "/demo/launch-20261127/desktop-bank-records.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-tournament",
@@ -902,7 +721,8 @@
       "image": "desktop-tournament.png",
       "webImage": "desktop-tournament.webp",
       "publicPath": "/demo/launch-20261127/desktop-tournament.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-table-13",
@@ -917,7 +737,8 @@
       "image": "desktop-table-13.png",
       "webImage": "desktop-table-13.webp",
       "publicPath": "/demo/launch-20261127/desktop-table-13.webp",
-      "route": "/games/launch-dense/play"
+      "route": "/games/launch-dense/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "desktop-tournament-tv",
@@ -932,7 +753,8 @@
       "image": "desktop-tournament-tv.png",
       "webImage": "desktop-tournament-tv.webp",
       "publicPath": "/demo/launch-20261127/desktop-tournament-tv.webp",
-      "route": "/games/launch-live/tv"
+      "route": "/games/launch-live/tv",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-home",
@@ -947,7 +769,8 @@
       "image": "tablet-home.png",
       "webImage": "tablet-home.webp",
       "publicPath": "/demo/launch-20261127/tablet-home.webp",
-      "route": "/dashboard?room=launch-room"
+      "route": "/dashboard?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-command-centre",
@@ -962,7 +785,8 @@
       "image": "tablet-command-centre.png",
       "webImage": "tablet-command-centre.webp",
       "publicPath": "/demo/launch-20261127/tablet-command-centre.webp",
-      "route": "/dashboard?room=launch-room"
+      "route": "/dashboard?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-live-dashboard",
@@ -977,7 +801,8 @@
       "image": "tablet-live-dashboard.png",
       "webImage": "tablet-live-dashboard.webp",
       "publicPath": "/demo/launch-20261127/tablet-live-dashboard.webp",
-      "route": "/dashboard?room=launch-room"
+      "route": "/dashboard?room=launch-room",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-live-table",
@@ -992,7 +817,8 @@
       "image": "tablet-live-table.png",
       "webImage": "tablet-live-table.webp",
       "publicPath": "/demo/launch-20261127/tablet-live-table.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-table-tools",
@@ -1007,7 +833,8 @@
       "image": "tablet-table-tools.png",
       "webImage": "tablet-table-tools.webp",
       "publicPath": "/demo/launch-20261127/tablet-table-tools.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-table-compact",
@@ -1022,7 +849,8 @@
       "image": "tablet-table-compact.png",
       "webImage": "tablet-table-compact.webp",
       "publicPath": "/demo/launch-20261127/tablet-table-compact.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-player-details",
@@ -1037,7 +865,8 @@
       "image": "tablet-player-details.png",
       "webImage": "tablet-player-details.webp",
       "publicPath": "/demo/launch-20261127/tablet-player-details.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-bank-records",
@@ -1052,7 +881,8 @@
       "image": "tablet-bank-records.png",
       "webImage": "tablet-bank-records.webp",
       "publicPath": "/demo/launch-20261127/tablet-bank-records.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-tournament",
@@ -1067,7 +897,8 @@
       "image": "tablet-tournament.png",
       "webImage": "tablet-tournament.webp",
       "publicPath": "/demo/launch-20261127/tablet-tournament.webp",
-      "route": "/games/launch-live/play"
+      "route": "/games/launch-live/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "tablet-table-13",
@@ -1082,22 +913,8 @@
       "image": "tablet-table-13.png",
       "webImage": "tablet-table-13.webp",
       "publicPath": "/demo/launch-20261127/tablet-table-13.webp",
-      "route": "/games/launch-dense/play"
-    },
-    {
-      "id": "mobile-player-home",
-      "title": "The player’s club dashboard",
-      "category": "Settings & access",
-      "viewport": {
-        "width": 430,
-        "height": 873
-      },
-      "width": 860,
-      "height": 1746,
-      "image": "mobile-player-home.png",
-      "webImage": "mobile-player-home.webp",
-      "publicPath": "/demo/launch-20261127/mobile-player-home.webp",
-      "route": "/dashboard?room=launch-room"
+      "route": "/games/launch-dense/play",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
     },
     {
       "id": "mobile-player-login",
@@ -1112,7 +929,285 @@
       "image": "mobile-player-login.png",
       "webImage": "mobile-player-login.webp",
       "publicPath": "/demo/launch-20261127/mobile-player-login.webp",
-      "route": "/mobile-login"
+      "route": "/mobile-login",
+      "sourceCommit": "ad75a5ebfbadf3294d10aadb1234a9238594805f"
+    },
+    {
+      "id": "desktop-home",
+      "title": "Host game-night home",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "width": 1440,
+      "height": 900,
+      "image": "desktop-home.png",
+      "webImage": "desktop-home.webp",
+      "publicPath": "/demo/launch-20261127/desktop-home.webp",
+      "route": "/dashboard?room=launch-room&home=night",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-home",
+      "title": "Host game-night home",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-home.png",
+      "webImage": "mobile-home.webp",
+      "publicPath": "/demo/launch-20261127/mobile-home.webp",
+      "route": "/dashboard?room=launch-room&home=night",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "desktop-live-table",
+      "title": "Host live cash table",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "width": 1440,
+      "height": 900,
+      "image": "desktop-live-table.png",
+      "webImage": "desktop-live-table.webp",
+      "publicPath": "/demo/launch-20261127/desktop-live-table.webp",
+      "route": "/games/launch-live/play",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-live-table",
+      "title": "Host live cash table",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-live-table.png",
+      "webImage": "mobile-live-table.webp",
+      "publicPath": "/demo/launch-20261127/mobile-live-table.webp",
+      "route": "/games/launch-live/play",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-player-home",
+      "title": "Invited player dashboard",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-player-home.png",
+      "webImage": "mobile-player-home.webp",
+      "publicPath": "/demo/launch-20261127/mobile-player-home.webp",
+      "route": "/dashboard?room=launch-room",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-rsvp",
+      "title": "RSVP and seat planning",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-rsvp.png",
+      "webImage": "mobile-rsvp.webp",
+      "publicPath": "/demo/launch-20261127/mobile-rsvp.webp",
+      "route": "/games/launch-upcoming/rsvp",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-sharing",
+      "title": "RSVP summary and WhatsApp sharing",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-sharing.png",
+      "webImage": "mobile-sharing.webp",
+      "publicPath": "/demo/launch-20261127/mobile-sharing.webp",
+      "route": "/events/launch-room?tab=night&game=launch-upcoming",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-hand-tracker",
+      "title": "Hand-tracking controls",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-hand-tracker.png",
+      "webImage": "mobile-hand-tracker.webp",
+      "publicPath": "/demo/launch-20261127/mobile-hand-tracker.webp",
+      "route": "/games/launch-hands/play",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-tournament",
+      "title": "Tournament timer and blinds",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-tournament.png",
+      "webImage": "mobile-tournament.webp",
+      "publicPath": "/demo/launch-20261127/mobile-tournament.webp",
+      "route": "/games/launch-live/play",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-players",
+      "title": "Club player profiles",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-players.png",
+      "webImage": "mobile-players.webp",
+      "publicPath": "/demo/launch-20261127/mobile-players.webp",
+      "route": "/events/launch-room?tab=members",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-results",
+      "title": "Player results and standings",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-results.png",
+      "webImage": "mobile-results.webp",
+      "publicPath": "/demo/launch-20261127/mobile-results.webp",
+      "route": "/results?room=launch-room",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-payments",
+      "title": "Payment records",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-payments.png",
+      "webImage": "mobile-payments.webp",
+      "publicPath": "/demo/launch-20261127/mobile-payments.webp",
+      "route": "/payments?room=launch-room",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-appearance",
+      "title": "Room appearance choices",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-appearance.png",
+      "webImage": "mobile-appearance.webp",
+      "publicPath": "/demo/launch-20261127/mobile-appearance.webp",
+      "route": "/account#settings-appearance",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "mobile-records",
+      "title": "Underlying player records",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 430,
+        "height": 873
+      },
+      "width": 860,
+      "height": 1746,
+      "image": "mobile-records.png",
+      "webImage": "mobile-records.webp",
+      "publicPath": "/demo/launch-20261127/mobile-records.webp",
+      "route": "/events/launch-room?tab=members",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "desktop-command-centre",
+      "title": "Full dashboard · Command Centre",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "width": 1440,
+      "height": 900,
+      "image": "desktop-command-centre.png",
+      "webImage": "desktop-command-centre.webp",
+      "publicPath": "/demo/launch-20261127/desktop-command-centre.webp",
+      "route": "/dashboard?room=launch-room&home=full",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
+    },
+    {
+      "id": "desktop-live-dashboard",
+      "title": "Full dashboard · Live Poker",
+      "category": "Homepage product evidence",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "width": 1440,
+      "height": 900,
+      "image": "desktop-live-dashboard.png",
+      "webImage": "desktop-live-dashboard.webp",
+      "publicPath": "/demo/launch-20261127/desktop-live-dashboard.webp",
+      "route": "/dashboard?room=launch-room&home=full",
+      "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e"
     }
-  ]
+  ],
+  "landingRefresh": {
+    "sourceCommit": "9a93f379337f65fb3bc6fc9dd8eb867d1f14b53e",
+    "screens": [
+      "desktop-home",
+      "mobile-home",
+      "desktop-live-table",
+      "mobile-live-table",
+      "mobile-player-home",
+      "mobile-rsvp",
+      "mobile-sharing",
+      "mobile-hand-tracker",
+      "mobile-tournament",
+      "mobile-players",
+      "mobile-results",
+      "mobile-payments",
+      "mobile-appearance",
+      "mobile-records",
+      "desktop-command-centre",
+      "desktop-live-dashboard"
+    ]
+  }
 }

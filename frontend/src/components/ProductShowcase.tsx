@@ -17,6 +17,7 @@ const items:TourItem[]=[
   description:'Open PKR and see what your group needs next. Your next game, players, payments and recent results are together on Home.',
   image:'desktop-home.webp',mobile:'mobile-home.webp',alt:'PKR Home showing the next game, club activity, payments and results for a fictional private club',
   points:['Quick access to your next game','Games, players, results and payments','Full dashboard layouts remain available'],href:'/pricing',cta:'Find your host plan'},
+ {id:'member',tab:'Player home',icon:'account',eyebrow:'YOUR CLUB IN YOUR POCKET',title:'See your own game night.',description:'Invited players have their own view of upcoming games, RSVPs, personal results and settlement records.',image:'mobile-player-home.webp',portrait:true,alt:'Actual PKR invited-member dashboard using fictional records',points:['Private member access','Upcoming and current games','Personal amounts to pay or receive'],href:'/mobile-login',cta:'Player sign in'},
  {id:'table',tab:'Live poker table',icon:'table',eyebrow:'KEEP THE GAME MOVING',title:'Every seat. Every buy-in.',
   description:'See players around the table, record buy-ins and cash-outs, and keep the bank in view. Switch table layouts to suit your screen and your group.',
   image:'desktop-live-table.webp',mobile:'mobile-live-table.webp',alt:'Actual PKR cash-game table with fictional seated players, buy-ins and host controls',
@@ -25,8 +26,10 @@ const items:TourItem[]=[
   description:'Collect responses before the game, plan arrivals and let your players choose seats. Share the useful details with your group when they need them.',
   image:'mobile-rsvp.webp',portrait:true,alt:'PKR RSVP screen for a fictional upcoming game, with attendance responses and seat planning',
   points:['Personal invitations and host approval','RSVPs and arrival times','Game links ready to share'],href:'/home-poker-game-tracker',cta:'See how PKR works'},
+ {id:'sharing',tab:'WhatsApp sharing',icon:'share',eyebrow:'SHARE WHAT MATTERS',title:'Keep the group up to date.',description:'Review attendance and generate useful game-night messages and links to share yourself in WhatsApp.',image:'mobile-sharing.webp',portrait:true,alt:'Actual PKR game-night sharing tools and fictional RSVP totals',points:['Attendance summaries','Game and RSVP links','Host chooses when to share'],href:'/home-poker-game-tracker',cta:'Explore game planning'},
+ {id:'hands',tab:'Hand tracking',icon:'cards',eyebrow:'RECORD THE ACTION',title:'A record of the hands you play.',description:'Use the host’s hand tracking controls to record observed play and review the saved hand history.',image:'mobile-hand-tracker.webp',portrait:true,alt:'Actual PKR hand-tracking controls with fictional table data',points:['Recorded player actions','Board and hand details','Saved hand history'],href:'/home-poker-game-tracker',cta:'See game tracking'},
  {id:'tournaments',tab:'Tournaments',icon:'trophy',eyebrow:'YOUR GAME, YOUR FORMAT',title:'Keep the tournament on track.',
-  description:'Run blind levels and the tournament clock alongside your player and game controls, with everything in one place.',
+  description:'Pro hosts can run blind levels and the tournament clock alongside their player and game controls.',
   image:'mobile-tournament.webp',portrait:true,alt:'Actual PKR tournament view with blind levels, timer and fictional game data',
   points:['Tournament blind structures','A clear tournament timer','Player and host controls together'],href:'/poker-tournament-manager',cta:'Explore tournaments'},
  {id:'players',tab:'Players',icon:'users',eyebrow:'YOUR REGULARS, ALL TOGETHER',title:'A club built around your people.',
@@ -59,7 +62,7 @@ function ImagePreview({preview,onClose}:{preview:Preview;onClose:()=>void}){
 }
 
 export function ProductTour(){
- const [active,setActive]=useState('dashboard');
+ const [active,setActive]=useState('table');
  const [preview,setPreview]=useState<Preview|null>(null);
  const selected=items.find(item=>item.id===active)||items[0];
  const idx=items.findIndex(item=>item.id===active);
@@ -69,7 +72,7 @@ export function ProductTour(){
   setPreview({src:images+(mobile?selected.mobile:selected.image),title:selected.tab,alt:selected.alt,width:portrait?430:1440,height:portrait?873:900});
  }
  return <section className="pkr-product-tour" id="product-tour" aria-labelledby="pkr-product-tour-title">
-  <div className="pkr-product-tour-header"><span className="pkr-tour-overline">TAKE A LOOK INSIDE</span><h2 id="pkr-product-tour-title">Your whole game night.<br/><em>One connected app.</em></h2><p>Explore the current PKR app with fictional players and games. Select a feature, then tap its screen for a closer look.</p></div>
+  <div className="pkr-product-tour-header"><span className="pkr-tour-overline">REAL PRODUCT · INTERACTIVE TOUR</span><h2 id="pkr-product-tour-title">Your whole game night.<br/><em>One connected app.</em></h2><p>Explore the current PKR app with fictional players and games. Select a feature, then tap its screen for a closer look.</p></div>
   <div className="pkr-tour-tabs" role="tablist" aria-label="PKR app features">
    {items.map((item,i)=><button type="button" role="tab" aria-selected={item.id===active} aria-controls="pkr-tour-panel" id={'pkr-tour-tab-'+item.id} tabIndex={item.id===active?0:-1}
     className={'pkr-tour-tab'+(item.id===active?' selected':'')} key={item.id} onClick={()=>setActive(item.id)}
@@ -105,7 +108,7 @@ export function MobileProductShowcase(){
  return <section className="pkr-mobile-product-showcase" aria-labelledby="pkr-mobile-showcase-title">
   <div className="pkr-mobile-product-intro"><span className="pkr-tour-overline">MADE TO GO WITH YOU</span><h2 id="pkr-mobile-showcase-title">The club.{' '}<br/>In <em>your pocket.</em></h2><p>Check the next game, open the records behind a result and keep track of payments from your phone.</p><p className="pkr-mobile-install-note">Use PKR in your browser or add it to your Home Screen. Your host and player tools stay together.</p><Link href="/install" className="pkr-tour-cta">Add PKR to your Home Screen</Link></div>
   <div className="pkr-mobile-devices">{[
-    {src:'mobile-home.webp',title:'Your game night',alt:'Current PKR Home on a phone with fictional club activity'},
+    {src:'mobile-player-home.webp',title:'Your game night',alt:'PKR player Home on a phone with fictional club activity'},
     {src:'mobile-records.webp',title:'Every record',alt:'PKR saved-records window on a phone with fictional game history'},
     {src:'mobile-payments.webp',title:'Clear payments',alt:'Current PKR payment overview on a phone with fictional amounts and records'},
    ].map(item=><figure className="pkr-mobile-device" key={item.src}><button type="button" className="pkr-mobile-device-shell" aria-label={'Enlarge screenshot: '+item.title} onClick={()=>setPreview({src:images+item.src,title:item.title,alt:item.alt,width:430,height:873})}><img src={images+item.src} width="430" height="873" alt={item.alt} loading="lazy" decoding="async"/></button><figcaption>{item.title}<small>Actual app · Demo data</small></figcaption></figure>)}</div>

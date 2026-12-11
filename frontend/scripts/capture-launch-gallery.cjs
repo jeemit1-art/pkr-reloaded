@@ -122,7 +122,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
  const webPath=path.join(PUBLIC,webImage);
  if(webImage.endsWith('.png'))fs.copyFileSync(png,webPath);
  else{
-  await sharp(png).webp({quality:85,effort:6}).toFile(webPath);
+  await sharp(png).webp({quality:mode==='landing'?94:85,effort:6}).toFile(webPath);
   fs.copyFileSync(webPath,path.join(OUTPUT,webImage));
  }
  const screen={id,title,category,viewport:{width:size.width,height:size.height},width:info.width,height:info.height,
@@ -293,6 +293,42 @@ async function makeBoards(browser){
  }finally{await page.close();}
  fs.writeFileSync(path.join(OUTPUT,'index.html'),galleryMarkup(manifest.screens));
 }
+async function captureLanding(browser){
+ const mobile=sizes.mobile,desktop=sizes.desktop;
+ const cases=[
+  [desktop,{id:'desktop-home',title:'Host game-night home',route:'/dashboard?room='+room.id+'&home=night',ready:'[data-testid="private-club-host-home"]'}],
+  [mobile,{id:'mobile-home',title:'Host game-night home',route:'/dashboard?room='+room.id+'&home=night',ready:'[data-testid="private-club-host-home"]'}],
+  [desktop,{id:'desktop-live-table',title:'Host live cash table',route:'/games/'+liveGame.id+'/play',ready:'#seat9 .pkr-game-seat-card',action:async p=>p.waitForFunction(()=>document.querySelectorAll('.seat-chip.seated').length===9)}],
+  [mobile,{id:'mobile-live-table',title:'Host live cash table',route:'/games/'+liveGame.id+'/play',ready:'#seat9 .pkr-game-seat-card',action:async p=>p.waitForFunction(()=>document.querySelectorAll('.seat-chip.seated').length===9)}],
+  [mobile,{id:'mobile-player-home',title:'Invited player dashboard',route:'/dashboard?room='+room.id,ready:'[data-testid="private-club-player-home"]'},{role:'member'}],
+  [mobile,{id:'mobile-rsvp',title:'RSVP and seat planning',route:'/games/'+upcoming.id+'/rsvp',ready:'.pkr-guest-options'}],
+  [mobile,{id:'mobile-sharing',title:'RSVP summary and WhatsApp sharing',route:'/events/'+room.id+'?tab=night&game='+upcoming.id,ready:'[data-testid="game-night-hub"] [aria-label="Live RSVP totals"]'}],
+  [mobile,{id:'mobile-hand-tracker',title:'Hand-tracking controls',route:'/games/'+handGame.id+'/play',ready:'#seat9 .pkr-game-seat-card',action:async page=>{await page.locator('#handTrackerBtn').click();await page.locator('#handTrackerSheet.open #handTrackerBody').waitFor({state:'visible'});},top:false}],
+  [mobile,{id:'mobile-tournament',title:'Tournament timer and blinds',route:'/games/'+liveGame.id+'/play',ready:'#seat9 .pkr-game-seat-card',action:async page=>{await openTableTools(page);await page.locator('.pkr-table-tools-dialog').getByRole('button',{name:/Tournament/}).click();await page.locator('#tTimerDisplay').waitFor({state:'visible'});},top:false}],
+  [mobile,{id:'mobile-players',title:'Club player profiles',route:'/events/'+room.id+'?tab=members',ready:'.pkr-member-roster'}],
+  [mobile,{id:'mobile-results',title:'Player results and standings',route:'/results?room='+room.id,ready:'.pkr-results-live-player, .pkr-results-ledger-row'}],
+  [mobile,{id:'mobile-payments',title:'Payment records',route:'/payments?room='+room.id,ready:'.pkr-gn-payment-totals[aria-busy="false"]'}],
+  [mobile,{id:'mobile-appearance',title:'Room appearance choices',route:'/account#settings-appearance',ready:'#pkr-account-room-appearance',focus:'#pkr-account-room-appearance'}],
+  [mobile,{id:'mobile-records',title:'Underlying player records',route:'/events/'+room.id+'?tab=members',ready:'.pkr-member-history-link',action:async page=>{await page.locator('.pkr-member-history-link').first().click();await page.locator('.pkr-record-dialog .pkr-record-body[aria-busy="false"]').waitFor();},top:false}],
+  [desktop,{id:'desktop-command-centre',title:'Full dashboard · Command Centre',route:'/dashboard?room='+room.id+'&home=full',ready:'.pkr-app.pkr-dashboard',action:fullDashboard('command')}],
+  [desktop,{id:'desktop-live-dashboard',title:'Full dashboard · Live Poker',route:'/dashboard?room='+room.id+'&home=full',ready:'.pkr-app.pkr-dashboard',action:fullDashboard('live')}],
+ ];
+ for(const [size,item,options] of cases){
+  const {context,page,errors}=await contextFor(browser,size,options);
+  try{await captureCase(page,size,{...item,category:'Homepage product evidence'},errors);assert.deepEqual(errors,[]);}
+  catch(error){manifest.errors.push(item.id+': '+error.stack);}
+  finally{await context.close();}
+ }
+ assert.deepEqual(manifest.errors,[],'Every landing screen must be captured before publication');
+ assert.equal(manifest.screens.length,cases.length);
+ const manifestPath=path.join(PUBLIC,'manifest.json'),prior=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
+ const refreshed=new Set(manifest.screens.map(s=>s.id));
+ const current=manifest.screens.map(s=>({...s,sourceCommit:manifest.sourceCommit}));
+ const older=prior.screens.filter(s=>!refreshed.has(s.id)).map(s=>({...s,sourceCommit:s.sourceCommit||prior.sourceCommit}));
+ fs.writeFileSync(manifestPath,JSON.stringify({...prior,landingRefresh:{sourceCommit:manifest.sourceCommit,screens:[...refreshed]},screens:[...older,...current]},null,2));
+ for(const id of ['desktop-home','mobile-home'])fs.copyFileSync(path.join(OUTPUT,id+'.png'),path.join(PUBLIC,id+'.png'));
+}
+
 async function captureMarketing(browser){
  // Capture the real Next OpenGraph route as evidence as well. On the first
  // bootstrap build its source images may not exist yet; the subsequent build
@@ -309,7 +345,7 @@ async function captureMarketing(browser){
   manifest.checks.push({id:'homepage-social-preview',width:info.width,height:info.height,bytes:bytes.length,route:'/opengraph-image'});
  }catch(error){manifest.errors.push('Social preview: '+error.stack);}
  finally{await request.close();}
- for(const [label,size] of Object.entries(sizes).filter(([label])=>label!=='tablet')){
+ for(const [label,size] of Object.entries({...sizes,small:{width:320,height:710,dpr:1,installed:false}})){
   const {context,page,errors}=await contextFor(browser,size,{signedIn:false});
   try{
    await page.goto(BASE+'/',{waitUntil:'domcontentloaded'});await page.locator('.pkr-l2-hero').waitFor();
@@ -325,7 +361,25 @@ async function captureMarketing(browser){
     const result=await image.evaluate(img=>({ready:img.complete&&img.naturalWidth>100,src:img.getAttribute('src')}));
     assert(result.ready&&result.src.startsWith('/demo/launch-20261127/'),'Every tour tab must load its current actual-app image');
    }
-   await tabs.getByRole('tab').first().click();await top(page);
+   await tabs.getByRole('tab',{name:'Live poker table',exact:true}).click();await settle(page);
+   await page.getByRole('button',{name:'Enlarge screenshot: Live poker table'}).click();
+   await page.getByRole('dialog',{name:'Live poker table'}).waitFor({state:'visible'});
+   await page.getByRole('button',{name:'Close screenshot'}).click();
+   await page.locator('.pkr-l2-header-actions').getByRole('button',{name:'Host sign in'}).click();
+   await page.getByRole('dialog',{name:'Host sign in'}).waitFor({state:'visible'});
+   await page.getByRole('button',{name:'Close sign in'}).click();
+   const invite=page.getByLabel('Your private PKR invitation link');
+   await invite.fill('https://example.invalid/phone-invite/not-pkr');
+   await page.getByRole('button',{name:'Join room',exact:true}).click();
+   await page.getByRole('alert').filter({hasText:'Use an invitation link for this PKR website.'}).waitFor();
+   await invite.fill('');await page.getByRole('button',{name:'Choose Pro',exact:true}).click();
+   await page.getByRole('dialog',{name:'Host sign in'}).getByText(/activate the Pro host plan/).waitFor();
+   await page.getByRole('button',{name:'Close sign in'}).click();
+   assert.equal(await page.locator('.pkr-l2-topbar img').getAttribute('src'),'/brand/pkr-powerplay-logo.svg');
+   assert(await page.locator('a[href="/mobile-login"]').count()>0);
+   await page.getByRole('link',{name:'View plan details',exact:true}).click();await page.waitForURL('**/pricing');
+   await page.goto(BASE+'/',{waitUntil:'domcontentloaded'});await settle(page);
+   await top(page);
    await snapshot(page,label+'-homepage','Launch homepage','Public website',size,{fullPage:true});
    assert.deepEqual(errors,[]);
   }catch(error){manifest.errors.push(label+' homepage: '+error.stack);await page.screenshot({path:path.join(OUTPUT,'failure-'+label+'-homepage.png'),fullPage:true}).catch(()=>{});}
@@ -336,6 +390,7 @@ async function captureMarketing(browser){
  const browser=await chromium.launch({headless:true});
  try{
   if(mode==='app'){await captureApp(browser);await makeBoards(browser);}
+  else if(mode==='landing')await captureLanding(browser);
   else if(mode==='marketing')await captureMarketing(browser);
   else throw Error('Unknown capture mode: '+mode);
  }finally{await browser.close();}
