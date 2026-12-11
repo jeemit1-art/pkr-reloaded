@@ -136,3 +136,7 @@ provisioning profile. Public store publication is a separate decision. Do not sh
 signing credentials or device-registration links publicly. The production profile
 uses the production API and a different app identifier; never use it for the initial
 staging pilot. A successful JavaScript export is not a signed installable binary.
+
+## Store-distributed beta profiles
+
+The `testflight` (iOS) and `playtest` (Android) profiles use store distribution with the isolated staging environment and provisional staging application IDs. They are separate from the ad hoc preview APK and the live production profile. See [mobile store beta release gate](../docs/PKR_MOBILE_STORE_BETA_GATE.md) for owner setup, guarded signing preflight, store policy review and physical-device acceptance. No signing or submission is performed by these configuration changes.

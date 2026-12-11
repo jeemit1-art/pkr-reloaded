@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
 
@@ -54,9 +55,17 @@ async function refreshSession(token:string,epoch:number){
    const current=await getSession();
    if(generation!==epoch||!current)throw new SessionExpired('Your PKR session expired.');
    if(current!==token)return current;
-   const refreshed=await fetch(BASE+'/auth/refresh',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}}).catch(()=>null);
-   const newJwt=refreshed?.ok?(await refreshed.json() as {token?:string}).token:null;
-   if(!newJwt)throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+   // Temporary connectivity, capacity or non-JSON gateway failures must not
+   // delete an approved member's existing SecureStore credential.
+   const refreshed=await fetchWithDeadline(BASE+'/auth/refresh',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
+   if(!refreshed.ok){
+    const error=await responseError(refreshed);
+    if(refreshRequiresSignIn(refreshed.status,error))throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+    throw new Error('PKR could not verify your saved sign-in ('+refreshed.status+'). Your session was retained. Refresh and try again.');
+   }
+   const renewed=await refreshed.json().catch(()=>null) as {token?:unknown}|null;
+   const newJwt=renewed?.token;
+   if(typeof newJwt!=='string'||!newJwt)throw new Error('PKR could not verify your saved sign-in. Your session was retained. Refresh and try again.');
    return serialize(async()=>{
     if(generation!==epoch)throw new SessionExpired('Your PKR session changed.');
     const latest=await SecureStore.getItemAsync(KEY);
@@ -75,25 +84,28 @@ async function raw<T>(
   if(!path.startsWith('/')||path.startsWith('//'))throw Error('Invalid PKR API path');
   const epoch=generation,token=options.token===undefined?await getSession():options.token;
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
-  const request=async(jwt:string|null)=>fetch(BASE+path,{
-    method:options.method||'GET',
+  const method=options.method||'GET';
+  const request=async(jwt:string|null)=>fetchWithDeadline(BASE+path,{
+    method,
     headers:{'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},
     ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
   });
   let response=await request(token);
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
-  if(response.status===401&&options.retry!==false&&token&&!options.gamePassword){
+  // Only replay reads after authentication renewal. A write must be
+  // explicitly retried after the current server record has been checked.
+  if(response.status===401&&method==='GET'&&options.retry!==false&&token&&!options.gamePassword){
     const newJwt=await refreshSession(token,epoch);
     if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
     response=await request(newJwt);
   }
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   if(!response.ok){
-    const data=await response.json().catch(()=>({})) as {error?:string};
-    if(response.status===401&&token&&!(options.gamePassword&&data.error==='Wrong password'))throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
-    throw new Error(data.error||'PKR request failed ('+response.status+').');
+    const error=await responseError(response);
+    if(token&&isAuthenticationRejection(response.status,error))throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+    throw new Error(requestFailure(response.status,error,method));
   }
-  const data=await response.json() as T;
+  const data=await response.json().catch(()=>{throw new Error('PKR returned an unreadable response. '+(method==='GET'?'Refresh and try again.':'The update was not confirmed. Refresh its current status before retrying.'));}) as T;
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   return data;
 }
