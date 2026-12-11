@@ -358,6 +358,23 @@ hands.get('/games/:id/hands', authMiddleware, async (c) => {
 });
 
 // ── Get single hand ──────────────────────────────────────────────────────────
+
+hands.get('/games/:id/hands/:handId/review-pots',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),handId=requiredRouteParam(c.req.param('handId'));
+ const game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
+ if(!hand||hand.voided||hand.mode!=='full'||hand.pot_chips<=0||isLocked(game)||await hasDeclaredWinner(c,handId))return c.json({error:'An open full hand with recorded chips is required.'},409);
+ const history=(await c.env.DB.prepare('SELECT id,display_name,action,chips FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid').bind(handId).all<{id:string;display_name:string;action:string;chips:number}>()).results;
+ const roster=(await c.env.DB.prepare('SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL').bind(gameId).all<{display_name:string;seat_number:number}>()).results;
+ try{
+  const review=calculateHandPots(history,roster);
+  if(review.grossChips!==hand.pot_chips||!review.pots.length)return c.json({error:'Recorded chips do not reconcile.'},409);
+  c.header('Cache-Control','private, no-store');
+  return c.json({game_id:gameId,hand_id:handId,pot_chips:hand.pot_chips,last_action_id:history[history.length-1]?.id??null,dealer_seat:hand.dealer_seat,seats:game.seats,roster,pots:review.pots,uncalledReturns:review.uncalledReturns});
+ }catch(e){return c.json({error:e instanceof Error?e.message:'Unable to reconcile pot.'},409);}
+});
+
 hands.get('/games/:id/hands/:handId', authMiddleware, async (c) => {
   const gameId = requiredRouteParam(c.req.param('id'));
   const handId = requiredRouteParam(c.req.param('handId'));

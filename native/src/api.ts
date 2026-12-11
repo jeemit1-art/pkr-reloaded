@@ -267,3 +267,24 @@ export const getNoticePreferences=(roomId:string)=>raw<NoticePreferences>('/noti
 export const saveNoticePreference=(roomId:string,category:NoticeCategory,enabled:boolean)=>raw<{ok:boolean}>('/notifications/preferences',{method:'PUT',body:{event_id:roomId,category,enabled},retry:false});
 export const getQuietHours=(roomId:string)=>raw<{available:boolean;quiet:QuietHours|null}>('/notifications/quiet-hours?event_id='+encodeURIComponent(roomId));
 export const saveQuietHours=(roomId:string,body:{enabled:boolean;start_hour?:number;end_hour?:number;timezone?:string})=>raw<{ok:boolean}>('/notifications/quiet-hours',{method:'PUT',body:{event_id:roomId,...body},retry:false});
+
+export type NativeHand={id:string;game_id:string;hand_no:number;dealer_seat:number;sb_seat:number;bb_seat:number;mode:string;voided:number;board:string[];pot_chips:number;actions:{id:string;user_id:string|null;display_name:string;street:string;action:string;chips:number}[];result:{winner_name:string}|null};
+export type StackBaseline={enabled:boolean;confirmed:boolean;players:{user_id:string;display_name:string;seat_number:number;opening_chips?:number}[]};
+export type TournamentState={status:string;current_level:number;level_started_at:number|null;paused_elapsed:number;starting_chips:number;buy_in_amount:number;rebuy_allowed:number;rebuy_levels:number;addon_allowed:number;addon_chips:number;total_chips_in_play:number};
+export type TournamentReview={state:TournamentState|null;levels:{level_num:number;small_blind:number;big_blind:number;duration_secs:number}[];rebuys:{id:string;player_name:string;type:string;amount_paid:number}[];eliminations:{player_name:string;finishing_position:number}[];prize_pool_cents:number|null;payouts:{position?:number;amount?:number}[];payout_error:string|null};
+const gamePath=(id:string)=>'/games/'+encodeURIComponent(id);
+const handPath=(id:string,h:string)=>gamePath(id)+'/hands/'+encodeURIComponent(h);
+export const closeSavedCash=(id:string,expected:ReturnType<typeof import('./game-tools-logic').reviewedCashClose>,key:string)=>raw<{game_id:string;settlement_id:string;variance:number}>(gamePath(id)+'/settle-saved',{method:'POST',body:{expected,idempotency_key:key},retry:false});
+export const getHands=(id:string)=>raw<NativeHand[]>(gamePath(id)+'/hands');
+export const startHand=(id:string,body:{dealer_seat:number;sb_seat:number;bb_seat:number;mode:'full'|'manual';straddle:number;expected_hand_no:number})=>raw<{id:string}>(gamePath(id)+'/hands',{method:'POST',body,retry:false});
+export const saveHandBoard=(id:string,h:string,board:string[],expected_board:string[])=>raw<{ok:boolean}>(handPath(id,h)+'/board',{method:'PUT',body:{board,expected_board},retry:false});
+export const addHandAction=(id:string,h:string,body:{user_id:string;display_name:string;street:string;action:string;chips:number;expected_last_action_id:string|null})=>raw<{ok:boolean}>(handPath(id,h)+'/actions',{method:'POST',body,retry:false});
+export const reviewPots=(id:string,h:string)=>raw<import('./game-tools-logic').PotReview>(handPath(id,h)+'/review-pots');
+export const saveHandWinner=(id:string,h:string,body:{winner_name:string;winner_user_id?:string;pot_winners?:unknown;split_pot?:boolean;expected_pot_chips:number;expected_last_action_id:string|null})=>raw<{ok:boolean}>(handPath(id,h)+'/result',{method:'POST',body,retry:false});
+export const getStackBaseline=(id:string,h:string)=>raw<StackBaseline>(handPath(id,h)+'/stack-baseline');
+export const confirmOpeningStacks=(id:string,h:string,opening_stacks:unknown)=>raw<{ok:boolean}>(handPath(id,h)+'/confirm-stacks',{method:'POST',body:{verified:true,opening_stacks},retry:false});
+export const auditHandStacks=(id:string,h:string)=>raw<{ok:boolean;audit:{stacks:{display_name:string;closing_chips:number}[];opening_total:number;closing_total:number;unsettled_pot_chips:number}}>(handPath(id,h)+'/audit-stacks',{method:'POST',body:{},retry:false});
+export const getTournament=(id:string)=>raw<TournamentReview>(gamePath(id)+'/tournament');
+export const changeTournament=(id:string,action:'start'|'pause'|'next-level',state:TournamentState)=>raw<{ok:boolean}>(gamePath(id)+'/tournament/'+action,{method:'POST',body:{expected_status:state.status,expected_level:state.current_level,expected_started_at:state.level_started_at??null},retry:false});
+export const tournamentRebuy=(id:string,body:{idempotency_key:string;player_name:string;type:'rebuy'|'addon';chips:number;amount_paid:number})=>raw<{ok:boolean}>(gamePath(id)+'/tournament/rebuy',{method:'POST',body,retry:false});
+export const tournamentEliminate=(id:string,player_name:string)=>raw<{ok:boolean}>(gamePath(id)+'/tournament/eliminate',{method:'POST',body:{player_name},retry:false});

@@ -1,7 +1,7 @@
 import type {SavedDetail,SavedPlayer} from './records';
 const isCents=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
 export type LivePlayer=SavedPlayer&{revision?:number};
-export type LiveDetail=Omit<SavedDetail,'players'>&{players:LivePlayer[];buy_in?:number;format?:string;rsvps?:{id:string;display_name:string;status:string;seat_number?:number|null}[]};
+export type LiveDetail=Omit<SavedDetail,'players'>&{players:LivePlayer[];buy_in?:number;format?:string;current_hand_no?:number;hand_tracking?:number;rsvps?:{id:string;display_name:string;status:string;seat_number?:number|null}[]};
 export type AuditRow={id:number;entity_type:string;entity_id:string;operation:string;actor_id:string|null;actor_name:string|null;action:string;old_json:string|null;new_json:string|null;changed_at:number};
 export type AuditPage={game_id:string;kind:'actions';rows:AuditRow[];next_offset:number|null;note:string};
 export type ScheduleInput={scheduled_at:number;location:string;notes:string;seats:number;format:'cash'|'tournament'|'rebuy'|'freezeout';repeat:'none';game_password?:string};
