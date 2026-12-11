@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import {decodeCredentials,encodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,type DeviceCredentials} from './device-credentials';
 import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
@@ -38,25 +39,108 @@ let sessionQueue:Promise<unknown>=Promise.resolve();
 function serialize<T>(work:()=>Promise<T>):Promise<T>{
   const next=sessionQueue.then(work,work);sessionQueue=next.catch(()=>undefined);return next;
 }
-export const getSession=()=>serialize(()=>SecureStore.getItemAsync(KEY));
-export const setSession=(jwt:string)=>{
-  generation++;return serialize(()=>SecureStore.setItemAsync(KEY,jwt));
-};
-export const clearSession=()=>{
-  generation++;return serialize(()=>SecureStore.deleteItemAsync(KEY));
-};
+const readCredentials=async()=>decodeCredentials(await SecureStore.getItemAsync(KEY));
+const writeCredentials=(record:DeviceCredentials)=>SecureStore.setItemAsync(KEY,encodeCredentials(record));
+export const getSession=()=>serialize(async()=>(await readCredentials())?.token??null);
+async function revokeCredential(credential:string|null):Promise<boolean>{
+ if(!credential)return true;
+ try{
+  assertBase();
+  const r=await fetchWithDeadline(BASE+'/auth/device-session/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:credential})},5000);
+  return r.ok;
+ }catch{return false;}
+}
+export async function setSession(jwt:string){
+ if(!validAccessToken(jwt))throw new Error('PKR returned an invalid sign-in credential.');
+ generation++;
+ const old=await serialize(async()=>{
+  const previous=await readCredentials();
+  await writeCredentials({token:jwt,refreshToken:null});
+  return previous?.refreshToken??null;
+ });
+ void revokeCredential(old);
+}
+export async function clearSession():Promise<boolean>{
+ generation++;
+ const old=await serialize(async()=>{
+  const previous=await readCredentials();
+  await SecureStore.deleteItemAsync(KEY);
+  return previous?.refreshToken??null;
+ });
+ return revokeCredential(old);
+}
 class SessionExpired extends Error{}
 export const isExpiredSession=(e:unknown)=>e instanceof SessionExpired;
 let refreshFlight:{generation:number;token:string;promise:Promise<string>}|null=null;
+let rememberFlight:{generation:number;promise:Promise<boolean>}|null=null;
+// Existing installations are upgraded after a successful account load.
+// The 45-day rotating credential is stored only in SecureStore.
+export async function ensureApprovedDeviceSession():Promise<boolean>{
+ assertBase();
+ const epoch=generation;
+ if(rememberFlight?.generation===epoch)return rememberFlight.promise;
+ const promise=(async()=>{
+  const current=await serialize(readCredentials);
+  if(epoch!==generation||!current)return false;
+  if(current.refreshToken)return true;
+  const r=await fetchWithDeadline(BASE+'/auth/device-session/start',{method:'POST',headers:{Authorization:'Bearer '+current.token,'Content-Type':'application/json'}});
+  if(!r.ok)return false;
+  const data=await r.json().catch(()=>null) as {refresh_token?:unknown}|null;
+  if(!validRefreshToken(data?.refresh_token))return false;
+  const credential=data.refresh_token;
+  let saved=false;
+  try{
+   saved=await serialize(async()=>{
+    const latest=await readCredentials();
+    if(epoch!==generation||latest?.token!==current.token||latest.refreshToken)return false;
+    await writeCredentials({token:current.token,refreshToken:credential});
+    return true;
+   });
+   return saved;
+  }finally{if(!saved)void revokeCredential(credential);}
+ })();
+ rememberFlight={generation:epoch,promise};
+ try{return await promise;}finally{if(rememberFlight?.promise===promise)rememberFlight=null;}
+}
 async function refreshSession(token:string,epoch:number){
  if(refreshFlight?.generation===epoch&&refreshFlight.token===token)return refreshFlight.promise;
  const promise=(async()=>{
    if(generation!==epoch)throw new SessionExpired('Your PKR session changed. Sign in again.');
-   const current=await getSession();
+   let current=await serialize(readCredentials);
    if(generation!==epoch||!current)throw new SessionExpired('Your PKR session expired.');
-   if(current!==token)return current;
-   // Temporary connectivity, capacity or non-JSON gateway failures must not
-   // delete an approved member's existing SecureStore credential.
+   if(current.token!==token)return current.token;
+   // The access JWT expires after seven days; use the separately approved
+   // rotating device credential when available. Never replay financial writes.
+   if(current.refreshToken){
+    const previous=current.refreshToken;
+    const r=await fetchWithDeadline(BASE+'/auth/device-session/renew',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:previous})});
+    if(r.ok){
+     const renewed=parseDeviceRenewal(await r.json().catch(()=>null));
+     if(!renewed)throw new Error('PKR could not verify the renewed device session. Your saved sign-in was retained. Refresh and try again.');
+     let stored=false;
+     try{
+      const result=await serialize(async()=>{
+       const latest=await readCredentials();
+       if(generation!==epoch||!latest||latest.token!==token||latest.refreshToken!==previous)throw new SessionExpired('Your PKR session changed.');
+       await writeCredentials(renewed);
+       stored=true;
+       return renewed.token;
+      });
+      return result;
+     }finally{if(!stored)void revokeCredential(renewed.refreshToken);}
+    }
+    const error=await responseError(r);
+    if(!isRejectedDeviceCredential(r.status,error))throw new Error('PKR could not verify your saved device ('+r.status+'). Your session was retained. Refresh and try again.');
+    // Only an explicit server rejection can discard a device credential.
+    // A still-valid access JWT may create a replacement on the next load.
+    current=await serialize(async()=>{
+     const latest=await readCredentials();
+     if(generation!==epoch||!latest||latest.token!==token||latest.refreshToken!==previous)throw new SessionExpired('Your PKR session changed.');
+     const fallback={token,refreshToken:null};
+     await writeCredentials(fallback);
+     return fallback;
+    });
+   }
    const refreshed=await fetchWithDeadline(BASE+'/auth/refresh',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
    if(!refreshed.ok){
     const error=await responseError(refreshed);
@@ -65,13 +149,14 @@ async function refreshSession(token:string,epoch:number){
    }
    const renewed=await refreshed.json().catch(()=>null) as {token?:unknown}|null;
    const newJwt=renewed?.token;
-   if(typeof newJwt!=='string'||!newJwt)throw new Error('PKR could not verify your saved sign-in. Your session was retained. Refresh and try again.');
+   if(!validAccessToken(newJwt))throw new Error('PKR could not verify your saved sign-in. Your session was retained. Refresh and try again.');
    return serialize(async()=>{
     if(generation!==epoch)throw new SessionExpired('Your PKR session changed.');
-    const latest=await SecureStore.getItemAsync(KEY);
+    const latest=await readCredentials();
     if(!latest)throw new SessionExpired('Your PKR session expired.');
-    if(latest!==token)return latest;
-    await SecureStore.setItemAsync(KEY,newJwt);return newJwt;
+    if(latest.token!==token)return latest.token;
+    await writeCredentials({token:newJwt,refreshToken:latest.refreshToken});
+    return newJwt;
    });
  })();
  refreshFlight={generation:epoch,token,promise};
@@ -94,7 +179,7 @@ async function raw<T>(
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   // Only replay reads after authentication renewal. A write must be
   // explicitly retried after the current server record has been checked.
-  if(response.status===401&&method==='GET'&&options.retry!==false&&token&&!options.gamePassword){
+  if(response.status===401&&method==='GET'&&options.retry!==false&&token&&!options.gamePassword&&isAuthenticationRejection(response.status,await responseError(response.clone()))){
     const newJwt=await refreshSession(token,epoch);
     if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
     response=await request(newJwt);
@@ -102,7 +187,10 @@ async function raw<T>(
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   if(!response.ok){
     const error=await responseError(response);
-    if(token&&isAuthenticationRejection(response.status,error))throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+    if(token&&isAuthenticationRejection(response.status,error)){
+      if(method!=='GET')throw new Error('PKR needs to refresh your sign-in. No update was confirmed. Refresh the saved record before retrying.');
+      throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+    }
     throw new Error(requestFailure(response.status,error,method));
   }
   const data=await response.json().catch(()=>{throw new Error('PKR returned an unreadable response. '+(method==='GET'?'Refresh and try again.':'The update was not confirmed. Refresh its current status before retrying.'));}) as T;

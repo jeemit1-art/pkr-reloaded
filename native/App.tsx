@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
  type Room,type Player,type Game,type RsvpBoard,type JoinRequest,
- getSession,clearSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
+ getSession,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession
 } from './src/api';
@@ -76,6 +76,7 @@ export default function App(){
    const approved=list.filter(r=>r&&typeof r.id==='string'&&r.status!=='ended'&&['host','cohost','member'].includes(r.role||''));
    const target=pendingNotification.current;pendingNotification.current='';
    setAccount({person,rooms:approved});
+   void ensureApprovedDeviceSession().catch(()=>{});
    setSelected(old=>approved.some(r=>r.id===target)?target:approved.some(r=>r.id===old)?old:approved[0]?.id||'');
    if(target&&approved.some(r=>r.id===target))setScreen('home');
    setMessage('');
@@ -218,10 +219,11 @@ export default function App(){
    if(token&&me)for(const r of rooms){
     try{const opted=await SecureStore.getItemAsync(nativeOptInKey(r.id,me.id));if(opted==='on'){await unregisterNative(r.id,token);await SecureStore.deleteItemAsync(nativeOptInKey(r.id,me.id));}}catch{warning=true;}
    }
-   await clearSession();await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
+   if(!await clearSession())warning=true;
+   await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
    scopeRef.current='';setAccount(null);setSelected('');setSnapshot(emptySnapshot);setDraft(emptyDraft);setScreen('home');setPushToken('');
    setInviteName('');setInvitePhone('');setTransfer('');
-   setMessage(warning?'Signed out. Server notification deregistration could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
+   setMessage(warning?'Signed out on this device. Server notification or device-session revocation could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
   }catch(e){setMessage('Sign-out could not be completed: '+errorText(e))}
   finally{signingOut.current=false;setBusy(false);setReady(true)}
  }

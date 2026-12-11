@@ -140,3 +140,7 @@ staging pilot. A successful JavaScript export is not a signed installable binary
 ## Store-distributed beta profiles
 
 The `testflight` (iOS) and `playtest` (Android) profiles use store distribution with the isolated staging environment and provisional staging application IDs. They are separate from the ad hoc preview APK and the live production profile. See [mobile store beta release gate](../docs/PKR_MOBILE_STORE_BETA_GATE.md) for owner setup, guarded signing preflight, store policy review and physical-device acceptance. No signing or submission is performed by these configuration changes.
+
+## Native approved-device recovery
+
+Native installations retain a server-issued rotating device credential in the same SecureStore record as the access JWT, upgrading older installs after a successful account load. The current Worker issues a 45-day device credential. Only an explicit authentication rejection may remove it; temporary service outages retain credentials. Financial writes are not automatically replayed. Sign-out removes the local credential and attempts server revocation, reporting if it could not be confirmed. Physical-device renewal, account switching, expiry and sign-out tests remain mandatory before distribution.
