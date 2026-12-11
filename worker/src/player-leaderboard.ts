@@ -198,7 +198,7 @@ export function resolvePlayerLeaderboard(
   }};
 }
 
-export async function computeRoomLeaderboard(db:D1Database,eventId:string,kv?:KVNamespace){
+export async function computeRoomLeaderboard(db:D1Database,eventId:string,kv?:KVNamespace,reviewedLinks?:import('./room-player-merges').RoomPlayerMerge[]){
   const [saved,registered,eventLinks,memberNames,profileNames]=await Promise.all([
     db.prepare(
       "SELECT gp.game_id,gp.user_id,gp.display_name,gp.net,gp.settled_at,g.scheduled_at "+
@@ -238,9 +238,9 @@ export async function computeRoomLeaderboard(db:D1Database,eventId:string,kv?:KV
   const base=resolvePlayerLeaderboard(saved.results,verifiedIds,[
     ...eventLinks.results,...memberNames.results,...profileNames.results
   ]);
-  if(!kv)return base;
+  if(!kv&&!reviewedLinks)return base;
   const {listRoomPlayerMerges,combineRoomPlayerLeaders}=await import('./room-player-merges');
-  const links=await listRoomPlayerMerges(kv,eventId);
+  const links=reviewedLinks??await listRoomPlayerMerges(kv!,eventId);
   if(links.length===0)return base;
   // This is only a presentation projection of the authoritative settled
   // ledger. Neither this read nor a host-approved alias changes game money,

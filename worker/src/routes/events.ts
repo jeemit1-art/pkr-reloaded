@@ -5,9 +5,9 @@ import { authMiddleware, optionalAuth, requireEventRole, generateId, getPlanStat
 import { clientSafeEvent, clientSafeGame } from '../public-data';
 import { computeRoomLeaderboard } from '../player-leaderboard';
 import {
-  listRoomPlayerMerges,saveRoomPlayerMerge,removeRoomPlayerMerge,
   combineRoomPlayerLeaders,mergePairIsSafe,type RoomPlayerMerge
 } from '../room-player-merges';
+import {roomMergeLinks,changeRoomMerge,roomMergeMode} from '../room-merge-store';
 import {archivedHistoricalNames,normaliseHistoricalName} from './historical-visibility';
 import {sendPushTestToDevice} from '../push';
 import {nativePushReady,validNativeToken,registerNativeDevice,unregisterNativeDevice,
@@ -410,7 +410,7 @@ events.get('/:id/players/merges',authMiddleware,async c=>{
   const roomId=requiredRouteParam(c.req.param('id'));
   if(!await requireEventRole(c,roomId,'host'))return c.json({error:'Only the room host may review combined player histories'},403);
   try{
-    const merges=await listRoomPlayerMerges(c.env.KV,roomId);
+    const merges=await roomMergeLinks(c.env,roomId);
     c.header('Cache-Control','private, no-store');
     return c.json({merges});
   }catch(error){
@@ -436,11 +436,12 @@ events.post('/:id/players/merge',authMiddleware,async c=>{
      body.confirm_same_person!==true)
     return c.json({error:'Choose two different players and confirm their current totals and identity'},400);
   try{
-    const existing=await listRoomPlayerMerges(c.env.KV,roomId);
+    const existing=await roomMergeLinks(c.env,roomId);
     if(existing.length>=80)return c.json({error:'This room has reached its player history link limit'},409);
     if(existing.some(link=>link.from_user_id===body.from_user_id))
       return c.json({error:'This duplicate history has already been combined. Refresh the standings.'},409);
-    const current=await computeRoomLeaderboard(c.env.DB,roomId,c.env.KV);
+    if(roomMergeMode(c.env)==='migrating')return c.json({error:'Player history linking is temporarily paused for a storage migration.'},503);
+    const current=await computeRoomLeaderboard(c.env.DB,roomId,undefined,existing);
     if('merge_warnings' in current && current.merge_warnings?.length)
       return c.json({error:'Existing identity links need review before another merge. No records changed.'},409);
     const from=current.leaders.find(row=>row.user_id===body.from_user_id);
@@ -460,7 +461,7 @@ events.post('/:id/players/merge',authMiddleware,async c=>{
     const preview=combineRoomPlayerLeaders(current.leaders,[link]);
     if(preview.applied!==1||preview.warnings.length)
       return c.json({error:'Unable to reconcile these histories safely. No changes made.'},409);
-    await saveRoomPlayerMerge(c.env.KV,roomId,link);
+    await changeRoomMerge(c.env,roomId,c.get('userId'),'merge',link,existing);
     c.header('Cache-Control','private, no-store');
     return c.json({ok:true,merge:link,leaders:preview.leaders,
       note:'Combined standings only. Saved game, buy-in, cash-out, payment and account records are unchanged.'});
@@ -475,7 +476,7 @@ events.delete('/:id/players/merge/:fromId',authMiddleware,async c=>{
   if(!await requireEventRole(c,roomId,'host'))
     return c.json({error:'Only the room host can undo a player history link'},403);
   try{
-    const links=await listRoomPlayerMerges(c.env.KV,roomId);
+    const links=await roomMergeLinks(c.env,roomId);
     const link=links.find(x=>x.from_user_id===fromId);
     if(!link)return c.json({error:'This player history link was not found'},404);
     if(links.some(x=>x.from_user_id!==fromId&&x.to_user_id===fromId))
@@ -485,7 +486,7 @@ events.delete('/:id/players/merge/:fromId',authMiddleware,async c=>{
     const base=await computeRoomLeaderboard(c.env.DB,roomId);
     const projected=combineRoomPlayerLeaders(base.leaders,links.filter(x=>x.from_user_id!==fromId));
     if(projected.warnings.length)return c.json({error:'Another identity link requires review before undo'},409);
-    await removeRoomPlayerMerge(c.env.KV,roomId,link,c.get('userId'));
+    await changeRoomMerge(c.env,roomId,c.get('userId'),'undo',link,links);
     c.header('Cache-Control','private, no-store');
     return c.json({ok:true,undo:link,leaders:projected.leaders,
       note:'Only the room standings link was removed. Saved game and financial records were unchanged.'});
@@ -500,8 +501,15 @@ events.get('/:id/leaderboard', authMiddleware, async (c) => {
   // Calculate directly from immutable settled-game rows. The older cached
   // leaderboard grouped by name; a renamed player could appear twice while
   // their history selected overlapping rows by ID.
-  const {leaders}=await computeRoomLeaderboard(c.env.DB,eventId,c.env.KV);
-  return c.json(leaders);
+  try{
+    const links=await roomMergeLinks(c.env,eventId);
+    const {leaders}=await computeRoomLeaderboard(c.env.DB,eventId,undefined,links);
+    c.header('Cache-Control','private, no-store');
+    return c.json(leaders);
+  }catch{
+    console.warn('PKR leaderboard storage unavailable');
+    return c.json({error:'Player history is temporarily unavailable. Your saved records have not been changed. Refresh shortly.',code:'PLAYER_HISTORY_UNAVAILABLE'},503);
+  }
 });
 
 // Game history with top 3 player results per game

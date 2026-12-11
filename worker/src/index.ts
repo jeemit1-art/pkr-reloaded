@@ -19,6 +19,8 @@ import smartHost from './routes/smart-host';
 import historicalImport from './routes/historical-import';
 import payments   from './routes/payments';
 import notifications from './routes/notifications';
+import privacy from './routes/privacy';
+import {roomMergeMode} from './room-merge-store';
 import { sendPaymentReminders,sendGameReminders } from './reminders';
 import {reconcileNativeReceipts} from './native-push';
 import { advanceExpiredTournamentLevels } from './tournament-clock';
@@ -36,6 +38,7 @@ app.use('*', async (c, next) => {
 });
 
 app.route('/auth',    auth);
+app.route('/auth',    privacy);
 app.route('/events',  memberProfiles);
 app.route('/events',  historicalVisibility);
 app.route('/events',  events);
@@ -88,12 +91,14 @@ app.get('/health', async (c) => {
     club_extras_v1:c.env.PKR_CLUB_EXTRAS_V1==='1',
     free_first_game_v1:c.env.PKR_FREE_FIRST_GAME_V1==='1',
   },
+  room_merge_store:roomMergeMode(c.env),
   ts:Date.now(),
   maintenance:{historical_roster_cleanup_complete:historicalArchiveComplete},
   });
 });
 app.get('/vapid-public-key',(c) => c.json({ key: c.env.VAPID_PUBLIC_KEY }));
 app.notFound(               (c) => c.json({ error:'Not found' }, 404));
+app.onError((_error,c)=>{console.warn('PKR request failed at service boundary');return c.json({error:'PKR service temporarily unavailable. Refresh the saved status before retrying.',code:'SERVICE_UNAVAILABLE'},503);});
 
 export default {
   fetch: app.fetch,
