@@ -124,7 +124,7 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
     throw new Error(data.error || 'Upgrade required');
   }
 
-  if (!res.ok) { const e = await res.json().catch(()=>({error:'Request failed'})); throw new Error(e.error||`HTTP ${res.status}`); }
+  if (!res.ok) { const e = await res.json().catch(()=>null); throw new Error(typeof e?.error==='string'&&e.error?e.error:`HTTP ${res.status}`); }
   const result = await res.json();
   // Foreground financial confirmations are based on a successful server write.
   // They never imply that a payment has been transferred.

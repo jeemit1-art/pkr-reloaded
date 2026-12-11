@@ -55,7 +55,7 @@ export default function ResultsPage() {
   if(!data)return <SavedViewEmpty title="Saved game results" refresh={()=>refresh()}>{status==='loading'?'Loading saved results…':saved.error}</SavedViewEmpty>;
 
   const { game, event, players, transfers } = data;
-  const sorted = [...players].sort((a,b)=>(b.net??-Infinity)-(a.net??-Infinity));
+  const sorted = [...players].sort((a,b)=>a.net===null?b.net===null?0:1:b.net===null?-1:b.net-a.net);
   const bank=recordedBank(players);
   function buildShareText() {
     // Group sharing never includes transfer instructions or individual debts.

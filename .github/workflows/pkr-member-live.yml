@@ -17,7 +17,7 @@ concurrency:
 jobs:
   member-live:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       VERCEL_ENV: preview
       NEXT_PUBLIC_PKR_ENV: staging
@@ -44,7 +44,7 @@ jobs:
       - name: Verify money projection and compile
         working-directory: frontend
         run: |
-          node --experimental-strip-types --test tests/member-live-table.test.mjs
+          node --experimental-strip-types --test tests/member-live-table.test.mjs tests/saved-view-records.test.mjs
           npm run build
       - name: Start isolated Next server
         working-directory: frontend
@@ -58,6 +58,9 @@ jobs:
       - name: Test actual member routes, nine and thirteen seats, all viewport sizes and layouts
         working-directory: frontend
         run: node scripts/capture-launch-gallery.cjs member-live
+      - name: Verify lobby amounts, tournament clock, results, stale data and invitation branding
+        working-directory: frontend
+        run: node scripts/capture-launch-gallery.cjs role-surfaces
       - name: Save synthetic visual evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

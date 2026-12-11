@@ -73,7 +73,7 @@ export default function LobbyPage() {
   }
 
   async function handleRsvp(status: string) {
-    if (!name.trim()||!fresh||sending) return;
+    if (!name.trim()||!fresh||sending||data?.game.status!=='scheduled') return;
     setSending(true);
     try {
       await api.games.rsvp(id, { display_name: name.trim(), whatsapp: wa || undefined, status });
@@ -88,7 +88,7 @@ export default function LobbyPage() {
       // are intentionally rejected. Take the player to the supported board.
       if(String(e.message||'').includes('updated RSVP board'))
         router.push('/games/'+id+'/rsvp');
-      else alert(e.message);
+      else {refresh(true);alert((e.message||'RSVP could not be confirmed')+' Check the saved RSVP before retrying.');}
     }
     finally { setSending(false); }
   }
@@ -100,6 +100,7 @@ export default function LobbyPage() {
   const yesCount = rsvps.filter(r => r.status === 'yes').length;
   const maybeCount = rsvps.filter(r => r.status === 'maybe').length;
   const isLive = game.status === 'active' || game.status === 'settled';
+  const canRsvp=game.status==='scheduled'&&fresh;
   const ios = isIOS();
   const safari = isSafari();
 
@@ -335,14 +336,14 @@ export default function LobbyPage() {
           </div>
         )}
 
-        {!isLive&&<button type="button" className="btn btn-primary"
+        {canRsvp&&<button type="button" className="btn btn-primary"
           style={{width:'100%',padding:'12px',marginBottom:12,borderRadius:9}}
           onClick={()=>router.push('/games/'+id+'/rsvp')}>
           <PkrGlyph name="table"/> View live RSVP & choose your seat →
         </button>}
 
         {/* RSVP form */}
-        {!done && !isLive && (
+        {!done && canRsvp && (
           <div className="card-gold" style={{padding:'20px',marginBottom:14}}>
             <div style={{fontSize:10,letterSpacing:'0.18em',textTransform:'uppercase',color:'var(--gold)',
               fontFamily:'var(--font-body),sans-serif',fontWeight:500,marginBottom:14}}>Your RSVP</div>
