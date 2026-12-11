@@ -1,0 +1,158 @@
+name: PKR verified landing screen refresh
+on:
+  push:
+    branches: [release/pkr-product-landing-20261211]
+    paths:
+      - 'frontend/src/app/page.tsx'
+      - 'frontend/src/components/ProductShowcase.tsx'
+      - 'frontend/src/app/pkr-product-landing.css'
+      - 'frontend/scripts/capture-launch-gallery.cjs'
+      - '.github/workflows/pkr-landing-refresh.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pkr-landing-refresh-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/release/pkr-product-landing-20261211'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked application and fixture browser
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then sudo mv "$source" "$source.disabled"; fi
+          done
+          npx --no-install playwright install --with-deps chromium
+      - name: Build reviewed app and test public entry routes
+        working-directory: frontend
+        run: |
+          node --experimental-strip-types --test tests/landing-navigation.test.mjs
+          npm run build
+      - name: Start isolated server
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-landing-next.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Capture actual app routes with fictional records
+        working-directory: frontend
+        run: node scripts/capture-launch-gallery.cjs landing
+      - name: Restart with refreshed screenshots
+        working-directory: frontend
+        run: |
+          fuser -k 3000/tcp || true
+          npm run start -- --hostname 127.0.0.1 >> /tmp/pkr-landing-next.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/demo/launch-20261127/manifest.json >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Exercise tour, modals, invalid invite, plans and responsive layout
+        working-directory: frontend
+        run: node scripts/capture-launch-gallery.cjs marketing
+      - name: Retain verified landing capture files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-landing-assets
+          path: |
+            frontend/public/demo/launch-20261127/desktop-home.webp
+            frontend/public/demo/launch-20261127/mobile-home.webp
+            frontend/public/demo/launch-20261127/desktop-live-table.webp
+            frontend/public/demo/launch-20261127/mobile-live-table.webp
+            frontend/public/demo/launch-20261127/mobile-player-home.webp
+            frontend/public/demo/launch-20261127/mobile-rsvp.webp
+            frontend/public/demo/launch-20261127/mobile-sharing.webp
+            frontend/public/demo/launch-20261127/mobile-hand-tracker.webp
+            frontend/public/demo/launch-20261127/mobile-tournament.webp
+            frontend/public/demo/launch-20261127/mobile-players.webp
+            frontend/public/demo/launch-20261127/mobile-results.webp
+            frontend/public/demo/launch-20261127/mobile-payments.webp
+            frontend/public/demo/launch-20261127/mobile-appearance.webp
+            frontend/public/demo/launch-20261127/mobile-records.webp
+            frontend/public/demo/launch-20261127/desktop-command-centre.webp
+            frontend/public/demo/launch-20261127/desktop-live-dashboard.webp
+            frontend/public/demo/launch-20261127/desktop-home.png
+            frontend/public/demo/launch-20261127/mobile-home.png
+            frontend/public/demo/launch-20261127/manifest.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain visual and runtime evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: landing-check-evidence
+          path: |
+            artifacts/launch-gallery/
+            /tmp/pkr-landing-next.log
+          if-no-files-found: warn
+          retention-days: 7
+  publish-fixture-images:
+    # This job executes no application code and receives no deployment secrets.
+    # It writes only validated screenshot assets to the named feature branch.
+    needs: capture
+    if: github.ref == 'refs/heads/release/pkr-product-landing-20261211' && needs.capture.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: release/pkr-product-landing-20261211
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-landing-assets
+          path: ${{ runner.temp }}/pkr-verified-landing
+      - name: Validate manifest, asset allowlist and source revision before saving screenshots
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          ASSET_DIR: ${{ runner.temp }}/pkr-verified-landing
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python3 - <<'PY'
+          import json, os, pathlib, shutil
+          src=pathlib.Path(os.environ['ASSET_DIR'])
+          dst=pathlib.Path('frontend/public/demo/launch-20261127/')
+          expected=["desktop-home.webp","mobile-home.webp","desktop-live-table.webp","mobile-live-table.webp","mobile-player-home.webp","mobile-rsvp.webp","mobile-sharing.webp","mobile-hand-tracker.webp","mobile-tournament.webp","mobile-players.webp","mobile-results.webp","mobile-payments.webp","mobile-appearance.webp","mobile-records.webp","desktop-command-centre.webp","desktop-live-dashboard.webp","desktop-home.png","mobile-home.png","manifest.json"]
+          names=set(p.name for p in src.iterdir())
+          assert names==set(expected), (names,set(expected))
+          manifest=json.loads((src/'manifest.json').read_text())
+          assert manifest['sampleData'] is True
+          assert manifest['landingRefresh']['sourceCommit']==os.environ['SOURCE_SHA']
+          assert set(manifest['landingRefresh']['screens'])=={n[:-5] for n in expected if n.endswith('.webp')}
+          for name in expected:
+              file=src/name
+              assert file.is_file() and not file.is_symlink() and 0<file.stat().st_size<8000000
+              raw=file.read_bytes()
+              if name.endswith('.webp'): assert raw[:4]==b'RIFF' and raw[8:12]==b'WEBP'
+              if name.endswith('.png'): assert raw[:8]==bytes.fromhex('89504e470d0a1a0a')
+              shutil.copyfile(file,dst/name)
+          PY
+          git add -- frontend/public/demo/launch-20261127/desktop-home.webp frontend/public/demo/launch-20261127/mobile-home.webp frontend/public/demo/launch-20261127/desktop-live-table.webp frontend/public/demo/launch-20261127/mobile-live-table.webp frontend/public/demo/launch-20261127/mobile-player-home.webp frontend/public/demo/launch-20261127/mobile-rsvp.webp frontend/public/demo/launch-20261127/mobile-sharing.webp frontend/public/demo/launch-20261127/mobile-hand-tracker.webp frontend/public/demo/launch-20261127/mobile-tournament.webp frontend/public/demo/launch-20261127/mobile-players.webp frontend/public/demo/launch-20261127/mobile-results.webp frontend/public/demo/launch-20261127/mobile-payments.webp frontend/public/demo/launch-20261127/mobile-appearance.webp frontend/public/demo/launch-20261127/mobile-records.webp frontend/public/demo/launch-20261127/desktop-command-centre.webp frontend/public/demo/launch-20261127/desktop-live-dashboard.webp frontend/public/demo/launch-20261127/desktop-home.png frontend/public/demo/launch-20261127/mobile-home.png frontend/public/demo/launch-20261127/manifest.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then echo 'Screens already match'; exit 0; fi
+          git commit -m 'Refresh homepage screenshots from the verified real PKR application'
+          git push origin HEAD:refs/heads/release/pkr-product-landing-20261211
