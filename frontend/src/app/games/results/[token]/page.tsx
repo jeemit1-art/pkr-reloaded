@@ -1,15 +1,25 @@
 'use client';
-import { useEffect, useState } from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import { useParams } from 'next/navigation';
 import PkrGlyph from '@/components/PkrGlyph';
 import { api, getToken, ResultsData, Transfer, fmt, fmtSign, fmtDate } from '@/lib/api';
 import { subscribePush, canUsePush, isIOS, isPWAInstalled } from '@/lib/push';
 import {buildResultsShare,whatsappUrl} from '@/lib/whatsapp-sharing';
+import {useSavedView} from '@/lib/use-saved-view';
+import {recordedPlayer,recordedBank} from '@/lib/saved-view-records';
+import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
 
 export default function ResultsPage() {
   const { token } = useParams<{token:string}>();
-  const [data, setData]       = useState<ResultsData|null>(null);
-  const [error, setError]     = useState('');
+  const read=useCallback(async(signal:AbortSignal)=>{
+    const d=await api.games.results(token,{signal,cache:'no-store'});
+    if(!d?.game?.id||d.game.status!=='settled'||!d.event?.name||!Array.isArray(d.players)||!Array.isArray(d.transfers))throw Error('Saved results could not be verified.');
+    recordedBank(d.players);
+    if(d.transfers.some(t=>!Number.isSafeInteger(t.amount)||t.amount<0))throw Error('A saved settlement amount needs review.');
+    return d;
+  },[token]);
+  const saved=useSavedView<ResultsData>(token,read,20000),{data,status,checkedAt,refresh}=saved;
+  const fresh=status==='ready',writeLock=useRef(false);
   const [copied, setCopied]   = useState<number|null>(null);
   const [busy, setBusy]       = useState<string|null>(null);
   const [isBanker,setIsBanker]=useState(false);
@@ -17,7 +27,6 @@ export default function ResultsPage() {
   const [settlementNotice,setSettlementNotice]=useState('');
   const [collectionStarted,setCollectionStarted]=useState(false);
 
-  useEffect(()=>{ api.games.results(token as string).then(setData).catch(()=>setError('Results not found')); },[token]);
   useEffect(()=>{
     if(!data?.game?.id||!getToken()){setCollectionStarted(false);return}
     let active=true;
@@ -43,15 +52,11 @@ export default function ResultsPage() {
     return()=>{active=false};
   },[data?.game?.event_id]);
 
-  if (error) return (
-    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center'}}>
-      <div className="card" style={{padding:32,textAlign:'center'}}><p style={{color:'var(--red)',fontSize:14}}>{error}</p></div>
-    </div>
-  );
-  if (!data) return <Loader/>;
+  if(!data)return <SavedViewEmpty title="Saved game results" refresh={()=>refresh()}>{status==='loading'?'Loading saved results…':saved.error}</SavedViewEmpty>;
 
   const { game, event, players, transfers } = data;
-  const sorted = [...players].sort((a,b)=>(b.net||0)-(a.net||0));
+  const sorted = [...players].sort((a,b)=>(b.net??-Infinity)-(a.net??-Infinity));
+  const bank=recordedBank(players);
   function buildShareText() {
     // Group sharing never includes transfer instructions or individual debts.
     return buildResultsShare({room:event.name,date:fmtDate(game.scheduled_at),players:players,includeAmounts:false});
@@ -67,35 +72,31 @@ export default function ResultsPage() {
       ' from '+event.name+' is awaiting payment. Please mark it sent in PKR once paid. '+link;
   }
 
-  function patchTransfer(id:string, p:Partial<Transfer>) {
-    setData(d => d ? {...d, transfers:d.transfers.map(x => x.id===id ? {...x,...p} : x)} : d);
-  }
-
   async function respond(t:Transfer,action:'sent'|'received'|'not_received'){
-    if(!t.id||busy)return;
+    if(!t.id||busy||!fresh||writeLock.current)return;
     const confirmation=action==='sent'?'Confirm you have sent '+fmt(t.amount)+' to '+t.to_name+'?'
       :action==='received'?'Confirm you have received '+fmt(t.amount)+' from '+t.from_name+'?'
       :'Confirm that '+fmt(t.amount)+' has not been received?';
     if(!window.confirm(confirmation))return;
-    setBusy(t.id);setSettlementNotice('');
+    writeLock.current=true;setBusy(t.id);setSettlementNotice('');
     try{
-      const updated=await api.games.respondToTransfer(data!.game.id,t.id,action);
-      patchTransfer(t.id,{status:updated.status as Transfer['status'],
-        paid_at:updated.status==='paid'?Math.floor(Date.now()/1000):null});
+      await api.games.respondToTransfer(data!.game.id,t.id,action);
+      refresh(true);
       setSettlementNotice(action==='sent'
         ?'Marked as sent. The recipient must confirm receipt before the balance is treated as paid.'
         :action==='received'?'Receipt confirmed. This payment is now settled.'
         :'Not received recorded; the payer can review and send again.');
-    }catch(e:any){setSettlementNotice(e?.message||'Could not update your transfer')}
-    finally{setBusy(null)}
+    }catch(e:any){setSettlementNotice((e?.message||'Could not update your transfer')+' Check the saved status before retrying.');refresh(true)}
+    finally{writeLock.current=false;setBusy(null)}
   }
 
-  async function bankerSet(t: Transfer, status:'owed'|'paid'|'not_received') {
-    if (!t.id || t.status === 'legacy') return;
-    setBusy(t.id);
-    try { await api.games.setTransferStatus(data!.game.id, t.id, status); patchTransfer(t.id, {status}); }
-    catch(e:any) { alert(e.message || 'Could not update'); }
-    setBusy(null);
+  async function bankerSet(t:Transfer,status:'owed'|'paid'|'not_received'){
+    if(!t.id||t.status==='legacy'||!fresh||busy||writeLock.current)return;
+    if(!window.confirm('Record '+fmt(t.amount)+' from '+t.from_name+' to '+t.to_name+' as '+status.replace('_',' ')+'? PKR does not transfer funds.'))return;
+    writeLock.current=true;setBusy(t.id);
+    try{await api.games.setTransferStatus(data!.game.id,t.id,status);refresh(true);setSettlementNotice('Record updated. Checking the saved status.');}
+    catch(e:any){setSettlementNotice((e.message||'Could not update')+' Check the saved status before retrying.');refresh(true);}
+    finally{writeLock.current=false;setBusy(null);}
   }
 
   async function enableReminders() {
@@ -129,15 +130,15 @@ export default function ResultsPage() {
   }
 
   return (
-    <div style={{minHeight:'100vh',background:'var(--bg)',paddingBottom:80}}>
+    <main className="pkr-role-surface pkr-shared-results" data-testid="pkr-shared-results" style={{background:'var(--bg)'}}>
       <div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,
         color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}><PkrGlyph name="spade" size={420}/></div>
 
       <div style={{background:'var(--bg2)',borderBottom:'1px solid var(--border-sub)'}}>
-        <div style={{maxWidth:480,margin:'0 auto',padding:'16px 20px',
+        <div className="pkr-shared-results-header" style={{maxWidth:1120,margin:'0 auto',padding:'16px 20px',
           display:'flex',alignItems:'center',justifyContent:'space-between'}}>
           <div>
-            <div className="display" style={{fontSize:20,color:'var(--white)',fontWeight:500}}>{event.name}</div>
+            <PkrEntryBrand label="SAVED GAME RESULTS"/><h1 className="display" style={{fontSize:24,color:'var(--white)',fontWeight:700}}>{event.name}</h1>
             <div style={{fontSize:12,color:'var(--muted)',marginTop:2,fontFamily:'var(--font-display),serif',fontStyle:'italic'}}>
               {fmtDate(game.scheduled_at)}
             </div>
@@ -146,7 +147,9 @@ export default function ResultsPage() {
         </div>
       </div>
 
-      <div style={{maxWidth:480,margin:'0 auto',padding:'20px 16px',position:'relative',zIndex:1}}>
+      <div className="pkr-shared-results-inner" style={{maxWidth:1120,margin:'0 auto',padding:'20px 16px',position:'relative',zIndex:1}}>
+        <SavedViewStatus status={status} checkedAt={checkedAt} refresh={()=>refresh()} label="results"/>
+        <div className="pkr-role-metrics"><div><span>Player records</span><strong>{players.length}</strong></div><div><span>Recorded buy-ins</span><strong>{bank.invested===null?'Not verified':fmt(bank.invested)}</strong></div><div><span>Recorded cash-outs</span><strong>{players.every(p=>p.cashout!==null)?fmt(bank.cashed):'Incomplete'}</strong></div></div>
 
         <div style={{display:'flex',gap:8,marginBottom:16}}>
           <button className="btn btn-primary" style={{flex:1,fontSize:12}} onClick={share}>Share Results</button>
@@ -166,8 +169,9 @@ export default function ResultsPage() {
             <PkrGlyph name="warning" size={18}/> Bank variance of {fmt(Math.abs(game.variance||0))}: chips cashed out did not match chips bought in. Transfers below are scaled pro-rata so they balance.
           </div>
         )}
+        <div className="pkr-shared-results-grid">
         {/* Results */}
-        <div className="card" style={{marginBottom:14}}>
+        <section className="card pkr-role-card pkr-shared-standings" style={{marginBottom:14}}>
           <div className="section-header">Results · {players.length} Players</div>
           {sorted.map((p,i)=>(
             <div key={p.user_id} style={{display:'flex',alignItems:'center',gap:14,padding:'14px 16px',
@@ -180,20 +184,20 @@ export default function ResultsPage() {
                 <div style={{fontSize:15,color:'var(--white)',fontFamily:'var(--font-display),serif',
                   fontWeight:i===0?600:400}}>{p.display_name}</div>
                 <div style={{fontSize:11,color:'var(--muted)',marginTop:2,fontFamily:'var(--font-body),sans-serif'}}>
-                  ×{p.buy_ins} buy-in{p.buy_ins!==1?'s':''} · out {fmt(p.cashout||0)}
+                  ×{p.buy_ins} buy-in{p.buy_ins!==1?'s':''} · in {recordedPlayer(p).invested===null?'Not verified':fmt(recordedPlayer(p).invested!)} · out {p.cashout===null?'Not recorded':fmt(p.cashout)}
                 </div>
               </div>
               <div className="display" style={{fontSize:20,fontWeight:500,
                 color:(p.net||0)>0?'var(--green)':(p.net||0)<0?'var(--red)':'var(--muted)'}}>
-                {fmtSign(p.net||0)}
+                {p.net===null?'Not recorded':fmtSign(p.net)}
               </div>
             </div>
           ))}
-        </div>
+        </section>
 
         {/* Transfers — with copy + WA per row */}
         {transfers.length>0 && (
-          <div className="card">
+          <section className="card pkr-role-card pkr-shared-transfers">
             <div className="section-header">Who Pays Who</div>
             {transfers.map((t,i)=>{
               const recipient = players.find(p=>p.user_id===(t.status==='payer_claimed'?t.to:t.from));
@@ -222,16 +226,16 @@ export default function ResultsPage() {
                       never grants financial write permissions. */}
                   {collectionStarted&&t.id&&t.status!=='legacy'&&myUserId===t.from&&
                     ['owed','not_received'].includes(t.status||'owed')&&(
-                    <button type="button" className="btn btn-primary" disabled={!!busy}
+                    <button type="button" className="btn btn-primary" disabled={!!busy||!fresh}
                       style={{fontSize:12,padding:'9px 12px',marginBottom:9,width:'100%'}}
                       onClick={()=>void respond(t,'sent')}>I have paid {fmt(t.amount)} · Mark sent</button>
                   )}
                   {collectionStarted&&t.id&&t.status==='payer_claimed'&&myUserId===t.to&&(
                     <div style={{display:'flex',gap:8,marginBottom:9}}>
-                      <button type="button" className="btn btn-primary" disabled={!!busy}
+                      <button type="button" className="btn btn-primary" disabled={!!busy||!fresh}
                         style={{fontSize:12,padding:'9px 10px',flex:1}}
                         onClick={()=>void respond(t,'received')}>Confirm received</button>
-                      <button type="button" className="btn btn-outline" disabled={!!busy}
+                      <button type="button" className="btn btn-outline" disabled={!!busy||!fresh}
                         style={{fontSize:12,padding:'9px 10px',flex:1}}
                         onClick={()=>void respond(t,'not_received')}>Not received</button>
                     </div>
@@ -251,11 +255,11 @@ export default function ResultsPage() {
                           style={{fontSize:11,padding:'5px 10px'}}><PkrGlyph name="bell" size={16}/> Enable my alerts</button>
                       )}
                       {isBanker && t.status!=='paid' && (
-                        <button className="btn btn-ghost" disabled={busy===t.id} onClick={()=>bankerSet(t,'paid')}
+                        <button className="btn btn-ghost" disabled={!!busy||!fresh} onClick={()=>bankerSet(t,'paid')}
                           style={{fontSize:11,padding:'5px 10px'}}><PkrGlyph name="check" size={16}/> Mark paid</button>
                       )}
                       {isBanker && t.status==='paid' && (
-                        <button className="btn btn-ghost" disabled={busy===t.id} onClick={()=>bankerSet(t,'not_received')}
+                        <button className="btn btn-ghost" disabled={!!busy||!fresh} onClick={()=>bankerSet(t,'not_received')}
                           style={{fontSize:11,padding:'5px 10px'}}>↶ Mark not received</button>
                       )}
                       {isBanker && !!t.reminder_count && (
@@ -264,7 +268,7 @@ export default function ResultsPage() {
                     </div>
                   )}
                   {/* Recorded-as-paid and unreviewed transfers must not offer payment reminders. */}
-                  {game.variance===0&&t.status!=='paid'&&t.status!=='legacy'&&<div style={{display:'flex',gap:6}}>
+                  {fresh&&game.variance===0&&t.status!=='paid'&&t.status!=='legacy'&&<div style={{display:'flex',gap:6}}>
                     <button
                       onClick={()=>copyTransferMsg(t,i)}
                       className="btn btn-ghost"
@@ -293,22 +297,15 @@ export default function ResultsPage() {
                 </div>
               );
             })}
-          </div>
+          </section>
         )}
+        </div>
 
         <div style={{textAlign:'center',marginTop:24,fontSize:10,color:'var(--faint)',
           letterSpacing:'0.12em',textTransform:'uppercase',fontFamily:'var(--font-body),sans-serif'}}>
-          PKR Private Poker
+          PKR POWER PLAY · Recorded results and settlements
         </div>
       </div>
-    </div>
-  );
-}
-
-function Loader() {
-  return (
-    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center'}}>
-      <div className="display" style={{fontSize:48,color:'var(--gold)',opacity:0.5}}>PKR</div>
-    </div>
+    </main>
   );
 }
