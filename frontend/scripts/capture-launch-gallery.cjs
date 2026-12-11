@@ -293,6 +293,36 @@ async function makeBoards(browser){
  }finally{await page.close();}
  fs.writeFileSync(path.join(OUTPUT,'index.html'),galleryMarkup(manifest.screens));
 }
+async function captureMemberTable(browser){
+ for(const [label,size] of Object.entries({...sizes,small:{width:320,height:710,dpr:1,installed:true},landscape:{width:852,height:393,dpr:1,installed:false}})){
+  for(const game of [liveGame,denseGame]){
+   const {context,page,errors}=await contextFor(browser,size,{role:'member'});
+   try{
+    await page.goto(BASE+'/games/live/'+game.live_token,{waitUntil:'domcontentloaded'});
+    await page.locator('[data-testid="pkr-member-live"] .pkr-member-seat').first().waitFor({state:'visible'});
+    await page.waitForFunction(n=>document.querySelectorAll('.pkr-member-seat').length===n,game.seats);
+    await settle(page);
+    for(const mode of ['Auto','Full','Compact']){
+     await page.getByRole('group',{name:'Table layout'}).getByRole('button',{name:mode,exact:true}).click();
+     const checks=await page.evaluate(()=>{
+      const cards=[...document.querySelectorAll('.pkr-member-seat')],rects=cards.map(c=>c.getBoundingClientRect());
+      return {count:cards.length,overflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)>innerWidth+3,
+       overlap:rects.some((a,i)=>rects.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)),
+       clipped:cards.some(c=>c.scrollWidth>c.clientWidth+2),
+       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline)').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
+     });
+     assert.equal(checks.count,game.seats);assert.equal(checks.overflow,false,label+' '+mode+' overflow');assert.equal(checks.overlap,false,label+' '+mode+' seat overlap');assert.equal(checks.clipped,false,label+' '+mode+' card content clipped');assert.equal(checks.floating,0);assert.equal(checks.hostControls,false);
+    }
+    await page.getByRole('group',{name:'Table layout'}).getByRole('button',{name:'Auto',exact:true}).click();
+    assert.deepEqual(errors,[]);
+    await snapshot(page,'member-'+label+'-'+game.seats,'Member live table · '+game.seats+' seats','Member gameplay',size,{fullPage:true});
+   }catch(e){manifest.errors.push(label+' '+game.seats+': '+e.stack);await page.screenshot({path:path.join(OUTPUT,'failure-member-'+label+'-'+game.seats+'.png')}).catch(()=>{});}
+   finally{await context.close();}
+  }
+ }
+ assert.deepEqual(manifest.errors,[]);
+}
+
 async function captureMarketing(browser){
  // Capture the real Next OpenGraph route as evidence as well. On the first
  // bootstrap build its source images may not exist yet; the subsequent build
@@ -336,6 +366,7 @@ async function captureMarketing(browser){
  const browser=await chromium.launch({headless:true});
  try{
   if(mode==='app'){await captureApp(browser);await makeBoards(browser);}
+  else if(mode==='member-live')await captureMemberTable(browser);
   else if(mode==='marketing')await captureMarketing(browser);
   else throw Error('Unknown capture mode: '+mode);
  }finally{await browser.close();}
