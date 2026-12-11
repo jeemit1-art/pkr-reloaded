@@ -17,7 +17,7 @@ export default function DeletionPage(){
   {!ready?<p>Checking sign-in…</p>:!signedIn?<p><a href="/mobile-login">Sign in to manage your deletion request</a>, then return to this page.</p>:<>
    <p>{request?'Current request: '+request.status:'No deletion request is currently recorded.'}</p>
    <button disabled={busy} onClick={()=>void load()}>Refresh status</button>
-   {(!request||request.status==='rejected')&&<div style={{display:'grid',gap:12,marginTop:24}}><label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I am requesting deletion of my own account and personal data.</label><button disabled={busy||!confirmed} onClick={()=>{setConfirmed(false);void load(true)}}>Request account deletion</button></div>}
+   {(!request||request.status==='cancelled')&&<div style={{display:'grid',gap:12,marginTop:24}}><label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I am requesting deletion of my own account and personal data.</label><button disabled={busy||!confirmed} onClick={()=>{setConfirmed(false);void load(true)}}>Request account deletion</button></div>}
   </>}
   {!!notice&&<p role="status">{notice}</p>}<p><a href="/privacy">Privacy information</a> · <a href="/account">Account settings</a></p>
  </main>

@@ -17,7 +17,7 @@ export default function PrivacyWorkspace(){
   <Action label={open?'Refresh deletion status':'Manage account deletion'} secondary disabled={busy} onPress={()=>{setOpen(true);void load()}}/>
   {open&&<>
    <Text style={s.body}>{request?'Current request: '+request.status:'No deletion request is currently recorded.'}</Text>
-   {(!request||request.status==='rejected')&&<Action label="Request account deletion" disabled={busy} onPress={()=>Alert.alert('Request account deletion?','This submits a request for verified deletion processing. It does not immediately erase your account or shared records. Continue?', [{text:'Cancel',style:'cancel'},{text:'Request deletion',style:'destructive',onPress:()=>void load(true)}])}/>}
+   {(!request||request.status==='cancelled')&&<Action label="Request account deletion" disabled={busy} onPress={()=>Alert.alert('Request account deletion?','This submits a request for verified deletion processing. It does not immediately erase your account or shared records. Continue?', [{text:'Cancel',style:'cancel'},{text:'Request deletion',style:'destructive',onPress:()=>void load(true)}])}/>}
   </>}
   {!!notice&&<Text accessibilityRole="alert" style={s.body}>{notice}</Text>}
  </Panel>

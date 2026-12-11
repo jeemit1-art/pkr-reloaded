@@ -347,7 +347,9 @@ hands.get('/games/:id/hands', authMiddleware, async (c) => {
   if (!game) return c.json({ error: 'Not found' }, 404);
   if (!await requireEventRole(c, game.event_id, 'member')) return c.json({ error: 'Forbidden' }, 403);
 
-  const handRows = await c.env.DB.prepare('SELECT * FROM hands WHERE game_id=? ORDER BY hand_no DESC').bind(gameId).all<any>();
+  const limitParam=c.req.query('limit');
+  if(limitParam!==undefined&&(!/^\d{1,2}$/.test(limitParam)||Number(limitParam)<1||Number(limitParam)>50))return c.json({error:'Invalid hand history limit'},400);
+  const handRows=limitParam===undefined?await c.env.DB.prepare('SELECT * FROM hands WHERE game_id=? ORDER BY hand_no DESC').bind(gameId).all<any>():await c.env.DB.prepare('SELECT * FROM hands WHERE game_id=? ORDER BY hand_no DESC LIMIT ?').bind(gameId,Number(limitParam)).all<any>();
   const results: any[] = [];
   for (const h of handRows.results) {
     const actions = await c.env.DB.prepare('SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at, rowid').bind(h.id).all<any>();

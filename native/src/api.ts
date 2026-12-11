@@ -275,7 +275,7 @@ export type TournamentReview={state:TournamentState|null;levels:{level_num:numbe
 const gamePath=(id:string)=>'/games/'+encodeURIComponent(id);
 const handPath=(id:string,h:string)=>gamePath(id)+'/hands/'+encodeURIComponent(h);
 export const closeSavedCash=(id:string,expected:ReturnType<typeof import('./game-tools-logic').reviewedCashClose>,key:string)=>raw<{game_id:string;settlement_id:string;variance:number}>(gamePath(id)+'/settle-saved',{method:'POST',body:{expected,idempotency_key:key},retry:false});
-export const getHands=(id:string)=>raw<NativeHand[]>(gamePath(id)+'/hands');
+export const getHands=(id:string)=>raw<NativeHand[]>(gamePath(id)+'/hands?limit=20');
 export const startHand=(id:string,body:{dealer_seat:number;sb_seat:number;bb_seat:number;mode:'full'|'manual';straddle:number;expected_hand_no:number})=>raw<{id:string}>(gamePath(id)+'/hands',{method:'POST',body,retry:false});
 export const saveHandBoard=(id:string,h:string,board:string[],expected_board:string[])=>raw<{ok:boolean}>(handPath(id,h)+'/board',{method:'PUT',body:{board,expected_board},retry:false});
 export const addHandAction=(id:string,h:string,body:{user_id:string;display_name:string;street:string;action:string;chips:number;expected_last_action_id:string|null})=>raw<{ok:boolean}>(handPath(id,h)+'/actions',{method:'POST',body,retry:false});
@@ -289,6 +289,6 @@ export const changeTournament=(id:string,action:'start'|'pause'|'next-level',sta
 export const tournamentRebuy=(id:string,body:{idempotency_key:string;player_name:string;type:'rebuy'|'addon';chips:number;amount_paid:number})=>raw<{ok:boolean}>(gamePath(id)+'/tournament/rebuy',{method:'POST',body,retry:false});
 export const tournamentEliminate=(id:string,player_name:string)=>raw<{ok:boolean}>(gamePath(id)+'/tournament/eliminate',{method:'POST',body:{player_name},retry:false});
 
-export type DeletionRequest={id:string;status:'requested'|'processing'|'completed'|'rejected';requested_at:number;updated_at:number};
+export type DeletionRequest={id:string;status:'requested'|'processing'|'completed'|'cancelled';requested_at:number;updated_at:number};
 export const getDeletionRequest=()=>raw<{request:DeletionRequest|null}>('/auth/account/deletion');
 export const requestAccountDeletion=()=>raw<{request:DeletionRequest;note:string}>('/auth/account/deletion',{method:'POST',body:{confirm:'DELETE MY ACCOUNT'},retry:false});

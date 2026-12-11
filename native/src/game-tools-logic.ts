@@ -1,13 +1,20 @@
 import type {LiveDetail} from './host-records';
-import {totals,canEdit} from './host-records';
 export function reviewedCashClose(g:LiveDetail){
- if(!canEdit(g)||!totals(g).balanced)throw Error('Review every saved buy-in and cash-out and balance the game before closing.');
- return g.players.map(p=>{
-  if(!Number.isSafeInteger(p.buy_in_total)||p.buy_in_total===undefined||p.buy_in_total===null)throw Error('Missing recorded buy-in.');
+ if(g.status!=='active'||g.format!=='cash'||g.historical_import)throw Error('Only an active saved cash game can be finalised.');
+ const ids=new Set<string>(),names=new Set<string>(),seats=new Set<number>();
+ let totalIn=0,totalOut=0,count=0;
+ const rows=g.players.map(p=>{
+  const name=p.display_name.trim();
+  if(!p.user_id||!name||name!==p.display_name||ids.has(p.user_id)||names.has(name.toLowerCase())||!Number.isSafeInteger(p.buy_ins)||p.buy_ins<0||(p.seat_number!==null&&(!Number.isSafeInteger(p.seat_number)||p.seat_number<1||p.seat_number>g.seats||seats.has(p.seat_number))))throw Error('Duplicate or invalid saved player roster.');
+  ids.add(p.user_id);names.add(name.toLowerCase());if(p.seat_number!==null)seats.add(p.seat_number);
+  if(!Number.isSafeInteger(p.buy_in_total)||p.buy_in_total===undefined||p.buy_in_total===null||p.buy_in_total<0||(p.cashout!==null&&(!Number.isSafeInteger(p.cashout)||p.cashout<0)))throw Error('Missing or invalid recorded amount.');
   if(p.buy_ins===0&&(p.buy_in_total!==0||p.cashout!==null))throw Error('An unused seat contains money.');
   if(p.buy_ins>0&&(p.buy_in_total<=0||p.cashout===null))throw Error('Confirm all participating players.');
+  if(p.buy_ins>0){count++;totalIn+=p.buy_in_total;totalOut+=p.cashout!;}
   return {user_id:p.user_id,display_name:p.display_name,seat_number:p.seat_number,buy_ins:p.buy_ins,buy_in_total:p.buy_in_total,cashout:p.cashout};
  }).sort((a,b)=>a.user_id.localeCompare(b.user_id));
+ if(count<2||!Number.isSafeInteger(totalIn)||!Number.isSafeInteger(totalOut)||totalIn!==totalOut)throw Error('Review and balance all saved buy-ins and cash-outs.');
+ return rows;
 }
 export const requestId=(prefix:string)=>prefix+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
 export function parseBoard(value:string){
