@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {Resvg} from '@resvg/resvg-js';
+const root=path.dirname(path.dirname(fileURLToPath(import.meta.url))),assets=path.join(root,'assets');
+const source=fs.readFileSync(path.join(assets,'pkr-powerplay.svg'),'utf8');
+const transparent=source.replace('<rect width="1024" height="1024" fill="#0B0D14"/>','');
+if(source===transparent)throw Error('Approved icon background not recognised.');
+const adaptive=transparent.replace('viewBox="0 0 1024 1024"','viewBox="-260 -260 1544 1544"');
+for(const [name,content] of [['pkr-icon.png',source],['pkr-splash.png',transparent],['pkr-adaptive.png',adaptive]]){
+ const result=new Resvg(content,{fitTo:{mode:'width',value:1024}}).render();
+ if(result.width!==1024||result.height!==1024)throw Error('Invalid branded image dimensions.');
+ fs.writeFileSync(path.join(assets,name),result.asPng());
+}
+console.log('Prepared approved PKR icon, splash mark and Android adaptive foreground.');

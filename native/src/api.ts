@@ -288,3 +288,7 @@ export const getTournament=(id:string)=>raw<TournamentReview>(gamePath(id)+'/tou
 export const changeTournament=(id:string,action:'start'|'pause'|'next-level',state:TournamentState)=>raw<{ok:boolean}>(gamePath(id)+'/tournament/'+action,{method:'POST',body:{expected_status:state.status,expected_level:state.current_level,expected_started_at:state.level_started_at??null},retry:false});
 export const tournamentRebuy=(id:string,body:{idempotency_key:string;player_name:string;type:'rebuy'|'addon';chips:number;amount_paid:number})=>raw<{ok:boolean}>(gamePath(id)+'/tournament/rebuy',{method:'POST',body,retry:false});
 export const tournamentEliminate=(id:string,player_name:string)=>raw<{ok:boolean}>(gamePath(id)+'/tournament/eliminate',{method:'POST',body:{player_name},retry:false});
+
+export type DeletionRequest={id:string;status:'requested'|'processing'|'completed'|'rejected';requested_at:number;updated_at:number};
+export const getDeletionRequest=()=>raw<{request:DeletionRequest|null}>('/auth/account/deletion');
+export const requestAccountDeletion=()=>raw<{request:DeletionRequest;note:string}>('/auth/account/deletion',{method:'POST',body:{confirm:'DELETE MY ACCOUNT'},retry:false});
