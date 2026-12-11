@@ -263,11 +263,11 @@ export const api = {
   },
   games: {
     list:     (eventId:string,status?:string) => req<Game[]>(`/events/${eventId}/games${status?`?status=${status}`:''}`),
-    get:      (id:string)         => req<GameDetail>(`/games/${id}`),
+    get:      (id:string,options?:RequestInit) => req<GameDetail>(`/games/${encodeURIComponent(id)}`,options),
     hands: (id:string)=>req<Array<{id:string;hand_no:number;created_at:number;voided?:number}>>(`/games/${encodeURIComponent(id)}/hands`,{cache:'no-store'}),
     lobby:    (id:string)         => req<LobbyData>(`/games/${id}/lobby`),
     live:     (token:string,options?:RequestInit) => req<LiveData>(`/games/live/${encodeURIComponent(token)}`,{...options,cache:'no-store'}),
-    results:  (token:string)      => req<ResultsData>(`/games/results/${token}`),
+    results:  (token:string,options?:RequestInit) => req<ResultsData>(`/games/results/${encodeURIComponent(token)}`,options),
     create:   (eventId:string,d:any) => req<Game>(`/events/${eventId}/games`,{method:'POST',body:JSON.stringify(d)}),
     update:   (id:string,d:any)   => req(`/games/${id}`,{method:'PUT',body:JSON.stringify(d)}),
     settle:   (id:string,d:any)   => req<SettlementResult>(`/games/${id}/settle`,{method:'POST',body:JSON.stringify(d)}),
@@ -370,7 +370,7 @@ export const api = {
     deletePreset:(id:string,presetId:string)=>req<{ok:boolean}>(
       '/events/'+encodeURIComponent(id)+'/tournament-presets/'+encodeURIComponent(presetId),
       {method:'DELETE'}),
-    getTournament:(gameId:string)=>req<ClubGameTournament>('/games/'+encodeURIComponent(gameId)+'/tournament'),
+    getTournament:(gameId:string,options?:RequestInit)=>req<ClubGameTournament>('/games/'+encodeURIComponent(gameId)+'/tournament',options),
     applyPreset:(gameId:string,config:ClubTournamentConfig)=>req<{ok:boolean;levels:number}>(
       '/games/'+encodeURIComponent(gameId)+'/tournament/setup',
       {method:'POST',body:JSON.stringify(config)}),

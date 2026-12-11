@@ -1,59 +1,33 @@
-"use client";
-import { useEffect, useState, useRef } from 'react';
-import { useParams } from 'next/navigation';
-function ft(s:number){const m=Math.floor(s/60),sc=s%60;return`${m<10?'0':''}${m}:${sc<10?'0':''}${sc}`;}
+'use client';
+import {useCallback,useEffect,useState} from 'react';
+import {useParams} from 'next/navigation';
+import {api} from '@/lib/api';
+import {clockRemaining,clockText,verifyClock} from '@/lib/saved-view-records';
+import {useSavedView} from '@/lib/use-saved-view';
+import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
 export default function TVPage(){
-  const{id:gameId}=useParams<{id:string}>();
-  const[data,setData]=useState<any>(null);
-  const[secs,setSecs]=useState(0);
-  const ref=useRef<any>(null);
-  const api=process.env.NEXT_PUBLIC_API_URL||'http://localhost:8787';
-  async function poll(){try{
-    const ctx=typeof window!=='undefined'?JSON.parse(localStorage.getItem('pkrCtx')||'null'):null;
-    const r=await fetch(`${api}/games/${gameId}/tournament`,{credentials:'include',headers:ctx?.token?{Authorization:`Bearer ${ctx.token}`}:{}});
-    if(r.ok)setData(await r.json());
-  }catch{}}
-  useEffect(()=>{poll();const i=setInterval(poll,15000);return()=>clearInterval(i);},[gameId]);
-  useEffect(()=>{
-    if(!data?.state||data.state.status!=='running')return;
-    const lv=data.levels?.find((l:any)=>l.level_num===data.state.current_level);
-    if(!lv)return;
-    const tick=()=>setSecs(Math.max(0,lv.duration_secs-(Math.floor(Date.now()/1000)-(data.state.level_started_at||0))));
-    tick();ref.current=setInterval(tick,1000);return()=>clearInterval(ref.current);
-  },[data]);
-  const gold='#c9a84c',bg='#040c05';
-  if(!data)return<div style={{minHeight:'100vh',background:bg,display:'flex',alignItems:'center',justifyContent:'center'}}><div style={{fontFamily:"'Playfair Display',serif",fontSize:32,color:gold,opacity:0.5}}>PKR</div></div>;
-  const ts=data.state,lvs=data.levels||[];
-  const lv=lvs.find((l:any)=>l.level_num===ts?.current_level);
-  const nxt=lvs.find((l:any)=>l.level_num===(ts?.current_level||0)+1);
-  const isBreak=lv?.is_break,isRun=ts?.status==='running';
-  const tc=secs<60?'#e74c3c':secs<120?'#f39c12':'#f0e6c8';
-  return<div style={{minHeight:'100vh',background:bg,display:'flex',flexDirection:'column',fontFamily:'DM Sans,sans-serif'}}>
-    <div style={{background:'rgba(0,0,0,0.4)',padding:'10px 32px',display:'flex',justifyContent:'space-between',alignItems:'center',borderBottom:'1px solid rgba(201,168,76,0.15)'}}>
-      <a href={'/games/'+gameId} style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:gold,fontWeight:700,textDecoration:'none'}} aria-label="Back to poker game">PKR <span style={{fontFamily:'sans-serif',fontSize:11,color:'#d5c69c'}}>← Game</span></a>
-      <div style={{fontSize:13,color:isRun?'#2ecc71':'#6b8c6e',fontWeight:600}}>{isRun?'● LIVE':ts?.status?.toUpperCase()}</div>
-      <div style={{fontSize:12,color:'#6b8c6e'}}>{lvs.length} levels</div>
-    </div>
-    <div style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:20,padding:'clamp(12px,3vw,40px)'}}>
-      {lv&&<div style={{fontSize:'clamp(14px,2vw,18px)',textTransform:'uppercase',letterSpacing:'4px',color:isBreak?'#6aaaee':gold,fontWeight:600}}>{isBreak?'☕ BREAK':`LEVEL ${ts?.current_level} OF ${lvs.filter((l:any)=>!l.is_break).length}`}</div>}
-      <div style={{fontSize:'clamp(46px,13vw,160px)',fontWeight:700,color:tc,letterSpacing:'4px',fontFamily:'monospace',lineHeight:1}}>{ft(secs)}</div>
-      {lv&&!isBreak&&<div style={{display:'flex',gap:'clamp(12px,4vw,48px)',alignItems:'center',flexWrap:'wrap',justifyContent:'center'}}>
-        <div style={{textAlign:'center'}}><div style={{fontSize:'clamp(10px,1.5vw,14px)',color:'#6b8c6e',textTransform:'uppercase',letterSpacing:'2px',marginBottom:6}}>Blinds</div>
-        <div style={{fontSize:'clamp(36px,7vw,72px)',fontWeight:700,color:'#f0e6c8'}}>{lv.small_blind}/{lv.big_blind}</div></div>
-        {lv.ante>0&&<><div style={{width:1,height:60,background:'rgba(255,255,255,0.1)'}}/>
-        <div style={{textAlign:'center'}}><div style={{fontSize:'clamp(10px,1.5vw,14px)',color:'#6b8c6e',textTransform:'uppercase',letterSpacing:'2px',marginBottom:6}}>Ante</div>
-        <div style={{fontSize:'clamp(36px,7vw,72px)',fontWeight:700,color:gold}}>{lv.ante}</div></div></>}
-      </div>}
-      {nxt&&<div style={{padding:'10px 28px',background:'rgba(255,255,255,0.04)',border:'1px solid rgba(255,255,255,0.08)',borderRadius:8}}>
-        <span style={{fontSize:'clamp(13px,1.8vw,16px)',color:'#6b8c6e'}}>Next: </span>
-        <span style={{fontSize:'clamp(13px,1.8vw,16px)',color:'#f0e6c8',fontWeight:600}}>{nxt.is_break?'Break':`${nxt.small_blind}/${nxt.big_blind}${nxt.ante?` ante ${nxt.ante}`:''}`}</span>
-      </div>}
-    </div>
-    <div style={{background:'rgba(0,0,0,0.3)',borderTop:'1px solid rgba(255,255,255,0.05)',padding:'10px 12px',display:'flex',gap:6,overflowX:'auto',justifyContent:'center'}}>
-      {lvs.map((l:any)=>{const cur=l.level_num===ts?.current_level,past=l.level_num<(ts?.current_level||0);
-      return<div key={l.level_num} style={{padding:'4px 10px',borderRadius:6,flexShrink:0,background:cur?(l.is_break?'rgba(106,170,238,0.15)':'rgba(201,168,76,0.15)'):'transparent',border:`1px solid ${cur?(l.is_break?'#6aaaee':gold):'rgba(255,255,255,0.06)'}`,opacity:past?0.3:1}}>
-        <div style={{fontSize:11,color:cur?(l.is_break?'#6aaaee':gold):'#6b8c6e',fontWeight:cur?700:400}}>{l.is_break?'☕':`${l.small_blind}/${l.big_blind}`}</div>
-      </div>;})}
-    </div>
-  </div>;
+ const {id}=useParams<{id:string}>();
+ const read=useCallback(async(signal:AbortSignal)=>verifyClock(await api.games.getTournament(id,{signal,cache:'no-store'})),[id]);
+ const saved=useSavedView(id,read,15000),{data,checkedAt,status,refresh}=saved;
+ const [now,setNow]=useState(Date.now());
+ useEffect(()=>{const t=setInterval(()=>{if(document.visibilityState==='visible')setNow(Date.now())},1000);return()=>clearInterval(t)},[]);
+ if(!data)return <SavedViewEmpty title="Tournament display" refresh={()=>refresh()}>{status==='loading'?'Loading the saved tournament clock…':saved.error}</SavedViewEmpty>;
+ const ts=data.state,lv=data.levels.find(l=>l.level_num===ts?.current_level),next=data.levels.find(l=>l.level_num===(ts?.current_level??0)+1);
+ const seconds=clockRemaining(data,status==='ready'?Math.max(now,checkedAt):checkedAt);
+ const label=ts?.status==='running'?(status==='ready'?'Running':'Last confirmed · running'):ts?.status==='paused'?'Paused':ts?.status==='setup'?'Ready to start':ts?.status==='finished'||ts?.status==='completed'?'Completed':ts?.status==='cancelled'?'Cancelled':'Not configured';
+ return <main className="pkr-role-surface pkr-tournament-display" data-testid="pkr-tournament-display">
+  <div className="pkr-tv-header"><PkrEntryBrand label="TOURNAMENT CLOCK"/><a className="btn btn-outline" href={'/games/'+encodeURIComponent(id)}>Back to game</a></div>
+  <SavedViewStatus status={status} checkedAt={checkedAt} refresh={()=>refresh()} label="clock"/>
+  <section className="pkr-tv-main pkr-role-card">
+   <span className="pkr-role-kicker" data-testid="pkr-tv-state">{label}</span>
+   <h1>{lv?.is_break?'Break':lv?'Blind level '+lv.level_num:'Tournament clock'}</h1>
+   <strong className={'pkr-tv-clock'+(status==='ready'&&seconds!==null&&seconds<60&&ts?.status==='running'?' urgent':'')} data-testid="pkr-tv-clock">{clockText(seconds)}</strong>
+   {status!=='ready'&&<p role="note">Clock estimate frozen at the last confirmed update. Check the host display before acting.</p>}
+   {status==='ready'&&seconds===0&&ts?.status==='running'&&<p role="status">Level time elapsed · waiting for the host to advance.</p>}
+   {!ts&&<p>No tournament structure has been saved for this game.</p>}
+   {lv&&!lv.is_break&&<div className="pkr-tv-blinds"><div><span>Small blind</span><strong>{lv.small_blind.toLocaleString('en-AU')}</strong></div><div><span>Big blind</span><strong>{lv.big_blind.toLocaleString('en-AU')}</strong></div><div><span>Ante</span><strong>{lv.ante.toLocaleString('en-AU')}</strong></div></div>}
+   {next&&<div className="pkr-tv-next"><span>NEXT LEVEL</span><strong>{next.is_break?'Break':next.small_blind.toLocaleString('en-AU')+' / '+next.big_blind.toLocaleString('en-AU')+(next.ante?' · Ante '+next.ante.toLocaleString('en-AU'):'')}</strong></div>}
+  </section>
+  {data.levels.length>0&&<section className="pkr-tv-levels" aria-label="Blind structure">{data.levels.map(l=><article key={l.level_num} aria-current={l.level_num===ts?.current_level?'step':undefined}><span>LEVEL {l.level_num}</span><strong>{l.is_break?'Break':l.small_blind+' / '+l.big_blind}</strong><small>{Math.floor(l.duration_secs/60)} min</small></article>)}</section>}
+ </main>;
 }
