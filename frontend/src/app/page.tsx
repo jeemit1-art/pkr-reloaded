@@ -2,7 +2,8 @@
 
 import {useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {hasApprovedDeviceCredential,renewApprovedDevice} from '@/lib/api';
+import {api,hasApprovedDeviceCredential,renewApprovedDevice} from '@/lib/api';
+import {parsePublicInvitation,checkedHostLogin} from '@/lib/landing-navigation';
 import {ProductTour,MobileProductShowcase} from '@/components/ProductShowcase';
 import AppDialog from '@/components/AppDialog';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
@@ -49,6 +50,7 @@ export default function HomePage() {
   const [selectedPlan,setSelectedPlan] = useState<'starter'|'pro'|null>(null);
   const [inviteLink,setInviteLink] = useState('');
   const [inviteError,setInviteError] = useState('');
+  const [loginError,setLoginError]=useState('');
 
   useEffect(()=>{setReviewAvailable(window.location.hostname.endsWith('.vercel.app') || window.location.hostname==='localhost');},[]);
 
@@ -90,18 +92,20 @@ export default function HomePage() {
   function joinWithLink() {
     setInviteError('');
     try {
-      const parsed = new URL(inviteLink.trim(), window.location.origin);
-      if (parsed.origin !== window.location.origin) throw new Error('Use a mypkr.app invitation link.');
-      if (!/^\/(phone-invite|invite)\/[a-zA-Z0-9_-]+\/?$/.test(parsed.pathname)) {
-        throw new Error('Paste the personal invitation link your host sent you.');
-      }
-      router.push(parsed.pathname);
+      router.push(parsePublicInvitation(inviteLink,window.location.origin));
     } catch (error) {
       setInviteError(error instanceof Error ? error.message : 'Invalid invitation link.');
     }
   }
 
+  function openHostSignIn(){
+    setSelectedPlan(null);setLoginError('');
+    try{sessionStorage.removeItem('pkr_host_plan_intent');}catch{}
+    setLoginOpen(true);
+  }
+
   function choosePlan(plan:'starter'|'pro') {
+    setLoginError('');
     setSelectedPlan(plan);
     try { sessionStorage.setItem('pkr_host_plan_intent',plan); } catch {}
     try {
@@ -114,7 +118,9 @@ export default function HomePage() {
   }
 
   function hostSignIn() {
-    window.location.assign((process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787') + '/auth/google');
+    setLoginError('');
+    try{window.location.assign(checkedHostLogin(api.auth.loginUrl(),window.location.origin));}
+    catch{setLoginError('Host sign-in is temporarily unavailable. Please try again or use your existing player sign-in.');}
   }
 
   return (
@@ -129,7 +135,7 @@ export default function HomePage() {
           <div className="pkr-l2-header-actions">
             {reviewAvailable&&<a className="pkr-l2-player-link" href="/design-review" style={{color:'#C7FF3A',fontWeight:850}}>View app demo</a>}
              <a className="pkr-l2-player-link" href="/mobile-login">Player login</a>
-            <button type="button" className="pkr-l2-btn pkr-l2-btn-outline" onClick={()=>{setSelectedPlan(null);setLoginOpen(true)}}>Host sign in</button>
+            <button type="button" className="pkr-l2-btn pkr-l2-btn-outline" onClick={openHostSignIn}>Host sign in</button>
           </div>
         </div>
       </header>
@@ -142,7 +148,7 @@ export default function HomePage() {
               <h1 id="pkr-l2-main-heading">THE NIGHT<br/><em>IS ON.</em></h1>
               <p>Organise your poker night. Manage the live table. Keep every result and settlement record together in your private club.</p>
               <div className="pkr-l2-hero-actions">
-                <button type="button" className="pkr-l2-btn pkr-l2-btn-gold" onClick={()=>{setSelectedPlan(null);setLoginOpen(true)}}>Start your poker club</button>
+                <button type="button" className="pkr-l2-btn pkr-l2-btn-gold" onClick={openHostSignIn}>Start your poker club</button>
                 <a className="pkr-l2-btn pkr-l2-btn-glass" href="#product-tour">See the actual app</a>
               </div>
               <div className="pkr-l2-hero-trust"><span><PkrGlyph name="lock" size={17}/> Private clubs</span><span><PkrGlyph name="users" size={17}/> Players join free</span><span><PkrGlyph name="phone" size={17}/> Phone, tablet &amp; desktop</span></div>
@@ -169,7 +175,7 @@ export default function HomePage() {
           <div className="pkr-l2-section-heading"><span className="pkr-l2-section-kicker">ONE CLUB · TWO EXPERIENCES</span><h2 id="pkr-role-title">Built for the host.<br/><em>Made for every player.</em></h2><p>Everyone sees the tools they need, with access based on their role in the private club.</p></div>
           <div className="pkr-landing-role-grid">
             <article className="pkr-landing-role">
-              <div className="pkr-landing-role-copy"><span className="pkr-l2-section-kicker">HOST &amp; CO-HOST</span><h3>Run the whole night.</h3><p>Plan games, approve members, manage the live table, record results and review outstanding settlements.</p><button type="button" className="pkr-l2-btn pkr-l2-btn-gold" onClick={()=>{setSelectedPlan(null);setLoginOpen(true)}}>Host sign in</button></div>
+              <div className="pkr-landing-role-copy"><span className="pkr-l2-section-kicker">HOST &amp; CO-HOST</span><h3>Run the whole night.</h3><p>Plan games, approve members, manage the live table, record results and review outstanding settlements.</p><button type="button" className="pkr-l2-btn pkr-l2-btn-gold" onClick={openHostSignIn}>Host sign in</button></div>
               <figure><img src="/demo/launch-20261127/mobile-home.webp" alt="Actual PKR host home with game-night tools and member approvals" width={430} height={873} loading="lazy"/><figcaption>Host home</figcaption></figure>
             </article>
             <article className="pkr-landing-role">
@@ -201,8 +207,9 @@ export default function HomePage() {
         <section id="join" className="pkr-l2-join-section">
           <div><span className="pkr-l2-section-kicker">YOUR SEAT IS WAITING</span><h2>Already have <em>an invite?</em></h2><p>Paste the personal invitation link your host sent you. Already a member? <a href="/mobile-login">Sign in as a player.</a></p></div>
           <form className="pkr-l2-join-form" onSubmit={event=>{event.preventDefault();joinWithLink();}}>
-            <label htmlFor="pkr-l2-invite">Your PKR invitation link</label>
-            <div><input id="pkr-l2-invite" type="url" autoComplete="url" placeholder="https://mypkr.app/invite/…" value={inviteLink} onChange={event=>setInviteLink(event.target.value)}/><button type="submit" disabled={!inviteLink.trim()}>Join room</button></div>
+            <label htmlFor="pkr-l2-invite">Your private PKR invitation link</label>
+            <div><input id="pkr-l2-invite" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" aria-describedby="pkr-invite-help" placeholder="https://mypkr.app/phone-invite/…" value={inviteLink} onChange={event=>setInviteLink(event.target.value)}/><button type="submit" disabled={!inviteLink.trim()}>Join room</button></div>
+            <p id="pkr-invite-help" style={{fontSize:12}}>Use the personal link from your host. Joining may require host approval.</p>
             {inviteError&&<p role="alert">{inviteError}</p>}
           </form>
         </section>
@@ -213,7 +220,7 @@ export default function HomePage() {
         </section>
 
         <section className="pkr-l2-last-call">
-          <div><span className="pkr-l2-section-kicker">BRING THE CARDS. WE’LL KEEP THE RECORDS.</span><h2>Your next game night<br/>starts here.</h2><p>Create your private poker club and get everyone together.</p><button type="button" className="pkr-l2-btn pkr-l2-btn-gold" onClick={()=>{setSelectedPlan(null);setLoginOpen(true)}}>Start hosting</button></div>
+          <div><span className="pkr-l2-section-kicker">BRING THE CARDS. WE’LL KEEP THE RECORDS.</span><h2>Your next game night<br/>starts here.</h2><p>Create your private poker club and get everyone together.</p><button type="button" className="pkr-l2-btn pkr-l2-btn-gold" onClick={openHostSignIn}>Start hosting</button></div>
           <div className="pkr-launch-closing-screen"><img className="pkr-l2-closing-art" src="/demo/launch-20261127/desktop-live-table.webp" alt="Actual PKR poker table with fictional players and recorded buy-ins" loading="lazy" decoding="async" width="1440" height="900"/></div>
         </section>
       </main>
@@ -229,6 +236,7 @@ export default function HomePage() {
   ? 'Sign in with Google to review and activate the '+(selectedPlan==='pro'?'Pro':'Starter')+' host plan. No charge is made until you confirm Stripe checkout.'
   : 'Sign in to create a room. Players join through their private invitation after host approval.'}</p>
           <button type="button" className="pkr-launch-signin-primary" onClick={hostSignIn}>Continue with Google (host)</button>
+          {loginError&&<p role="alert">{loginError}</p>}
           <a href="/mobile-login">Already a player? Sign in here</a>
            {reviewAvailable&&<a href="/design-review" style={{display:'block',marginTop:12,color:'#C7FF3A',fontWeight:800}}>Review the new app as host or player — no login needed</a>}
         </div>
