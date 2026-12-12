@@ -1,0 +1,8 @@
+# Generated from checked-in official SVG masters by npm postinstall.
+/assets/pkr-icon.png
+/assets/pkr-adaptive-icon.png
+/assets/pkr-wordmark-dark.png
+/assets/pkr-wordmark-light.png
+/ios/
+/android/
+/node_modules/

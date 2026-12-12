@@ -1,6 +1,8 @@
+import {useThemeStyles,Wordmark} from './theme';
+import type {Palette} from './theme-tokens';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
-import {Action,Panel,openWebWorkspace,palette} from './NativeWorkspace';
+import {Action,Panel,openWebWorkspace} from './NativeWorkspace';
 import {getGames,getLiveGame,getRoomDetail,createGame,startGame,assignSeat,removeSeat,updateBuyin,updateCashout,getActorHistory,nativeWebOrigin} from './api';
 import type {Room,RoomMember} from './api';
 import {currency,savedDate,verifyGames,type SavedGame} from './records';
@@ -10,19 +12,25 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR request could not
 const open=(g:SavedGame)=>g.status==='scheduled'||g.status==='lobby'||g.status==='active';
 const dollars=(n:number|null|undefined)=>typeof n==='number'?(n/100).toFixed(2):'';
 function Field({label,value,onChange,placeholder='',numeric=false,secret=false,disabled=false}:{label:string;value:string;onChange:(s:string)=>void;placeholder?:string;numeric?:boolean;secret?:boolean;disabled?:boolean}){
+ const {palette,s}=useThemeStyles(makeStyles);
  return <View style={s.fieldBox}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={palette.muted} keyboardType={numeric?'decimal-pad':'default'} autoCorrect={false} autoCapitalize="none" secureTextEntry={secret} editable={!disabled} style={s.field}/></View>;
 }
 function Choice({label,selected,onPress,disabled=false}:{label:string;selected:boolean;onPress:()=>void;disabled?:boolean}){
+ const {palette,s}=useThemeStyles(makeStyles);
  return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected?s.selected:null,disabled?s.disabled:null]}><Text style={[s.choiceText,selected?s.selectedText:null]}>{label}</Text></Pressable>;
 }
-function Body({children}:React.PropsWithChildren){return <Text style={s.body}>{children}</Text>}
-function Stat({label,value}:{label:string;value:string}){return <View style={s.stat}><Text style={s.label}>{label}</Text><Text style={s.amount}>{value}</Text></View>}
-function Money({value,signed=false}:{value:number|null|undefined;signed?:boolean}){return <Text style={[s.money,signed&&typeof value==='number'&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,signed)}</Text>}
+function Body({children}:React.PropsWithChildren){
+ const {palette,s}=useThemeStyles(makeStyles);return <Text style={s.body}>{children}</Text>}
+function Stat({label,value}:{label:string;value:string}){
+ const {palette,s}=useThemeStyles(makeStyles);return <View style={s.stat}><Text style={s.label}>{label}</Text><Text style={s.amount}>{value}</Text></View>}
+function Money({value,signed=false}:{value:number|null|undefined;signed?:boolean}){
+ const {palette,s}=useThemeStyles(makeStyles);return <Text style={[s.money,signed&&typeof value==='number'&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,signed)}</Text>}
 function confirm(title:string,message:string,action:()=>void){
  Alert.alert(title,message,[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:action}]);
 }
 function playerEqual(a:LivePlayer,b:LivePlayer){return a.user_id===b.user_id&&a.display_name===b.display_name&&a.seat_number===b.seat_number&&a.buy_ins===b.buy_ins&&a.buy_in_total===b.buy_in_total&&a.cashout===b.cashout&&a.revision===b.revision;}
 export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string;gameId:string;memberId:string;refreshKey:number}){
+ const {palette,s}=useThemeStyles(makeStyles);
  const [game,setGame]=useState<LiveDetail|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{
   let active=true,busy=false;
@@ -35,7 +43,7 @@ export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string
  },[roomId,gameId,refreshKey]);
  const self=game?.players.find(p=>p.user_id===memberId);
  return <Panel title="Live table" kicker="SAVED GAME RECORD">
-  {loading?<ActivityIndicator color={palette.navy}/>:error?<Text accessibilityRole="alert" style={s.notice}>{error}</Text>:game&&<>
+  {loading?<ActivityIndicator color={palette.accentOnSurface}/>:error?<Text accessibilityRole="alert" style={s.notice}>{error}</Text>:game&&<>
    <Body>{savedDate(game.scheduled_at)} · {game.status}</Body>
    {self?<View style={s.ledger}><Stat label="Your recorded buy-ins" value={currency(self.buy_in_total)}/><Stat label="Your cash-out" value={currency(self.cashout)}/></View>:<Body>Your account is not linked to a seated player yet. Ask your host if your seat is missing.</Body>}
    <SeatMap game={game}/>
@@ -44,10 +52,11 @@ export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string
  </Panel>;
 }
 function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlayer)=>void;onEmpty?:(seat:number)=>void}){
+ const {palette,s}=useThemeStyles(makeStyles);
  const {width}=useWindowDimensions(),wide=width>=720,t=totals(game);
  const occupied=new Map(game.players.filter(p=>p.seat_number!==null).map(p=>[p.seat_number,p]));
  return <View style={s.table}>
-  <View style={s.felt}><Text style={s.feltKicker}>♠  PKR TABLE  ♣</Text><Text style={s.feltTotal}>{t.missingIn?'Not complete':currency(t.recordedIn)}</Text><Text style={s.feltLabel}>RECORDED BUY-INS · {game.players.length} REGISTERED</Text></View>
+  <View style={s.felt}><Wordmark width={112} alwaysDark/><Text style={s.feltKicker}>♠  LIVE TABLE  ♣</Text><Text style={s.feltTotal}>{t.missingIn?'Not complete':currency(t.recordedIn)}</Text><Text style={s.feltLabel}>RECORDED BUY-INS · {game.players.length} REGISTERED</Text></View>
   <View style={s.seats}>{Array.from({length:game.seats},(_,i)=>i+1).map(n=>{
    const p=occupied.get(n),enabled=!!(p?onSelect:onEmpty);
    return <Pressable key={n} accessibilityRole={enabled?'button':undefined} accessibilityLabel={'Seat '+n+(p?', '+p.display_name:', vacant')} disabled={!enabled} onPress={()=>p?onSelect?.(p):onEmpty?.(n)} style={[s.seat,{width:wide?'31%':'48%'},!p?s.emptySeat:null]}>
@@ -59,6 +68,7 @@ function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlaye
  </View>;
 }
 export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void}){
+ const {palette,s}=useThemeStyles(makeStyles);
  const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(''),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
  const [schedule,setSchedule]=useState(false),[date,setDate]=useState(''),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
@@ -179,7 +189,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
  return <>
   <Panel title="Game management" kicker="HOST CONTROL">
    <Body>Schedule games and manage recorded cash-game amounts on your phone. Every financial write uses the existing server safeguards and actor audit.</Body>
-   {loading&&<ActivityIndicator color={palette.navy}/>}
+   {loading&&<ActivityIndicator color={palette.accentOnSurface}/>}
    {!!error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}
    {!!notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
    <View style={s.wrap}><Choice label="Open games" selected={!showCompleted} disabled={busy} onPress={()=>setShowCompleted(false)}/><Choice label="Completed" selected={showCompleted} disabled={busy} onPress={()=>setShowCompleted(true)}/></View>
@@ -236,7 +246,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
    <Panel title="Financial change history" kicker="AUDIT">
     <Body>See who made recorded financial adjustments, including before and after values from the server audit.</Body>
     <Action label={audit?'Refresh audit':'View audit history'} secondary disabled={auditBusy||busy} onPress={()=>void loadAudit()}/>
-    {auditBusy&&<ActivityIndicator color={palette.navy}/>}
+    {auditBusy&&<ActivityIndicator color={palette.accentOnSurface}/>}
     {!!auditError&&<Text accessibilityRole="alert" style={s.notice}>{auditError}</Text>}
     {audit&&<>
      {!auditRows.length&&<Body>No recorded actor events for this game.</Body>}
@@ -248,19 +258,19 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   </>}
  </>;
 }
-const s=StyleSheet.create({
- fieldBox:{gap:5},label:{fontSize:12,lineHeight:17,fontWeight:'600',color:palette.muted},
- body:{fontSize:14,lineHeight:21,color:palette.muted},field:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:12,backgroundColor:palette.bg,color:palette.ink,paddingHorizontal:12,fontSize:16},
+const makeStyles=(palette:Palette)=>StyleSheet.create({
+ fieldBox:{gap:5},label:{fontSize:13,lineHeight:18,fontWeight:'600',color:palette.muted},
+ body:{fontSize:15,lineHeight:22,color:palette.muted},field:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:12,backgroundColor:palette.field,color:palette.ink,paddingHorizontal:12,fontSize:16},
  wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},choice:{minHeight:44,justifyContent:'center',padding:11,borderWidth:1,borderColor:palette.line,borderRadius:11},choiceText:{color:palette.ink,fontSize:14,fontWeight:'700'},
- selected:{backgroundColor:palette.navy,borderColor:palette.navy},selectedText:{color:'#fff'},disabled:{opacity:.5},
+ selected:{backgroundColor:palette.accent,borderColor:palette.accent},selectedText:{color:palette.accentText},disabled:{opacity:.5},
  row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,padding:12,borderWidth:1,borderColor:palette.line,borderRadius:12},
- current:{backgroundColor:'#E9F2F4',borderColor:'#7D9DAA'},grow:{flex:1,minWidth:0,gap:4},name:{fontSize:15,color:palette.ink,fontWeight:'800',flexShrink:1},link:{fontSize:14,color:palette.ink,fontWeight:'700'},
+ current:{backgroundColor:palette.raised,borderColor:palette.accent},grow:{flex:1,minWidth:0,gap:4},name:{fontSize:16,color:palette.ink,fontWeight:'800',flexShrink:1},link:{fontSize:15,color:palette.link,fontWeight:'700'},
  ledger:{flexDirection:'row',flexWrap:'wrap',gap:8},stat:{flex:1,minWidth:110,padding:12,backgroundColor:palette.bg,borderRadius:11,gap:5},
  amount:{fontSize:19,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
  notice:{color:palette.ink,backgroundColor:palette.soft,borderRadius:10,padding:12,fontSize:14,lineHeight:20},
- table:{backgroundColor:'#102E35',borderRadius:18,padding:10,gap:10},felt:{backgroundColor:'#145646',borderWidth:3,borderColor:'#A5BEA9',borderRadius:60,alignItems:'center',padding:24,gap:7},
+ table:{backgroundColor:palette.chrome,borderWidth:1,borderColor:palette.line,borderRadius:18,padding:10,gap:10},felt:{backgroundColor:'#153C31',borderWidth:3,borderColor:'#6C9D7A',borderRadius:60,alignItems:'center',padding:24,gap:7},
  feltKicker:{color:'#D6EAD9',fontWeight:'800',letterSpacing:2,fontSize:12},feltTotal:{fontSize:29,fontWeight:'900',color:'#FFFFFF',fontVariant:['tabular-nums']},feltLabel:{fontSize:11,fontWeight:'700',color:'#D6EAD9',textAlign:'center'},
- seats:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8},seat:{padding:11,borderRadius:12,backgroundColor:'#F9FBFC',gap:4,minHeight:92},emptySeat:{backgroundColor:'#D8E7E3'},
- seatHeading:{flexDirection:'row',alignItems:'center',gap:7},seatBadge:{backgroundColor:'#DDE7EB',color:palette.ink,borderRadius:6,padding:5,fontWeight:'900',fontSize:12},seatName:{flex:1,fontSize:14,fontWeight:'800',color:palette.ink},money:{fontSize:16,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
+ seats:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8},seat:{padding:12,borderRadius:12,borderWidth:1,borderColor:palette.line,backgroundColor:palette.paper,gap:5,minHeight:104},emptySeat:{backgroundColor:palette.raised},
+ seatHeading:{flexDirection:'row',alignItems:'center',gap:7},seatBadge:{backgroundColor:palette.raised,color:palette.ink,borderRadius:6,padding:5,fontWeight:'900',fontSize:12},seatName:{flex:1,fontSize:16,fontWeight:'800',color:palette.ink},money:{fontSize:18,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
  audit:{borderBottomWidth:1,borderBottomColor:palette.line,paddingVertical:10,gap:5}
 });

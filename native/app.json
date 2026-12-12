@@ -3,9 +3,9 @@
     "name": "PKR",
     "slug": "pkr-mobile",
     "scheme": "pkr",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -15,7 +15,11 @@
       "package": "app.mypkr.mobile",
       "permissions": [
         "POST_NOTIFICATIONS"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/pkr-adaptive-icon.png",
+        "backgroundColor": "#0B0D14"
+      }
     },
     "plugins": [
       [
@@ -31,6 +35,7 @@
     ],
     "extra": {
       "description": "Private home poker group management. Confirm bundle identifiers with the Apple/Google account owner before signing."
-    }
+    },
+    "icon": "./assets/pkr-icon.png"
   }
 }
