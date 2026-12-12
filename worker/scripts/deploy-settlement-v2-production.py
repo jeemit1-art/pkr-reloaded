@@ -32,6 +32,7 @@ RSVP_CUSTOM_MIGRATION = "migrations/20261031_rsvp_custom_choice.sql"
 HOST_PLANNING_MIGRATION = "migrations/20261129_host_planning_sync.sql"
 ACTOR_AUDIT_MIGRATION = "migrations/20261130_financial_actor_audit.sql"
 HISTORY_MIGRATION = "migrations/20261130_reviewed_history.sql"
+MOBILE_MIGRATION = "migrations/20261211_mobile_release.sql"
 HISTORY_COLUMNS = {"game_id", "event_id", "source_key", "local_date", "preview_hash", "payload_json", "imported_by", "imported_at"}
 HISTORY_TRIGGERS = set(["trg_pkr_history_provenance_update","trg_pkr_history_provenance_delete","trg_pkr_history_games_update","trg_pkr_history_games_delete","trg_pkr_history_game_players_insert","trg_pkr_history_game_players_update","trg_pkr_history_game_players_delete","trg_pkr_history_settlement_transfers_insert","trg_pkr_history_settlement_transfers_update","trg_pkr_history_settlement_transfers_delete","trg_pkr_history_settlements_insert","trg_pkr_history_settlements_update","trg_pkr_history_settlements_delete","trg_pkr_history_settlement_notification_settings_insert","trg_pkr_history_settlement_notification_settings_update","trg_pkr_history_settlement_notification_settings_delete"])
 ACTOR_AUDIT_TABLES = {
@@ -325,6 +326,12 @@ def preflight_backup():
             rehearse_host_planning_migration(conn)
             rehearse_actor_audit_migration(conn)
             rehearse_history_migration(conn)
+            mobile=(ROOT / MOBILE_MIGRATION).read_text(encoding='utf-8')
+            conn.executescript(mobile)
+            conn.executescript(mobile)
+            for table in ('pkr_room_merges','pkr_room_merge_cutover','pkr_room_merge_audit','pkr_account_deletion_requests'):
+                if not conn.execute('SELECT name FROM sqlite_master WHERE type=\'table\' AND name=?',(table,)).fetchone():
+                    raise Stop('Mobile migration rehearsal failed.')
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -652,6 +659,13 @@ def main():
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during history migration; halted.")
     print("Historical import schema: PRESENT", flush=True)
+    # Additive privacy and indexed alias tables. Alias cutover is separate.
+    wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote", "--file", MOBILE_MIGRATION)
+    mobile_tables={r["name"] for r in remote_query("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'pkr_%'")}
+    if not {"pkr_room_merges","pkr_room_merge_cutover","pkr_room_merge_audit","pkr_account_deletion_requests"} <= mobile_tables:
+        raise Stop("Mobile migration schema incomplete; Worker not deployed.")
+    if {t: aggregate(t) for t in before} != before:
+        raise Stop("Financial aggregates changed during mobile schema upgrade; halted.")
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars")
     print("Production Worker deployed.", flush=True)

@@ -8,6 +8,7 @@ import { minimumTransfers, prepareSettlementPositions, SettlementValidationError
 import { clientSafeGame } from '../public-data';
 import {planStartSeating, type ExistingGameSeat, type ConfirmedRsvp} from '../game-start-seating';
 import {computeRoomLeaderboard} from '../player-leaderboard';
+import {reviewedCashPositions} from '../reviewed-cash-close';
 
 const games = new Hono<{ Bindings: Env }>();
 
@@ -1122,6 +1123,70 @@ games.post('/games/:id/settle', authMiddleware, async (c) => {
   })());
 
   return c.json(payload,201);
+});
+
+// Native close uses the complete saved cash-game roster, not inferred results.
+// All reviewed row and game-state checks run in the settlement transaction.
+games.post('/games/:id/settle-saved',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id'));
+ if(c.env.PKR_SETTLEMENT_V2!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1')
+  return c.json({error:'Reviewed native settlement is not enabled on this server.'},503);
+ const game=await c.env.DB.prepare('SELECT id,event_id,status FROM games WHERE id=?').bind(gameId).first<{id:string;event_id:string;status:string}>();
+ if(!game)return c.json({error:'Game not found'},404);
+ if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Forbidden'},403);
+ const body=await c.req.json().catch(()=>null) as {idempotency_key?:unknown;expected?:unknown}|null;
+ const request=body?.idempotency_key;
+ if(typeof request!=='string'||!/^native-close-[A-Za-z0-9_-]{16,160}$/.test(request))return c.json({error:'Valid reviewed close request ID required.'},400);
+ const cached=await c.env.DB.prepare('SELECT game_id,payload_json FROM settlements WHERE idempotency_key=?').bind(request).first<{game_id:string;payload_json:string}>();
+ if(cached){
+  if(cached.game_id===gameId&&game.status==='settled')return c.json({...JSON.parse(cached.payload_json),cached:true});
+  return c.json({error:'This settlement request has already been used.'},409);
+ }
+ if(game.status!=='active')return c.json({error:'Only an active saved cash game can be closed.'},409);
+ let review:ReturnType<typeof reviewedCashPositions>;
+ try{review=reviewedCashPositions(body?.expected);}catch(e){return c.json({error:e instanceof Error?e.message:'Review all saved results.'},422);}
+ const positions=review.positions,transfers=minimumTransfers(positions),now=Math.floor(Date.now()/1000);
+ const sid=generateId(),token=generateId();
+ const payload={settlement_id:sid,game_id:gameId,results:positions,transfers,variance:0,settled_at:now,results_token:token};
+ // A NULL idempotency key violates the existing NOT NULL constraint, rolling
+ // back the entire D1 batch on stale rows, incomplete hands or changed state.
+ // Reopened paid carryovers require separate review, never discard them.
+ try{
+  await financialBatch(c,gameId,'native_settle_saved',[
+   c.env.DB.prepare(`
+    INSERT INTO settlements(id,game_id,idempotency_key,payload_json)
+    VALUES(?,?,CASE WHEN
+     EXISTS(SELECT 1 FROM games WHERE id=? AND status='active')
+     AND NOT EXISTS(SELECT 1 FROM tournament_state WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM pkr_historical_imports WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM settlements WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM paid_carryover WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+     AND (SELECT COUNT(*) FROM game_players WHERE game_id=?)=?
+     AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
+      SELECT 1 FROM game_players gp WHERE gp.game_id=?
+      AND gp.user_id=json_extract(j.value,'$.user_id')
+      AND gp.display_name=json_extract(j.value,'$.display_name')
+      AND gp.seat_number IS json_extract(j.value,'$.seat_number')
+      AND gp.buy_ins=json_extract(j.value,'$.buy_ins')
+      AND gp.buy_in_total=json_extract(j.value,'$.buy_in_total')
+      AND gp.cashout IS json_extract(j.value,'$.cashout')
+      AND gp.net IS NULL AND gp.settled_at IS NULL
+     )) THEN ? ELSE NULL END,?)
+   `).bind(sid,gameId,gameId,gameId,gameId,gameId,gameId,gameId,gameId,gameId,review.snapshot.length,JSON.stringify(review.snapshot),gameId,request,JSON.stringify(payload)),
+   c.env.DB.prepare("UPDATE games SET status='settled',results_token=?,variance=0 WHERE id=?").bind(token,gameId),
+   ...positions.map(p=>c.env.DB.prepare('UPDATE game_players SET net=?,settled_at=? WHERE game_id=? AND user_id=?').bind(p.net,now,gameId,p.user_id)),
+   ...transfers.map(t=>c.env.DB.prepare("INSERT INTO settlement_transfers(id,game_id,from_user,to_user,amount,from_name,to_name,status,paid_at) VALUES(?,?,?,?,?,?,?,'owed',NULL)").bind(generateId(),gameId,t.from,t.to,t.amount,t.from_name,t.to_name)),
+   ...positions.map(p=>c.env.DB.prepare('INSERT INTO event_players(id,event_id,display_name,games_played) VALUES(?,?,?,1) ON CONFLICT(event_id,display_name) DO UPDATE SET games_played=games_played+1').bind(generateId(),game.event_id,p.display_name))
+  ]);
+ }catch{
+  console.warn('PKR reviewed close transaction not confirmed');
+  return c.json({error:'Settlement was not confirmed. Refresh the game. Check changed seats, incomplete hands, or a reopened paid settlement before retrying.',code:'REVIEWED_SETTLEMENT_CONFLICT'},409);
+ }
+ try{await rebuildLeaderboard(c.env.DB,game.event_id);}catch{console.warn('PKR leaderboard cache refresh deferred');}
+ c.header('Cache-Control','private, no-store');
+ return c.json(payload,201);
 });
 
 /* ── UNSETTLE ── */

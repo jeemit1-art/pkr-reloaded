@@ -3,3 +3,8 @@ frontend/node_modules/
 worker/node_modules/
 frontend/.next/
 .next
+
+# Deterministic native brand assets generated after npm install
+/native/assets/pkr-icon.png
+/native/assets/pkr-adaptive.png
+/native/assets/pkr-splash.png

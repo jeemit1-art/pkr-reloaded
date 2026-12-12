@@ -8,18 +8,24 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "release:check": "node scripts/check-release.mjs",
+    "eas-build-pre-install": "node scripts/check-release.mjs",
+    "brand:prepare": "node scripts/prepare-brand-assets.mjs",
+    "postinstall": "npm run brand:prepare"
   },
   "dependencies": {
     "expo": "~58.1.0",
     "expo-notifications": "~58.1.6",
     "expo-secure-store": "~58.0.2",
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-native": "0.88.2",
+    "expo-splash-screen": "~58.0.15"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "typescript": "~6.0.0"
+    "typescript": "~6.0.0",
+    "@resvg/resvg-js": "2.6.2"
   },
   "engines": {
     "node": ">=22.13.0"

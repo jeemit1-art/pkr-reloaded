@@ -1,0 +1,98 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {Alert,Text,TextInput,View,StyleSheet} from 'react-native';
+import {Panel,Action,palette} from './NativeWorkspace';
+import type {LiveDetail} from './host-records';
+import {parseCount,parseCents,verifyLive} from './host-records';
+import {currency} from './records';
+import * as api from './api';
+import {allocatePots,parseBoard,requestId,type PotReview} from './game-tools-logic';
+const msg=(e:unknown)=>e instanceof Error?e.message:String(e);
+function Field({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}){return <View style={{gap:4}}><Text style={s.body}>{label}</Text><TextInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} value={value} onChangeText={onChange} style={s.input}/></View>}
+function Pick({values,value,onChange,disabled}:{values:string[];value:string;onChange:(v:string)=>void;disabled:boolean}){return <View style={s.row}>{values.map(v=><Action key={v} label={(v===value?'✓ ':'')+v} secondary={v!==value} disabled={disabled} onPress={()=>onChange(v)}/>)}</View>}
+export default function GameTools({game,disabled}:{game:LiveDetail;disabled:boolean}){
+ const [open,setOpen]=useState(false),[hands,setHands]=useState<api.NativeHand[]>([]),[saved,setSaved]=useState<LiveDetail>(game),[tour,setTour]=useState<api.TournamentReview|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [dealer,setDealer]=useState('1'),[sb,setSb]=useState('2'),[bb,setBb]=useState('3'),[mode,setMode]=useState('full'),[board,setBoard]=useState(''),[player,setPlayer]=useState(''),[street,setStreet]=useState('pre'),[action,setAction]=useState('check'),[chips,setChips]=useState('0');
+ const [baseline,setBaseline]=useState<api.StackBaseline|null>(null),[stacks,setStacks]=useState<Record<string,string>>({}),[audit,setAudit]=useState<{display_name:string;closing_chips:number}[]>([]),[pots,setPots]=useState<PotReview|null>(null),[choices,setChoices]=useState<Record<number,string[]>>({}),[amount,setAmount]=useState(''),[tick,setTick]=useState(Date.now());
+ const [rebuyRetry,setRebuyRetry]=useState<{idempotency_key:string;player_name:string;type:'rebuy'|'addon';chips:number;amount_paid:number}|null>(null);
+ const lock=useRef(false),alive=useRef(true);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
+ useEffect(()=>{if(!open)return;const timer=setInterval(()=>setTick(Date.now()),1000);return()=>clearInterval(timer)},[open]);
+ const h=hands.find(x=>!x.voided&&!x.result),last=h?.actions[h.actions.length-1]?.id??null;
+ const state=tour?.state,level=tour?.levels.find(x=>x.level_num===state?.current_level);
+ const elapsed=state?.status==='running'&&state.level_started_at?Math.max(0,Math.floor(tick/1000)-state.level_started_at):(state?.paused_elapsed||0);
+ const remaining=level?Math.max(0,level.duration_secs-elapsed):0;
+ const roster=saved.players.filter(p=>p.buy_ins>0&&p.seat_number!==null);
+ const selected=roster.find(p=>p.display_name===player);
+ const off=disabled||busy||saved.status!=='active';
+ async function refresh(){
+  const g=verifyLive(await api.getLiveGame(game.id),game.event_id,game.id);
+  const hs=await api.getHands(game.id);if(!Array.isArray(hs)||hs.some(x=>x.game_id!==game.id))throw Error('Invalid saved hand response.');
+  const t=g.format!=='cash'?await api.getTournament(game.id):null;
+  if(!alive.current)return;
+  setSaved(g);setHands(hs);setTour(t);setPots(null);setChoices({});setBaseline(null);setAudit([]);
+  const active=hs.find(x=>!x.voided&&!x.result);setBoard(active?.board?.join(' ')||'');
+ }
+ async function run(fn:()=>Promise<unknown>,reload=true){if(lock.current||disabled)return;lock.current=true;setBusy(true);setNotice('');
+  try{await fn();if(reload)await refresh();if(alive.current)setNotice('Saved records verified.');}
+  catch(e){if(alive.current)setNotice(msg(e)+' Refresh the saved game before retrying.');}
+  finally{lock.current=false;if(alive.current)setBusy(false)}
+ }
+ function confirm(title:string,detail:string,fn:()=>Promise<unknown>){Alert.alert(title,detail,[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void run(fn)}]);}
+ function record(){if(!h||!selected)return;try{const n=['check','fold'].includes(action)?0:parseCount(chips,1,1000000000);
+  confirm('Record observed action?',player+' · '+action+' · '+n+' chips',()=>api.addHandAction(game.id,h.id,{user_id:selected.user_id,display_name:player,street,action,chips:n,expected_last_action_id:last}));
+ }catch(e){setNotice(msg(e))}}
+ function winner(){if(!h)return;try{
+  const base={expected_pot_chips:h.pot_chips,expected_last_action_id:last};
+  if(h.mode==='full'&&h.pot_chips>0){if(!pots||pots.hand_id!==h.id||pots.last_action_id!==last||pots.pot_chips!==h.pot_chips)throw Error('Load the latest pot review.');
+   const rows=allocatePots(pots,choices),name=rows.map(r=>r.winnerName).join(', ');
+   confirm('Record reviewed winners?',name,()=>api.saveHandWinner(game.id,h.id,{...base,winner_name:name,pot_winners:rows,split_pot:rows.some(r=>!!r.split_winners)}));
+  }else{if(!selected)throw Error('Choose the observed winner.');confirm('Record winner?',player,()=>api.saveHandWinner(game.id,h.id,{...base,winner_name:player,winner_user_id:selected.user_id}));}
+ }catch(e){setNotice(msg(e))}}
+ function rebuy(kind:'rebuy'|'addon'){if(!state||!selected)return;try{
+  const body={idempotency_key:requestId('native-'),player_name:player,type:kind,chips:kind==='rebuy'?state.starting_chips:state.addon_chips,amount_paid:parseCents(amount)};
+  Alert.alert('Record observed '+kind+'?',player+' · '+currency(body.amount_paid)+' · '+body.chips+' chips. This records an event, not a payment.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void run(async()=>{setRebuyRetry(body);await api.tournamentRebuy(game.id,body);setRebuyRetry(null)})}]);
+ }catch(e){setNotice(msg(e))}}
+ return <Panel title="Game tools" kicker="RECORDED PLAY">
+  <Text style={s.body}>Record observed play on the saved table. Refresh explicitly to avoid unnecessary network requests.</Text>
+  <Action label={open?'Refresh saved play':'Open hand and tournament tools'} secondary disabled={disabled||busy} onPress={()=>{setOpen(true);void run(async()=>{})}}/>
+  {!!notice&&<Text accessibilityRole="alert" style={s.body}>{notice}</Text>}
+  {open&&<>
+   {state&&<>
+    <Text style={s.title}>Tournament · {state.status}</Text>
+    <Text style={s.body}>Level {state.current_level} · {level?.small_blind??'—'}/{level?.big_blind??'—'} · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')} · Prize pool {currency(tour?.prize_pool_cents??null)}</Text>
+    <Text style={s.body}>{state.total_chips_in_play} recorded chips in play. {tour?.payout_error||''}</Text>
+    {state.status==='setup'&&<Action label="Start tournament clock" disabled={off} onPress={()=>confirm('Start clock?','Use the saved tournament structure.',()=>api.changeTournament(game.id,'start',state))}/>}
+    {(state.status==='running'||state.status==='paused')&&<Action label={state.status==='paused'?'Resume clock':'Pause clock'} disabled={off} onPress={()=>void run(()=>api.changeTournament(game.id,'pause',state))}/>}
+    {state.status==='running'&&<Action label="Next blind level" disabled={off} onPress={()=>confirm('Advance blind level?','Check the saved clock.',()=>api.changeTournament(game.id,'next-level',state))}/>}
+    <Pick values={roster.map(p=>p.display_name)} value={player} onChange={setPlayer} disabled={off}/>
+    <Field label="Recorded amount ($)" value={amount} onChange={setAmount}/>
+    <View style={s.row}><Action label="Record rebuy" disabled={off||!selected||!!rebuyRetry||state.status!=='running'||!state.rebuy_allowed||state.current_level>state.rebuy_levels} onPress={()=>rebuy('rebuy')}/><Action label="Record add-on" disabled={off||!selected||!!rebuyRetry||state.status!=='running'||!state.addon_allowed} onPress={()=>rebuy('addon')}/><Action label="Eliminate player" disabled={off||!selected} onPress={()=>confirm('Record elimination?',player,()=>api.tournamentEliminate(game.id,player))}/></View>
+    {rebuyRetry&&<Action label="Retry same recorded request" disabled={off} onPress={()=>void run(async()=>{await api.tournamentRebuy(game.id,rebuyRetry);setRebuyRetry(null)})}/>}
+    {tour?.eliminations.map((e,i)=><Text key={i} style={s.body}>Place {e.finishing_position}: {e.player_name}</Text>)}
+   </>}
+   <Text style={s.title}>{h?'Hand '+h.hand_no:'Start recorded hand'}</Text>
+   {!h?<><Pick values={['full','manual']} value={mode} onChange={setMode} disabled={off}/><Field label="Dealer seat" value={dealer} onChange={setDealer}/><Field label="Small blind seat" value={sb} onChange={setSb}/><Field label="Big blind seat" value={bb} onChange={setBb}/><Action label="Start hand" disabled={off} onPress={()=>{try{const d=parseCount(dealer,1,saved.seats),a=parseCount(sb,1,saved.seats),b=parseCount(bb,1,saved.seats);confirm('Start recorded hand?','Verify physical dealer and blind positions.',()=>api.startHand(game.id,{dealer_seat:d,sb_seat:a,bb_seat:b,mode:mode==='full'?'full':'manual',straddle:0,expected_hand_no:saved.current_hand_no??0}));}catch(e){setNotice(msg(e))}}}/></>:<>
+    <Text style={s.body}>{h.pot_chips} recorded pot chips · {h.mode} tracking</Text>
+    {h.mode==='full'&&<><Action label="Review opening chip counts" secondary disabled={off} onPress={()=>void run(async()=>{const b=await api.getStackBaseline(game.id,h.id);setBaseline(b);setStacks({})},false)}/>
+    {baseline&&<><Text style={s.body}>{!baseline.enabled?'Verified opening stacks unavailable.':baseline.confirmed?'Opening stacks confirmed.':'Enter physically counted opening chips.'}</Text>
+    {baseline.enabled&&!baseline.confirmed&&<>{baseline.players.map(p=><Field key={p.user_id} label={p.display_name+' opening chips'} value={stacks[p.user_id]||''} onChange={v=>setStacks(x=>({...x,[p.user_id]:v}))}/>)}<Action label="Confirm opening counts" disabled={off} onPress={()=>{try{const rows=baseline.players.map(p=>({...p,opening_chips:parseCount(stacks[p.user_id]||'',1,1000000000)}));confirm('Confirm physical chip counts?','These counts establish the verified opening balance.',()=>api.confirmOpeningStacks(game.id,h.id,rows));}catch(e){setNotice(msg(e))}}}/></>}
+    {baseline.confirmed&&<Action label="Audit recorded chip stacks" disabled={off} secondary onPress={()=>void run(async()=>{const a=await api.auditHandStacks(game.id,h.id);setAudit(a.audit.stacks)},false)}/>}
+    {audit.map((p,i)=><Text key={i} style={s.body}>{p.display_name}: {p.closing_chips} chips</Text>)}</>}
+    </>}
+    <Field label="Board cards (A♠ K♥ T♦)" value={board} onChange={setBoard}/><Action label="Save board" disabled={off} onPress={()=>{try{const cards=parseBoard(board);confirm('Record board?',cards.join(' '),()=>api.saveHandBoard(game.id,h.id,cards,h.board))}catch(e){setNotice(msg(e))}}}/>
+    <Text style={s.body}>Observed player and action</Text>
+    <Pick values={roster.map(p=>p.display_name)} value={player} onChange={setPlayer} disabled={off}/>
+    <Pick values={['pre','flop','turn','river']} value={street} onChange={setStreet} disabled={off}/>
+    <Pick values={['post','straddle','fold','check','call','bet','raise','allin']} value={action} onChange={setAction} disabled={off}/>
+    <Field label="Observed chips" value={chips} onChange={setChips}/><Action label="Record action" disabled={off||!selected} onPress={record}/>
+    {h.actions.slice(-12).map(a=><Text key={a.id} style={s.body}>{a.display_name} · {a.street} · {a.action} · {a.chips}</Text>)}
+    {h.mode==='full'&&h.pot_chips>0&&<><Action label="Review main and side pots" secondary disabled={off} onPress={()=>void run(async()=>{const p=await api.reviewPots(game.id,h.id);if(p.game_id!==game.id||p.hand_id!==h.id)throw Error('Pot review mismatch.');setPots(p);setChoices({})},false)}/>
+    {pots?.pots.map((p,i)=><View key={i}><Text style={s.body}>{p.label} · {p.chips} chips · select all actual winners</Text><View style={s.row}>{p.eligible.map(name=><Action key={name} label={((choices[i]||[]).includes(name)?'✓ ':'')+name} secondary={!(choices[i]||[]).includes(name)} disabled={off} onPress={()=>setChoices(old=>({...old,[i]:(old[i]||[]).includes(name)?old[i].filter(x=>x!==name):[...(old[i]||[]),name]}))}/>)}</View></View>)}
+    {pots?.uncalledReturns.map((p,i)=><Text key={i} style={s.body}>Uncalled return: {p.display_name} · {p.chips} chips</Text>)}</>}
+    <Action label="Confirm recorded hand winner(s)" disabled={off} onPress={winner}/>
+   </>}
+   <Text style={s.title}>Recent recorded hands</Text>{hands.slice(0,5).map(x=><Text key={x.id} style={s.body}>#{x.hand_no} · {x.voided?'Voided':x.result?.winner_name||'Open'} · {x.pot_chips} chips</Text>)}
+  </>}
+ </Panel>;
+}
+const s=StyleSheet.create({body:{fontSize:14,lineHeight:21,color:palette.muted},title:{fontSize:17,fontWeight:'700',color:palette.ink},input:{borderWidth:1,borderColor:palette.line,borderRadius:10,padding:12,color:palette.ink,backgroundColor:palette.bg},row:{flexDirection:'row',flexWrap:'wrap',gap:7}});

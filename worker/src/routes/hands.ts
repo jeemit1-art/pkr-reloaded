@@ -71,7 +71,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
   if(isLocked(game))return c.json({error:lockedMessage},409);
   const input=await c.req.json().catch(()=>null) as {
     dealer_seat?:unknown;sb_seat?:unknown;bb_seat?:unknown;
-    straddle?:unknown;mode?:unknown
+    straddle?:unknown;mode?:unknown;expected_hand_no?:unknown
   }|null;
   const dealer=input?.dealer_seat,small=input?.sb_seat,big=input?.bb_seat;
   const mode=input?.mode==='manual'?'manual':input?.mode===undefined||
@@ -108,6 +108,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
   const currentNo=game.current_hand_no||0;
   if(!Number.isSafeInteger(currentNo)||currentNo<0||currentNo>=1000000)
     return c.json({error:'Game hand counter needs review.'},409);
+  if(input?.expected_hand_no!==undefined&&input.expected_hand_no!==currentNo)return c.json({error:'Hand counter changed. Refresh the table.',code:'HAND_START_CONFLICT'},409);
   const nextNo=currentNo+1;
   const id=generateId();
   // An unfinished non-voided hand must be resolved before the next one.
@@ -346,7 +347,9 @@ hands.get('/games/:id/hands', authMiddleware, async (c) => {
   if (!game) return c.json({ error: 'Not found' }, 404);
   if (!await requireEventRole(c, game.event_id, 'member')) return c.json({ error: 'Forbidden' }, 403);
 
-  const handRows = await c.env.DB.prepare('SELECT * FROM hands WHERE game_id=? ORDER BY hand_no DESC').bind(gameId).all<any>();
+  const limitParam=c.req.query('limit');
+  if(limitParam!==undefined&&(!/^\d{1,2}$/.test(limitParam)||Number(limitParam)<1||Number(limitParam)>50))return c.json({error:'Invalid hand history limit'},400);
+  const handRows=limitParam===undefined?await c.env.DB.prepare('SELECT * FROM hands WHERE game_id=? ORDER BY hand_no DESC').bind(gameId).all<any>():await c.env.DB.prepare('SELECT * FROM hands WHERE game_id=? ORDER BY hand_no DESC LIMIT ?').bind(gameId,Number(limitParam)).all<any>();
   const results: any[] = [];
   for (const h of handRows.results) {
     const actions = await c.env.DB.prepare('SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at, rowid').bind(h.id).all<any>();
@@ -357,6 +360,23 @@ hands.get('/games/:id/hands', authMiddleware, async (c) => {
 });
 
 // ── Get single hand ──────────────────────────────────────────────────────────
+
+hands.get('/games/:id/hands/:handId/review-pots',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),handId=requiredRouteParam(c.req.param('handId'));
+ const game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
+ if(!hand||hand.voided||hand.mode!=='full'||hand.pot_chips<=0||isLocked(game)||await hasDeclaredWinner(c,handId))return c.json({error:'An open full hand with recorded chips is required.'},409);
+ const history=(await c.env.DB.prepare('SELECT id,display_name,action,chips FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid').bind(handId).all<{id:string;display_name:string;action:string;chips:number}>()).results;
+ const roster=(await c.env.DB.prepare('SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL').bind(gameId).all<{display_name:string;seat_number:number}>()).results;
+ try{
+  const review=calculateHandPots(history,roster);
+  if(review.grossChips!==hand.pot_chips||!review.pots.length)return c.json({error:'Recorded chips do not reconcile.'},409);
+  c.header('Cache-Control','private, no-store');
+  return c.json({game_id:gameId,hand_id:handId,pot_chips:hand.pot_chips,last_action_id:history[history.length-1]?.id??null,dealer_seat:hand.dealer_seat,seats:game.seats,roster,pots:review.pots,uncalledReturns:review.uncalledReturns});
+ }catch(e){return c.json({error:e instanceof Error?e.message:'Unable to reconcile pot.'},409);}
+});
+
 hands.get('/games/:id/hands/:handId', authMiddleware, async (c) => {
   const gameId = requiredRouteParam(c.req.param('id'));
   const handId = requiredRouteParam(c.req.param('handId'));
@@ -424,7 +444,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
   if (await hasDeclaredWinner(c, handId)) return c.json({ error: 'Hand has a declared winner. Undo the winner first.' }, 409);
 
   const input = await c.req.json().catch(() => null) as {
-    user_id?:unknown;display_name?:unknown;street?:unknown;action?:unknown;chips?:unknown
+    user_id?:unknown;display_name?:unknown;street?:unknown;action?:unknown;chips?:unknown;expected_last_action_id?:unknown
   } | null;
   const display_name = typeof input?.display_name === 'string' ? input.display_name.trim() : '';
   const street = input?.street;
@@ -535,6 +555,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
   // two hosts cannot both append moves based on the same stale turn. Winner
   // publication and game closure are also checked inside the write.
   const expectedLastActionId=historyRows.length?historyRows[historyRows.length-1].id:null;
+  if(input?.expected_last_action_id!==undefined&&input.expected_last_action_id!==expectedLastActionId)return c.json({error:'Hand actions changed. Refresh and review.',code:'HAND_ACTION_CONFLICT'},409);
   const id=generateId();
   const outcome=await c.env.DB.batch([
     c.env.DB.prepare(`
@@ -618,7 +639,7 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
   if (isLocked(game)) return c.json({ error: lockedMessage }, 409);
   if (!await verifyHandInGame(c, gameId, handId)) return c.json({ error: 'Hand not found in this game' }, 404);
 
-  const { winner_user_id, winner_name, hole_cards, split_pot, pot_winners } = await c.req.json();
+  const { winner_user_id, winner_name, hole_cards, split_pot, pot_winners, expected_last_action_id, expected_pot_chips } = await c.req.json();
   if (typeof winner_name!=='string' || !winner_name.trim() || winner_name.trim().length>120)
     return c.json({error:'A valid winner name is required'},400);
 
@@ -736,6 +757,7 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
       ).bind(handId).first<{id:string}>();
       expectedLastActionId=last?.id||null;
     }
+    if((expected_last_action_id!==undefined&&expected_last_action_id!==expectedLastActionId)||(expected_pot_chips!==undefined&&expected_pot_chips!==hand.pot_chips))return c.json({error:'Hand changed since review. Reload before saving.',code:'HAND_STATE_CONFLICT'},409);
     storedCards=serializeHandCards(hole_cards,allocations,hand.pot_chips,refunds);
   } catch(e) {
     if (e instanceof HandResultError) return c.json({ error:e.message },422);

@@ -44,7 +44,7 @@ jobs:
             export JAVA_HOME="$JAVA_HOME_17_X64"
             export PATH="$JAVA_HOME/bin:$PATH"
           fi
-          ./gradlew --no-daemon :app:assembleRelease
+          ./gradlew --no-daemon :app:assembleRelease || ./gradlew --no-daemon --refresh-dependencies :app:assembleRelease
       - name: Sign a disposable staging-only APK and verify package
         working-directory: native/android
         run: |

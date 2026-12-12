@@ -1,6 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {Action,Panel,openWebWorkspace,palette} from './NativeWorkspace';
+import GameTools from './GameTools';
+import {reviewedCashClose,requestId} from './game-tools-logic';
+import {closeSavedCash} from './api';
 import {getGames,getLiveGame,getRoomDetail,createGame,startGame,assignSeat,removeSeat,updateBuyin,updateCashout,getActorHistory,nativeWebOrigin} from './api';
 import type {Room,RoomMember} from './api';
 import {currency,savedDate,verifyGames,type SavedGame} from './records';
@@ -175,6 +178,19 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   }catch(e){if(valid())setAuditError(errorText(e))}
   finally{if(valid())setAuditBusy(false)}
  }
+ function closeCash(){
+  if(!detail)return;
+  try{
+   const expected=reviewedCashClose(detail),id=detail.id,key=requestId('native-close-');
+   confirm('Finalise cash game?','Record final results and settlement obligations only. No money will be transferred.',()=>void run(async()=>{
+    const latest=await fresh(id);
+    if(JSON.stringify(reviewedCashClose(latest))!==JSON.stringify(expected))throw Error('Saved amounts or seats changed. Review them again.');
+    const response=await closeSavedCash(id,expected,key);
+    if(response.game_id!==id||!response.settlement_id||response.variance!==0)throw Error('Settlement response not verified.');
+    const saved=await fresh(id);if(saved.status!=='settled')throw Error('Game closure was not verified.');
+   }));
+  }catch(e){setNotice(errorText(e));}
+ }
  const t=detail?totals(detail):null,editable=!!detail&&canEdit(detail)&&!busy;
  return <>
   <Panel title="Game management" kicker="HOST CONTROL">
@@ -228,9 +244,11 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     </>}
     <Action label="Close player" secondary disabled={busy} onPress={()=>setSelected(null)}/>
    </Panel>}
+   {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy}/>}
    {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
-    {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review final results in the existing settlement console.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
-    <Body>Final settlement, hand recording, tournament clock and live chip-stack management still use the established browser console. Native changes never calculate an unofficial live stack or write a settlement from a stale snapshot.</Body>
+    {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review the saved results before finalising.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
+    {detail.format==='cash'&&<Action label="Review and finalise cash game" disabled={!editable||!t?.balanced} onPress={closeCash}/>}
+    <Body>Native closure requires a fully reviewed cash game. Tournament finalisation and reopened paid settlements still require the established browser console.</Body>
     <Action label="Open full game console ↗" secondary onPress={()=>void openWebWorkspace(room.id,detail.id)}/>
    </Panel>}
    <Panel title="Financial change history" kicker="AUDIT">

@@ -99,6 +99,8 @@ def main():
     connection.executescript(actor_migration.read_text(encoding="utf-8"))
     history_migration = ROOT / "migrations/20261130_reviewed_history.sql"
     connection.executescript(history_migration.read_text(encoding="utf-8"))
+    mobile_migration = ROOT / "migrations/20261211_mobile_release.sql"
+    connection.executescript(mobile_migration.read_text(encoding="utf-8"))
     checked = 0
     dynamic = []
     problems = []

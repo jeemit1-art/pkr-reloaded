@@ -1,0 +1,28 @@
+// Run before store-distribution builds. Local development and the disposable
+// GitHub Android pilot intentionally remain independent of store credentials.
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const channel=process.env.PKR_RELEASE_CHANNEL||process.argv[2]||'';
+if(!channel){console.log('PKR local/pilot build: store signing preflight not requested.');process.exit(0);}
+const fail=m=>{console.error(m);process.exit(1);};
+const eas=JSON.parse(fs.readFileSync(path.join(root,'eas.json'),'utf8'));
+if(!['testflight','playtest','production'].includes(channel))fail('Unknown PKR store build profile.');
+const profile=eas.build[channel];
+if(profile.distribution!=='store'||profile.env.PKR_RELEASE_CHANNEL!==channel)fail('Invalid store build profile.');
+const actual=(process.env.EXPO_PUBLIC_API_URL||profile.env.EXPO_PUBLIC_API_URL).replace(/\/$/,'');
+if(actual!==profile.env.EXPO_PUBLIC_API_URL)fail('Store profile API does not match the selected environment.');
+const app=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8')).expo;
+const id=process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+if(!id||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))fail('Connect the owner-controlled Expo EAS project and set EXPO_PUBLIC_EAS_PROJECT_ID before signing.');
+if(app.extra?.eas?.projectId&&app.extra.eas.projectId!==id)fail('EAS project ID does not match app.json.');
+const lockPath=path.join(root,'package-lock.json');
+if(!fs.existsSync(lockPath))fail('Commit the reviewed native package-lock.json before store signing.');
+const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
+const lock=JSON.parse(fs.readFileSync(lockPath,'utf8'));
+if(lock.name!==pkg.name||lock.version!==pkg.version||!lock.packages?.[''])fail('Native lockfile does not match the application version.');
+for(const group of ['dependencies','devDependencies'])for(const [name,version] of Object.entries(pkg[group]||{})){
+ if(lock.packages[''][group]?.[name]!==version)fail('Native lockfile dependency mismatch: '+name);
+}
+console.log('PKR '+channel+' configuration preflight passed. Signing, store policy and device testing remain separate release gates.');

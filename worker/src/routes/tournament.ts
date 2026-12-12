@@ -192,6 +192,10 @@ tournament.post('/games/:id/tournament/next-level', authMiddleware, async (c) =>
   ).bind(gameId).first<any>();
   if(!state||state.status!=='running')
     return c.json({error:'Tournament is not running'},409);
+  const expected=await c.req.json().catch(()=>null) as {expected_status?:unknown;expected_level?:unknown;expected_started_at?:unknown}|null;
+  if(expected&&(expected.expected_status!==undefined||expected.expected_level!==undefined||expected.expected_started_at!==undefined)&&
+     (expected.expected_status!==state.status||expected.expected_level!==state.current_level||expected.expected_started_at!==(state.level_started_at??null)))
+    return c.json({error:'Tournament clock changed. Refresh before acting.',code:'TOURNAMENT_STATE_CONFLICT'},409);
   const nextLevel=state.current_level+1;
   const level=await c.env.DB.prepare(
     'SELECT * FROM tournament_levels WHERE game_id=? AND level_num=?'
@@ -200,8 +204,8 @@ tournament.post('/games/:id/tournament/next-level', authMiddleware, async (c) =>
   const now=Math.floor(Date.now()/1000);
   const result=await c.env.DB.prepare(
     "UPDATE tournament_state SET current_level=?,level_started_at=? "+
-    "WHERE game_id=? AND status='running' AND current_level=?"
-  ).bind(nextLevel,now,gameId,state.current_level).run();
+    "WHERE game_id=? AND status='running' AND current_level=? AND level_started_at IS ?"
+  ).bind(nextLevel,now,gameId,state.current_level,state.level_started_at).run();
   if(!result.meta.changes)return c.json({
     error:'Another host has already changed the tournament level.',
     code:'TOURNAMENT_STATE_CONFLICT',
@@ -255,6 +259,10 @@ tournament.post('/games/:id/tournament/pause', authMiddleware, async (c) => {
     'SELECT * FROM tournament_state WHERE game_id=?'
   ).bind(gameId).first<any>();
   if(!state)return c.json({error:'Tournament not found'},404);
+  const expected=await c.req.json().catch(()=>null) as {expected_status?:unknown;expected_level?:unknown;expected_started_at?:unknown}|null;
+  if(expected&&(expected.expected_status!==undefined||expected.expected_level!==undefined||expected.expected_started_at!==undefined)&&
+     (expected.expected_status!==state.status||expected.expected_level!==state.current_level||expected.expected_started_at!==(state.level_started_at??null)))
+    return c.json({error:'Tournament clock changed. Refresh before acting.',code:'TOURNAMENT_STATE_CONFLICT'},409);
   const now=Math.floor(Date.now()/1000);
   if(state.status==='running'){
     // Never trust client-supplied elapsed time: use the Worker clock.
