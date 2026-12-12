@@ -16,7 +16,7 @@ export default function TVPage(){
  const seconds=clockRemaining(data,status==='ready'?Math.max(now,checkedAt):checkedAt);
  const label=ts?.status==='running'?(status==='ready'?'Running':'Last confirmed · running'):ts?.status==='paused'?'Paused':ts?.status==='setup'?'Ready to start':ts?.status==='finished'||ts?.status==='completed'?'Completed':ts?.status==='cancelled'?'Cancelled':'Not configured';
  return <main className="pkr-role-surface pkr-tournament-display" data-testid="pkr-tournament-display">
-  <div className="pkr-tv-header"><PkrEntryBrand label="TOURNAMENT CLOCK"/><a className="btn btn-outline" href={'/games/'+encodeURIComponent(id)}>Back to game</a></div>
+  <div className="pkr-tv-header"><PkrEntryBrand label="TOURNAMENT CLOCK"/><a className="btn btn-outline" aria-label="Back to poker game" href={'/games/'+encodeURIComponent(id)}>Back to game</a></div>
   <SavedViewStatus status={status} checkedAt={checkedAt} refresh={()=>refresh()} label="clock"/>
   <section className="pkr-tv-main pkr-role-card">
    <span className="pkr-role-kicker" data-testid="pkr-tv-state">{label}</span>
