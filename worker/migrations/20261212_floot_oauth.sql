@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS pkr_floot_oauth_codes (
   google_sub TEXT NOT NULL,
   google_email TEXT NOT NULL,
   link_expected_sub TEXT,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  consumed_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_pkr_floot_oauth_expiry ON pkr_floot_oauth_codes(expires_at);

@@ -26,7 +26,7 @@ export function flootOrigin(env:Env):string|null{
  try{const u=new URL(value);return u.origin===value&&u.protocol==='https:'&&/^[a-z0-9-]+\.floot\.app$/.test(u.hostname)?value:null}catch{return null}
 }
 export function isFlootGoogleRequest(req:Request){const q=new URL(req.url).searchParams;return ['floot_origin','floot_state','floot_challenge','floot_link'].some(k=>q.has(k))}
-export function isFlootGoogleCallback(req:Request){return (new URL(req.url).searchParams.get('state')||'').startsWith(PREFIX)||((req.headers.get('Cookie')||'').split(';').some(c=>c.trim().startsWith(STATE_COOKIE+'='))&&new URL(req.url).searchParams.has('error')&&!new URL(req.url).searchParams.has('state'))}
+export function isFlootGoogleCallback(req:Request){return (new URL(req.url).searchParams.get('state')||'').startsWith(PREFIX)}
 function headers(){return new Headers({'Cache-Control':'no-store, private','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'})}
 function json(data:unknown,status=200){const h=headers();h.set('Content-Type','application/json');return new Response(JSON.stringify(data),{status,headers:h})}
 function stateCookie(value:string,maxAge:number){return STATE_COOKIE+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+maxAge}
@@ -122,7 +122,7 @@ export async function completeFlootGoogle(req:Request,env:Env){
   }
   if(!account)return fail('link_required');
   // Only successful, verified Google sign-ins allocate a database code.
-  // Atomic DELETE RETURNING at exchange ensures single-use even under races.
+  // Atomic UPDATE RETURNING at exchange ensures single-use even under races.
   const code=random();
   await env.DB.batch([
    env.DB.prepare('DELETE FROM pkr_floot_oauth_codes WHERE expires_at<=unixepoch()'),
@@ -137,7 +137,7 @@ export async function exchangeFlootGoogle(req:Request,env:Env){
  const body=await req.json().catch(()=>null) as {origin?:string;code?:string;verifier?:string;state?:string}|null;
  if(body?.origin!==origin||!OPAQUE.test(body.code||'')||!OPAQUE.test(body.verifier||'')||!OPAQUE.test(body.state||''))return json({error:'Invalid sign-in exchange.'},400);
  try{
-  const row=await env.DB.prepare('DELETE FROM pkr_floot_oauth_codes WHERE code_hash=? AND origin=? AND challenge=? AND client_state=? AND expires_at>unixepoch() RETURNING user_id,google_sub,google_email,link_expected_sub').bind(await sha(body.code!),origin,await sha(body.verifier!),body.state!).first<CodeRow>();
+  const row=await env.DB.prepare('UPDATE pkr_floot_oauth_codes SET consumed_at=unixepoch() WHERE code_hash=? AND origin=? AND challenge=? AND client_state=? AND expires_at>unixepoch() AND consumed_at IS NULL RETURNING user_id,google_sub,google_email,link_expected_sub').bind(await sha(body.code!),origin,await sha(body.verifier!),body.state!).first<CodeRow>();
   if(!row)return json({error:'Sign-in expired or invalid. Try Google again.'},401);
   if(row.link_expected_sub){
    // Never merge accounts or reassign a Google identity. The original PKR
