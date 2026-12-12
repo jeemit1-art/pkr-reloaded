@@ -99,6 +99,8 @@ def main():
     connection.executescript(actor_migration.read_text(encoding="utf-8"))
     history_migration = ROOT / "migrations/20261130_reviewed_history.sql"
     connection.executescript(history_migration.read_text(encoding="utf-8"))
+    # Floot OAuth codes are additive and rehearsed in this disposable database only.
+    connection.executescript((ROOT / 'migrations/20261212_floot_oauth.sql').read_text(encoding='utf-8'))
     checked = 0
     dynamic = []
     problems = []
