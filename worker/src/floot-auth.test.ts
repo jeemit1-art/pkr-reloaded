@@ -30,7 +30,7 @@ function fixture(){
     }
     return {meta:{changes:0}}
    }});
-   return {bind:bound}
+   return {...bound(),bind:bound}
   },
   async batch(statements:any[]){
    for(const s of statements)if(s.sql.startsWith('INSERT INTO pkr_floot_oauth_codes')){
@@ -77,7 +77,7 @@ describe('PKR Floot Google login',()=>{
   const authorization=new URL(start.headers.get('Location')!);expect(authorization.searchParams.get('code_challenge_method')).toBe('S256');
   expect((await callback(f.env,start,'wrong')).status).toBe(400);expect(net).not.toHaveBeenCalled();
   const finish=await callback(f.env,start),params=fragment(finish),code=params.get('pkr_google_code')!;
-  expect(params.get('pkr_google_state')).toBe(clientState);expect(code.length).toBe(43);expect(new URL(finish.headers.get('Location')!).origin).toBe(origin);
+  expect(params.get('pkr_google_error')).toBeNull();expect(params.get('pkr_google_state')).toBe(clientState);expect(code).toHaveLength(43);expect(new URL(finish.headers.get('Location')!).origin).toBe(origin);
   expect(net.mock.calls[0][1]?.body?.toString()).toContain('code_verifier=');
   expect((await exchange(f.env,code,'x'.repeat(43))).status).toBe(401);
   expect((await exchange(f.env,code,verifier,'x'.repeat(43))).status).toBe(401);
@@ -96,7 +96,7 @@ describe('PKR Floot Google login',()=>{
   expect(start.status).toBe(200);const data=await start.json() as {url:string};
   expect(data.url).not.toContain('existing-player');expect(data.url).not.toContain(token);
   const g=await beginFlootGoogle(new Request(data.url),f.env);
-  const finish=await callback(f.env,g);const code=fragment(finish).get('pkr_google_code')!;
+  const finish=await callback(f.env,g);expect(fragment(finish).get('pkr_google_error')).toBeNull();const code=fragment(finish).get('pkr_google_code')!;
   expect(f.users[1].google_sub).toBe('approval:old');
   const r=await exchange(f.env,code);expect(r.status).toBe(200);expect(f.users[1]).toMatchObject({id:'existing-player',name:'Original Player',google_sub:'222'});
   const result=await r.json() as {token:string};expect((await verifyJWT(result.token,f.env.JWT_SECRET))?.sub).toBe('existing-player');expect(f.users).toHaveLength(2)
