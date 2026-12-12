@@ -1,0 +1,29 @@
+{
+  "expectedFlootVersion": null,
+  "replace": {
+    "endpoints/pkr-live_POST.schema.ts": [
+      [
+        "import {schema as existingSchema,PkrError} from \"./pkr-staging_POST.schema\";",
+        "import {PkrError} from \"../helpers/pkrRequestError\";"
+      ],
+      [
+        "const liveRead=existingSchema.refine(v=>(readOperations as readonly string[]).includes(v.op),\"Live mode supports saved record reads only.\");",
+        "// Independent read allowlist: importing the staging schema here creates a\n// circular dependency with its live request dispatcher in the Floot preview.\nconst recordId=z.string().min(1).max(256).regex(/^[A-Za-z0-9_.:-]+$/).refine(v=>v!==\".\"&&v!==\"..\",\"Invalid record identifier.\");\nconst liveRead=z.union([\n z.object({op:z.literal(\"rooms\"),args:z.object({}).strict()}).strict(),\n z.object({op:z.enum([\"room\",\"games\",\"game\",\"leaders\",\"ledger\",\"board\",\"tournament\",\"hands\",\"notices\",\"preferences\",\"quiet\",\"waitlist\",\"polls\"]),args:z.object({id:recordId}).strict()}).strict(),\n z.object({op:z.literal(\"hand\"),args:z.object({id:recordId,other:recordId}).strict()}).strict()\n]);"
+      ]
+    ],
+    "endpoints/pkr-staging_POST.schema.ts": [
+      [
+        "import superjson from \"superjson\";",
+        "import superjson from \"superjson\";\nimport {PkrError} from \"../helpers/pkrRequestError\";\nexport {PkrError};"
+      ],
+      [
+        "export class PkrError extends Error{constructor(message:string,public status:number){super(message);this.name=\"PkrError\"}}",
+        "// Request errors are shared through the independent pkrRequestError helper."
+      ]
+    ]
+  },
+  "addOrReplace": {
+    "helpers/pkrRequestError.tsx": "/** Independent request error type. No endpoint-schema imports. */\nexport class PkrError extends Error {\n constructor(message:string,public status:number){\n  super(message);this.name=\"PkrError\"\n }\n}\n",
+    "helpers/pkrSchemaImports.spec.tsx": "import {schema as live} from \"../endpoints/pkr-live_POST.schema\";\nimport {schema as staging,PkrError as StageError} from \"../endpoints/pkr-staging_POST.schema\";\nimport {PkrError} from \"./pkrRequestError\";\ndescribe(\"PKR independent endpoint schemas\",()=>{\n it(\"initialises both schemas without a circular dependency\",()=>{\n  expect(live.safeParse({op:\"rooms\",args:{}}).success).toBeTrue();\n  expect(staging.safeParse({op:\"rooms\",args:{}}).success).toBeTrue();\n  expect(new PkrError(\"fixture\",401) instanceof StageError).toBeTrue()\n });\n it(\"keeps live writes rejected and validates identifiers\",()=>{\n  expect(live.safeParse({op:\"game\",args:{id:\"fixture\"}}).success).toBeTrue();\n  expect(live.safeParse({op:\"hand\",args:{id:\"fixture\",other:\"hand-fixture\"}}).success).toBeTrue();\n  expect(live.safeParse({op:\"game\",args:{id:\"..\"}}).success).toBeFalse();\n  expect(live.safeParse({op:\"game\",args:{id:\"fixture\",url:\"https://example.test\"}}).success).toBeFalse();\n  expect(live.safeParse({op:\"schedule\",args:{id:\"fixture\"}}).success).toBeFalse()\n });\n});"
+  }
+}

@@ -1,0 +1,7 @@
+# Priority hotfix — Floot login preview schema import cycle
+
+Reported by Jimmy: `Cannot read properties of undefined (reading 'refine')` in endpoints/pkr-live_POST.schema.ts, loaded by PkrLiveEntry and _index. The previously authored source imports the staging schema into the live schema, while the staging dispatcher dynamically imports the live schema. Floot's VirtualFS runtime can initialise the live module before the staging schema is defined even when TypeScript succeeds.
+
+The live file could not be reopened: Floot's free daily build quota is exhausted (fresh refusal). This manifest is a targeted proposed patch against the previously authored source, NOT yet applied or verified. On reset, read both exact current schema files together. Verify anchors once; adjust only if needed. Apply this hotfix BEFORE the pending Google and advanced host manifests. Set the actual current Floot version in the patch request; no guessing. Reuse the prepare script from the Google manifest. The independent error helper preserves instanceof checks and the read-only allowlist keeps strict ID and input validation. No changes to production auth, financial permissions, account records or publishing.
+
+Acceptance: check that actual _index loads in the Floot browser (not just TypeScript), direct import regression, typecheck and existing safety and UI tests. Verify no live credential is solicited in preview. Then continue the pending Google release. Do not claim the preview is fixed until browser verification passes.
