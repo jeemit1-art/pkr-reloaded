@@ -35,3 +35,9 @@
 .pkr-alert-empty{text-align:center;padding:27px 8px;color:#CAD6EE}
 @media(min-width:760px){.pkr-alert-centre{bottom:22px}.pkr-alert-overlay{padding-top:55px;padding-bottom:25px}}
 @media(max-width:350px){.pkr-alert-bell-word{display:none}.pkr-alert-bell{padding:9px 12px!important}.pkr-alert-panel header{padding:13px}}
+
+/* Table view has a reserved header slot instead of the floating Alerts pill. */
+html body .pkr-alert-centre.pkr-alert-centre--inline{position:relative!important;inset:auto!important;right:auto!important;bottom:auto!important;flex:0 0 auto;z-index:4}
+html body .pkr-alert-centre--inline .pkr-alert-bell{min-height:42px;padding:7px 10px!important;border-radius:10px!important;background:#132840!important;box-shadow:none!important}
+html body .pkr-alert-centre--inline .pkr-alert-bell-word{display:none}
+html body .pkr-alert-centre--inline .pkr-alert-overlay{z-index:1200}

@@ -17,7 +17,8 @@ export default function AppExperience({children}:{children:ReactNode}){
   const [online,setOnline]=useState(true);
   const [workerUpdateReady,setWorkerUpdateReady]=useState(false);
   const updates=useAppUpdateState(workerUpdateReady);
-  const inGame=/^\/games\/[^/]+\/(play|tv)\/?$/.test(pathname);
+  const memberLive=/^\/games\/live\/[^/]+\/?$/.test(pathname);
+  const inGame=memberLive||/^\/games\/[^/]+\/(play|tv)\/?$/.test(pathname);
   const appRoute=/^\/(instant|dashboard|events|games|results|payments|account|insights|schedule|install)(\/|$)/.test(pathname);
 
   useEffect(()=>{
@@ -59,7 +60,7 @@ export default function AppExperience({children}:{children:ReactNode}){
     let nav:Element|null=null;
     const measure=()=>{
       const height=nav instanceof HTMLElement&&getComputedStyle(nav).display!=='none'?nav.getBoundingClientRect().height:0;
-      root.style.setProperty('--pkr-navigation-height',height>0?height+'px':inGame?'calc(90px + env(safe-area-inset-bottom))':'0px');
+      root.style.setProperty('--pkr-navigation-height',height>0?height+'px':inGame&&!memberLive?'calc(90px + env(safe-area-inset-bottom))':'0px');
     };
     const findNav=()=>{
       const next=document.querySelector(inGame?'.game-tabs':'.pkr-universal-bottom-nav');
@@ -72,7 +73,7 @@ export default function AppExperience({children}:{children:ReactNode}){
     mutations.observe(document.body,{childList:true,subtree:true});
     window.addEventListener('resize',measure);
     return()=>{mutations.disconnect();observer?.disconnect();window.removeEventListener('resize',measure);};
-  },[pathname,inGame]);
+  },[pathname,inGame,memberLive]);
 
   useEffect(()=>{
     if(!('serviceWorker' in navigator))return;

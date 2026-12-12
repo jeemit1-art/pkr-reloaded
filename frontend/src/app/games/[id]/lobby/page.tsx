@@ -2,7 +2,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import PkrGlyph from '@/components/PkrGlyph';
-import { api, LobbyData, fmtDate, waLink, getToken } from '@/lib/api';
+import {api,type LobbyData,type GameDetail,fmt,fmtSign,fmtDate,waLink,getToken} from '@/lib/api';
+import {useSavedView} from '@/lib/use-saved-view';
+import {recordedPlayer,recordedBank} from '@/lib/saved-view-records';
+import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
 import {
   isPWAInstalled, isIOS, isSafari, canUsePush,
   getNotificationPermission, isPushSubscribedToEvent, subscribePush,
@@ -12,8 +15,14 @@ type InstallState = 'checking' | 'not_installed' | 'installed_no_push' | 'push_d
 
 export default function LobbyPage() {
   const { id } = useParams<{id:string}>();
-  const [data, setData]         = useState<LobbyData|null>(null);
-  const [error, setError]       = useState('');
+  const read=useCallback(async(signal:AbortSignal)=>{
+    const g=await api.games.get(id,{signal,cache:'no-store'});
+    if(!g||g.id!==id||!g.event_id||!Array.isArray(g.players)||!Array.isArray(g.rsvps))throw Error('Saved game response could not be verified.');
+    recordedBank(g.players,g.buy_in);
+    return {game:g,event:{id:g.event_id,name:g.event_name||'Your poker club'},players:g.players,rsvps:g.rsvps} as LobbyData&{game:GameDetail};
+  },[id]);
+  const saved=useSavedView(id,read,10000),{data,status,checkedAt,refresh}=saved;
+  const fresh=status==='ready';
   const [name, setName]         = useState('');
   const [wa, setWa]             = useState('');
   const [sending, setSending]   = useState(false);
@@ -26,22 +35,12 @@ export default function LobbyPage() {
   const router = useRouter();
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
-  // Load game data
-  useEffect(() => {
-    api.games.lobby(id).then(d => {
-      setData(d);
-      // Check if logged-in user is host/cohost
-      if (getToken()) {
-        Promise.all([api.auth.me(), api.events.get(d.event.id)])
-          .then(([u, ev]: any) => {
-            const me = (ev.members||[]).find((m:any) => m.id === u.id);
-            setIsHost(me?.role === 'host' || me?.role === 'cohost');
-          }).catch(() => {});
-      }
-    }).catch(() => setError('Game not found'));
-    const t = setInterval(() => api.games.lobby(id).then(setData).catch(() => {}), 10000);
-    return () => clearInterval(t);
-  }, [id]);
+  useEffect(()=>{
+    let active=true;setIsHost(false);
+    if(data?.event.id&&getToken())Promise.all([api.auth.me(),api.events.get(data.event.id)])
+      .then(([u,ev])=>{if(active)setIsHost(ev.members.some(m=>m.id===u.id&&(m.role==='host'||m.role==='cohost')))}).catch(()=>{});
+    return()=>{active=false};
+  },[id,data?.event.id]);
 
   // Determine install + push state
   const checkState = useCallback(async () => {
@@ -65,19 +64,20 @@ export default function LobbyPage() {
     try {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { setInstallState('push_denied'); return; }
-      // Pass displayName so targeted notifications (buyin/cashout) can reach this device
-      const ok = await subscribePush(data!.event.id, undefined, playerName);
+      // Use the verified account rather than a typed player name.
+      const account=await api.auth.me();
+      const ok = await subscribePush(data!.event.id,account.id,account.name);
       if (ok) setInstallState('subscribed');
     } catch(e) { console.error(e); }
     finally { setSubscribing(false); }
   }
 
   async function handleRsvp(status: string) {
-    if (!name.trim()) return;
+    if (!name.trim()||!fresh||sending||data?.game.status!=='scheduled') return;
     setSending(true);
     try {
-      const res = await api.games.rsvp(id, { display_name: name.trim(), whatsapp: wa || undefined, status });
-      setData(d => d ? { ...d, rsvps: res.rsvps } : d);
+      await api.games.rsvp(id, { display_name: name.trim(), whatsapp: wa || undefined, status });
+      refresh(true);
       setDone(true);
       // After RSVP, try to subscribe for push if PWA is installed
       if (isPWAInstalled() && canUsePush() && installState !== 'subscribed') {
@@ -88,39 +88,36 @@ export default function LobbyPage() {
       // are intentionally rejected. Take the player to the supported board.
       if(String(e.message||'').includes('updated RSVP board'))
         router.push('/games/'+id+'/rsvp');
-      else alert(e.message);
+      else {refresh(true);alert((e.message||'RSVP could not be confirmed')+' Check the saved RSVP before retrying.');}
     }
     finally { setSending(false); }
   }
 
-  if (error) return (
-    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center'}}>
-      <div className="card" style={{padding:32,textAlign:'center'}}><p style={{color:'var(--red)',fontSize:14}}>{error}</p></div>
-    </div>
-  );
-  if (!data) return <Loader />;
+  if(!data)return <SavedViewEmpty title="Game lobby" refresh={()=>refresh()}>{status==='loading'?'Loading your game…':saved.error}</SavedViewEmpty>;
 
   const { game, event, rsvps, players } = data;
   const gameWithToken = game as typeof game & { live_token?: string; lobby_views?: number; format?: string };
   const yesCount = rsvps.filter(r => r.status === 'yes').length;
   const maybeCount = rsvps.filter(r => r.status === 'maybe').length;
   const isLive = game.status === 'active' || game.status === 'settled';
+  const canRsvp=game.status==='scheduled'&&fresh;
   const ios = isIOS();
   const safari = isSafari();
 
   return (
-    <div className="pkr-classic-lobby" style={{minHeight:'100vh',background:'var(--bg)',paddingBottom:80}}>
+    <div className="pkr-classic-lobby pkr-role-surface pkr-modern-lobby" style={{minHeight:'100vh',background:'var(--bg)',paddingBottom:80}}>
       <div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,
         color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}><PkrGlyph name="spade" size={420}/></div>
 
       {/* Header */}
       <div style={{background:'var(--bg2)',borderBottom:'1px solid var(--border-sub)',position:'relative',overflow:'hidden'}}>
         <div style={{position:'absolute',top:0,left:0,right:0,height:1,background:'linear-gradient(90deg,transparent,var(--pkr-personal-accent-line),transparent)'}}/>
-        <div className="pkr-classic-lobby-top" style={{maxWidth:480,margin:'0 auto',padding:'16px 20px'}}>
+        <div className="pkr-classic-lobby-top" style={{maxWidth:960,margin:'0 auto',padding:'16px 20px'}}>
+          <PkrEntryBrand label="GAME LOBBY"/>
           <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12}}>
             <div>
               <div style={{fontSize:9,letterSpacing:'0.22em',textTransform:'uppercase',color:'var(--gold)',fontFamily:'var(--font-body),sans-serif',fontWeight:500,marginBottom:6}}>
-                <PkrGlyph name="spade" size={14}/> PKR — Pre-Game Lobby
+                {game.status==='active'?'LIVE GAME':game.status==='settled'?'SAVED GAME':'UPCOMING GAME'}
               </div>
               <div className="display" style={{fontSize:22,color:'var(--white)',fontWeight:500,lineHeight:1.1}}>{event.name}</div>
             </div>
@@ -148,7 +145,8 @@ export default function LobbyPage() {
         </div>
       </div>
 
-      <div className="pkr-classic-lobby-main" style={{maxWidth:480,margin:'0 auto',padding:'18px 16px',position:'relative',zIndex:1}}>
+      <div className="pkr-classic-lobby-main" style={{maxWidth:960,margin:'0 auto',padding:'18px 16px',position:'relative',zIndex:1}}>
+        <SavedViewStatus status={status} checkedAt={checkedAt} refresh={()=>refresh()} label="game records"/>
 
         {/* ── HOST CONTROLS ── */}
         {isHost && game.status === 'scheduled' && (
@@ -157,7 +155,7 @@ export default function LobbyPage() {
               className="btn btn-primary"
               style={{width:'100%',fontSize:14,padding:'14px',marginBottom:8,
                 background:'var(--pkr-personal-primary)',color:'var(--pkr-personal-on-dark)'}}
-              disabled={starting}
+              disabled={starting||!fresh}
               onClick={async () => {
                 setStarting(true);
                 try {
@@ -185,8 +183,9 @@ export default function LobbyPage() {
           </div>
         )}
 
+        {isLive&&<LiveScoreboard game={game} fresh={fresh}/>}
         {/* ── INSTALL + PUSH BANNER ── */}
-        {installState === 'not_installed' && (
+        {installState === 'not_installed' && !isLive && (
           <div style={{background:'var(--bg2)',border:'1px solid var(--pkr-personal-accent-line)',borderRadius:3,
             marginBottom:16,position:'relative',overflow:'hidden'}}>
             <div style={{position:'absolute',top:0,left:0,right:0,height:1,background:'linear-gradient(90deg,transparent,var(--pkr-personal-accent-line),transparent)'}}/>
@@ -328,10 +327,6 @@ export default function LobbyPage() {
           </div>
         )}
 
-        {/* Fix #3: Live game — show scorecard inline for late arrivals */}
-        {game.status === 'active' && (
-          <LiveScoreboard gameId={id} liveToken={gameWithToken.live_token} />
-        )}
         {game.status === 'settled' && (
           <div style={{background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:3,
             padding:'12px 16px',marginBottom:16,textAlign:'center'}}>
@@ -341,14 +336,14 @@ export default function LobbyPage() {
           </div>
         )}
 
-        {!isLive&&<button type="button" className="btn btn-primary"
+        {canRsvp&&<button type="button" className="btn btn-primary"
           style={{width:'100%',padding:'12px',marginBottom:12,borderRadius:9}}
           onClick={()=>router.push('/games/'+id+'/rsvp')}>
           <PkrGlyph name="table"/> View live RSVP & choose your seat →
         </button>}
 
         {/* RSVP form */}
-        {!done && !isLive && (
+        {!done && canRsvp && (
           <div className="card-gold" style={{padding:'20px',marginBottom:14}}>
             <div style={{fontSize:10,letterSpacing:'0.18em',textTransform:'uppercase',color:'var(--gold)',
               fontFamily:'var(--font-body),sans-serif',fontWeight:500,marginBottom:14}}>Your RSVP</div>
@@ -424,7 +419,7 @@ export default function LobbyPage() {
         )}
 
         {/* Seated players */}
-        {players.length > 0 && (
+        {players.length > 0 && !isLive && (
           <div className="card">
             <div className="section-header">At the Table</div>
             {players.map((p, i) => (
@@ -449,81 +444,22 @@ export default function LobbyPage() {
   );
 }
 
-function Loader() {
-  return (
-    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center'}}>
-      <div className="display" style={{fontSize:48,color:'var(--gold)',opacity:0.5}}>PKR</div>
-    </div>
-  );
-}
-
-// ── Fix #3: Inline live scoreboard shown to late arrivals on lobby page ──────
-function LiveScoreboard({ gameId, liveToken }: { gameId:string; liveToken?:string }) {
-  const [live, setLive] = useState<any>(null);
-  const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-
-  useEffect(()=>{
-    if (!liveToken) return;
-    api.games.live(liveToken).then(setLive).catch(()=>{});
-    const t = setInterval(()=>{ api.games.live(liveToken).then(setLive).catch(()=>{}); }, 8000);
-    return ()=>clearInterval(t);
-  },[liveToken]);
-
-  if (!liveToken) return null;
-
-  return (
-    <div style={{marginBottom:16}}>
-      <div style={{background:'var(--pkr-personal-accent-surface)',border:'1px solid var(--pkr-personal-accent-line)',borderRadius:3,
-        padding:'10px 14px',marginBottom:8,display:'flex',alignItems:'center',justifyContent:'space-between'}}>
-        <div style={{display:'flex',alignItems:'center',gap:8}}>
-          <span style={{width:7,height:7,borderRadius:'50%',background:'var(--green)',display:'inline-block',
-            boxShadow:'0 0 6px var(--pkr-personal-gain-line)'}}/>
-          <span style={{fontSize:12,color:'var(--gold)',fontFamily:'var(--font-body),sans-serif',fontWeight:500}}>
-            Game is Live — Scores updating
-          </span>
-        </div>
-        <a href={`${appUrl}/games/live/${liveToken}`} style={{fontSize:10,color:'var(--muted)',textDecoration:'none',
-          fontFamily:'var(--font-body),sans-serif',letterSpacing:'0.08em'}}>
-          Full view →
-        </a>
-      </div>
-
-      {live && (
-        <div style={{background:'var(--bg2)',border:'1px solid var(--border-sub)',borderRadius:3,overflow:'hidden'}}>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:0,
-            borderBottom:'1px solid var(--border-sub)'}}>
-            {[
-              {l:'Buy-ins', v:`$${(live.totalIn/100).toFixed(0)}`},
-              {l:'Cashouts', v:`$${(live.totalOut/100).toFixed(0)}`},
-              {l:'In Bank', v:`$${(live.bank/100).toFixed(0)}`},
-            ].map((s,i)=>(
-              <div key={s.l} style={{padding:'10px 8px',textAlign:'center',
-                borderRight:i<2?'1px solid var(--border-sub)':'none'}}>
-                <div style={{fontSize:15,color:'var(--white)',fontWeight:500,fontFamily:'var(--font-display),serif'}}>{s.v}</div>
-                <div style={{fontSize:9,color:'var(--faint)',textTransform:'uppercase',letterSpacing:'0.14em',
-                  fontFamily:'var(--font-body),sans-serif',marginTop:2}}>{s.l}</div>
-              </div>
-            ))}
-          </div>
-          {[...live.players].sort((a:any,b:any)=>(b.buy_ins||0)-(a.buy_ins||0)).map((p:any,i:number)=>{
-            const net = p.cashout != null ? p.cashout - p.buy_ins : null;
-            return (
-              <div key={i} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 14px',
-                borderBottom:'1px solid var(--border-sub)'}}>
-                <span style={{fontSize:10,color:'var(--faint)',width:16,textAlign:'center'}}>{p.seat_number||i+1}</span>
-                <span style={{flex:1,fontSize:13,color:'var(--white)',fontFamily:'var(--font-display),serif'}}>{p.display_name}</span>
-                <span style={{fontSize:11,color:'var(--muted)',fontFamily:'var(--font-body),sans-serif'}}>×{p.buy_ins}</span>
-                {net!=null && (
-                  <span style={{fontSize:13,fontWeight:600,color:net>0?'var(--green)':net<0?'var(--red)':'var(--muted)',
-                    fontFamily:'var(--font-display),serif'}}>
-                    {net>0?'+':''}{(net/100).toFixed(0)}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+// Read the same snapshot as the lobby, never a separate scoreboard poll.
+function LiveScoreboard({game,fresh}:{game:GameDetail;fresh:boolean}){
+ const rows=[...game.players].sort((a,b)=>(a.seat_number??999)-(b.seat_number??999));
+ const bank=recordedBank(rows,game.buy_in),money=(n:number|null)=>n===null?'Not verified':fmt(n);
+ return <section className="pkr-role-card pkr-lobby-scoreboard" data-testid="pkr-lobby-scoreboard">
+  <div className="pkr-role-heading"><div><span className="pkr-role-kicker">{game.status==='settled'?'SAVED RESULTS':fresh?'LIVE TABLE':'LAST CONFIRMED TABLE'}</span><h2>At the table</h2></div>
+   {game.status==='settled'&&game.results_token?<a className="btn btn-outline" href={'/games/results/'+encodeURIComponent(game.results_token)}>View results</a>:game.live_token?<a className="btn btn-outline" href={'/games/live/'+encodeURIComponent(game.live_token)}>Full table</a>:null}
+  </div>
+  <div className="pkr-role-metrics">{[{label:'Buy-ins',v:bank.invested},{label:'Cashed out',v:bank.cashed},{label:'Bank remaining',v:bank.bank}].map(x=><div key={x.label}><span>{x.label}</span><strong>{money(x.v)}</strong></div>)}</div>
+  {bank.legacy&&<p className="pkr-role-note">Some older buy-ins use the saved club default where a recorded total is missing. These amounts are estimates; unverified net results are not inferred.</p>}
+  {rows.map((p,i)=>{const a=recordedPlayer(p,game.buy_in);return <article className="pkr-role-player" key={p.user_id||i} data-testid="pkr-lobby-player">
+   <span className="pkr-role-avatar" aria-hidden="true">{p.display_name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()}</span>
+   <div><strong>{p.display_name}</strong><small>{p.seat_number===null?'Unseated':'Seat '+p.seat_number} · {p.buy_ins} buy-in{p.buy_ins===1?'':'s'}</small></div>
+   <div className="pkr-role-player-money"><span>{a.legacy?'Estimated in':'Recorded in'}</span><strong>{money(a.invested)}</strong></div>
+   <div className={'pkr-role-player-money '+(a.net===null?'':a.net>0?'gain':a.net<0?'loss':'')}><span>{a.cashed?'Net result':'Status'}</span><strong>{a.cashed?a.net===null?'Not verified':fmtSign(a.net):p.buy_ins>0?'In play':'Seated'}</strong></div>
+  </article>})}
+  {!rows.length&&<p className="pkr-role-note">No saved player records yet.</p>}
+ </section>;
 }
