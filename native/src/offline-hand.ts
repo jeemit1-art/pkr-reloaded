@@ -1,6 +1,7 @@
 
 import type {NativeHand} from './api';
 import type {LiveDetail} from './host-records';
+import {localLayout,validateStackEvidence,checkMove,resultAccounting,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
 export const observedStreets=['pre','flop','turn','river'] as const;
 export const observedActions=['post','straddle','fold','check','call','bet','raise','allin'] as const;
 type Street=typeof observedStreets[number];type Action=typeof observedActions[number];
@@ -8,11 +9,12 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[]};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number};stack?:StackEvidence;result?:LocalResult};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const actionId=(v:unknown):v is string=>typeof v==='string'&&/^native-observed-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
+export const localHandId=(v:unknown):v is string=>typeof v==='string'&&/^native-hand-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const street=(v:unknown):v is Street=>typeof v==='string'&&(observedStreets as readonly string[]).includes(v);
 const action=(v:unknown):v is Action=>typeof v==='string'&&(observedActions as readonly string[]).includes(v);
 const validBoard=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=5&&v.every(c=>typeof c==='string'&&/^[2-9TJQKA][♠♥♦♣]$/.test(c))&&new Set(v).size===v.length;
@@ -25,7 +27,7 @@ export function handRoster(g:LiveDetail):HandRoster[]{
  return rows;
 }
 export function actionFingerprint(rows:NativeHand['actions']){
- if(!Array.isArray(rows)||rows.length>2000||rows.some(a=>!a||!id(a.id)||!(a.user_id===null||id(a.user_id))||typeof a.display_name!=='string'||!street(a.street)||!action(a.action)||!n(a.chips))||
+ if(!Array.isArray(rows)||rows.length>2200||rows.some(a=>!a||!id(a.id)||!(a.user_id===null||id(a.user_id))||typeof a.display_name!=='string'||!street(a.street)||!action(a.action)||!n(a.chips))||
    new Set(rows.map(a=>a.id)).size!==rows.length)throw Error('Saved hand action history is invalid.');
  return JSON.stringify(rows.map(a=>[a.id,a.user_id,a.display_name,a.street,a.action,a.chips]));
 }
@@ -48,13 +50,39 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
   new Set(r.actions.map(a=>a.id)).size!==r.actions.length)throw Error('Invalid local action journal.');
  let previous=observedStreets.indexOf(r.base.street);
  for(const a of r.actions){const index=observedStreets.indexOf(a.street);if(index<previous)throw Error('Observed streets cannot go backwards.');previous=index;}
+ if(r.start&&(!localHandId(r.hand)||r.mode!=='full'||!n(r.start.capacity)||r.start.capacity<2||r.start.capacity>15||!n(r.start.previous)||r.start.previous>=1000000||r.number!==r.start.previous+1||r.base.count!==0||r.base.pot!==0||r.base.board.length||(!r.stack&&(r.actions.length||r.board.length||r.result))))throw Error('Invalid prepared next hand.');
+ validateStackEvidence(r);
+ if(r.result){
+  if(!resultId(r.result.id)||!Array.isArray(r.result.choices)||r.result.choices.some(x=>!Array.isArray(x)||x.some(seat=>!n(seat))))throw Error('Invalid observed result.');
+  resultAccounting(r,r.result.choices);
+ }
  return r;
 }
-export const pendingHand=(r:HandJournal)=>r.actions.length>0||JSON.stringify(r.board)!==JSON.stringify(r.base.board);
+export const pendingHand=(r:HandJournal)=>!!(r.start&&r.stack)||!!r.result||r.actions.length>0||JSON.stringify(r.board)!==JSON.stringify(r.base.board);
+export function prepareNextHand(g:LiveDetail,owner:string,session:string,handId:string,emptyHash:string,rosterHash:string,now=Date.now()){
+ const previous=g.current_hand_no??0;
+ if(!localHandId(handId)||!n(previous)||previous>=1000000)throw Error('Saved hand counter needs review.');
+ const h:NativeHand={id:handId,game_id:g.id,hand_no:previous+1,dealer_seat:0,sb_seat:0,bb_seat:0,straddle:0,mode:'full',voided:0,board:[],pot_chips:0,actions:[],result:null};
+ return readHandJournal(JSON.stringify({...prepareHand(g,h,owner,session,emptyHash,rosterHash,now),start:{capacity:g.seats,previous}}),session,now);
+}
+export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now()){
+ if(!r.start||r.stack||pendingHand(r))throw Error('Prepare a new local hand first.');
+ const layout=localLayout(r,r.start.capacity,dealer);
+ return readHandJournal(JSON.stringify({...r,stack:{layout,opening:opening.slice().sort((a,b)=>a[0]-b[0]),history:[]}}),r.session,now);
+}
+export function recordLocalResult(r:HandJournal,id:string,choices:number[][],now=Date.now()){
+ if(r.result)throw Error('An observed result is already recorded.');
+ return readHandJournal(JSON.stringify({...r,result:{id,choices}}),r.session,now);
+}
+export function clearLocalResult(r:HandJournal,now=Date.now()){
+ const {result,...rest}=r;return readHandJournal(JSON.stringify(rest),r.session,now);
+}
 export function addObservation(r:HandJournal,a:Observation,now=Date.now()){
+ checkMove(r,a);
  return readHandJournal(JSON.stringify({...r,actions:[...r.actions,a]}),r.session,now);
 }
 export function setObservedBoard(r:HandJournal,board:string[],now=Date.now()){
+ if(r.result||r.start&&!r.stack)throw Error('The local hand is not open for board changes.');
  return readHandJournal(JSON.stringify({...r,board}),r.session,now);
 }
 export function observedPot(r:HandJournal){
@@ -65,7 +93,7 @@ export function observedPot(r:HandJournal){
 // A matching, durable client action ID proves a previous uncertain write
 // exists. Never infer success from equal monetary/chip values alone.
 export function handPrefix(r:HandJournal,g:LiveDetail,h:NativeHand,freshBaseHash:string,freshRosterHash:string){
- if(g.id!==r.id||g.event_id!==r.room||g.status!=='active'||g.historical_import||h.game_id!==g.id||h.id!==r.hand||h.hand_no!==r.number||h.mode!==r.mode||h.voided||h.result||
+ if(g.id!==r.id||g.event_id!==r.room||g.status!=='active'||g.historical_import||h.game_id!==g.id||h.id!==r.hand||h.hand_no!==r.number||h.mode!==r.mode||h.voided||(h.result&&(!r.result||h.result.id!==r.result.id))||
   freshBaseHash!==r.base.hash||freshRosterHash!==r.rosterHash||
   JSON.stringify(handRoster(g).map(p=>p.slice(0,3)))!==JSON.stringify(r.roster))throw Error('The saved hand or roster changed on another device.');
  actionFingerprint(h.actions);
@@ -79,6 +107,7 @@ export function handPrefix(r:HandJournal,g:LiveDetail,h:NativeHand,freshBaseHash
  const original=JSON.stringify(h.board)===JSON.stringify(r.base.board),wanted=JSON.stringify(h.board)===JSON.stringify(r.board);
  if(!original&&!(count===r.actions.length&&wanted))throw Error('The saved board changed on another device.');
  if(h.pot_chips!==r.base.pot+r.actions.slice(0,count).reduce((sum,a)=>sum+a.chips,0))throw Error('Saved pot chips changed.');
+ if(h.result&&(count!==r.actions.length||!wanted))throw Error('A result exists but observed history is incomplete.');
  return {count,boardMatched:wanted,done:count===r.actions.length&&wanted};
 }
 export function observedContext(g:LiveDetail,h:NativeHand){

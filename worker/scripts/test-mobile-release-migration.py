@@ -152,3 +152,50 @@ assert db.execute(hand_board,('["A♠"]','handfixture','handgame',*hand_args(50,
 assert db.execute(hand_audit,('hand_board','handfixture','update','{}','{}','handgame')).rowcount==1
 assert db.execute("SELECT COUNT(*) FROM hand_actions WHERE hand_id='handfixture'").fetchone()[0]==1
 print("PASS: observed hand rejects moved roster and duplicate append, and records the verified actor.")
+
+# Rehearse new hand + opening stack transaction and guarded result insert.
+lifecycle=(root/"src/offline-hand-lifecycle.ts").read_text()
+def lifecycle_sql(name):
+ return lifecycle.split("export const "+name+"=\x60",1)[1].split("\x60",1)[0].replace("${observedHandGuardSQL}",hand_guard)
+start_sql=lifecycle_sql("offlineStartSQL")
+opening_sql=lifecycle_sql("offlineOpeningSQL")
+count_audit=lifecycle_sql("offlineCountAuditSQL")
+result_sql=lifecycle_sql("offlineResultSQL")
+db.executescript("""
+ INSERT INTO games(id,event_id,scheduled_at,status) VALUES('fullgame','room',901,'active');
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total)
+ VALUES('fullgame','a','A',1,1,1000),('fullgame','b','B',2,1,1000);
+ INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id) VALUES('fullgame','h','native_offline_hand_start','full-fixture');
+""")
+g='fullgame';h='fullfixture';roster=[['a',1,1,'A'],['b',2,1,'B']];opening=[['a',1,100],['b',2,100]]
+args=(h,g,1,1,1,2,0,g,0,9,g,g,2,json.dumps(roster),g,g,g,g,g)
+assert start_sql.count("?")==len(args)
+db.execute("UPDATE game_players SET seat_number=3 WHERE game_id=? AND user_id='b'",(g,))
+assert db.execute(start_sql,args).rowcount==0
+try: db.execute(count_audit,('hand',h,1,'insert',None,'{}',g))
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Stale start accepted")
+db.execute("UPDATE game_players SET seat_number=2 WHERE game_id=? AND user_id='b'",(g,))
+assert db.execute(start_sql,args).rowcount==1
+assert db.execute(count_audit,('hand',h,1,'insert',None,'{}',g)).rowcount==1
+db.execute("UPDATE games SET current_hand_no=1 WHERE id=?",(g,))
+assert db.execute(opening_sql,(h,g,'h',json.dumps(opening),g)).rowcount==2
+assert db.execute(count_audit,('hand_opening_stacks',h,2,'insert',None,'{}',g)).rowcount==1
+assert db.execute(start_sql,args).rowcount==0
+db.executemany("INSERT INTO hand_actions(id,hand_id,game_id,user_id,display_name,street,action,chips) VALUES(?,?,?,?,?,?,?,?)",
+ [('fulla',h,g,'a','A','pre','allin',100),('fullb',h,g,'b','B','pre','allin',100)])
+db.execute("UPDATE hands SET pot_chips=200 WHERE id=?",(h,))
+history=[['fulla','a','A','pre','allin',100],['fullb','b','B','pre','allin',100]]
+guard=(h,g,'full',200,'[]',g,h,h,2,h,'fullb',g,2,json.dumps(roster),g,g,g,g,g)
+rargs=('result-fixture',h,g,'a','A',200,'{}',0,*guard,g,9,h,g,1,1,2,0,h,g,2,json.dumps(opening),h,g,json.dumps(history),h,g)
+assert result_sql.count("?")==len(rargs)
+db.execute("UPDATE hand_stack_baselines SET opening_chips=101 WHERE hand_id=? AND user_id='a'",(h,))
+assert db.execute(result_sql,rargs).rowcount==0
+db.execute("UPDATE hand_stack_baselines SET opening_chips=100 WHERE hand_id=? AND user_id='a'",(h,))
+db.execute("UPDATE hands SET board='[\"A\"]' WHERE id=?",(h,))
+assert db.execute(result_sql,rargs).rowcount==0
+db.execute("UPDATE hands SET board='[]' WHERE id=?",(h,))
+assert db.execute(result_sql,rargs).rowcount==1
+assert db.execute(count_audit,('hand_result','result-fixture',1,'insert',None,'{}',g)).rowcount==1
+assert db.execute(result_sql,rargs).rowcount==0
+print("PASS: new full hand uses exact roster and opening counts; result rejects changed stacks, board and duplicate IDs.")

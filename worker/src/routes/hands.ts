@@ -1,5 +1,6 @@
 import {requiredRouteParam} from '../route-params';
 import {financialBatch} from '../financial-audit';
+import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings} from '../offline-hand-lifecycle';
 import {reviewedHandContext,validObservedId,validObservedBoard,observedActionInsertSQL,observedBoardSQL,observedGuardBindings,observedHandAuditSQL} from '../offline-hand';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -162,6 +163,49 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
   }
   const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=?').bind(id).first();
   return c.json(hand,201);
+});
+
+// Full-hand recovery writes reuse the existing role guard, stack baselines
+// and actor audit transaction. Neither endpoint executes a payment.
+const offlineLifecycleReady=(env:Env)=>env.PKR_INTEGRITY_STACKS==='1'&&env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&env.PKR_HISTORICAL_IMPORT_V1==='1'&&env.PKR_SETTLEMENT_V2==='1';
+hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id'));
+ if(!offlineLifecycleReady(c.env))return c.json({error:'Offline full-hand reconciliation is not enabled.'},503);
+ const game=await getGameAndVerify(c,gameId);if(!game)return c.json({error:'Forbidden'},403);
+ let body:ReturnType<typeof reviewedOfflineStart>;
+ try{body=reviewedOfflineStart(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the prepared hand.'},422);}
+ try{
+  const r=await financialBatch(c,gameId,'native_offline_hand_start',[
+   c.env.DB.prepare(offlineStartSQL).bind(...offlineStartBindings(gameId,body)),
+   c.env.DB.prepare(offlineCountAuditSQL).bind('hand',body.id,1,'insert',null,JSON.stringify({hand_no:body.previous+1,layout:body.layout}),gameId),
+   c.env.DB.prepare("UPDATE games SET current_hand_no=?,current_dealer_seat=? WHERE id=? AND status='active' AND current_hand_no=?").bind(body.previous+1,body.layout.dealer,gameId,body.previous),
+   c.env.DB.prepare(offlineCountAuditSQL).bind('hand_counter',gameId,1,'update',JSON.stringify({hand_no:body.previous}),JSON.stringify({hand_no:body.previous+1}),gameId),
+   c.env.DB.prepare(offlineOpeningSQL).bind(body.id,gameId,c.get('userId'),JSON.stringify(body.opening),gameId),
+   c.env.DB.prepare(offlineCountAuditSQL).bind('hand_opening_stacks',body.id,body.opening.length,'insert',null,JSON.stringify(body.opening),gameId)
+  ]);
+  if(r[0]?.meta?.changes!==1||r[2]?.meta?.changes!==1||r[4]?.meta?.changes!==body.opening.length)throw Error('Hand write not confirmed');
+ }catch{return c.json({error:'The hand counter, roster, game or settlement changed. Review before retrying.',code:'HAND_START_CONFLICT'},409);}
+ c.header('Cache-Control','private, no-store');
+ return c.json({ok:true,hand_id:body.id},201);
+});
+hands.post('/games/:id/hands/:handId/offline-result',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),handId=requiredRouteParam(c.req.param('handId'));
+ if(!offlineLifecycleReady(c.env))return c.json({error:'Offline full-hand reconciliation is not enabled.'},503);
+ const game=await getGameAndVerify(c,gameId);if(!game)return c.json({error:'Forbidden'},403);
+ let body:ReturnType<typeof reviewedOfflineResult>;
+ try{body=reviewedOfflineResult(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the observed result.'},422);}
+ const history=(await c.env.DB.prepare('SELECT id,user_id,display_name,street,action,chips FROM hand_actions WHERE hand_id=? AND game_id=? ORDER BY created_at,rowid').bind(handId,gameId).all<{id:string;user_id:string|null;display_name:string;street:string;action:string;chips:number}>()).results;
+ let result:ReturnType<typeof calculateOfflineResult>;
+ try{result=calculateOfflineResult(body,history)}catch(e){return c.json({error:e instanceof Error?e.message:'Review the saved hand accounting.',code:'POT_RECONCILIATION_REQUIRED'},409);}
+ try{
+  const r=await financialBatch(c,gameId,'native_offline_hand_result',[
+   c.env.DB.prepare(offlineResultSQL).bind(...offlineResultBindings(gameId,handId,body,history,result)),
+   c.env.DB.prepare(offlineCountAuditSQL).bind('hand_result',body.id,1,'insert',null,JSON.stringify({hand_id:handId,pot_winners:result.awards,closing_total:result.audit.closing_total}),gameId)
+  ]);
+  if(r[0]?.meta?.changes!==1)throw Error('Result write not confirmed');
+ }catch{return c.json({error:'The hand, opening stacks, board, roster or result changed. Review the saved record.',code:'HAND_RESULT_CONFLICT'},409);}
+ c.header('Cache-Control','private, no-store');
+ return c.json({ok:true,result_id:body.id},201);
 });
 
 // The host sees authoritative seat identities but must physically count chips.

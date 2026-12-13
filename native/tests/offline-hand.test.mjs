@@ -29,3 +29,39 @@ test('expired journals remain eligible for online review, not local edits',()=>{
  assert.throws(()=>setObservedBoard(r,['A♠','A♠'],now+2));
  assert.throws(()=>readHandJournal(JSON.stringify(r),'other',now+1,true));
 });
+
+
+import {readFileSync} from 'node:fs';
+import {prepareNextHand,startLocalHand,recordLocalResult,clearLocalResult,pendingHand} from '../src/offline-hand.ts';
+import {localAccounting,resultAccounting,resultMatches} from '../src/offline-hand-accounting.ts';
+test('native accounting rules remain identical to the Worker rules',()=>{
+ for(const m of ['poker-betting-rules','poker-pot-accounting','poker-stack-audit','hand-start-layout']){
+  const server=readFileSync(new URL('../../worker/src/'+m+'.ts',import.meta.url),'utf8');
+  const native=readFileSync(new URL('../src/poker/'+m+'.ts',import.meta.url),'utf8').replace(/from '(\.\/[^']+)\.ts'/g,"from '$1'");
+  assert.equal(native,server,m);
+ }
+});
+test('prepared next full hand persists physical opening counts, enforces the same rules and accounts for all chips',()=>{
+ const start=prepareNextHand({...g,current_hand_no:4},'host','scope','native-hand-11111111-1111-4111-8111-111111111111',hash,rh,now);
+ assert.equal(start.number,5);assert.equal(pendingHand(start),false);
+ assert.throws(()=>addObservation(start,a,now+1));
+ assert.throws(()=>startLocalHand(start,1,[[1,100]],now+1));
+ let r=startLocalHand(start,1,[[1,100],[2,100]],now+1);
+ assert.equal(pendingHand(r),true);assert.deepEqual(r.stack.layout,{capacity:9,dealer_seat:1,sb_seat:1,bb_seat:2,straddle:0});
+ const move=(i,user,seat,action,chips,street='pre')=>({id:'native-observed-'+String(i).repeat(8)+'-1111-4111-8111-111111111111',user,seat,street,action,chips});
+ r=addObservation(r,move(3,'a',1,'post',10),now+2);
+ r=addObservation(r,move(4,'b',2,'post',20),now+3);
+ assert.throws(()=>addObservation(r,move(5,'b',2,'raise',30),now+4));
+ assert.throws(()=>addObservation(r,move(5,'a',1,'allin',91),now+4));
+ r=addObservation(r,move(5,'a',1,'allin',90),now+4);
+ r=addObservation(r,move(6,'b',2,'allin',80),now+5);
+ assert.equal(localAccounting(r).pots.grossChips,200);
+ r=recordLocalResult(r,'native-result-11111111-1111-4111-8111-111111111111',[[1,2]],now+6);
+ const closed=resultAccounting(r,r.result.choices);
+ assert.equal(closed.audit.closing_total,200);assert.equal(closed.audit.unsettled_pot_chips,0);
+ assert.deepEqual(closed.audit.stacks.map(s=>s.closing_chips),[100,100]);
+ assert.throws(()=>addObservation(r,move(7,'a',1,'check',0),now+7));
+ assert.throws(()=>recordLocalResult(r,'native-result-22222222-2222-4222-8222-222222222222',[[1]],now+7));
+ assert.equal(clearLocalResult(r,now+7).result,undefined);
+ assert.deepEqual(readHandJournal(JSON.stringify(r),'scope',now+8),r);
+});
