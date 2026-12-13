@@ -174,7 +174,7 @@ function recordedStreetBet(street,actions,seated,hand){
     paid[a.display_name]=(paid[a.display_name]||0)+a.chips;
     if(a.action==='fold')folded[a.display_name]=true;
     if(a.action==='allin')allin[a.display_name]=true;
-    if(a.street===street&&a.action!=='ante')contributions[a.display_name]=(contributions[a.display_name]||0)+a.chips;
+    if(a.street===street&&a.action!=='ante'&&a.action!=='bbante')contributions[a.display_name]=(contributions[a.display_name]||0)+a.chips;
   });
   var verified=seated.length>1&&seated.every(function(p){return Number.isSafeInteger(p.opening_chips)&&p.opening_chips>0;});
   if(verified)seated.forEach(function(p){if(paid[p.name]===p.opening_chips)allin[p.name]=true;});
@@ -201,7 +201,7 @@ function computeNextPlayer(street, actions, hand) {
     if(a.action==='allin')allin[a.display_name]=true;
   });
   if(verified)seated.forEach(function(p){if(paid[p.name]===p.opening_chips)allin[p.name]=true;});
-  actions.filter(function(a){return a.street===street&&a.action!=='ante';}).forEach(function(a){
+  actions.filter(function(a){return a.street===street&&a.action!=='ante'&&a.action!=='bbante';}).forEach(function(a){
     var name=a.display_name,total=(contrib[name]||0)+a.chips;
     contrib[name]=total;
     if(a.action!=='post'&&a.action!=='straddle'){
@@ -252,7 +252,7 @@ function loadCurrentHand() {
       var straddleRecorded=!h.straddle||hs.actions.some(function(a){
         return a.action==='straddle';
       });
-      var anteRecorded=!h.nominal_ante||occupants.every(function(p){return hs.actions.filter(function(a){return a.display_name===p.name&&a.action==='ante'&&a.street==='pre'&&a.chips===h.nominal_ante;}).length===1;});
+      var anteRecorded=!h.nominal_ante||(h.nominal_ante_mode==='big_blind_first'?!!bigRecorded:occupants.every(function(p){return hs.actions.filter(function(a){return a.display_name===p.name&&a.action==='ante'&&a.street==='pre'&&a.chips===h.nominal_ante;}).length===1;}));
       hs._awaitingStackGate=!h.result&&h.mode==='full'&&
         (!anteRecorded||!smallRecorded||!bigRecorded||!straddleRecorded);
       hs.straddleSeat=null;
@@ -458,11 +458,12 @@ window.htConfirmStart = function(straddleSeat) {
   if(gameInfo().hand_terms_enabled&&(!terms||!Number.isSafeInteger(terms.sb)||!Number.isSafeInteger(terms.bb)||terms.sb<1||terms.bb<=terms.sb||terms.bb>500000000)){toast('Confirm valid nominal blind amounts.');return;}
   var ante=gameInfo().hand_ante_enabled&&terms?terms.ante||0:0;
   if(!Number.isSafeInteger(ante)||ante<0||ante>500000000){toast('Confirm a valid whole-chip individual ante.');return;}
-  if(ante&&!window.confirm('Confirm '+ante+' chips as the equal ante for each player, not a big-blind ante. Count all opening stacks before these posts.'))return;
+  var bbAnte=!!(ante&&terms.anteMode==='big_blind_first');
+  if(ante&&!window.confirm('Confirm '+ante+(bbAnte?' chips nominal big-blind ante; reserve the live big blind first.':' chips equal ante per player.')+' Count all opening stacks before these posts.'))return;
   hs._startingHand=true;
   htApi('/games/'+getGameId()+'/hands',{
     method:'POST',
-    body:JSON.stringify({dealer_seat:p.dealer,sb_seat:p.sb,bb_seat:p.bb,straddle:straddleSeat?1:0,mode:'full',expected_hand_no:p.expected,...(terms?{nominal_small_blind:terms.sb,nominal_big_blind:terms.bb,...(ante?{nominal_ante:ante}:{})}:{})}),
+    body:JSON.stringify({dealer_seat:p.dealer,sb_seat:p.sb,bb_seat:p.bb,straddle:straddleSeat?1:0,mode:'full',expected_hand_no:p.expected,...(terms?{nominal_small_blind:terms.sb,nominal_big_blind:terms.bb,...(ante?{nominal_ante:ante,...(bbAnte?{nominal_ante_mode:'big_blind_first'}:{})}:{})}:{})}),
   }).then(function(h){
     if(window.state.game){window.state.game.currentDealerSeat=p.dealer;window.state.game.current_hand_no=h.hand_no;window.state.game.hand_tracking=1;}
     hs.hand=h; hs.actions=[]; hs.pot=0; hs.board=[]; hs.holes={}; hs.street='pre'; hs.chipInput='';
@@ -525,7 +526,7 @@ window.htResumeBlindPosts=function(){
   if(!hs.hand||hs.hand.result||hs._stackConfirming||hs._autoPosting)return;
   // Never resume once voluntary betting has begun.
   if(hs.actions.some(function(a){
-    return a.action!=='post'&&a.action!=='straddle'&&a.action!=='ante';
+    return a.action!=='post'&&a.action!=='straddle'&&a.action!=='ante'&&a.action!=='bbante';
   })){toast('Betting has already started; blind recovery is unavailable.');return;}
   var hand=hs.hand;
   hs._stackConfirming=true;
@@ -557,20 +558,21 @@ function autoPost(hand,seated,straddleSeat,cb) {
   var sbP=seated.find(function(p){return p.seat===hand.sb_seat;});
   var bbP=seated.find(function(p){return p.seat===hand.bb_seat;});
   var strP=straddleSeat?seated.find(function(p){return p.seat===straddleSeat;}):null;
-  var posts=[],ante=hand.nominal_ante||0;
+  var posts=[],ante=hand.nominal_ante||0,bbAnte=hand.nominal_ante_mode==='big_blind_first';
+  function actualAnte(p){return bbAnte?(p.seat===hand.bb_seat?Math.min(ante,Math.max(0,p.opening_chips-bl.bb)):0):ante;}
   if(ante){
-    if(seated.some(function(p){return !Number.isSafeInteger(p.opening_chips)||p.opening_chips<=ante;})){hs._autoPosting=false;hs._awaitingStackGate=true;toast('Each verified opening stack must exceed the equal ante. Review short ante stacks before continuing.');renderBody();return;}
-    if(!window.confirm('Confirm the physical ante of '+ante+' chips from each of the '+seated.length+' players, before blinds.')){hs._autoPosting=false;hs._awaitingStackGate=true;renderBody();return;}
-    seated.forEach(function(p){posts.push({name:p.name,userId:p.p.userId,chips:ante,action:'ante'});});
+    if(seated.some(function(p){return !Number.isSafeInteger(p.opening_chips)||p.opening_chips<1||!bbAnte&&p.opening_chips<=ante;})){hs._autoPosting=false;hs._awaitingStackGate=true;toast('Verify opening stacks and the selected ante convention before continuing.');renderBody();return;}
+    if(!window.confirm(bbAnte?'Confirm the actual big-blind ante of '+(bbP?actualAnte(bbP):0)+' chips, after reserving the live big blind.':'Confirm the physical ante of '+ante+' chips from each of the '+seated.length+' players, before blinds.')){hs._autoPosting=false;hs._awaitingStackGate=true;renderBody();return;}
+    seated.forEach(function(p){var amount=actualAnte(p);if(amount>0)posts.push({name:p.name,userId:p.p.userId,chips:amount,action:bbAnte?'bbante':'ante'});});
   }
   // Record only chips that actually exist in the verified opening stack.
   // A short multiway BB still needs immutable nominal blind evidence.
   if(bbP&&Number.isSafeInteger(bbP.opening_chips)&&bbP.opening_chips<=bl.bb&&seated.length>2&&!Number.isSafeInteger(hand.nominal_big_blind)){hs._autoPosting=false;hs._awaitingStackGate=true;toast('The exhausted big blind requires verified nominal blind review before multiway betting.');renderBody();return;}
-  if(strP&&Number.isSafeInteger(strP.opening_chips)&&strP.opening_chips-ante<bl.straddle){hs._autoPosting=false;hs._awaitingStackGate=true;toast('The observed straddle exceeds the physical opening stack. Review the hand.');renderBody();return;}
+  if(strP&&Number.isSafeInteger(strP.opening_chips)&&strP.opening_chips-actualAnte(strP)<bl.straddle){hs._autoPosting=false;hs._awaitingStackGate=true;toast('The observed straddle exceeds the physical opening stack. Review the hand.');renderBody();return;}
   if(sbP)  posts.push({name:sbP.name, userId:sbP.p.userId, chips:bl.sb,       action:'post'});
   if(bbP)  posts.push({name:bbP.name, userId:bbP.p.userId, chips:bl.bb,       action:'post'});
   if(strP) posts.push({name:strP.name,userId:strP.p.userId,chips:bl.straddle, action:'straddle'});
-  posts.forEach(function(po){var player=seated.find(function(p){return p.name===po.name;});if(po.action!=='ante'&&player&&Number.isSafeInteger(player.opening_chips))po.chips=Math.min(po.chips,player.opening_chips-ante);});
+  posts.forEach(function(po){var player=seated.find(function(p){return p.name===po.name;});if(po.action!=='ante'&&po.action!=='bbante'&&player&&Number.isSafeInteger(player.opening_chips))po.chips=Math.min(po.chips,player.opening_chips-actualAnte(player));});
   function doPost(i){
     if(i>=posts.length){cb&&cb();return;}
     var po=posts[i];
@@ -688,7 +690,7 @@ window.htAct = function(action, playerName) {
   if (action === 'call') {
     var sm = {};
     hs.actions
-      .filter(function(a) { return a.street === hs.street && a.action !== 'ante'; })
+      .filter(function(a) { return a.street === hs.street && a.action !== 'ante' && a.action !== 'bbante'; })
       .forEach(function(a) {
         if (a.chips > 0) sm[a.display_name] = (sm[a.display_name] || 0) + a.chips;
       });
@@ -1023,7 +1025,7 @@ function calculateSidePots(actions,seated){
   actions.forEach(function(a){if(a.action==='fold')folded[a.display_name]=true;});
   var total={},antes={},antePool=0;
   seated.forEach(function(p){total[p.name]=0;antes[p.name]=0;});
-  actions.forEach(function(a){if(a.chips>0){if(a.action==='ante'){antePool+=a.chips;antes[a.display_name]=(antes[a.display_name]||0)+a.chips;}else total[a.display_name]=(total[a.display_name]||0)+a.chips;}});
+  actions.forEach(function(a){if(a.chips>0){if(a.action==='ante'||a.action==='bbante'){antePool+=a.chips;antes[a.display_name]=(antes[a.display_name]||0)+a.chips;}else total[a.display_name]=(total[a.display_name]||0)+a.chips;}});
   var allinAt={};
   actions.forEach(function(a){if(a.action==='allin')allinAt[a.display_name]=total[a.display_name];});
   seated.forEach(function(p){if(Number.isSafeInteger(p.opening_chips)&&p.opening_chips>0&&total[p.name]+(antes[p.name]||0)===p.opening_chips&&!folded[p.name])allinAt[p.name]=total[p.name];});
@@ -1058,7 +1060,7 @@ function calculateUncalledReturn(actions,seated) {
   var totals={};
   seated.forEach(function(p){totals[p.name]=0;});
   actions.forEach(function(action) {
-    if(action.action!=='ante'&&action.chips>0&&Object.prototype.hasOwnProperty.call(totals,action.display_name))
+    if(action.action!=='ante'&&action.action!=='bbante'&&action.chips>0&&Object.prototype.hasOwnProperty.call(totals,action.display_name))
       totals[action.display_name]+=action.chips;
   });
   var amounts=Object.keys(totals).map(function(name){return {name:name,chips:totals[name]};})
@@ -1255,7 +1257,7 @@ function renderBoardOnFelt(){
   });
   var scm={};
   seated.forEach(function(p){scm[p.name]=0;});
-  hs.actions.filter(function(a){return a.street===hs.street&&a.action!=='ante';}).forEach(function(a){
+  hs.actions.filter(function(a){return a.street===hs.street&&a.action!=='ante'&&a.action!=='bbante';}).forEach(function(a){
     if(a.chips>0) scm[a.display_name]=(scm[a.display_name]||0)+a.chips;
   });
   var center = getFeltCenter();
@@ -1380,7 +1382,7 @@ function renderActionPanel(){
   var nextPlayer=computeNextPlayer(hs.street,hs.actions,hs.hand);
   var scm={};
   seated.forEach(function(p){scm[p.name]=0;});
-  hs.actions.filter(function(a){return a.street===hs.street&&a.action!=='ante';}).forEach(function(a){
+  hs.actions.filter(function(a){return a.street===hs.street&&a.action!=='ante'&&a.action!=='bbante';}).forEach(function(a){
     if(a.chips>0) scm[a.display_name]=(scm[a.display_name]||0)+a.chips;
   });
   var maxBet=recordedStreetBet(hs.street,hs.actions,seated,hs.hand);
@@ -1612,7 +1614,7 @@ function renderSummary(body){
 function renderStraddleView(body){
   var p=hs._pendingHand;if(!p)return;
   var seated=getSeated(),bl=p.terms||blindsInChips(),cv=gameInfo().chip_value||0;
-  if(gameInfo().hand_terms_enabled)p.terms={sb:bl.sb,bb:bl.bb,straddle:bl.bb*2,ante:bl.ante||0};
+  if(gameInfo().hand_terms_enabled)p.terms={sb:bl.sb,bb:bl.bb,straddle:bl.bb*2,ante:bl.ante||0,anteMode:bl.anteMode||'individual'};
   var huMode=seated.length===2;
   var ti=document.createElement('div');ti.style.cssText='font-size:0.9rem;font-weight:700;color:var(--cream);margin-bottom:6px';ti.textContent='Hand #'+((hs.hand?hs.hand.hand_no:0)+1);body.appendChild(ti);
   var su=document.createElement('div');su.style.cssText='font-size:0.75rem;color:var(--muted);margin-bottom:14px;line-height:1.6';
@@ -1624,11 +1626,12 @@ function renderStraddleView(body){
   body.appendChild(su);
   if(gameInfo().hand_terms_enabled){
     var termsLabel=document.createElement('div');termsLabel.style.cssText='margin-bottom:10px;color:var(--cream);font-size:0.8rem';termsLabel.textContent='Confirm nominal blinds: '+bl.sb+'/'+bl.bb+' chips (saved for this hand).';body.appendChild(termsLabel);
-    body.appendChild(mkB('Change nominal blind amounts','width:100%;padding:9px;margin-bottom:10px;background:transparent;color:var(--gold);border:1px solid var(--border);border-radius:8px',function(){var raw=window.prompt('Small blind in whole chips',String(bl.sb));if(raw===null)return;var big=window.prompt('Big blind in whole chips',String(bl.bb));if(big===null)return;var x=Number(raw),y=Number(big);if(!/^\d+$/.test(raw.trim())||!/^\d+$/.test(big.trim())||!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||x<1||y<=x||y>500000000){toast('Enter valid whole-chip blind amounts.');return;}p.terms={sb:x,bb:y,straddle:y*2,ante:p.terms.ante||0};renderBody();}));
+    body.appendChild(mkB('Change nominal blind amounts','width:100%;padding:9px;margin-bottom:10px;background:transparent;color:var(--gold);border:1px solid var(--border);border-radius:8px',function(){var raw=window.prompt('Small blind in whole chips',String(bl.sb));if(raw===null)return;var big=window.prompt('Big blind in whole chips',String(bl.bb));if(big===null)return;var x=Number(raw),y=Number(big);if(!/^\d+$/.test(raw.trim())||!/^\d+$/.test(big.trim())||!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||x<1||y<=x||y>500000000){toast('Enter valid whole-chip blind amounts.');return;}p.terms={sb:x,bb:y,straddle:y*2,ante:p.terms.ante||0,anteMode:p.terms.anteMode||'individual'};renderBody();}));
   }
   if(gameInfo().hand_ante_enabled&&p.terms){
-    var al=document.createElement('div');al.style.cssText='font-size:0.8rem;color:var(--cream);margin-bottom:8px';al.textContent='Equal individual ante: '+(p.terms.ante||0)+' chips per player. Big-blind ante is not supported.';body.appendChild(al);
-    body.appendChild(mkB('Set observed per-player ante','width:100%;padding:9px;margin-bottom:10px;background:transparent;color:var(--gold);border:1px solid var(--border);border-radius:8px',function(){var raw=window.prompt('Agreed equal ante per player (0 = none)',String(p.terms.ante||0));if(raw===null)return;var amount=Number(raw);if(!/^\d+$/.test(raw.trim())||!Number.isSafeInteger(amount)||amount<0||amount>500000000){toast('Enter a valid whole-chip ante.');return;}p.terms.ante=amount;renderBody();}));
+    var al=document.createElement('div');al.style.cssText='font-size:0.8rem;color:var(--cream);margin-bottom:8px';al.textContent=(p.terms.anteMode==='big_blind_first'?'Big-blind-first ante: ':'Equal individual ante: ')+(p.terms.ante||0)+' chips.';body.appendChild(al);
+    body.appendChild(mkB('Switch ante convention','width:100%;padding:9px;margin-bottom:8px;background:transparent;color:var(--gold);border:1px solid var(--border);border-radius:8px',function(){p.terms.anteMode=p.terms.anteMode==='big_blind_first'?'individual':'big_blind_first';renderBody();}));
+    body.appendChild(mkB('Set observed ante amount','width:100%;padding:9px;margin-bottom:10px;background:transparent;color:var(--gold);border:1px solid var(--border);border-radius:8px',function(){var raw=window.prompt(p.terms.anteMode==='big_blind_first'?'Agreed big-blind ante (0 = none)':'Agreed equal ante per player (0 = none)',String(p.terms.ante||0));if(raw===null)return;var amount=Number(raw);if(!/^\d+$/.test(raw.trim())||!Number.isSafeInteger(amount)||amount<0||amount>500000000){toast('Enter a valid whole-chip ante.');return;}p.terms.ante=amount;renderBody();}));
   }
   var chg=document.createElement('button');
   chg.style.cssText='font-size:0.72rem;color:var(--muted);background:none;border:none;cursor:pointer;padding:0;margin-bottom:12px;font-family:DM Sans,sans-serif;text-decoration:underline';
@@ -1807,7 +1810,7 @@ function renderMain(body){
 
   // ── Seat rows ────────────────────────────────────────────────────────────────
   var scm={};seated.forEach(function(p){scm[p.name]=0;});
-  hs.actions.filter(function(a){return a.street===hs.street&&a.action!=='ante';}).forEach(function(a){if(a.chips>0)scm[a.display_name]=(scm[a.display_name]||0)+a.chips;});
+  hs.actions.filter(function(a){return a.street===hs.street&&a.action!=='ante'&&a.action!=='bbante';}).forEach(function(a){if(a.chips>0)scm[a.display_name]=(scm[a.display_name]||0)+a.chips;});
   var maxBet=recordedStreetBet(hs.street,hs.actions,seated,hs.hand);
 
   seated.forEach(function(pl){

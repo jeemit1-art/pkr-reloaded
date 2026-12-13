@@ -8,7 +8,7 @@ import {suggestNextDealer} from './poker/hand-start-layout.ts';
 import {cashRows,originalCashRows,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
 import {localLayout,validateStackEvidence,checkMove,resultAccounting,localCompletion,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
 export const observedStreets=['pre','flop','turn','river'] as const;
-export const observedActions=['ante','post','straddle','fold','check','call','bet','raise','allin'] as const;
+export const observedActions=['ante','bbante','post','straddle','fold','check','call','bet','raise','allin'] as const;
 type Street=typeof observedStreets[number];type Action=typeof observedActions[number];
 type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
@@ -93,7 +93,7 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  if(r.tournamentEntryPolicy!==undefined)readEntryPolicy(r.tournamentEntryPolicy);
  if(prefix.length){if(!r.start?.continuation||!r.tournamentEntryPolicy)throw Error('Additional entry chain is missing its predecessor.');for(const e of prefix)reviewEntryBatch([e],r.tournamentEntryPolicy,[[e[1],e[2]]],[]);}
  if(r.anteCapable!==undefined&&(r.anteCapable!==true||!r.termsCapable))throw Error('Invalid recorded ante capability.');
- if(r.actions.some(a=>a.action==='ante')&&!r.stack?.layout.nominal_ante)throw Error('An observed ante requires verified immutable hand terms.');
+ if(r.actions.some(a=>a.action==='ante'||a.action==='bbante')&&!r.stack?.layout.nominal_ante)throw Error('An observed ante requires verified immutable hand terms.');
  if(r.termsCapable!==undefined&&r.termsCapable!==true)throw Error('Invalid recorded blind capability.');
  if(r.start?.dealer_hint!==undefined&&(!n(r.start.dealer_hint)||!r.roster.some(p=>p[1]===r.start!.dealer_hint)||r.start.dealer_hint>r.start.capacity))throw Error('Suggested dealer is not an occupied seat.');
  if(r.start?.continuation){

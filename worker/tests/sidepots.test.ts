@@ -109,3 +109,10 @@ it('browser ante chips stay in the main pot and never become unmatched live wage
  expect(refund(antes.slice(0,1),seated)).toBeNull();
  expect(displayed(actions,seated)).toEqual(calc(actions,seated));
 });
+
+it('browser BB-first ante is dead money, not a live bet or a refund',()=>{
+ const seated=[{name:'A',opening_chips:100},{name:'B',opening_chips:100},{name:'C',opening_chips:14}];
+ const moves=[act('C','bbante',4),act('B','post',5),act('C','post',10),act('A','call',10),act('B','call',5)];
+ expect(calc(moves,seated).map(p=>p.chips)).toEqual([34]);
+ expect(refund(moves,seated)).toBeNull();
+});
