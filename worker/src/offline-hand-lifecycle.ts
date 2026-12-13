@@ -54,14 +54,15 @@ export function reviewedOfflineStart(raw:unknown){
  reviewEntryBatch(entries,policy,ctx.roster,eliminations.map(e=>e[0]));
  const tGuests=b.tournament_guests===undefined?[]:reviewTournamentGuests(b.tournament_guests,b.tournament_guest_terms,layout(b,ctx.roster,true).capacity);
  const guestTerms=tGuests.length?readTournamentGuestTerms(b.tournament_guest_terms):null;
- const late=b.tournament_late_registration===true;
+ const late=b.tournament_late_registration===true,cutoff=b.tournament_guest_cutoff??1;
+ if(!n(cutoff)||cutoff>100||b.tournament_guest_cutoff!==undefined&&!late)throw Error('Invalid saved registration cutoff.');
  if(b.tournament_late_registration!==undefined&&(!late||!tGuests.length||!hasPrior||b.expected_hand_no===0))throw Error('Explicit late registration requires a completed previous hand.');
  if(b.tournament_guest_terms!==undefined&&!tGuests.length)throw Error('No observed tournament registration.');
  if(tGuests.length&&(!revision||cash||(!late&&(hasPrior||b.expected_hand_no!==0))||eliminations.length||prefix.length||entries.length||ctx.roster.length-tGuests.length<2||tGuests.some(g=>!ctx.roster.some(r=>r[0]===g[0]&&r[1]===g[1]&&r[2]===1&&r[3]===g[2])||!opening(b.opening_stacks,ctx.roster).some(s=>s[0]===g[0]&&s[2]===g[3]))||!late&&opening(b.opening_stacks,ctx.roster).some(s=>s[2]!==guestTerms![0])))throw Error('Tournament registrations must match the verified boundary and opening stacks.');
  const stage=b.tournament_hand_stage===undefined?null:readHandStage(b.tournament_hand_stage);
- if(late&&(!stage||stage.before[1]!==1||stage.after[1]!==1))throw Error('Late registration requires verified first-level stage evidence.');
- if(stage){if(!revision||cash||policy&&policy[0]!==stage.after[1])throw Error('Observed stage and tournament entry evidence differ.');stageTerms(stage,layout(b,ctx.roster,true));if(tGuests.length&&(stage.before[1]!==1||stage.after[1]!==1))throw Error('Initial tournament registration closes before the first level advances.');}
- return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy,stage,tournamentGuests:tGuests,tournamentGuestTerms:guestTerms,tournamentLateRegistration:late};
+ if(late&&(!stage||cutoff>stage.levels.length||stage.before[1]>cutoff||stage.after[1]>cutoff))throw Error('Late registration requires verified stage evidence within the configured cutoff.');
+ if(stage){if(!revision||cash||policy&&policy[0]!==stage.after[1])throw Error('Observed stage and tournament entry evidence differ.');stageTerms(stage,layout(b,ctx.roster,true));if(tGuests.length&&!late&&(stage.before[1]!==1||stage.after[1]!==1))throw Error('Initial tournament registration closes before the first level advances.');}
+ return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy,stage,tournamentGuests:tGuests,tournamentGuestTerms:guestTerms,tournamentLateRegistration:late,tournamentGuestCutoff:cutoff};
 }
 export const offlineStartSQL=`
  INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)

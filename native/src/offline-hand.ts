@@ -17,7 +17,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;guests?:ObservedGuest[];tournamentGuests?:ObservedGuest[];lateRegistration?:true;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;guestCapable?:true;cashGuestPrefix?:ObservedGuest[];peer?:PeerAuthority;tournamentGuestTerms?:TournamentGuestTerms;tournamentGuestClosed?:true;tournamentGuestPrefix?:ObservedGuest[];tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;stage?:HandStage;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;guests?:ObservedGuest[];tournamentGuests?:ObservedGuest[];lateRegistration?:true;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;guestCapable?:true;cashGuestPrefix?:ObservedGuest[];peer?:PeerAuthority;tournamentGuestTerms?:TournamentGuestTerms;tournamentGuestCutoff?:number;tournamentGuestClosed?:true;tournamentGuestPrefix?:ObservedGuest[];tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;stage?:HandStage;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -132,6 +132,7 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
   }
  }
  const tGuests=r.tournamentGuestPrefix??[],tBatch=r.start?.tournamentGuests??[];
+ if(r.tournamentGuestCutoff!==undefined&&(!r.tournamentGuestTerms||!n(r.tournamentGuestCutoff)||r.tournamentGuestCutoff>100||r.stage&&r.tournamentGuestCutoff>r.stage.levels.length))throw Error('Invalid tournament registration cutoff.');
  if(r.tournamentGuestClosed!==undefined&&(r.tournamentGuestClosed!==true||!r.tournamentGuestTerms))throw Error('Invalid registration closure.');
  if(r.tournamentGuestTerms!==undefined){
   readTournamentGuestTerms(r.tournamentGuestTerms);
@@ -139,7 +140,7 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
   reviewTournamentGuests(tGuests,r.tournamentGuestTerms,15);
   reviewTournamentGuests(tBatch,r.tournamentGuestTerms,r.start?.capacity??15);
  }else if(tGuests.length||tBatch.length)throw Error('Tournament guest registration requires verified entry terms.');
- if(tBatch.length&&(!r.start||r.tournamentGuestClosed||!r.tournamentGuestTerms||JSON.stringify(tBatch)!==JSON.stringify(tGuests.slice(-tBatch.length))||tBatch.some(g=>!r.roster.some(x=>x[0]===g[0]&&x[1]===g[1]&&x[2]===1))||r.start.previous>0&&(!r.start.lateRegistration||!r.start.continuation||!r.stage||r.stage.before[1]!==1||r.stage.after[1]!==1||prefix.length||r.start.continuation.eliminations?.length)))throw Error('New tournament registration requires a verified open registration boundary.');
+ if(tBatch.length&&(!r.start||r.tournamentGuestClosed||!r.tournamentGuestTerms||JSON.stringify(tBatch)!==JSON.stringify(tGuests.slice(-tBatch.length))||tBatch.some(g=>!r.roster.some(x=>x[0]===g[0]&&x[1]===g[1]&&x[2]===1))||r.start.previous>0&&(!r.start.lateRegistration||!r.start.continuation||!r.stage||r.stage.before[1]>(r.tournamentGuestCutoff??1)||r.stage.after[1]>(r.tournamentGuestCutoff??1)||prefix.length||r.start.continuation.eliminations?.length)))throw Error('New tournament registration requires a verified open registration boundary.');
  if(r.start?.lateRegistration!==undefined&&(r.start.lateRegistration!==true||r.start.previous<1||!tBatch.length))throw Error('Invalid explicit late registration approval.');
  if(r.tournamentGuestTerms&&r.start?.previous===0&&tGuests.length&&!tBatch.length)throw Error('Missing initial tournament registration batch.');
  const guests=readGuestPrefix(r.cashGuestPrefix??[]),guestBatch=readGuestPrefix(r.start?.guests??[]);
@@ -273,5 +274,5 @@ export function observedContext(g:LiveDetail,h:NativeHand){
 /** Late entry is explicit and confined to the first playing level, before any
  * elimination or additional entry. A completed local predecessor is mandatory. */
 export function tournamentRegistrationAvailable(r:HandJournal){
- return !!(r.tournamentGuestTerms&&r.start&&!r.stack&&!r.tournamentGuestClosed&&(r.start.previous===0||r.start.continuation&&r.stage?.before[1]===1&&r.stage.after[1]===1&&!r.tournamentEntryPrefix?.length&&!r.start.continuation.eliminations?.length));
+ return !!(r.tournamentGuestTerms&&r.start&&!r.stack&&!r.tournamentGuestClosed&&(r.start.previous===0||r.start.continuation&&r.stage&&r.stage.before[1]<=(r.tournamentGuestCutoff??1)&&r.stage.after[1]<=(r.tournamentGuestCutoff??1)&&!r.tournamentEntryPrefix?.length&&!r.start.continuation.eliminations?.length));
 }

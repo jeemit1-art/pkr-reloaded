@@ -12,7 +12,7 @@ export function readPair(value:string):Pair{
 export function noPeer(h:HandJournal):HandJournal{const {peer,...rest}=h;return rest;}
 export function originalBase(h:HandJournal){
  const batch=h.start?.guests??h.start?.tournamentGuests??[];
- return [h.number,h.mode,h.start?.previous??null,h.start?.capacity??null,h.rosterHash,h.base,h.roster.filter(r=>!batch.some(g=>g[0]===r[0])),h.cash?removeCashGuests(h.cash,batch,h.start?.capacity??15):null,h.cashIdentityVersion??null,h.guestCapable??null,h.tournamentGuestTerms??null,h.termsCapable??null,h.anteCapable??null,h.tournamentEntriesRevision??null,h.stage?.levels??null,h.stage?.before??null];
+ return [h.number,h.mode,h.start?.previous??null,h.start?.capacity??null,h.rosterHash,h.base,h.roster.filter(r=>!batch.some(g=>g[0]===r[0])),h.cash?removeCashGuests(h.cash,batch,h.start?.capacity??15):null,h.cashIdentityVersion??null,h.guestCapable??null,h.tournamentGuestTerms??null,h.tournamentGuestCutoff??1,h.termsCapable??null,h.anteCapable??null,h.tournamentEntriesRevision??null,h.stage?.levels??null,h.stage?.before??null];
 }
 export function standbyQueue(q:HandQueue,pair:Pair,now=Date.now()){
  readPair(pair.pair+':'+pair.secret);

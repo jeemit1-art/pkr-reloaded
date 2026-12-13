@@ -24,6 +24,7 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
  const {s,palette}=useThemeStyles(styles);
 
  const [open,setOpen]=useState(false),[view,setView]=useState<TournamentReview|null>(null),[form,setForm]=useState<SetupForm|null>(null),[presets,setPresets]=useState<TournamentPreset[]>([]),[presetName,setPresetName]=useState('');
+ const [latePolicy,setLatePolicy]=useState<{enabled:boolean;cutoff:number;editable:boolean;max_level:number}|null>(null),[lateCutoff,setLateCutoff]=useState('1');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[presetError,setPresetError]=useState(''),[notice,setNotice]=useState(''),[member,setMember]=useState(''),[seat,setSeat]=useState<number|null>(null);
  const alive=useRef(true),lock=useRef(false),retry=useRef<{review_id:string;key:string}|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
@@ -32,6 +33,7 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
   const saved=verifyTournamentReview(await api.getNativeTournamentReview(game.id),game.event_id,game.id);
   if(!alive.current)return;
   setView(saved);setForm(setupForm(saved.config));setMember('');setSeat(null);
+  try{const policy=await api.getLateRegistrationPolicy(game.id);if(alive.current){setLatePolicy(policy);setLateCutoff(String(policy.cutoff));}}catch{if(alive.current)setLatePolicy(null);}
   if(retry.current?.review_id!==saved.review_id)retry.current=null;
   try{const p=verifyTournamentPresets(await api.getTournamentPresets(game.event_id),game.event_id);if(alive.current){setPresets(p);setPresetError('')}}
   catch(e){if(alive.current){setPresets([]);setPresetError(message(e))}}
@@ -103,6 +105,7 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
     {presets.map(p=><View key={p.id} style={s.record}><Text style={s.label}>{p.name}</Text><Action label="Load into review form" secondary disabled={off} onPress={()=>setForm(setupForm(p.config))}/><Action label="Remove preset" secondary disabled={off} onPress={()=>confirm('Remove saved preset?',p.name+' · No previous game changes.',()=>void run(async()=>{if(!(await api.deleteTournamentPreset(game.event_id,p.id)).ok)throw Error('Preset removal not confirmed.');await load()}))}/></View>)}
     <Field label="New preset name" value={presetName} change={setPresetName} disabled={off}/><Action label="Save reusable preset" secondary disabled={off||!presetName.trim()} onPress={savePreset}/>
    </View>:<Small>{view.setup_reason}</Small>}
+   {latePolicy?.enabled&&<View style={s.record}><Text style={s.title}>Late registration</Text><Small>Last permitted playing stage: {latePolicy.cutoff===0?'Before first hand only':latePolicy.cutoff}. Set before starting. Registration still closes after an elimination or additional entry.</Small>{latePolicy.editable&&<><Field label="Registration cutoff stage (0 = no late entry)" value={lateCutoff} change={setLateCutoff} disabled={off}/><Action label="Save registration cutoff" disabled={off} onPress={()=>{const n=Number(lateCutoff);if(!/^\d+$/.test(lateCutoff)||!Number.isSafeInteger(n)||n<0||n>latePolicy.max_level){setError('Enter a configured stage from 0 to '+latePolicy.max_level+'.');return;}confirm('Save registration cutoff?','This rule is locked once the tournament starts.',()=>void run(async()=>{const result=await api.saveLateRegistrationPolicy(game.id,n);if(!result.ok||result.cutoff!==n)throw Error('Registration cutoff not confirmed.');await load()},true));}}/></>}</View>}
    <View style={s.record}><Text style={s.title}>Confirmed participants</Text>
     {view.players.map(p=><View key={p.user_id} style={s.record}><Text style={s.label}>{p.display_name} · {p.seat_number===null?'Unassigned':'Seat '+p.seat_number}</Text><Small>{p.buy_ins>0?'Entry recorded · '+currency(p.buy_in_total):'No entry recorded'}</Small>
     {view.entry_allowed&&p.seat_number!==null&&<Action label={p.buy_ins===0?'Record confirmed entry':'Correct entry record'} secondary disabled={off} onPress={()=>entry(p)}/>}</View>)}

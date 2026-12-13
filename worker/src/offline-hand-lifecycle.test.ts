@@ -153,3 +153,13 @@ it('explicit first-level late registration preserves verified prior closing stac
  expect(()=>reviewedOfflineStart({...raw,tournament_hand_stage:undefined})).toThrow();
  expect(()=>verifyPriorOpening('g',reviewedOfflineStart({...raw,opening_stacks:[['a',1,99],['b',2,101],[guest[0],3,100]]}),prior,stacks,moves)).toThrow();
 });
+
+it('configurable late cutoff must cover the immutable observed playing level',()=>{
+ const guest:[string,number,string,number,number]=['manual_offline_00000000-0000-4000-8000-000000000003',3,'New guest',100,0];
+ const stage={levels:[[1,5,10,0,900,0],[2,10,20,0,900,0]],before:['running',2,1,0],after:['running',2,1,0]};
+ const raw={...start,client_hand_id:'native-hand-22222222-1111-4111-8111-111111111111',expected_hand_no:1,previous_hand_id:start.client_hand_id,previous_result_id:body.client_result_id,sb_seat:3,bb_seat:2,nominal_small_blind:10,nominal_big_blind:20,expected_tournament_entries_revision:'a'.repeat(64),expected_roster:[...roster,[guest[0],3,1,guest[2]]],opening_stacks:[...start.opening_stacks,[guest[0],3,100]],tournament_guests:[guest],tournament_guest_terms:[100,0],tournament_late_registration:true,tournament_hand_stage:stage,tournament_guest_cutoff:2};
+ expect(reviewedOfflineStart(raw).tournamentGuestCutoff).toBe(2);
+ expect(()=>reviewedOfflineStart({...raw,tournament_guest_cutoff:1})).toThrow();
+ expect(()=>reviewedOfflineStart({...raw,tournament_guest_cutoff:0})).toThrow();
+ expect(tournamentLateGuestCreditSQL.match(/\?/g)?.length).toBe(tournamentLateGuestCreditBindings('g',[100,0],2,[guest],1,2,2).length);
+});

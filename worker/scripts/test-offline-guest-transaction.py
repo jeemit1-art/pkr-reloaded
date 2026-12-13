@@ -23,7 +23,7 @@ def fixture(fee=1000):
     db = sqlite3.connect(":memory:")
     db.executescript((ROOT / "staging.schema.sql").read_text())
     db.execute("PRAGMA foreign_keys=ON")
-    for filename in ("20261024_staging_integrity.sql", "20261130_financial_actor_audit.sql", "20261130_reviewed_history.sql", "20261211_mobile_release.sql", "20261213_hand_blind_terms.sql", "20261213_hand_ante_terms.sql"):
+    for filename in ("20261024_staging_integrity.sql", "20261130_financial_actor_audit.sql", "20261130_reviewed_history.sql", "20261211_mobile_release.sql", "20261213_hand_blind_terms.sql", "20261213_hand_ante_terms.sql", "20261213_tournament_registration_policy.sql"):
         db.executescript((ROOT / "migrations" / filename).read_text())
     with db:
         db.execute("INSERT INTO users(id,name,email,google_sub) VALUES('host','Fixture Host','host@fixture.invalid','mock-host')")
@@ -98,3 +98,26 @@ with db: db.execute("INSERT INTO event_players(id,event_id,display_name) VALUES(
 denied(db)
 db.close()
 print("PASS: paid/free initial tournament guest, exact chip and fee credit, revision and actor audit, duplicate/name/seat/stale/late/roster-conflict atomic rollback")
+
+# The actual late-credit SQL checks the configured policy in the transaction.
+late_credit = source(STORE, "tournamentLateGuestCreditSQL")
+db=fixture()
+with db:
+    db.execute("UPDATE tournament_state SET status='setup' WHERE game_id='g'")
+    db.execute("INSERT INTO tournament_levels(id,game_id,level_num,small_blind,big_blind) VALUES('level2','g',2,10,20)")
+    db.execute("INSERT INTO tournament_registration_policy(game_id,cutoff_level,updated_by) VALUES('g',2,'host')")
+    db.execute("UPDATE tournament_state SET status='running',current_level=2 WHERE game_id='g'")
+    db.execute("UPDATE games SET current_hand_no=1 WHERE id='g'")
+try:
+    with db: db.execute("UPDATE tournament_registration_policy SET cutoff_level=0 WHERE game_id='g'")
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Live registration policy was changed")
+assert db.execute("SELECT cutoff_level FROM tournament_registration_policy WHERE game_id='g'").fetchone()==(2,)
+args=[100,'g',2,2,2,100,1000,2,'g',2,'g','g',1]+['g']*8
+with db:
+    db.execute("INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id) VALUES('g','host','native_offline_hand_start','req')")
+    assert db.execute(late_credit,args).rowcount==1
+    assert db.execute("SELECT total_chips_in_play FROM tournament_state WHERE game_id='g'").fetchone()==(300,)
+    db.execute("DELETE FROM pkr_financial_write_context WHERE game_id='g'")
+db.close()
+print("PASS: saved registration cutoff is immutable during play and late credit checks the actual level")

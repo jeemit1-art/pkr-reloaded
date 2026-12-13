@@ -261,8 +261,9 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
    }
   }
   if(body.tournamentGuests.length){
+   if(body.tournamentLateRegistration&&body.tournamentGuestCutoff!==1&&c.env.PKR_TOURNAMENT_LATE_POLICY_V1!=='1')throw Error('Custom registration cutoff is not enabled.');
    if(!body.tournamentGuestTerms)throw Error('Tournament guest terms missing.');
-   priorStatements.push(c.env.DB.prepare(body.tournamentLateRegistration?tournamentLateGuestCreditSQL:tournamentGuestCreditSQL).bind(...(body.tournamentLateRegistration?tournamentLateGuestCreditBindings(gameId,body.tournamentGuestTerms,body.roster.length-body.tournamentGuests.length,body.tournamentGuests,body.previous):tournamentGuestCreditBindings(gameId,body.tournamentGuestTerms,body.roster.length-body.tournamentGuests.length,body.tournamentGuests))),
+   priorStatements.push(c.env.DB.prepare(body.tournamentLateRegistration?tournamentLateGuestCreditSQL:tournamentGuestCreditSQL).bind(...(body.tournamentLateRegistration?tournamentLateGuestCreditBindings(gameId,body.tournamentGuestTerms,body.roster.length-body.tournamentGuests.length,body.tournamentGuests,body.previous,body.stage?.after[1]??1,body.tournamentGuestCutoff):tournamentGuestCreditBindings(gameId,body.tournamentGuestTerms,body.roster.length-body.tournamentGuests.length,body.tournamentGuests))),
     c.env.DB.prepare(offlineCountAuditSQL).bind(body.tournamentLateRegistration?'offline_tournament_late_chips':'offline_tournament_initial_chips',body.id,1,'update',null,JSON.stringify(body.tournamentGuests),gameId));
   }
   for(const guest of [...(body.cash?.guests??[]),...body.tournamentGuests]){

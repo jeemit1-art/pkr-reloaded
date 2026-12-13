@@ -38,3 +38,5 @@ Late registration is now available at the boundary following a locally completed
 
 ## Multi-device checkpoint fan-out
 One source can pair with one recovery standby plus up to three additional read-only observers (five devices total). Each uses a distinct key and private address, saves its own checkpoint and acknowledges the exact frame. The primary pauses when any configured peer has not acknowledged. Observers cannot promote or accept a release. Planned handover goes only to the designated recovery standby. No automatic split-brain election; physically disable the old primary before emergency takeover. Observers must be re-paired for a new recording session after transfer.
+
+A host can set the late registration cutoff before starting the tournament, from zero (no late entry) to an existing playing stage. The saved cutoff and actual playing stage are rechecked in the Worker transaction. Registration remains closed after any elimination or additional entry. The feature requires the additive registration policy migration and enabled policy flag.

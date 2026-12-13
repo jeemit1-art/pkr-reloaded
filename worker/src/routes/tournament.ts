@@ -51,13 +51,36 @@ tournament.get('/games/:id/tournament', authMiddleware, async (c) => {
         error.message:'Payout configuration needs review.';
     }
   }
+  const registration=c.env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'?await c.env.DB.prepare('SELECT cutoff_level FROM tournament_registration_policy WHERE game_id=?').bind(gameId).first<{cutoff_level:number}>():null;
   return c.json({
-    state:state||null,levels:levels.results,rebuys:rebuys.results,
+    ...(c.env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'?{late_registration_cutoff:registration?.cutoff_level??1}:{}),state:state||null,levels:levels.results,rebuys:rebuys.results,
     eliminations:eliminations.results,
     prize_pool_cents:pool,payouts,payout_error:errorMessage,
   });
 });
 
+tournament.get('/games/:id/tournament/registration-policy',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ if(c.env.PKR_TOURNAMENT_LATE_POLICY_V1!=='1')return c.json({enabled:false,cutoff:1,editable:false,max_level:0});
+ const row=await c.env.DB.prepare('SELECT t.status,COALESCE(p.cutoff_level,1) AS cutoff,(SELECT COALESCE(MAX(level_num),0) FROM tournament_levels WHERE game_id=t.game_id) AS max_level FROM tournament_state t LEFT JOIN tournament_registration_policy p ON p.game_id=t.game_id WHERE t.game_id=?').bind(gameId).first<{status:string;cutoff:number;max_level:number}>();
+ return c.json({enabled:true,cutoff:row?.cutoff??1,editable:row?.status==='setup',max_level:row?.max_level??0});
+});
+tournament.post('/games/:id/tournament/registration-policy',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ if(c.env.PKR_TOURNAMENT_LATE_POLICY_V1!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1')return c.json({error:'Registration settings are not enabled'},503);
+ const raw=await c.req.json().catch(()=>null),cutoff=raw?.cutoff;
+ if(!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>100)return c.json({error:'Select a configured playing stage or 0.'},400);
+ try{
+  const result=await financialBatch(c,gameId,'tournament_registration_policy',[
+   c.env.DB.prepare(`INSERT INTO tournament_registration_policy(game_id,cutoff_level,updated_by) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM tournament_state WHERE game_id=? AND status='setup') AND (?=0 OR EXISTS(SELECT 1 FROM tournament_levels WHERE game_id=? AND level_num=? AND is_break=0)) ON CONFLICT(game_id) DO UPDATE SET cutoff_level=excluded.cutoff_level,updated_by=excluded.updated_by,updated_at=unixepoch()`).bind(gameId,cutoff,c.get('userId'),gameId,cutoff,gameId,cutoff),
+   c.env.DB.prepare(`INSERT INTO pkr_financial_actor_events(game_id,entity_type,entity_id,operation,actor_id,action,request_id,new_json) SELECT game_id,'tournament_registration_policy',game_id,CASE WHEN changes()=1 THEN 'update' ELSE 'conflict' END,actor_id,action,request_id,? FROM pkr_financial_write_context WHERE game_id=?`).bind(JSON.stringify({cutoff}),gameId)
+  ]);
+  if(result[0]?.meta?.changes!==1)throw Error('Not confirmed');
+  return c.json({ok:true,cutoff});
+ }catch{return c.json({error:'The tournament has started or the chosen playing stage is unavailable.'},409);}
+});
 tournament.post('/games/:id/tournament/setup', authMiddleware, async (c) => {
   const gameId=requiredRouteParam(c.req.param('id'));
   const game=await getGameAndVerify(c,gameId);
