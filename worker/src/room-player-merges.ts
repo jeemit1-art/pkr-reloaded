@@ -26,7 +26,7 @@ const validName=(value:unknown):value is string=>
   typeof value==='string'&&value.trim().length>0&&value.length<=100&&
   !/[\x00-\x1f\x7f<>]/.test(value);
 const key=(roomId:string,fromId:string)=>PREFIX+roomId+':'+fromId;
-function validLink(value:unknown):value is RoomPlayerMerge{
+export function validLink(value:unknown):value is RoomPlayerMerge{
   if(!value||typeof value!=='object')return false;
   const link=value as Record<string,unknown>;
   return validId(link.from_user_id)&&validId(link.to_user_id)&&

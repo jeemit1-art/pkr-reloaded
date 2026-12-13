@@ -40,11 +40,25 @@ jobs:
       - name: Compile standalone Android staging APK
         working-directory: native/android
         run: |
-          if [ -n "${JAVA_HOME_17_X64:-}" ]; then
-            export JAVA_HOME="$JAVA_HOME_17_X64"
-            export PATH="$JAVA_HOME/bin:$PATH"
+          set -euo pipefail
+          if [ -z "${JAVA_HOME_17_X64:-}" ] || [ ! -x "$JAVA_HOME_17_X64/bin/javac" ]; then
+            echo "The isolated Android pilot needs the runner's installed JDK 17."
+            exit 1
           fi
-          ./gradlew --no-daemon :app:assembleRelease
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          LOG="$RUNNER_TEMP/pkr-gradle-assemble.log"
+          if ./gradlew --no-daemon -Dorg.gradle.java.installations.auto-download=false :app:assembleRelease 2>&1 | tee "$LOG"; then
+            exit 0
+          fi
+          # Only the exact known optional toolchain resolver resolution error
+          # permits the local JDK fallback. No compiler, signature or dependency
+          # verification errors are ignored and no alternative mirror is used.
+          if grep -Fq "Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0'] was not found" "$LOG"; then
+            node ../scripts/local-android-toolchain.mjs
+          fi
+          ./gradlew --no-daemon --refresh-dependencies -Dorg.gradle.java.installations.auto-download=false :app:assembleRelease
       - name: Sign a disposable staging-only APK and verify package
         working-directory: native/android
         run: |

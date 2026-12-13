@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Pure local tests. No credentials, network or deployment."""
+import importlib.util
+import tomllib
+from pathlib import Path
+root=Path(__file__).resolve().parent
+spec=importlib.util.spec_from_file_location("pilot",root/"deploy-offline-staging.py")
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+raw=(root.parent/"wrangler.staging.toml").read_text()
+sha="a"*40
+config=tomllib.loads(m.validate_config(raw,sha))
+assert all(config["vars"][k]=="1" for k in m.FLAGS)
+assert config["vars"]["PKR_RELEASE_COMMIT"]==sha
+assert config["previews"]==tomllib.loads(raw)["previews"]
+for invalid in (raw.replace(m.DB,"e21a4823-ef28-496a-9f49-fa3e04dc73bf"),raw.replace(m.WORKER,"pkr-reloaded-worker"),raw.replace('PKR_ENV = "staging"','PKR_ENV = "production"'),raw.replace('[vars]','[vars]\nJWT_SECRET = "synthetic"')):
+    try:m.validate_config(invalid,sha)
+    except RuntimeError:pass
+    else:raise AssertionError("Unsafe deployment config accepted")
+try:m.validate_config(raw,"main")
+except RuntimeError:pass
+else:raise AssertionError("Non-exact revision accepted")
+print("PASS: exact staging target, generated pilot flags, unchanged preview and rejection of production or secret configuration")

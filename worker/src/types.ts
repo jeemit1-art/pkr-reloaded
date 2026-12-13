@@ -4,6 +4,9 @@ export interface Env {
   DB: D1Database;
   FRONTEND_URL: string;
   PKR_ENV?: 'production' | 'staging';
+  PKR_RELEASE_COMMIT?: string;
+  // Enable only after native OAuth migration and device acceptance.
+  PKR_NATIVE_GOOGLE?: string;
   // Activated only after the isolated RSVP schema is verified.
   PKR_RSVP_V2?: string;
   // Additive mobile-first private directory; fail-closed until staging migration.
@@ -29,9 +32,18 @@ export interface Env {
   // Disabled by default; only enable after verifying optional D1 migration.
   PKR_FINANCIAL_ACTOR_AUDIT?: string;
   PKR_HISTORICAL_IMPORT_V1?: string;
+  // 'migrating' freezes legacy link writes; '1' requires verified D1 cutover.
+  PKR_ROOM_MERGES_D1?: string;
   PKR_INTEGRITY_REVISIONS?: string;
   // Disabled until verified hand_stack_baselines migration and host confirmation.
   PKR_INTEGRITY_STACKS?: string;
+  // Enable only after the additive immutable hand_blind_terms migration.
+  PKR_HAND_TERMS_V1?: string;
+  // Enable only after both hand-term migrations and full acceptance.
+  PKR_HAND_ANTE_V1?: string;
+  PKR_HAND_STAGE_V1?: string;
+  PKR_OFFLINE_GUESTS_V1?: string;
+  PKR_TOURNAMENT_LATE_POLICY_V1?: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   JWT_SECRET: string;

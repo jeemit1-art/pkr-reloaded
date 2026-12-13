@@ -104,3 +104,17 @@ export function personalLedger(ledger:Ledger,roomId:string,memberId:string){
  if(![payable,receivable,awaiting].every(isCents))throw Error('Payment totals exceed the supported amount range.');
  return {items,payable,receivable,awaiting,unverified,historicalGames:games.filter(historyUnknown).length};
 }
+
+export function verifyPaymentUpdate(before:SavedTransfer,action:PaymentAction,memberId:string,
+ response:{ok:boolean;status:PaymentState}|null,ledger:Ledger,roomId:string){
+ const next=action==='sent'?'payer_claimed':action==='received'?'paid':'not_received';
+ const data=personalLedger(ledger,roomId,memberId);
+ const saved=data.items.find(r=>r.transfer.id===before.id)?.transfer;
+ if(!paymentAction(before,memberId,true).includes(action)||
+    (response!==null&&(response?.ok!==true||response.status!==next))||
+    !saved||saved.game_id!==before.game_id||saved.from!==before.from||saved.to!==before.to||
+    saved.amount!==before.amount||saved.status!==next||
+    (next==='paid'?(!isCents(saved.paid_at)||saved.paid_at<=0):saved.paid_at!==null))
+  throw Error('The saved payment record differs from your confirmation. Review the latest status before trying again.');
+ return data;
+}

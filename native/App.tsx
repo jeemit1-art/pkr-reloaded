@@ -1,17 +1,25 @@
+import {OfflineTable,clearOffline} from './src/OfflineTable';
+import {OfflineRead} from './src/api';
+import {ThemeProvider,Wordmark,Hero,GamePass,AppearanceControl} from './src/theme';
+import {useTheme,useThemeStyles} from './src/theme';
+import type {Palette} from './src/theme-tokens';
+import {attendance} from './src/club-tools';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,Alert,Platform,Pressable,RefreshControl,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,SafeAreaView} from 'react-native';
+import {ActivityIndicator,AppState,Alert,Image,Linking,Platform,Pressable,RefreshControl,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,SafeAreaView} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
  type Room,type Player,type Game,type RsvpBoard,type JoinRequest,
- getSession,clearSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
+ getSession,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
- nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession
+ nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
-import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,palette,Panel,Action} from './src/NativeWorkspace';
+import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action} from './src/NativeWorkspace';
 import {verifyGames,savedDate} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
+import PrivacyWorkspace from './src/PrivacyWorkspace';
+import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
 type Screen='home'|'results'|'payments'|'club'|'alerts';
@@ -31,18 +39,29 @@ const choicesFor=(board:RsvpBoard)=>board.responses?.length?board.responses:[...
 Notifications.setNotificationHandler({
  handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:true})
 });
-function Body({children}:React.PropsWithChildren){return <Text style={s.muted}>{children}</Text>}
+function Body({children}:React.PropsWithChildren){
+ const {s,palette}=useThemeStyles(styles);
+ return <Text style={s.muted}>{children}</Text>}
 function Choice({text,selected,onPress,disabled=false}:{text:string;selected:boolean;onPress:()=>void;disabled?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+
  return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected?s.choiceSelected:null,disabled?s.disabled:null]}><Text style={[s.choiceText,selected?s.choiceTextSelected:null]}>{text}</Text></Pressable>;
 }
 function Row({label,value}:{label:string;value:string}){
+ const {s,palette}=useThemeStyles(styles);
+
  return <View style={s.row}><Text style={s.rowName}>{label}</Text><Text style={s.rowStatus}>{value}</Text></View>;
 }
-export default function App(){
+export default function App(){return <ThemeProvider><Workspace/></ThemeProvider>}
+function Workspace(){
+ const {s,palette}=useThemeStyles(styles);
+
+ const [lost,setLost]=useState(false);
  const [ready,setReady]=useState(false),[account,setAccount]=useState<{person:Player;rooms:Room[]}|null>(null);
  const [selected,setSelected]=useState(''),[screen,setScreen]=useState<Screen>('home');
  const [snapshot,setSnapshot]=useState<Snapshot>(emptySnapshot),[draft,setDraft]=useState<Draft>(emptyDraft);
  const [transfer,setTransfer]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
+ const [recovery,setRecovery]=useState(false);
  const [refreshing,setRefreshing]=useState(false),[refreshKey,setRefreshKey]=useState(0),[message,setMessage]=useState('');
  const [roomError,setRoomError]=useState(''),[inviteName,setInviteName]=useState(''),[invitePhone,setInvitePhone]=useState('');
  const [pushToken,setPushToken]=useState('');
@@ -69,18 +88,20 @@ export default function App(){
   try{
    const token=await getSession();
    if(!valid())return;
-   if(!token){setAccount(null);setSelected('');setSnapshot(emptySnapshot);return}
+   if(!token){setLost(false);setAccount(null);setSelected('');setSnapshot(emptySnapshot);return}
    const [person,list]=await Promise.all([getMe(),getRooms()]);
    if(!valid())return;
    if(!person?.id||typeof person.name!=='string'||!Array.isArray(list))throw Error('Account records could not be verified.');
    const approved=list.filter(r=>r&&typeof r.id==='string'&&r.status!=='ended'&&['host','cohost','member'].includes(r.role||''));
    const target=pendingNotification.current;pendingNotification.current='';
-   setAccount({person,rooms:approved});
+   setLost(false);setAccount({person,rooms:approved});
+   void ensureApprovedDeviceSession().catch(()=>{});
    setSelected(old=>approved.some(r=>r.id===target)?target:approved.some(r=>r.id===old)?old:approved[0]?.id||'');
    if(target&&approved.some(r=>r.id===target))setScreen('home');
    setMessage('');
   }catch(e){
    if(!valid())return;
+   setLost(e instanceof OfflineRead);
    if(isExpiredSession(e)){await clearSession();if(valid()){setAccount(null);setSelected('');setSnapshot(emptySnapshot)}}
    if(valid())setMessage(errorText(e));
   }finally{if(valid())setReady(true)}
@@ -96,6 +117,21 @@ export default function App(){
   const foreground=AppState.addEventListener('change',state=>{if(state==='active'){void loadAccount();notification()}});
   void loadAccount();
   return()=>{sub.remove();foreground.remove()};
+ },[loadAccount]);
+ // Return from the system browser, including a cold app launch.
+ useEffect(()=>{
+  let active=true;const seen=new Set<string>();
+  const receive=async(url:string)=>{
+   if(!active||!isGoogleReturn(url)||seen.has(url)||signingOut.current)return;
+   seen.add(url);if(seen.size>8)seen.delete(seen.values().next().value!);
+   try{
+    const completed=await finishNativeGoogle(url);
+    if(completed&&active){setRecovery(false);setTransfer('');await loadAccount()}
+   }catch(e){if(active)setMessage(errorText(e))}
+  };
+  const sub=Linking.addEventListener('url',event=>{void receive(event.url)});
+  void Linking.getInitialURL().then(url=>{if(url)void receive(url)}).catch(()=>{});
+  return()=>{active=false;sub.remove()}
  },[loadAccount]);
  const loadRoom=useCallback(async(key:string,quiet=false)=>{
   const a=accountRef.current,id=key.slice(key.indexOf(':')+1);
@@ -153,7 +189,17 @@ export default function App(){
   finally{actionLock.current=false;setBusy(false)}
  }
  function requireScope(key:string){if(!key||scopeRef.current!==key||signingOut.current)throw Error('Your selected room or account changed. Refresh and try again.')}
- async function redeem(){await action(async()=>{await redeemTransferCode(transfer);setTransfer('');await loadAccount()})}
+ async function redeem(){await action(async()=>{await redeemTransferCode(transfer);setTransfer('');setRecovery(false);await loadAccount()})}
+ async function google(link=false){
+  await action(async()=>{
+   const url=await beginNativeGoogle(link);
+   await Linking.openURL(url);
+   setMessage('Complete Google sign-in in your browser, then return to PKR.')
+  })
+ }
+ function linkGoogle(){
+  Alert.alert('Link your own Google account?','Use this only if you originally joined through WhatsApp without Google. Your existing profile, games and payment records stay with your current PKR membership. Do not select a Google account belonging to another PKR profile.',[{text:'Cancel',style:'cancel'},{text:'Link Google',onPress:()=>void google(true)}])
+ }
  async function saveResponse(){
   if(!game||!board||!me||!choice||!room||!choices.some(c=>c.value===choice))return;
   const key=scope;
@@ -218,12 +264,29 @@ export default function App(){
    if(token&&me)for(const r of rooms){
     try{const opted=await SecureStore.getItemAsync(nativeOptInKey(r.id,me.id));if(opted==='on'){await unregisterNative(r.id,token);await SecureStore.deleteItemAsync(nativeOptInKey(r.id,me.id));}}catch{warning=true;}
    }
-   await clearSession();await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
+   await clearOffline().catch(()=>{warning=true});
+   if(!await clearSession())warning=true;
+   await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
    scopeRef.current='';setAccount(null);setSelected('');setSnapshot(emptySnapshot);setDraft(emptyDraft);setScreen('home');setPushToken('');
    setInviteName('');setInvitePhone('');setTransfer('');
-   setMessage(warning?'Signed out. Server notification deregistration could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
+   setMessage(warning?'Signed out on this device. Server notification or device-session revocation could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
   }catch(e){setMessage('Sign-out could not be completed: '+errorText(e))}
   finally{signingOut.current=false;setBusy(false);setReady(true)}
+ }
+ async function shareAttendance(){
+  if(!room||!game||!canManage)return;
+  const key=scope;
+  await action(async()=>{
+   const latest=await getRsvp(game.id);requireScope(key);
+   const message=attendance(latest,room.id,game.id,savedDate(latest.game.scheduled_at),nativeWebOrigin);
+   const share=async()=>{
+    try{
+     requireScope(key);
+     await Linking.openURL('whatsapp://send?text='+encodeURIComponent(message));
+    }catch{if(scopeRef.current===key)await Share.share({message}).catch(()=>setMessage('Sharing unavailable.'))}
+   };
+   Alert.alert('Share this RSVP update?',message,[{text:'Cancel',style:'cancel'},{text:'Open WhatsApp',onPress:()=>void share()}]);
+  });
  }
  async function shareRoom(){
   if(!room)return;await action(async()=>{await Share.share({message:'Already approved in '+room.name+'? Open your private PKR dashboard: '+nativeWebOrigin+'/dashboard?room='+encodeURIComponent(room.id)})});
@@ -234,31 +297,36 @@ export default function App(){
  function selectRoom(id:string){if(actionLock.current||id===selected)return;roomRequest.current++;setSelected(id);setScreen('home');setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  return <SafeAreaView style={s.page}>
   <StatusBar barStyle="light-content"/>
-  <View style={s.header}><Text style={s.brand}><Text style={s.spade}>♠</Text> PKR</Text><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text></View>
-  {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.coral}/><Body>Opening PKR…</Body></View>:!account?
+  <View style={s.header}><Wordmark width={116} alwaysDark/><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text></View>
+  <AppearanceControl/>
+  {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.accentOnSurface}/><Body>Opening PKR…</Body></View>:!account?
    <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
     <Text style={s.kicker}>YOUR PRIVATE CLUB</Text><Text style={s.headline}>Poker night, sorted.</Text>
-    <Panel title="Restore your approved account">
-     <Body>In the original signed-in browser, open {nativeWebOrigin.replace('https://','')}/install and generate a five-minute transfer code. Your host does not need to approve you again.</Body>
+    {lost&&<OfflineTable retry={()=>void loadAccount()}/>}
+    <Panel title="Sign in to PKR">
+     <Body>Use your existing Google account. Hosts and players keep their approved clubs and game history. PKR opens Google in your phone's browser and returns you to the app.</Body>
+     <Action label={busy?'Checking…':'Continue with Google'} disabled={busy||nativeEnvironment==='unconfigured'} onPress={()=>void google()}/>
+     <Action label={recovery?'Hide account recovery':'Joined via WhatsApp? Recover original membership'} secondary disabled={busy} onPress={()=>setRecovery(v=>!v)}/>
+     {recovery&&<>
+     <Body>For an original phone-only account, generate a five-minute transfer code from your signed-in browser at {nativeWebOrigin.replace('https://','')}/install. After connecting, link Google in Account settings. Do not create a second profile.</Body>
      <TextInput style={s.field} value={transfer} onChangeText={setTransfer} secureTextEntry autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Transfer code" placeholder="16-character code" placeholderTextColor={palette.muted} maxLength={23}/>
      <Action label={busy?'Checking…':'Restore access'} disabled={busy||!transfer.trim()||nativeEnvironment==='unconfigured'} onPress={()=>void redeem()}/>
+     </>}
      {nativeEnvironment==='unconfigured'&&<Text style={s.message}>This build is not configured for an approved PKR API environment.</Text>}
      <Action label="Retry saved session" secondary disabled={busy} onPress={()=>void loadAccount()}/>
     </Panel>
     <Panel title="New member?"><Body>Ask your host for a private WhatsApp invitation. You can join in your browser without installing the native app.</Body></Panel>
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
    </ScrollView>:
-   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.coral} refreshing={refreshing} onRefresh={refresh}/>}>
-    <Text style={s.kicker}>{room?.name||'YOUR PRIVATE CLUB'}</Text>
-    <Text style={s.headline}>{screen==='results'?'Your results':screen==='payments'?'Payment records':screen==='club'?'Your club':screen==='alerts'?'Notification settings':'Poker night, sorted.'}</Text>
-    <Body>Hello, {me?.name.split(' ')[0]}. {room?room.role==='host'?'Club host':room.role==='cohost'?'Co-host':'Approved member':'Your account is ready.'}</Body>
+   <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.accentOnSurface} refreshing={refreshing} onRefresh={refresh}/>}>
+    {screen==='home'?<Hero kicker={room?.name||'YOUR PRIVATE CLUB'} title={'Hello, '+(me?.name.split(' ')[0]||'player')} role={room?.role==='host'?'HOST':room?.role==='cohost'?'CO-HOST':'MEMBER'}/>:<Text style={s.headline}>{screen==='results'?'Your results':screen==='payments'?'Payment records':screen==='club'?'Your club':'Notification settings'}</Text>}
     {rooms.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.roomTabs} contentContainerStyle={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy} onPress={()=>selectRoom(r.id)}/>)}</ScrollView>}
     {!room||!me?<Panel title="No approved clubs"><Body>Ask your host to send a personal invitation and join in your browser. Pull to refresh after approval.</Body></Panel>:<>
      {screen==='home'&&<>
       <Panel title={game?game.status==='active'?'Game in progress':'Next poker night':loading?'Loading your games':'No upcoming game'} kicker="GAME NIGHT">
-       {loading&&<ActivityIndicator color={palette.navy}/>}
+       {loading&&<ActivityIndicator color={palette.accentOnSurface}/>}
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
-       {game?<><Text style={s.gameDate}>{savedDate(game.scheduled_at)}</Text><Body>{game.location||'Venue not recorded'} · {game.seats} seats · {game.status}</Body>
+       {game?<><GamePass date={savedDate(game.scheduled_at)} venue={game.location||'Venue not recorded'} seats={game.seats} status={game.status} confirmed={board?.guests.filter(g=>g.status==='yes').length}/>
         {game.status==='active'&&canManage&&<Action label="Open host game controls" onPress={()=>setScreen('club')}/>}
        </>:!loading&&!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
        <Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/>
@@ -275,7 +343,8 @@ export default function App(){
         <Action label={busy?'Saving…':'Save RSVP'} disabled={busy||!choice||!choiceStatus} onPress={()=>void saveResponse()}/>
        </>}
       </Panel>}
-      {!!board&&<Panel title="Who’s coming">{board.guests.length?board.guests.map(g=><Row key={g.id} label={g.display_name} value={(g.status==='no'?'Not coming':choices.find(c=>c.value===g.arrival_option)?.label||g.arrival_option)+(g.seat_number?' · Seat '+g.seat_number:'')}/>):<Body>No responses yet.</Body>}</Panel>}
+      {!!board&&<Panel title="Who’s coming">{canManage&&<Action label="Preview WhatsApp RSVP update" secondary disabled={busy} onPress={()=>void shareAttendance()}/>}{board.guests.length?board.guests.map(g=><Row key={g.id} label={g.display_name} value={(g.status==='no'?'Not coming':choices.find(c=>c.value===g.arrival_option)?.label||g.arrival_option)+(g.seat_number?' · Seat '+g.seat_number:'')}/>):<Body>No responses yet.</Body>}</Panel>}
+      {!!game&&!canManage&&<GamePlanningWorkspace key={'planning:'+scope+':'+game.id} gameId={game.id} status={game.status} memberId={me.id} manager={false} refreshKey={refreshKey}/>}
       <Panel title="Latest saved results" kicker="HISTORY">
        {settled.length?settled.slice(0,3).map(g=><Row key={g.id} label={savedDate(g.scheduled_at)} value={g.historical_import?'Imported':'Settled'}/>):<Body>No saved results yet.</Body>}
        <Action label="View results and performance" secondary onPress={()=>setScreen('results')}/>
@@ -292,7 +361,8 @@ export default function App(){
        </Panel>
        <Panel title="Invite a player"><Body>Create a personal, one-use link. Choose WhatsApp in the share sheet; nothing sends automatically.</Body><TextInput style={s.field} value={inviteName} onChangeText={setInviteName} placeholder="Player name" placeholderTextColor={palette.muted} accessibilityLabel="Player name"/><TextInput style={s.field} value={invitePhone} onChangeText={setInvitePhone} placeholder="Mobile number" placeholderTextColor={palette.muted} accessibilityLabel="Player mobile" keyboardType="phone-pad"/><Action label="Create WhatsApp invitation" disabled={busy||inviteName.trim().length<2||invitePhone.trim().length<8} onPress={()=>void invite()}/></Panel>
       </>}
-      <ClubWorkspace key={'club:'+scope} room={room} refreshKey={refreshKey}/>
+      <ClubPlanningWorkspace key={'planning:'+scope} room={room} refreshKey={refreshKey}/>
+      <ClubWorkspace viewer={me.id} key={'club:'+scope} room={room} refreshKey={refreshKey}/>
      </>}
      {screen==='alerts'&&<>
       <NotificationWorkspace key={'alerts:'+scope} roomId={room.id} refreshKey={refreshKey} onOpen={category=>setScreen(category==='payment'?'payments':category==='results'?'results':category==='host'?'club':'home')}/>
@@ -304,8 +374,9 @@ export default function App(){
      </Panel></>}
     </>}
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
+    {me&&<><Panel title="Account settings"><Body>Use the Google account linked to your original PKR profile. Only phone-only approved members need to link Google once.</Body><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></Panel><PrivacyWorkspace key={me.id}/></>}
     <Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','You can restore access with a new transfer code.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','You can sign in again with Google or recover your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable>
     <Text style={s.footer}>PKR · Private club management</Text>
    </ScrollView>}
   {!!account&&rooms.length>0&&<View style={s.bottomNav}>
@@ -313,18 +384,18 @@ export default function App(){
   </View>}
  </SafeAreaView>;
 }
-const s=StyleSheet.create({
+const styles=(palette:Palette)=>StyleSheet.create({
  page:{flex:1,backgroundColor:palette.navy,paddingTop:Platform.OS==='android'?StatusBar.currentHeight||0:0},
- header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,borderBottomWidth:1,borderBottomColor:'#2B424D',backgroundColor:palette.navy,paddingVertical:13,paddingHorizontal:18},
- brand:{fontSize:27,fontWeight:'900',color:'#FFFFFF',letterSpacing:1},spade:{color:palette.coral},
- headerLabel:{color:'#F4C4B8',fontSize:11,fontWeight:'800',letterSpacing:1.1,flexShrink:1,textAlign:'right'},
+ header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,borderBottomWidth:1,borderBottomColor:'#415779',backgroundColor:palette.navy,paddingVertical:13,paddingHorizontal:18},
+ brand:{fontSize:27,fontWeight:'900',color:'#FFFFFF',letterSpacing:1},spade:{color:palette.accentOnSurface},
+ headerLabel:{color:'#C7FF3A',fontSize:11,fontWeight:'800',letterSpacing:1.1,flexShrink:1,textAlign:'right'},
  body:{paddingHorizontal:16,paddingTop:22,paddingBottom:28,gap:14,backgroundColor:palette.bg,flexGrow:1},
  loading:{flex:1,alignItems:'center',justifyContent:'center',gap:16,backgroundColor:palette.bg},
  kicker:{fontSize:12,color:palette.muted,letterSpacing:1.4,fontWeight:'800'},
  headline:{fontSize:32,fontWeight:'900',color:palette.ink,letterSpacing:-0.8},
  muted:{color:palette.muted,fontSize:15,lineHeight:22},
  field:{minHeight:48,borderWidth:1,borderColor:'#B7C4CC',backgroundColor:palette.bg,color:palette.ink,borderRadius:12,paddingHorizontal:13,fontSize:16},
- message:{color:palette.ink,backgroundColor:palette.soft,borderColor:'#E9BDB0',borderWidth:1,padding:13,borderRadius:12,fontSize:14,lineHeight:21},
+ message:{color:palette.ink,backgroundColor:palette.soft,borderColor:palette.line,borderWidth:1,padding:13,borderRadius:12,fontSize:14,lineHeight:21},
  roomTabs:{flexGrow:0,maxHeight:88},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},
  choice:{borderWidth:1,borderColor:palette.line,minHeight:44,justifyContent:'center',paddingVertical:10,paddingHorizontal:13,borderRadius:12,backgroundColor:palette.bg},
  choiceSelected:{borderColor:palette.navy,backgroundColor:palette.navy},
@@ -336,9 +407,9 @@ const s=StyleSheet.create({
  request:{paddingVertical:15,gap:8,borderBottomColor:palette.line,borderBottomWidth:1},
  signOut:{fontSize:15,color:palette.negative,textAlign:'center',padding:15},
  footer:{color:palette.muted,textAlign:'center',fontSize:12,marginTop:9},
- bottomNav:{backgroundColor:palette.navy,borderTopWidth:1,borderTopColor:'#2B424D',flexDirection:'row',gap:3,paddingHorizontal:5,paddingVertical:7},
+ bottomNav:{backgroundColor:palette.navy,borderTopWidth:1,borderTopColor:'#415779',flexDirection:'row',gap:3,paddingHorizontal:5,paddingVertical:7},
  navItem:{flex:1,minWidth:0,minHeight:56,alignItems:'center',justifyContent:'center',paddingHorizontal:1,paddingVertical:5,gap:3,borderRadius:12},
- navSelected:{backgroundColor:'#29414C',borderBottomWidth:2,borderBottomColor:palette.coral},
+ navSelected:{backgroundColor:'#263655',borderBottomWidth:2,borderBottomColor:palette.accent},
  navGlyph:{fontSize:20,fontWeight:'800',color:'#C4D2D8'},navLabel:{fontSize:11,fontWeight:'700',color:'#C4D2D8',textAlign:'center'},
- navTextSelected:{color:'#FFFFFF'}
+ navTextSelected:{color:palette.accent}
 });

@@ -187,6 +187,7 @@ export default function AccountSettings(){
    </section>
    <section className="pkr-primary-panel">
     <h2>Account access</h2>
+    <p><a href="/privacy">Privacy information</a> · <a href="/account/deletion">Manage account deletion</a></p>
     <div className="pkr-account-actions">
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Back to Home</button>
      <button type="button" className="pkr-primary-outline" onClick={()=>void signOut()}>Sign out</button>

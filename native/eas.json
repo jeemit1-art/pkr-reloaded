@@ -34,16 +34,48 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker.jeemit1.workers.dev"
+        "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker.jeemit1.workers.dev",
+        "PKR_RELEASE_CHANNEL": "production"
       },
       "ios": {
         "env": {
           "PKR_NATIVE_BUILD_PLATFORM": "ios"
         }
+      },
+      "distribution": "store",
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker-staging.jeemit1.workers.dev",
+        "PKR_RELEASE_CHANNEL": "testflight"
+      },
+      "ios": {
+        "simulator": false,
+        "env": {
+          "PKR_NATIVE_BUILD_PLATFORM": "ios"
+        }
+      }
+    },
+    "playtest": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://pkr-reloaded-worker-staging.jeemit1.workers.dev",
+        "PKR_RELEASE_CHANNEL": "playtest"
+      },
+      "android": {
+        "buildType": "app-bundle"
       }
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "testflight": {},
+    "playtest": {}
   }
 }

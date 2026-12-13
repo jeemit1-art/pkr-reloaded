@@ -126,15 +126,16 @@ payments.post('/games/:id/settlement-control/broadcast',authMiddleware,async(c)=
     "SELECT id,game_id,from_user,to_user,from_name,to_name,amount,status,paid_at,last_reminded_at FROM settlement_transfers WHERE game_id=? AND status IN ('owed','not_received','payer_claimed') AND amount>0 ORDER BY created_at"
   ).bind(game.id).all<PayTransfer>();
   const reminders=body.reminders_enabled===undefined?!!settings?.reminders_enabled:body.reminders_enabled;
-  // State saved before sending: a retry cannot cause a duplicate broadcast.
-  await c.env.DB.batch([
+  // Bind collection to the reviewed result, even if a host concurrently reopens it.
+  const [settingsWrite]=await c.env.DB.batch([
     c.env.DB.prepare(
-      'INSERT INTO settlement_notification_settings(game_id,enabled,reminders_enabled,last_broadcast_at,started_at,updated_by,updated_at) VALUES(?,1,?,?,?,?,?) ON CONFLICT(game_id) DO UPDATE SET enabled=1,reminders_enabled=excluded.reminders_enabled,last_broadcast_at=excluded.last_broadcast_at,started_at=COALESCE(started_at,excluded.started_at),updated_by=excluded.updated_by,updated_at=excluded.updated_at'
-    ).bind(game.id,reminders?1:0,now,now,c.get('userId'),now),
+      'INSERT INTO settlement_notification_settings(game_id,enabled,reminders_enabled,last_broadcast_at,started_at,updated_by,updated_at) SELECT ?,1,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM games WHERE id=? AND status=\'settled\' AND results_token IS ?) ON CONFLICT(game_id) DO UPDATE SET enabled=1,reminders_enabled=excluded.reminders_enabled,last_broadcast_at=excluded.last_broadcast_at,started_at=COALESCE(started_at,excluded.started_at),updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE settlement_notification_settings.last_broadcast_at IS NULL OR settlement_notification_settings.last_broadcast_at<=excluded.last_broadcast_at-600'
+    ).bind(game.id,reminders?1:0,now,now,c.get('userId'),now,game.id,game.results_token),
     c.env.DB.prepare(
-      "UPDATE settlement_transfers SET last_reminded_at=? WHERE game_id=? AND status IN ('owed','not_received')"
+      "UPDATE settlement_transfers SET last_reminded_at=? WHERE changes()=1 AND game_id=? AND status IN ('owed','not_received')"
     ).bind(now,game.id),
   ]);
+  if(settingsWrite.meta.changes!==1)return c.json({error:'Refresh the saved settlement before sending notices.'},409);
   await writeAudit(c,game.id,null,'host_broadcast',null,null);
   let accepted=0,unlinked=0;
   for(const t of transfers.results){

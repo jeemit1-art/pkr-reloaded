@@ -6,7 +6,11 @@ import { authMiddleware, generateId, freeFirstGameEligible } from '../middleware
 import { signJWT, verifyJWT } from '../jwt';
 import {issueDeviceSession,renewDeviceSession,revokeDeviceSession} from '../device-session';
 
+import {beginNativeGoogle,completeNativeGoogle,exchangeNativeGoogle,startNativeLink,nativeStatus,isNativeGoogleRequest,isNativeGoogleCallback} from '../native-auth';
 const auth = new Hono<{ Bindings: Env }>();
+auth.get('/native/status',c=>nativeStatus(c.req.raw,c.env));
+auth.post('/native/exchange',c=>exchangeNativeGoogle(c.req.raw,c.env));
+auth.post('/native/link/start',c=>startNativeLink(c.req.raw,c.env));
 
 // Bind OAuth state to the initiating browser. Lax allows Google's top-level redirect.
 const oauthCookieName = '__Host-pkr_oauth_state';
@@ -37,6 +41,7 @@ const safeGoogleTokenErrors = new Set([
 ]);
 
 auth.get('/google', async (c) => {
+  if(isNativeGoogleRequest(c.req.raw))return beginNativeGoogle(c.req.raw,c.env);
   const state = generateId();
   const params = new URLSearchParams({
     client_id:    c.env.GOOGLE_CLIENT_ID,
@@ -54,6 +59,7 @@ auth.get('/google', async (c) => {
 });
 
 auth.get('/callback', async (c) => {
+  if(isNativeGoogleCallback(c.req.raw))return completeNativeGoogle(c.req.raw,c.env);
   const { code, state, error } = c.req.query();
   const front = c.env.FRONTEND_URL;
   const stateCookie = (c.req.header('Cookie') || '').split(';').map(x => x.trim())

@@ -15,7 +15,11 @@
       "package": "app.mypkr.mobile",
       "permissions": [
         "POST_NOTIFICATIONS"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/pkr-adaptive.png",
+        "backgroundColor": "#0B0D14"
+      }
     },
     "plugins": [
       [
@@ -27,10 +31,20 @@
           "defaultChannel": "pkr-game-updates"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0B0D14",
+          "image": "./assets/pkr-splash.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ]
     ],
     "extra": {
       "description": "Private home poker group management. Confirm bundle identifiers with the Apple/Google account owner before signing."
-    }
+    },
+    "icon": "./assets/pkr-icon.png"
   }
 }

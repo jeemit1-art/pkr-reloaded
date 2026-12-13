@@ -1,22 +1,40 @@
+import {useTheme,useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
+import {MemberCard} from './MemberCard';
+import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,Pressable,StyleSheet,Text,View} from 'react-native';
 import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,nativeWebOrigin,nativeEnvironment} from './api';
 import type {Room,RoomMember} from './api';
-import {currency,isCents,savedDate,verifyGames,verifyDetail,personalGames,personalResult,personalLedger,paymentStatus,paymentAction} from './records';
+import {verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGames,personalResult,personalLedger,paymentStatus,paymentAction} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction} from './records';
 
-export const palette={bg:'#F4F6F8',paper:'#FFFFFF',ink:'#14242C',navy:'#122832',muted:'#52646E',line:'#D8E0E4',coral:'#F27457',soft:'#FFF1ED',positive:'#08784F',negative:'#B42318'};
+
 export function Panel({title,kicker,children}:React.PropsWithChildren<{title:string;kicker?:string}>){
+ const {s,palette}=useThemeStyles(styles);
+
  return <View style={s.panel}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
 }
 export function Action({label,onPress,secondary=false,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+
  return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[s.action,secondary?s.secondary:null,disabled?s.disabled:null,pressed?s.pressed:null]}><Text style={[s.actionText,secondary?s.secondaryText:null]}>{label}</Text></Pressable>;
 }
-function Small({children}:React.PropsWithChildren){return <Text style={s.muted}>{children}</Text>}
-function Failure({message,retry}:{message:string;retry:()=>void}){return <View style={s.error}><Text accessibilityRole="alert" style={s.errorText}>{message}</Text><Action label="Try again" onPress={retry} secondary/></View>}
-function Spinner(){return <View style={s.wait}><ActivityIndicator color={palette.navy}/><Small>Checking saved records…</Small></View>}
-function Amount({value,sign=false}:{value:unknown;sign?:boolean}){return <Text style={[s.amount,sign&&isCents(value)&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,sign)}</Text>}
-function Stat({label,value}:{label:string;value:string}){return <View style={s.stat}><Text style={s.statLabel}>{label}</Text><Text style={s.statValue}>{value}</Text></View>}
+function Small({children}:React.PropsWithChildren){
+ const {s,palette}=useThemeStyles(styles);
+ return <Text style={s.muted}>{children}</Text>}
+function Failure({message,retry}:{message:string;retry:()=>void}){
+ const {s,palette}=useThemeStyles(styles);
+ return <View style={s.error}><Text accessibilityRole="alert" style={s.errorText}>{message}</Text><Action label="Try again" onPress={retry} secondary/></View>}
+function Spinner(){
+ const {s,palette}=useThemeStyles(styles);
+ return <View style={s.wait}><ActivityIndicator color={palette.accentOnSurface}/><Small>Checking saved records…</Small></View>}
+function Amount({value,sign=false}:{value:unknown;sign?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+ return <Text style={[s.amount,sign&&isCents(value)&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,sign)}</Text>}
+function Stat({label,value}:{label:string;value:string}){
+ const {s,palette}=useThemeStyles(styles);
+ return <View style={s.stat}><Text style={s.statLabel}>{label}</Text><Text style={s.statValue}>{value}</Text></View>}
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Could not verify the saved records.';
 
 export async function openWebWorkspace(roomId:string,gameId?:string){
@@ -27,7 +45,9 @@ export async function openWebWorkspace(roomId:string,gameId?:string){
  try{await Linking.openURL(url)}catch{Alert.alert('Could not open PKR','Open mypkr.app in your browser and sign in there.')}
 }
 
-export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;memberId:string;refreshKey:number}){
+export function ResultsWorkspace({roomId,memberId,refreshKey,player}:{player?:string;roomId:string;memberId:string;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const [mode,setMode]=useState<'my'|'club'>('my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
  const [detailId,setDetailId]=useState(''),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
@@ -45,7 +65,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;mem
     const self=leaders.filter(p=>p.user_id===memberId);
     let personal:{game:SavedGame;player:SavedPlayer}[]=[],missing=0;
     if(self.length!==1){
-     setHistoryError(self.length?'Your linked history is ambiguous. Ask your host to review the account links.':'No linked results for this account. Ask your host to link any earlier records.');
+     setHistoryError(self.length?'Linked history is ambiguous. Ask your host to review the account links.':'No linked results for this account. Ask your host to link any earlier records.');
     }else{
      try{
       const selection=personalGames(self[0],memberId,games,roomId,limit);missing=selection.missing;
@@ -76,9 +96,9 @@ export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;mem
  function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const net=state?.personal.reduce((sum,r)=>sum+(r.player.net as number),0);
  return <>
-  <Panel title="Saved game results" kicker="RESULTS">
+  <Panel title={player?player+' · results':'Saved game results'} kicker="RESULTS">
    <Small>Verified results from your club. Select a saved game to inspect the original amounts.</Small>
-   <View style={s.wrap}>{(['my','club'] as const).map(m=><Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m}} onPress={()=>changeMode(m)} style={[s.pill,mode===m?s.selected:null]}><Text style={[s.pillText,mode===m?s.selectedText:null]}>{m==='my'?'My performance':'Club results'}</Text></Pressable>)}</View>
+   <View style={s.wrap}>{(['my','club'] as const).map(m=><Pressable key={m} accessibilityRole="button" accessibilityState={{selected:mode===m}} onPress={()=>changeMode(m)} style={[s.pill,mode===m?s.selected:null]}><Text style={[s.pillText,mode===m?s.selectedText:null]}>{m==='my'?(player?'Player history':'My performance'):'Club results'}</Text></Pressable>)}</View>
    {mode==='my'&&<View style={s.wrap}>{[5,10,20].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:limit===n}} onPress={()=>{if(limit!==n){setState(null);setLoading(true);setLimit(n);setDetailId('');}}} style={[s.pill,limit===n?s.selected:null]}><Text style={[s.pillText,limit===n?s.selectedText:null]}>Last {n}</Text></Pressable>)}</View>}
    {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
     {mode==='my'&&<>
@@ -109,6 +129,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey}:{roomId:string;mem
 }
 
 export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;memberId:string;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  type Projection=ReturnType<typeof personalLedger>;
  const [data,setData]=useState<Projection|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[filter,setFilter]=useState<'open'|'all'>('open');
  const alive=useRef(false),lock=useRef(false);
@@ -127,8 +149,13 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;me
    if(!alive.current)return;
    const projection=personalLedger(records,roomId,memberId),row=projection.items.find(r=>r.transfer.id===id&&r.game.id===gameId);
    if(!row||control.game_id!==gameId||row.transfer.amount!==expected.transfer.amount||row.transfer.status!==expected.transfer.status||row.transfer.from!==expected.transfer.from||row.transfer.to!==expected.transfer.to||!paymentAction(row.transfer,memberId,control.enabled).includes(action))throw Error('This payment is not available for that action. Refresh or ask your host.');
-   const result=await respondToPayment(gameId,id,action);
-   if(!result.ok)throw Error('Payment status not confirmed by PKR.');
+   const result=await respondToPayment(gameId,id,action).catch(e=>{
+    if(e instanceof UnconfirmedWrite)return null;
+    throw e;
+   });
+   if(!alive.current)return;
+   const updated=await getRoomLedger(roomId).catch(()=>{throw Error('Could not verify the payment update. Refresh before trying again.')});
+   verifyPaymentUpdate(row.transfer,action,memberId,result,updated,roomId);
    if(alive.current)setNotice('Payment status recorded. No money was transferred by PKR.');
   }catch(e){if(alive.current)setNotice(errorText(e))}
   finally{lock.current=false;if(alive.current){setBusy(false);setReload(n=>n+1)}}
@@ -158,7 +185,10 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;me
  </Panel>;
 }
 
-export function ClubWorkspace({room,refreshKey}:{room:Room;refreshKey:number}){
+export function ClubWorkspace({room,refreshKey,viewer}:{viewer:string;room:Room;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
+ const [focus,setFocus]=useState('');
  const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]>([]),[error,setError]=useState(''),[reload,setReload]=useState(0);
  useEffect(()=>{
   let active=true;setMembers(null);setLeaders([]);setError('');
@@ -172,20 +202,25 @@ export function ClubWorkspace({room,refreshKey}:{room:Room;refreshKey:number}){
  return <>
   <Panel title={room.name} kicker="CLUB DIRECTORY">
    <Small>Approved members and saved club standings.</Small>
-   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:members.map(m=><View style={s.row} key={m.id}><Text style={[s.rowTitle,s.grow]}>{m.name}</Text><Text style={s.status}>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Member'}</Text></View>)}
+   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:members.map(m=><View key={m.id}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.row}>
+     <Text style={[s.rowTitle,s.grow]}>{m.name}</Text><Text style={s.status}>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Member'} {focus===m.id?'−':'›'}</Text>
+    </Pressable>
+    {focus===m.id&&<MemberCard member={m} room={room} viewer={viewer} refreshKey={refreshKey}/>}
+   </View>)}
   </Panel>
   {members&&<Panel title="Club standings" kicker="RECORDED RESULTS">
    {!leaders.length?<Small>No verified standings to show.</Small>:leaders.map((l,i)=><View style={s.row} key={l.user_id}><View style={s.rank}><Text style={s.rankText}>{i+1}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} recorded game(s)</Small></View><Amount value={l.total_net} sign/></View>)}
    <Small>Entries requiring identity review are excluded from this view. Historical results only.</Small>
   </Panel>}
   {(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">
-   <Small>Native host controls are available above. Detailed planning, hand recording, tournament clock and final settlement remain in the browser console.</Small>
+   <Small>Native host controls include planning, hand records, the tournament clock and reviewed cash-game finalisation. Remaining advanced settings and settlement reviews are available in the existing browser console.</Small>
    <Action label="Open PKR host console ↗" onPress={()=>void openWebWorkspace(room.id)}/>
   </Panel>}
  </>;
 }
 
-const s=StyleSheet.create({
+const styles=(palette:Palette)=>StyleSheet.create({
  panel:{backgroundColor:palette.paper,borderColor:palette.line,borderWidth:1,borderRadius:20,padding:18,gap:12},
  kicker:{fontSize:11,fontWeight:'800',letterSpacing:1.4,color:palette.muted},
  heading:{fontSize:22,fontWeight:'800',color:palette.ink,letterSpacing:-0.4},
@@ -198,8 +233,8 @@ const s=StyleSheet.create({
  stat:{flex:1,minWidth:95,backgroundColor:palette.bg,padding:12,borderRadius:12,gap:5},
  statLabel:{fontSize:12,lineHeight:16,color:palette.muted,fontWeight:'600'},
  statValue:{fontSize:17,color:palette.ink,fontWeight:'800',fontVariant:['tabular-nums']},
- action:{minHeight:48,justifyContent:'center',alignItems:'center',padding:12,borderRadius:12,backgroundColor:palette.navy},
- actionText:{fontSize:15,fontWeight:'700',color:'#fff',textAlign:'center'},
+ action:{minHeight:48,justifyContent:'center',alignItems:'center',padding:12,borderRadius:12,backgroundColor:palette.accent},
+ actionText:{fontSize:15,fontWeight:'800',color:palette.accentText,textAlign:'center'},
  secondary:{backgroundColor:palette.bg,borderWidth:1,borderColor:palette.line},
  secondaryText:{color:palette.ink},
  pressed:{opacity:.75},disabled:{opacity:.5},
