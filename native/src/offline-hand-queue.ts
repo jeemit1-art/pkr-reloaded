@@ -60,9 +60,9 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
  }
  return q;
 }
-export function replaceQueueTail(q:HandQueue,record:HandJournal,next:HandJournal,now=Date.now()){
+export function replaceQueueTail(q:HandQueue,record:HandJournal,next:HandJournal,now=Date.now(),allowExpired=false){
  if(!equal(queueTail(q),record)||record.hand!==next.hand||record.number!==next.number)throw Error('Local hand changed. Reload before editing.');
- return readHandQueue(JSON.stringify({...q,hands:[...q.hands.slice(0,-1),next]}),q.session,now);
+ return readHandQueue(JSON.stringify({...q,hands:[...q.hands.slice(0,-1),next]}),q.session,now,allowExpired);
 }
 export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=Date.now(),rebuys:ObservedRebuy[]=[],moves:SeatMove[]=[],eliminations:ObservedElimination[]=[],entries:ObservedTournamentEntry[]=[]){
  readHandQueue(JSON.stringify(q),q.session,now);

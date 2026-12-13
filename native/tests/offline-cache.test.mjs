@@ -44,3 +44,23 @@ test('corrupt and duplicated seats fail closed and draft projections do not chan
  assert.equal(localCashProjection(changed,[d]).conflicts,1);
  assert.equal(localCashProjection(changed,[d]).recordedIn,2000);
 });
+
+test('preserved recovery flags a future-dated journal instead of hiding it',async()=>{
+ const m=memory(),cache=offlineCache(m.store,'preserved',true),raw=JSON.stringify({session:'scope',id:'g',at:now});
+ await cache.save('scope','g',now,raw);
+ assert.equal((await cache.list('scope',now-1,true)).damaged,1);
+ assert.equal((await cache.list('scope',now+offlineLifetime+1,true)).rows[0].raw,raw);
+ assert.equal((await cache.list('other',now-1,true)).damaged,0);
+});
+test('silent secure-store part or pointer failures never replace the committed snapshot',async()=>{
+ const m=memory();let drop='';
+ const cache=offlineCache({...m.store,set:async(k,v)=>{if(k!==drop)await m.store.set(k,v)}},'readback',true);
+ const old=JSON.stringify({session:'scope',id:'g',at:now,data:'original'}),next=JSON.stringify({session:'scope',id:'g',at:now,data:'x'.repeat(5000)});
+ await cache.save('scope','g',now,old);
+ drop='readback.0.1.1';await assert.rejects(()=>cache.save('scope','g',now,next),/not confirmed/);
+ assert.equal((await cache.list('scope',now,true)).rows[0].raw,old);
+ drop='readback.0.head';await assert.rejects(()=>cache.save('scope','g',now,next),/not confirmed/);
+ assert.equal((await cache.list('scope',now,true)).rows[0].raw,old);
+ drop='';await cache.save('scope','g',now,next);
+ assert.equal((await cache.list('scope',now,true)).rows[0].raw,next);
+});

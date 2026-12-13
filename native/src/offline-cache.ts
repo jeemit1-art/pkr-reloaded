@@ -42,7 +42,10 @@ export function offlineCache(store:Store,prefix:string,preserveExpired=false,par
    for(let i=0;i<offlineCapacity;i++){
     try{
      const h=header(await store.get(head(i)),partLimit);
-     if(!h||h.scope!==scope||now<h.at||(!includeExpired&&now-h.at>=offlineLifetime))continue;
+     if(!h||h.scope!==scope)continue;
+     // A clock rollback cannot make a preserved journal silently disappear.
+     if(now<h.at){if(preserveExpired)throw Error('Device clock is earlier than the saved recovery record.');continue;}
+     if(!includeExpired&&now-h.at>=offlineLifetime)continue;
      const key=bank(i,h.bank);
      if(Number(await store.get(key+'.count'))!==h.parts)throw Error('Incomplete offline recovery.');
      const parts=await Promise.all(Array.from({length:h.parts},(_,j)=>store.get(key+'.'+j)));
@@ -72,7 +75,13 @@ export function offlineCache(store:Store,prefix:string,preserveExpired=false,par
    await clearBank(i,b);
    await store.set(key+'.count',String(parts.length));
    for(let j=0;j<parts.length;j++)await store.set(key+'.'+j,parts[j]);
+   // Do not publish the new bank pointer until its entire contents can be
+   // read back. Retain the last committed snapshot on a partial or silently
+   // failed secure-storage write.
+   if(await store.get(key+'.count')!==String(parts.length))throw Error('Offline recovery write was not confirmed.');
+   for(let j=0;j<parts.length;j++)if(await store.get(key+'.'+j)!==parts[j])throw Error('Offline recovery write was not confirmed.');
    await store.set(head(i),next);
+   if(await store.get(head(i))!==next)throw Error('Offline recovery commit was not confirmed.');
    if(old)await clearBank(i,old.bank).catch(()=>{});
   }),
   forget:(scope:string,id:string)=>serial(async()=>{

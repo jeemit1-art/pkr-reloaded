@@ -1,7 +1,7 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareNextHand,startLocalHand,addObservation,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult} from '../src/offline-hand.ts';
+import {prepareNextHand,startLocalHand,addObservation,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult,confirmExpiredBoundary} from '../src/offline-hand.ts';
 import {singleHandQueue,readHandQueue,queueTail,appendLocalHand,replaceQueueTail,removeConfirmedHand,pendingQueue} from '../src/offline-hand-queue.ts';
 import {offlineCache} from '../src/offline-cache.ts';
 const now=10000,hash='a'.repeat(64),rh='b'.repeat(64),g={id:'g',event_id:'r',status:'active',seats:9,players:[{user_id:'a',seat_number:1,display_name:'A',buy_ins:1},{user_id:'b',seat_number:2,display_name:'B',buy_ins:1}]};
@@ -102,4 +102,24 @@ test('additional entry receipts carry physical chips forward and survive partial
  assert.throws(()=>readHandQueue(JSON.stringify(changed),'scope',now+5));
  const begun=startLocalHand(tail,2,[[1,200],[2,100]],now+6);
  assert.equal(begun.stack.opening[1][1],100);
+});
+
+test('expired pending entry boundary remains reviewable without renewing offline recording',()=>{
+ const tour={...g,format:'tournament',eliminated_player_ids:[],tournament_entries_revision:rh};
+ let r=startLocalHand({...prepareNextHand(tour,'host','scope',hid(1),hash,rh,now),tournamentEntryPolicy:[1,100,1,4,1,50]},1,[[1,100],[2,100]],now+1);
+ for(const a of [move(1,'a',1,'post',10),move(2,'b',2,'post',20),move(3,'a',1,'allin',90),move(4,'b',2,'allin',80)])r=addObservation(r,a,now+2);
+ r=recordLocalResult(r,rid(1),[[1]],now+3);
+ const entry=['native-entry-11111111-1111-4111-8111-111111111111','b',2,'rebuy',100,2000,1],queue=appendLocalHand(singleHandQueue(r),hid(2),hash,now+4,[],[],[],[entry]);
+ const expired=now+43200001,remaining=removeConfirmedHand(queue,r.hand,expired),tail=queueTail(remaining);
+ assert.ok(pendingQueue(remaining));
+ assert.throws(()=>startLocalHand(tail,2,[[1,200],[2,100]],expired));
+ assert.throws(()=>confirmExpiredBoundary(tail,2,[[1,201],[2,100]],expired),/previous closing/);
+ assert.throws(()=>confirmExpiredBoundary(tail,2,[[1,200],[2,100]],now+10),/expired/);
+ const ready=confirmExpiredBoundary(tail,2,[[1,200],[2,100]],expired);
+ const saved=replaceQueueTail(remaining,tail,ready,expired,true);
+ assert.equal(saved.at,now);assert.equal(queueTail(saved).at,now);
+ assert.deepEqual(queueTail(saved).start.continuation.entries,[entry]);
+ assert.throws(()=>readHandQueue(JSON.stringify(saved),'scope',expired));
+ assert.throws(()=>addObservation(ready,move(5,'b',2,'post',10),expired));
+ assert.equal(readHandQueue(JSON.stringify(saved),'scope',expired,true).hands.length,1);
 });

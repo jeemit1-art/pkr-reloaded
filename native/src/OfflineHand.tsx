@@ -14,7 +14,7 @@ import {getOfflineScope,getMe,getRoomDetail,getLiveGame,getHands,getStackBaselin
 import {verifyLive,parseCount,parseCents} from './host-records';
 import {parseBoard} from './game-tools-logic';
 import {offlineCache,offlineLifetime} from './offline-cache';
-import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,tournamentEntryRevision,checkCashHand,prepareHand,prepareNextHand,startLocalHand,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult,readHandJournal,pendingHand,addObservation,setObservedBoard,observedPot,handPrefix,observedContext,observedStreets,observedActions,type HandJournal,type Observation} from './offline-hand';
+import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,tournamentEntryRevision,checkCashHand,prepareHand,prepareNextHand,startLocalHand,confirmExpiredBoundary,pendingBoundary,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult,readHandJournal,pendingHand,addObservation,setObservedBoard,observedPot,handPrefix,observedContext,observedStreets,observedActions,type HandJournal,type Observation} from './offline-hand';
 
 import {localLayout,withVerifiedStacks,localAccounting,localCompletion,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
 
@@ -48,8 +48,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    try{
     const scope=await getOfflineScope();
     if(!scope){if(live){setRecords([]);onBlocked?.(false);setLoaded(true)}return}
-    const result=await cache.list(scope,Date.now(),connected),rows:HandQueue[]=[];let damaged=result.damaged;
-    for(const row of result.rows){try{const r=readHandQueue(row.raw,scope,Date.now(),connected);if((!gameId||r.id===gameId)&&(!roomId||r.room===roomId)&&(!memberId||r.owner===memberId))rows.push(r)}catch{damaged++}}
+    const result=await cache.list(scope,Date.now(),true),rows:HandQueue[]=[];let damaged=result.damaged;
+    for(const row of result.rows){try{const r=readHandQueue(row.raw,scope,Date.now(),true);if((!gameId||r.id===gameId)&&(!roomId||r.room===roomId)&&(!memberId||r.owner===memberId))rows.push(r)}catch{damaged++}}
     if(!live||await getOfflineScope()!==scope||!live)return;
     setRecords(rows);setSelected(old=>rows.some(r=>r.id===old)?old:rows[0]?.id||'');setTick(Date.now());
     onBlocked?.(damaged>0||rows.some(pendingQueue));setLoaded(damaged===0);
@@ -106,18 +106,40 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  }
  async function assertQueue(saved:HandQueue){
   if(!active.current||await getOfflineScope()!==saved.session)throw Error('Sign-in changed.');
-  const old=(await cache.list(saved.session,Date.now(),true)).rows.find(x=>x.id===saved.id);
+  const snapshot=await cache.list(saved.session,Date.now(),true);
+  if(snapshot.damaged)throw Error('Some recovery records cannot be opened. Review them before modifying this queue.');
+  const old=snapshot.rows.find(x=>x.id===saved.id);
   if(!old||JSON.stringify(readHandQueue(old.raw,saved.session,Date.now(),true))!==JSON.stringify(saved))throw Error('Local hand queue changed. Reload before editing.');
  }
  async function storeQueue(expected:HandQueue,next:HandQueue|null){
   await assertQueue(expected);
   if(next)await cache.save(next.session,next.id,next.at,JSON.stringify(next));
   else await cache.forget(expected.session,expected.id);
-  if(active.current){setRecords(rows=>next?rows.map(x=>x.id===next.id?next:x):rows.filter(x=>x.id!==expected.id));onBlocked?.(!!next&&pendingQueue(next));}
+  if(active.current){
+   const remaining=records.filter(x=>x.id!==expected.id);
+   if(next)remaining.push(next);
+   setRecords(rows=>next?rows.map(x=>x.id===next.id?next:x):rows.filter(x=>x.id!==expected.id));
+   onBlocked?.(remaining.some(pendingQueue));
+  }
  }
- async function persist(record:HandJournal,next:HandJournal){
+ async function persist(record:HandJournal,next:HandJournal,allowExpired=false){
   if(!q)throw Error('Local hand queue unavailable.');
-  await storeQueue(q,replaceQueueTail(q,record,next));
+  await storeQueue(q,replaceQueueTail(q,record,next,Date.now(),allowExpired));
+ }
+ async function confirmPreparedCounts(record:HandJournal){
+  if(dealer===null||!q)return;
+  const opening:LocalOpening[]=record.roster.map(p=>[p[1],parseCount(counts[p[1]]??'',1,1000000000)]);
+  const terms=record.termsCapable?{nominal_small_blind:parseCount(smallBlind,1,500000000),nominal_big_blind:parseCount(bigBlind,2,500000000)}:undefined;
+  const selectedStraddle=straddle&&record.roster.length>2?1:0;
+  if(Date.now()-record.at<offlineLifetime){await persist(record,startLocalHand(record,dealer,opening,Date.now(),selectedStraddle,terms));setNote('Local full hand started.');return;}
+  if(!connected||q.hands.length!==1||!record.start?.continuation||!pendingBoundary(record))throw Error('Reconcile the earlier hands online before reviewing the expired boundary.');
+  await assertQueue(q);
+  const saved=await verified(record.id,record.room,record.owner),g=await verifyEntryReceipts(saved.g,record,true),c=record.start.continuation;
+  if(saved.open.length||g.current_hand_no!==record.start.previous||g.seats!==record.start.capacity||!saved.hs.some(h=>h.id===c.hand&&h.hand_no===record.start!.previous&&!h.voided&&h.result?.id===c.result)||await digest(rosterFingerprint(g,!!record.cash,record.cashIdentityVersion,record.tournamentEntriesRevision))!==record.rosterHash)throw Error('The previous saved result, active table or roster changed. Retain the observations for review.');
+  checkCashHand(g,record,true);
+  if(!active.current||await getOfflineScope()!==record.session)throw Error('Sign-in changed.');
+  await persist(record,confirmExpiredBoundary(record,dealer,opening,Date.now(),selectedStraddle,terms),true);
+  setNote('Expired boundary reviewed online. Synchronise this confirmed hand start before recording further play.');
  }
  function selectedEliminations(record:HandJournal):ObservedElimination[]{
   return eliminatedSeats.map(seat=>{const p=record.roster.find(x=>x[1]===seat);if(!p)throw Error('Elimination seat changed.');return [p[0],seat,'native-elimination-'+Crypto.randomUUID()];});
@@ -251,6 +273,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  const completion=r?.stack?localCompletion(r):null;
  const hasAdditionalEntries=Object.keys(entryKinds).length>0;
  const remainingAfterEntries=closed?.audit.stacks.filter(p=>!eliminatedSeats.includes(p.seat_number)&&(p.closing_chips>0||!!entryKinds[p.seat_number])).length??0;
+ const reviewExpired=!!r&&!!q&&expired&&connected&&q.hands.length===1&&!!r.start&&!r.stack&&pendingBoundary(r);
  const positions=r?.start&&!r.stack&&dealer!==null?localLayout(r,r.start.capacity,dealer,straddle&&r.roster.length>2?1:0):null;
  if(!gameId&&!records.length&&!note)return null;
  return <Panel title="Offline hand observations" kicker="DEVICE ONLY">
@@ -261,9 +284,10 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    <Text style={{color:palette.muted}}>{q.hands.length} local hand(s) prepared or queued · {offlineHandLimit} maximum before reconciliation</Text>
    {q.hands.slice(0,-1).map(h=><Text key={h.hand} style={{color:palette.ink}}>Hand {h.number} · observed result saved · awaiting ordered reconciliation</Text>)}
    <Text style={{color:palette.ink,fontWeight:'800'}}>Hand {r.number} · {r.mode} · {observedPot(r)} locally recorded pot chips</Text>
-   <Text style={{color:palette.muted}}>{r.actions.length} observed actions awaiting review. {expired?'Recovery lease expired; online review only.':'12-hour offline recovery.'}</Text>
+   <Text style={{color:palette.muted}}>{r.actions.length} observed actions awaiting review. {expired?'Recovery lease expired; records retained for online review.':'12-hour offline recovery.'}</Text>
    {!!r.board.length&&<Text style={{color:palette.ink,fontSize:20}}>{r.board.join(' ')}</Text>}
-   {!expired&&r.start&&!r.stack&&<>
+   {expired&&pendingBoundary(r)&&!r.stack&&<Text style={{color:palette.ink}}>Pending between-hand observations are retained. {connected?(q.hands.length>1?'Synchronise the earlier hands first.':'Review the actual next-hand opening counts online; the expired offline lease will not be renewed.'):'Reconnect to review them before starting or closing the game.'}</Text>}
+   {(!expired||reviewExpired)&&r.start&&!r.stack&&<>
     <Text style={{color:palette.ink,fontWeight:'800'}}>Start prepared hand</Text>
     <Text style={{color:palette.muted}}>Select the physical dealer. Confirm the displayed blind positions and count every opening stack. For consecutive offline hands, counts must match the previous closing stacks plus recorded cash rebuys. Existing cash players can change seats. Verified tournament journals can record eliminated zero-stack players between hands. Reconnect for new players or changed tournament entry levels. Verified additional entry receipts can be recorded at an unchanged saved level.</Text>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{r.roster.map(p=><Action key={p[0]} label={'Dealer '+p[1]} secondary={dealer!==p[1]} disabled={off} onPress={()=>setDealer(p[1])}/>)}</View>
@@ -271,7 +295,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     {positions&&<Text style={{color:palette.ink}}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}{positions.straddle?' · UTG straddle selected':''}</Text>}
     {r.termsCapable&&<>{field('Nominal small blind (chips)',smallBlind,setSmallBlind)}{field('Nominal big blind (chips)',bigBlind,setBigBlind)}</>}
     {r.roster.map(p=><View key={p[0]}>{field('Seat '+p[1]+' opening chips',counts[p[1]]??'',v=>setCounts(old=>({...old,[p[1]]:v})) )}</View>)}
-    <Action label="Confirm counts and start local hand" disabled={off||dealer===null} onPress={()=>Alert.alert('Confirm physical opening counts?','Start this hand on this device only.',[{text:'Cancel'},{text:'Start',onPress:()=>void run(async()=>{if(dealer===null)return;const opening:LocalOpening[]=r.roster.map(p=>[p[1],parseCount(counts[p[1]]??'',1,1000000000)]);await persist(r,startLocalHand(r,dealer,opening,Date.now(),straddle&&r.roster.length>2?1:0,r.termsCapable?{nominal_small_blind:parseCount(smallBlind,1,500000000),nominal_big_blind:parseCount(bigBlind,2,500000000)}:undefined));setNote('Local full hand started.');})}])}/>
+    <Action label={reviewExpired?'Review and confirm observed opening counts online':'Confirm counts and start local hand'} disabled={off||dealer===null} onPress={()=>Alert.alert('Confirm physical opening counts?',reviewExpired?'Confirm an actual next hand and its observed opening counts. The original records must still match PKR. This does not renew offline recording access.':'Start this hand on this device only.',[{text:'Cancel'},{text:'Confirm',onPress:()=>void run(()=>confirmPreparedCounts(r))}])}/>
    </>}
    {!expired&&!r.result&&(!r.start||!!r.stack)&&<>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{r.roster.map(p=><Action key={p[0]} label={'Seat '+p[1]} secondary={seat!==p[1]} disabled={off} onPress={()=>setSeat(p[1])}/>)}</View>

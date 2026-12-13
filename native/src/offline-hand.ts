@@ -132,12 +132,22 @@ export function prepareNextHand(g:LiveDetail,owner:string,session:string,handId:
  const dealer=suggestNextDealer(g.seats,handRoster(g).map(p=>p[1]),g.current_dealer_seat);
  return readHandJournal(JSON.stringify({...prepareHand(g,h,owner,session,emptyHash,rosterHash,now),start:{capacity:g.seats,previous,...(dealer!==null?{dealer_hint:dealer}:{})}}),session,now);
 }
-export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now(),straddle:0|1=0,terms?:BlindTerms){
+function confirmPreparedStart(r:HandJournal,dealer:number,opening:LocalOpening[],now:number,straddle:0|1,terms:BlindTerms|undefined,allowExpired:boolean){
  if(!r.start||r.stack||pendingHand(r))throw Error('Prepare a new local hand first.');
  const confirmed=readBlindTerms(terms??{});
  if(r.termsCapable&&!confirmed)throw Error('Confirm the actual nominal blind amounts before starting.');
  const layout={...localLayout(r,r.start.capacity,dealer,straddle),...(confirmed??{})};
- return readHandJournal(JSON.stringify({...r,stack:{layout,opening:opening.slice().sort((a,b)=>a[0]-b[0]),history:[]}}),r.session,now);
+ return readHandJournal(JSON.stringify({...r,stack:{layout,opening:opening.slice().sort((a,b)=>a[0]-b[0]),history:[]}}),r.session,now,allowExpired);
+}
+export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now(),straddle:0|1=0,terms?:BlindTerms){
+ return confirmPreparedStart(r,dealer,opening,now,straddle,terms,false);
+}
+/** Called only after fresh authenticated online predecessor/roster review.
+ * Do not renew the lease or enable offline actions on an expired journal. */
+export function confirmExpiredBoundary(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now(),straddle:0|1=0,terms?:BlindTerms){
+ readHandJournal(JSON.stringify(r),r.session,now,true);
+ if(now-r.at<43200000||!pendingBoundary(r)||!r.start?.continuation||r.stack||pendingHand(r))throw Error('Only an expired, unstarted hand with pending boundary observations can be reviewed online.');
+ return confirmPreparedStart(r,dealer,opening,now,straddle,terms,true);
 }
 export function recordLocalResult(r:HandJournal,id:string,choices:number[][],now=Date.now()){
  if(r.result)throw Error('An observed result is already recorded.');
