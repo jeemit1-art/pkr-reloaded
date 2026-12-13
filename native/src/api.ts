@@ -2,7 +2,7 @@ import {UnconfirmedWrite,type Receipt} from './settlement-review';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {base64url,decodePending,googleMessage,nativeCallback,parseGoogleReturn,type PendingGoogle} from './google-flow';
-import {decodeCredentials,encodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,type DeviceCredentials} from './device-credentials';
+import {decodeCredentials,encodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,renewedCredentials,type DeviceCredentials} from './device-credentials';
 import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
@@ -46,6 +46,17 @@ function serialize<T>(work:()=>Promise<T>):Promise<T>{
 const readCredentials=async()=>decodeCredentials(await SecureStore.getItemAsync(KEY));
 const writeCredentials=(record:DeviceCredentials)=>SecureStore.setItemAsync(KEY,encodeCredentials(record));
 export const getSession=()=>serialize(async()=>(await readCredentials())?.token??null);
+// A random local scope survives token rotation, never a new sign-in. It is
+// not an authentication credential and cannot grant access to the server.
+export const getOfflineScope=(create=false)=>serialize(async()=>{
+ const current=await readCredentials();
+ if(!current)return null;
+ if(current.offlineScope)return current.offlineScope;
+ if(!create)return null;
+ const scope=Crypto.randomUUID();
+ await writeCredentials({...current,offlineScope:scope});
+ return scope;
+});
 async function revokeCredential(credential:string|null):Promise<boolean>{
  if(!credential)return true;
  try{
@@ -99,7 +110,7 @@ export async function ensureApprovedDeviceSession():Promise<boolean>{
    saved=await serialize(async()=>{
     const latest=await readCredentials();
     if(epoch!==generation||latest?.token!==current.token||latest.refreshToken)return false;
-    await writeCredentials({token:current.token,refreshToken:credential});
+    await writeCredentials(renewedCredentials(latest,{token:current.token,refreshToken:credential}));
     return true;
    });
    return saved;
@@ -128,7 +139,7 @@ async function refreshSession(token:string,epoch:number){
       const result=await serialize(async()=>{
        const latest=await readCredentials();
        if(generation!==epoch||!latest||latest.token!==token||latest.refreshToken!==previous)throw new SessionExpired('Your PKR session changed.');
-       await writeCredentials(renewed);
+       await writeCredentials(renewedCredentials(latest,renewed));
        stored=true;
        return renewed.token;
       });
@@ -142,7 +153,7 @@ async function refreshSession(token:string,epoch:number){
     current=await serialize(async()=>{
      const latest=await readCredentials();
      if(generation!==epoch||!latest||latest.token!==token||latest.refreshToken!==previous)throw new SessionExpired('Your PKR session changed.');
-     const fallback={token,refreshToken:null};
+     const fallback=renewedCredentials(latest,{token,refreshToken:null});
      await writeCredentials(fallback);
      return fallback;
     });
@@ -161,7 +172,7 @@ async function refreshSession(token:string,epoch:number){
     const latest=await readCredentials();
     if(!latest)throw new SessionExpired('Your PKR session expired.');
     if(latest.token!==token)return latest.token;
-    await writeCredentials({token:newJwt,refreshToken:latest.refreshToken});
+    await writeCredentials(renewedCredentials(latest,{token:newJwt,refreshToken:latest.refreshToken}));
     return newJwt;
    });
  })();

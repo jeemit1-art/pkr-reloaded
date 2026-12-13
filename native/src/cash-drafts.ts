@@ -45,14 +45,24 @@ export function seatSnapshot(g:LiveDetail,owner:string,session:string,now=Date.n
  if(!seats.length||seats.some(row=>row[3]===null))throw Error('Assign players and check the recorded amounts first.');
  return JSON.stringify({session,owner,at:now,id:g.id,room:g.event_id,start:g.scheduled_at,capacity:g.seats,seats});
 }
-export function recoverSeats(raw:string,session:string,now=Date.now()):{owner:string;game:LiveDetail}{
+export function recoverSeats(raw:string,session:string,now=Date.now()):{owner:string;game:LiveDetail;at:number}{
  const data=JSON.parse(raw);
- if(!session||data.session!==session||!Number.isSafeInteger(data.at)||now<data.at||now-data.at>=12*3600000||
-  !data.owner||!data.room||!data.id||!Array.isArray(data.seats)||data.seats.length>15)throw Error('Offline table unavailable. Reconnect to reload the club.');
+ const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
+ const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+ if(!session||data?.session!==session||!n(data.at)||now<data.at||now-data.at>=12*3600000||
+  !id(data.owner)||!id(data.room)||!id(data.id)||!n(data.start)||!n(data.capacity)||data.capacity<2||data.capacity>15||
+  !Array.isArray(data.seats)||!data.seats.length||data.seats.length>data.capacity)throw Error('Offline table unavailable. Reconnect to reload the club.');
+ const seats=new Set<number>(),users=new Set<string>();
+ for(const row of data.seats){
+  if(!Array.isArray(row)||row.length!==6||!n(row[0])||row[0]<1||row[0]>data.capacity||seats.has(row[0])||
+     !id(row[1])||users.has(row[1])||!n(row[2])||!n(row[3])||
+     (row[4]!==null&&!n(row[4]))||(row[5]!==null&&!n(row[5])))throw Error('Offline seat data is incomplete or duplicated.');
+  seats.add(row[0]);users.add(row[1]);
+ }
  const players=data.seats.map(([seat_number,user_id,buy_ins,buy_in_total,cashout,revision]:[number,string,number,number,number|null,number|null])=>({
   game_id:data.id,seat_number,user_id,buy_ins,buy_in_total,cashout,revision:revision??undefined,net:null,display_name:'Seat '+seat_number
  }));
- return {owner:data.owner,game:{id:data.id,event_id:data.room,scheduled_at:data.start,seats:data.capacity,status:'active',format:'cash',results_token:null,location:null,players}};
+ return {owner:data.owner,at:data.at,game:{id:data.id,event_id:data.room,scheduled_at:data.start,seats:data.capacity,status:'active',format:'cash',results_token:null,location:null,players}};
 }
 
 /** Replace a local draft without moving its original server baseline. A changed
@@ -70,4 +80,24 @@ export function offlineSyncBody(d:SeatDraft,g:LiveDetail){
  if(draftState(d,g)!=='ready'||d.revision===undefined||!Number.isSafeInteger(d.revision+1))
   throw Error('A verified original seat revision is required. Review the saved server record first.');
  return {seat_number:d.seat,expected_revision:d.revision,before:d.before,after:d.after};
+}
+
+/** A local projection is never a settled or server-confirmed total. */
+export function localCashProjection(g:LiveDetail,drafts:SeatDraft[]){
+ let recordedIn=0,recordedOut=0,missingOut=0,pending=0,conflicts=0;
+ const used=new Set<string>();
+ for(const d of drafts){if(used.has(d.user))throw Error('Duplicate local seat drafts.');used.add(d.user);}
+ for(const p of g.players){
+  if(p.buy_in_total==null)throw Error('Saved buy-in amount unavailable.');
+  const d=drafts.find(r=>r.user===p.user_id);
+  const state=d?draftState(d,g):null;
+  if(state==='conflict'||state==='partial')conflicts++;
+  const amount=d&&state==='ready'?d.after:[p.buy_ins,p.buy_in_total,p.cashout] as SeatDraft['after'];
+  if(d&&state==='ready')pending++;
+  recordedIn+=amount[1];recordedOut+=amount[2]??0;
+  if((amount[0]>0||amount[1]>0)&&amount[2]===null)missingOut++;
+ }
+ conflicts+=drafts.filter(d=>!g.players.some(p=>p.user_id===d.user)).length;
+ if(!Number.isSafeInteger(recordedIn)||!Number.isSafeInteger(recordedOut))throw Error('Local cash totals exceed supported precision.');
+ return {recordedIn,recordedOut,missingOut,pending,conflicts,difference:recordedIn-recordedOut};
 }

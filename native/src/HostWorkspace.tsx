@@ -1,4 +1,4 @@
-import {prepareOffline,clearOffline} from './OfflineTable';
+import {prepareOffline,forgetOfflineGame,OfflineTable} from './OfflineTable';
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import LivePlay from './LivePlay';
@@ -143,7 +143,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   },e=>{
    if(lock.current)return;
    if(e instanceof OfflineRead){setOffline(true);return}
-   void clearOffline().catch(()=>{});setDetail(null);setSelected(null);setAuditRows([]);setMembers([]);setError(errorText(e));
+   void forgetOfflineGame(gameId).catch(()=>{});setDetail(null);setSelected(null);setAuditRows([]);setMembers([]);setError(errorText(e));
   });
   watch.current=poll;
   const sub=AppState.addEventListener('change',state=>poll.foreground(state==='active'));
@@ -245,7 +245,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     const latest=await fresh(id);
     if(JSON.stringify(reviewedCashClose(latest))!==JSON.stringify(expected))throw Error('Saved amounts or seats changed. Review them again.');
     await finaliseReviewed(expected,()=>closeSavedCash(id,expected,key),()=>fresh(id));
-    await clearOffline().catch(()=>{});
+    await forgetOfflineGame(id).catch(()=>{});
    }));
   }catch(e){setNotice(errorText(e));}
  }
@@ -254,6 +254,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   <Panel title="Game management" kicker="HOST CONTROL">
    <Body>Schedule games and manage recorded cash-game amounts on your phone. Every financial write uses the existing server safeguards and actor audit.</Body>
    {offline&&<Text accessibilityRole="alert" style={s.notice}>Connection unavailable. Last checked table only. Save cash edits as device drafts and reconnect to review.</Text>}
+   {offline&&!detail&&<OfflineTable roomId={room.id} memberId={memberId} retry={()=>setReload(v=>v+1)}/>}
    {loading&&<ActivityIndicator color={palette.accentOnSurface}/>}
    {!!error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}
    {!!notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
@@ -281,8 +282,8 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     {detail.status==='active'&&<LivePlay key={detail.id} id={detail.id} tournament={detail.format==='tournament'}/>}
     <SeatMap game={detail} onSelect={editable?editPlayer:undefined} onEmpty={editable?chooseEmpty:undefined}/>
     <Body>{editable?'Select a seat to edit recorded amounts, move a player or assign an approved member.':'Seat details are read-only in this game state or format.'}</Body>
-    {editable&&<Action label="Prepare 12-hour offline recovery" secondary disabled={offline||busy} onPress={()=>confirm('Save this table on the device?','This replaces the previous offline table. Only seat references and amounts are stored for recovery. Refresh after changing seats.',()=>{
-     void verifiedHost().then(()=>fresh(detail.id)).then(g=>prepareOffline(g,memberId)).then(()=>setNotice('Offline seat snapshot ready for 12 hours on this sign-in.')).catch(e=>setNotice(errorText(e)));
+    {editable&&<Action label="Prepare 12-hour offline recovery" secondary disabled={offline||busy} onPress={()=>confirm('Save this table on the device?','Prepare or refresh this table independently of your other saved tables. Only seat references and recorded amounts are stored for up to 12 hours.',()=>{
+     void verifiedHost().then(()=>fresh(detail.id)).then(g=>prepareOffline(g,memberId)).then(()=>setNotice('This table is prepared for 12-hour offline recovery on this sign-in.')).catch(e=>setNotice(errorText(e)));
     })}/>}
     <Action label="Share game details"  secondary onPress={()=>void Share.share({message:room.name+' · '+savedDate(detail.scheduled_at)+' · '+(detail.location||'Venue not recorded')+'\n'+nativeWebOrigin+'/events/'+encodeURIComponent(room.id)})}/>
    </Panel>
@@ -312,8 +313,8 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     editPlayer(p);setCount(String(d.after[0]));setBuyIn(dollars(d.after[1]));setCash(dollars(d.after[2]));
    }}/>}
    <GamePlanningWorkspace key={'planning:'+detail.id+':'+memberId} gameId={detail.id} status={detail.status} memberId={memberId} manager={room.role==='host'||room.role==='cohost'} refreshKey={refreshKey}/>
-   {detail.format!=='cash'&&!detail.historical_import&&open(detail)&&<TournamentWorkspace key={'tournament:'+detail.id+':'+memberId} game={detail} members={members} disabled={busy} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
-   {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy}/>}
+   {detail.format!=='cash'&&!detail.historical_import&&open(detail)&&<TournamentWorkspace key={'tournament:'+detail.id+':'+memberId} game={detail} members={members} disabled={busy||offline} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
+   {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy||offline}/>}
    {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
     {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review the saved results before finalising.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
     {detail.format==='cash'&&draftBlock&&<Body>Resolve local drafts on this device before closing.</Body>}

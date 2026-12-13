@@ -9,7 +9,7 @@ import {currency} from './records';
 import {verifyLive,buyinBody,cashoutBody,type LiveDetail,type LivePlayer} from './host-records';
 import {draftState,makeDraft,readDraft,reviseDraft,offlineSyncBody,type SeatDraft} from './cash-drafts';
 
-export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,disabled,localOnly=false,connected=true,onSynced}:{localOnly?:boolean;connected?:boolean;onSynced?:()=>void;
+export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,disabled,localOnly=false,connected=true,onSynced,onDrafts}:{localOnly?:boolean;connected?:boolean;onSynced?:()=>void;onDrafts?:(drafts:SeatDraft[])=>void;
  game:LiveDetail;owner:string;selected:LivePlayer|null;count:string;total:string;cash:string;
  restore:(d:SeatDraft,p:LivePlayer)=>void;blocked:(v:boolean)=>void;disabled:boolean
 }){
@@ -31,7 +31,7 @@ export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,
   }));
   if(!live.current)return;
   const drafts=saved.filter((d):d is SeatDraft=>!!d);
-  setRows(drafts);blocked(!!drafts.length);
+  setRows(drafts);onDrafts?.(drafts);blocked(!!drafts.length);
  }
  useEffect(()=>{live.current=true;blocked(true);void run(load);return()=>{live.current=false}},[]);
  async function store(clearCash=false){
