@@ -1,3 +1,5 @@
+import {tournamentEntriesEvidence,tournamentEntryBoundarySQL} from '../tournament-hand-evidence';
+import {offlineTournamentEliminationSQL,offlineTournamentEliminationBindings} from '../offline-hand-lifecycle';
 import {readBlindTerms,sameBlindTerms,type BlindTerms} from '../hand-blind-terms';
 import {loadHandTerms,handTermsInsertSQL,handTermsBindings} from '../hand-blind-store';
 import {requiredRouteParam} from '../route-params';
@@ -201,6 +203,11 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
  if(terms&&c.env.PKR_HAND_TERMS_V1!=='1')return c.json({error:'Immutable hand terms are not enabled; retain the offline journal.'},503);
  try{
   const priorStatements:D1PreparedStatement[]=[];
+  if(body.tournamentRevision){
+   const evidence=await tournamentEntriesEvidence(c.env.DB,gameId);
+   if(!evidence||evidence.revision!==body.tournamentRevision)throw Error('Tournament additional entry receipts changed.');
+   priorStatements.push(c.env.DB.prepare(tournamentEntryBoundarySQL).bind(body.id,gameId,body.previous,gameId,gameId,evidence.raw,JSON.stringify({entry_revision:evidence.revision}),gameId));
+  }
   if(body.predecessor){
    const h=body.predecessor.hand;
    const prior=await c.env.DB.prepare('SELECT h.id AS hand_id,h.game_id,h.hand_no,h.dealer_seat,h.sb_seat,h.bb_seat,h.straddle,h.board,h.pot_chips,h.mode,h.voided,r.id AS result_id,r.pot_chips AS result_pot,r.winner_name,r.winner_user_id,r.hole_cards,r.split_pot FROM hands h JOIN hand_results r ON r.hand_id=h.id AND r.game_id=h.game_id WHERE h.id=? AND h.game_id=?').bind(h,gameId).first<PriorHand>();
@@ -208,6 +215,10 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
    const history=(await c.env.DB.prepare('SELECT id,user_id,display_name,street,action,chips,rowid AS ordinal,created_at FROM hand_actions WHERE hand_id=? AND game_id=? ORDER BY created_at,rowid').bind(h,gameId).all<PriorMove>()).results;
    const evidence=verifyPriorOpening(gameId,body,prior,stacks,history);
    priorStatements.push(c.env.DB.prepare(offlinePriorGuardSQL).bind(...offlinePriorBindings(gameId,body,evidence)));
+   for(const row of offlineTournamentEliminationBindings(gameId,body,evidence)){
+    priorStatements.push(c.env.DB.prepare(offlineTournamentEliminationSQL).bind(...row.args),
+     c.env.DB.prepare(offlineCountAuditSQL).bind('observed_tournament_elimination',row.id,1,'insert',null,JSON.stringify({player_name:row.name,finishing_position:row.place,previous_hand_id:h}),gameId));
+   }
   }
   if(body.cash){
    if(c.env.PKR_INTEGRITY_REVISIONS!=='1')return c.json({error:'Verified cash revisions are required for offline cash rebuys.'},503);

@@ -1,7 +1,7 @@
 import type {SavedDetail,SavedPlayer} from './records';
 const isCents=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
 export type LivePlayer=SavedPlayer&{revision?:number};
-export type LiveDetail=Omit<SavedDetail,'players'>&{players:LivePlayer[];buy_in?:number;format?:string;current_hand_no?:number;current_dealer_seat?:number|null;hand_tracking?:number;hand_terms_enabled?:boolean;eliminated_player_ids?:string[];rsvps?:{id:string;display_name:string;status:string;seat_number?:number|null}[]};
+export type LiveDetail=Omit<SavedDetail,'players'>&{players:LivePlayer[];buy_in?:number;format?:string;current_hand_no?:number;current_dealer_seat?:number|null;hand_tracking?:number;hand_terms_enabled?:boolean;eliminated_player_ids?:string[];tournament_entries_revision?:string;rsvps?:{id:string;display_name:string;status:string;seat_number?:number|null}[]};
 export type AuditRow={id:number;entity_type:string;entity_id:string;operation:string;actor_id:string|null;actor_name:string|null;action:string;old_json:string|null;new_json:string|null;changed_at:number};
 export type AuditPage={game_id:string;kind:'actions';rows:AuditRow[];next_offset:number|null;note:string};
 export type ScheduleInput={scheduled_at:number;location:string;notes:string;seats:number;format:'cash'|'tournament'|'rebuy'|'freezeout';repeat:'none';game_password?:string};
@@ -39,6 +39,7 @@ export function verifyLive(d:LiveDetail,roomId:string,gameId:string){
   ids.add(p.user_id);if(p.seat_number!==null)seats.add(p.seat_number);
  }
  if(d.eliminated_player_ids!==undefined&&(!Array.isArray(d.eliminated_player_ids)||new Set(d.eliminated_player_ids).size!==d.eliminated_player_ids.length||d.eliminated_player_ids.some(id=>!ids.has(id))))throw Error('Saved tournament elimination identities require review.');
+ if(d.tournament_entries_revision!==undefined&&(typeof d.tournament_entries_revision!=='string'||!/^[a-f0-9]{64}$/.test(d.tournament_entries_revision)))throw Error('Saved tournament entry evidence is invalid.');
  return d;
 }
 /** A playing roster is not the tournament financial participant list. */

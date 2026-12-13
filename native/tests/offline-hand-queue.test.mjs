@@ -42,3 +42,23 @@ test('large hand queue capacity stays bounded and prior committed queue survives
  await assert.rejects(()=>cache.save('scope','g',now,JSON.stringify({...q,padding:'x'.repeat(193000)})),/capacity/);
  assert.throws(()=>appendLocalHand(q,hid(3),hash,now+43200000));
 });
+
+test('offline tournament continues with explicitly ordered zero-stack eliminations and retains prior evidence',()=>{
+ const tournament={...g,format:'tournament',eliminated_player_ids:[],tournament_entries_revision:rh,players:[...g.players,{user_id:'c',seat_number:3,display_name:'C',buy_ins:1}]};
+ let r=prepareNextHand(tournament,'host','scope',hid(1),hash,rh,now);
+ r=startLocalHand(r,1,[[1,100],[2,100],[3,100]],now+1);
+ for(const a of [move(1,'c',3,'post',10),move(2,'b',2,'post',20),move(3,'a',1,'allin',100),move(4,'c',3,'allin',90),move(5,'b',2,'fold',0)])r=addObservation(r,a,now+2);
+ r=recordLocalResult(r,rid(1),[[1]],now+3);
+ const queue=singleHandQueue(r),e=[['c',3,'native-elimination-11111111-1111-4111-8111-111111111111']];
+ assert.throws(()=>appendLocalHand(queue,hid(2),hash,now+4),/exhausted/);
+ assert.throws(()=>appendLocalHand(queue,hid(2),hash,now+4,[],[],[['a',1,e[0][2]]]),/zero closing/);
+ const next=appendLocalHand(queue,hid(2),hash,now+4,[],[],e),tail=queueTail(next);
+ assert.deepEqual(tail.roster,[['a',1,1],['b',2,1]]);
+ assert.deepEqual(tail.start.continuation.opening,[[1,220],[2,80]]);
+ assert.deepEqual(tail.start.continuation.eliminations,e);
+ assert.equal(tail.tournamentEntriesRevision,rh);assert.equal(next.hands[0].roster.length,3);
+ const changed=structuredClone(next);changed.hands[1].start.continuation.eliminations[0][0]='a';
+ assert.throws(()=>readHandQueue(JSON.stringify(changed),'scope',now+5));
+ const started=startLocalHand(tail,1,[[1,220],[2,80]],now+5),updated=replaceQueueTail(next,tail,started,now+5);
+ assert.deepEqual(removeConfirmedHand(updated,r.hand,now+6).hands[0].start.continuation.eliminations,e);
+});

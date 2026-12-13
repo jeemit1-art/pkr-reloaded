@@ -1,3 +1,5 @@
+import {offlineTournamentEliminationSQL,offlineTournamentEliminationBindings} from './offline-hand-lifecycle';
+import {tournamentContinuation} from './tournament-hand-transition';
 
 import {describe,it,expect} from 'vitest';
 import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,offlineSeatVacateSQL,offlineSeatRestoreSQL,offlineSeatMovementBindings,type PriorHand} from './offline-hand-lifecycle';
@@ -75,4 +77,22 @@ it('does not close a verified offline hand with only blind posts or an outstandi
  const partial=history.slice(0,3);
  const b=reviewedOfflineResult({...body,expected_pot_chips:120,expected_action_count:3,expected_last_action_id:'x',winner_choices:[['a']]});
  expect(()=>calculateOfflineResult(b,partial)).toThrow();
+});
+
+it('validates ordered zero-stack departures and keeps the complete prior chip evidence',()=>{
+ const roster3=[['a',1,1,'A'],['b',2,1,'B'],['c',3,1,'C']];
+ const opening3=[['a',1,100],['b',2,100],['c',3,100]];
+ const history3=[{id:'s',user_id:'c',display_name:'C',street:'pre',action:'post',chips:10},{id:'b',user_id:'b',display_name:'B',street:'pre',action:'post',chips:20},{id:'x',user_id:'a',display_name:'A',street:'pre',action:'allin',chips:100},{id:'y',user_id:'c',display_name:'C',street:'pre',action:'allin',chips:90},{id:'z',user_id:'b',display_name:'B',street:'pre',action:'fold',chips:0}];
+ const result=calculateOfflineResult(reviewedOfflineResult({...body,expected_roster:roster3,expected_sb:3,expected_bb:2,opening_stacks:opening3,expected_pot_chips:220,expected_action_count:5,expected_last_action_id:'z',winner_choices:[['a']]}),history3);
+ const prior:PriorHand={hand_id:start.client_hand_id,game_id:'g',hand_no:1,dealer_seat:1,sb_seat:3,bb_seat:2,straddle:0,board:'[]',pot_chips:220,mode:'full',voided:0,result_id:body.client_result_id,result_pot:220,winner_name:result.winner,winner_user_id:result.winnerId,hole_cards:result.stored,split_pot:result.split};
+ const stacks=[{user_id:'a',display_name:'A',seat_number:1,opening_chips:100},{user_id:'b',display_name:'B',seat_number:2,opening_chips:100},{user_id:'c',display_name:'C',seat_number:3,opening_chips:100}];
+ const historyRows=history3.map((h,i)=>({...h,ordinal:i+1,created_at:123}));
+ const raw={...start,client_hand_id:'native-hand-22222222-1111-4111-8111-111111111111',expected_hand_no:1,previous_hand_id:prior.hand_id,previous_result_id:prior.result_id,
+ expected_tournament_entries_revision:'a'.repeat(64),tournament_eliminations:[['c',3,'native-elimination-11111111-1111-4111-8111-111111111111']],opening_stacks:[['a',1,220],['b',2,80]]};
+ const next=reviewedOfflineStart(raw),evidence=verifyPriorOpening('g',next,prior,stacks,historyRows),rows=offlineTournamentEliminationBindings('g',next,evidence);
+ expect(rows[0]).toMatchObject({name:'C',place:3});
+ expect(offlineTournamentEliminationSQL.match(/\?/g)?.length).toBe(rows[0].args.length);
+ expect(()=>verifyPriorOpening('g',{...next,eliminations:[]},prior,stacks,historyRows)).toThrow();
+ expect(()=>reviewedOfflineStart({...raw,expected_tournament_entries_revision:undefined})).toThrow();
+ expect(()=>tournamentContinuation([['a',1],['b',2],['c',3]],[[1,220],[2,80],[3,0]],[['b',2,raw.tournament_eliminations[0][2]]])).toThrow();
 });

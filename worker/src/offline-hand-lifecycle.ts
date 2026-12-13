@@ -1,3 +1,4 @@
+import {readEliminations,tournamentContinuation} from './tournament-hand-transition';
 import {readBlindTerms,type BlindTerms} from './hand-blind-terms';
 
 import {reviewedHandContext,observedHandGuardSQL,observedGuardBindings} from './offline-hand';
@@ -40,7 +41,10 @@ export function reviewedOfflineStart(raw:unknown){
   if(JSON.stringify(after.map(r=>r.slice(0,3)))!==JSON.stringify(ctx.roster.slice().sort((a,b)=>a[1]-b[1]).map(r=>r.slice(0,3))))throw Error('Projected cash roster differs from the next hand.');
   cash={before,after,rebuys,moves};
  }
- return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash};
+ const eliminations=readEliminations(b.tournament_eliminations??[]),revision=b.expected_tournament_entries_revision;
+ if(revision!==undefined&&(typeof revision!=='string'||!/^[a-f0-9]{64}$/.test(revision)||cash))throw Error('Review the original tournament entry receipts.');
+ if(eliminations.length&&(!hasPrior||!revision||cash||eliminations.some(e=>ctx.roster.some(p=>p[0]===e[0]||p[1]===e[1]))))throw Error('Tournament eliminations require the exact previous result and remaining active roster.');
+ return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined};
 }
 export const offlineStartSQL=`
  INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)
@@ -105,7 +109,8 @@ export const offlineResultSQL=`
  AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
   SELECT 1 FROM hand_stack_baselines s JOIN game_players p ON p.game_id=s.game_id AND p.user_id=s.user_id
   WHERE s.hand_id=? AND s.game_id=? AND s.user_id=json_extract(j.value,'$[0]') AND s.seat_number=json_extract(j.value,'$[1]')
-  AND s.opening_chips=json_extract(j.value,'$[2]') AND s.display_name=p.display_name AND s.seat_number=p.seat_number))
+  AND s.opening_chips=json_extract(j.value,'$[2]') AND s.display_name=p.display_name AND s.seat_number=p.seat_number
+ AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=p.game_id AND te.player_name=p.display_name)))
  AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
   SELECT 1 FROM hand_actions a WHERE a.hand_id=? AND a.game_id=? AND a.id=json_extract(j.value,'$[0]')
   AND a.user_id IS json_extract(j.value,'$[1]') AND a.display_name=json_extract(j.value,'$[2]')
@@ -123,12 +128,14 @@ export type PriorMove=Move&{ordinal:number;created_at:number};
 export function verifyPriorOpening(game:string,b:ReturnType<typeof reviewedOfflineStart>,prior:PriorHand|null,stacks:PriorOpening[],history:PriorMove[]){
  const p=b.predecessor;
  if(!p||!prior||prior.game_id!==game||prior.hand_id!==p.hand||prior.result_id!==p.result||prior.hand_no!==b.previous||prior.mode!=='full'||prior.voided!==0||prior.result_pot!==prior.pot_chips||
-  stacks.length!==b.roster.length||!b.roster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===(b.cash?.before.find(p=>p[0]===r[0])?.[1]??r[1])&&s.display_name===r[3]))||
+  stacks.length!==b.roster.length+b.eliminations.length||!b.roster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===(b.cash?.before.find(p=>p[0]===r[0])?.[1]??r[1])&&s.display_name===r[3]))||
+  !b.eliminations.every(e=>stacks.some(s=>s.user_id===e[0]&&s.seat_number===e[1]))||
   history.some(a=>!stacks.some(s=>s.display_name===a.display_name&&(a.user_id===null||s.user_id===a.user_id))))throw Error('The previous confirmed hand or roster changed.');
  const result=revealHandPotAllocations({hole_cards:prior.hole_cards,pot_winners:undefined as ChipAward[]|undefined,uncalled_returns:undefined as {display_name:string;chips:number}[]|undefined});
  if(!result.pot_winners)throw Error('Previous result allocations are unavailable.');
  const audit=auditHandStacks(stacks,history,{pot_winners:result.pot_winners,uncalled_returns:result.uncalled_returns??[]},prior.dealer_seat,b.layout.capacity);
- const expected=carriedOpening(audit.stacks.map(s=>[s.seat_number,s.closing_chips]),b.cash?.rebuys??[],b.cash?.moves??[]);
+ const closing=audit.stacks.map(s=>[s.seat_number,s.closing_chips] as [number,number]);
+ const expected=b.tournamentRevision?tournamentContinuation(stacks.map(s=>[s.user_id,s.seat_number] as [string,number]),closing,b.eliminations).opening:carriedOpening(closing,b.cash?.rebuys??[],b.cash?.moves??[]);
  if(audit.recorded_pot_chips!==prior.pot_chips||audit.unsettled_pot_chips!==0||!b.opening.every(o=>expected.some(s=>s[0]===o[1]&&s[1]===o[2])))throw Error('Opening counts differ from verified closing stacks plus observed cash rebuys.');
  return {prior,stacks,history};
 }
@@ -227,5 +234,28 @@ export function offlineSeatMovementBindings(game:string,b:ReturnType<typeof revi
   return {id:before[0],before,after,move,rebuy:cash.rebuys.find(r=>r[0]===before[1])??null,
    vacate:[game,before[0],before[1],before[2],before[3],game,before[0],before[4]],
    restore:[after[1],after[2],after[3],game,before[0],before[2],before[3],game,before[0],before[4]+1,game,after[1],before[0]]};
+ });
+}
+
+/** Only apply the host-confirmed order after exact predecessor evidence.
+ * Count all registered, not-yet-eliminated entrants; do not delete seats,
+ * change buy-ins or award payouts. A later start conflict aborts the batch. */
+export const offlineTournamentEliminationSQL=`
+ INSERT INTO tournament_eliminations(id,game_id,player_name,finishing_position,eliminated_at)
+ SELECT ?,?,?,?,unixepoch()
+ WHERE EXISTS(SELECT 1 FROM games g JOIN tournament_state t ON t.game_id=g.id WHERE g.id=? AND g.status='active' AND g.current_hand_no=? AND t.status IN ('running','paused'))
+ AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+ AND (SELECT COUNT(*) FROM game_players p WHERE p.game_id=? AND p.buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations e WHERE e.game_id=p.game_id AND e.player_name=p.display_name))=?
+ AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND display_name=? AND buy_ins>0)=1
+ AND EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND user_id=? AND seat_number=? AND display_name=? AND buy_ins>0)
+ AND NOT EXISTS(SELECT 1 FROM tournament_eliminations WHERE game_id=? AND (player_name=? OR finishing_position=?))
+ ON CONFLICT DO NOTHING
+`;
+export function offlineTournamentEliminationBindings(game:string,b:ReturnType<typeof reviewedOfflineStart>,prior:ReturnType<typeof verifyPriorOpening>){
+ return b.eliminations.map((e,i)=>{
+  const player=prior.stacks.find(s=>s.user_id===e[0]&&s.seat_number===e[1]);
+  if(!player)throw Error('Elimination identity changed.');
+  const place=b.roster.length+b.eliminations.length-i,name=player.display_name;
+  return {id:e[2],name,place,args:[e[2],game,name,place,game,b.previous,game,game,place,game,name,game,e[0],e[1],name,game,name,place]};
  });
 }
