@@ -37,3 +37,22 @@ db.execute("UPDATE hands SET pot_chips=6 WHERE id='new'")
 assert db.execute("SELECT nominal_small_blind,nominal_big_blind FROM hand_blind_terms WHERE hand_id='new'").fetchone()==(2,4)
 assert db.execute("SELECT COUNT(*) FROM hands").fetchone()[0]==2
 print("PASS: additive hand terms, exact write, history preserved, late/invalid/mutable terms rejected")
+
+# Ante terms are additive and immutable, independent of old blind rows.
+ante_migration=(root/"migrations/20261213_hand_ante_terms.sql").read_text()
+db.executescript(ante_migration)
+db.executescript(ante_migration)
+ante=source.split("export const handAnteInsertSQL="+chr(96),1)[1].split(chr(96),1)[0]
+assert db.execute("SELECT COUNT(*) FROM hand_ante_terms").fetchone()[0]==0
+deny(ante,('old','g',2))
+deny(ante,('new','g',0))
+db.execute(ante,('new','g',1))
+deny("UPDATE hand_ante_terms SET nominal_ante=2 WHERE hand_id='new'")
+deny(ante,('new','g',1))
+db.execute("INSERT INTO hands(id,game_id,hand_no,mode) VALUES('later','g',3,'full')")
+db.execute("UPDATE games SET current_hand_no=3 WHERE id='g'")
+db.execute(sql,('later','g',2,4,'h'))
+db.execute("INSERT INTO hand_actions(id,hand_id,game_id,display_name,street,action,chips) VALUES('b','later','g','Fixture','pre','post',2)")
+deny(ante,('later','g',1))
+assert db.execute("SELECT nominal_ante FROM hand_ante_terms WHERE hand_id='new'").fetchone()[0]==1
+print("PASS: immutable, explicit ante terms; no historical backfill")

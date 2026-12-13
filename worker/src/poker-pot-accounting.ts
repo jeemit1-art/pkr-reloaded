@@ -46,6 +46,8 @@ export function calculateHandPots(
   const amounts=new Map<string,number>();
   const folded=new Set<string>();
   const allinNames=new Set<string>();
+  const antes=new Map<string,number>();
+  let antePool=0,anteAmount=0,liveStarted=false;
   const seatNumbers=new Set<number>();
   for(const p of seated){
     const name=p.display_name?.trim();
@@ -57,6 +59,12 @@ export function calculateHandPots(
   for(const action of actions){
     if(!amounts.has(action.display_name)||!Number.isSafeInteger(action.chips)||action.chips<0)
       throw new PokerPotError('Hand contains an invalid player or chip amount');
+    if(action.action==='ante'){
+      if(liveStarted||action.chips<1||antes.has(action.display_name)||(anteAmount>0&&anteAmount!==action.chips))throw new PokerPotError('Equal per-player antes must be recorded once, before live contributions');
+      anteAmount=action.chips;antes.set(action.display_name,action.chips);antePool=checkedSum(antePool,action.chips);continue;
+    }
+    liveStarted=true;
+    if(antes.size&&antes.size!==seated.length)throw new PokerPotError('Every per-player ante must be recorded before live contributions');
     if(action.action==='fold'){if(action.chips!==0)throw new PokerPotError('Fold cannot contribute chips');folded.add(action.display_name);}
     if(action.action==='allin')allinNames.add(action.display_name);
     if(action.chips)amounts.set(action.display_name,
@@ -68,13 +76,15 @@ export function calculateHandPots(
   // No balance is guessed for historical/unverified players.
   for(const player of seated){
     if(player.opening_chips===undefined)continue;
-    if(!Number.isSafeInteger(player.opening_chips)||player.opening_chips<0||amounts.get(player.display_name)!>player.opening_chips)
+    const total=checkedSum(amounts.get(player.display_name)!,antes.get(player.display_name)??0);
+    if(!Number.isSafeInteger(player.opening_chips)||player.opening_chips<0||total>player.opening_chips)
       throw new PokerPotError('Recorded contributions exceed a verified opening stack');
-    if(player.opening_chips>0&&amounts.get(player.display_name)===player.opening_chips&&!folded.has(player.display_name))
+    if(anteAmount>0&&player.opening_chips<=anteAmount)throw new PokerPotError('Short or ante-only stacks require separate reviewed rules');
+    if(player.opening_chips>0&&total===player.opening_chips&&!folded.has(player.display_name))
       allinNames.add(player.display_name);
   }
   const values=[...amounts.values()].sort((a,b)=>b-a);
-  const grossChips=values.reduce((a,b)=>checkedSum(a,b),0);
+  const grossChips=values.reduce((a,b)=>checkedSum(a,b),antePool);
   const top=values[0]||0,next=values[1]||0;
   const highestPlayer=[...amounts].find(([,v])=>v===top)?.[0]||'';
   const refund=top>next?top-next:0;
@@ -102,6 +112,14 @@ export function calculateHandPots(
       potIdx:pots.length,chips,eligible,label:pots.length?'Side Pot '+pots.length:'Main Pot',level,
     });
     previous=level;
+  }
+  if(antePool>0){
+    if(pots.length)pots[0].chips=checkedSum(pots[0].chips,antePool);
+    else{
+      const eligible=[...amounts.keys()].filter(name=>!folded.has(name));
+      if(!eligible.length)throw new PokerPotError('No eligible player remains for recorded antes');
+      pots.push({potIdx:0,chips:antePool,eligible,label:'Main Pot',level:0});
+    }
   }
   const contestableChips=pots.reduce((sum,p)=>checkedSum(sum,p.chips),0);
   if(checkedSum(contestableChips,refund)!==grossChips)

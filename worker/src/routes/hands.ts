@@ -3,7 +3,7 @@ import {reviewedOfflineTournamentFinish,verifyTournamentFinish,offlineTournament
 import {tournamentEntriesEvidence,tournamentEntryBoundarySQL} from '../tournament-hand-evidence';
 import {offlineTournamentEliminationSQL,offlineTournamentEliminationBindings} from '../offline-hand-lifecycle';
 import {readBlindTerms,sameBlindTerms,type BlindTerms} from '../hand-blind-terms';
-import {loadHandTerms,handTermsInsertSQL,handTermsBindings} from '../hand-blind-store';
+import {loadHandTerms,handTermsInsertSQL,handTermsBindings,handAnteInsertSQL} from '../hand-blind-store';
 import {requiredRouteParam} from '../route-params';
 import {financialBatch} from '../financial-audit';
 import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,offlineSeatVacateSQL,offlineSeatRestoreSQL,offlineSeatMovementBindings,type PriorHand,type PriorOpening,type PriorMove} from '../offline-hand-lifecycle';
@@ -21,7 +21,7 @@ import {reviewRecordedCompletion} from '../recorded-hand-completion';
 const hands = new Hono<{ Bindings: Env }>();
 
 const legalStreets = new Set(['pre', 'flop', 'turn', 'river']);
-const legalActions = new Set(['post', 'straddle', 'fold', 'check', 'call', 'bet', 'raise', 'allin']);
+const legalActions = new Set(['ante', 'post', 'straddle', 'fold', 'check', 'call', 'bet', 'raise', 'allin']);
 // Pre-1 Oct 2026 hands with prior actions cannot gain truthful opening stacks.
 // Such histories can finish under legacy betting rules; future hands still
 // require host-confirmed balances before the first action.
@@ -94,7 +94,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
   if(isLocked(game))return c.json({error:lockedMessage},409);
   const input=await c.req.json().catch(()=>null) as {
     dealer_seat?:unknown;sb_seat?:unknown;bb_seat?:unknown;
-    straddle?:unknown;mode?:unknown;expected_hand_no?:unknown;nominal_small_blind?:unknown;nominal_big_blind?:unknown
+    straddle?:unknown;mode?:unknown;expected_hand_no?:unknown;nominal_small_blind?:unknown;nominal_big_blind?:unknown;nominal_ante?:unknown
   }|null;
   const dealer=input?.dealer_seat,small=input?.sb_seat,big=input?.bb_seat;
   const mode=input?.mode==='manual'?'manual':input?.mode===undefined||
@@ -111,6 +111,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
     return c.json({error:'Straddle must be 0 or 1.'},400);
   let terms:BlindTerms|null;
   try{terms=readBlindTerms(input??{});}catch(e){return c.json({error:e instanceof Error?e.message:'Review the nominal blinds.'},422);}
+  if(terms?.nominal_ante&&c.env.PKR_HAND_ANTE_V1!=='1')return c.json({error:'Per-player ante records are not enabled on this server.'},503);
   if(terms&&mode!=='full')return c.json({error:'Nominal blind evidence belongs to full-hand tracking.'},422);
   if(terms&&(c.env.PKR_HAND_TERMS_V1!=='1'||c.env.PKR_INTEGRITY_STACKS!=='1'))return c.json({error:'Immutable hand terms and verified stacks are not enabled on this server.'},503);
   let registeredSeats:Array<{user_id:string;display_name:string;seat_number:number}>=[];
@@ -182,9 +183,10 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
       WHERE id=? AND current_hand_no=? AND status NOT IN ('settled','cancelled')
       AND changes()=1
     `).bind(nextNo,dealer,gameId,currentNo),
-    ...(terms?[c.env.DB.prepare(handTermsInsertSQL).bind(...handTermsBindings(id,gameId,terms,c.get('userId')))]:[])
+    ...(terms?[c.env.DB.prepare(handTermsInsertSQL).bind(...handTermsBindings(id,gameId,terms,c.get('userId')))]:[]),
+    ...(terms?.nominal_ante?[c.env.DB.prepare(handAnteInsertSQL).bind(id,gameId,terms.nominal_ante)]:[])
   ]);}catch{return c.json({error:'The hand or confirmed blind terms changed before the start was recorded.',code:'HAND_START_CONFLICT'},409);}
-  if(!results[0]?.meta?.changes||!results[1]?.meta?.changes||(terms&&results[2]?.meta?.changes!==1)){
+  if(!results[0]?.meta?.changes||!results[1]?.meta?.changes||(terms&&results[2]?.meta?.changes!==1)||(terms?.nominal_ante&&results[3]?.meta?.changes!==1)){
     return c.json({error:'Another host started a hand, or the previous hand is unfinished. Refresh the hand tracker.',
       code:'HAND_START_CONFLICT'},409);
   }
@@ -202,6 +204,8 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
  let body:ReturnType<typeof reviewedOfflineStart>;
  try{body=reviewedOfflineStart(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the prepared hand.'},422);}
  const terms=readBlindTerms(body.layout);
+ if(terms?.nominal_ante&&c.env.PKR_HAND_ANTE_V1!=='1')return c.json({error:'Per-player ante terms are not enabled; retain the local journal.'},503);
+ if(terms?.nominal_ante&&body.opening.some(p=>p[2]<=terms.nominal_ante!))return c.json({error:'Stacks exhausted by an ante require separate review.'},422);
  if(terms&&c.env.PKR_HAND_TERMS_V1!=='1')return c.json({error:'Immutable hand terms are not enabled; retain the offline journal.'},503);
  try{
   const priorStatements:D1PreparedStatement[]=[];
@@ -256,9 +260,10 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
    c.env.DB.prepare(offlineOpeningSQL).bind(body.id,gameId,c.get('userId'),JSON.stringify(body.opening),gameId),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_opening_stacks',body.id,body.opening.length,'insert',null,JSON.stringify(body.opening),gameId),
    ...(terms?[c.env.DB.prepare(handTermsInsertSQL).bind(...handTermsBindings(body.id,gameId,terms,c.get('userId'))),
-    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_blind_terms',body.id,1,'insert',null,JSON.stringify(terms),gameId)]:[])
+    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_blind_terms',body.id,1,'insert',null,JSON.stringify(terms),gameId)]:[]),
+   ...(terms?.nominal_ante?[c.env.DB.prepare(handAnteInsertSQL).bind(body.id,gameId,terms.nominal_ante),c.env.DB.prepare(offlineCountAuditSQL).bind('hand_ante_terms',body.id,1,'insert',null,JSON.stringify({nominal_ante:terms.nominal_ante}),gameId)]:[])
   ]);
-  if(r[offset]?.meta?.changes!==1||r[offset+2]?.meta?.changes!==1||r[offset+4]?.meta?.changes!==body.opening.length||(terms&&r[offset+6]?.meta?.changes!==1))throw Error('Hand write not confirmed');
+  if(r[offset]?.meta?.changes!==1||r[offset+2]?.meta?.changes!==1||r[offset+4]?.meta?.changes!==body.opening.length||(terms&&r[offset+6]?.meta?.changes!==1)||(terms?.nominal_ante&&r[offset+8]?.meta?.changes!==1))throw Error('Hand write not confirmed');
  }catch{return c.json({error:'The hand counter, roster, game or settlement changed. Review before retrying.',code:'HAND_START_CONFLICT'},409);}
  c.header('Cache-Control','private, no-store');
  return c.json({ok:true,hand_id:body.id},201);
@@ -269,7 +274,7 @@ hands.post('/games/:id/hands/:handId/offline-result',authMiddleware,async c=>{
  const game=await getGameAndVerify(c,gameId);if(!game)return c.json({error:'Forbidden'},403);
  let body:ReturnType<typeof reviewedOfflineResult>;
  try{body=reviewedOfflineResult(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the observed result.'},422);}
- const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+ const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId,c.env.PKR_HAND_ANTE_V1==='1');
  if(!sameBlindTerms(body.layout,terms??{}))return c.json({error:'The immutable nominal blind evidence differs from the saved hand. Retain the local journal.',code:'HAND_STATE_CONFLICT'},409);
  const history=(await c.env.DB.prepare('SELECT id,user_id,display_name,street,action,chips FROM hand_actions WHERE hand_id=? AND game_id=? ORDER BY created_at,rowid').bind(handId,gameId).all<{id:string;user_id:string|null;display_name:string;street:string;action:string;chips:number}>()).results;
  let result:ReturnType<typeof calculateOfflineResult>;
@@ -507,7 +512,7 @@ hands.get('/games/:id/hands', authMiddleware, async (c) => {
   for (const h of handRows.results) {
     const actions = await c.env.DB.prepare('SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at, rowid').bind(h.id).all<any>();
     const result = await c.env.DB.prepare('SELECT * FROM hand_results WHERE hand_id=?').bind(h.id).first() as any;
-    const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,h.id);
+    const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,h.id,c.env.PKR_HAND_ANTE_V1==='1');
     results.push({ ...h,...(terms??{}), board: JSON.parse(h.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
   }
   return c.json(results);
@@ -547,7 +552,7 @@ hands.get('/games/:id/hands/:handId', authMiddleware, async (c) => {
   if (!hand) return c.json({ error: 'Hand not found' }, 404);
   const actions = await c.env.DB.prepare('SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at, rowid').bind(handId).all<any>();
   const result = await c.env.DB.prepare('SELECT * FROM hand_results WHERE hand_id=?').bind(handId).first() as any;
-  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId,c.env.PKR_HAND_ANTE_V1==='1');
   return c.json({ ...hand,...(terms??{}), board: JSON.parse(hand.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
 });
 
@@ -674,6 +679,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
     dealer_seat:number|null;sb_seat:number|null;bb_seat:number|null;
     straddle:number|null;mode:string;created_at:number
   }>();
+  if(action==='ante'&&(handMeta?.mode!=='full'||c.env.PKR_HAND_ANTE_V1!=='1'))return c.json({error:'An ante requires an enabled, verified full hand.'},409);
   if(handMeta?.mode==='full'){
     if(!Number.isSafeInteger(handMeta.dealer_seat)||!Number.isSafeInteger(handMeta.bb_seat)){
       return c.json({error:'Dealer/blind positions are missing from this hand.',
@@ -710,7 +716,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
       }
       if(!legacy)confirmed=saved;
     }
-    const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+    const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId,c.env.PKR_HAND_ANTE_V1==='1');
     const decision=validateBettingAction({
       seats:game.seats,
       players:confirmed??roster,
@@ -879,7 +885,7 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
           const seated=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name)').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
           if(game.status!=='active'||opening.length<2||opening.length!==seated.length||!seated.every(p=>opening.some(o=>o.user_id===p.user_id&&o.display_name===p.display_name&&o.seat_number===p.seat_number)))
             return c.json({error:'Verified opening counts and the exact seated roster are required before recording winners.',code:'STACK_BASELINE_REQUIRED'},428);
-          const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+          const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId,c.env.PKR_HAND_ANTE_V1==='1');
           const completion=reviewRecordedCompletion(game.seats,{...hand,...(terms??{})},opening,history);
           if(!completion.ready)return c.json({error:completion.reason,code:'HAND_INCOMPLETE'},409);
           verifiedOpening=opening;roster=opening;
@@ -1086,7 +1092,7 @@ hands.put('/games/:id/hands/:handId/assign', authMiddleware, async (c) => {
   ]);
   if(result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1)return c.json({error:'Positions are locked once opening chips, actions or a later hand exist.',code:'HAND_STATE_CONFLICT'},409);
   const saved=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
-  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId,c.env.PKR_HAND_ANTE_V1==='1');
   return c.json({...saved,...(terms??{}),board:JSON.parse(saved.board||'[]')});
 });
 
@@ -1148,7 +1154,7 @@ hands.delete('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
   const actions=await c.env.DB.prepare(
     'SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid'
   ).bind(handId).all();
-  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId,c.env.PKR_HAND_ANTE_V1==='1');
   return c.json({...hand,...(terms??{}),board:JSON.parse(hand.board||'[]'),actions:actions.results,result:null});
 });
 
