@@ -116,7 +116,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
         code:'GAME_NOT_ACTIVE'},409);
     const roster=(await c.env.DB.prepare(
       'SELECT user_id,display_name,seat_number FROM game_players '+
-      'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0'
+      'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name)'
     ).bind(gameId).all<{
       user_id:string;display_name:string;seat_number:number
     }>()).results;
@@ -147,6 +147,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
         SELECT 1 FROM games WHERE id=? AND current_hand_no=?
           AND status NOT IN ('settled','cancelled')
           AND (?='manual' OR status='active')
+          AND NOT EXISTS(SELECT 1 FROM tournament_state t WHERE t.game_id=games.id AND (t.status NOT IN ('running','paused') OR EXISTS(SELECT 1 FROM tournament_levels l WHERE l.game_id=t.game_id AND l.level_num=t.current_level AND l.is_break=1)))
       )
       AND NOT EXISTS(
         SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0
@@ -156,7 +157,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
       -- inside the write. Same-count seat swaps must fail, not silently start.
       AND (?='manual' OR (
         (SELECT COUNT(*) FROM game_players WHERE game_id=?
-          AND seat_number IS NOT NULL AND buy_ins>0)=?
+          AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name))=?
         AND NOT EXISTS(
           SELECT 1 FROM json_each(?) observed
           WHERE NOT EXISTS(
@@ -164,7 +165,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
               AND gp.user_id=json_extract(observed.value,'$.user_id')
               AND gp.display_name=json_extract(observed.value,'$.display_name')
               AND gp.seat_number=json_extract(observed.value,'$.seat_number')
-              AND gp.buy_ins>0
+              AND gp.buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=gp.game_id AND te.player_name=gp.display_name)
           )
         )
       ))
@@ -284,7 +285,7 @@ hands.get('/games/:id/hands/:handId/stack-baseline',authMiddleware,async(c)=>{
       code:'STACK_BASELINE_UNAVAILABLE'},409);
   const roster=(await c.env.DB.prepare(
     'SELECT user_id,display_name,seat_number FROM game_players '+
-    'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 ORDER BY seat_number'
+    'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name) ORDER BY seat_number'
   ).bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
   if(roster.length<2||roster.length>50)
     return c.json({error:'At least two registered seated players are required.',
@@ -322,7 +323,7 @@ hands.post('/games/:id/hands/:handId/confirm-stacks', authMiddleware, async (c) 
     return c.json({error:'Host verification of every opening stack is required.'},400);
   const roster=(await c.env.DB.prepare(
     'SELECT user_id,display_name,seat_number FROM game_players '+
-    'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0'
+    'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name)'
   ).bind(gameId).all<{
     user_id:string;display_name:string;seat_number:number
   }>()).results;
@@ -358,14 +359,14 @@ hands.post('/games/:id/hands/:handId/confirm-stacks', authMiddleware, async (c) 
       json_extract(j.value,'$.seat_number'),json_extract(j.value,'$.opening_chips'),?
     FROM json_each(?) j
     WHERE (SELECT COUNT(*) FROM game_players
-      WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0)=?
+      WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name))=?
     AND NOT EXISTS(
       SELECT 1 FROM json_each(?) v WHERE NOT EXISTS(
         SELECT 1 FROM game_players gp WHERE gp.game_id=?
           AND gp.user_id=json_extract(v.value,'$.user_id')
           AND gp.display_name=json_extract(v.value,'$.display_name')
           AND gp.seat_number=json_extract(v.value,'$.seat_number')
-          AND gp.buy_ins>0
+          AND gp.buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=gp.game_id AND te.player_name=gp.display_name)
       )
     )
     AND NOT EXISTS(SELECT 1 FROM hand_stack_baselines WHERE hand_id=?)
@@ -470,7 +471,7 @@ hands.get('/games/:id/hands/:handId/review-pots',authMiddleware,async c=>{
  const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
  if(!hand||hand.voided||hand.mode!=='full'||hand.pot_chips<=0||isLocked(game)||await hasDeclaredWinner(c,handId))return c.json({error:'An open full hand with recorded chips is required.'},409);
  const history=(await c.env.DB.prepare('SELECT id,display_name,action,chips FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid').bind(handId).all<{id:string;display_name:string;action:string;chips:number}>()).results;
- let roster:Array<{display_name:string;seat_number:number;opening_chips?:number}>=(await c.env.DB.prepare('SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL').bind(gameId).all<{display_name:string;seat_number:number}>()).results;
+ let roster:Array<{display_name:string;seat_number:number;opening_chips?:number}>=(await c.env.DB.prepare('SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name)').bind(gameId).all<{display_name:string;seat_number:number}>()).results;
  try{
   if(c.env.PKR_INTEGRITY_STACKS==='1'){
    const opening=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=? AND game_id=?').bind(handId,gameId).all<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>()).results;
@@ -629,7 +630,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
     }
     const roster=(await c.env.DB.prepare(
       'SELECT user_id,display_name,seat_number FROM game_players '+
-      'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 ORDER BY seat_number'
+      'WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name) ORDER BY seat_number'
     ).bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
     if(roster.length<2){
       return c.json({error:'At least two seated players with recorded buy-ins are required.',
@@ -818,13 +819,13 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
       ).bind(handId).all<{id:string;display_name:string;action:string;chips:number;street:string}>()).results;
       expectedLastActionId=history.length?history[history.length-1].id:null;
       let roster:Array<{display_name:string;seat_number:number;opening_chips?:number}>=(await c.env.DB.prepare(
-        'SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL'
+        'SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name)'
       ).bind(gameId).all<{display_name:string;seat_number:number}>()).results;
       let verifiedOpening:Array<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>|null=null;
       if(c.env.PKR_INTEGRITY_STACKS==='1'){
         const opening=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=? AND game_id=?').bind(handId,gameId).all<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>()).results;
         if(!legacyUnverifiedHand(hand.created_at,history.length,opening.length)){
-          const seated=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
+          const seated=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name)').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
           if(game.status!=='active'||opening.length<2||opening.length!==seated.length||!seated.every(p=>opening.some(o=>o.user_id===p.user_id&&o.display_name===p.display_name&&o.seat_number===p.seat_number)))
             return c.json({error:'Verified opening counts and the exact seated roster are required before recording winners.',code:'STACK_BASELINE_REQUIRED'},428);
           const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
@@ -838,12 +839,12 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
              AND NOT EXISTS(SELECT 1 FROM hands n WHERE n.game_id=h.game_id AND n.hand_no>h.hand_no))
            AND (SELECT COUNT(*) FROM hand_actions WHERE hand_id=?)=?
            AND (SELECT COUNT(*) FROM hand_stack_baselines WHERE hand_id=? AND game_id=?)=?
-           AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0)=?
+           AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name))=?
            AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
              SELECT 1 FROM hand_stack_baselines s JOIN game_players p ON p.game_id=s.game_id AND p.user_id=s.user_id
              WHERE s.hand_id=? AND s.game_id=? AND s.user_id=json_extract(j.value,'$.user_id') AND s.display_name=json_extract(j.value,'$.display_name')
              AND s.seat_number=json_extract(j.value,'$.seat_number') AND s.opening_chips=json_extract(j.value,'$.opening_chips')
-             AND p.seat_number=s.seat_number AND p.display_name=s.display_name AND p.buy_ins>0))
+             AND p.seat_number=s.seat_number AND p.display_name=s.display_name AND p.buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=p.game_id AND te.player_name=p.display_name)))
           `;
           verifiedResultArgs=[handId,gameId,hand.board,hand.dealer_seat,hand.sb_seat,hand.bb_seat,hand.straddle,handId,history.length,handId,gameId,opening.length,gameId,opening.length,JSON.stringify(opening),handId,gameId];
         }
@@ -1012,7 +1013,7 @@ hands.put('/games/:id/hands/:handId/assign', authMiddleware, async (c) => {
   const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
   if(!hand||hand.voided||game.status!=='active')return c.json({error:'Only the current open hand can change positions.'},409);
   const positions={dealer_seat:input?.dealer_seat??hand.dealer_seat,sb_seat:input?.sb_seat??hand.sb_seat,bb_seat:input?.bb_seat??hand.bb_seat,straddle:!!hand.straddle};
-  const roster=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
+  const roster=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name)').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
   const checked=validateHandStartLayout(game.seats,roster,positions);
   if(!checked.ok)return c.json({error:checked.error,code:checked.code},409);
   const stackGuard=c.env.PKR_INTEGRITY_STACKS==='1'?'AND NOT EXISTS(SELECT 1 FROM hand_stack_baselines WHERE hand_id=hands.id)':'';
@@ -1024,10 +1025,10 @@ hands.put('/games/:id/hands/:handId/assign', authMiddleware, async (c) => {
     AND NOT EXISTS(SELECT 1 FROM hand_actions WHERE hand_id=hands.id)
     AND NOT EXISTS(SELECT 1 FROM hand_results WHERE hand_id=hands.id)
     AND EXISTS(SELECT 1 FROM games g WHERE g.id=hands.game_id AND g.status='active' AND g.current_hand_no=hands.hand_no)
-    AND (SELECT COUNT(*) FROM game_players p WHERE p.game_id=hands.game_id AND p.seat_number IS NOT NULL AND p.buy_ins>0)=?
+    AND (SELECT COUNT(*) FROM game_players p WHERE p.game_id=hands.game_id AND p.seat_number IS NOT NULL AND p.buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=p.game_id AND te.player_name=p.display_name))=?
     AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM game_players p WHERE p.game_id=hands.game_id
       AND p.user_id=json_extract(j.value,'$.user_id') AND p.display_name=json_extract(j.value,'$.display_name')
-      AND p.seat_number=json_extract(j.value,'$.seat_number') AND p.buy_ins>0))
+      AND p.seat_number=json_extract(j.value,'$.seat_number') AND p.buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=p.game_id AND te.player_name=p.display_name)))
     ${stackGuard}
    `).bind(positions.dealer_seat,positions.sb_seat,positions.bb_seat,handId,gameId,hand.dealer_seat,hand.sb_seat,hand.bb_seat,roster.length,JSON.stringify(roster)),
    c.env.DB.prepare("UPDATE games SET current_dealer_seat=? WHERE id=? AND current_hand_no=? AND changes()=1").bind(positions.dealer_seat,gameId,hand.hand_no)

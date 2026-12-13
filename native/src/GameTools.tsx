@@ -1,3 +1,4 @@
+import {activeHandPlayers} from './host-records';
 import {readBlindTerms} from './poker/hand-blind-terms.ts';
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
@@ -34,7 +35,7 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
  const state=tour?.state,level=tour?.levels.find(x=>x.level_num===state?.current_level);
  const elapsed=state?.status==='running'&&state.level_started_at?Math.max(0,Math.floor(tick/1000)-state.level_started_at):(state?.paused_elapsed||0);
  const remaining=level?Math.max(0,level.duration_secs-elapsed):0;
- const roster=saved.players.filter(p=>p.buy_ins>0&&p.seat_number!==null);
+ const roster=activeHandPlayers(saved);
  const selected=roster.find(p=>p.display_name===player);
  const off=disabled||busy||!ready||saved.status!=='active';
  const positions=(()=>{try{return dealer?deriveHandPositions(saved.seats,roster.map(p=>({user_id:p.user_id,display_name:p.display_name,seat_number:p.seat_number!})),Number(dealer),straddle):null}catch{return null}})();
@@ -55,7 +56,7 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
   setBoard(active?.board?.join(' ')||'');setStreet(active?.actions[active.actions.length-1]?.street??'pre');
   setPlayer('');setAction('check');setChips('0');
   if(!active){
-   const suggested=suggestNextDealer(g.seats,g.players.filter(p=>p.buy_ins>0&&p.seat_number!==null).map(p=>p.seat_number!),g.current_dealer_seat??latest?.dealer_seat);
+   const suggested=suggestNextDealer(g.seats,activeHandPlayers(g).map(p=>p.seat_number!),g.current_dealer_seat??latest?.dealer_seat);
    setDealer(suggested===null?'':String(suggested));setStraddle(false);
    const currentLevel=t?.levels.find(x=>x.level_num===t.state?.current_level);
    setSmallBlind(String(currentLevel?.small_blind||latest?.nominal_small_blind||''));setBigBlind(String(currentLevel?.big_blind||latest?.nominal_big_blind||''));
@@ -87,7 +88,7 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
    confirm('Record reviewed winners?',name,()=>api.saveHandWinner(game.id,h.id,{...base,winner_name:name,pot_winners:rows,split_pot:rows.some(r=>!!r.split_winners)}));
   }else{if(!selected)throw Error('Choose the observed winner.');confirm('Record winner?',player,()=>api.saveHandWinner(game.id,h.id,{...base,winner_name:player,winner_user_id:selected.user_id}));}
  }catch(e){setNotice(msg(e))}}
- function rebuy(kind:'rebuy'|'addon'){if(!state||!selected)return;try{
+ function rebuy(kind:'rebuy'|'addon'){if(!state||!selected||h)return;try{
   const body={idempotency_key:requestId('native-'),player_name:player,type:kind,chips:kind==='rebuy'?state.starting_chips:state.addon_chips,amount_paid:parseCents(amount)};
   Alert.alert('Record observed '+kind+'?',player+' · '+currency(body.amount_paid)+' · '+body.chips+' chips. This records an event, not a payment.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void run(async()=>{setRebuyRetry(body);await api.tournamentRebuy(game.id,body);setRebuyRetry(null)})}]);
  }catch(e){setNotice(msg(e))}}
@@ -105,11 +106,12 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
     {state.status==='running'&&<Action label="Next blind level" disabled={off} onPress={()=>confirm('Advance blind level?','Check the saved clock.',()=>api.changeTournament(game.id,'next-level',state))}/>}
     <Pick values={roster.map(p=>p.display_name)} value={player} onChange={setPlayer} disabled={off}/>
     <Field label="Recorded amount ($)" value={amount} onChange={setAmount}/>
-    <View style={s.row}><Action label="Record rebuy" disabled={off||!selected||!!rebuyRetry||state.status!=='running'||!state.rebuy_allowed||state.current_level>state.rebuy_levels} onPress={()=>rebuy('rebuy')}/><Action label="Record add-on" disabled={off||!selected||!!rebuyRetry||state.status!=='running'||!state.addon_allowed} onPress={()=>rebuy('addon')}/><Action label="Eliminate player" disabled={off||!selected} onPress={()=>confirm('Record elimination?',player,()=>api.tournamentEliminate(game.id,player))}/></View>
+    <View style={s.row}><Action label="Record rebuy" disabled={off||!!h||!selected||!!rebuyRetry||state.status!=='running'||!state.rebuy_allowed||state.current_level>state.rebuy_levels} onPress={()=>rebuy('rebuy')}/><Action label="Record add-on" disabled={off||!!h||!selected||!!rebuyRetry||state.status!=='running'||!state.addon_allowed} onPress={()=>rebuy('addon')}/><Action label="Eliminate player" disabled={off||!!h||!selected||roster.length<2} onPress={()=>confirm('Record elimination?',player,()=>api.tournamentEliminate(game.id,player))}/></View>
     {rebuyRetry&&<Action label="Retry same recorded request" disabled={off} onPress={()=>void run(async()=>{await api.tournamentRebuy(game.id,rebuyRetry);setRebuyRetry(null)})}/>}
     {tour?.eliminations.map((e,i)=><Text key={i} style={s.body}>Place {e.finishing_position}: {e.player_name}</Text>)}
    </>}
    <Text style={s.title}>{h?'Hand '+h.hand_no:'Start recorded hand'}</Text>
+   {!h&&state&&level?.is_break===1&&<Text style={s.body}>The tournament is on a scheduled break. Review the next active level before starting another hand.</Text>}
    {!h?<>
     <Text style={s.body}>Hand {(saved.current_hand_no??0)+1} · {roster.length} recorded seated participants. {(saved.current_hand_no??0)===0?'Select the physical first dealer.':'Confirm the suggested clockwise dealer or select the actual seat.'}</Text>
     <Pick values={['full','manual']} value={mode} onChange={v=>{setMode(v);if(v==='manual')setStraddle(false)}} disabled={off}/>
@@ -119,7 +121,7 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
     {saved.hand_terms_enabled&&mode==='full'&&<><Field label="Nominal small blind (chips)" value={smallBlind} onChange={setSmallBlind}/><Field label="Nominal big blind (chips)" value={bigBlind} onChange={setBigBlind}/></>}
     {positions&&<Text style={s.body}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}{roster.length===2?' · Heads-up':''}</Text>}
     {roster.length<2&&<Text style={s.body}>Record at least two participating players and their seats before starting.</Text>}
-    <Action label={'Confirm and start hand '+((saved.current_hand_no??0)+1)} disabled={off||!positions||roster.length<2} onPress={()=>{if(!positions)return;try{const terms=saved.hand_terms_enabled&&mode==='full'?readBlindTerms({nominal_small_blind:parseCount(smallBlind,1,500000000),nominal_big_blind:parseCount(bigBlind,2,500000000)}):null;confirm('Start recorded hand?','Confirm the actual dealer and blind positions'+(terms?' and '+terms.nominal_small_blind+'/'+terms.nominal_big_blind+' nominal chips.':'.')+' Starting the record does not post chips or cash.',()=>api.startHand(game.id,{...positions,...(terms??{}),mode:mode==='full'?'full':'manual',straddle:mode==='full'&&positions.straddle?1:0,expected_hand_no:saved.current_hand_no??0}));}catch(e){setNotice(msg(e))}}}/>
+    <Action label={'Confirm and start hand '+((saved.current_hand_no??0)+1)} disabled={off||!positions||roster.length<2||!!state&&(!['running','paused'].includes(state.status)||!!level?.is_break)} onPress={()=>{if(!positions)return;try{const terms=saved.hand_terms_enabled&&mode==='full'?readBlindTerms({nominal_small_blind:parseCount(smallBlind,1,500000000),nominal_big_blind:parseCount(bigBlind,2,500000000)}):null;confirm('Start recorded hand?','Confirm the actual dealer and blind positions'+(terms?' and '+terms.nominal_small_blind+'/'+terms.nominal_big_blind+' nominal chips.':'.')+' Starting the record does not post chips or cash.',()=>api.startHand(game.id,{...positions,...(terms??{}),mode:mode==='full'?'full':'manual',straddle:mode==='full'&&positions.straddle?1:0,expected_hand_no:saved.current_hand_no??0}));}catch(e){setNotice(msg(e))}}}/>
    </>:<>
     <Text style={s.body}>{h.pot_chips} recorded pot chips · {h.mode} tracking · D {h.dealer_seat} / SB {h.sb_seat} / BB {h.bb_seat}{h.nominal_big_blind?' · Nominal '+h.nominal_small_blind+'/'+h.nominal_big_blind+' chips':''}</Text>
     {h.mode==='full'&&<><Action label="Review opening chip counts" secondary disabled={off} onPress={()=>void run(async()=>{const b=await api.getStackBaseline(game.id,h.id);setBaseline(b);setStacks({})},false)}/>

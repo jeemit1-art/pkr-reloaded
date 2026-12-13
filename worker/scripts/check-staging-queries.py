@@ -102,6 +102,7 @@ def main():
     mobile_migration = ROOT / "migrations/20261211_mobile_release.sql"
     connection.executescript(mobile_migration.read_text(encoding="utf-8"))
     connection.executescript((ROOT / 'migrations/20261213_native_oauth.sql').read_text(encoding='utf-8'))
+    connection.executescript((ROOT / 'migrations/20261213_hand_blind_terms.sql').read_text(encoding='utf-8'))
     checked = 0
     dynamic = []
     problems = []

@@ -1,7 +1,7 @@
 import type {SavedDetail,SavedPlayer} from './records';
 const isCents=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
 export type LivePlayer=SavedPlayer&{revision?:number};
-export type LiveDetail=Omit<SavedDetail,'players'>&{players:LivePlayer[];buy_in?:number;format?:string;current_hand_no?:number;current_dealer_seat?:number|null;hand_tracking?:number;hand_terms_enabled?:boolean;rsvps?:{id:string;display_name:string;status:string;seat_number?:number|null}[]};
+export type LiveDetail=Omit<SavedDetail,'players'>&{players:LivePlayer[];buy_in?:number;format?:string;current_hand_no?:number;current_dealer_seat?:number|null;hand_tracking?:number;hand_terms_enabled?:boolean;eliminated_player_ids?:string[];rsvps?:{id:string;display_name:string;status:string;seat_number?:number|null}[]};
 export type AuditRow={id:number;entity_type:string;entity_id:string;operation:string;actor_id:string|null;actor_name:string|null;action:string;old_json:string|null;new_json:string|null;changed_at:number};
 export type AuditPage={game_id:string;kind:'actions';rows:AuditRow[];next_offset:number|null;note:string};
 export type ScheduleInput={scheduled_at:number;location:string;notes:string;seats:number;format:'cash'|'tournament'|'rebuy'|'freezeout';repeat:'none';game_password?:string};
@@ -38,7 +38,12 @@ export function verifyLive(d:LiveDetail,roomId:string,gameId:string){
     (p.seat_number!==null&&(!isCents(p.seat_number)||p.seat_number<1||p.seat_number>d.seats||seats.has(p.seat_number))))throw Error('Game player data is incomplete or contains duplicated seats or accounts.');
   ids.add(p.user_id);if(p.seat_number!==null)seats.add(p.seat_number);
  }
+ if(d.eliminated_player_ids!==undefined&&(!Array.isArray(d.eliminated_player_ids)||new Set(d.eliminated_player_ids).size!==d.eliminated_player_ids.length||d.eliminated_player_ids.some(id=>!ids.has(id))))throw Error('Saved tournament elimination identities require review.');
  return d;
+}
+/** A playing roster is not the tournament financial participant list. */
+export function activeHandPlayers(d:LiveDetail){
+ return d.players.filter(p=>p.buy_ins>0&&p.seat_number!==null&&!(d.eliminated_player_ids??[]).includes(p.user_id));
 }
 export function canEdit(d:LiveDetail){
  return d.status==='active'&&d.format==='cash'&&!d.historical_import;

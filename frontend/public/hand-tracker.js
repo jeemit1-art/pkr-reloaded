@@ -61,6 +61,7 @@ function getSeated() {
   return Object.keys(window.state.players).map(function(sid) {
     var p = window.state.players[sid];
     if (!p || !p.name) return null;
+    if((gameInfo().eliminated_player_ids||[]).includes(p.userId))return null;
     if (window.pBuyin && window.pBuyin(p) <= 0) return null;
     // A pending leave never removes a player from the current recorded hand.
     var seat=parseInt(sid.replace('seat',''),10);

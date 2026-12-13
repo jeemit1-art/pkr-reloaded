@@ -364,6 +364,8 @@ tournament.post('/games/:id/tournament/rebuy', authMiddleware, async (c) => {
     'SELECT user_id FROM game_players WHERE game_id=? AND display_name=? AND buy_ins>0'
   ).bind(gameId,name).first<{user_id:string}>();
   if(!player)return c.json({error:'Player has no recorded tournament buy-in.'},409);
+  const blocked=await c.env.DB.prepare('SELECT 1 AS blocked WHERE EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id)) OR EXISTS(SELECT 1 FROM tournament_eliminations WHERE game_id=? AND player_name=?)').bind(gameId,gameId,name).first();
+  if(blocked)return c.json({error:'Resolve the open hand and review eliminated players before recording additional entries.',code:'TOURNAMENT_BOUNDARY_REQUIRED'},409);
   if(state.status!=='running'||
      (kind==='rebuy'&&(!state.rebuy_allowed||state.current_level>state.rebuy_levels))||
      (kind==='addon'&&!state.addon_allowed))
@@ -378,7 +380,10 @@ tournament.post('/games/:id/tournament/rebuy', authMiddleware, async (c) => {
         OR (?='addon' AND addon_allowed=1))
       AND total_chips_in_play<=?
       AND NOT EXISTS (SELECT 1 FROM tournament_rebuys WHERE id=?)
-    `).bind(chips,gameId,kind,kind,Number.MAX_SAFE_INTEGER-Number(chips),key),
+      AND EXISTS(SELECT 1 FROM games g WHERE g.id=tournament_state.game_id AND g.status='active')
+      AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=tournament_state.game_id AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+      AND (SELECT COUNT(*) FROM game_players p WHERE p.game_id=tournament_state.game_id AND p.display_name=? AND p.buy_ins>0 AND p.seat_number IS NOT NULL AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=p.game_id AND te.player_name=p.display_name))=1
+    `).bind(chips,gameId,kind,kind,Number.MAX_SAFE_INTEGER-Number(chips),key,name),
     c.env.DB.prepare(`
       INSERT INTO tournament_rebuys(id,game_id,player_name,type,chips,amount_paid,created_at)
       SELECT ?,?,?,?,?,?,? WHERE changes()=1
@@ -418,6 +423,7 @@ tournament.post('/games/:id/tournament/eliminate', authMiddleware, async (c) => 
     'SELECT finishing_position FROM tournament_eliminations WHERE game_id=? AND player_name=?'
   ).bind(gameId,playerName).first<{finishing_position:number}>();
   if(previous)return c.json({ok:true,already_applied:true,finishing_position:previous.finishing_position});
+  if(await c.env.DB.prepare('SELECT id FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id) LIMIT 1').bind(gameId).first())return c.json({error:'Resolve the current hand before recording an elimination.',code:'TOURNAMENT_BOUNDARY_REQUIRED'},409);
   const now=Math.floor(Date.now()/1000);
   // All position counts live IN THIS INSERT; two hosts cannot assign the same
   // place based on a stale browser count. The unique player constraint prevents
@@ -435,9 +441,12 @@ tournament.post('/games/:id/tournament/eliminate', authMiddleware, async (c) => 
       WHERE game_id=? AND player_name=?)
     AND EXISTS (SELECT 1 FROM tournament_state
       WHERE game_id=? AND status IN ('running','paused'))
+    AND EXISTS(SELECT 1 FROM games WHERE id=? AND status='active')
+    AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+    AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND display_name=? AND buy_ins>0 AND seat_number IS NOT NULL)=1
     ON CONFLICT(game_id,player_name) DO NOTHING
   `).bind(generateId(),gameId,playerName,gameId,gameId,now,
-    gameId,gameId,gameId,playerName,gameId),2);
+    gameId,gameId,gameId,playerName,gameId,gameId,gameId,gameId,playerName),2);
   const recorded=await c.env.DB.prepare(
     'SELECT finishing_position FROM tournament_eliminations WHERE game_id=? AND player_name=?'
   ).bind(gameId,playerName).first<{finishing_position:number}>();

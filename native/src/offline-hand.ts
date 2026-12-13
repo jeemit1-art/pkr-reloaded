@@ -1,7 +1,7 @@
 import {readBlindTerms,type BlindTerms} from './poker/hand-blind-terms.ts';
 
 import type {NativeHand} from './api';
-import type {LiveDetail} from './host-records';
+import {activeHandPlayers,type LiveDetail} from './host-records';
 import {suggestNextDealer} from './poker/hand-start-layout.ts';
 import {cashRows,originalCashRows,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
 import {localLayout,validateStackEvidence,checkMove,resultAccounting,localCompletion,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
@@ -23,7 +23,7 @@ const action=(v:unknown):v is Action=>typeof v==='string'&&(observedActions as r
 const validBoard=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=5&&v.every(c=>typeof c==='string'&&/^[2-9TJQKA][♠♥♦♣]$/.test(c))&&new Set(v).size===v.length;
 const chips=(v:unknown,a:Action)=>n(v)&&v<=1000000000&&(['fold','check'].includes(a)?v===0:v>0);
 export function handRoster(g:LiveDetail):HandRoster[]{
- const rows:HandRoster[]=g.players.filter(p=>p.buy_ins>0&&p.seat_number!==null).map(p=>[p.user_id,p.seat_number!,p.buy_ins,p.display_name]);
+ const rows:HandRoster[]=activeHandPlayers(g).map(p=>[p.user_id,p.seat_number!,p.buy_ins,p.display_name]);
  rows.sort((a,b)=>a[1]-b[1]);
  if(rows.length<2||rows.length>15||rows.some(r=>!id(r[0])||!n(r[1])||r[1]<1||r[1]>g.seats||!n(r[2])||r[2]<1||typeof r[3]!=='string'||!r[3].trim()||r[3].length>120)||
   new Set(rows.map(r=>r[0])).size!==rows.length||new Set(rows.map(r=>r[1])).size!==rows.length)throw Error('Review the seated player identities.');

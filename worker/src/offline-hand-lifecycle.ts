@@ -47,10 +47,10 @@ export const offlineStartSQL=`
  SELECT ?,?,?,?,?,?,?,'[]',0,'full' WHERE
  EXISTS(SELECT 1 FROM games WHERE id=? AND status='active' AND current_hand_no=? AND seats=?)
  AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
- AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0)=?
+ AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name))=?
  AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
   SELECT 1 FROM game_players p WHERE p.game_id=? AND p.user_id=json_extract(j.value,'$[0]')
-  AND p.seat_number=json_extract(j.value,'$[1]') AND p.buy_ins=json_extract(j.value,'$[2]') AND p.display_name=json_extract(j.value,'$[3]')))
+  AND p.seat_number=json_extract(j.value,'$[1]') AND p.buy_ins=json_extract(j.value,'$[2]') AND p.display_name=json_extract(j.value,'$[3]') AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=p.game_id AND te.player_name=p.display_name)))
  AND NOT EXISTS(SELECT 1 FROM pkr_historical_imports WHERE game_id=?)
  AND NOT EXISTS(SELECT 1 FROM settlements WHERE game_id=?)
  AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
@@ -173,7 +173,7 @@ export const offlineCashBoundarySQL=`
  AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
  AND NOT EXISTS(SELECT 1 FROM paid_carryover WHERE game_id=?)
  AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
- AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0)=?
+ AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=game_players.game_id AND te.player_name=game_players.display_name))=?
  AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
   SELECT 1 FROM game_players p JOIN game_player_revisions v ON v.game_id=p.game_id AND v.user_id=p.user_id
   WHERE p.game_id=? AND p.user_id=json_extract(j.value,'$[0]') AND p.seat_number=json_extract(j.value,'$[1]')

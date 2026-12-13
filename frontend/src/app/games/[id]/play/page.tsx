@@ -3555,7 +3555,7 @@ if (ctx && ctx.gameId) {
     // Refresh display-only game configuration from the server, including
     // chip value and hand tracking. This is never a financial or seat write.
     if(state.game){
-      ['chip_value','starting_chips','hand_tracking','small_blind','big_blind','current_hand_no','hand_terms_enabled'].forEach(function(field){
+      ['chip_value','starting_chips','hand_tracking','small_blind','big_blind','current_hand_no','hand_terms_enabled','eliminated_player_ids'].forEach(function(field){
         if(game[field]!==undefined&&game[field]!==null)state.game[field]=game[field];
       });
       if(game.current_dealer_seat!==undefined)state.game.currentDealerSeat=game.current_dealer_seat||0;
@@ -3583,6 +3583,7 @@ if (ctx && ctx.gameId) {
         big_blind: game.big_blind || 0,
         hand_tracking: game.hand_tracking || 0,
         hand_terms_enabled: game.hand_terms_enabled === true,
+        eliminated_player_ids: Array.isArray(game.eliminated_player_ids)?game.eliminated_player_ids:[],
         current_hand_no: game.current_hand_no || 0,
         currentDealerSeat: game.current_dealer_seat || 0,
       };
@@ -3661,6 +3662,9 @@ function refreshVisibleGameFromServer(game){
   if(!_isOnline||_offlineQueue.length||_flushingQueue||_syncConflict||_syncError||
      window._pkrResultsSaved||document.querySelector('.tx-amt:not([readonly])'))return;
   var changed=false,needsReview=false;
+  if(Array.isArray(game.eliminated_player_ids)&&JSON.stringify(state.game.eliminated_player_ids||[])!==JSON.stringify(game.eliminated_player_ids)){
+    state.game.eliminated_player_ids=game.eliminated_player_ids;changed=true;
+  }
   game.players.forEach(function(server){
     if(!Number.isSafeInteger(server.seat_number)||server.seat_number<1) return;
     var sid='seat'+server.seat_number;
