@@ -1,0 +1,212 @@
+name: PKR Expo account connection and Android pilot
+on:
+  push:
+    branches: [release/pkr-expo-bootstrap-20261213]
+    paths: ['.github/workflows/native-expo-bootstrap.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pkr-expo-bootstrap
+  cancel-in-progress: false
+jobs:
+  connect-and-preview:
+    # The initial owner-authorised connection runs only on this dedicated branch.
+    # Never expose Expo credentials to PR code or run twice on a GitHub rerun.
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-expo-bootstrap-20261213' && github.event_name != 'pull_request' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EAS_NO_TELEMETRY: '1'
+      FORCE_COLOR: '0'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Isolate the exact verified native source and dependency lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Include only native application source in the Expo upload. Do not
+          # upload the Worker, website, repository history or unrelated files.
+          git diff --exit-code a888e066217b3a1d8cee583ee7173424a249a833 HEAD -- native
+          mkdir -p "$RUNNER_TEMP/pkr-expo-source"
+          git archive a888e066217b3a1d8cee583ee7173424a249a833 native | tar -x -C "$RUNNER_TEMP/pkr-expo-source" --strip-components=1
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/jeemit1-art/pkr-reloaded/actions/artifacts/16497946561/zip' -o "$RUNNER_TEMP/pkr-lock.zip"
+          printf '34ecb6d902bbe57428c87bc44ec4cd832016ee1685366086ff44214a680fc75d  %s\n' "$RUNNER_TEMP/pkr-lock.zip" | sha256sum --check -
+          python3 - <<'PY'
+          import json, os, pathlib, zipfile
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pkr-expo-source'
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP']) / 'pkr-lock.zip') as archive:
+              matches = [x for x in archive.namelist() if x.split('/')[-1] == 'package-lock.json' and not x.endswith('/')]
+              if len(matches) != 1:
+                  raise SystemExit('Expected exactly one reviewed native dependency lock.')
+              lock = json.loads(archive.read(matches[0]))
+          pkg = json.loads((root/'package.json').read_text())
+          assert lock['name'] == pkg['name'] and lock['version'] == pkg['version']
+          for group in ('dependencies','devDependencies'):
+              assert lock['packages'][''][group] == pkg[group]
+          (root/'package-lock.json').write_text(json.dumps(lock, indent=2)+'\n')
+          print('Exact-head reviewed dependency lock verified.')
+          PY
+          printf 'PKR_BUILD_DIR=%s\n' "$RUNNER_TEMP/pkr-expo-source" >> "$GITHUB_ENV"
+      - name: Verify native application and install pinned EAS CLI (no Expo token)
+        run: |
+          set -euo pipefail
+          cd "$PKR_BUILD_DIR"
+          npm ci --no-audit --no-fund
+          npm test
+          npm run typecheck
+          npx --no-install expo install --check
+          npm install --global eas-cli@27.11.0 --no-audit --no-fund
+          eas --version
+      - name: Authenticate Expo and create or link the owner PKR project
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$PKR_BUILD_DIR"
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "::error::EXPO_TOKEN is not available to this workflow."
+            exit 1
+          fi
+          if ! eas whoami > "$RUNNER_TEMP/pkr-expo-whoami.txt" 2> "$RUNNER_TEMP/pkr-expo-whoami.err"; then
+            echo "::error::Expo authentication failed. Check the GitHub EXPO_TOKEN secret."
+            exit 1
+          fi
+          # The CLI can print the account's email. Keep that output out of
+          # the public GitHub logs. Select only the authenticated personal account.
+          OWNER="$(python3 - <<'PY'
+          import os, pathlib, re
+          s = (pathlib.Path(os.environ['RUNNER_TEMP'])/'pkr-expo-whoami.txt').read_text()
+          m = re.search(r'^([A-Za-z0-9_.-]+) \(authenticated using EXPO_TOKEN\)\s*$', s, re.M)
+          if not m:
+              raise SystemExit('Expo token identity is not an unambiguous personal account.')
+          print(m.group(1))
+          PY
+          )"
+          echo "Expo token authentication verified."
+          # EAS init writes app.json. Temporarily use the static config so the
+          # dynamic config cannot obstruct linking. Restore it immediately.
+          mv app.config.js "$RUNNER_TEMP/pkr-app.config.js"
+          trap 'if [ -f "$RUNNER_TEMP/pkr-app.config.js" ]; then mv "$RUNNER_TEMP/pkr-app.config.js" app.config.js; fi' EXIT
+          if ! eas init --account "$OWNER" --force --non-interactive --json --no-icon > "$RUNNER_TEMP/pkr-eas-init.json" 2> "$RUNNER_TEMP/pkr-eas-init.err"; then
+            echo "::error::Expo project linking failed; inspect your Expo Projects dashboard for an existing pkr-mobile project."
+            exit 1
+          fi
+          mv "$RUNNER_TEMP/pkr-app.config.js" app.config.js
+          trap - EXIT
+          PKR_EXPO_OWNER="$OWNER" node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const result=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/pkr-eas-init.json','utf8'));
+          const id=result.projectId;
+          if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id||'')||result.owner!==process.env.PKR_EXPO_OWNER||result.slug!=='pkr-mobile')throw Error('Unexpected project owner, slug or project ID.');
+          const config=JSON.parse(fs.readFileSync('app.json','utf8'));
+          config.expo.owner=result.owner;
+          config.expo.extra={...config.expo.extra,eas:{...config.expo.extra?.eas,projectId:id}};
+          fs.writeFileSync('app.json',JSON.stringify(config,null,2)+'\n');
+          fs.appendFileSync(process.env.GITHUB_ENV,'PKR_EXPO_OWNER='+result.owner+'\nEXPO_PUBLIC_EAS_PROJECT_ID='+id+'\n');
+          console.log('Expo project pkr-mobile linked to the authenticated owner.');
+          // A project UUID is not a credential, but no account details or
+          // access tokens are required in this public job's output.
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Expo connection\nExisting PKR native source linked to the owner-controlled pkr-mobile project.\n');
+          JS
+      - name: Verify a free Android build is available before starting
+        id: allowance
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$PKR_BUILD_DIR"
+          if ! eas account:usage "$PKR_EXPO_OWNER" --json --non-interactive > "$RUNNER_TEMP/pkr-expo-usage.json" 2> "$RUNNER_TEMP/pkr-expo-usage.err"; then
+            echo "Expo project is connected, but free build capacity could not be confirmed."
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const u=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/pkr-expo-usage.json','utf8'));
+          const a=u.builds?.android?.plan;
+          const allowed=u.account?.name===process.env.PKR_EXPO_OWNER && String(u.account?.plan).toLowerCase()==='free' && Number.isSafeInteger(a?.used) && Number.isSafeInteger(a?.limit) && a.used>=0 && a.used<a.limit && (u.builds?.overage?.count??0)===0;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'allowed='+String(allowed)+'\n');
+          console.log(allowed?'Free Android allowance verified: '+a.used+'/'+a.limit+' used.':'Build blocked: free capacity not confirmed. No paid build requested.');
+          JS
+      - name: Prepare disposable Android staging-only signing
+        if: steps.allowance.outputs.allowed == 'true'
+        run: |
+          set -euo pipefail
+          cd "$PKR_BUILD_DIR"
+          mkdir -m 700 .pkr-signing
+          PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASS"
+          export PKR_EPHEMERAL_PASS="$PASS"
+          keytool -genkeypair -keystore .pkr-signing/pilot.jks -storetype JKS -storepass "$PASS" -keypass "$PASS" -alias staging-pilot -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=PKR Disposable Expo Staging Pilot' > /dev/null 2>&1
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const p=process.env.PKR_EPHEMERAL_PASS;
+          fs.writeFileSync('credentials.json',JSON.stringify({android:{keystore:{keystorePath:'.pkr-signing/pilot.jks',keystorePassword:p,keyAlias:'staging-pilot',keyPassword:p}}}),{mode:0o600});
+          const eas=JSON.parse(fs.readFileSync('eas.json','utf8'));
+          eas.cli.appVersionSource='local';
+          const preview=eas.build.preview;
+          if(preview.distribution!=='internal'||preview.env.EXPO_PUBLIC_API_URL!==process.env.EXPO_PUBLIC_API_URL||preview.android.buildType!=='apk')throw Error('Preview profile not isolated.');
+          preview.credentialsSource='local';
+          preview.android.resourceClass='medium';
+          preview.env.EXPO_PUBLIC_EAS_PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+          fs.writeFileSync('eas.json',JSON.stringify(eas,null,2)+'\n');
+          JS
+          unset PKR_EPHEMERAL_PASS PASS
+          # The local keystore is conveyed only by the supported EAS signing
+          # credentials mechanism, never committed or included in source archives.
+          printf 'node_modules/\ncredentials.json\n.pkr-signing/\n.env*\n*.jks\n*.p12\n' > .gitignore
+          cp .gitignore .easignore
+          printf '.git/\n' >> .easignore
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/pkr-expo-config.json"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/pkr-expo-config.json','utf8'));
+          if(c.name!=='PKR Test'||c.extra.environment!=='staging'||c.android.package!=='app.mypkr.mobile.staging'||c.ios.bundleIdentifier!=='app.mypkr.mobile.staging'||c.extra.eas.projectId!==process.env.EXPO_PUBLIC_EAS_PROJECT_ID)throw Error('PKR staging build isolation failed.');
+          JS
+          git init --quiet
+          git config user.name 'PKR test build'
+          git config user.email 'pkr-test@example.invalid'
+          git add .
+          if git ls-files | grep -E '(^credentials\.json$|^\.pkr-signing/|\.jks$|\.p12$|^\.env)'; then
+            echo "::error::Signing material must not be tracked."
+            exit 1
+          fi
+          git commit --quiet -m 'Exact reviewed PKR native source with isolated Expo staging build configuration'
+      - name: Request one Expo Android APK on the free plan
+        if: steps.allowance.outputs.allowed == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$PKR_BUILD_DIR"
+          # A staging-only preview; never publish, submit, enable push, or
+          # request a paid priority/resource upgrade. Keep install URLs private.
+          if ! eas build --platform android --profile preview --non-interactive --no-wait --json --message 'PKR isolated Android pilot 2026-12-13' > "$RUNNER_TEMP/pkr-eas-build.json" 2> "$RUNNER_TEMP/pkr-eas-build.err"; then
+            echo "::error::Expo did not confirm the Android build request. Check Expo Projects > pkr-mobile > Builds before retrying, to avoid a duplicate build."
+            exit 1
+          fi
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const data=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/pkr-eas-build.json','utf8'));
+          const b=Array.isArray(data)?data[0]:data;
+          if(!b?.id||!/^[0-9a-f-]{36}$/i.test(b.id)||String(b.platform).toLowerCase()!=='android')throw Error('Expo did not return an identifiable Android build.');
+          console.log('Expo accepted the Android staging APK build request. This does not yet mean the APK is compiled.');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Android preview\nExpo accepted one staging-only Android APK build. Open the authenticated Expo dashboard to see the build result and install link.\n');
+          JS
+      - name: Clean up temporary credentials and account metadata
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/pkr-expo-source/.pkr-signing" "$RUNNER_TEMP/pkr-expo-source/credentials.json"
+          rm -f "$RUNNER_TEMP"/pkr-expo-whoami.* "$RUNNER_TEMP"/pkr-eas-init.* "$RUNNER_TEMP"/pkr-expo-usage.* "$RUNNER_TEMP"/pkr-eas-build.* "$RUNNER_TEMP"/pkr-expo-config.json
