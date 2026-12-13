@@ -15,3 +15,29 @@ export const offlineGuestEventSQL=`INSERT INTO event_players(id,event_id,display
 export function offlineGuestBindings(game:string,g:ObservedGuest){
  return [game,g[0],g[2],g[1],g[4],game,g[1],g[2],g[0],game,g[2],game,g[2],game,g[2]];
 }
+
+
+// Register initial tournament entries before any hand or additional receipt.
+// Credit the original configured chip supply once, in the same audited batch
+// as guest rows and immutable opening stack evidence. The WHERE conditions
+// and changes() audit make a stale or partial registration roll back.
+export const tournamentGuestCreditSQL=`
+ UPDATE tournament_state SET total_chips_in_play=total_chips_in_play+?
+ WHERE game_id=? AND status IN ('running','paused') AND current_level=1
+ AND starting_chips=? AND buy_in_amount=?
+ AND total_chips_in_play=starting_chips*?
+ AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND buy_ins>0)=?
+ AND NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND buy_ins>0 AND (buy_ins<>1 OR buy_in_total IS NOT tournament_state.buy_in_amount OR seat_number IS NULL OR cashout IS NOT NULL OR net IS NOT NULL OR settled_at IS NOT NULL))
+ AND EXISTS(SELECT 1 FROM games WHERE id=? AND status='active' AND current_hand_no=0)
+ AND EXISTS(SELECT 1 FROM tournament_levels WHERE game_id=? AND level_num=1 AND is_break=0)
+ AND NOT EXISTS(SELECT 1 FROM hands WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM tournament_rebuys WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM tournament_eliminations WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM pkr_historical_imports WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM settlements WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM paid_carryover WHERE game_id=?)
+`;
+export function tournamentGuestCreditBindings(game:string,terms:[number,number],originalCount:number,guests:ObservedGuest[]){
+ return [terms[0]*guests.length,game,...terms,originalCount,game,originalCount,game,game,game,game,game,game,game,game,game,game];
+}

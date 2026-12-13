@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import {maxPeerPayload,privateAddress,type Pair} from './peer-hand-transfer';
-type Lan={receive:(ip:string)=>Promise<string>;send:(ip:string,payload:string)=>Promise<void>};
+type Lan={receive:(ip:string,timeoutMs:number)=>Promise<string>;send:(ip:string,payload:string)=>Promise<void>};
 const native=requireOptionalNativeModule<Lan>('PKRPeerLan');
 export const peerLanAvailable=!!native;
 export async function newPeerPair():Promise<Pair>{
@@ -18,9 +18,9 @@ export async function sendCheckpoint(ip:string,raw:string,pair:Pair){
  if(typeof payload!=='string')throw Error('Checkpoint encryption failed.');
  await native.send(privateAddress(ip),payload);
 }
-export async function receiveEncryptedCheckpoint(ip:string,pair:Pair){
+export async function receiveEncryptedCheckpoint(ip:string,pair:Pair,timeoutMs=90000){
  if(!native)throw Error('Install a native PKR build with the local network module.');
- const ciphertext=await native.receive(privateAddress(ip));
+ const ciphertext=await native.receive(privateAddress(ip),Math.max(1000,Math.min(90000,timeoutMs)));
  if(ciphertext.length>3_000_000)throw Error('Checkpoint exceeds the transfer limit.');
  const key=await Crypto.AESEncryptionKey.import(pair.secret,'hex');
  const bytes=await Crypto.aesDecryptAsync(Crypto.AESSealedData.fromCombined(ciphertext),key);

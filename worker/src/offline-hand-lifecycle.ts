@@ -9,7 +9,7 @@ import {reviewRecordedCompletion} from './recorded-hand-completion';
 import {calculateHandPots,distributeTiedPot} from './poker-pot-accounting';
 import {auditHandStacks,type ChipAward} from './poker-stack-audit';
 import {serializeHandCards,revealHandPotAllocations} from './hand-result-pots';
-import {cashRows,observedRebuys,observedSeatMoves,projectCashRebuys,carriedOpening,projectCashGuests,guestOpening,readGuestPrefix,type ObservedGuest,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
+import {cashRows,observedRebuys,observedSeatMoves,projectCashRebuys,carriedOpening,projectCashGuests,guestOpening,readGuestPrefix,reviewTournamentGuests,readTournamentGuestTerms,type ObservedGuest,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
 type Context=ReturnType<typeof reviewedHandContext>;
 type Opening=[string,number,number];
 type Layout={capacity:number;dealer:number;sb:number;bb:number;straddle:0|1}&Partial<BlindTerms>;
@@ -52,9 +52,13 @@ export function reviewedOfflineStart(raw:unknown){
  const policy=b.tournament_entry_policy===undefined?null:readEntryPolicy(b.tournament_entry_policy);
  if((prefix.length||entries.length||policy)&&(!revision||cash)||entries.length&&!hasPrior||prefix.length+entries.length>120||entries.some(e=>prefix.some(p=>p[0]===e[0])))throw Error('Additional entries require exact preceding tournament receipt evidence.');
  reviewEntryBatch(entries,policy,ctx.roster,eliminations.map(e=>e[0]));
+ const tGuests=b.tournament_guests===undefined?[]:reviewTournamentGuests(b.tournament_guests,b.tournament_guest_terms,layout(b,ctx.roster,true).capacity);
+ const guestTerms=tGuests.length?readTournamentGuestTerms(b.tournament_guest_terms):null;
+ if(b.tournament_guest_terms!==undefined&&!tGuests.length)throw Error('No observed initial tournament registration.');
+ if(tGuests.length&&(!revision||cash||hasPrior||b.expected_hand_no!==0||eliminations.length||prefix.length||entries.length||ctx.roster.length-tGuests.length<2||tGuests.some(g=>!ctx.roster.some(r=>r[0]===g[0]&&r[1]===g[1]&&r[2]===1&&r[3]===g[2]))||opening(b.opening_stacks,ctx.roster).some(s=>s[2]!==guestTerms![0])))throw Error('Initial tournament registrations and exact starting stacks must be reviewed before the first hand.');
  const stage=b.tournament_hand_stage===undefined?null:readHandStage(b.tournament_hand_stage);
- if(stage){if(!revision||cash||policy&&policy[0]!==stage.after[1])throw Error('Observed stage and tournament entry evidence differ.');stageTerms(stage,layout(b,ctx.roster,true));}
- return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy,stage};
+ if(stage){if(!revision||cash||policy&&policy[0]!==stage.after[1])throw Error('Observed stage and tournament entry evidence differ.');stageTerms(stage,layout(b,ctx.roster,true));if(tGuests.length&&(stage.before[1]!==1||stage.after[1]!==1))throw Error('Initial tournament registration closes before the first level advances.');}
+ return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy,stage,tournamentGuests:tGuests,tournamentGuestTerms:guestTerms};
 }
 export const offlineStartSQL=`
  INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)

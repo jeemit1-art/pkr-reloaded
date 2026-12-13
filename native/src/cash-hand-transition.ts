@@ -65,8 +65,8 @@ export function carriedOpening(closing:[number,number][],rebuys:ObservedRebuy[],
 
 // A provisional cash guest is a new identity, never a name-based account match.
 export type ObservedGuest=[string,number,string,number,number];
-export function readGuestPrefix(raw:unknown):ObservedGuest[]{
- if(!Array.isArray(raw)||raw.length>15||raw.some(g=>!Array.isArray(g)||g.length!==5||typeof g[0]!=='string'||!/^manual_offline_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(g[0])||!n(g[1])||g[1]<1||g[1]>15||typeof g[2]!=='string'||g[2]!==g[2].trim()||g[2].length<1||g[2].length>60||/[\u0000-\u001f<>\u007f]/.test(g[2])||!n(g[3])||g[3]<1||g[3]>1000000000||!n(g[4])||g[4]<1||g[4]>1000000000))throw Error('Confirm a new guest name, physical seat, counted chips and recorded buy-in.');
+export function readGuestPrefix(raw:unknown,allowFree=false):ObservedGuest[]{
+ if(!Array.isArray(raw)||raw.length>15||raw.some(g=>!Array.isArray(g)||g.length!==5||typeof g[0]!=='string'||!/^manual_offline_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(g[0])||!n(g[1])||g[1]<1||g[1]>15||typeof g[2]!=='string'||g[2]!==g[2].trim()||g[2].length<1||g[2].length>60||/[\u0000-\u001f<>\u007f]/.test(g[2])||!n(g[3])||g[3]<1||g[3]>1000000000||!n(g[4])||(!allowFree&&g[4]<1)||g[4]>1000000000))throw Error('Confirm a new guest name, physical seat, counted chips and recorded buy-in.');
  const rows=raw as ObservedGuest[];
  if(new Set(rows.map(g=>g[0])).size!==rows.length||new Set(rows.map(g=>g[2].toLowerCase())).size!==rows.length)throw Error('Duplicate provisional guest identity or name.');
  return rows.map(g=>[...g] as ObservedGuest);
@@ -85,4 +85,15 @@ export function guestOpening(opening:[number,number][],raw:unknown,capacity=15):
  const rows=[...opening,...readGuestPrefix(raw).map(g=>[g[1],g[3]] as [number,number])].sort((a,b)=>a[0]-b[0]);
  if(rows.length>capacity||rows.some(r=>r[0]<1||r[0]>capacity)||new Set(rows.map(r=>r[0])).size!==rows.length)throw Error('Guest opening stack overlaps another seat.');
  return rows;
+}
+
+export type TournamentGuestTerms=[number,number]; // configured starting chips, configured initial entry cents
+export function readTournamentGuestTerms(raw:unknown):TournamentGuestTerms{
+ if(!Array.isArray(raw)||raw.length!==2||!raw.every(n)||raw[0]<1||raw[0]>1000000000||raw[1]>1000000000)throw Error('The saved tournament starting chips and entry fee are required.');
+ return [raw[0],raw[1]];
+}
+export function reviewTournamentGuests(raw:unknown,terms:unknown,capacity:number):ObservedGuest[]{
+ const guests=readGuestPrefix(raw,true),policy=readTournamentGuestTerms(terms);
+ if(!n(capacity)||capacity<2||capacity>15||guests.length>capacity-2||guests.some(g=>g[1]>capacity||g[3]!==policy[0]||g[4]!==policy[1])||new Set(guests.map(g=>g[1])).size!==guests.length)throw Error('New tournament guests require unique free seats and the configured starting chips and initial entry fee.');
+ return guests;
 }

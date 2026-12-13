@@ -37,7 +37,7 @@ public class PKRPeerLanModule: Module {
       c.start(queue: queue)
       queue.asyncAfter(deadline: .now() + 15) { finish("Local transfer timed out") }
     }
-    AsyncFunction("receive") { (ip: String, promise: Promise) in
+    AsyncFunction("receive") { (ip: String, timeoutMs: Int, promise: Promise) in
       guard self.local(ip) else { promise.reject("PKR_LAN_INPUT", "Invalid local address"); return }
       let queue = DispatchQueue(label: "pkr.peer.receive")
       let params = NWParameters.tcp
@@ -76,7 +76,7 @@ public class PKRPeerLanModule: Module {
           queue.asyncAfter(deadline: .now() + 15) { finish(nil, "Local connection timed out") }
         }
         listener.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 90) { finish(nil, "No standby checkpoint received") }
+        queue.asyncAfter(deadline: .now() + Double(max(1000, min(90000, timeoutMs))) / 1000.0) { finish(nil, "No standby checkpoint received") }
       } catch { promise.reject("PKR_LAN_RECEIVE", error.localizedDescription) }
     }
   }

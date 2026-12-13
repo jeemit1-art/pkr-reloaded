@@ -1,3 +1,4 @@
+import {beginLivePrimary,advanceLivePrimary,primaryReady,retireLivePrimary,liveFrame,acknowledgeLivePrimary,readLiveCheckpoint,emergencyPromote} from './peer-live-replication';
 import {standbyQueue,retireQueue,outgoingCheckpoint,receiveCheckpoint,readPair,privateAddress} from './peer-hand-transfer';
 import {newPeerPair,sendCheckpoint,receiveEncryptedCheckpoint,peerLanAvailable} from './peer-lan';
 import {readHandStage,advanceHandStage,type StageStamp} from './hand-stage.ts';
@@ -22,9 +23,9 @@ import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,journalR
 
 import {localLayout,withVerifiedStacks,localAccounting,localCompletion,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
 
-import {singleHandQueue,readHandQueue,queueTail,pendingQueue,replaceQueueTail,appendLocalHand,addPreparedGuest,removeConfirmedHand,entryPolicyForStage,offlineHandLimit,type HandQueue} from './offline-hand-queue';
+import {singleHandQueue,readHandQueue,queueTail,pendingQueue,replaceQueueTail,appendLocalHand,addPreparedGuest,addPreparedTournamentGuest,removeConfirmedHand,entryPolicyForStage,offlineHandLimit,type HandQueue} from './offline-hand-queue';
 
-import {originalCashRows,removeCashGuests,type ObservedGuest,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
+import {originalCashRows,removeCashGuests,readTournamentGuestTerms,type ObservedGuest,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
 
 const storage={get:(k:string)=>SecureStore.getItemAsync(k),set:(k:string,v:string)=>SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}),remove:(k:string)=>SecureStore.deleteItemAsync(k)};
 // Pending observations must not be evicted merely because the offline lease
@@ -46,7 +47,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  const [dealer,setDealer]=useState<number|null>(null),[straddle,setStraddle]=useState(false),[smallBlind,setSmallBlind]=useState(''),[bigBlind,setBigBlind]=useState(''),[ante,setAnte]=useState('0'),[bbAnte,setBbAnte]=useState(false),[stageChoice,setStageChoice]=useState<number|null>(null),[counts,setCounts]=useState<Record<number,string>>({}),[choices,setChoices]=useState<Record<number,number[]>>({}),[loaded,setLoaded]=useState(false);
  const [rebuyChips,setRebuyChips]=useState<Record<number,string>>({}),[rebuyCash,setRebuyCash]=useState<Record<number,string>>({}),[seatMoves,setSeatMoves]=useState<Record<number,string>>({}),[eliminatedSeats,setEliminatedSeats]=useState<number[]>([]),[entryKinds,setEntryKinds]=useState<Record<number,'rebuy'|'addon'>>({}),[entryCash,setEntryCash]=useState<Record<number,string>>({});
  const [guestName,setGuestName]=useState(''),[guestSeat,setGuestSeat]=useState(''),[guestChips,setGuestChips]=useState(''),[guestCash,setGuestCash]=useState('');
- const [peerAddress,setPeerAddress]=useState(''),[peerCode,setPeerCode]=useState('');
+ const [peerAddress,setPeerAddress]=useState(''),[peerCode,setPeerCode]=useState(''),[localAddress,setLocalAddress]=useState(''),[listening,setListening]=useState(false);
+ const listenFlag=useRef(false);
  const active=useRef(false),lock=useRef(false);
  useEffect(()=>{
   let live=true;active.current=true;onBlocked?.(true);setLoaded(false);
@@ -62,9 +64,9 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     if(damaged)setNote('Some local hand records could not be opened. Review them before finalising.');
    }catch{if(live){setRecords([]);onBlocked?.(true);setNote('Local hand recovery unavailable. Reconnect before closing the game.');}}
   }
-  const sub=AppState.addEventListener('change',state=>{if(state==='active')setAttempt(n=>n+1);else{live=false;active.current=false;setRecords([]);setSeat(null);onBlocked?.(true);}});
+  const sub=AppState.addEventListener('change',state=>{if(state==='active')setAttempt(n=>n+1);else{live=false;active.current=false;listenFlag.current=false;setListening(false);setRecords([]);setSeat(null);onBlocked?.(true);}});
   if((AppState.currentState??'active')==='active')void load();
-  return()=>{live=false;active.current=false;sub.remove()};
+  return()=>{live=false;active.current=false;listenFlag.current=false;sub.remove()};
  },[gameId,roomId,memberId,connected,attempt]);
  useEffect(()=>{if(!records.length)return;const timer=setInterval(()=>setTick(Date.now()),1000);return()=>clearInterval(timer)},[records.length]);
  const q=records.find(x=>x.id===selected),r=q?queueTail(q):undefined,expired=!!r&&(tick<r.at||tick-r.at>=offlineLifetime);
@@ -101,6 +103,9 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   if(next.tournamentEntriesRevision){
    const t=await getTournament(g.id),state=t.state,level=t.levels.find(l=>l.level_num===state?.current_level);
    if(await digest(JSON.stringify(receipts(t)))!==next.tournamentEntriesRevision)throw Error('Tournament receipts changed during preparation. Refresh.');
+   if(g.offline_guests_enabled&&next.start?.previous===0&&state?.game_id===g.id&&state.status==='running'&&state.current_level===1&&level?.is_break===0&&t.rebuys.length===0&&t.eliminations.length===0&&g.players.filter(p=>p.buy_ins>0).every(p=>p.buy_ins===1&&p.buy_in_total===state.buy_in_amount&&p.seat_number!==null)&&state.total_chips_in_play===g.players.filter(p=>p.buy_ins>0).length*state.starting_chips){
+    next=readHandJournal(JSON.stringify({...next,tournamentGuestTerms:readTournamentGuestTerms([state.starting_chips,state.buy_in_amount])}),scope);
+   }
    if(state?.game_id===g.id&&g.hand_stage_enabled&&g.hand_terms_enabled&&next.mode==='full'&&(state.status==='running'||state.status==='paused')&&state.level_started_at!==null){
     const stamp:StageStamp=[state.status,state.current_level,state.level_started_at,state.paused_elapsed],stage=readHandStage({levels:t.levels.map(l=>[l.level_num,l.small_blind,l.big_blind,l.ante??0,l.duration_secs,l.is_break??0]),before:stamp,after:stamp});
     const policy=readEntryPolicy([state.current_level,state.starting_chips,state.rebuy_allowed,state.rebuy_levels,state.addon_allowed,state.addon_chips]);
@@ -123,7 +128,11 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   if(!old||JSON.stringify(readHandQueue(old.raw,saved.session,Date.now(),true))!==JSON.stringify(saved))throw Error('Local hand queue changed. Reload before editing.');
  }
  async function storeQueue(expected:HandQueue,next:HandQueue|null){
-  if(queueTail(expected).peer)throw Error('This device has no recording authority. Complete the handover or reconnect for review.');
+  const authority=queueTail(expected).peer;
+  if(authority){
+   if(!next||!primaryReady(expected))throw Error('This device has no recording authority, or its latest backup has not acknowledged the checkpoint.');
+   next=advanceLivePrimary(expected,next);
+  }
   await assertQueue(expected);
   if(next)await cache.save(next.session,next.id,next.at,JSON.stringify(next),JSON.stringify(expected));
   else await cache.forget(expected.session,expected.id,JSON.stringify(expected));
@@ -133,11 +142,65 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    setRecords(rows=>next?rows.map(x=>x.id===next.id?next:x):rows.filter(x=>x.id!==expected.id));
    onBlocked?.(remaining.some(pendingQueue));
   }
+  if(next&&authority?.role==='primary')await replicateLive(next);
  }
  async function storePeer(expected:HandQueue,next:HandQueue){
   await assertQueue(expected);
   await cache.save(next.session,next.id,next.at,JSON.stringify(next),JSON.stringify(expected));
   if(active.current){setRecords(rows=>rows.map(x=>x.id===next.id?next:x));onBlocked?.(true);}
+ }
+ async function replicateLive(queue:HandQueue){
+  const peer=queueTail(queue).peer;
+  if(!peer?.live||!['primary','retired'].includes(peer.role))throw Error('No live primary authority.');
+  const raw=liveFrame(queue),hash=await digest(JSON.stringify(JSON.parse(raw)));
+  try{
+   await sendCheckpoint(peer.live.target,raw,peer);
+   const reply=await receiveEncryptedCheckpoint(peer.live.source,peer,12000);
+   await storePeer(queue,acknowledgeLivePrimary(queue,reply,hash));
+  }catch{
+   throw Error('Saved locally, but the standby did not acknowledge this exact checkpoint. Recording is paused. Keep both devices and retry the saved checkpoint.');
+  }
+ }
+ async function startLive(queue:HandQueue){
+  if(!peerLanAvailable)throw Error('A native PKR local-network build is required.');
+  const next=beginLivePrimary(queue,readPair(peerCode),localAddress,peerAddress);
+  await storePeer(queue,next);await replicateLive(next);
+  setNote('Live standby confirmed. Every new local hand change must be acknowledged before recording continues.');
+ }
+ async function releaseLive(queue:HandQueue){
+  const next=retireLivePrimary(queue);await storePeer(queue,next);await replicateLive(next);
+  setNote('Standby confirmed the transfer. This source remains fenced.');
+ }
+ async function listenLive(queue:HandQueue){
+  const local=privateAddress(peerAddress);
+  listenFlag.current=true;setListening(true);
+  let current=queue;
+  try{
+   while(listenFlag.current&&active.current){
+    const peer=queueTail(current).peer;
+    if(!peer||!['standby','replica'].includes(peer.role))break;
+    let raw:string;
+    try{raw=await receiveEncryptedCheckpoint(local,peer,5000)}catch{continue;}
+    if(!listenFlag.current||!active.current)break;
+    let packet:ReturnType<typeof readLiveCheckpoint>;
+    try{packet=readLiveCheckpoint(current,raw,local);}
+    catch(e){setNote(e instanceof Error?e.message:'Checkpoint rejected.');continue;}
+    await storePeer(current,packet.next);current=packet.next;
+    const hash=await digest(JSON.stringify(JSON.parse(raw)));
+    const ack=JSON.stringify({v:2,kind:'ack',pair:packet.pair,sequence:packet.sequence,hash});
+    let sent=false;
+    for(let i=0;i<3&&!sent&&active.current;i++){
+     await new Promise<void>(resolve=>setTimeout(resolve,350));
+     try{await sendCheckpoint(packet.source,ack,peer);sent=true;}catch{/* sender can retry the same saved sequence */}
+    }
+    setNote(packet.released?'Confirmed planned handover; this device may now record.':'Backup checkpoint '+packet.sequence+' saved locally'+(sent?' and acknowledgement sent.':'; acknowledgement could not be delivered.'));
+    if(packet.released)break;
+   }
+  }finally{listenFlag.current=false;if(active.current)setListening(false);}
+ }
+ async function takeOver(queue:HandQueue){
+  await storePeer(queue,emergencyPromote(queue,true));
+  setNote('Emergency takeover from the last saved checkpoint. Verify physical play and any unreplicated change before recording. Keep the failed source disabled.');
  }
  async function makeStandby(queue:HandQueue){
   if(!peerLanAvailable)throw Error('A native PKR local-network build is required.');
@@ -218,7 +281,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    if(!original)return false;
    const h=hs.find(x=>x.id===record.hand);
    if(!h||!h.result)throw Error('The exact final hand is missing.');
-   const state=handPrefix(record,original,h,await digest(actionFingerprint(h.actions.slice(0,record.base.count))),await digest(rosterFingerprint(original,false,undefined,record.tournamentEntriesRevision)));
+   const state=handPrefix(record,original,h,await digest(actionFingerprint(h.actions.slice(0,record.base.count))),await digest(journalRosterFingerprint(original,record)));
    confirmedEvidence(record,original,h,await getStackBaseline(g.id,h.id));
    if(!state.done||!resultMatches(record,original,h))throw Error('The saved terminal hand does not match the observed result.');
    return true;
@@ -234,7 +297,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     checkCashHand(g,record,true);
     if(open.length||(g.current_hand_no??0)!==record.start.previous)throw Error('Another device started or changed the hand. Retain the local journal.');
     await ensureScope();
-    const started=await syncOfflineStart(g.id,{client_hand_id:record.hand,expected_hand_no:record.start.previous,expected_capacity:l.capacity,expected_roster:record.cash||record.tournamentEntriesRevision?record.roster.map(p=>{const identity=g.players.find(x=>x.user_id===p[0]),guest=record.start?.guests?.find(x=>x[0]===p[0]);if(!identity&&!guest)throw Error('Recorded participant identity changed.');return [p[0],p[1],p[2],identity?.display_name??guest![2]] as ReturnType<typeof handRoster>[number];}):roster,dealer_seat:l.dealer_seat,sb_seat:l.sb_seat,bb_seat:l.bb_seat,straddle:l.straddle,...(readBlindTerms(l)??{}),opening_stacks:openingRows(),...(record.stage?{tournament_hand_stage:record.stage}:{}),...(record.tournamentEntriesRevision?{expected_tournament_entries_revision:record.tournamentEntriesRevision,tournament_eliminations:record.start.continuation?.eliminations??[],...(record.tournamentEntryPolicy?{tournament_entry_policy:record.tournamentEntryPolicy,tournament_entry_prefix:entryPrefix(record,true),tournament_entries:record.start.continuation?.entries??[]}: {})}:{}),...(record.start.continuation?{previous_hand_id:record.start.continuation.hand,previous_result_id:record.start.continuation.result}:{}),...(record.cash?{cash_before:originalCashRows(removeCashGuests(record.cash,record.start.guests??[],l.capacity),record.start.continuation?.rebuys??[],record.start.continuation?.moves??[],l.capacity),cash_rebuys:record.start.continuation?.rebuys??[],cash_seat_moves:record.start.continuation?.moves??[],...(record.start.guests?.length?{cash_guests:record.start.guests}:{})}:{})});
+    const started=await syncOfflineStart(g.id,{client_hand_id:record.hand,expected_hand_no:record.start.previous,expected_capacity:l.capacity,expected_roster:record.cash||record.tournamentEntriesRevision?record.roster.map(p=>{const identity=g.players.find(x=>x.user_id===p[0]),guest=(record.start?.guests??record.start?.tournamentGuests)?.find(x=>x[0]===p[0]);if(!identity&&!guest)throw Error('Recorded participant identity changed.');return [p[0],p[1],p[2],identity?.display_name??guest![2]] as ReturnType<typeof handRoster>[number];}):roster,dealer_seat:l.dealer_seat,sb_seat:l.sb_seat,bb_seat:l.bb_seat,straddle:l.straddle,...(readBlindTerms(l)??{}),opening_stacks:openingRows(),...(record.start.tournamentGuests?.length?{tournament_guests:record.start.tournamentGuests,tournament_guest_terms:record.tournamentGuestTerms}:{}),...(record.stage?{tournament_hand_stage:record.stage}:{}),...(record.tournamentEntriesRevision?{expected_tournament_entries_revision:record.tournamentEntriesRevision,tournament_eliminations:record.start.continuation?.eliminations??[],...(record.tournamentEntryPolicy?{tournament_entry_policy:record.tournamentEntryPolicy,tournament_entry_prefix:entryPrefix(record,true),tournament_entries:record.start.continuation?.entries??[]}: {})}:{}),...(record.start.continuation?{previous_hand_id:record.start.continuation.hand,previous_result_id:record.start.continuation.result}:{}),...(record.cash?{cash_before:originalCashRows(removeCashGuests(record.cash,record.start.guests??[],l.capacity),record.start.continuation?.rebuys??[],record.start.continuation?.moves??[],l.capacity),cash_rebuys:record.start.continuation?.rebuys??[],cash_seat_moves:record.start.continuation?.moves??[],...(record.start.guests?.length?{cash_guests:record.start.guests}:{})}:{})});
     if(!started.ok||started.hand_id!==record.hand)throw Error('Local hand start was not confirmed. Recheck saved hand IDs.');
    }
   }
@@ -305,7 +368,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   if(active.current){setNote(confirmed+' local hand(s) confirmed by PKR in sequence. Any unstarted preparation and observed boundary changes remain on this device. Confirm opening counts before synchronising the next hand.');setAttempt(n=>n+1);}
  }
  const field=(label:string,value:string,onChangeText:(s:string)=>void)=><View style={{gap:4}}><Text style={{color:palette.muted}}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} autoCapitalize="none" style={{minHeight:48,padding:10,color:palette.ink,backgroundColor:palette.field}}/></View>;
- const off=busy||disabled||!loaded||!!r?.peer;
+ const off=busy||disabled||!loaded||!!r?.peer&&!primaryReady(q);
  const peerOff=busy||disabled||!loaded||expired||!peerLanAvailable;
  const accounting=r?.stack?localAccounting(r):null;
  const closed=r?.result?resultAccounting(r,r.result.choices):null;
@@ -324,12 +387,14 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   {records.length>1&&records.map((item,i)=><Action key={item.id} label={'Table '+(i+1)+' · Hand '+queueTail(item).number} secondary={selected!==item.id} disabled={off} onPress={()=>setSelected(item.id)}/>)}
   {r&&q&&<>
    <View style={{gap:8}}>
-    <Text style={{color:palette.ink,fontWeight:'600'}}>Local device handover (pilot)</Text>
-    <Text style={{color:palette.muted}}>Prepare the same game on the standby while online. Both devices must use the same host account and local Wi-Fi. Use the standby's private IPv4 address. Transfer is explicit, encrypted and single-writer; no automatic recovery from an unsent checkpoint.</Text>
+    <Text style={{color:palette.ink,fontWeight:'600'}}>Live local standby and device handover (pilot)</Text>
+    <Text style={{color:palette.muted}}>Prepare the same game on two devices under the same host account. Keep the standby app open on the same local Wi-Fi. Live mode saves and acknowledges every journal change; missing acknowledgement pauses the source. Emergency takeover requires the original device to be physically disabled. Unsent observations cannot be recovered.</Text>
     {!peerLanAvailable&&<Text style={{color:palette.muted}}>Install a native pilot build with local-network support.</Text>}
     {!r.peer&&!pendingQueue(q)&&<Action label="Reserve this device as standby" secondary disabled={peerOff} onPress={()=>void run(()=>makeStandby(q))}/>}
     {r.peer?.role==='standby'&&<><Text selectable style={{color:palette.ink}}>Pairing code (share privately): {r.peer.pair}:{r.peer.secret}</Text>{field('This device Wi-Fi IPv4 address',peerAddress,setPeerAddress)}<Action label="Listen for encrypted handover" disabled={peerOff} onPress={()=>void run(()=>receivePeer(q))}/></>}
-    {r.peer?.role!=='standby'&&<>{field('Standby Wi-Fi IPv4 address',peerAddress,setPeerAddress)}{field('Standby pairing code',peerCode,setPeerCode)}<Action label={r.peer?'Retry same handover':'Fence this device and transfer journal'} secondary disabled={peerOff} onPress={()=>Alert.alert('Transfer hand-recording authority?','This device will remain read-only for this journal even if delivery fails. Only the matching standby may import it.',[{text:'Cancel'},{text:'Transfer',onPress:()=>void run(()=>sendPeer(q))}])}/></>}
+    {(!r.peer||r.peer.role==='retired'&&!r.peer.live)&&<>{field('Standby Wi-Fi IPv4 address',peerAddress,setPeerAddress)}{field('Standby pairing code',peerCode,setPeerCode)}<Action label={r.peer?'Retry same handover':'Fence this device and transfer journal'} secondary disabled={peerOff} onPress={()=>Alert.alert('Transfer hand-recording authority?','This device will remain read-only for this journal even if delivery fails. Only the matching standby may import it.',[{text:'Cancel'},{text:'Transfer',onPress:()=>void run(()=>sendPeer(q))}])}/>{!r.peer&&<>{field('This device Wi-Fi IPv4 address',localAddress,setLocalAddress)}<Action label="Enable continuous acknowledged backup" disabled={peerOff} onPress={()=>void run(()=>startLive(q))}/></>}</>}
+    {(r.peer?.role==='standby'||r.peer?.role==='replica')&&<>{r.peer.role==='replica'&&<>{field('This device Wi-Fi IPv4 address',peerAddress,setPeerAddress)}<Text style={{color:palette.ink}}>Last durable backup: checkpoint {r.peer.live?.sequence} · read-only</Text></>}<Action label={listening?'Stop live listener':'Start live standby listener'} disabled={listening?false:peerOff} onPress={()=>{if(listening){listenFlag.current=false;setListening(false);}else void run(()=>listenLive(q));}}/>{r.peer.role==='replica'&&<Action label="Emergency takeover from saved backup" secondary disabled={peerOff||listening} onPress={()=>Alert.alert('Confirm the original host is disabled','Only continue if the original device is powered off or physically secured and will not resume this game. The last saved backup may omit the most recent physical action. Compare the table before continuing.',[{text:'Cancel'},{text:'Source disabled; take over',onPress:()=>void run(()=>takeOver(q))}])}/>}</>}
+    {r.peer?.live&&(r.peer.role==='primary'||r.peer.role==='retired')&&<><Text style={{color:palette.ink}}>Checkpoint {r.peer.live.sequence} · standby acknowledged {r.peer.live.acknowledged}</Text>{r.peer.live.sequence!==r.peer.live.acknowledged&&<Action label="Retry last saved checkpoint" disabled={peerOff} onPress={()=>void run(async()=>{await replicateLive(q);setNote('Exact checkpoint acknowledged by standby.');})}/>}{r.peer.role==='primary'&&<Action label="Transfer recording authority to live standby" secondary disabled={peerOff||!primaryReady(q)} onPress={()=>Alert.alert('Transfer to standby?','This source will be durably fenced before the standby receives recording authority.',[{text:'Cancel'},{text:'Transfer',onPress:()=>void run(()=>releaseLive(q))}])}/>}</>}
     {r.peer?.role==='retired'&&<Text style={{color:palette.ink}}>Source fenced. Do not continue recording here. Retry only to the same standby.</Text>}
    </View>
    <Text style={{color:palette.muted}}>{q.hands.length} local hand(s) prepared or queued · {offlineHandLimit} maximum before reconciliation</Text>
@@ -345,17 +410,17 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     {r.roster.length>2&&<Action label={straddle?'Observed UTG straddle selected':'Record an observed UTG straddle'} secondary={!straddle} disabled={off} onPress={()=>setStraddle(v=>!v)}/>}
     {positions&&<Text style={{color:palette.ink}}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}{positions.straddle?' · UTG straddle selected':''}</Text>}
     {r.termsCapable&&<>{r.stage?<Text style={{color:palette.ink}}>Verified stage {r.stage.after[1]} · {r.stage.levels[r.stage.after[1]-1][1]} / {r.stage.levels[r.stage.after[1]-1][2]} · ante {r.stage.levels[r.stage.after[1]-1][3]}</Text>:<>{field('Nominal small blind (chips)',smallBlind,setSmallBlind)}{field('Nominal big blind (chips)',bigBlind,setBigBlind)}</>}{r.anteCapable&&<>{!r.stage&&field(bbAnte?'Agreed big-blind ante (0 = none)':'Agreed equal ante per player (0 = none)',ante,setAnte)}<Action label={bbAnte?'Convention: big blind first (tap for individual)':'Convention: individual (tap for big blind first)'} secondary disabled={off} onPress={()=>setBbAnte(v=>!v)}/><Text style={{color:palette.muted}}>Count opening stacks before contributions. For the BB-first convention, reserve the live big blind before recording its separate actual ante; no zero-chip ante is entered. Individual antes are capped at each verified opening stack. Do not record a zero-chip blind; review the resulting individual contribution tiers before recording actual winners.</Text></>}</>}
-    {r.guestCapable&&r.cash&&!r.stack&&!expired&&<View style={{gap:8}}>
-      <Text style={{color:palette.ink,fontWeight:'600'}}>Register a new cash guest</Text>
+    {((r.guestCapable&&r.cash)||(r.tournamentGuestTerms&&r.start?.previous===0))&&!r.stack&&!expired&&<View style={{gap:8}}>
+      <Text style={{color:palette.ink,fontWeight:'600'}}>Register a new {r.tournamentGuestTerms?'tournament':'cash'} guest</Text>
       <Text style={{color:palette.muted}}>Only a genuinely new guest. Record counted chips and the actual observed buy-in. Any name or seat collision on reconnect blocks reconciliation.</Text>
-      {field('Guest name',guestName,setGuestName)}{field('Available seat',guestSeat,setGuestSeat)}{field('Opening chips',guestChips,setGuestChips)}{field('Recorded buy-in (AUD)',guestCash,setGuestCash)}
+      {field('Guest name',guestName,setGuestName)}{field('Available seat',guestSeat,setGuestSeat)}{r.tournamentGuestTerms?<Text style={{color:palette.ink}}>Configured starting chips: {r.tournamentGuestTerms[0]} · Initial entry: AUD {(r.tournamentGuestTerms[1]/100).toFixed(2)}. Confirm the actual entry record before registering.</Text>:<>{field('Opening chips',guestChips,setGuestChips)}{field('Recorded buy-in (AUD)',guestCash,setGuestCash)}</>}
       <Action label="Register guest locally" disabled={off} onPress={()=>void run(async()=>{
-       const guest:ObservedGuest=['manual_offline_'+Crypto.randomUUID(),parseCount(guestSeat,1,r.start!.capacity),guestName.trim(),parseCount(guestChips,1,1000000000),parseCents(guestCash)];
-       await storeQueue(q,addPreparedGuest(q,guest));
+       const guest:ObservedGuest=['manual_offline_'+Crypto.randomUUID(),parseCount(guestSeat,1,r.start!.capacity),guestName.trim(),r.tournamentGuestTerms?.[0]??parseCount(guestChips,1,1000000000),r.tournamentGuestTerms?.[1]??parseCents(guestCash)];
+       await storeQueue(q,r.tournamentGuestTerms?addPreparedTournamentGuest(q,guest):addPreparedGuest(q,guest));
        setCounts(old=>({...old,[guest[1]]:String(guest[3])}));setGuestName('');setGuestSeat('');setGuestChips('');setGuestCash('');setNote('Guest registered provisionally; server confirmation is pending.');
       })}/>
     </View>}
-    {r.roster.map(p=><View key={p[0]}>{field('Seat '+p[1]+(r.cashGuestPrefix?.find(g=>g[0]===p[0])?' · '+r.cashGuestPrefix.find(g=>g[0]===p[0])![2]:'')+' opening chips',counts[p[1]]??'',v=>setCounts(old=>({...old,[p[1]]:v})) )}</View>)}
+    {r.roster.map(p=><View key={p[0]}>{field('Seat '+p[1]+((r.cashGuestPrefix??r.tournamentGuestPrefix)?.find(g=>g[0]===p[0])?' · '+(r.cashGuestPrefix??r.tournamentGuestPrefix)!.find(g=>g[0]===p[0])![2]:'')+' opening chips',counts[p[1]]??'',v=>setCounts(old=>({...old,[p[1]]:v})) )}</View>)}
     <Action label={reviewExpired?'Review and confirm observed opening counts online':'Confirm counts and start local hand'} disabled={off||dealer===null} onPress={()=>Alert.alert('Confirm physical opening counts?',reviewExpired?'Confirm an actual next hand and its observed opening counts. The original records must still match PKR. This does not renew offline recording access.':'Start this hand on this device only.',[{text:'Cancel'},{text:'Confirm',onPress:()=>void run(()=>confirmPreparedCounts(r))}])}/>
    </>}
    {!expired&&!r.result&&(!r.start||!!r.stack)&&<>
@@ -411,8 +476,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     </>}
    </>}
    {r.actions.slice(-20).map(a=><Text key={a.id} style={{color:palette.ink}}>Seat {a.seat} · {a.street} · {a.action} · {a.chips}</Text>)}
-   {connected&&q.hands.some(pendingHand)&&<Action label="Review and synchronise queued hands" disabled={off} onPress={()=>Alert.alert('Review local hand queue?',q.hands.filter(pendingHand).length+' pending hand(s). PKR confirms the oldest first and stops on a conflict or uncertain write. Remaining hands stay on this device.',[{text:'Cancel'},{text:'Synchronise',onPress:()=>void run(()=>review(q))}])}/>}
-   <Action label="Discard local hand queue" secondary disabled={off} onPress={()=>Alert.alert('Discard local observations?','This permanently removes all queued observations for this table. Already saved server records remain unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await storeQueue(q,null);if(active.current)setAttempt(n=>n+1)})}])}/>
+   {connected&&q.hands.some(pendingHand)&&<Action label="Review and synchronise queued hands" disabled={off||!!r.peer} onPress={()=>Alert.alert('Review local hand queue?',q.hands.filter(pendingHand).length+' pending hand(s). PKR confirms the oldest first and stops on a conflict or uncertain write. Remaining hands stay on this device.',[{text:'Cancel'},{text:'Synchronise',onPress:()=>void run(()=>review(q))}])}/>}
+   <Action label="Discard local hand queue" secondary disabled={off||!!r.peer} onPress={()=>Alert.alert('Discard local observations?','This permanently removes all queued observations for this table. Already saved server records remain unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await storeQueue(q,null);if(active.current)setAttempt(n=>n+1)})}])}/>
   </>}
   {!!note&&<Text accessibilityRole="alert" style={{color:palette.ink}}>{note}</Text>}
  </Panel>

@@ -20,9 +20,10 @@ class PKRPeerLanModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("PKRPeerLan")
-    AsyncFunction("receive") { ip: String ->
+    AsyncFunction("receive") { ip: String, timeoutMs: Int ->
       ServerSocket().use { listener ->
-        listener.soTimeout = 90000
+        listener.reuseAddress = true
+        listener.soTimeout = timeoutMs.coerceIn(1000, 90000)
         listener.bind(InetSocketAddress(address(ip), port), 1)
         listener.accept().use { socket ->
           require(socket.inetAddress.isSiteLocalAddress)

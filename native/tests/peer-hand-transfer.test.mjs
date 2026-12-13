@@ -34,3 +34,46 @@ test('LAN rejects public and malformed destinations',()=>{
  assert.equal(privateAddress('192.168.1.50'),'192.168.1.50');
  assert.throws(()=>privateAddress('8.8.8.8'));assert.throws(()=>privateAddress('192.168.1.050'));
 });
+
+import {beginLivePrimary,advanceLivePrimary,primaryReady,liveFrame,acknowledgeLivePrimary,readLiveCheckpoint,emergencyPromote,retireLivePrimary} from '../src/peer-live-replication.ts';
+import {addPreparedTournamentGuest} from '../src/offline-hand-queue.ts';
+import {createHash} from 'node:crypto';
+const sha=s=>createHash('sha256').update(s).digest('hex');
+const ip1='192.168.1.10',ip2='192.168.1.11';
+const ack=(raw,seq)=>JSON.stringify({v:2,kind:'ack',pair:pair.pair,sequence:seq,hash:sha(raw)});
+test('live replica acknowledges only exact durable checkpoint; duplicate accepted, stale/divergent rejected',()=>{
+ const source=prepared('one','native-hand-00000000-0000-4000-8000-000000000001');
+ const target=standbyQueue(prepared('two','native-hand-00000000-0000-4000-8000-000000000002'),pair,now);
+ let primary=beginLivePrimary(source,pair,ip1,ip2,now),raw=liveFrame(primary,now);
+ assert.equal(primaryReady(primary),false);
+ const first=readLiveCheckpoint(target,raw,ip2,now).next;
+ assert.equal(queueTail(first).peer.role,'replica');
+ assert.throws(()=>acknowledgeLivePrimary(primary,ack(raw,2),sha(raw),now));
+ primary=acknowledgeLivePrimary(primary,ack(raw,1),sha(raw),now);
+ assert.equal(primaryReady(primary),true);
+ const second=advanceLivePrimary(primary,addPreparedGuest(primary,guest,now+1),now+1);
+ assert.equal(primaryReady(second),false);
+ const raw2=liveFrame(second,now+1),replica=readLiveCheckpoint(first,raw2,ip2,now+1).next;
+ assert.deepEqual(queueTail(replica).start.guests,[guest]);
+ assert.deepEqual(readLiveCheckpoint(replica,raw2,ip2,now+2).next,replica);
+ assert.throws(()=>readLiveCheckpoint(replica,raw,ip2,now+2));
+ const changed=JSON.parse(raw2);changed.queue.hands[0].start.guests[0][2]='Changed';changed.queue.hands[0].cashGuestPrefix[0][2]='Changed';
+ assert.throws(()=>readLiveCheckpoint(replica,JSON.stringify(changed),ip2,now+2));
+ assert.throws(()=>emergencyPromote(replica,false,now+2));
+ assert.equal(queueTail(emergencyPromote(replica,true,now+2)).peer,undefined);
+ const confirmed=acknowledgeLivePrimary(second,ack(raw2,2),sha(raw2),now+2),retired=retireLivePrimary(confirmed,now+2);
+ assert.equal(queueTail(retired).peer.role,'retired');
+ assert.equal(readLiveCheckpoint(replica,liveFrame(retired,now+2),ip2,now+2).released,true);
+ assert.throws(()=>advanceLivePrimary(second,second,now+2));
+});
+test('initial tournament guest uses exact starting chips and fee and persists through live checkpoint',()=>{
+ const game={...g,format:'tournament',tournament_entries_revision:'a'.repeat(64),eliminated_player_ids:[]};
+ const base=singleHandQueue({...prepareNextHand(game,'host','one','native-hand-00000000-0000-4000-8000-000000000001',hash,rh,now),tournamentGuestTerms:[100,1000]});
+ const added=addPreparedTournamentGuest(base,guest,now+1);
+ assert.deepEqual(queueTail(added).roster,[['a',1,1],['b',2,1],[guest[0],3,1]]);
+ assert.throws(()=>addPreparedTournamentGuest(base,[...guest.slice(0,4),999],now+1));
+ assert.throws(()=>addPreparedTournamentGuest(base,[guest[0],2,...guest.slice(2)],now+1));
+ const target=standbyQueue({...base,session:'two',hands:base.hands.map(h=>({...h,session:'two'}))},pair,now);
+ const live=beginLivePrimary(added,pair,ip1,ip2,now+1);
+ assert.deepEqual(queueTail(readLiveCheckpoint(target,liveFrame(live,now+1),ip2,now+1).next).start.tournamentGuests,[guest]);
+});

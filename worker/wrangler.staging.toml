@@ -23,6 +23,8 @@ PKR_ENV = "staging"
 PKR_FINANCIAL_ACTOR_AUDIT = "1"
 PKR_HISTORICAL_IMPORT_V1 = "1"
 PKR_NOTIFICATION_CENTRE_V1 = "1"
+# Pilot only; remains fail-closed until stack/revision/settlement gates are separately verified.
+PKR_OFFLINE_GUESTS_V1 = "1"
 # Public OAuth client ID; keep the Google CLIENT SECRET and JWT SECRET in Cloudflare Secrets only.
 GOOGLE_CLIENT_ID = "385656194684-ost4dd5uumdphq17v5ostvu2ohqrrfgf.apps.googleusercontent.com"
 # Stable Vercel branch preview alias verified 26 Nov 2026; staging-only.
@@ -50,5 +52,7 @@ PKR_ENV = "staging"
 PKR_FINANCIAL_ACTOR_AUDIT = "1"
 PKR_HISTORICAL_IMPORT_V1 = "1"
 PKR_NOTIFICATION_CENTRE_V1 = "1"
+# Pilot only; remains fail-closed until stack/revision/settlement gates are separately verified.
+PKR_OFFLINE_GUESTS_V1 = "1"
 GOOGLE_CLIENT_ID = "385656194684-ost4dd5uumdphq17v5ostvu2ohqrrfgf.apps.googleusercontent.com"
 FRONTEND_URL = "https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app"
