@@ -13,6 +13,7 @@ import {verifyGames,savedDate} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
 import PrivacyWorkspace from './src/PrivacyWorkspace';
+import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
 type Screen='home'|'results'|'payments'|'club'|'alerts';
@@ -310,6 +311,7 @@ export default function App(){
        </>}
       </Panel>}
       {!!board&&<Panel title="Who’s coming">{board.guests.length?board.guests.map(g=><Row key={g.id} label={g.display_name} value={(g.status==='no'?'Not coming':choices.find(c=>c.value===g.arrival_option)?.label||g.arrival_option)+(g.seat_number?' · Seat '+g.seat_number:'')}/>):<Body>No responses yet.</Body>}</Panel>}
+      {!!game&&!canManage&&<GamePlanningWorkspace key={'planning:'+scope+':'+game.id} gameId={game.id} status={game.status} memberId={me.id} manager={false} refreshKey={refreshKey}/>}
       <Panel title="Latest saved results" kicker="HISTORY">
        {settled.length?settled.slice(0,3).map(g=><Row key={g.id} label={savedDate(g.scheduled_at)} value={g.historical_import?'Imported':'Settled'}/>):<Body>No saved results yet.</Body>}
        <Action label="View results and performance" secondary onPress={()=>setScreen('results')}/>
@@ -326,6 +328,7 @@ export default function App(){
        </Panel>
        <Panel title="Invite a player"><Body>Create a personal, one-use link. Choose WhatsApp in the share sheet; nothing sends automatically.</Body><TextInput style={s.field} value={inviteName} onChangeText={setInviteName} placeholder="Player name" placeholderTextColor={palette.muted} accessibilityLabel="Player name"/><TextInput style={s.field} value={invitePhone} onChangeText={setInvitePhone} placeholder="Mobile number" placeholderTextColor={palette.muted} accessibilityLabel="Player mobile" keyboardType="phone-pad"/><Action label="Create WhatsApp invitation" disabled={busy||inviteName.trim().length<2||invitePhone.trim().length<8} onPress={()=>void invite()}/></Panel>
       </>}
+      <ClubPlanningWorkspace key={'planning:'+scope} room={room} refreshKey={refreshKey}/>
       <ClubWorkspace key={'club:'+scope} room={room} refreshKey={refreshKey}/>
      </>}
      {screen==='alerts'&&<>

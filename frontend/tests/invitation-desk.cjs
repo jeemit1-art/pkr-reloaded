@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {chromium}=require('playwright');
-const {BASE,API,room,initialStorage,createFixture,upcoming,liveGame,settled}=require('../scripts/launch-fixture.cjs');
+const {BASE,API,FIXED_TIME,room,initialStorage,createFixture,upcoming,liveGame,settled}=require('../scripts/launch-fixture.cjs');
 const out='/tmp/pkr-invitation-check';fs.mkdirSync(out,{recursive:true});
 (async()=>{const browser=await chromium.launch({headless:true});const reports=[];
 try{
@@ -17,7 +17,11 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   if(url.pathname==='/events/'+room.id+'/games')return send(games);
   try{return send(fixture.resolve(url,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}
  });
- const page=await context.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage();
+ // These historical synthetic fixtures represent a specific game night.
+ // Freeze only the browser's date, preserving normal timers and requests.
+ await page.clock.setFixedTime(new Date(FIXED_TIME));
+ page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(BASE+'/events/'+room.id+'?tab=night',{waitUntil:'domcontentloaded'});
   const root=page.getByTestId('game-night-hub');await root.waitFor();

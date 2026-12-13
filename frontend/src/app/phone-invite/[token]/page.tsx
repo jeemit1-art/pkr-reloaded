@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {useParams,useRouter} from 'next/navigation';
 import {api,saveToken,rememberApprovedDevice} from '@/lib/api';
 import {playPkrSound} from '@/lib/sounds';
+import {PkrEntryBrand} from '@/components/SavedRoleSurface';
 
 type Preview={event_name:string;masked_phone:string;role:string;expires_at:number};
 
@@ -80,8 +81,8 @@ export default function PhoneInvite(){
    return()=>{window.clearInterval(timer);window.removeEventListener('focus',poll);document.removeEventListener('visibilitychange',poll);};
  },[claim,token]);
 
- return <main className="pkr-onboarding" style={{maxWidth:590,margin:'24px auto',padding:'24px 18px 85px'}}>
-   <a href="/" style={{color:'var(--gold)',textDecoration:'none',fontWeight:800,letterSpacing:'.06em'}} aria-label="PKR home"><img src="/brand/pkr-powerplay-wordmark-compact.svg" alt="PKR Power Play" width={120} height={42} style={{display:'inline-block',width:120,height:42,verticalAlign:'middle'}}/></a>
+ return <main className="pkr-onboarding pkr-role-surface pkr-access-surface pkr-phone-access" style={{maxWidth:590,margin:'24px auto',padding:'24px 18px 85px'}}>
+   <PkrEntryBrand label="YOUR PRIVATE INVITATION" logo="/brand/pkr-powerplay-wordmark-compact.svg"/>
    <section className="pkr-onboard-pending" aria-label="Join your private poker room">
      <span className="pkr-eyebrow">YOUR PRIVATE POKER ROOM</span>
      <h1 style={{fontFamily:'var(--font-display),serif',fontSize:'clamp(26px,5vw,35px)',color:'var(--white)',margin:'7px 0'}}>

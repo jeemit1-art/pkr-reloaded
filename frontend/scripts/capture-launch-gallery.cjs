@@ -32,8 +32,18 @@ async function contextFor(browser,size,{signedIn=true,role='host'}={}){
   if(url.origin===BASE)return route.continue();
   if(url.origin===API){
    try{
-    const body=fixture.resolve(url,request.method(),request.postData());
-    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body),headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'}});
+    let status=200,body;
+    if(fixture.state.roleSurfaces&&request.method()==='GET'&&fixture.state.rejectedPath===url.pathname){status=403;body={error:'Group membership required'};}
+    else if(fixture.state.roleSurfaces&&request.method()==='GET'&&fixture.state.unavailablePath===url.pathname){status=503;body={error:'Temporary fictional outage'};}
+    else if(fixture.state.roleSurfaces&&url.pathname==='/events/invite/launch-invite'){status=401;body={error:'Unauthorized'};}
+    else if(fixture.state.roleSurfaces&&url.pathname==='/phone-invites/launch-phone-invite'){body={event_name:room.name,masked_phone:'04•• ••• 000',role:'member',expires_at:Date.parse(FIXED_TIME)/1000+86400,approval_required:true,delivery:'manual_whatsapp'};}
+    else {
+     body=fixture.resolve(url,request.method(),request.postData());
+     if(fixture.state.roleSurfaces&&request.method()==='GET'&&url.pathname==='/games/'+liveGame.id){
+      body={...body,players:body.players.map((p,i)=>i===0?{...p,buy_ins:6,buy_in_total:17500,cashout:20000,net:null}:i===1?{...p,cashout:0,net:null}:p)};
+     }
+    }
+    return route.fulfill({status,contentType:'application/json',body:JSON.stringify(body),headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'}});
    }catch(error){errors.push(error.message);return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({error:'Unavailable fictional fixture'})});}
   }
   // Never contact live Workers, analytics, external avatars, login or payment providers.
@@ -293,6 +303,118 @@ async function makeBoards(browser){
  }finally{await page.close();}
  fs.writeFileSync(path.join(OUTPUT,'index.html'),galleryMarkup(manifest.screens));
 }
+async function captureMemberTable(browser){
+ for(const [label,size] of Object.entries({...sizes,small:{width:320,height:710,dpr:1,installed:true},landscape:{width:852,height:393,dpr:1,installed:false}})){
+  for(const game of [liveGame,denseGame]){
+   const {context,page,errors}=await contextFor(browser,size,{role:'member'});
+   try{
+    await page.goto(BASE+'/games/live/'+game.live_token,{waitUntil:'domcontentloaded'});
+    await page.locator('[data-testid="pkr-member-live"] .pkr-member-seat').first().waitFor({state:'visible'});
+    await page.waitForFunction(n=>document.querySelectorAll('.pkr-member-seat').length===n,game.seats);
+    await settle(page);
+    for(const mode of ['Auto','Full','Compact']){
+     await page.getByRole('group',{name:'Table layout'}).getByRole('button',{name:mode,exact:true}).click();
+     const checks=await page.evaluate(()=>{
+      const cards=[...document.querySelectorAll('.pkr-member-seat')],rects=cards.map(c=>c.getBoundingClientRect());
+      return {count:cards.length,overflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)>innerWidth+3,
+       overlap:rects.some((a,i)=>rects.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)),
+       clipped:cards.some(c=>c.scrollWidth>c.clientWidth+2),
+       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline)').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
+     });
+     assert.equal(checks.count,game.seats);assert.equal(checks.overflow,false,label+' '+mode+' overflow');assert.equal(checks.overlap,false,label+' '+mode+' seat overlap');assert.equal(checks.clipped,false,label+' '+mode+' card content clipped');assert.equal(checks.floating,0);assert.equal(checks.hostControls,false);
+    }
+    await page.getByRole('group',{name:'Table layout'}).getByRole('button',{name:'Auto',exact:true}).click();
+    assert.deepEqual(errors,[]);
+    await snapshot(page,'member-'+label+'-'+game.seats,'Member live table · '+game.seats+' seats','Member gameplay',size,{fullPage:true});
+   }catch(e){manifest.errors.push(label+' '+game.seats+': '+e.stack);await page.screenshot({path:path.join(OUTPUT,'failure-member-'+label+'-'+game.seats+'.png')}).catch(()=>{});}
+   finally{await context.close();}
+  }
+ }
+ assert.deepEqual(manifest.errors,[]);
+}
+
+async function captureRoleSurfaces(browser){
+ const viewports={...sizes,small:{width:320,height:710,dpr:1,installed:true}};
+ for(const [label,size] of Object.entries(viewports)){
+  for(const role of ['member','host']){
+   const {context,page,fixture,errors}=await contextFor(browser,size,{role});
+   fixture.state.roleSurfaces=true;
+   try{
+    const root='/games/'+liveGame.id;
+    await page.goto(BASE+root+'/lobby',{waitUntil:'domcontentloaded'});
+    const scoreboard=page.getByTestId('pkr-lobby-scoreboard');
+    await scoreboard.waitFor();
+    await scoreboard.getByTestId('pkr-lobby-player').first().getByText('+$25',{exact:true}).waitFor();
+    await scoreboard.getByTestId('pkr-lobby-player').nth(1).getByText('-$100',{exact:true}).waitFor();
+    await scoreboard.getByRole('link',{name:'Full table'}).waitFor();
+    assert.equal(await scoreboard.getByRole('link',{name:'Full table'}).getAttribute('href'),'/games/live/'+liveGame.live_token);
+    if(role==='member')assert.equal(await page.getByRole('button',{name:'Open Table',exact:true}).count(),0);
+    await snapshot(page,'role-'+role+'-'+label+'-lobby','Verified game lobby','Role consistency',size,{fullPage:true});
+    const gamePath='/games/'+liveGame.id;
+    fixture.state.unavailablePath=gamePath;
+    await page.getByTestId('pkr-saved-status').getByRole('button',{name:'Refresh'}).click();
+    await page.getByTestId('pkr-saved-status').getByText(/last confirmed game records/).waitFor();
+    assert.equal(await scoreboard.getByTestId('pkr-lobby-player').first().getByText('+$25',{exact:true}).count(),1);
+    fixture.state.unavailablePath=null;
+    await page.getByTestId('pkr-saved-status').getByRole('button',{name:'Refresh'}).click();
+    await page.getByTestId('pkr-saved-status').getByText('Up to date',{exact:false}).waitFor();
+    // The TV route must authenticate via the current approved-device API.
+    const auth=[];
+    page.on('request',r=>{if(r.method()==='GET'&&new URL(r.url()).pathname===root+'/tournament')auth.push(r.headers()['authorization']);});
+    await page.goto(BASE+root+'/tv',{waitUntil:'domcontentloaded'});
+    await page.getByTestId('pkr-tv-state').getByText('Paused',{exact:true}).waitFor();
+    assert.equal(await page.getByTestId('pkr-tv-clock').innerText(),'13:00');
+    assert(auth.some(x=>x==='Bearer '+initialStorage.pkr_token),'Tournament clock must use current account credentials');
+    await snapshot(page,'role-'+role+'-'+label+'-tv','Paused tournament display','Role consistency',size,{fullPage:true});
+    fixture.state.runningTournament=true;
+    await page.getByTestId('pkr-saved-status').getByRole('button',{name:'Refresh'}).click();
+    await page.getByTestId('pkr-tv-state').getByText('Running',{exact:true}).waitFor();
+    fixture.state.unavailablePath=root+'/tournament';
+    await page.getByTestId('pkr-saved-status').getByRole('button',{name:'Refresh'}).click();
+    await page.getByText(/Clock estimate frozen/).waitFor();
+    fixture.state.unavailablePath=null;
+    fixture.state.rejectedPath=root+'/tournament';
+    await page.getByTestId('pkr-saved-status').getByRole('button',{name:'Refresh'}).click();
+    await page.getByText(/Your access could not be verified/).waitFor();
+    assert.equal(await page.getByTestId('pkr-tv-clock').count(),0);
+    fixture.state.rejectedPath=null;
+    const resultPath='/games/results/'+settled[0].results_token;
+    await page.goto(BASE+resultPath,{waitUntil:'domcontentloaded'});
+    const result=page.getByTestId('pkr-shared-results');
+    await result.waitFor();
+    await result.getByText('Recorded buy-ins',{exact:true}).waitFor();
+    assert.equal(await result.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+    if(role==='member')assert.equal(await result.getByRole('button',{name:'Mark paid',exact:true}).count(),0);
+    await snapshot(page,'role-'+role+'-'+label+'-results','Shared saved results','Role consistency',size,{fullPage:true});
+    fixture.state.unavailablePath=resultPath;
+    await page.getByTestId('pkr-saved-status').getByRole('button',{name:'Refresh'}).click();
+    await page.getByTestId('pkr-saved-status').getByText(/last confirmed results/).waitFor();
+    assert.equal(await result.getByRole('button',{name:'Copy reminder',exact:true}).count(),0);
+    for(const b of await result.getByRole('button',{name:/Mark paid|Confirm received|Mark sent|Mark not received/}).all())assert(await b.isDisabled());
+    assert.deepEqual(errors,[]);
+   }catch(error){manifest.errors.push(role+' '+label+': '+error.stack);await page.screenshot({path:path.join(OUTPUT,'failure-role-'+role+'-'+label+'.png'),fullPage:true}).catch(()=>{});}
+   finally{await context.close();}
+  }
+  // Both private invitation methods render the same approved logo, without
+  // performing a real join, login or request for host approval.
+  const {context,page,fixture,errors}=await contextFor(browser,size,{signedIn:false});
+  fixture.state.roleSurfaces=true;
+  try{
+   await page.goto(BASE+'/invite/launch-invite',{waitUntil:'domcontentloaded'});
+   await page.getByRole('link',{name:'Continue with Google'}).waitFor();
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+   await snapshot(page,'role-'+label+'-invite','Private invitation','Role consistency',size,{fullPage:true});
+   await page.goto(BASE+'/phone-invite/launch-phone-invite',{waitUntil:'domcontentloaded'});
+   await page.getByRole('heading',{name:room.name}).waitFor();
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+   await snapshot(page,'role-'+label+'-phone-invite','Host-approved invitation','Role consistency',size,{fullPage:true});
+   assert.deepEqual(errors,[]);
+  }catch(error){manifest.errors.push(label+' invitations: '+error.stack);}
+  finally{await context.close();}
+ }
+ assert.deepEqual(manifest.errors,[],'Role consistency acceptance checks failed');
+}
+
 async function captureMarketing(browser){
  // Capture the real Next OpenGraph route as evidence as well. On the first
  // bootstrap build its source images may not exist yet; the subsequent build
@@ -336,6 +458,8 @@ async function captureMarketing(browser){
  const browser=await chromium.launch({headless:true});
  try{
   if(mode==='app'){await captureApp(browser);await makeBoards(browser);}
+  else if(mode==='member-live')await captureMemberTable(browser);
+  else if(mode==='role-surfaces')await captureRoleSurfaces(browser);
   else if(mode==='marketing')await captureMarketing(browser);
   else throw Error('Unknown capture mode: '+mode);
  }finally{await browser.close();}

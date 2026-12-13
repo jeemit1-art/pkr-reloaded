@@ -1,0 +1,68 @@
+/* Approved Power Play identity for saved game and access routes. */
+html body .pkr-role-surface{box-sizing:border-box;min-height:100dvh;min-width:0;width:100%;color:var(--white,#F5F5EF);font-family:var(--font-body),Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:max(90px,env(safe-area-inset-bottom))}
+html body .pkr-role-surface *{box-sizing:border-box;min-width:0}
+html body .pkr-role-surface .display,html body .pkr-role-surface h1,html body .pkr-role-surface h2,html body .pkr-role-surface h3{font-family:var(--font-body),Inter,system-ui,sans-serif!important;letter-spacing:-.025em;line-height:1.2;overflow-wrap:anywhere}
+html body .pkr-role-surface :is(button,a.btn,input){max-width:100%;min-height:42px;white-space:normal;overflow-wrap:anywhere;border-radius:10px}
+html body .pkr-role-surface :is(button,a):focus-visible{outline:2px solid #C7FF3A;outline-offset:3px}
+.pkr-entry-brand{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px}
+.pkr-entry-brand a{display:inline-flex;align-items:center;min-height:44px}
+.pkr-entry-brand img{display:block;width:min(168px,45vw);height:auto;object-fit:contain}
+.pkr-entry-brand>span,.pkr-role-kicker{font-size:11px;letter-spacing:.12em;color:var(--gold,#C7FF3A);font-weight:750;text-transform:uppercase}
+html body .pkr-role-card{min-width:0;border:1px solid var(--border,#415779);border-radius:16px;background:var(--bg2,#142238);padding:clamp(14px,2vw,22px);box-shadow:none;overflow:visible}
+.pkr-role-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.pkr-role-heading h2{margin:5px 0 0;font-size:23px}
+.pkr-saved-status{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--border,#415779);background:var(--bg2,#132238);padding:10px 12px;border-radius:12px;margin:0 0 14px;color:var(--muted,#c0cde0);font-size:12px}
+.pkr-saved-status>span{display:flex;flex:1;align-items:center;gap:7px;flex-wrap:wrap;line-height:1.4}
+.pkr-saved-status i{width:8px;height:8px;background:currentColor;display:inline-block;border-radius:50%;flex:0 0 8px}
+.pkr-saved-status.ready>span{color:var(--green,#2ACB91)}.pkr-saved-status.attention>span{color:var(--amber,#FFC56A)}
+.pkr-saved-status small{font-size:11px;color:var(--muted,#c0cde0)}
+.pkr-saved-refresh{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-hi,#526f91);background:var(--bg3,#1e324c);padding:8px 12px;color:var(--white,#fff);font-size:12px;font-weight:700;cursor:pointer}
+.pkr-role-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.pkr-role-metrics>div{background:var(--bg3,#162e43);border:1px solid var(--border,#415779);border-radius:12px;padding:12px 8px;text-align:center;display:grid;gap:7px;align-content:center}
+.pkr-role-metrics span,.pkr-role-player small,.pkr-role-player-money span,.pkr-role-note{font-size:12px;color:var(--muted,#c0cde0);line-height:1.5;overflow-wrap:anywhere}
+.pkr-role-metrics strong{font-size:clamp(15px,3.5vw,26px);font-weight:800;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pkr-role-player{display:grid;grid-template-columns:38px minmax(0,1fr) minmax(0,.65fr) minmax(0,.65fr);align-items:center;gap:10px;border-top:1px solid var(--border-sub,#354963);padding:12px 0}
+.pkr-role-avatar{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--border-hi,#7890ac);background:var(--bg3,#244765);border-radius:50%;font-size:12px;font-weight:800}
+.pkr-role-player>div{display:grid;gap:3px}.pkr-role-player strong{font-size:14px;overflow-wrap:anywhere}.pkr-role-player-money{text-align:right;font-variant-numeric:tabular-nums}
+.pkr-role-player-money.gain strong{color:var(--green,#2ACB91)}.pkr-role-player-money.loss strong{color:var(--red,#FF746E)}
+.pkr-lobby-scoreboard{margin-bottom:16px}
+html body .pkr-modern-lobby .pkr-classic-lobby-top,html body .pkr-modern-lobby .pkr-classic-lobby-main{width:100%;max-width:960px!important}
+html body .pkr-modern-lobby .card,html body .pkr-modern-lobby .card-gold{border-radius:14px}
+.pkr-shared-results-header{gap:16px;flex-wrap:wrap}
+.pkr-shared-results-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+html body .pkr-shared-results .pkr-role-card{padding:8px 0;min-width:0}
+.pkr-shared-standings>div,.pkr-shared-transfers>div{min-width:0;overflow-wrap:anywhere}
+.pkr-shared-standings .display{flex-shrink:0;max-width:40%;text-align:right;font-variant-numeric:tabular-nums}
+.pkr-shared-transfers .display{max-width:38%;text-align:right;font-variant-numeric:tabular-nums}
+@media(min-width:900px){.pkr-shared-results-grid:has(.pkr-shared-transfers){grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)}}
+.pkr-access-surface .pkr-entry-brand{justify-content:center;flex-direction:column;margin-bottom:24px}
+html body .pkr-access-surface .pkr-entry-brand img{width:168px;max-width:65vw}
+html body .pkr-access-surface .pkr-access-card,html body .pkr-access-surface .pkr-onboard-pending{border-radius:20px}
+html body .pkr-access-surface [role=alert]{overflow-wrap:anywhere}
+.pkr-saved-empty{display:grid;align-content:center;justify-items:center;gap:18px;padding:25px;min-height:100dvh;text-align:center}
+.pkr-saved-empty .pkr-role-card{display:grid;gap:15px;width:min(100%,480px)}
+html body .pkr-tournament-display{background:radial-gradient(ellipse at 50% 25%,#1B3551,#101B30 55%,#0B0D14)!important;color:#F5F5EF!important;padding:clamp(12px,2.8vw,32px)!important;display:flex;flex-direction:column;gap:14px}
+.pkr-tournament-display .pkr-entry-brand{margin:0;justify-content:flex-start;gap:15px}
+.pkr-tv-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+html body .pkr-tournament-display .pkr-role-card{background:#11253A!important;color:#F5F5EF!important;border-color:#4A6382}
+.pkr-tournament-display .pkr-saved-status{margin:0;background:#13263B;border-color:#4A6382;color:#D5E2F2}
+.pkr-tournament-display .pkr-saved-status.ready>span{color:#62E7AC}.pkr-tournament-display .pkr-saved-status.attention>span{color:#FFCB75}
+.pkr-tournament-display .pkr-saved-status small{color:#C7D4E4}
+.pkr-tournament-display .pkr-saved-refresh{background:#1C3550;border-color:#6E88A6;color:#fff}
+.pkr-tv-main{flex:1;display:grid;align-content:center;justify-items:center;text-align:center;gap:clamp(10px,2.3vw,24px);padding:clamp(15px,3vw,36px)!important}
+.pkr-tv-main h1{font-size:clamp(22px,3.2vw,46px);color:#fff!important;margin:0}
+.pkr-tv-main .pkr-role-kicker,.pkr-tv-next>span{color:#C7FF3A}
+.pkr-tv-main>p{max-width:620px;color:#FFD39A;margin:0;font-size:14px;line-height:1.5}
+.pkr-tv-clock{font-size:clamp(52px,13vw,155px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.06em;color:#F5F5EF}
+.pkr-tv-clock.urgent{color:#FF746E}
+.pkr-tv-blinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,790px);gap:8px}
+.pkr-tv-blinds>div{display:grid;gap:7px;padding:14px 7px;background:#0C1A2A;border:1px solid #3F5C7D;border-radius:12px}
+.pkr-tv-blinds span,.pkr-tv-next span{font-size:clamp(10px,1.7vw,14px);color:#BFCFE0;font-weight:650}
+.pkr-tv-blinds strong{font-size:clamp(19px,5vw,59px);color:#fff;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pkr-tv-next{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;background:#1C3650;border:1px solid #526E8D;padding:12px 16px;border-radius:12px;align-items:center}
+.pkr-tv-next strong{color:#fff;font-size:clamp(15px,2.5vw,24px)}
+.pkr-tv-levels{display:flex;flex-wrap:wrap;gap:8px}
+.pkr-tv-levels article{flex:1 1 84px;display:grid;gap:4px;padding:10px;border:1px solid #405975;border-radius:10px;background:#14253A}
+.pkr-tv-levels article[aria-current=step]{border:2px solid #C7FF3A;background:#244459}
+.pkr-tv-levels span,.pkr-tv-levels small{color:#C6D4E7;font-size:10px}.pkr-tv-levels strong{color:#fff;font-size:13px}
+@media(max-width:430px){.pkr-role-player{grid-template-columns:34px minmax(0,1fr) minmax(0,.8fr);gap:8px}.pkr-role-player>div:nth-child(3){grid-column:3;grid-row:1}.pkr-role-player>div:nth-child(4){grid-column:2/4;grid-row:2;display:flex;justify-content:space-between;text-align:left}.pkr-role-metrics span,.pkr-role-player-money span{font-size:10px}.pkr-role-metrics>div{padding:10px 5px}.pkr-entry-brand>span{font-size:10px}.pkr-tv-header>.btn{font-size:12px}.pkr-shared-standings>div{gap:8px!important;padding:12px 10px!important}.pkr-shared-standings .display{font-size:16px!important}.pkr-shared-transfers>div{padding-inline:10px!important}}

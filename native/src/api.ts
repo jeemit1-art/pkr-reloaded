@@ -370,3 +370,21 @@ export const tournamentEliminate=(id:string,player_name:string)=>raw<{ok:boolean
 export type DeletionRequest={id:string;status:'requested'|'processing'|'completed'|'cancelled';requested_at:number;updated_at:number};
 export const getDeletionRequest=()=>raw<{request:DeletionRequest|null}>('/auth/account/deletion');
 export const requestAccountDeletion=()=>raw<{request:DeletionRequest;note:string}>('/auth/account/deletion',{method:'POST',body:{confirm:'DELETE MY ACCOUNT'},retry:false});
+
+import type {DatePoll,PollInput,Waitlist,RequestKind,RequestList,RequestStatus,Season,SeasonInput,SeasonResult} from './planning-records';
+const clubPath=(id:string)=>'/events/'+encodeURIComponent(id);
+const pollPath=(id:string,pollId:string)=>clubPath(id)+'/date-polls/'+encodeURIComponent(pollId);
+export const getDatePolls=(id:string)=>raw<{polls:DatePoll[]}>(clubPath(id)+'/date-polls');
+export const createDatePoll=(id:string,body:PollInput)=>raw<{ok:boolean;id:string}>(clubPath(id)+'/date-polls',{method:'POST',body,retry:false});
+export const voteDatePoll=(id:string,pollId:string,option_index:number)=>raw<{ok:boolean;option_index:number}>(pollPath(id,pollId)+'/vote',{method:'PUT',body:{option_index},retry:false});
+export const closeDatePoll=(id:string,pollId:string,selected_index:number|null)=>raw<{ok:boolean;winning_date:number|null}>(pollPath(id,pollId)+'/close',{method:'POST',body:{selected_index},retry:false});
+export const getWaitlist=(id:string)=>raw<Waitlist>(gamePath(id)+'/waitlist');
+export const joinWaitlist=(id:string)=>raw<{ok:boolean}>(gamePath(id)+'/waitlist',{method:'POST',body:{},retry:false});
+export const leaveWaitlist=(id:string)=>raw<{ok:boolean}>(gamePath(id)+'/waitlist',{method:'DELETE',retry:false});
+export const offerWaitlist=(id:string)=>raw<{ok:boolean;offered:boolean;note:string}>(gamePath(id)+'/waitlist/offer-next',{method:'POST',body:{},retry:false});
+export const getMemberRequests=(id:string)=>raw<RequestList>(gamePath(id)+'/member-requests');
+export const sendMemberRequest=(id:string,kind:RequestKind,note:string)=>raw<{ok:boolean;id:string}>(gamePath(id)+'/member-requests',{method:'POST',body:{kind,note},retry:false});
+export const decideMemberRequest=(id:string,requestId:string,status:Exclude<RequestStatus,'pending'>)=>raw<{ok:boolean;status:RequestStatus}>(gamePath(id)+'/member-requests/'+encodeURIComponent(requestId),{method:'PUT',body:{status},retry:false});
+export const getSeasons=(id:string)=>raw<{seasons:Season[]}>(clubPath(id)+'/seasons');
+export const createSeason=(id:string,body:SeasonInput)=>raw<{ok:boolean;id:string}>(clubPath(id)+'/seasons',{method:'POST',body,retry:false});
+export const getSeasonResult=(id:string,seasonId:string)=>raw<SeasonResult>(clubPath(id)+'/seasons/'+encodeURIComponent(seasonId)+'/standings');

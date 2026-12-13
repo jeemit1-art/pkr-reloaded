@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {Action,Panel,openWebWorkspace,palette} from './NativeWorkspace';
 import GameTools from './GameTools';
+import {GamePlanningWorkspace} from './PlanningWorkspace';
 import {reviewedCashClose,requestId} from './game-tools-logic';
 import {closeSavedCash} from './api';
 import {getGames,getLiveGame,getRoomDetail,createGame,startGame,assignSeat,removeSeat,updateBuyin,updateCashout,getActorHistory,nativeWebOrigin} from './api';
@@ -244,6 +245,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     </>}
     <Action label="Close player" secondary disabled={busy} onPress={()=>setSelected(null)}/>
    </Panel>}
+   <GamePlanningWorkspace key={'planning:'+detail.id+':'+memberId} gameId={detail.id} status={detail.status} memberId={memberId} manager={room.role==='host'||room.role==='cohost'} refreshKey={refreshKey}/>
    {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy}/>}
    {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
     {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review the saved results before finalising.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}

@@ -12,7 +12,7 @@ function safePath(value:string){
     url.pathname+url.search:'/dashboard';
  }catch{return '/dashboard'}
 }
-export default function NotificationCentre(){
+export default function NotificationCentre({placement='floating'}:{placement?:'floating'|'inline'}={}){
  const router=useRouter();
  const [open,setOpen]=useState(false);
  const [items,setItems]=useState<PkrNotification[]>([]);
@@ -61,7 +61,7 @@ export default function NotificationCentre(){
  // the server explicitly reports that the feature is available.
  if(!available)return null;
  const shown=items.filter(x=>filter==='all'||(filter==='unread'?!x.read_at:!x.actioned_at));
- return <div className="pkr-alert-centre" data-testid="pkr-notification-centre">
+ return <div className={"pkr-alert-centre"+(placement==="inline"?" pkr-alert-centre--inline":"")} data-testid="pkr-notification-centre">
    <button type="button" className="pkr-alert-bell" aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')}
      aria-expanded={open} onClick={()=>{setOpen(x=>!x);void refresh();}}>
     <span aria-hidden="true">♠</span><span className="pkr-alert-bell-word">Alerts</span>

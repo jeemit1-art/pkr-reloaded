@@ -5,7 +5,8 @@ type OnboardStep  = 'welcome' | 'install' | 'notify' | 'done';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import PkrGlyph from '@/components/PkrGlyph';
-import { api } from '@/lib/api';
+import {api,saveToken,rememberApprovedDevice} from '@/lib/api';
+import {PkrEntryBrand} from '@/components/SavedRoleSurface';
 import { isPWAInstalled, isIOS, isSafari, canUsePush, isPushSubscribedToEvent, subscribePush } from '@/lib/push';
 
 export default function InvitePage() {
@@ -51,16 +52,16 @@ export default function InvitePage() {
       const code = urlParams.get('code');
       if (code) {
         try {
-          const res = await fetch(`${apiUrl}/auth/token?code=${code}`);
+          const res = await fetch(`${apiUrl}/auth/token?code=${encodeURIComponent(code)}`,{cache:'no-store'});
           const data = await res.json() as any;
-          if (data.token) {
-            localStorage.setItem('pkr_token', data.token);
+          if (res.ok&&typeof data.token==='string'&&data.token) {
+            saveToken(data.token);
             // Clean code from URL without reload
             const clean = new URL(window.location.href);
             clean.searchParams.delete('code');
             window.history.replaceState({}, '', clean.toString());
-          }
-        } catch {}
+          }else throw Error('Sign-in could not be confirmed.');
+        } catch {setErr('Sign-in could not be confirmed. Ask your host for a new invitation or sign in again.');setStatus('error');return;}
       }
       // Now attempt to redeem the invite (token is set if we just exchanged it)
       try {
@@ -71,6 +72,7 @@ export default function InvitePage() {
           setUserId(me.id || '');
           setUserName(me.name || '');
         } catch {}
+        void rememberApprovedDevice().catch(()=>{});
         setStatus('onboarding'); setStep('welcome');
       } catch(e: any) {
         if (e.message === 'Unauthorized' || e.message === 'Session expired') setStatus('auth');
@@ -124,19 +126,20 @@ export default function InvitePage() {
   }
 
   const card = (children: React.ReactNode) => (
-    <div style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',
+    <main className="pkr-role-surface pkr-access-surface" style={{minHeight:'100vh',background:'var(--bg)',display:'flex',alignItems:'center',
       justifyContent:'center',padding:'40px 24px',position:'relative',overflow:'hidden'}}>
       <div style={{position:'absolute',bottom:-60,right:-40,fontSize:420,opacity:0.018,
         color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif'}}><PkrGlyph name="spade" size={420}/></div>
-      <div className="card-gold" style={{padding:'36px 28px',maxWidth:400,width:'100%',position:'relative',zIndex:1}}>
+      <section className="card-gold pkr-role-card pkr-access-card" style={{padding:'28px 24px',maxWidth:590,width:'100%',position:'relative',zIndex:1}}>
+        <PkrEntryBrand label="YOUR PRIVATE INVITATION"/>
         {children}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 
   if (status === 'loading') return card(
     <div style={{textAlign:'center'}}>
-      <div className="display" style={{fontSize:48,color:'var(--gold)',marginBottom:16,opacity:0.8}}>PKR</div>
+      <p role="status" style={{color:'var(--muted)'}}>Checking your private invitation.</p>
       <div style={{fontSize:10,letterSpacing:'0.22em',textTransform:'uppercase',color:'var(--muted)',fontFamily:'var(--font-body),sans-serif'}}>Validating invite…</div>
     </div>
   );
