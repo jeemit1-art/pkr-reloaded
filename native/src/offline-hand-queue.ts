@@ -1,4 +1,5 @@
-import {reviewEntryBatch,type ObservedTournamentEntry} from './tournament-entry-observations.ts';
+import {readHandStage,advanceHandStage,type HandStage} from './hand-stage.ts';
+import {reviewEntryBatch,readEntryPolicy,type ObservedTournamentEntry} from './tournament-entry-observations.ts';
 import {tournamentContinuation,type ObservedElimination} from './tournament-hand-transition.ts';
 
 import {readHandJournal,pendingHand,pendingBoundary,localHandId,type HandJournal} from './offline-hand.ts';
@@ -19,10 +20,11 @@ function closing(h:HandJournal):LocalOpening[]{
  return rows;
 }
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-function followingEvidence(prev:HandJournal,raw:ObservedRebuy[]=[],rawMoves:SeatMove[]=[],rawEliminations:ObservedElimination[]=[],rawEntries:ObservedTournamentEntry[]=[]){
+export function entryPolicyForStage(prev:HandJournal,stage?:HandStage){return prev.tournamentEntryPolicy&&stage?readEntryPolicy([stage.after[1],...prev.tournamentEntryPolicy.slice(1)]):prev.tournamentEntryPolicy;}
+function followingEvidence(prev:HandJournal,raw:ObservedRebuy[]=[],rawMoves:SeatMove[]=[],rawEliminations:ObservedElimination[]=[],rawEntries:ObservedTournamentEntry[]=[],stage?:HandStage){
  if(prev.tournamentEntriesRevision){
   if(raw.length||rawMoves.length)throw Error('Reconnect to review additional tournament entries or seat changes.');
-  const entries=reviewEntryBatch(rawEntries,prev.tournamentEntryPolicy,prev.roster,rawEliminations.map(e=>e[0]));
+  const entries=reviewEntryBatch(rawEntries,entryPolicyForStage(prev,stage),prev.roster,rawEliminations.map(e=>e[0]));
   const prefix=[...(prev.tournamentEntryPrefix??[]),...entries];
   if(prefix.length>120||new Set(prefix.map(e=>e[0])).size!==prefix.length)throw Error('Duplicate or excessive additional entry receipts. Reconnect to reconcile.');
   const e=tournamentContinuation(prev.roster,closing(prev),rawEliminations,false,entries);
@@ -47,7 +49,7 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
  const first=readHandJournal(JSON.stringify(q.hands[0]),scope,now,allowExpired);
  for(let i=0;i<q.hands.length;i++){
   const h=readHandJournal(JSON.stringify(q.hands[i]),scope,now,allowExpired);
-  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||h.tournamentEntriesRevision!==first.tournamentEntriesRevision||!equal(h.tournamentEntryPolicy,first.tournamentEntryPolicy)||h.termsCapable!==first.termsCapable||h.anteCapable!==first.anteCapable||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
+  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||h.tournamentEntriesRevision!==first.tournamentEntriesRevision||!!h.stage!==!!first.stage||!equal(h.stage?.levels,first.stage?.levels)||!equal(h.stage?h.tournamentEntryPolicy?.slice(1):h.tournamentEntryPolicy,first.stage?first.tournamentEntryPolicy?.slice(1):first.tournamentEntryPolicy)||h.termsCapable!==first.termsCapable||h.anteCapable!==first.anteCapable||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
   ids.add(h.hand);if(h.result)results.add(h.result.id);
   for(const a of h.actions){if(actions.has(a.id))throw Error('Duplicate observed action across local hands.');actions.add(a.id);}
   if(h.terminal&&i!==q.hands.length-1)throw Error('No hand can follow a recorded tournament finish.');
@@ -55,7 +57,8 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
   if(i){
    const prev=q.hands[i-1],c=h.start?.continuation;
    if(!prev.result||!prev.stack||!h.start||!c||h.number!==prev.number+1||h.start.previous!==prev.number||c.hand!==prev.hand||c.result!==prev.result.id||h.start.capacity!==prev.stack.layout.capacity)throw Error('Local hand sequence changed.');
-   const expected=followingEvidence(prev,c.rebuys??[],c.moves??[],c.eliminations??[],c.entries??[]);
+   if(h.stage&&(!prev.stage||!equal(h.stage.before,prev.stage.after)))throw Error('Recorded stage chain changed.');
+   const expected=followingEvidence(prev,c.rebuys??[],c.moves??[],c.eliminations??[],c.entries??[],h.stage);
    if(!equal(c.opening,expected.opening)||!equal(h.cash,expected.cash)||!equal(h.roster,expected.roster)||!equal(c.rebuys??[],expected.rebuys)||!equal(c.moves??[],expected.moves)||!equal(c.eliminations??[],expected.eliminations)||!equal(c.entries??[],expected.entries)||!equal(h.tournamentEntryPrefix??[],expected.prefix))throw Error('Local chip or cash continuity changed.');
   }
  }
@@ -65,17 +68,19 @@ export function replaceQueueTail(q:HandQueue,record:HandJournal,next:HandJournal
  if(!equal(queueTail(q),record)||record.hand!==next.hand||record.number!==next.number)throw Error('Local hand changed. Reload before editing.');
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands.slice(0,-1),next]}),q.session,now,allowExpired);
 }
-export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=Date.now(),rebuys:ObservedRebuy[]=[],moves:SeatMove[]=[],eliminations:ObservedElimination[]=[],entries:ObservedTournamentEntry[]=[]){
+export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=Date.now(),rebuys:ObservedRebuy[]=[],moves:SeatMove[]=[],eliminations:ObservedElimination[]=[],entries:ObservedTournamentEntry[]=[],requestedStage?:HandStage){
  readHandQueue(JSON.stringify(q),q.session,now);
  if(q.hands.length>=offlineHandLimit)throw Error('The local hand queue is full. Reconnect and reconcile before continuing.');
  const prev=queueTail(q);
  if(prev.terminal)throw Error('The tournament finish is already recorded.');
  if(!prev.result||!prev.stack||!localHandId(handId)||prev.number>=1000000)throw Error('Finish the previous local hand first.');
  const completion=localCompletion(prev);if(!completion.ready)throw Error(completion.reason);
- const evidence=followingEvidence(prev,rebuys,moves,eliminations,entries);
+ const stage=prev.stage?readHandStage(requestedStage??advanceHandStage(prev.stage,prev.stage.after[1],Math.floor(now/1000)),Math.floor(now/1000)):undefined;
+ if(requestedStage&&!stage||stage&&(!equal(stage.before,prev.stage?.after)||!equal(stage.levels,prev.stage?.levels)))throw Error('The next stage must continue the prepared structure.');
+ const evidence=followingEvidence(prev,rebuys,moves,eliminations,entries,stage),policy=entryPolicyForStage(prev,stage);
  const dealer=suggestNextDealer(prev.stack.layout.capacity,evidence.roster.map(p=>p[1]),prev.stack.layout.dealer_seat);
  const next:HandJournal={v:1,session:q.session,owner:q.owner,id:q.id,room:q.room,at:q.at,hand:handId,number:prev.number+1,mode:'full',
-  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),...(prev.termsCapable?{termsCapable:true}:{}),...(prev.anteCapable?{anteCapable:true}:{}),...(prev.tournamentEntriesRevision?{tournamentEntriesRevision:prev.tournamentEntriesRevision}:{}),...(prev.tournamentEntryPolicy?{tournamentEntryPolicy:prev.tournamentEntryPolicy}:{}),...(evidence.prefix.length?{tournamentEntryPrefix:evidence.prefix}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
+  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),...(prev.termsCapable?{termsCapable:true}:{}),...(prev.anteCapable?{anteCapable:true}:{}),...(prev.tournamentEntriesRevision?{tournamentEntriesRevision:prev.tournamentEntriesRevision}:{}),...(policy?{tournamentEntryPolicy:policy}:{}),...(stage?{stage}:{}),...(evidence.prefix.length?{tournamentEntryPrefix:evidence.prefix}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
   start:{capacity:prev.stack.layout.capacity,previous:prev.number,...(dealer!==null?{dealer_hint:dealer}:{}),continuation:{hand:prev.hand,result:prev.result.id,opening:evidence.opening,...(evidence.rebuys.length?{rebuys:evidence.rebuys}:{}),...(evidence.moves.length?{moves:evidence.moves}:{}),...(evidence.eliminations.length?{eliminations:evidence.eliminations}:{}),...(evidence.entries.length?{entries:evidence.entries}:{})}}};
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands,next]}),q.session,now);
 }

@@ -1,3 +1,4 @@
+import {readHandStage,stageChanged,stageTerms,type HandStage} from './hand-stage.ts';
 import {readEntryPolicy,readTournamentEntries,reviewEntryBatch,type ObservedTournamentEntry,type TournamentEntryPolicy} from './tournament-entry-observations.ts';
 import {readEliminations,tournamentContinuation,type ObservedElimination} from './tournament-hand-transition.ts';
 import {readBlindTerms,type BlindTerms} from './poker/hand-blind-terms.ts';
@@ -14,7 +15,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;stage?:HandStage;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -88,10 +89,13 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  for(const a of r.actions){const index=observedStreets.indexOf(a.street);if(index<previous)throw Error('Observed streets cannot go backwards.');previous=index;}
  if(r.start&&(!localHandId(r.hand)||r.mode!=='full'||!n(r.start.capacity)||r.start.capacity<2||r.start.capacity>15||!n(r.start.previous)||r.start.previous>=1000000||r.number!==r.start.previous+1||r.base.count!==0||r.base.pot!==0||r.base.board.length||(!r.stack&&(r.actions.length||r.board.length||r.result))))throw Error('Invalid prepared next hand.');
  if(r.tournamentEntriesRevision!==undefined&&(!hash(r.tournamentEntriesRevision)||r.cash!==undefined))throw Error('Invalid tournament entry evidence.');
+ const stage=r.stage===undefined?undefined:readHandStage(r.stage,Math.floor(now/1000));
+ if(stage&&(!r.tournamentEntriesRevision||!r.termsCapable||!r.tournamentEntryPolicy||r.tournamentEntryPolicy[0]!==stage.after[1]||stage.levels[stage.after[1]-1][3]>0&&!r.anteCapable))throw Error('Saved tournament stage, capability or entry policy changed.');
+ if(stage&&r.start&&r.stack)stageTerms(stage,r.stack.layout);
  const prefix=readTournamentEntries(r.tournamentEntryPrefix??[]);
  if((prefix.length||r.tournamentEntryPolicy!==undefined)&&!r.tournamentEntriesRevision)throw Error('Additional entries require verified tournament evidence.');
  if(r.tournamentEntryPolicy!==undefined)readEntryPolicy(r.tournamentEntryPolicy);
- if(prefix.length){if(!r.start?.continuation||!r.tournamentEntryPolicy)throw Error('Additional entry chain is missing its predecessor.');for(const e of prefix)reviewEntryBatch([e],r.tournamentEntryPolicy,[[e[1],e[2]]],[]);}
+ if(prefix.length){if(!r.start?.continuation||!r.tournamentEntryPolicy)throw Error('Additional entry chain is missing its predecessor.');for(const e of prefix){if(stage&&(e[6]>stage.after[1]||!stage.levels[e[6]-1]||stage.levels[e[6]-1][5]))throw Error('Entry receipt refers to an unreviewed stage.');reviewEntryBatch([e],stage?readEntryPolicy([e[6],...r.tournamentEntryPolicy.slice(1)]):r.tournamentEntryPolicy,[[e[1],e[2]]],[]);}}
  if(r.anteCapable!==undefined&&(r.anteCapable!==true||!r.termsCapable))throw Error('Invalid recorded ante capability.');
  if(r.actions.some(a=>a.action==='ante'||a.action==='bbante')&&!r.stack?.layout.nominal_ante)throw Error('An observed ante requires verified immutable hand terms.');
  if(r.termsCapable!==undefined&&r.termsCapable!==true)throw Error('Invalid recorded blind capability.');
@@ -125,7 +129,7 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  }
  return r;
 }
-export const pendingBoundary=(r:HandJournal)=>!!(r.start?.continuation&&(r.start.continuation.rebuys?.length||r.start.continuation.moves?.length||r.start.continuation.eliminations?.length||r.start.continuation.entries?.length));
+export const pendingBoundary=(r:HandJournal)=>!!(r.start&&stageChanged(r.stage))||!!(r.start?.continuation&&(r.start.continuation.rebuys?.length||r.start.continuation.moves?.length||r.start.continuation.eliminations?.length||r.start.continuation.entries?.length));
 export const pendingHand=(r:HandJournal)=>!!(r.start&&r.stack)||!!r.result||r.actions.length>0||JSON.stringify(r.board)!==JSON.stringify(r.base.board);
 export function prepareNextHand(g:LiveDetail,owner:string,session:string,handId:string,emptyHash:string,rosterHash:string,now=Date.now()){
  const previous=g.current_hand_no??0;

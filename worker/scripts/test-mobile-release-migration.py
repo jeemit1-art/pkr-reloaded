@@ -388,3 +388,36 @@ assert db.execute("SELECT total_chips_in_play FROM tournament_state WHERE game_i
 assert tuple(db.execute("SELECT COUNT(*),SUM(amount_paid) FROM tournament_rebuys WHERE game_id=?",(g,)).fetchone())==(1,2000)
 assert tuple(db.execute("SELECT COUNT(*),SUM(buy_in_total) FROM game_players WHERE game_id=?",(g,)).fetchone())==(2,2000)
 print("PASS: additional tournament entry receipt is counted once with verified policy and no participant ledger rewrite.")
+
+# Forward stage change is guarded and can coexist with an additional entry.
+stage_source=(root/"src/hand-stage-store.ts").read_text()
+def stage_literal(name):
+ return stage_source.split(name+"="+chr(96),1)[1].split(chr(96),1)[0]
+stage_evidence=stage_literal("const evidenceSQL")
+stage_guard=stage_literal("export const stageGuardSQL").replace("${evidenceSQL}",stage_evidence)
+stage_advance=stage_literal("export const stageAdvanceSQL")
+db.execute("UPDATE tournament_state SET level_started_at=100,paused_elapsed=0 WHERE game_id=?",(g,))
+db.execute("INSERT INTO tournament_levels(game_id,level_num,small_blind,big_blind,ante,duration_secs,is_break) VALUES(?,2,2,4,0,600,0)",(g,))
+levels=[[1,1,2,0,600,0],[2,2,4,0,600,0]]
+before=['running',1,100,0];after=['paused',2,200,0];hand='stage-hand'
+guard=(hand,g,0,g,*before,g,g,len(levels),json.dumps(levels),g,g,hand,json.dumps(before),json.dumps({'after':after}),g)
+advance=(2,200,g,*before,hand)
+assert stage_guard.count("?")==len(guard)
+assert stage_advance.count("?")==len(advance)
+db.execute("SAVEPOINT stage_rollback")
+assert db.execute(stage_guard,guard).rowcount==1
+assert db.execute(stage_advance,advance).rowcount==1
+assert db.execute(count_audit,('observed_tournament_stage_advance',hand,1,'update',json.dumps(before),json.dumps(after),g)).rowcount==1
+newargs=(100,g,2,100,1,4,1,50,'rebuy',100,'rebuy',100,9007199254740891,'stage-entry',0,'B','b',2,'B')
+assert db.execute(credit_sql.replace("status='running'","status IN ('running','paused')"),newargs).rowcount==1
+assert db.execute(receipt_sql,('stage-entry',g,'B','rebuy',100,2000)).rowcount==1
+assert db.execute(count_audit,('observed_tournament_entry','stage-entry',1,'insert',None,'{}',g)).rowcount==1
+db.execute("ROLLBACK TO stage_rollback")
+db.execute("RELEASE stage_rollback")
+assert tuple(db.execute("SELECT status,current_level,total_chips_in_play FROM tournament_state WHERE game_id=?",(g,)).fetchone())==('running',1,300)
+assert db.execute("SELECT COUNT(*) FROM tournament_rebuys WHERE id='stage-entry'").fetchone()[0]==0
+db.execute("UPDATE tournament_levels SET big_blind=6 WHERE game_id=? AND level_num=2",(g,))
+try: db.execute(stage_guard,guard)
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Changed schedule was accepted")
+print("PASS: observed stage and entry transaction can roll back together; changed schedule is rejected.")

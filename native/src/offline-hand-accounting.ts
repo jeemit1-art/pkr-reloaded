@@ -88,6 +88,7 @@ export function resultAccounting(r:HandJournal,choices:number[][]){
 export function confirmedEvidence(r:HandJournal,g:LiveDetail,h:NativeHand,b:StackBaseline){
  if(!r.stack)return;
  const l=r.stack.layout;
+ if(r.start&&r.stage&&h.tournament_stage!==r.stage.after[1])throw Error('Saved tournament hand stage differs from the observed stage.');
  if(!sameBlindTerms(h,l)||g.seats!==l.capacity||h.dealer_seat!==l.dealer_seat||h.sb_seat!==l.sb_seat||h.bb_seat!==l.bb_seat||(h.straddle??0)!==l.straddle||!b.enabled||!b.confirmed||b.players.length!==r.roster.length||!r.roster.every(p=>b.players.some(x=>x.user_id===p[0]&&x.seat_number===p[1]&&x.display_name===g.players.find(q=>q.user_id===p[0])?.display_name&&x.opening_chips===r.stack!.opening.find(o=>o[0]===p[1])?.[1])))throw Error('Saved hand layout or opening chips changed.');
 }
 export function resultMatches(r:HandJournal,g:LiveDetail,h:NativeHand){
