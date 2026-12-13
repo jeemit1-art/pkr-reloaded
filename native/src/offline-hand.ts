@@ -8,13 +8,13 @@ import {suggestNextDealer} from './poker/hand-start-layout.ts';
 import {cashRows,originalCashRows,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
 import {localLayout,validateStackEvidence,checkMove,resultAccounting,localCompletion,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
 export const observedStreets=['pre','flop','turn','river'] as const;
-export const observedActions=['post','straddle','fold','check','call','bet','raise','allin'] as const;
+export const observedActions=['ante','post','straddle','fold','check','call','bet','raise','allin'] as const;
 type Street=typeof observedStreets[number];type Action=typeof observedActions[number];
 type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -73,7 +73,7 @@ export function prepareHand(g:LiveDetail,h:NativeHand,owner:string,session:strin
  const roster: Roster[]=handRoster(g).map(r=>[r[0],r[1],r[2]]);
  const last=h.actions[h.actions.length-1];
  return readHandJournal(JSON.stringify({v:1,session,owner,id:g.id,room:g.event_id,at:now,hand:h.id,number:h.hand_no,mode:h.mode,roster,rosterHash,
-  ...(g.hand_terms_enabled===true?{termsCapable:true}:{}),...(tournamentEntryRevision(g)?{tournamentEntriesRevision:tournamentEntryRevision(g)}:{}),base:{hash:baseHash,count:h.actions.length,last:last?.id??null,street:last?.street??'pre',pot:h.pot_chips,board:h.board},board:h.board,actions:[]}),session,now);
+  ...(g.hand_terms_enabled===true?{termsCapable:true}:{}),...(g.hand_ante_enabled===true&&g.hand_terms_enabled===true?{anteCapable:true}:{}),...(tournamentEntryRevision(g)?{tournamentEntriesRevision:tournamentEntryRevision(g)}:{}),base:{hash:baseHash,count:h.actions.length,last:last?.id??null,street:last?.street??'pre',pot:h.pot_chips,board:h.board},board:h.board,actions:[]}),session,now);
 }
 export function readHandJournal(raw:string,session:string,now=Date.now(),allowExpired=false):HandJournal{
  const r=JSON.parse(raw) as HandJournal;
@@ -92,6 +92,8 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  if((prefix.length||r.tournamentEntryPolicy!==undefined)&&!r.tournamentEntriesRevision)throw Error('Additional entries require verified tournament evidence.');
  if(r.tournamentEntryPolicy!==undefined)readEntryPolicy(r.tournamentEntryPolicy);
  if(prefix.length){if(!r.start?.continuation||!r.tournamentEntryPolicy)throw Error('Additional entry chain is missing its predecessor.');for(const e of prefix)reviewEntryBatch([e],r.tournamentEntryPolicy,[[e[1],e[2]]],[]);}
+ if(r.anteCapable!==undefined&&(r.anteCapable!==true||!r.termsCapable))throw Error('Invalid recorded ante capability.');
+ if(r.actions.some(a=>a.action==='ante')&&!r.stack?.layout.nominal_ante)throw Error('An observed ante requires verified immutable hand terms.');
  if(r.termsCapable!==undefined&&r.termsCapable!==true)throw Error('Invalid recorded blind capability.');
  if(r.start?.dealer_hint!==undefined&&(!n(r.start.dealer_hint)||!r.roster.some(p=>p[1]===r.start!.dealer_hint)||r.start.dealer_hint>r.start.capacity))throw Error('Suggested dealer is not an occupied seat.');
  if(r.start?.continuation){
@@ -135,6 +137,7 @@ export function prepareNextHand(g:LiveDetail,owner:string,session:string,handId:
 function confirmPreparedStart(r:HandJournal,dealer:number,opening:LocalOpening[],now:number,straddle:0|1,terms:BlindTerms|undefined,allowExpired:boolean){
  if(!r.start||r.stack||pendingHand(r))throw Error('Prepare a new local hand first.');
  const confirmed=readBlindTerms(terms??{});
+ if(confirmed?.nominal_ante&&!r.anteCapable)throw Error('Per-player antes must be enabled before preparing this hand.');
  if(r.termsCapable&&!confirmed)throw Error('Confirm the actual nominal blind amounts before starting.');
  const layout={...localLayout(r,r.start.capacity,dealer,straddle),...(confirmed??{})};
  return readHandJournal(JSON.stringify({...r,stack:{layout,opening:opening.slice().sort((a,b)=>a[0]-b[0]),history:[]}}),r.session,now,allowExpired);

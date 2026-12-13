@@ -123,3 +123,25 @@ test('expired pending entry boundary remains reviewable without renewing offline
  assert.throws(()=>addObservation(ready,move(5,'b',2,'post',10),expired));
  assert.equal(readHandQueue(JSON.stringify(saved),'scope',expired,true).hands.length,1);
 });
+
+test('explicit equal ante terms persist through offline start and hand journal recovery',()=>{
+ const game={...g,hand_terms_enabled:true,hand_ante_enabled:true};
+ const prepared=prepareNextHand(game,'host','scope',hid(1),hash,rh,now);
+ const terms={nominal_small_blind:5,nominal_big_blind:10,nominal_ante:2};
+ assert.throws(()=>startLocalHand(prepared,1,[[1,2],[2,100]],now+1,0,terms),/opening stack/);
+ assert.throws(()=>startLocalHand({...prepared,anteCapable:undefined},1,[[1,100],[2,100]],now+1,0,terms),/enabled/);
+ let r=startLocalHand(prepared,1,[[1,100],[2,100]],now+1,0,terms);
+ assert.throws(()=>addObservation(r,move(1,'a',1,'post',5),now+2));
+ r=addObservation(r,move(1,'a',1,'ante',2),now+2);
+ r=addObservation(r,move(2,'b',2,'ante',2),now+2);
+ r=addObservation(r,move(3,'a',1,'post',5),now+2);
+ r=addObservation(r,move(4,'b',2,'post',10),now+2);
+ r=addObservation(r,move(5,'a',1,'fold',0),now+2);
+ r=recordLocalResult(r,rid(1),[[2]],now+3);
+ const restored=queueTail(readHandQueue(JSON.stringify(singleHandQueue(r)),'scope',now+4));
+ assert.equal(restored.stack.layout.nominal_ante,2);
+ assert.equal(restored.actions.filter(a=>a.action==='ante').length,2);
+ const next=queueTail(appendLocalHand(singleHandQueue(restored),hid(2),hash,now+5));
+ assert.deepEqual(next.start.continuation.opening,[[1,93],[2,107]]);
+ assert.equal(next.anteCapable,true);
+});
