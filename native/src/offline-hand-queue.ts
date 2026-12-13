@@ -5,7 +5,8 @@ import {readHandJournal,pendingHand,pendingBoundary,localHandId,type HandJournal
 import {resultAccounting,localCompletion,type LocalOpening} from './offline-hand-accounting.ts';
 import {suggestNextDealer} from './poker/hand-start-layout.ts';
 import {carriedOpening,observedRebuys,observedSeatMoves,projectCashRebuys,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
-export const offlineHandLimit=12;
+import {sessionHandLimit} from './sharded-hand-cache.ts';
+export const offlineHandLimit=sessionHandLimit;
 export type HandQueue={v:2;session:string;owner:string;id:string;room:string;at:number;hands:HandJournal[]};
 export const queueTail=(q:HandQueue)=>q.hands[q.hands.length-1];
 export const pendingQueue=(q:HandQueue)=>q.hands.some(h=>pendingHand(h)||pendingBoundary(h));
@@ -66,7 +67,7 @@ export function replaceQueueTail(q:HandQueue,record:HandJournal,next:HandJournal
 }
 export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=Date.now(),rebuys:ObservedRebuy[]=[],moves:SeatMove[]=[],eliminations:ObservedElimination[]=[],entries:ObservedTournamentEntry[]=[]){
  readHandQueue(JSON.stringify(q),q.session,now);
- if(q.hands.length>=offlineHandLimit)throw Error('Twelve local hands are queued. Reconnect and reconcile before continuing.');
+ if(q.hands.length>=offlineHandLimit)throw Error('The local hand queue is full. Reconnect and reconcile before continuing.');
  const prev=queueTail(q);
  if(prev.terminal)throw Error('The tournament finish is already recorded.');
  if(!prev.result||!prev.stack||!localHandId(handId)||prev.number>=1000000)throw Error('Finish the previous local hand first.');

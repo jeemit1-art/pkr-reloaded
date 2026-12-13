@@ -13,7 +13,8 @@ import {Action,Panel} from './NativeWorkspace';
 import {getOfflineScope,getMe,getRoomDetail,getLiveGame,getHands,getStackBaseline,getTournament,syncOfflineStart,syncOfflineResult,syncOfflineTournamentFinish,syncObservedAction,syncObservedBoard,nativeEnvironment} from './api';
 import {verifyLive,parseCount,parseCents} from './host-records';
 import {parseBoard} from './game-tools-logic';
-import {offlineCache,offlineLifetime} from './offline-cache';
+import {offlineLifetime} from './offline-cache';
+import {shardedHandCache} from './sharded-hand-cache';
 import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,tournamentEntryRevision,checkCashHand,prepareHand,prepareNextHand,startLocalHand,confirmExpiredBoundary,pendingBoundary,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult,readHandJournal,pendingHand,addObservation,setObservedBoard,observedPot,handPrefix,observedContext,observedStreets,observedActions,type HandJournal,type Observation} from './offline-hand';
 
 import {localLayout,withVerifiedStacks,localAccounting,localCompletion,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
@@ -25,7 +26,7 @@ import {originalCashRows,type ObservedRebuy,type SeatMove} from './cash-hand-tra
 const storage={get:(k:string)=>SecureStore.getItemAsync(k),set:(k:string,v:string)=>SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}),remove:(k:string)=>SecureStore.deleteItemAsync(k)};
 // Pending observations must not be evicted merely because the offline lease
 // expired. They remain available for authenticated online reconciliation.
-const cache=offlineCache(storage,'pkr_hands_'+nativeEnvironment,true,120);
+const cache=shardedHandCache(storage,'pkr_hands_'+nativeEnvironment);
 export const clearOfflineHands=()=>cache.clear();
 const digest=(s:string)=>Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,s);
 const receipts=(t:TournamentReview)=>receiptRows(t.rebuys.map(r=>[r.id,r.player_name,r.type,r.chips,r.amount_paid,r.created_at]));
@@ -113,8 +114,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  }
  async function storeQueue(expected:HandQueue,next:HandQueue|null){
   await assertQueue(expected);
-  if(next)await cache.save(next.session,next.id,next.at,JSON.stringify(next));
-  else await cache.forget(expected.session,expected.id);
+  if(next)await cache.save(next.session,next.id,next.at,JSON.stringify(next),JSON.stringify(expected));
+  else await cache.forget(expected.session,expected.id,JSON.stringify(expected));
   if(active.current){
    const remaining=records.filter(x=>x.id!==expected.id);
    if(next)remaining.push(next);
