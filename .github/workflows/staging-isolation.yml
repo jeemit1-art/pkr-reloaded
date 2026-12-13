@@ -7,6 +7,16 @@ on:
       - 'frontend/**'
       - '.github/workflows/staging-isolation.yml'
   workflow_dispatch:
+    inputs:
+      deploy_offline_staging:
+        description: 'Deploy reviewed exact commit to isolated staging Worker only'
+        type: boolean
+        default: false
+        required: true
+      expected_commit:
+        description: 'Reviewed 40-character commit SHA, must equal selected branch head'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -48,6 +58,7 @@ jobs:
           python3 worker/scripts/test-mobile-release-migration.py
           python3 worker/scripts/test-hand-blind-terms-migration.py
           python3 worker/scripts/test-offline-guest-transaction.py
+          python3 worker/scripts/test-offline-staging-deploy.py
           python3 -m py_compile worker/scripts/cutover-room-merge-index.py
       - name: Test additive club planning schema in disposable SQLite
         run: python3 worker/scripts/test-club-planning-migration.py
@@ -110,3 +121,31 @@ jobs:
       - name: Verify frontend Preview production build
         working-directory: frontend
         run: npm run build
+
+  deploy-offline-staging:
+    needs: [staging-isolation, frontend-preview-build]
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && inputs.expected_commit == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Owner must configure required reviewers and a dedicated staging credential
+    # on this environment before approval. Never supply the production token.
+    environment: pkr-offline-staging
+    concurrency:
+      group: pkr-offline-staging-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install pinned Worker dependencies before providing credentials
+        working-directory: worker
+        run: npm ci --no-audit --no-fund
+      - name: Confirm selected head and stage only
+        working-directory: worker
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/deploy-offline-staging.py --expected-commit "$EXPECTED_COMMIT" --deploy

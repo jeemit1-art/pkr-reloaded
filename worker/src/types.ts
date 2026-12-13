@@ -4,6 +4,7 @@ export interface Env {
   DB: D1Database;
   FRONTEND_URL: string;
   PKR_ENV?: 'production' | 'staging';
+  PKR_RELEASE_COMMIT?: string;
   // Enable only after native OAuth migration and device acceptance.
   PKR_NATIVE_GOOGLE?: string;
   // Activated only after the isolated RSVP schema is verified.
