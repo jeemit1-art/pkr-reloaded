@@ -35,7 +35,7 @@ test('LAN rejects public and malformed destinations',()=>{
  assert.throws(()=>privateAddress('8.8.8.8'));assert.throws(()=>privateAddress('192.168.1.050'));
 });
 
-import {beginLivePrimary,advanceLivePrimary,primaryReady,liveFrame,acknowledgeLivePrimary,readLiveCheckpoint,emergencyPromote,retireLivePrimary} from '../src/peer-live-replication.ts';
+import {beginLivePrimary,advanceLivePrimary,primaryReady,liveFrame,acknowledgeLivePrimary,readLiveCheckpoint,emergencyPromote,retireLivePrimary,confirmLiveRelease} from '../src/peer-live-replication.ts';
 import {addPreparedTournamentGuest} from '../src/offline-hand-queue.ts';
 import {createHash} from 'node:crypto';
 const sha=s=>createHash('sha256').update(s).digest('hex');
@@ -63,7 +63,13 @@ test('live replica acknowledges only exact durable checkpoint; duplicate accepte
  assert.equal(queueTail(emergencyPromote(replica,true,now+2)).peer,undefined);
  const confirmed=acknowledgeLivePrimary(second,ack(raw2,2),sha(raw2),now+2),retired=retireLivePrimary(confirmed,now+2);
  assert.equal(queueTail(retired).peer.role,'retired');
- assert.equal(readLiveCheckpoint(replica,liveFrame(retired,now+2),ip2,now+2).released,true);
+ const release=liveFrame(retired,now+2),received=readLiveCheckpoint(replica,release,ip2,now+2);
+ assert.equal(received.released,true);assert.equal(queueTail(received.next).peer.role,'released');
+ assert.deepEqual(readLiveCheckpoint(received.next,release,ip2,now+3).next,received.next);
+ assert.throws(()=>readLiveCheckpoint(received.next,raw2,ip2,now+3));
+ assert.throws(()=>emergencyPromote(received.next,true,now+3));
+ const resumed=confirmLiveRelease(received.next,now+3);assert.equal(queueTail(resumed).peer,undefined);
+ assert.throws(()=>readLiveCheckpoint(resumed,release,ip2,now+3));
  assert.throws(()=>advanceLivePrimary(second,second,now+2));
 });
 test('initial tournament guest uses exact starting chips and fee and persists through live checkpoint',()=>{

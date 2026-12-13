@@ -128,7 +128,7 @@ it('carries forward only explicitly observed additional chips with exact predece
 import {tournamentGuestCreditSQL,tournamentGuestCreditBindings,offlineGuestInsertSQL,offlineGuestBindings} from './offline-guest-store';
 it('initial tournament registration binds the configured chips and fee, rejects late or mismatched entry',()=>{
  const guest:[string,number,string,number,number]=['manual_offline_00000000-0000-4000-8000-000000000003',3,'New guest',100,1000];
- const raw={...start,expected_tournament_entries_revision:'a'.repeat(64),expected_roster:[...roster,[guest[0],3,1,guest[2]]],opening_stacks:[...start.opening_stacks,[guest[0],3,100]],tournament_guests:[guest],tournament_guest_terms:[100,1000]};
+ const raw={...start,sb_seat:3,bb_seat:2,expected_tournament_entries_revision:'a'.repeat(64),expected_roster:[...roster,[guest[0],3,1,guest[2]]],opening_stacks:[...start.opening_stacks,[guest[0],3,100]],tournament_guests:[guest],tournament_guest_terms:[100,1000]};
  const reviewed=reviewedOfflineStart(raw);
  expect(reviewed.tournamentGuests).toEqual([guest]);
  expect(tournamentGuestCreditSQL.match(/\?/g)?.length).toBe(tournamentGuestCreditBindings('g',[100,1000],2,[guest]).length);

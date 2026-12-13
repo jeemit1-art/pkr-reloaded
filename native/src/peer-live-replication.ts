@@ -46,7 +46,7 @@ export function acknowledgeLivePrimary(q:HandQueue,raw:string,hash:string,now=Da
 export function readLiveCheckpoint(current:HandQueue,raw:string,localIP:string,now=Date.now()){
  if(raw.length>maxPeerPayload)throw Error('Checkpoint exceeds the transfer limit.');
  const p=queueTail(current).peer,f=JSON.parse(raw) as Frame;
- if(!p||!['standby','replica'].includes(p.role)||f?.v!==2||!['checkpoint','release'].includes(f.kind)||f.pair!==p.pair||!Number.isSafeInteger(f.sequence)||f.sequence<1||privateAddress(f.target)!==privateAddress(localIP)||privateAddress(f.source)===f.target)throw Error('Checkpoint does not match the reserved standby.');
+ if(!p||!['standby','replica','released'].includes(p.role)||f?.v!==2||!['checkpoint','release'].includes(f.kind)||f.pair!==p.pair||!Number.isSafeInteger(f.sequence)||f.sequence<1||privateAddress(f.target)!==privateAddress(localIP)||privateAddress(f.source)===f.target)throw Error('Checkpoint does not match the reserved standby.');
  const incoming=readHandQueue(JSON.stringify(f.queue),'peer-transfer',now);
  if(incoming.owner!==current.owner||incoming.id!==current.id||incoming.room!==current.room||incoming.hands.some(h=>h.peer))throw Error('Checkpoint belongs to a different game or host.');
  if(p.role==='standby'){
@@ -55,17 +55,27 @@ export function readLiveCheckpoint(current:HandQueue,raw:string,localIP:string,n
   const old=p.live!;
   if(f.source!==old.source||f.target!==old.target||f.sequence<old.sequence||f.sequence>old.sequence+1)throw Error('Checkpoint is stale, missing or from another source.');
   if(f.sequence===old.sequence){
-   if(f.kind!=='checkpoint'||!equal(canonical(current),canonical(incoming)))throw Error('Two different histories have the same checkpoint sequence.');
+   if(f.kind!==(p.role==='released'?'release':'checkpoint')||!equal(canonical(current),canonical(incoming)))throw Error('Two different histories have the same checkpoint sequence.');
   }else{
+   if(p.role==='released')throw Error('Recording authority has already been released; reject further checkpoints.');
+   if(f.kind==='release'&&!equal(canonical(current),canonical(incoming)))throw Error('A release must match the last acknowledged journal exactly.');
    if(incoming.hands.length<current.hands.length||incoming.hands.length>current.hands.length+1||!equal(canonical(current).hands.slice(0,-1),canonical(incoming).hands.slice(0,current.hands.length-1))||incoming.hands[current.hands.length-1]?.hand!==queueTail(current).hand)throw Error('Checkpoint rewrites a previous hand.');
   }
  }
  const at=Math.min(current.at,incoming.at),next=readHandQueue(JSON.stringify({...incoming,at,session:current.session,hands:incoming.hands.map(h=>({...h,at,session:current.session}))}),current.session,now);
  const live:Live={source:f.source,target:f.target,sequence:f.sequence,acknowledged:f.sequence};
- return {next:f.kind==='release'?next:update(next,{role:'replica',pair:p.pair,secret:p.secret,live},now),source:f.source,sequence:f.sequence,pair:p.pair,released:f.kind==='release'};
+ return {next:update(next,{role:f.kind==='release'?'released':'replica',pair:p.pair,secret:p.secret,live},now),source:f.source,sequence:f.sequence,pair:p.pair,released:f.kind==='release'};
 }
 export function emergencyPromote(q:HandQueue,sourcePhysicallyDisabled:boolean,now=Date.now()){
  const p=queueTail(q).peer;
  if(p?.role!=='replica'||!p.live||p.live.acknowledged!==p.live.sequence||!sourcePhysicallyDisabled)throw Error('A saved backup and confirmation that the original host is disabled are required.');
+ return update(q,undefined,now);
+}
+
+// Keep a durable receipt on the receiving device until the operator resumes.
+// Repeated release frames can then be acknowledged after network loss/restart.
+export function confirmLiveRelease(q:HandQueue,now=Date.now()){
+ const p=queueTail(q).peer;
+ if(p?.role!=='released'||!p.live||p.live.sequence!==p.live.acknowledged)throw Error('No verified release receipt is saved on this device.');
  return update(q,undefined,now);
 }

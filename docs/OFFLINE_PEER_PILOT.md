@@ -26,3 +26,9 @@ Do not treat a passed unit test or a transmitted TCP frame as physical acceptanc
 | Tournament | Register a fictional free and paid initial guest; reconcile chip total, fee and hand history; reject late and duplicate registration |
 | Production | Confirm staging acceptance and backup/schema checks, merge reviewed head, dispatch guarded production Worker release without legacy reconciliation, enable guest capability only after verified schema and exact-head device acceptance |
 Do not claim physical testing from a unit test, emulator, TCP acknowledgement or successful APK compilation. No new schema is needed solely for initial guest registration; existing actor, stack, settlement and revision migrations are mandatory before activation.
+
+
+## Release recovery and transaction rehearsal
+A received planned release remains a durable, read-only receipt. The receiver can restart its listener and acknowledge the exact same release sequence again if an acknowledgement was lost. A different or later sequence is rejected. The host explicitly confirms resume on the receiver after stopping its listener. The old primary remains fenced even if the acknowledgement never returns; never erase its journal to bypass the fence. A restarted listener uses the persisted paired address rather than requiring the operator to remember it.
+
+CI executes the real guest-credit, player, directory, hand-start, opening and count-audit SQL in disposable SQLite with the shipped schema and migrations. It verifies both zero-fee and paid entries, revision creation, actor attribution, duplicate requests, case-insensitive conflicts, occupied seats, changed fee, late level and rollback even when the final hand roster is invalid. This is a transaction rehearsal, not a remote migration or proof of device acceptance.
