@@ -1,5 +1,7 @@
+import {liveRefresh} from './live-refresh';
+import {finaliseReviewed} from './settlement-review';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {AppState,ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {Action,Panel,openWebWorkspace,palette} from './NativeWorkspace';
 import GameTools from './GameTools';
 import TournamentWorkspace from './TournamentWorkspace';
@@ -29,18 +31,28 @@ function confirm(title:string,message:string,action:()=>void){
 function playerEqual(a:LivePlayer,b:LivePlayer){return a.user_id===b.user_id&&a.display_name===b.display_name&&a.seat_number===b.seat_number&&a.buy_ins===b.buy_ins&&a.buy_in_total===b.buy_in_total&&a.cashout===b.cashout&&a.revision===b.revision;}
 export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string;gameId:string;memberId:string;refreshKey:number}){
  const [game,setGame]=useState<LiveDetail|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const watcher=useRef<ReturnType<typeof liveRefresh<LiveDetail>>|null>(null);
+ const previousKey=useRef(refreshKey);
  useEffect(()=>{
-  let active=true,busy=false;
-  const refresh=async()=>{
-   if(busy||!active)return;busy=true;
-   try{const data=verifyLive(await getLiveGame(gameId),roomId,gameId);if(active){setGame(data);setError('')}}
-   catch(e){if(active){setGame(null);setError(errorText(e))}}finally{busy=false;if(active)setLoading(false)}
+  setGame(null);setLoading(true);setError('');
+  const poll=liveRefresh(async()=>verifyLive(await getLiveGame(gameId),roomId,gameId),
+   data=>{setGame(data);setError('');setLoading(false)},
+   (e,delay)=>{setGame(null);setError(errorText(e)+' Retrying in '+delay/1000+' seconds.');setLoading(false)});
+  watcher.current=poll;
+  const foreground=(state:string)=>{
+   if(state!=='active'){setGame(null);setLoading(true)}
+   poll.foreground(state==='active');
   };
-  void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>{active=false;clearInterval(timer)};
- },[roomId,gameId,refreshKey]);
+  const subscription=AppState.addEventListener('change',foreground);
+  foreground(AppState.currentState??'active');
+  return()=>{subscription.remove();poll.stop();watcher.current=null};
+ },[roomId,gameId,memberId]);
+ useEffect(()=>{
+  if(previousKey.current!==refreshKey){previousKey.current=refreshKey;void watcher.current?.refresh()}
+ },[refreshKey]);
  const self=game?.players.find(p=>p.user_id===memberId);
  return <Panel title="Live table" kicker="SAVED GAME RECORD">
-  {loading?<ActivityIndicator color={palette.navy}/>:error?<Text accessibilityRole="alert" style={s.notice}>{error}</Text>:game&&<>
+  {loading?<ActivityIndicator color={palette.navy}/>:error?<><Text accessibilityRole="alert" style={s.notice}>{error}</Text><Action label="Retry now" secondary onPress={()=>{setLoading(true);void watcher.current?.refresh()}}/></>:game&&<>
    <Body>{savedDate(game.scheduled_at)} · {game.status}</Body>
    {self?<View style={s.ledger}><Stat label="Your recorded buy-ins" value={currency(self.buy_in_total)}/><Stat label="Your cash-out" value={currency(self.cashout)}/></View>:<Body>Your account is not linked to a seated player yet. Ask your host if your seat is missing.</Body>}
    <SeatMap game={game}/>
@@ -187,9 +199,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
    confirm('Finalise cash game?','Record final results and settlement obligations only. No money will be transferred.',()=>void run(async()=>{
     const latest=await fresh(id);
     if(JSON.stringify(reviewedCashClose(latest))!==JSON.stringify(expected))throw Error('Saved amounts or seats changed. Review them again.');
-    const response=await closeSavedCash(id,expected,key);
-    if(response.game_id!==id||!response.settlement_id||response.variance!==0)throw Error('Settlement response not verified.');
-    const saved=await fresh(id);if(saved.status!=='settled')throw Error('Game closure was not verified.');
+    await finaliseReviewed(expected,()=>closeSavedCash(id,expected,key),()=>fresh(id));
    }));
   }catch(e){setNotice(errorText(e));}
  }

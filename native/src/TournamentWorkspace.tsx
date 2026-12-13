@@ -1,3 +1,6 @@
+import {StageEditor,AllocationEditor} from './StageEditor';
+import {finaliseReviewed} from './settlement-review';
+import {verifyLive} from './host-records';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Action,Panel,palette} from './NativeWorkspace';
@@ -65,11 +68,9 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
   retry.current={review_id:id,key};
   confirm('Finalise reviewed records?',review.positions.length+' participants · recorded in and out '+currency(review.total_buyins)+'. Save final results and outstanding settlement records only. PKR does not transfer money.',()=>void run(async()=>{
    const latest=verifyTournamentReview(await api.getNativeTournamentReview(game.id),game.event_id,game.id);
-   if(latest.review_id!==id||!latest.close)throw Error('Saved records changed.');
-   const saved=await api.closeNativeTournament(game.id,id,key);
-   if(saved.game_id!==game.id||saved.review_id!==id||!saved.settlement_id||saved.variance!==0)throw Error('Final results were not verified.');
-   const result=await api.getLiveGame(game.id);
-   if(result.id!==game.id||result.event_id!==game.event_id||result.status!=='settled')throw Error('Game closure could not be verified.');
+   if(!alive.current||latest.review_id!==id||JSON.stringify(latest.close)!==JSON.stringify(review))throw Error('Saved records changed.');
+   await finaliseReviewed(review.positions,()=>api.closeNativeTournament(game.id,id,key),
+    async()=>verifyLive(await api.getLiveGame(game.id),game.event_id,game.id),id);
    retry.current=null;
   },true));
  }
@@ -89,8 +90,8 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
     {form.rebuy&&<Field label="Additional entry cutoff stage" value={form.rebuyLevels} change={v=>change('rebuyLevels',v)} disabled={off}/>}
     <Action label={'Add-ons '+(form.addon?'enabled':'disabled')} secondary disabled={off} onPress={()=>change('addon',!form.addon)}/>
     {form.addon&&<Field label="Recorded add-on chips" value={form.addonChips} change={v=>change('addonChips',v)} disabled={off}/>}
-    <Field label="Saved stages: small,big,ante,seconds (or break,seconds)" value={form.levels} change={v=>change('levels',v)} multiline disabled={off}/>
-    <Field label="Saved allocation percentages, in finishing order" value={form.payouts} change={v=>change('payouts',v)} disabled={off}/>
+    <StageEditor value={form.levels} change={v=>change('levels',v)} disabled={off}/>
+    <AllocationEditor seats={view.seats} value={form.payouts} change={v=>change('payouts',v)} disabled={off}/>
     <Action label="Review and save configuration" disabled={off} onPress={saveSetup}/>
     <Text style={s.title}>Saved presets</Text>{!!presetError&&<Small>{presetError}</Small>}
     {presets.map(p=><View key={p.id} style={s.record}><Text style={s.label}>{p.name}</Text><Action label="Load into review form" secondary disabled={off} onPress={()=>setForm(setupForm(p.config))}/><Action label="Remove preset" secondary disabled={off} onPress={()=>confirm('Remove saved preset?',p.name+' · No previous game changes.',()=>void run(async()=>{if(!(await api.deleteTournamentPreset(game.event_id,p.id)).ok)throw Error('Preset removal not confirmed.');await load()}))}/></View>)}

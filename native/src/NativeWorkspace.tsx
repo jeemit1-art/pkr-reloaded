@@ -1,8 +1,9 @@
+import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Linking,Pressable,StyleSheet,Text,View} from 'react-native';
 import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,nativeWebOrigin,nativeEnvironment} from './api';
 import type {Room,RoomMember} from './api';
-import {currency,isCents,savedDate,verifyGames,verifyDetail,personalGames,personalResult,personalLedger,paymentStatus,paymentAction} from './records';
+import {verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGames,personalResult,personalLedger,paymentStatus,paymentAction} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction} from './records';
 
 export const palette={bg:'#F4F6F8',paper:'#FFFFFF',ink:'#14242C',navy:'#122832',muted:'#52646E',line:'#D8E0E4',coral:'#F27457',soft:'#FFF1ED',positive:'#08784F',negative:'#B42318'};
@@ -127,8 +128,13 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;me
    if(!alive.current)return;
    const projection=personalLedger(records,roomId,memberId),row=projection.items.find(r=>r.transfer.id===id&&r.game.id===gameId);
    if(!row||control.game_id!==gameId||row.transfer.amount!==expected.transfer.amount||row.transfer.status!==expected.transfer.status||row.transfer.from!==expected.transfer.from||row.transfer.to!==expected.transfer.to||!paymentAction(row.transfer,memberId,control.enabled).includes(action))throw Error('This payment is not available for that action. Refresh or ask your host.');
-   const result=await respondToPayment(gameId,id,action);
-   if(!result.ok)throw Error('Payment status not confirmed by PKR.');
+   const result=await respondToPayment(gameId,id,action).catch(e=>{
+    if(e instanceof UnconfirmedWrite)return null;
+    throw e;
+   });
+   if(!alive.current)return;
+   const updated=await getRoomLedger(roomId).catch(()=>{throw Error('Could not verify the payment update. Refresh before trying again.')});
+   verifyPaymentUpdate(row.transfer,action,memberId,result,updated,roomId);
    if(alive.current)setNotice('Payment status recorded. No money was transferred by PKR.');
   }catch(e){if(alive.current)setNotice(errorText(e))}
   finally{lock.current=false;if(alive.current){setBusy(false);setReload(n=>n+1)}}

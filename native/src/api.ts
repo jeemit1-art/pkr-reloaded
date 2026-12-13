@@ -1,3 +1,4 @@
+import {UnconfirmedWrite,type Receipt} from './settlement-review';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {base64url,decodePending,googleMessage,nativeCallback,parseGoogleReturn,type PendingGoogle} from './google-flow';
@@ -180,7 +181,10 @@ async function raw<T>(
     headers:{'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},
     ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
   });
-  let response=await request(token);
+  let response=await request(token).catch(error=>{
+    if(method==='GET'||epoch!==generation)throw error;
+    throw new UnconfirmedWrite(error instanceof Error?error.message:'Update not confirmed.');
+  });
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   // Only replay reads after authentication renewal. A write must be
   // explicitly retried after the current server record has been checked.
@@ -196,9 +200,10 @@ async function raw<T>(
       if(method!=='GET')throw new Error('PKR needs to refresh your sign-in. No update was confirmed. Refresh the saved record before retrying.');
       throw new SessionExpired('Your PKR session expired. Sign in again with Google or recover your existing account.');
     }
-    throw new Error(requestFailure(response.status,error,method));
+    const Failure=method!=='GET'&&response.status>=500?UnconfirmedWrite:Error;
+    throw new Failure(requestFailure(response.status,error,method));
   }
-  const data=await response.json().catch(()=>{throw new Error('PKR returned an unreadable response. '+(method==='GET'?'Refresh and try again.':'The update was not confirmed. Refresh its current status before retrying.'));}) as T;
+  const data=await response.json().catch(()=>{const Failure=method==='GET'?Error:UnconfirmedWrite;throw new Failure('PKR returned an unreadable response. '+(method==='GET'?'Refresh and try again.':'The update was not confirmed. Refresh its current status before retrying.'));}) as T;
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   return data;
 }
@@ -352,7 +357,7 @@ export type TournamentState={status:string;current_level:number;level_started_at
 export type TournamentReview={state:TournamentState|null;levels:{level_num:number;small_blind:number;big_blind:number;duration_secs:number}[];rebuys:{id:string;player_name:string;type:string;amount_paid:number}[];eliminations:{player_name:string;finishing_position:number}[];prize_pool_cents:number|null;payouts:{position?:number;amount?:number}[];payout_error:string|null};
 const gamePath=(id:string)=>'/games/'+encodeURIComponent(id);
 const handPath=(id:string,h:string)=>gamePath(id)+'/hands/'+encodeURIComponent(h);
-export const closeSavedCash=(id:string,expected:ReturnType<typeof import('./game-tools-logic').reviewedCashClose>,key:string)=>raw<{game_id:string;settlement_id:string;variance:number}>(gamePath(id)+'/settle-saved',{method:'POST',body:{expected,idempotency_key:key},retry:false});
+export const closeSavedCash=(id:string,expected:ReturnType<typeof import('./game-tools-logic').reviewedCashClose>,key:string)=>raw<Receipt>(gamePath(id)+'/settle-saved',{method:'POST',body:{expected,idempotency_key:key},retry:false});
 export const getHands=(id:string)=>raw<NativeHand[]>(gamePath(id)+'/hands?limit=20');
 export const startHand=(id:string,body:{dealer_seat:number;sb_seat:number;bb_seat:number;mode:'full'|'manual';straddle:number;expected_hand_no:number})=>raw<{id:string}>(gamePath(id)+'/hands',{method:'POST',body,retry:false});
 export const saveHandBoard=(id:string,h:string,board:string[],expected_board:string[])=>raw<{ok:boolean}>(handPath(id,h)+'/board',{method:'PUT',body:{board,expected_board},retry:false});
@@ -395,7 +400,7 @@ export const getNativeTournamentReview=(id:string)=>raw<NativeTournamentReview>(
 export const saveNativeTournamentSetup=(id:string,review_id:string,config:TournamentPresetConfig)=>raw<{ok:boolean}>(nativeTournamentPath(id)+'setup',{method:'POST',body:{review_id,config},retry:false});
 export const saveNativeTournamentSeat=(id:string,review_id:string,user_id:string,seat_number:number)=>raw<{ok:boolean}>(nativeTournamentPath(id)+'seat',{method:'POST',body:{review_id,user_id,seat_number},retry:false});
 export const saveNativeTournamentEntry=(id:string,review_id:string,user_id:string,registered:boolean)=>raw<{ok:boolean}>(nativeTournamentPath(id)+'entry',{method:'POST',body:{review_id,user_id,registered},retry:false});
-export const closeNativeTournament=(id:string,review_id:string,idempotency_key:string)=>raw<{game_id:string;review_id:string;settlement_id:string;variance:number}>(nativeTournamentPath(id)+'close',{method:'POST',body:{review_id,idempotency_key},retry:false});
+export const closeNativeTournament=(id:string,review_id:string,idempotency_key:string)=>raw<Receipt>(nativeTournamentPath(id)+'close',{method:'POST',body:{review_id,idempotency_key},retry:false});
 export const getTournamentPresets=(id:string)=>raw<{presets:TournamentPreset[]}>(clubPath(id)+'/tournament-presets');
 export const saveTournamentPreset=(id:string,name:string,config:TournamentPresetConfig)=>raw<{ok:boolean;id:string}>(clubPath(id)+'/tournament-presets',{method:'POST',body:{name,config},retry:false});
 export const deleteTournamentPreset=(id:string,preset:string)=>raw<{ok:boolean}>(clubPath(id)+'/tournament-presets/'+encodeURIComponent(preset),{method:'DELETE',retry:false});

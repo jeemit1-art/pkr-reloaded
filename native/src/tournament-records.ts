@@ -67,13 +67,41 @@ const cents=(v:unknown)=>typeof v==='number'&&integer(v,0,Number.MAX_SAFE_INTEGE
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 export function verifyTournamentReview(r:TournamentReview,room:string,game:string){
  if(!r||r.game_id!==game||r.event_id!==room||!(/^[a-f0-9]{64}$/).test(r.review_id)||!integer(r.seats,2,15)||!validatedTournamentPreset(r.config)||typeof r.setup_allowed!=='boolean'||typeof r.entry_allowed!=='boolean'||!Array.isArray(r.players)||r.players.length>100||new Set(r.players.map(p=>p?.user_id)).size!==r.players.length||r.players.some(p=>!p||!id(p.user_id)||!id(p.display_name)||!cents(p.buy_ins)||!cents(p.buy_in_total)||!(p.cashout===null||cents(p.cashout))||!(p.seat_number===null||integer(p.seat_number,1,r.seats))))throw Error('Saved tournament review could not be verified.');
+ const occupied=r.players.filter(p=>p.seat_number!==null);
+ if(new Set(occupied.map(p=>p.seat_number)).size!==occupied.length||
+    r.players.some(p=>p.buy_ins===0&&(p.buy_in_total!==0||p.cashout!==null)))throw Error('Check saved seats and entry records.');
  if(r.close!==null){
   const c=r.close,registered=r.players.filter(p=>p.buy_ins>0);
-  if(!c||!Array.isArray(c.positions)||c.positions.length<2||c.positions.length!==registered.length||!cents(c.total_buyins)||c.total_buyins!==c.total_cashouts||c.variance!==0||new Set(c.positions.map(p=>p?.user_id)).size!==c.positions.length||c.positions.some((p,i)=>!p||p.place!==i+1||!registered.some(s=>s.user_id===p.user_id&&s.display_name===p.display_name)||!cents(p.buy_ins)||!cents(p.buy_in_total)||!cents(p.cashout)||!Number.isSafeInteger(p.net)||p.net!==p.cashout-p.buy_in_total)||c.positions.reduce((sum,p)=>sum+p.buy_in_total,0)!==c.total_buyins||c.positions.reduce((sum,p)=>sum+p.cashout,0)!==c.total_cashouts)throw Error('Final results could not be reconciled.');
+  if(r.game_status!=='active'||r.state_status!=='paused'||r.entry_allowed||r.setup_allowed||!c||!Array.isArray(c.positions)||c.positions.length<2||c.positions.length!==registered.length||!cents(c.total_buyins)||c.total_buyins!==c.total_cashouts||c.variance!==0||new Set(c.positions.map(p=>p?.user_id)).size!==c.positions.length||c.positions.some((p,i)=>!p||p.place!==i+1||!registered.some(s=>s.user_id===p.user_id&&s.display_name===p.display_name&&s.seat_number!==null&&
+    (s.cashout===null||s.cashout===p.cashout)&&
+    ((s.buy_ins===p.buy_ins&&s.buy_in_total===p.buy_in_total)||
+     (s.buy_ins===1&&s.buy_in_total===r.config.buy_in_amount&&p.buy_ins>1&&p.buy_in_total>=s.buy_in_total&&(r.config.rebuy_allowed||r.config.addon_allowed))))||!cents(p.buy_ins)||!cents(p.buy_in_total)||!cents(p.cashout)||!Number.isSafeInteger(p.net)||p.net!==p.cashout-p.buy_in_total)||c.positions.reduce((sum,p)=>sum+p.buy_in_total,0)!==c.total_buyins||c.positions.reduce((sum,p)=>sum+p.cashout,0)!==c.total_cashouts)throw Error('Final results could not be reconciled.');
  }
  return r;
 }
 export function verifyTournamentPresets(r:{presets:TournamentPreset[]},room:string){
  if(!Array.isArray(r?.presets)||r.presets.length>30||new Set(r.presets.map(p=>p?.id)).size!==r.presets.length||r.presets.some(p=>!p||!id(p.id)||p.event_id!==room||!id(p.name)||!validatedTournamentPreset(p.config)))throw Error('Saved presets could not be verified.');
  return r.presets;
+}
+
+export function stageSummary(levels:string){
+ const rows=levels.split('\n');
+ const seconds=rows.map(row=>row.split(',').at(-1)??'');
+ const total=seconds.every(s=>/^\d+$/.test(s)&&integer(Number(s),30,7200))?
+  seconds.reduce((n,s)=>n+Number(s),0):null;
+ const breaks=rows.filter(row=>row.startsWith('break,')).length;
+ return {rounds:rows.length-breaks,breaks,total};
+}
+export function editStages(levels:string,index:number,action:'round'|'break'|'remove'){
+ const rows=levels.split('\n');
+ if(!integer(index,0,rows.length-1))return levels;
+ if(action==='remove'){
+  if(rows.length===1||(!rows[index].startsWith('break,')&&stageSummary(levels).rounds===1))return levels;
+  rows.splice(index,1);
+ }else{
+  if(rows.length>=100)return levels;
+  const previous=rows.slice(0,index+1).reverse().find(row=>!row.startsWith('break,'));
+  rows.splice(index+1,0,action==='break'?'break,600':previous??'25,50,0,900');
+ }
+ return rows.join('\n');
 }
