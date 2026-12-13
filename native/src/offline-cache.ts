@@ -8,25 +8,26 @@ const chunkSize=1600,maxParts=20;
 type Store={get:(key:string)=>Promise<string|null>;set:(key:string,value:string)=>Promise<void>;remove:(key:string)=>Promise<void>};
 type Header={v:1;scope:string;id:string;at:number;bank:0|1;parts:number};
 const ascii=(s:string)=>s.replace(/[^\x00-\x7F]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-const validParts=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1&&v<=maxParts;
-function header(raw:string|null):Header|null{
+const validParts=(v:unknown,limit=maxParts):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1&&v<=limit;
+function header(raw:string|null,limit=maxParts):Header|null{
  if(raw===null)return null;
  const h=JSON.parse(raw);
  if(h?.v!==1||typeof h.scope!=='string'||!h.scope||typeof h.id!=='string'||!h.id||
-    !Number.isSafeInteger(h.at)||h.at<0||(h.bank!==0&&h.bank!==1)||!validParts(h.parts))
+    !Number.isSafeInteger(h.at)||h.at<0||(h.bank!==0&&h.bank!==1)||!validParts(h.parts,limit))
   throw Error('An offline recovery slot is damaged.');
  return h;
 }
-export function offlineCache(store:Store,prefix:string,preserveExpired=false){
+export function offlineCache(store:Store,prefix:string,preserveExpired=false,partLimit=maxParts){
+ if(!Number.isSafeInteger(partLimit)||partLimit<maxParts||partLimit>120)throw Error('Invalid bounded recovery capacity.');
  let queue:Promise<unknown>=Promise.resolve();
  function serial<T>(work:()=>Promise<T>){const p=queue.then(work,work);queue=p.catch(()=>undefined);return p;}
  const head=(i:number)=>prefix+'.'+i+'.head';
  const bank=(i:number,b:number)=>prefix+'.'+i+'.'+b;
- async function headers(){return Promise.all(Array.from({length:offlineCapacity},(_,i)=>store.get(head(i)).then(header)));}
+ async function headers(){return Promise.all(Array.from({length:offlineCapacity},(_,i)=>store.get(head(i)).then(raw=>header(raw,partLimit))));}
  async function clearBank(i:number,b:number){
   const key=bank(i,b),raw=await store.get(key+'.count');
   if(raw===null)return;
-  const n=Number(raw),count=validParts(n)?n:maxParts;
+  const n=Number(raw),count=validParts(n,partLimit)?n:partLimit;
   for(let j=0;j<count;j++)await store.remove(key+'.'+j);
   await store.remove(key+'.count');
  }
@@ -40,7 +41,7 @@ export function offlineCache(store:Store,prefix:string,preserveExpired=false){
    const rows:{id:string;at:number;raw:string}[]=[];let damaged=0;
    for(let i=0;i<offlineCapacity;i++){
     try{
-     const h=header(await store.get(head(i)));
+     const h=header(await store.get(head(i)),partLimit);
      if(!h||h.scope!==scope||now<h.at||(!includeExpired&&now-h.at>=offlineLifetime))continue;
      const key=bank(i,h.bank);
      if(Number(await store.get(key+'.count'))!==h.parts)throw Error('Incomplete offline recovery.');
@@ -60,7 +61,7 @@ export function offlineCache(store:Store,prefix:string,preserveExpired=false){
    // JSON escapes all non-ASCII code units before chunking, so no storage
    // value exceeds 1600 UTF-8 bytes or contains a split surrogate pair.
    const text=ascii(raw),parts=text.match(/[\s\S]{1,1600}/g)||[];
-   if(!parts.length||parts.length>maxParts)throw Error('Offline table exceeds secure storage capacity.');
+   if(!parts.length||parts.length>partLimit)throw Error('Offline table exceeds secure storage capacity.');
    const hs=await headers();
    let i=hs.findIndex(h=>h?.scope===scope&&h.id===id);
    if(i<0)i=hs.findIndex(h=>!h||h.scope!==scope||(!preserveExpired&&at>=h.at&&at-h.at>=offlineLifetime));

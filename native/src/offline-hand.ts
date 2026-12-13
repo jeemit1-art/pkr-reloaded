@@ -9,7 +9,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number};stack?:StackEvidence;result?:LocalResult};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;continuation?:{hand:string;result:string;opening:LocalOpening[]}};stack?:StackEvidence;result?:LocalResult};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -51,6 +51,11 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  let previous=observedStreets.indexOf(r.base.street);
  for(const a of r.actions){const index=observedStreets.indexOf(a.street);if(index<previous)throw Error('Observed streets cannot go backwards.');previous=index;}
  if(r.start&&(!localHandId(r.hand)||r.mode!=='full'||!n(r.start.capacity)||r.start.capacity<2||r.start.capacity>15||!n(r.start.previous)||r.start.previous>=1000000||r.number!==r.start.previous+1||r.base.count!==0||r.base.pot!==0||r.base.board.length||(!r.stack&&(r.actions.length||r.board.length||r.result))))throw Error('Invalid prepared next hand.');
+ if(r.start?.continuation){
+  const c=r.start.continuation;
+  if(r.start.previous<1||!id(c.hand)||c.hand===r.hand||!resultId(c.result)||!Array.isArray(c.opening)||c.opening.length!==r.roster.length||
+   c.opening.some(p=>!Array.isArray(p)||p.length!==2||!r.roster.some(x=>x[1]===p[0])||!n(p[1])||p[1]<1||p[1]>1000000000)||new Set(c.opening.map(p=>p[0])).size!==c.opening.length)throw Error('Invalid previous hand closing counts.');
+ }
  validateStackEvidence(r);
  if(r.result){
   if(!resultId(r.result.id)||!Array.isArray(r.result.choices)||r.result.choices.some(x=>!Array.isArray(x)||x.some(seat=>!n(seat))))throw Error('Invalid observed result.');

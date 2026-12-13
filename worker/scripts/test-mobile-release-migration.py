@@ -199,3 +199,17 @@ assert db.execute(result_sql,rargs).rowcount==1
 assert db.execute(count_audit,('hand_result','result-fixture',1,'insert',None,'{}',g)).rowcount==1
 assert db.execute(result_sql,rargs).rowcount==0
 print("PASS: new full hand uses exact roster and opening counts; result rejects changed stacks, board and duplicate IDs.")
+
+# Guard predecessor evidence inside the same start transaction.
+prior_guard=lifecycle_sql("offlinePriorGuardSQL")
+prior_history=[list(x) for x in db.execute("SELECT id,user_id,display_name,street,action,chips,rowid,created_at FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid",(h,))]
+prior_opening=[list(x) for x in db.execute("SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=? ORDER BY seat_number",(h,))]
+pargs=('next-fixture',h,g,1,1,1,2,0,'[]',200,'result-fixture','{}','A','a',0,
+ h,g,len(prior_opening),json.dumps(prior_opening),h,g,h,g,len(prior_history),json.dumps(prior_history),h,g,'{}',g)
+assert prior_guard.count("?")==len(pargs)
+assert db.execute(prior_guard,pargs).rowcount==1
+db.execute("UPDATE hand_results SET hole_cards='{\"changed\":true}' WHERE hand_id=?",(h,))
+try: db.execute(prior_guard,pargs)
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Changed predecessor result allowed continuation")
+print("PASS: consecutive hand start rejects changed predecessor evidence.")

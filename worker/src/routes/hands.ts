@@ -1,6 +1,6 @@
 import {requiredRouteParam} from '../route-params';
 import {financialBatch} from '../financial-audit';
-import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings} from '../offline-hand-lifecycle';
+import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,type PriorHand,type PriorOpening,type PriorMove} from '../offline-hand-lifecycle';
 import {reviewedHandContext,validObservedId,validObservedBoard,observedActionInsertSQL,observedBoardSQL,observedGuardBindings,observedHandAuditSQL} from '../offline-hand';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -175,15 +175,25 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
  let body:ReturnType<typeof reviewedOfflineStart>;
  try{body=reviewedOfflineStart(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the prepared hand.'},422);}
  try{
+  const priorStatements:D1PreparedStatement[]=[];
+  if(body.predecessor){
+   const h=body.predecessor.hand;
+   const prior=await c.env.DB.prepare('SELECT h.id AS hand_id,h.game_id,h.hand_no,h.dealer_seat,h.sb_seat,h.bb_seat,h.straddle,h.board,h.pot_chips,h.mode,h.voided,r.id AS result_id,r.pot_chips AS result_pot,r.winner_name,r.winner_user_id,r.hole_cards,r.split_pot FROM hands h JOIN hand_results r ON r.hand_id=h.id AND r.game_id=h.game_id WHERE h.id=? AND h.game_id=?').bind(h,gameId).first<PriorHand>();
+   const stacks=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=? AND game_id=? ORDER BY seat_number').bind(h,gameId).all<PriorOpening>()).results;
+   const history=(await c.env.DB.prepare('SELECT id,user_id,display_name,street,action,chips,rowid AS ordinal,created_at FROM hand_actions WHERE hand_id=? AND game_id=? ORDER BY created_at,rowid').bind(h,gameId).all<PriorMove>()).results;
+   const evidence=verifyPriorOpening(gameId,body,prior,stacks,history);
+   priorStatements.push(c.env.DB.prepare(offlinePriorGuardSQL).bind(...offlinePriorBindings(gameId,body,evidence)));
+  }
+  const offset=priorStatements.length;
   const r=await financialBatch(c,gameId,'native_offline_hand_start',[
-   c.env.DB.prepare(offlineStartSQL).bind(...offlineStartBindings(gameId,body)),
+   ...priorStatements,c.env.DB.prepare(offlineStartSQL).bind(...offlineStartBindings(gameId,body)),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand',body.id,1,'insert',null,JSON.stringify({hand_no:body.previous+1,layout:body.layout}),gameId),
    c.env.DB.prepare("UPDATE games SET current_hand_no=?,current_dealer_seat=? WHERE id=? AND status='active' AND current_hand_no=?").bind(body.previous+1,body.layout.dealer,gameId,body.previous),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_counter',gameId,1,'update',JSON.stringify({hand_no:body.previous}),JSON.stringify({hand_no:body.previous+1}),gameId),
    c.env.DB.prepare(offlineOpeningSQL).bind(body.id,gameId,c.get('userId'),JSON.stringify(body.opening),gameId),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_opening_stacks',body.id,body.opening.length,'insert',null,JSON.stringify(body.opening),gameId)
   ]);
-  if(r[0]?.meta?.changes!==1||r[2]?.meta?.changes!==1||r[4]?.meta?.changes!==body.opening.length)throw Error('Hand write not confirmed');
+  if(r[offset]?.meta?.changes!==1||r[offset+2]?.meta?.changes!==1||r[offset+4]?.meta?.changes!==body.opening.length)throw Error('Hand write not confirmed');
  }catch{return c.json({error:'The hand counter, roster, game or settlement changed. Review before retrying.',code:'HAND_START_CONFLICT'},409);}
  c.header('Cache-Control','private, no-store');
  return c.json({ok:true,hand_id:body.id},201);

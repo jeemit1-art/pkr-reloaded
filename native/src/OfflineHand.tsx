@@ -13,14 +13,16 @@ import {actionFingerprint,handRoster,prepareHand,prepareNextHand,startLocalHand,
 
 import {localLayout,withVerifiedStacks,localAccounting,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
 
+import {singleHandQueue,readHandQueue,queueTail,pendingQueue,replaceQueueTail,appendLocalHand,removeConfirmedHand,offlineHandLimit,type HandQueue} from './offline-hand-queue';
+
 const storage={get:(k:string)=>SecureStore.getItemAsync(k),set:(k:string,v:string)=>SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}),remove:(k:string)=>SecureStore.deleteItemAsync(k)};
 // Pending observations must not be evicted merely because the offline lease
 // expired. They remain available for authenticated online reconciliation.
-const cache=offlineCache(storage,'pkr_hands_'+nativeEnvironment,true);
+const cache=offlineCache(storage,'pkr_hands_'+nativeEnvironment,true,120);
 export const clearOfflineHands=()=>cache.clear();
 const digest=(s:string)=>Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,s);
 export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onBlocked,onChanged}:{gameId?:string;roomId?:string;memberId?:string;connected:boolean;disabled?:boolean;onBlocked?:(v:boolean)=>void;onChanged?:()=>void}){
- const {palette}=useTheme(),[records,setRecords]=useState<HandJournal[]>([]),[selected,setSelected]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[attempt,setAttempt]=useState(0),[tick,setTick]=useState(Date.now());
+ const {palette}=useTheme(),[records,setRecords]=useState<HandQueue[]>([]),[selected,setSelected]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[attempt,setAttempt]=useState(0),[tick,setTick]=useState(Date.now());
  const [seat,setSeat]=useState<number|null>(null),[street,setStreet]=useState<Observation['street']>('pre'),[action,setAction]=useState<Observation['action']>('check'),[chips,setChips]=useState('0'),[board,setBoard]=useState('');
  const [dealer,setDealer]=useState<number|null>(null),[counts,setCounts]=useState<Record<number,string>>({}),[choices,setChoices]=useState<Record<number,number[]>>({}),[loaded,setLoaded]=useState(false);
  const active=useRef(false),lock=useRef(false);
@@ -30,11 +32,11 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    try{
     const scope=await getOfflineScope();
     if(!scope){if(live){setRecords([]);onBlocked?.(false);setLoaded(true)}return}
-    const result=await cache.list(scope,Date.now(),connected),rows:HandJournal[]=[];let damaged=result.damaged;
-    for(const row of result.rows){try{const r=readHandJournal(row.raw,scope,Date.now(),connected);if((!gameId||r.id===gameId)&&(!roomId||r.room===roomId)&&(!memberId||r.owner===memberId))rows.push(r)}catch{damaged++}}
+    const result=await cache.list(scope,Date.now(),connected),rows:HandQueue[]=[];let damaged=result.damaged;
+    for(const row of result.rows){try{const r=readHandQueue(row.raw,scope,Date.now(),connected);if((!gameId||r.id===gameId)&&(!roomId||r.room===roomId)&&(!memberId||r.owner===memberId))rows.push(r)}catch{damaged++}}
     if(!live||await getOfflineScope()!==scope||!live)return;
     setRecords(rows);setSelected(old=>rows.some(r=>r.id===old)?old:rows[0]?.id||'');setTick(Date.now());
-    onBlocked?.(damaged>0||rows.some(pendingHand));setLoaded(damaged===0);
+    onBlocked?.(damaged>0||rows.some(pendingQueue));setLoaded(damaged===0);
     if(damaged)setNote('Some local hand records could not be opened. Review them before finalising.');
    }catch{if(live){setRecords([]);onBlocked?.(true);setNote('Local hand recovery unavailable. Reconnect before closing the game.');}}
   }
@@ -43,8 +45,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   return()=>{live=false;active.current=false;sub.remove()};
  },[gameId,roomId,memberId,connected,attempt]);
  useEffect(()=>{if(!records.length)return;const timer=setInterval(()=>setTick(Date.now()),1000);return()=>clearInterval(timer)},[records.length]);
- const r=records.find(x=>x.id===selected),expired=!!r&&(tick<r.at||tick-r.at>=offlineLifetime);
- useEffect(()=>{setSeat(null);setDealer(null);setCounts({});setChoices({});setStreet(r?.actions[r.actions.length-1]?.street??r?.base.street??'pre');setAction('check');setChips('0');setBoard(r?.board.join(' ')||'');},[selected,r?.hand]);
+ const q=records.find(x=>x.id===selected),r=q?queueTail(q):undefined,expired=!!r&&(tick<r.at||tick-r.at>=offlineLifetime);
+ useEffect(()=>{setSeat(null);setDealer(null);setCounts(Object.fromEntries((r?.start?.continuation?.opening??[]).map(p=>[p[0],String(p[1])])));setChoices({});setStreet(r?.actions[r.actions.length-1]?.street??r?.base.street??'pre');setAction('check');setChips('0');setBoard(r?.board.join(' ')||'');},[selected,r?.hand]);
  async function run(work:()=>Promise<void>){if(lock.current||!active.current||disabled)return;lock.current=true;setBusy(true);setNote('');try{await work()}catch(e){if(active.current)setNote(e instanceof Error?e.message:'Hand record not confirmed.')}finally{lock.current=false;if(active.current)setBusy(false)}}
  async function verified(game:string,room:string,owner:string){
   const [person,club,g,hs]=await Promise.all([getMe(),getRoomDetail(room),getLiveGame(game),getHands(game)]);
@@ -56,11 +58,11 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  }
  async function prepare(){
   if(!connected||!gameId||!roomId||!memberId)return;
-  if(r&&pendingHand(r))throw Error('Resolve the existing observed hand before replacing its recovery record.');
+  if(q&&pendingQueue(q))throw Error('Resolve the existing local hand queue before replacing its recovery record.');
   const {g,hs,open}=await verified(gameId,roomId,memberId),scope=await getOfflineScope(true);
   if(!scope||(await getMe()).id!==memberId||await getOfflineScope()!==scope||!active.current)throw Error('Sign-in changed.');
   const saved=await cache.list(scope,Date.now(),true);
-  if(saved.damaged||saved.rows.some(row=>row.id===gameId&&pendingHand(readHandJournal(row.raw,scope,Date.now(),true))))throw Error('Resolve the existing local hand before preparing another.');
+  if(saved.damaged||saved.rows.some(row=>row.id===gameId&&pendingQueue(readHandQueue(row.raw,scope,Date.now(),true))))throw Error('Resolve the existing local hand before preparing another.');
   const rosterHash=await digest(JSON.stringify(handRoster(g)));
   let next:HandJournal;
   if(open.length){
@@ -73,22 +75,34 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    next=prepareNextHand(g,memberId,scope,'native-hand-'+Crypto.randomUUID(),await digest('[]'),rosterHash);
   }
   if(!active.current||await getOfflineScope()!==scope)throw Error('Sign-in changed.');
-  await cache.save(scope,next.id,next.at,JSON.stringify(next));
+  await cache.save(scope,next.id,next.at,JSON.stringify(singleHandQueue(next)));
   if(active.current){setNote(open.length?'Unfinished hand prepared for offline observation.':'Next hand prepared. Select dealer and count physical opening chips before starting.');setAttempt(n=>n+1);}
  }
+ async function assertQueue(saved:HandQueue){
+  if(!active.current||await getOfflineScope()!==saved.session)throw Error('Sign-in changed.');
+  const old=(await cache.list(saved.session,Date.now(),true)).rows.find(x=>x.id===saved.id);
+  if(!old||JSON.stringify(readHandQueue(old.raw,saved.session,Date.now(),true))!==JSON.stringify(saved))throw Error('Local hand queue changed. Reload before editing.');
+ }
+ async function storeQueue(expected:HandQueue,next:HandQueue|null){
+  await assertQueue(expected);
+  if(next)await cache.save(next.session,next.id,next.at,JSON.stringify(next));
+  else await cache.forget(expected.session,expected.id);
+  if(active.current){setRecords(rows=>next?rows.map(x=>x.id===next.id?next:x):rows.filter(x=>x.id!==expected.id));onBlocked?.(!!next&&pendingQueue(next));}
+ }
  async function persist(record:HandJournal,next:HandJournal){
-  if(!active.current||await getOfflineScope()!==record.session)throw Error('Sign-in changed.');
-  const old=(await cache.list(record.session,Date.now(),true)).rows.find(x=>x.id===record.id);
-  if(!old||JSON.stringify(readHandJournal(old.raw,record.session,Date.now(),true))!==JSON.stringify(record))throw Error('Local hand changed. Reload before editing.');
-  await cache.save(record.session,next.id,next.at,JSON.stringify(next));
-  if(active.current){setRecords(rows=>rows.map(x=>x.id===next.id?next:x));onBlocked?.(pendingHand(next));}
+  if(!q)throw Error('Local hand queue unavailable.');
+  await storeQueue(q,replaceQueueTail(q,record,next));
+ }
+ async function prepareFollowing(queue:HandQueue){
+  const next=appendLocalHand(queue,'native-hand-'+Crypto.randomUUID(),await digest('[]'));
+  await storeQueue(queue,next);setNote('Next hand prepared with the previous closing chip counts. Confirm the physical stacks and dealer before starting.');
  }
  async function add(record:HandJournal){
   const player=record.roster.find(p=>p[1]===seat);if(!player)throw Error('Select a recorded seat.');
   const a:Observation={id:'native-observed-'+Crypto.randomUUID(),user:player[0],seat:player[1],street,action,chips:['fold','check'].includes(action)?0:parseCount(chips,1,1000000000)};
   await persist(record,addObservation(record,a));setChips('0');setChoices({});setNote('Observed action saved on this device. Server rules and stack audit will run on review.');
  }
- async function review(record:HandJournal){
+ async function reconcile(record:HandJournal){
   if(!connected)throw Error('Reconnect before synchronising hand observations.');
   const openingRows=():[string,number,number][]=>record.roster.map(p=>[p[0],p[1],record.stack!.opening.find(o=>o[0]===p[1])![1]]);
   const ensureScope=async()=>{if(!active.current||await getOfflineScope()!==record.session)throw Error('Sign-in changed.');};
@@ -101,7 +115,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    if(!hs.some(h=>h.id===record.hand)){
     if(open.length||(g.current_hand_no??0)!==record.start.previous)throw Error('Another device started or changed the hand. Retain the local journal.');
     await ensureScope();
-    const started=await syncOfflineStart(g.id,{client_hand_id:record.hand,expected_hand_no:record.start.previous,expected_capacity:l.capacity,expected_roster:roster,dealer_seat:l.dealer_seat,sb_seat:l.sb_seat,bb_seat:l.bb_seat,straddle:l.straddle,opening_stacks:openingRows()});
+    const started=await syncOfflineStart(g.id,{client_hand_id:record.hand,expected_hand_no:record.start.previous,expected_capacity:l.capacity,expected_roster:roster,dealer_seat:l.dealer_seat,sb_seat:l.sb_seat,bb_seat:l.bb_seat,straddle:l.straddle,opening_stacks:openingRows(),...(record.start.continuation?{previous_hand_id:record.start.continuation.hand,previous_result_id:record.start.continuation.result}:{})});
     if(!started.ok||started.hand_id!==record.hand)throw Error('Local hand start was not confirmed. Recheck saved hand IDs.');
    }
   }
@@ -144,10 +158,19 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    current=await checked();
   }
   if(record.result&&!resultMatches(record,current.g,current.h))throw Error('The exact observed result was not confirmed.');
-  const saved=(await cache.list(record.session,Date.now(),true)).rows.find(x=>x.id===record.id);
-  if(!saved||JSON.stringify(readHandJournal(saved.raw,record.session,Date.now(),true))!==JSON.stringify(record))throw Error('Local hand changed during review.');
-  await cache.forget(record.session,record.id);
-  if(active.current){onBlocked?.(false);setNote(record.result?'Hand actions, board and exact observed result confirmed by PKR.':'Hand start, observed actions and board confirmed by PKR.');setAttempt(n=>n+1);onChanged?.();}
+  }
+ async function review(queue:HandQueue){
+  let remaining:HandQueue|null=queue,confirmed=0;
+  while(remaining&&pendingHand(remaining.hands[0])){
+   const current:HandQueue=remaining,hand=current.hands[0];
+   await assertQueue(current);
+   await reconcile(hand);
+   const next=removeConfirmedHand(current,hand.hand);
+   await storeQueue(current,next);
+   remaining=next;confirmed++;
+   if(active.current)onChanged?.();
+  }
+  if(active.current){setNote(confirmed+' local hand(s) confirmed by PKR in sequence. Any unstarted preparation remains on this device.');setAttempt(n=>n+1);}
  }
  const field=(label:string,value:string,onChangeText:(s:string)=>void)=><View style={{gap:4}}><Text style={{color:palette.muted}}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} autoCapitalize="none" style={{minHeight:48,padding:10,color:palette.ink,backgroundColor:palette.field}}/></View>;
  const off=busy||disabled||!loaded;
@@ -157,15 +180,17 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  if(!gameId&&!records.length&&!note)return null;
  return <Panel title="Offline hand observations" kicker="DEVICE ONLY">
   <Text style={{color:palette.muted}}>Prepare the current or next hand before disconnecting. Record physical play only. Opening counts, chip accounting and observed winners remain local until the server confirms them.</Text>
-  {connected&&gameId&&<Action label={r?'Refresh hand recovery':'Prepare current or next hand'} secondary disabled={off||!!r&&pendingHand(r)} onPress={()=>void run(prepare)}/>}
-  {records.length>1&&records.map((item,i)=><Action key={item.id} label={'Table '+(i+1)+' · Hand '+item.number} secondary={selected!==item.id} disabled={off} onPress={()=>setSelected(item.id)}/>)}
-  {r&&<>
+  {connected&&gameId&&<Action label={r?'Refresh hand recovery':'Prepare current or next hand'} secondary disabled={off||!!q&&pendingQueue(q)} onPress={()=>void run(prepare)}/>}
+  {records.length>1&&records.map((item,i)=><Action key={item.id} label={'Table '+(i+1)+' · Hand '+queueTail(item).number} secondary={selected!==item.id} disabled={off} onPress={()=>setSelected(item.id)}/>)}
+  {r&&q&&<>
+   <Text style={{color:palette.muted}}>{q.hands.length} local hand(s) prepared or queued · {offlineHandLimit} maximum before reconciliation</Text>
+   {q.hands.slice(0,-1).map(h=><Text key={h.hand} style={{color:palette.ink}}>Hand {h.number} · observed result saved · awaiting ordered reconciliation</Text>)}
    <Text style={{color:palette.ink,fontWeight:'800'}}>Hand {r.number} · {r.mode} · {observedPot(r)} locally recorded pot chips</Text>
    <Text style={{color:palette.muted}}>{r.actions.length} observed actions awaiting review. {expired?'Recovery lease expired; online review only.':'12-hour offline recovery.'}</Text>
    {!!r.board.length&&<Text style={{color:palette.ink,fontSize:20}}>{r.board.join(' ')}</Text>}
    {!expired&&r.start&&!r.stack&&<>
     <Text style={{color:palette.ink,fontWeight:'800'}}>Start prepared hand</Text>
-    <Text style={{color:palette.muted}}>Select the physical dealer. Confirm the displayed blind positions and count every opening stack.</Text>
+    <Text style={{color:palette.muted}}>Select the physical dealer. Confirm the displayed blind positions and count every opening stack. For consecutive offline hands, counts must match the previous closing stacks; reconnect for any rebuy, elimination or roster change.</Text>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{r.roster.map(p=><Action key={p[0]} label={'Dealer '+p[1]} secondary={dealer!==p[1]} disabled={off} onPress={()=>setDealer(p[1])}/>)}</View>
     {positions&&<Text style={{color:palette.ink}}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}</Text>}
     {r.roster.map(p=><View key={p[0]}>{field('Seat '+p[1]+' opening chips',counts[p[1]]??'',v=>setCounts(old=>({...old,[p[1]]:v})) )}</View>)}
@@ -196,11 +221,12 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     {closed&&<>
      {closed.result.pot_winners.map(p=><Text key={p.potIdx} style={{color:palette.ink}}>{p.label}: {p.winnerName} · {p.chips}</Text>)}
      {!expired&&<Action label="Clear local result" secondary disabled={off} onPress={()=>Alert.alert('Clear local result?','This does not undo a result already saved to PKR.',[{text:'Cancel'},{text:'Clear',onPress:()=>void run(async()=>{await persist(r,clearLocalResult(r));setChoices({});})}])}/>}
+     {!expired&&<Action label="Prepare following local hand" secondary disabled={off||q.hands.length>=offlineHandLimit} onPress={()=>void run(()=>prepareFollowing(q))}/>}
     </>}
    </>}
    {r.actions.slice(-20).map(a=><Text key={a.id} style={{color:palette.ink}}>Seat {a.seat} · {a.street} · {a.action} · {a.chips}</Text>)}
-   {connected&&pendingHand(r)&&<Action label="Review and synchronise observations" disabled={off} onPress={()=>Alert.alert('Review hand '+r.number+'?',r.actions.length+' recorded actions and the observed board. PKR will stop if another device changed the original hand, or an observed action fails validation. Any selected result is recorded only after the server checks the hand.',[{text:'Cancel'},{text:'Synchronise',onPress:()=>void run(()=>review(r))}])}/>}
-   <Action label="Discard local hand journal" secondary disabled={off} onPress={()=>Alert.alert('Discard local observations?','This permanently removes this device-only journal. Already saved server records remain unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await cache.forget(r.session,r.id);if(active.current){onBlocked?.(false);setAttempt(n=>n+1)}})}])}/>
+   {connected&&pendingQueue(q)&&<Action label="Review and synchronise queued hands" disabled={off} onPress={()=>Alert.alert('Review local hand queue?',q.hands.filter(pendingHand).length+' pending hand(s). PKR confirms the oldest first and stops on a conflict or uncertain write. Remaining hands stay on this device.',[{text:'Cancel'},{text:'Synchronise',onPress:()=>void run(()=>review(q))}])}/>}
+   <Action label="Discard local hand queue" secondary disabled={off} onPress={()=>Alert.alert('Discard local observations?','This permanently removes all queued observations for this table. Already saved server records remain unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await storeQueue(q,null);if(active.current)setAttempt(n=>n+1)})}])}/>
   </>}
   {!!note&&<Text accessibilityRole="alert" style={{color:palette.ink}}>{note}</Text>}
  </Panel>

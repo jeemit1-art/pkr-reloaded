@@ -32,6 +32,7 @@ export function validateStackEvidence(r:HandJournal){
  const expected=localLayout(r,l.capacity,l.dealer_seat,l.straddle);
  if(l.sb_seat!==expected.sb_seat||l.bb_seat!==expected.bb_seat||r.start&&r.start.capacity!==l.capacity)throw Error('Physical dealer and blind seats changed.');
  if(!Array.isArray(s.opening)||s.opening.length!==r.roster.length||s.opening.some(x=>!Array.isArray(x)||x.length!==2||!r.roster.some(p=>p[1]===x[0])||!n(x[1])||x[1]<1||x[1]>1000000000)||new Set(s.opening.map(x=>x[0])).size!==s.opening.length)throw Error('Confirm every opening stack exactly once.');
+ if(r.start?.continuation&&JSON.stringify(s.opening.slice().sort((a,b)=>a[0]-b[0]))!==JSON.stringify(r.start.continuation.opening.slice().sort((a,b)=>a[0]-b[0])))throw Error('Physical counts differ from the previous closing stacks. Reconnect to reconcile entries or chip changes before continuing.');
  if(!Array.isArray(s.history)||s.history.length!==r.base.count||s.history.some(x=>!Array.isArray(x)||x.length!==4||!r.roster.some(p=>p[1]===x[0])||!['pre','flop','turn','river'].includes(x[1])||!['post','straddle','fold','check','call','bet','raise','allin'].includes(x[2])||!n(x[3])||(['fold','check'].includes(x[2])?x[3]!==0:x[3]===0))||s.history.reduce((sum,x)=>sum+x[3],0)!==r.base.pot)throw Error('Opening stack evidence does not match the original hand.');
  if((s.history[s.history.length-1]?.[1]??'pre')!==r.base.street)throw Error('Opening stack history street mismatch.');
  auditHandStacks(opening(r),moves(r),null,l.dealer_seat,l.capacity);

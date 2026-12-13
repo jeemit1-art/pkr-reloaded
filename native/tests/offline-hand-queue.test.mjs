@@ -1,0 +1,44 @@
+
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareNextHand,startLocalHand,addObservation,recordLocalResult} from '../src/offline-hand.ts';
+import {singleHandQueue,readHandQueue,queueTail,appendLocalHand,replaceQueueTail,removeConfirmedHand,pendingQueue} from '../src/offline-hand-queue.ts';
+import {offlineCache} from '../src/offline-cache.ts';
+const now=10000,hash='a'.repeat(64),rh='b'.repeat(64),g={id:'g',event_id:'r',status:'active',seats:9,players:[{user_id:'a',seat_number:1,display_name:'A',buy_ins:1},{user_id:'b',seat_number:2,display_name:'B',buy_ins:1}]};
+const hid=i=>'native-hand-'+String(i).repeat(8)+'-1111-4111-8111-111111111111';
+const rid=i=>'native-result-'+String(i).repeat(8)+'-1111-4111-8111-111111111111';
+const move=(i,user,seat,action,chips)=>({id:'native-observed-'+String(i).repeat(8)+'-1111-4111-8111-111111111111',user,seat,street:'pre',action,chips});
+function completed(){
+ let r=prepareNextHand(g,'host','scope',hid(1),hash,rh,now);r=startLocalHand(r,1,[[1,100],[2,100]],now+1);
+ for(const a of [move(1,'a',1,'post',10),move(2,'b',2,'post',20),move(3,'a',1,'allin',90),move(4,'b',2,'allin',80)])r=addObservation(r,a,now+2);
+ return recordLocalResult(r,rid(1),[[1,2]],now+3);
+}
+test('legacy journal migrates without loss, following hand inherits original lease and exact closing counts',()=>{
+ const first=completed(),q=readHandQueue(JSON.stringify(first),'scope',now+4),next=appendLocalHand(q,hid(2),hash,now+5),tail=queueTail(next);
+ assert.equal(next.hands.length,2);assert.equal(tail.at,now);assert.equal(tail.number,2);
+ assert.deepEqual(tail.start.continuation,{hand:first.hand,result:first.result.id,opening:[[1,100],[2,100]]});
+ assert.throws(()=>startLocalHand(tail,2,[[1,101],[2,99]],now+6),/previous closing/);
+ const started=startLocalHand(tail,2,[[1,100],[2,100]],now+6),updated=replaceQueueTail(next,tail,started,now+6);
+ assert.equal(pendingQueue(updated),true);
+ assert.throws(()=>removeConfirmedHand(updated,started.hand,now+7),/order/);
+ const remaining=removeConfirmedHand(updated,first.hand,now+7);
+ assert.deepEqual(remaining.hands,[started]);assert.equal(pendingQueue(remaining),true);
+ assert.throws(()=>readHandQueue(JSON.stringify(updated),'other',now+7));
+ const broken=structuredClone(updated);broken.hands[1].start.continuation.result=rid(9);
+ assert.throws(()=>readHandQueue(JSON.stringify(broken),'scope',now+7));
+});
+test('large hand queue capacity stays bounded and prior committed queue survives failed bank write',async()=>{
+ const map=new Map(),store={get:async k=>map.get(k)??null,set:async(k,v)=>{if(k===fail)throw Error('interrupted');assert.ok(Buffer.byteLength(v)<=1600);map.set(k,v)},remove:async k=>{map.delete(k)}};
+ let fail='';const cache=offlineCache(store,'queue',true,120);
+ const q=singleHandQueue(completed());
+ await cache.save('scope','g',now,JSON.stringify(q));
+ const next=appendLocalHand(q,hid(2),hash,now+5);
+ fail='queue.0.head';await assert.rejects(()=>cache.save('scope','g',now,JSON.stringify(next)));
+ assert.deepEqual(readHandQueue((await cache.list('scope',now+6,true)).rows[0].raw,'scope',now+6),q);
+ fail='';await cache.save('scope','g',now,JSON.stringify(next));
+ assert.deepEqual(readHandQueue((await cache.list('scope',now+6,true)).rows[0].raw,'scope',now+6),next);
+ const large=JSON.stringify({...q,padding:'x'.repeat(40000)});await cache.save('scope','g',now,large);
+ assert.equal((await cache.list('scope',now+6,true)).rows[0].raw,large);
+ await assert.rejects(()=>cache.save('scope','g',now,JSON.stringify({...q,padding:'x'.repeat(193000)})),/capacity/);
+ assert.throws(()=>appendLocalHand(q,hid(3),hash,now+43200000));
+});
