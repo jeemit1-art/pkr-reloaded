@@ -54,11 +54,14 @@ export function reviewedOfflineStart(raw:unknown){
  reviewEntryBatch(entries,policy,ctx.roster,eliminations.map(e=>e[0]));
  const tGuests=b.tournament_guests===undefined?[]:reviewTournamentGuests(b.tournament_guests,b.tournament_guest_terms,layout(b,ctx.roster,true).capacity);
  const guestTerms=tGuests.length?readTournamentGuestTerms(b.tournament_guest_terms):null;
- if(b.tournament_guest_terms!==undefined&&!tGuests.length)throw Error('No observed initial tournament registration.');
- if(tGuests.length&&(!revision||cash||hasPrior||b.expected_hand_no!==0||eliminations.length||prefix.length||entries.length||ctx.roster.length-tGuests.length<2||tGuests.some(g=>!ctx.roster.some(r=>r[0]===g[0]&&r[1]===g[1]&&r[2]===1&&r[3]===g[2]))||opening(b.opening_stacks,ctx.roster).some(s=>s[2]!==guestTerms![0])))throw Error('Initial tournament registrations and exact starting stacks must be reviewed before the first hand.');
+ const late=b.tournament_late_registration===true;
+ if(b.tournament_late_registration!==undefined&&(!late||!tGuests.length||!hasPrior||b.expected_hand_no===0))throw Error('Explicit late registration requires a completed previous hand.');
+ if(b.tournament_guest_terms!==undefined&&!tGuests.length)throw Error('No observed tournament registration.');
+ if(tGuests.length&&(!revision||cash||(!late&&(hasPrior||b.expected_hand_no!==0))||eliminations.length||prefix.length||entries.length||ctx.roster.length-tGuests.length<2||tGuests.some(g=>!ctx.roster.some(r=>r[0]===g[0]&&r[1]===g[1]&&r[2]===1&&r[3]===g[2])||!opening(b.opening_stacks,ctx.roster).some(s=>s[0]===g[0]&&s[2]===g[3]))||!late&&opening(b.opening_stacks,ctx.roster).some(s=>s[2]!==guestTerms![0])))throw Error('Tournament registrations must match the verified boundary and opening stacks.');
  const stage=b.tournament_hand_stage===undefined?null:readHandStage(b.tournament_hand_stage);
+ if(late&&(!stage||stage.before[1]!==1||stage.after[1]!==1))throw Error('Late registration requires verified first-level stage evidence.');
  if(stage){if(!revision||cash||policy&&policy[0]!==stage.after[1])throw Error('Observed stage and tournament entry evidence differ.');stageTerms(stage,layout(b,ctx.roster,true));if(tGuests.length&&(stage.before[1]!==1||stage.after[1]!==1))throw Error('Initial tournament registration closes before the first level advances.');}
- return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy,stage,tournamentGuests:tGuests,tournamentGuestTerms:guestTerms};
+ return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy,stage,tournamentGuests:tGuests,tournamentGuestTerms:guestTerms,tournamentLateRegistration:late};
 }
 export const offlineStartSQL=`
  INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)
@@ -151,11 +154,11 @@ export function auditPriorHand(game:string,p:{hand:string;result:string;number:n
  return {prior,stacks,history,closing};
 }
 export function verifyPriorOpening(game:string,b:ReturnType<typeof reviewedOfflineStart>,prior:PriorHand|null,stacks:PriorOpening[],history:PriorMove[]){
- const p=b.predecessor,priorRoster=b.roster.filter(r=>!b.cash?.guests.some(g=>g[0]===r[0]));
+ const p=b.predecessor,priorRoster=b.roster.filter(r=>!b.cash?.guests.some(g=>g[0]===r[0])&&!b.tournamentGuests.some(g=>g[0]===r[0]));
  if(!p||stacks.length!==priorRoster.length+b.eliminations.length||!priorRoster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===(b.cash?.before.find(p=>p[0]===r[0])?.[1]??r[1])&&s.display_name===r[3]))||
   !b.eliminations.every(e=>stacks.some(s=>s.user_id===e[0]&&s.seat_number===e[1])))throw Error('The previous confirmed hand or roster changed.');
  const evidence=auditPriorHand(game,{...p,number:b.previous,capacity:b.layout.capacity},prior,stacks,history),closing=evidence.closing;
- const expected=b.tournamentRevision?tournamentContinuation(stacks.map(s=>[s.user_id,s.seat_number] as [string,number]),closing,b.eliminations,false,b.entries).opening:guestOpening(carriedOpening(closing,b.cash?.rebuys??[],b.cash?.moves??[]),b.cash?.guests??[],b.layout.capacity);
+ const expected=b.tournamentRevision?guestOpening(tournamentContinuation(stacks.map(s=>[s.user_id,s.seat_number] as [string,number]),closing,b.eliminations,false,b.entries).opening,b.tournamentGuests,b.layout.capacity,true):guestOpening(carriedOpening(closing,b.cash?.rebuys??[],b.cash?.moves??[]),b.cash?.guests??[],b.layout.capacity);
  if(expected.length!==b.opening.length||!b.opening.every(o=>expected.some(s=>s[0]===o[1]&&s[1]===o[2])))throw Error('Opening counts differ from verified closing stacks plus observed boundary records.');
  return evidence;
 }

@@ -83,3 +83,22 @@ test('initial tournament guest uses exact starting chips and fee and persists th
  const live=beginLivePrimary(added,pair,ip1,ip2,now+1);
  assert.deepEqual(queueTail(readLiveCheckpoint(target,liveFrame(live,now+1),ip2,now+1).next).start.tournamentGuests,[guest]);
 });
+
+import {startLocalHand,addObservation,recordLocalResult,readHandJournal} from '../src/offline-hand.ts';
+import {appendLocalHand} from '../src/offline-hand-queue.ts';
+test('first-level late entry extends verified closing chips; explicit approval and exact fee required',()=>{
+ const game={...g,format:'tournament',hand_terms_enabled:true,tournament_entries_revision:'a'.repeat(64),eliminated_player_ids:[]};
+ const stage={levels:[[1,10,20,0,900,0],[2,20,40,0,900,0]],before:['running',1,1,0],after:['running',1,1,0]};
+ let r=readHandJournal(JSON.stringify({...prepareNextHand(game,'host','one','native-hand-00000000-0000-4000-8000-000000000001',hash,rh,now),tournamentGuestTerms:[100,1000],stage,tournamentEntryPolicy:[1,100,0,4,0,0]}),'one',now);
+ r=startLocalHand(r,1,[[1,100],[2,100]],now+1,0,{nominal_small_blind:10,nominal_big_blind:20});
+ const action=(i,user,seat,action,chips)=>({id:'native-observed-'+String(i).repeat(8)+'-1111-4111-8111-111111111111',user,seat,street:'pre',action,chips});
+ for(const a of [action(1,'a',1,'post',10),action(2,'b',2,'post',20),action(3,'a',1,'allin',90),action(4,'b',2,'allin',80)])r=addObservation(r,a,now+2);
+ r=recordLocalResult(r,'native-result-11111111-1111-4111-8111-111111111111',[[1,2]],now+3);
+ const q=appendLocalHand(singleHandQueue(r),'native-hand-00000000-0000-4000-8000-000000000002',hash,now+4);
+ assert.throws(()=>addPreparedTournamentGuest(q,guest,now+5));
+ const next=addPreparedTournamentGuest(q,guest,now+5,true);
+ assert.deepEqual(queueTail(next).start.continuation.opening,[[1,100],[2,100],[3,100]]);
+ assert.equal(queueTail(next).start.lateRegistration,true);
+ assert.throws(()=>addPreparedTournamentGuest(q,[...guest.slice(0,4),999],now+5,true));
+ assert.throws(()=>startLocalHand(queueTail(next),1,[[1,99],[2,101],[3,100]],now+6,0,{nominal_small_blind:10,nominal_big_blind:20}));
+});

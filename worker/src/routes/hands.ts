@@ -1,4 +1,4 @@
-import {offlineGuestInsertSQL,offlineGuestEventSQL,offlineGuestBindings,tournamentGuestCreditSQL,tournamentGuestCreditBindings} from '../offline-guest-store';
+import {offlineGuestInsertSQL,offlineGuestEventSQL,offlineGuestBindings,tournamentGuestCreditSQL,tournamentGuestCreditBindings,tournamentLateGuestCreditSQL,tournamentLateGuestCreditBindings} from '../offline-guest-store';
 import {stageChanged} from '../hand-stage';
 import {stageGuardSQL,stageGuardBindings,stageAdvanceSQL,stageAdvanceBindings,savedHandStage} from '../hand-stage-store';
 import {offlineTournamentEntryCreditSQL,offlineStagedEntryCreditSQL,offlineTournamentEntryReceiptSQL,offlineTournamentEntryBindings} from '../tournament-hand-evidence';
@@ -262,8 +262,8 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
   }
   if(body.tournamentGuests.length){
    if(!body.tournamentGuestTerms)throw Error('Tournament guest terms missing.');
-   priorStatements.push(c.env.DB.prepare(tournamentGuestCreditSQL).bind(...tournamentGuestCreditBindings(gameId,body.tournamentGuestTerms,body.roster.length-body.tournamentGuests.length,body.tournamentGuests)),
-    c.env.DB.prepare(offlineCountAuditSQL).bind('offline_tournament_initial_chips',body.id,1,'update',null,JSON.stringify(body.tournamentGuests),gameId));
+   priorStatements.push(c.env.DB.prepare(body.tournamentLateRegistration?tournamentLateGuestCreditSQL:tournamentGuestCreditSQL).bind(...(body.tournamentLateRegistration?tournamentLateGuestCreditBindings(gameId,body.tournamentGuestTerms,body.roster.length-body.tournamentGuests.length,body.tournamentGuests,body.previous):tournamentGuestCreditBindings(gameId,body.tournamentGuestTerms,body.roster.length-body.tournamentGuests.length,body.tournamentGuests))),
+    c.env.DB.prepare(offlineCountAuditSQL).bind(body.tournamentLateRegistration?'offline_tournament_late_chips':'offline_tournament_initial_chips',body.id,1,'update',null,JSON.stringify(body.tournamentGuests),gameId));
   }
   for(const guest of [...(body.cash?.guests??[]),...body.tournamentGuests]){
    priorStatements.push(c.env.DB.prepare(offlineGuestInsertSQL).bind(...offlineGuestBindings(gameId,guest)),

@@ -16,7 +16,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;guests?:ObservedGuest[];tournamentGuests?:ObservedGuest[];continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;guestCapable?:true;cashGuestPrefix?:ObservedGuest[];peer?:PeerAuthority;tournamentGuestTerms?:TournamentGuestTerms;tournamentGuestPrefix?:ObservedGuest[];tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;stage?:HandStage;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;guests?:ObservedGuest[];tournamentGuests?:ObservedGuest[];lateRegistration?:true;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;guestCapable?:true;cashGuestPrefix?:ObservedGuest[];peer?:PeerAuthority;tournamentGuestTerms?:TournamentGuestTerms;tournamentGuestClosed?:true;tournamentGuestPrefix?:ObservedGuest[];tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;stage?:HandStage;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -127,13 +127,15 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
   if(!p||!['standby','retired','primary','replica','released'].includes(p.role)||!/^[a-f0-9]{32}$/.test(p.pair)||!/^[a-f0-9]{64}$/.test(p.secret)||((p.role==='primary'||p.role==='replica'||p.role==='released')&&!l)||p.role==='standby'&&l||l&&(!privateIP(l.source)||!privateIP(l.target)||l.source===l.target||!n(l.sequence)||l.sequence<1||!n(l.acknowledged)||l.acknowledged>l.sequence||(p.role==='replica'||p.role==='released')&&l.acknowledged!==l.sequence))throw Error('Invalid local peer authority.');
  }
  const tGuests=r.tournamentGuestPrefix??[],tBatch=r.start?.tournamentGuests??[];
+ if(r.tournamentGuestClosed!==undefined&&(r.tournamentGuestClosed!==true||!r.tournamentGuestTerms))throw Error('Invalid registration closure.');
  if(r.tournamentGuestTerms!==undefined){
   readTournamentGuestTerms(r.tournamentGuestTerms);
   if(!r.tournamentEntriesRevision||r.cash||r.guestCapable)throw Error('Initial tournament registration requires verified tournament evidence.');
   reviewTournamentGuests(tGuests,r.tournamentGuestTerms,15);
   reviewTournamentGuests(tBatch,r.tournamentGuestTerms,r.start?.capacity??15);
  }else if(tGuests.length||tBatch.length)throw Error('Tournament guest registration requires verified entry terms.');
- if(tBatch.length&&(!r.start||r.start.previous!==0||r.start.continuation||!r.tournamentGuestTerms||JSON.stringify(tBatch)!==JSON.stringify(tGuests)||tBatch.some(g=>!r.roster.some(x=>x[0]===g[0]&&x[1]===g[1]&&x[2]===1))))throw Error('New tournament registration is permitted only before the first prepared hand.');
+ if(tBatch.length&&(!r.start||r.tournamentGuestClosed||!r.tournamentGuestTerms||JSON.stringify(tBatch)!==JSON.stringify(tGuests.slice(-tBatch.length))||tBatch.some(g=>!r.roster.some(x=>x[0]===g[0]&&x[1]===g[1]&&x[2]===1))||r.start.previous>0&&(!r.start.lateRegistration||!r.start.continuation||!r.stage||r.stage.before[1]!==1||r.stage.after[1]!==1||prefix.length||r.start.continuation.eliminations?.length)))throw Error('New tournament registration requires a verified open registration boundary.');
+ if(r.start?.lateRegistration!==undefined&&(r.start.lateRegistration!==true||r.start.previous<1||!tBatch.length))throw Error('Invalid explicit late registration approval.');
  if(r.tournamentGuestTerms&&r.start?.previous===0&&tGuests.length&&!tBatch.length)throw Error('Missing initial tournament registration batch.');
  const guests=readGuestPrefix(r.cashGuestPrefix??[]),guestBatch=readGuestPrefix(r.start?.guests??[]);
  if(r.guestCapable!==undefined&&r.guestCapable!==true||((guests.length||guestBatch.length)&&(!r.guestCapable||!r.cash||r.cashIdentityVersion!==2||!r.start))||guestBatch.length&&JSON.stringify(guests.slice(-guestBatch.length))!==JSON.stringify(guestBatch)||guests.some(g=>!r.roster.some(p=>p[0]===g[0])))throw Error('Invalid provisional guest chain.');
@@ -147,7 +149,7 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  }else if(r.cashIdentityVersion!==undefined||r.start?.continuation?.rebuys?.length||r.start?.continuation?.moves?.length)throw Error('Cash changes require original recorded financial evidence.');
  validateStackEvidence(r);
  if(r.stack&&[...guestBatch,...tBatch].some(g=>!r.stack!.opening.some(o=>o[0]===g[1]&&o[1]===g[3])))throw Error('New guest opening chips must match the observed entry.');
- if(r.stack&&tBatch.length&&r.stack.opening.some(o=>o[1]!==r.tournamentGuestTerms![0]))throw Error('Every initial tournament stack must equal the configured starting chips.');
+ if(r.stack&&tBatch.length&&r.start?.previous===0&&r.stack.opening.some(o=>o[1]!==r.tournamentGuestTerms![0]))throw Error('Every initial tournament stack must equal the configured starting chips.');
  if(r.result){
   if(!resultId(r.result.id)||!Array.isArray(r.result.choices)||r.result.choices.some(x=>!Array.isArray(x)||x.some(seat=>!n(seat))))throw Error('Invalid observed result.');
   resultAccounting(r,r.result.choices);
@@ -261,4 +263,10 @@ export function handPrefix(r:HandJournal,g:LiveDetail,h:NativeHand,freshBaseHash
 export function observedContext(g:LiveDetail,h:NativeHand){
  return {expected_mode:h.mode,expected_board:h.board,expected_pot_chips:h.pot_chips,expected_action_count:h.actions.length,
   expected_last_action_id:h.actions[h.actions.length-1]?.id??null,expected_roster:handRoster(g)};
+}
+
+/** Late entry is explicit and confined to the first playing level, before any
+ * elimination or additional entry. A completed local predecessor is mandatory. */
+export function tournamentRegistrationAvailable(r:HandJournal){
+ return !!(r.tournamentGuestTerms&&r.start&&!r.stack&&!r.tournamentGuestClosed&&(r.start.previous===0||r.start.continuation&&r.stage?.before[1]===1&&r.stage.after[1]===1&&!r.tournamentEntryPrefix?.length&&!r.start.continuation.eliminations?.length));
 }

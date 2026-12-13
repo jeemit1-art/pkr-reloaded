@@ -137,3 +137,19 @@ it('initial tournament registration binds the configured chips and fee, rejects 
  expect(()=>reviewedOfflineStart({...raw,tournament_guest_terms:[100,999]})).toThrow();
  expect(()=>reviewedOfflineStart({...raw,opening_stacks:[['a',1,101],['b',2,100],[guest[0],3,100]]})).toThrow();
 });
+
+import {tournamentLateGuestCreditSQL,tournamentLateGuestCreditBindings} from './offline-guest-store';
+it('explicit first-level late registration preserves verified prior closing stacks',()=>{
+ const result=calculateOfflineResult(reviewedOfflineResult(body),history);
+ const prior:PriorHand={hand_id:start.client_hand_id,game_id:'g',hand_no:1,dealer_seat:1,sb_seat:1,bb_seat:2,straddle:0,board:'[]',pot_chips:200,mode:'full',voided:0,result_id:body.client_result_id,result_pot:200,winner_name:result.winner,winner_user_id:result.winnerId,hole_cards:result.stored,split_pot:result.split};
+ const stacks=[{user_id:'a',display_name:'A',seat_number:1,opening_chips:100},{user_id:'b',display_name:'B',seat_number:2,opening_chips:100}],moves=history.map((h,i)=>({...h,ordinal:i+1,created_at:123}));
+ const guest:[string,number,string,number,number]=['manual_offline_00000000-0000-4000-8000-000000000003',3,'New guest',100,0];
+ const stage={levels:[[1,10,20,0,900,0],[2,20,40,0,900,0]],before:['running',1,1,0],after:['running',1,1,0]};
+ const raw={...start,client_hand_id:'native-hand-22222222-1111-4111-8111-111111111111',expected_hand_no:1,previous_hand_id:prior.hand_id,previous_result_id:prior.result_id,sb_seat:3,bb_seat:2,nominal_small_blind:10,nominal_big_blind:20,expected_tournament_entries_revision:'a'.repeat(64),expected_roster:[...roster,[guest[0],3,1,guest[2]]],opening_stacks:[...start.opening_stacks,[guest[0],3,100]],tournament_guests:[guest],tournament_guest_terms:[100,0],tournament_late_registration:true,tournament_hand_stage:stage};
+ const b=reviewedOfflineStart(raw);expect(b.tournamentLateRegistration).toBe(true);
+ expect(verifyPriorOpening('g',b,prior,stacks,moves).closing).toEqual([[1,100],[2,100]]);
+ expect(tournamentLateGuestCreditSQL.match(/\?/g)?.length).toBe(tournamentLateGuestCreditBindings('g',[100,0],2,[guest],1).length);
+ expect(()=>reviewedOfflineStart({...raw,tournament_late_registration:undefined})).toThrow();
+ expect(()=>reviewedOfflineStart({...raw,tournament_hand_stage:undefined})).toThrow();
+ expect(()=>verifyPriorOpening('g',reviewedOfflineStart({...raw,opening_stacks:[['a',1,99],['b',2,101],[guest[0],3,100]]}),prior,stacks,moves)).toThrow();
+});

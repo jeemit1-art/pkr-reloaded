@@ -41,3 +41,26 @@ export const tournamentGuestCreditSQL=`
 export function tournamentGuestCreditBindings(game:string,terms:[number,number],originalCount:number,guests:ObservedGuest[]){
  return [terms[0]*guests.length,game,...terms,originalCount,game,originalCount,game,game,game,game,game,game,game,game,game,game];
 }
+
+// Reuses the initial-entry economic guard, plus the exact reviewed predecessor.
+export const tournamentLateGuestCreditSQL=`
+ UPDATE tournament_state SET total_chips_in_play=total_chips_in_play+?
+ WHERE game_id=? AND status IN ('running','paused') AND current_level=1
+ AND starting_chips=? AND buy_in_amount=?
+ AND total_chips_in_play=starting_chips*?
+ AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND buy_ins>0)=?
+ AND NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND buy_ins>0 AND (buy_ins<>1 OR buy_in_total IS NOT tournament_state.buy_in_amount OR seat_number IS NULL OR cashout IS NOT NULL OR net IS NOT NULL OR settled_at IS NOT NULL))
+ AND EXISTS(SELECT 1 FROM games WHERE id=? AND status='active' AND current_hand_no=?)
+ AND EXISTS(SELECT 1 FROM tournament_levels WHERE game_id=? AND level_num=1 AND is_break=0)
+ AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+ AND NOT EXISTS(SELECT 1 FROM tournament_rebuys WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM tournament_eliminations WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM pkr_historical_imports WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM settlements WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM paid_carryover WHERE game_id=?)
+`;
+export function tournamentLateGuestCreditBindings(game:string,terms:[number,number],originalCount:number,guests:ObservedGuest[],previous:number){
+ if(!Number.isSafeInteger(previous)||previous<1)throw Error('Late registration requires a completed previous hand.');
+ const args=tournamentGuestCreditBindings(game,terms,originalCount,guests);args.splice(9,0,previous);return args;
+}

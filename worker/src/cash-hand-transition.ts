@@ -81,8 +81,8 @@ export function removeCashGuests(after:unknown,raw:unknown,capacity=15):CashRow[
  if(JSON.stringify(projectCashGuests(before,guests,capacity))!==JSON.stringify(rows))throw Error('Provisional guest financial evidence changed.');
  return before;
 }
-export function guestOpening(opening:[number,number][],raw:unknown,capacity=15):[number,number][]{
- const rows=[...opening,...readGuestPrefix(raw).map(g=>[g[1],g[3]] as [number,number])].sort((a,b)=>a[0]-b[0]);
+export function guestOpening(opening:[number,number][],raw:unknown,capacity=15,allowFree=false):[number,number][]{
+ const rows=[...opening,...readGuestPrefix(raw,allowFree).map(g=>[g[1],g[3]] as [number,number])].sort((a,b)=>a[0]-b[0]);
  if(rows.length>capacity||rows.some(r=>r[0]<1||r[0]>capacity)||new Set(rows.map(r=>r[0])).size!==rows.length)throw Error('Guest opening stack overlaps another seat.');
  return rows;
 }
