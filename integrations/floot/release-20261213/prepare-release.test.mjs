@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {prepareRelease} from './prepare-release.mjs';
 const version=1797050675144;
 const p='endpoints/pkr-live_POST.schema.ts',q='helpers/pkrRequestError.tsx';
-const source={[p]:'import {schema as existingSchema} from "./pkr-staging_POST.schema";\nconst liveRead=existingSchema.refine(predicate);\nexport const schema=liveRead;',q:'old error'};
+const source={[p]:'import {schema as existingSchema} from "./pkr-staging_POST.schema";\nconst liveRead=existingSchema.refine(predicate);\nexport const schema=liveRead;',[q]:'old error'};
 const manifest={replace:{[p]:[['import {schema as existingSchema} from "./pkr-staging_POST.schema";','import {PkrError} from "../helpers/pkrRequestError";'],['const liveRead=existingSchema.refine(predicate);','const liveRead=independentReadSchema;'],['export const schema=liveRead;','export const schema=googleAndLiveReadSchema;']]},addOrReplace:{[q]:'export class PkrError extends Error {}'}};
 test('combines sequential edits into a single versioned atomic patch',()=>{
  const r=prepareRelease(manifest,source,version);
