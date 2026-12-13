@@ -62,7 +62,7 @@ function getSeated() {
     var p = window.state.players[sid];
     if (!p || !p.name) return null;
     if (window.pBuyin && window.pBuyin(p) <= 0) return null;
-    if (hs._pendingLeaves && hs._pendingLeaves.indexOf(sid) >= 0) return null;
+    // A pending leave never removes a player from the current recorded hand.
     return { sid:sid, seat:parseInt(sid.replace('seat',''),10), name:p.name, p:p,
              pendingPost: !!(p._pendingPost) };
   }).filter(Boolean).sort(function(a,b){return a.seat-b.seat;});
@@ -110,19 +110,7 @@ window.htRemovePlayerMidSession = function(sid) {
 };
 
 function _applyLeave(sid, player, seated) {
-  if (window.state && window.state.players && window.state.players[sid]) {
-    if (window.state.players[sid].buyin !== undefined) window.state.players[sid].buyin = 0;
-    if (window.state.players[sid].stack !== undefined) window.state.players[sid].stack = 0;
-  }
-  var remaining = getSeated();
-  toast(player.name + ' left the game');
-  if (remaining.length === 2 && !hs._wasHU) {
-    hs._wasHU = true;
-    toast('Heads-up mode on — dealer posts SB and acts first pre-flop');
-  }
-  if (remaining.length < 2) {
-    toast('Not enough players — game paused');
-  }
+  toast('Review '+player.name+' in the main table before removing their seat. Hand tracking has not changed the recorded buy-in or stack.');
   renderBody();
 }
 
@@ -336,7 +324,10 @@ function computeNextPlayer(street, actions, hand) {
 }function loadCurrentHand() {
   return htApi('/games/'+getGameId()+'/hands').then(function(hands){
     hs.history=hands||[];
-    var h=(hands||[]).find(function(item){return !item.voided;});
+    var h=(hands||[]).find(function(item){return !item.voided&&!item.result;}) || (hands||[]).find(function(item){return !item.voided;});
+    var latest=(hands||[]).reduce(function(a,b){return !a||b.hand_no>a.hand_no?b:a;},null);
+    if(window.state&&window.state.game){window.state.game.current_hand_no=latest?latest.hand_no:0;window.state.game.currentDealerSeat=latest?latest.dealer_seat:0;}
+    hs.street=h&&h.actions&&h.actions.length?h.actions[h.actions.length-1].street:'pre';
     if (h) {
       hs.hand=h; hs.actions=h.actions||[]; hs.pot=h.pot_chips||0; hs.board=h.board||[];
       // Never offer betting after a refresh until both blinds, and any
@@ -364,11 +355,13 @@ function computeNextPlayer(street, actions, hand) {
     }
     if(!h){hs.hand=null;hs.actions=[];hs.pot=0;hs.board=[];hs.holes={};hs._awaitingStackGate=false;}
     renderBoardOnFelt();
-  }).catch(function(e){console.warn('loadCurrentHand:',e.message);});
+    return true;
+  }).catch(function(e){console.warn('loadCurrentHand:',e.message);return false;});
 }
 
 window.toggleHandTracking = function() {
-  htApi('/games/'+getGameId()+'/tracking/toggle',{method:'POST'}).then(function(r){
+  var current=gameInfo().hand_tracking?1:0;
+  htApi('/games/'+getGameId()+'/tracking/toggle',{method:'POST',body:JSON.stringify({expected_enabled:current,enabled:1-current})}).then(function(r){
     if(window.state&&window.state.game){window.state.game.hand_tracking=r.hand_tracking; if(window.saveState)window.saveState();}
     updateUI(r.hand_tracking);
     toast(r.hand_tracking?'\uD83C\uDCCF Hand tracking ON':'Hand tracking OFF');
@@ -441,7 +434,20 @@ window.closeCardPicker = function(){
 
 // --- START HAND ---
 window.htStartHand = function() {
-  flushPendingPlayerChanges();
+  if(hs._startingHand||hs._selectingHand)return;
+  hs._selectingHand=true;
+  loadCurrentHand().then(function(ok){
+   hs._selectingHand=false;
+   if(!ok){toast('Reconnect and load the saved hand history before starting.');return;}
+   if(hs.hand&&!hs.hand.result&&!hs.hand.voided){hs.view='main';renderBody();toast('Resolve the unfinished hand first.');return;}
+   if(hs._pendingLeaves.length||hs._pendingJoins.length){
+    hs._pendingLeaves=[];hs._pendingJoins=[];
+    toast('Review player changes in the main table before starting the next hand.');return;
+   }
+   prepareRecordedHand();
+  });
+};
+function prepareRecordedHand(){
   var seated=getSeated();
   seated.forEach(function(p){ saveToRoster(p.name); });
   if(seated.length<2){toast('Need at least 2 players');return;}
@@ -451,20 +457,17 @@ window.htStartHand = function() {
   var cwSeats = cwOrder.filter(function(s){ return seated.some(function(p){return p.seat===s;}); });
 
   var last = gameInfo().currentDealerSeat||0;
-  // Find next dealer clockwise from last
-  var lastIdx = cwSeats.indexOf(last);
-  var nextIdx = lastIdx === -1 ? 0 : (lastIdx+1) % cwSeats.length;
-  var suggested = cwSeats[nextIdx];
+  var suggested = suggestRecordedDealer(totalSeats,cwSeats,last)||cwSeats[0];
   hs._suggestedDealer = suggested;
 
   // Only show dealer picker on very first hand (no previous dealer set)
   if (!last) {
     hs.view='dealer'; renderBody();
   } else {
-    // Auto-rotate dealer, skip picker
+    // The next screen confirms the actual physical layout.
     window.htPickDealer(suggested);
   }
-};
+}
 
 // Builds the physical clockwise seat order for any seat count,
 // matching the buildSeats() layout in page.tsx:
@@ -488,6 +491,13 @@ function buildClockwiseOrder(totalSeats) {
   // left side bottom-to-top
   for (var l = leftCount - 1; l >= 0; l--) order.push(leftStart + l);
   return order;
+}
+
+function suggestRecordedDealer(capacity,occupied,previous){
+  var ring=buildClockwiseOrder(capacity),at=ring.indexOf(previous);
+  if(occupied.length<2||at<0)return null;
+  for(var i=1;i<=ring.length;i++){var seat=ring[(at+i)%ring.length];if(occupied.indexOf(seat)>=0)return seat;}
+  return null;
 }
 
 window.htPickDealer = function(dealerSeat) {
@@ -514,24 +524,25 @@ window.htPickDealer = function(dealerSeat) {
   if (huMode) {
     sb = dealerSeat;
     bb = next(1);
-    utg = bb;
+    utg = dealerSeat;
   } else {
     sb  = next(1);
     bb  = next(2);
     utg = next(3);
   }
   hs.straddleSeat = null;
-  hs._pendingHand = {dealer:dealerSeat, sb:sb, bb:bb, utg:utg};
+  hs._pendingHand = {dealer:dealerSeat, sb:sb, bb:bb, utg:utg, expected:gameInfo().current_hand_no||0};
   hs.view = 'straddle'; renderBody();
 };
 
 window.htConfirmStart = function(straddleSeat) {
-  var p=hs._pendingHand; if(!p)return;
+  var p=hs._pendingHand; if(!p||hs._startingHand)return;
+  hs._startingHand=true;
   htApi('/games/'+getGameId()+'/hands',{
     method:'POST',
-    body:JSON.stringify({dealer_seat:p.dealer,sb_seat:p.sb,bb_seat:p.bb,straddle:straddleSeat?1:0,mode:'full'}),
+    body:JSON.stringify({dealer_seat:p.dealer,sb_seat:p.sb,bb_seat:p.bb,straddle:straddleSeat?1:0,mode:'full',expected_hand_no:p.expected}),
   }).then(function(h){
-    if(window.state.game) window.state.game.currentDealerSeat=p.dealer;
+    if(window.state.game){window.state.game.currentDealerSeat=p.dealer;window.state.game.current_hand_no=h.hand_no;window.state.game.hand_tracking=1;}
     hs.hand=h; hs.actions=[]; hs.pot=0; hs.board=[]; hs.holes={}; hs.street='pre'; hs.chipInput='';
     hs.potWinners=[]; hs.currentPotIndex=0; hs._autoCardMode=null; hs._lastHandSummary=null;
     hs.view='main'; hs.straddleSeat=straddleSeat||null; hs._pendingHand=null; saveSession();
@@ -539,7 +550,8 @@ window.htConfirmStart = function(straddleSeat) {
     hs._awaitingStackGate=true;
     toast('Hand #'+h.hand_no+' created. Confirm actual opening chips where required.');
     window.htResumeBlindPosts();
-  }).catch(function(e){toast('\u26A0 '+e.message);});
+  }).catch(function(e){toast('\u26A0 '+e.message);loadCurrentHand().then(function(){hs.view='main';renderBody();});})
+  .finally(function(){hs._startingHand=false;});
 };
 
 // Existing hand stacks must be physically counted. No dollar-to-chip inference.
@@ -1061,7 +1073,7 @@ function nextDealerName(){
   if(!seated.length) return '';
   var seats=seated.map(function(p){return p.seat;});
   var last=gameInfo().currentDealerSeat||0;
-  var nextSeat=seats.find(function(s){return s>last;})||seats[0];
+  var nextSeat=suggestRecordedDealer(gameInfo().seats||9,seats,last);
   var pl=seated.find(function(p){return p.seat===nextSeat;});
   return pl?pl.name:'';
 }
@@ -1706,7 +1718,7 @@ function renderMain(body){
       rb.appendChild(mkB('\u21A9 Undo','background:none;border:1px solid rgba(231,76,60,0.3);color:var(--red);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:0.72rem;font-family:DM Sans,sans-serif;flex-shrink:0',window.htUndoWinner));
       body.appendChild(rb);
     }
-    var nextNo=hs.hand?hs.hand.hand_no+1:1, sb2=document.createElement('button');
+    var nextNo=(gameInfo().current_hand_no||0)+1, sb2=document.createElement('button');
     sb2.className='btn-primary';
     sb2.style.cssText='width:100%;padding:16px;font-size:1rem;border-radius:10px;margin-bottom:10px';
     sb2.textContent='\u25B6\uFE0F Start Hand #'+nextNo;
@@ -2238,29 +2250,8 @@ function renderAddPlayerPanel(body) {
 }
 
 function _promptPostAndAdd(name, body) {
-  var seated = getSeated();
-  var usedSeats = seated.map(function(p){ return p.seat; });
-  var newSeat = 1;
-  while (usedSeats.indexOf(newSeat) >= 0) newSeat++;
-  var sid = 'seat' + newSeat;
-  if (window.state && window.state.players) {
-    if (!window.state.players[sid]) window.state.players[sid] = {};
-    window.state.players[sid].name = name;
-    if (window.state.players[sid].buyin === undefined) window.state.players[sid].buyin = 1;
-  }
-  saveToRoster(name);
-  if (hs.hand) {
-    window.htAddPlayerMidSession(sid, name, true);
-    hs.view = 'main'; renderBody(); return;
-  }
-  body.innerHTML = '';
-  var msg = document.createElement('div');
-  msg.style.cssText = 'font-size:0.88rem;color:var(--cream);margin-bottom:14px;line-height:1.5';
-  msg.textContent = name + ' is joining. Do they post a dead big blind now, or wait for their natural blind?';
-  body.appendChild(msg);
-  body.appendChild(mkB('Post dead BB now', 'width:100%;padding:12px;background:rgba(46,204,113,0.08);border:1px solid rgba(46,204,113,0.25);color:var(--green);border-radius:8px;cursor:pointer;font-size:0.85rem;font-weight:700;font-family:DM Sans,sans-serif;margin-bottom:8px', function(){ window.htAddPlayerMidSession(sid, name, true); hs.view = 'main'; renderBody(); }));
-  body.appendChild(mkB('Wait for natural BB', 'width:100%;padding:12px;background:rgba(255,255,255,0.04);border:1px solid var(--border);color:var(--cream);border-radius:8px;cursor:pointer;font-size:0.85rem;font-family:DM Sans,sans-serif;margin-bottom:8px', function(){ window.htAddPlayerMidSession(sid, name, false); hs.view = 'main'; renderBody(); }));
-  body.appendChild(mkB('\u2190 Back', 'background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.8rem;padding:0;font-family:DM Sans,sans-serif', function(){ hs.view = 'add_player'; renderBody(); }));
+  toast('Register the player and record their actual entry in the main table between hands. No local player or buy-in has been created.');
+  hs.view='main';renderBody();
 }
 
 // --- SESSION EXPORT ---
@@ -2563,8 +2554,8 @@ waitForState(function(){
   hs.liveCardsEnabled=!!(g&&g.live_cards_enabled);
   if(g&&g.hand_tracking){
     var restored = restoreSession();
-    if(restored){ toast('Session restored'); renderBody(); renderBoardOnFelt&&renderBoardOnFelt(); }
-    else { loadCurrentHand(); }
+    if(restored){ toast('Session restored — checking saved hand'); renderBody(); renderBoardOnFelt&&renderBoardOnFelt(); }
+    loadCurrentHand().then(function(ok){if(ok){renderBody();renderBoardOnFelt();}});
   }
 
   // Hook into renderTable so felt badges re-apply after seat rebuild

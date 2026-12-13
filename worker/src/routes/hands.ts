@@ -61,9 +61,22 @@ hands.post('/games/:id/tracking/toggle', authMiddleware, async (c) => {
   const game = await getGameAndVerify(c, gameId);
   if (!game) return c.json({ error: 'Forbidden or not found' }, 403);
   if (isLocked(game)) return c.json({ error: lockedMessage }, 409);
-  const newVal = game.hand_tracking ? 0 : 1;
-  await c.env.DB.prepare('UPDATE games SET hand_tracking=? WHERE id=?').bind(newVal, gameId).run();
-  return c.json({ ok: true, hand_tracking: newVal });
+  const input=await c.req.json().catch(()=>null) as {expected_enabled?:unknown;enabled?:unknown}|null;
+  const current=game.hand_tracking?1:0;
+  if(input?.expected_enabled!==undefined&&input.expected_enabled!==current)
+    return c.json({error:'Hand tracking changed on another device. Refresh.',code:'HAND_TRACKING_CONFLICT'},409);
+  if(input?.enabled!==undefined&&input.enabled!==0&&input.enabled!==1)
+    return c.json({error:'Select enabled or disabled hand tracking.'},422);
+  const newVal=input?.enabled===undefined?1-current:input.enabled;
+  if(newVal===current)return c.json({ok:true,hand_tracking:current});
+  const changed=await c.env.DB.prepare(`
+    UPDATE games SET hand_tracking=? WHERE id=? AND COALESCE(hand_tracking,0)=?
+    AND status NOT IN ('settled','cancelled')
+    AND (?=1 OR NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=games.id AND h.voided=0
+      AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id)))
+  `).bind(newVal,gameId,current,newVal).run();
+  if(changed.meta.changes!==1)return c.json({error:'Resolve the unfinished hand before turning off tracking, or refresh the changed game.',code:'HAND_TRACKING_CONFLICT'},409);
+  return c.json({ok:true,hand_tracking:newVal});
 });
 
 // ── Start a new hand ────────────────────────────────────────────────────────
@@ -152,7 +165,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
       '[]',0,mode,gameId,currentNo,mode,gameId,mode,
       gameId,registeredSeats.length,JSON.stringify(registeredSeats),gameId),
     c.env.DB.prepare(`
-      UPDATE games SET current_hand_no=?,current_dealer_seat=?
+      UPDATE games SET current_hand_no=?,current_dealer_seat=?,hand_tracking=1
       WHERE id=? AND current_hand_no=? AND status NOT IN ('settled','cancelled')
       AND changes()=1
     `).bind(nextNo,dealer,gameId,currentNo),
@@ -205,7 +218,7 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
   const r=await financialBatch(c,gameId,'native_offline_hand_start',[
    ...priorStatements,c.env.DB.prepare(offlineStartSQL).bind(...offlineStartBindings(gameId,body)),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand',body.id,1,'insert',null,JSON.stringify({hand_no:body.previous+1,layout:body.layout}),gameId),
-   c.env.DB.prepare("UPDATE games SET current_hand_no=?,current_dealer_seat=? WHERE id=? AND status='active' AND current_hand_no=?").bind(body.previous+1,body.layout.dealer,gameId,body.previous),
+   c.env.DB.prepare("UPDATE games SET current_hand_no=?,current_dealer_seat=?,hand_tracking=1 WHERE id=? AND status='active' AND current_hand_no=?").bind(body.previous+1,body.layout.dealer,gameId,body.previous),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_counter',gameId,1,'update',JSON.stringify({hand_no:body.previous}),JSON.stringify({hand_no:body.previous+1}),gameId),
    c.env.DB.prepare(offlineOpeningSQL).bind(body.id,gameId,c.get('userId'),JSON.stringify(body.opening),gameId),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_opening_stacks',body.id,body.opening.length,'insert',null,JSON.stringify(body.opening),gameId)
@@ -935,13 +948,33 @@ hands.put('/games/:id/hands/:handId/assign', authMiddleware, async (c) => {
   if (!await verifyHandInGame(c, gameId, handId)) return c.json({ error: 'Hand not found in this game' }, 404);
   if (await hasDeclaredWinner(c, handId)) return c.json({ error: 'Hand has a declared winner. Undo the winner first.' }, 409);
 
-  const { dealer_seat, sb_seat, bb_seat } = await c.req.json();
-  await c.env.DB.prepare(
-    'UPDATE hands SET dealer_seat=COALESCE(?,dealer_seat), sb_seat=COALESCE(?,sb_seat), bb_seat=COALESCE(?,bb_seat) WHERE id=? AND game_id=?'
-  ).bind(dealer_seat||null, sb_seat||null, bb_seat||null, handId, gameId).run();
-
-  const hand = await c.env.DB.prepare('SELECT * FROM hands WHERE id=?').bind(handId).first() as any;
-  return c.json({ ...hand, board: JSON.parse(hand.board || '[]') });
+  const input=await c.req.json().catch(()=>null);
+  const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
+  if(!hand||hand.voided||game.status!=='active')return c.json({error:'Only the current open hand can change positions.'},409);
+  const positions={dealer_seat:input?.dealer_seat??hand.dealer_seat,sb_seat:input?.sb_seat??hand.sb_seat,bb_seat:input?.bb_seat??hand.bb_seat,straddle:!!hand.straddle};
+  const roster=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
+  const checked=validateHandStartLayout(game.seats,roster,positions);
+  if(!checked.ok)return c.json({error:checked.error,code:checked.code},409);
+  const stackGuard=c.env.PKR_INTEGRITY_STACKS==='1'?'AND NOT EXISTS(SELECT 1 FROM hand_stack_baselines WHERE hand_id=hands.id)':'';
+  const result=await c.env.DB.batch([
+   c.env.DB.prepare(`
+    UPDATE hands SET dealer_seat=?,sb_seat=?,bb_seat=? WHERE id=? AND game_id=? AND voided=0
+    AND dealer_seat IS ? AND sb_seat IS ? AND bb_seat IS ?
+    AND NOT EXISTS(SELECT 1 FROM hands newer WHERE newer.game_id=hands.game_id AND newer.hand_no>hands.hand_no)
+    AND NOT EXISTS(SELECT 1 FROM hand_actions WHERE hand_id=hands.id)
+    AND NOT EXISTS(SELECT 1 FROM hand_results WHERE hand_id=hands.id)
+    AND EXISTS(SELECT 1 FROM games g WHERE g.id=hands.game_id AND g.status='active' AND g.current_hand_no=hands.hand_no)
+    AND (SELECT COUNT(*) FROM game_players p WHERE p.game_id=hands.game_id AND p.seat_number IS NOT NULL AND p.buy_ins>0)=?
+    AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM game_players p WHERE p.game_id=hands.game_id
+      AND p.user_id=json_extract(j.value,'$.user_id') AND p.display_name=json_extract(j.value,'$.display_name')
+      AND p.seat_number=json_extract(j.value,'$.seat_number') AND p.buy_ins>0))
+    ${stackGuard}
+   `).bind(positions.dealer_seat,positions.sb_seat,positions.bb_seat,handId,gameId,hand.dealer_seat,hand.sb_seat,hand.bb_seat,roster.length,JSON.stringify(roster)),
+   c.env.DB.prepare("UPDATE games SET current_dealer_seat=? WHERE id=? AND current_hand_no=? AND changes()=1").bind(positions.dealer_seat,gameId,hand.hand_no)
+  ]);
+  if(result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1)return c.json({error:'Positions are locked once opening chips, actions or a later hand exist.',code:'HAND_STATE_CONFLICT'},409);
+  const saved=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
+  return c.json({...saved,board:JSON.parse(saved.board||'[]')});
 });
 
 // ── Void hand without destroying recorded evidence ───────────────────────
@@ -953,6 +986,7 @@ hands.delete('/games/:id/hands/:handId', authMiddleware, async (c) => {
   const written=await c.env.DB.prepare(`
     UPDATE hands SET voided=1
     WHERE id=? AND game_id=? AND voided=0
+    AND NOT EXISTS(SELECT 1 FROM hands newer WHERE newer.game_id=hands.game_id AND newer.hand_no>hands.hand_no)
     AND EXISTS(SELECT 1 FROM games
       WHERE id=? AND status NOT IN ('settled','cancelled'))
   `).bind(handId,gameId,gameId).run();
@@ -962,7 +996,7 @@ hands.delete('/games/:id/hands/:handId', authMiddleware, async (c) => {
     ).bind(handId,gameId).first<{voided:number}>();
     if(!hand)return c.json({error:'Hand not found'},404);
     if(hand.voided)return c.json({ok:true,already_voided:true});
-    return c.json({error:'Hand changed before it could be voided.',
+    return c.json({error:'Hand changed or a later hand has started. Earlier history must remain intact.',
       code:'HAND_STATE_CONFLICT'},409);
   }
   // Keep hands, actions and winner records for review. The hand counter
@@ -982,11 +1016,12 @@ hands.delete('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
       code:'PRECONDITION_REQUIRED'},428);
   const removed=await c.env.DB.prepare(`
     DELETE FROM hand_results WHERE hand_id=? AND game_id=? AND id=?
-    AND EXISTS(SELECT 1 FROM hands WHERE id=? AND game_id=? AND voided=0)
+    AND EXISTS(SELECT 1 FROM hands h WHERE h.id=? AND h.game_id=? AND h.voided=0
+      AND NOT EXISTS(SELECT 1 FROM hands newer WHERE newer.game_id=h.game_id AND newer.hand_no>h.hand_no))
     AND EXISTS(SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
   `).bind(handId,gameId,body.expected_result_id,handId,gameId,gameId).run();
   if(!removed.meta.changes)return c.json({
-    error:'Winner result changed on another device. Reload before undoing.',
+    error:'Winner changed, or a later hand has started. Reload before undoing.',
     code:'HAND_RESULT_CONFLICT',
   },409);
   const hand=await c.env.DB.prepare(

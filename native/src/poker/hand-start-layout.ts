@@ -52,3 +52,25 @@ export function validateHandStartLayout(
     user_id:p.user_id,display_name:p.display_name,seat_number:p.seat_number,
   }))};
 }
+
+/** First hand requires a host choice. Later hands skip vacant physical
+ * positions even when the former dealer has left. Confirm actual positions. */
+export function suggestNextDealer(capacity:number,occupied:number[],previous:number|null|undefined):number|null{
+ const ring=clockwiseSeats(capacity),seats=new Set(occupied);
+ if(occupied.length<2||seats.size!==occupied.length||occupied.some(s=>!ring.includes(s)))return null;
+ const from=ring.indexOf(previous??0);
+ if(from<0)return null;
+ for(let offset=1;offset<=ring.length;offset++){
+  const candidate=ring[(from+offset)%ring.length];
+  if(seats.has(candidate))return candidate;
+ }
+ return null;
+}
+export function deriveHandPositions(capacity:number,players:StartSeat[],dealer:number,straddle=false):StartPositions{
+ const ring=clockwiseSeats(capacity).filter(s=>players.some(p=>p.seat_number===s)),at=ring.indexOf(dealer);
+ if(ring.length<2||at<0)throw Error('Choose the physical dealer from at least two registered seated players.');
+ const positions={dealer_seat:dealer,sb_seat:ring[(at+(ring.length===2?0:1))%ring.length],bb_seat:ring[(at+(ring.length===2?1:2))%ring.length],straddle};
+ const checked=validateHandStartLayout(capacity,players,positions);
+ if(!checked.ok)throw Error(checked.error);
+ return positions;
+}

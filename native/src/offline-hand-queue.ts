@@ -1,6 +1,7 @@
 
 import {readHandJournal,pendingHand,localHandId,type HandJournal} from './offline-hand.ts';
 import {resultAccounting,type LocalOpening} from './offline-hand-accounting.ts';
+import {suggestNextDealer} from './poker/hand-start-layout.ts';
 import {carriedOpening,observedRebuys,observedSeatMoves,projectCashRebuys,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
 export const offlineHandLimit=12;
 export type HandQueue={v:2;session:string;owner:string;id:string;room:string;at:number;hands:HandJournal[]};
@@ -55,9 +56,10 @@ export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=D
  const prev=queueTail(q);
  if(!prev.result||!prev.stack||!localHandId(handId)||prev.number>=1000000)throw Error('Finish the previous local hand first.');
  const evidence=followingEvidence(prev,rebuys,moves);
+ const dealer=suggestNextDealer(prev.stack.layout.capacity,evidence.roster.map(p=>p[1]),prev.stack.layout.dealer_seat);
  const next:HandJournal={v:1,session:q.session,owner:q.owner,id:q.id,room:q.room,at:q.at,hand:handId,number:prev.number+1,mode:'full',
   roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
-  start:{capacity:prev.stack.layout.capacity,previous:prev.number,continuation:{hand:prev.hand,result:prev.result.id,opening:evidence.opening,...(evidence.rebuys.length?{rebuys:evidence.rebuys}:{}),...(evidence.moves.length?{moves:evidence.moves}:{})}}};
+  start:{capacity:prev.stack.layout.capacity,previous:prev.number,...(dealer!==null?{dealer_hint:dealer}:{}),continuation:{hand:prev.hand,result:prev.result.id,opening:evidence.opening,...(evidence.rebuys.length?{rebuys:evidence.rebuys}:{}),...(evidence.moves.length?{moves:evidence.moves}:{})}}};
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands,next]}),q.session,now);
 }
 // Remove only the oldest explicitly read-back-confirmed hand. The remaining

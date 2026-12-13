@@ -9,7 +9,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export function withoutDownloadResolver(text){
- const declaration=/^[ \t]*id\(["']org\.gradle\.toolchains\.foojay-resolver-convention["']\)(?:\s*\.version\(["']1\.0\.0["']\)|\s+version\s+["']1\.0\.0["'])\s*(?:\/\/[^\r\n]*)?$/gm;
+ const declaration=/^[ \t]*id\(["']org\.gradle\.toolchains\.foojay-resolver-convention["']\)(?:\s*\.version\(["']1\.0\.0["']\)|\s+version\s+["']1\.0\.0["'])[ \t]*(?:\/\/[^\r\n]*)?\r?$/gm;
  const matches=[...text.matchAll(declaration)];
  if(matches.length!==1)throw Error('Unexpected React Native settings; review the exact toolchain declaration instead of patching an unknown build.');
  const updated=text.replace(declaration,'  // PKR staging: use the locally installed JDK; auto-provisioning is disabled.');
