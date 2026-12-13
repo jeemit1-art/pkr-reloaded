@@ -1060,6 +1060,8 @@ hands.delete('/games/:id/hands/:handId', authMiddleware, async (c) => {
     UPDATE hands SET voided=1
     WHERE id=? AND game_id=? AND voided=0
     AND NOT EXISTS(SELECT 1 FROM hands newer WHERE newer.game_id=hands.game_id AND newer.hand_no>hands.hand_no)
+    AND NOT EXISTS(SELECT 1 FROM tournament_eliminations e WHERE e.game_id=hands.game_id AND e.eliminated_at>=hands.created_at)
+    AND NOT EXISTS(SELECT 1 FROM tournament_rebuys r WHERE r.game_id=hands.game_id AND r.created_at>=hands.created_at)
     AND EXISTS(SELECT 1 FROM games
       WHERE id=? AND status NOT IN ('settled','cancelled'))
   `).bind(handId,gameId,gameId).run();
@@ -1090,7 +1092,9 @@ hands.delete('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
   const removed=await c.env.DB.prepare(`
     DELETE FROM hand_results WHERE hand_id=? AND game_id=? AND id=?
     AND EXISTS(SELECT 1 FROM hands h WHERE h.id=? AND h.game_id=? AND h.voided=0
-      AND NOT EXISTS(SELECT 1 FROM hands newer WHERE newer.game_id=h.game_id AND newer.hand_no>h.hand_no))
+      AND NOT EXISTS(SELECT 1 FROM hands newer WHERE newer.game_id=h.game_id AND newer.hand_no>h.hand_no)
+      AND NOT EXISTS(SELECT 1 FROM tournament_eliminations e WHERE e.game_id=h.game_id AND e.eliminated_at>=h.created_at)
+      AND NOT EXISTS(SELECT 1 FROM tournament_rebuys r WHERE r.game_id=h.game_id AND r.created_at>=h.created_at))
     AND EXISTS(SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
   `).bind(handId,gameId,body.expected_result_id,handId,gameId,gameId).run();
   if(!removed.meta.changes)return c.json({

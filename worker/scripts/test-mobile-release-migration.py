@@ -266,3 +266,63 @@ after=[list(x) for x in db.execute("SELECT p.user_id,p.seat_number,p.buy_ins,p.b
 assert after==[[before[1][0],1,before[1][2]+1,before[1][3]+500,before[1][4]+2],[before[0][0],2,before[0][2],before[0][3],before[0][4]+2]]
 assert db.execute(vacate_sql,vacate(before[0])).rowcount==0
 print("PASS: cash seat swap preserves identity and revisions; occupied seat conflict rolls back.")
+
+# Exercise the actual tournament boundary receipt guard and elimination SQL.
+# All rows below are fictional; a conflicting insert must roll back the
+# elimination and leave the complete predecessor and financial roster intact.
+entry_source=(root/"src/tournament-hand-evidence.ts").read_text()
+def entry_sql(name):
+ return entry_source.split("export const "+name+"="+chr(96),1)[1].split(chr(96),1)[0]
+entry_snapshot=entry_sql("tournamentEntriesSQL")
+entry_guard=entry_sql("tournamentEntryBoundarySQL").replace("${tournamentEntriesSQL}",entry_snapshot)
+elimination_sql=lifecycle_sql("offlineTournamentEliminationSQL")
+db.executescript("""
+ INSERT INTO games(id,event_id,scheduled_at,status,current_hand_no) VALUES('tourgame','room',903,'active',1);
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total)
+ VALUES('tourgame','a','A',1,1,1000),('tourgame','b','B',2,1,1000),('tourgame','c','C',3,1,1000);
+ INSERT INTO tournament_state(game_id,status,total_chips_in_play) VALUES('tourgame','running',300);
+ INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,mode,pot_chips)
+ VALUES('tourprev','tourgame',1,1,3,2,'full',220);
+ INSERT INTO hand_results(id,game_id,hand_id,winner_name,pot_chips)
+ VALUES('tourresult','tourgame','tourprev','A',220);
+ INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id)
+ VALUES('tourgame','h','native_offline_hand_start','tour-fixture');
+""")
+g='tourgame'
+snapshot=db.execute(entry_snapshot,(g,)).fetchone()[0]
+assert json.loads(snapshot)==[]
+eargs=('tour-next',g,1,g,g,snapshot,'{}',g)
+assert entry_guard.count("?")==len(eargs)
+assert db.execute(entry_guard,eargs).rowcount==1
+db.execute("SAVEPOINT conflicting_receipt")
+db.execute("INSERT INTO tournament_rebuys(id,game_id,player_name,type,chips,amount_paid) VALUES('tour-receipt',?,'C','rebuy',100,1000)",(g,))
+try: db.execute(entry_guard,eargs)
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Changed additional-entry receipts accepted")
+db.execute("ROLLBACK TO conflicting_receipt")
+db.execute("RELEASE conflicting_receipt")
+eargs2=('tour-elim',g,'C',3,g,1,g,g,3,g,'C',g,'c',3,'C',g,'C',3)
+assert elimination_sql.count("?")==len(eargs2)
+db.execute("SAVEPOINT elimination_conflict")
+assert db.execute(elimination_sql,eargs2).rowcount==1
+assert db.execute(count_audit,('observed_tournament_elimination','tour-elim',1,'insert',None,'{}',g)).rowcount==1
+# Deliberately stale next hand: should not commit the elimination.
+remaining=[['a',1,1,'A'],['b',2,1,'B']]
+next_args=('tour-next',g,2,1,1,2,0,g,1,9,g,g,2,json.dumps(remaining),g,g,g,g,g)
+stale=list(next_args);stale[8]=99
+assert db.execute(start_sql,tuple(stale)).rowcount==0
+try: db.execute(count_audit,('hand','tour-next',1,'insert',None,'{}',g))
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Conflicting next hand accepted")
+db.execute("ROLLBACK TO elimination_conflict")
+db.execute("RELEASE elimination_conflict")
+assert db.execute("SELECT COUNT(*) FROM tournament_eliminations WHERE game_id=?",(g,)).fetchone()[0]==0
+# An elimination and its matching next active roster can now be committed.
+assert db.execute(elimination_sql,eargs2).rowcount==1
+assert db.execute(elimination_sql,eargs2).rowcount==0
+assert db.execute(start_sql,next_args).rowcount==1
+assert db.execute(count_audit,('hand','tour-next',1,'insert',None,'{}',g)).rowcount==1
+assert db.execute("SELECT finishing_position FROM tournament_eliminations WHERE game_id=? AND player_name='C'",(g,)).fetchone()[0]==3
+assert db.execute("SELECT COUNT(*),SUM(buy_in_total) FROM game_players WHERE game_id=?",(g,)).fetchone()==(3,3000)
+assert db.execute("SELECT COUNT(*) FROM hands WHERE game_id=?",(g,)).fetchone()[0]==2
+print("PASS: tournament receipt guard, duplicate elimination protection, rollback, remaining hand roster and retained entries.")

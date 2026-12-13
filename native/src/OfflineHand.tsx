@@ -7,7 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {useTheme} from './theme';
 import {Action,Panel} from './NativeWorkspace';
-import {getOfflineScope,getMe,getRoomDetail,getLiveGame,getHands,getStackBaseline,syncOfflineStart,syncOfflineResult,syncObservedAction,syncObservedBoard,nativeEnvironment} from './api';
+import {getOfflineScope,getMe,getRoomDetail,getLiveGame,getHands,getStackBaseline,getTournament,syncOfflineStart,syncOfflineResult,syncObservedAction,syncObservedBoard,nativeEnvironment} from './api';
 import {verifyLive,parseCount,parseCents} from './host-records';
 import {parseBoard} from './game-tools-logic';
 import {offlineCache,offlineLifetime} from './offline-cache';
@@ -142,6 +142,11 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    const {g,hs}=await verified(record.id,record.room,record.owner);
    const h=hs.find(h=>h.id===record.hand);
    if(!h)throw Error('The exact saved hand was not found.');
+   if(record.start?.continuation?.eliminations?.length){
+    const tournament=await getTournament(record.id);
+    const rows=record.start.continuation.eliminations;
+    if(!rows.every((e,i)=>tournament.eliminations.some(x=>x.id===e[2]&&x.player_name===g.players.find(p=>p.user_id===e[0])?.display_name&&x.finishing_position===record.roster.length+rows.length-i)))throw Error('Saved elimination receipts differ from the observed finishing order.');
+   }
    const state=handPrefix(record,g,h,await digest(actionFingerprint(h.actions.slice(0,record.base.count))),await digest(rosterFingerprint(g,!!record.cash,record.cashIdentityVersion,record.tournamentEntriesRevision)));
    if(record.stack)confirmedEvidence(record,g,h,await getStackBaseline(g.id,h.id));
    if(h.result&&!resultMatches(record,g,h))throw Error('The saved result differs from the observed result.');

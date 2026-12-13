@@ -37,13 +37,14 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
  const p=JSON.parse(raw);
  if(p?.v===1)return singleHandQueue(readHandJournal(raw,scope,now,allowExpired));
  if(!p||p.v!==2||p.session!==scope||!Array.isArray(p.hands)||p.hands.length<1||p.hands.length>offlineHandLimit)throw Error('Invalid local hand queue.');
- const q=p as HandQueue,ids=new Set<string>(),results=new Set<string>(),actions=new Set<string>();
+ const q=p as HandQueue,ids=new Set<string>(),results=new Set<string>(),actions=new Set<string>(),eliminations=new Set<string>();
  const first=readHandJournal(JSON.stringify(q.hands[0]),scope,now,allowExpired);
  for(let i=0;i<q.hands.length;i++){
   const h=readHandJournal(JSON.stringify(q.hands[i]),scope,now,allowExpired);
   if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||h.tournamentEntriesRevision!==first.tournamentEntriesRevision||h.termsCapable!==first.termsCapable||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
   ids.add(h.hand);if(h.result)results.add(h.result.id);
   for(const a of h.actions){if(actions.has(a.id))throw Error('Duplicate observed action across local hands.');actions.add(a.id);}
+  for(const e of h.start?.continuation?.eliminations??[]){if(eliminations.has(e[2]))throw Error('Duplicate observed elimination across local hands.');eliminations.add(e[2]);}
   if(i){
    const prev=q.hands[i-1],c=h.start?.continuation;
    if(!prev.result||!prev.stack||!h.start||!c||h.number!==prev.number+1||h.start.previous!==prev.number||c.hand!==prev.hand||c.result!==prev.result.id||h.start.capacity!==prev.stack.layout.capacity)throw Error('Local hand sequence changed.');

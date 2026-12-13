@@ -7,7 +7,7 @@ vi.mock('../middleware',async(importOriginal)=>{
 });
 import tournament from './tournament';
 type Receipt={id:string;game_id:string;player_name:string;type:string;chips:number;amount_paid:number};
-function fixture(opts?:{status?:string;rebuy?:number;addon?:number;level?:number;player?:boolean}){
+function fixture(opts?:{status?:string;rebuy?:number;addon?:number;level?:number;player?:boolean;openHand?:boolean;eliminated?:boolean;race?:boolean}){
   const game={id:'g',event_id:'e',status:opts?.status??'active'};
   const state={game_id:'g',status:'running',current_level:opts?.level??1,
     starting_chips:1000,buy_in_amount:2000,rebuy_allowed:opts?.rebuy??1,
@@ -20,6 +20,7 @@ function fixture(opts?:{status?:string;rebuy?:number;addon?:number;level?:number
       async first():Promise<any>{
         if(sql.includes('FROM games WHERE id=?'))return {...game};
         if(sql.includes('FROM tournament_state WHERE game_id=?'))return {...state};
+        if(sql.includes('SELECT 1 AS blocked WHERE EXISTS'))return opts?.openHand||opts?.eliminated?{blocked:1}:null;
         if(sql.includes('FROM tournament_rebuys WHERE id=?'))return receipts.get(args[0])??null;
         if(sql.includes('FROM game_players WHERE game_id=?'))return opts?.player===false?null:{user_id:'alice'};
         return null;
@@ -32,8 +33,9 @@ function fixture(opts?:{status?:string;rebuy?:number;addon?:number;level?:number
       if(!credit.sql.includes('NOT EXISTS (SELECT 1 FROM tournament_rebuys')||
          !receipt.sql.includes('changes()=1'))
         throw Error('Idempotent SQL guards were not applied');
-      const [chips,gameId,type,otherType,maxAmount,key]=credit.args;
-      const can=state.status==='running'&&gameId==='g'&&
+      const [chips,gameId,type,otherType,maxAmount,key,name]=credit.args;
+      if(!credit.sql.includes('NOT EXISTS(SELECT 1 FROM hands h')||!credit.sql.includes('tournament_eliminations te')||name!=='Alice')throw Error('Tournament boundary guard missing');
+      const can=!opts?.race&&state.status==='running'&&gameId==='g'&&
         game.status!=='settled'&&game.status!=='cancelled'&&
         !receipts.has(key)&&
         ((type==='rebuy'&&state.rebuy_allowed===1&&state.current_level<=state.rebuy_levels)||
@@ -115,4 +117,11 @@ describe('idempotent rebuy and add-on accounting',()=>{
     expect(r.status).toBe(200);
     expect(f.state.total_chips_in_play).toBe(5500);
   });
+});
+
+it('rejects additional entries while a hand is open, after elimination or at a concurrent boundary conflict',async()=>{
+ for(const opts of [{openHand:true},{eliminated:true},{race:true}]){
+  const f=fixture(opts),response=await tournament.request(url,post(payload),f.env,exec);
+  expect(response.status).toBe(409);expect(f.receipts.size).toBe(0);expect(f.state.total_chips_in_play).toBe(5000);
+ }
 });
