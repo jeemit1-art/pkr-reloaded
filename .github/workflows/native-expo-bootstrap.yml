@@ -63,10 +63,15 @@ jobs:
         run: |
           set -euo pipefail
           cd "$PKR_BUILD_DIR"
+          # Expo's live compatibility check now requires 58.1.3 rather than
+          # the previously reviewed 58.1.2. Resolve only this SDK patch
+          # against the verified lock, then recheck before any cloud request.
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact expo@58.1.3
           npm ci --no-audit --no-fund
           npm test
           npm run typecheck
           npx --no-install expo install --check
+          npm audit --omit=dev --audit-level=high
           npm install --global eas-cli@27.11.0 --no-audit --no-fund
           eas --version
       - name: Authenticate Expo and create or link the owner PKR project
