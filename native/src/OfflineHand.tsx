@@ -7,11 +7,11 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {useTheme} from './theme';
 import {Action,Panel} from './NativeWorkspace';
-import {getOfflineScope,getMe,getRoomDetail,getLiveGame,getHands,getStackBaseline,getTournament,syncOfflineStart,syncOfflineResult,syncObservedAction,syncObservedBoard,nativeEnvironment} from './api';
+import {getOfflineScope,getMe,getRoomDetail,getLiveGame,getHands,getStackBaseline,getTournament,syncOfflineStart,syncOfflineResult,syncOfflineTournamentFinish,syncObservedAction,syncObservedBoard,nativeEnvironment} from './api';
 import {verifyLive,parseCount,parseCents} from './host-records';
 import {parseBoard} from './game-tools-logic';
 import {offlineCache,offlineLifetime} from './offline-cache';
-import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,tournamentEntryRevision,checkCashHand,prepareHand,prepareNextHand,startLocalHand,recordLocalResult,clearLocalResult,readHandJournal,pendingHand,addObservation,setObservedBoard,observedPot,handPrefix,observedContext,observedStreets,observedActions,type HandJournal,type Observation} from './offline-hand';
+import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,tournamentEntryRevision,checkCashHand,prepareHand,prepareNextHand,startLocalHand,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult,readHandJournal,pendingHand,addObservation,setObservedBoard,observedPot,handPrefix,observedContext,observedStreets,observedActions,type HandJournal,type Observation} from './offline-hand';
 
 import {localLayout,withVerifiedStacks,localAccounting,localCompletion,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
 
@@ -99,6 +99,9 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   if(!q)throw Error('Local hand queue unavailable.');
   await storeQueue(q,replaceQueueTail(q,record,next));
  }
+ function selectedEliminations(record:HandJournal):ObservedElimination[]{
+  return eliminatedSeats.map(seat=>{const p=record.roster.find(x=>x[1]===seat);if(!p)throw Error('Elimination seat changed.');return [p[0],seat,'native-elimination-'+Crypto.randomUUID()];});
+ }
  async function prepareFollowing(queue:HandQueue){
   const rebuys:ObservedRebuy[]=queueTail(queue).roster.flatMap(p=>{
    const chips=(rebuyChips[p[1]]??'').trim(),cash=(rebuyCash[p[1]]??'').trim();
@@ -111,7 +114,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    const next=parseCount(value,1,queueTail(queue).stack?.layout.capacity??15);
    return next===p[1]?[]:[[p[1],next] as SeatMove];
   });
-  const eliminated:ObservedElimination[]=eliminatedSeats.map(seat=>{const p=queueTail(queue).roster.find(x=>x[1]===seat);if(!p)throw Error('Elimination seat changed.');return [p[0],seat,'native-elimination-'+Crypto.randomUUID()];});
+  const eliminated=selectedEliminations(queueTail(queue));
   const next=appendLocalHand(queue,'native-hand-'+Crypto.randomUUID(),await digest('[]'),Date.now(),rebuys,moves,eliminated);
   await storeQueue(queue,next);setNote('Next hand prepared with reviewed between-hand changes. Confirm physical stacks and dealer.');
  }
@@ -125,6 +128,19 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   const openingRows=():[string,number,number][]=>record.roster.map(p=>[p[0],p[1],record.stack!.opening.find(o=>o[0]===p[1])![1]]);
   const ensureScope=async()=>{if(!active.current||await getOfflineScope()!==record.session)throw Error('Sign-in changed.');};
   await ensureScope();
+  const confirmedTerminal=async()=>{
+   if(!record.terminal)return false;
+   const {g,hs}=await verified(record.id,record.room,record.owner);
+   const original=terminalReadback(record,g,(await getTournament(record.id)).eliminations);
+   if(!original)return false;
+   const h=hs.find(x=>x.id===record.hand);
+   if(!h||!h.result)throw Error('The exact final hand is missing.');
+   const state=handPrefix(record,original,h,await digest(actionFingerprint(h.actions.slice(0,record.base.count))),await digest(rosterFingerprint(original,false,undefined,record.tournamentEntriesRevision)));
+   confirmedEvidence(record,original,h,await getStackBaseline(g.id,h.id));
+   if(!state.done||!resultMatches(record,original,h))throw Error('The saved terminal hand does not match the observed result.');
+   return true;
+  };
+  if(await confirmedTerminal())return;
   if(record.start){
    if(!record.stack)throw Error('Confirm local opening counts first.');
    const {g,hs,open}=await verified(record.id,record.room,record.owner);
@@ -182,6 +198,12 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    current=await checked();
   }
   if(record.result&&!resultMatches(record,current.g,current.h))throw Error('The exact observed result was not confirmed.');
+  if(record.terminal){
+   if(!record.result||!record.stack||!record.tournamentEntriesRevision)throw Error('Final hand evidence missing.');
+   await ensureScope();
+   const saved=await syncOfflineTournamentFinish(record.id,record.hand,{expected_hand_no:record.number,expected_capacity:record.stack.layout.capacity,expected_result_id:record.result.id,expected_tournament_entries_revision:record.tournamentEntriesRevision,expected_roster:handRoster(current.g),survivor_user_id:record.terminal.survivor,tournament_eliminations:record.terminal.eliminations});
+   if(!saved.ok||saved.result_id!==record.result.id||saved.survivor_user_id!==record.terminal.survivor||JSON.stringify(saved.elimination_ids)!==JSON.stringify(record.terminal.eliminations.map(e=>e[2]))||!await confirmedTerminal())throw Error('Final observations were not confirmed. Retain the journal.');
+  }
   }
  async function review(queue:HandQueue){
   let remaining:HandQueue|null=queue,confirmed=0;
@@ -215,7 +237,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    {!!r.board.length&&<Text style={{color:palette.ink,fontSize:20}}>{r.board.join(' ')}</Text>}
    {!expired&&r.start&&!r.stack&&<>
     <Text style={{color:palette.ink,fontWeight:'800'}}>Start prepared hand</Text>
-    <Text style={{color:palette.muted}}>Select the physical dealer. Confirm the displayed blind positions and count every opening stack. For consecutive offline hands, counts must match the previous closing stacks plus recorded cash rebuys. Existing cash players can change seats. Verified tournament journals can record eliminated zero-stack players between hands. Reconnect for new players, tournament rebuys or the final elimination.</Text>
+    <Text style={{color:palette.muted}}>Select the physical dealer. Confirm the displayed blind positions and count every opening stack. For consecutive offline hands, counts must match the previous closing stacks plus recorded cash rebuys. Existing cash players can change seats. Verified tournament journals can record eliminated zero-stack players between hands. Reconnect for new players or tournament rebuys.</Text>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{r.roster.map(p=><Action key={p[0]} label={'Dealer '+p[1]} secondary={dealer!==p[1]} disabled={off} onPress={()=>setDealer(p[1])}/>)}</View>
     {r.roster.length>2&&<Action label={straddle?'Observed UTG straddle selected':'Record an observed UTG straddle'} secondary={!straddle} disabled={off} onPress={()=>setStraddle(v=>!v)}/>}
     {positions&&<Text style={{color:palette.ink}}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}{positions.straddle?' · UTG straddle selected':''}</Text>}
@@ -248,7 +270,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     </>}
     {closed&&<>
      {closed.result.pot_winners.map(p=><Text key={p.potIdx} style={{color:palette.ink}}>{p.label}: {p.winnerName} · {p.chips}</Text>)}
-     {!expired&&<Action label="Clear local result" secondary disabled={off} onPress={()=>Alert.alert('Clear local result?','This does not undo a result already saved to PKR.',[{text:'Cancel'},{text:'Clear',onPress:()=>void run(async()=>{await persist(r,clearLocalResult(r));setChoices({});})}])}/>}
+     {!expired&&!r.terminal&&<Action label="Clear local result" secondary disabled={off} onPress={()=>Alert.alert('Clear local result?','This does not undo a result already saved to PKR.',[{text:'Cancel'},{text:'Clear',onPress:()=>void run(async()=>{await persist(r,clearLocalResult(r));setChoices({});})}])}/>}
      {!expired&&r.cash&&<View style={{gap:8}}>
       <Text style={{color:palette.ink,fontWeight:'800'}}>Observed cash changes before next hand</Text>
       <Text style={{color:palette.muted}}>Only record additional physical chips and the actual additional recorded cash amount. Leave both rebuy fields blank for unchanged amounts. Existing players can move to a vacant seat or swap seats; record both sides of a swap. One additional entry per player per boundary. No money is transferred.</Text>
@@ -258,12 +280,14 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
        {r.cashIdentityVersion===2&&field('New physical seat (blank to keep)',seatMoves[p[1]]??'',v=>setSeatMoves(old=>({...old,[p[1]]:v})))}
       </View>)}
      </View>}
-     {!expired&&r.tournamentEntriesRevision&&<View style={{gap:6}}>
+     {!expired&&!r.terminal&&r.tournamentEntriesRevision&&<View style={{gap:6}}>
       <Text style={{color:palette.ink,fontWeight:'800'}}>Confirm observed tournament eliminations</Text>
-      <Text style={{color:palette.muted}}>Select players with zero closing chips in the actual finishing order, lowest place first. Tap again to remove a selection. No automatic finishing order is assigned. Reconnect if the tournament is finished or any player receives more chips.</Text>
+      <Text style={{color:palette.muted}}>Select players with zero closing chips in the actual finishing order, lowest place first. Tap again to remove a selection. No automatic finishing order is assigned. Confirm the final finishing order if only one funded player remains. Reconnect if any player receives additional chips.</Text>
       {closed.audit.stacks.filter(p=>p.closing_chips===0).map(p=><Action key={p.seat_number} label={(eliminatedSeats.includes(p.seat_number)?'Confirmed '+(eliminatedSeats.indexOf(p.seat_number)+1)+' · ':'Review · ')+'Seat '+p.seat_number} secondary={!eliminatedSeats.includes(p.seat_number)} disabled={off} onPress={()=>setEliminatedSeats(old=>old.includes(p.seat_number)?old.filter(x=>x!==p.seat_number):[...old,p.seat_number])}/>)}
      </View>}
-     {!expired&&<Action label="Prepare following local hand" secondary disabled={off||q.hands.length>=offlineHandLimit} onPress={()=>Alert.alert('Prepare the following hand?','Review physical closing counts, any observed additional cash, seat changes and confirmed eliminations. The next hand and supported boundary records will be reconciled together.',[{text:'Cancel'},{text:'Prepare',onPress:()=>void run(()=>prepareFollowing(q))}])}/>}
+     {r.terminal&&<View style={{gap:6}}><Text style={{color:palette.ink,fontWeight:'800'}}>Final finishing order recorded locally</Text><Text style={{color:palette.muted}}>Remaining player: seat {r.roster.find(p=>p[0]===r.terminal!.survivor)?.[1]}. Synchronise, pause the saved clock and review the existing tournament results. No payments or settlement have been executed.</Text>{r.terminal.eliminations.map((e,i)=><Text key={e[2]} style={{color:palette.ink}}>Place {r.roster.length-i} · Seat {e[1]}</Text>)}</View>}
+     {!expired&&!r.terminal&&!!r.tournamentEntriesRevision&&closed.audit.stacks.filter(p=>p.closing_chips>0).length===1&&<Action label="Record final tournament finishing order" disabled={off||eliminatedSeats.length!==r.roster.length-1} onPress={()=>Alert.alert('Confirm the observed tournament finish?','Record the final eliminations and remaining player. This does not settle the game or transfer money.',[{text:'Cancel'},{text:'Record',onPress:()=>void run(async()=>{await persist(r,recordTournamentFinish(r,selectedEliminations(r)));setNote('Final finishing order saved locally. Synchronise before reviewing tournament results.');})}])}/>}
+     {!expired&&!r.terminal&&(!r.tournamentEntriesRevision||closed.audit.stacks.filter(p=>p.closing_chips>0).length>1)&&<Action label="Prepare following local hand" secondary disabled={off||q.hands.length>=offlineHandLimit} onPress={()=>Alert.alert('Prepare the following hand?','Review physical closing counts, any observed additional cash, seat changes and confirmed eliminations. The next hand and supported boundary records will be reconciled together.',[{text:'Cancel'},{text:'Prepare',onPress:()=>void run(()=>prepareFollowing(q))}])}/>}
 
     </>}
    </>}

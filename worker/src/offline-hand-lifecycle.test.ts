@@ -1,3 +1,4 @@
+import {reviewedOfflineTournamentFinish,verifyTournamentFinish,offlineTournamentFinishGuardSQL,tournamentFinishGuardBindings} from './offline-hand-lifecycle';
 import {offlineTournamentEliminationSQL,offlineTournamentEliminationBindings} from './offline-hand-lifecycle';
 import {tournamentContinuation} from './tournament-hand-transition';
 
@@ -95,4 +96,19 @@ it('validates ordered zero-stack departures and keeps the complete prior chip ev
  expect(()=>verifyPriorOpening('g',{...next,eliminations:[]},prior,stacks,historyRows)).toThrow();
  expect(()=>reviewedOfflineStart({...raw,expected_tournament_entries_revision:undefined})).toThrow();
  expect(()=>tournamentContinuation([['a',1],['b',2],['c',3]],[[1,220],[2,80],[3,0]],[['b',2,raw.tournament_eliminations[0][2]]])).toThrow();
+});
+
+it('verifies terminal finishing order from the exact prior result and zero closing counts',()=>{
+ const result=calculateOfflineResult(reviewedOfflineResult({...body,winner_choices:[['a']]}),history);
+ const prior:PriorHand={hand_id:start.client_hand_id,game_id:'g',hand_no:1,dealer_seat:1,sb_seat:1,bb_seat:2,straddle:0,board:'[]',pot_chips:200,mode:'full',voided:0,result_id:body.client_result_id,result_pot:200,winner_name:result.winner,winner_user_id:result.winnerId,hole_cards:result.stored,split_pot:result.split};
+ const stacks=[{user_id:'a',display_name:'A',seat_number:1,opening_chips:100},{user_id:'b',display_name:'B',seat_number:2,opening_chips:100}],moves=history.map((h,i)=>({...h,ordinal:i+1,created_at:123}));
+ const payload={expected_hand_no:1,expected_capacity:9,expected_result_id:body.client_result_id,expected_tournament_entries_revision:'a'.repeat(64),expected_roster:roster,survivor_user_id:'a',tournament_eliminations:[['b',2,'native-elimination-22222222-1111-4111-8111-111111111111']]};
+ const b=reviewedOfflineTournamentFinish(payload),e=verifyTournamentFinish('g',prior.hand_id,b,prior,stacks,moves);
+ expect(e.remaining).toEqual([roster[0]]);expect(e.opening).toEqual([['a',1,200]]);
+ expect(offlineTournamentFinishGuardSQL.match(/\?/g)?.length).toBe(tournamentFinishGuardBindings('g',prior.hand_id,b).length);
+ expect(offlineTournamentEliminationBindings('g',{previous:1,roster:e.remaining,eliminations:b.eliminations},e)[0].place).toBe(2);
+ expect(()=>reviewedOfflineTournamentFinish({...payload,tournament_eliminations:[]})).toThrow();
+ expect(()=>verifyTournamentFinish('g',prior.hand_id,b,{...prior,result_id:'different'},stacks,moves)).toThrow();
+ const wrong=reviewedOfflineTournamentFinish({...payload,survivor_user_id:'b',tournament_eliminations:[['a',1,payload.tournament_eliminations[0][2]]]});
+ expect(()=>verifyTournamentFinish('g',prior.hand_id,wrong,prior,stacks,moves)).toThrow();
 });

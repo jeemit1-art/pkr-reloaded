@@ -1,4 +1,4 @@
-import {readEliminations,type ObservedElimination} from './tournament-hand-transition.ts';
+import {readEliminations,tournamentContinuation,type ObservedElimination} from './tournament-hand-transition.ts';
 import {readBlindTerms,type BlindTerms} from './poker/hand-blind-terms.ts';
 
 import type {NativeHand} from './api';
@@ -13,7 +13,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[]}};cash?:CashRow[];cashIdentityVersion?:2;tournamentEntriesRevision?:string;termsCapable?:true;stack?:StackEvidence;result?:LocalResult};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[]}};cash?:CashRow[];cashIdentityVersion?:2;tournamentEntriesRevision?:string;termsCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -109,6 +109,11 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
   if(!resultId(r.result.id)||!Array.isArray(r.result.choices)||r.result.choices.some(x=>!Array.isArray(x)||x.some(seat=>!n(seat))))throw Error('Invalid observed result.');
   resultAccounting(r,r.result.choices);
  }
+ if(r.terminal!==undefined){
+  if(!r.terminal||!r.tournamentEntriesRevision||!r.result||!r.stack)throw Error('A tournament finish requires a completed verified hand.');
+  const projected=terminalProjection(r,r.terminal.eliminations);
+  if(r.terminal.survivor!==projected.survivor)throw Error('The remaining tournament player changed.');
+ }
  return r;
 }
 export const pendingHand=(r:HandJournal)=>!!(r.start&&r.stack)||!!r.result||r.actions.length>0||JSON.stringify(r.board)!==JSON.stringify(r.base.board);
@@ -132,7 +137,37 @@ export function recordLocalResult(r:HandJournal,id:string,choices:number[][],now
  return readHandJournal(JSON.stringify({...r,result:{id,choices}}),r.session,now);
 }
 export function clearLocalResult(r:HandJournal,now=Date.now()){
+ if(r.terminal)throw Error('The final finishing order is saved. Review it before changing the result.');
  const {result,...rest}=r;return readHandJournal(JSON.stringify(rest),r.session,now);
+}
+function terminalProjection(r:HandJournal,eliminations:ObservedElimination[]){
+ if(!r.tournamentEntriesRevision||!r.result||!r.stack)throw Error('A verified completed tournament hand is required.');
+ const completion=localCompletion(r);if(!completion.ready)throw Error(completion.reason);
+ const audit=resultAccounting(r,r.result.choices).audit;
+ if(audit.unsettled_pot_chips!==0)throw Error('The observed result is not reconciled.');
+ const projected=tournamentContinuation(r.roster,audit.stacks.map(p=>[p.seat_number,p.closing_chips]),eliminations,true);
+ return {eliminations:projected.eliminated,survivor:projected.roster[0][0]};
+}
+export function recordTournamentFinish(r:HandJournal,eliminations:ObservedElimination[],now=Date.now()){
+ if(r.terminal)throw Error('A final finishing order is already saved.');
+ const terminal=terminalProjection(r,eliminations);
+ return readHandJournal(JSON.stringify({...r,terminal}),r.session,now);
+}
+/** Reconstruct the original hand roster only after the exact terminal
+ * receipts are read back. Matching a place alone cannot prove success. */
+export function terminalReadback(r:HandJournal,g:LiveDetail,receipts:{id?:string;player_name:string;finishing_position:number}[]){
+ if(!r.terminal||!r.result)return null;
+ const rows=r.terminal.eliminations;
+ const matched=rows.filter((e,i)=>receipts.some(x=>x.id===e[2]&&x.player_name===g.players.find(p=>p.user_id===e[0])?.display_name&&x.finishing_position===r.roster.length-i));
+ if(matched.length===0){
+  if(rows.some(e=>receipts.some(x=>x.id===e[2]||x.player_name===g.players.find(p=>p.user_id===e[0])?.display_name)))throw Error('Another record already exists for a final elimination.');
+  return null;
+ }
+ if(matched.length!==rows.length||g.current_hand_no!==r.number||g.format!=='tournament'||g.tournament_entries_revision!==r.tournamentEntriesRevision||
+  !rows.every(e=>g.eliminated_player_ids?.includes(e[0]))||
+  g.players.filter(p=>p.buy_ins>0&&!(g.eliminated_player_ids??[]).includes(p.user_id)).length!==1||
+  !activeHandPlayers(g).some(p=>p.user_id===r.terminal!.survivor))throw Error('Final elimination records or the remaining roster differ. Retain the journal.');
+ return {...g,eliminated_player_ids:g.eliminated_player_ids!.filter(id=>!rows.some(e=>e[0]===id))};
 }
 export function addObservation(r:HandJournal,a:Observation,now=Date.now()){
  checkMove(r,a);

@@ -1,7 +1,7 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareNextHand,startLocalHand,addObservation,recordLocalResult} from '../src/offline-hand.ts';
+import {prepareNextHand,startLocalHand,addObservation,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult} from '../src/offline-hand.ts';
 import {singleHandQueue,readHandQueue,queueTail,appendLocalHand,replaceQueueTail,removeConfirmedHand,pendingQueue} from '../src/offline-hand-queue.ts';
 import {offlineCache} from '../src/offline-cache.ts';
 const now=10000,hash='a'.repeat(64),rh='b'.repeat(64),g={id:'g',event_id:'r',status:'active',seats:9,players:[{user_id:'a',seat_number:1,display_name:'A',buy_ins:1},{user_id:'b',seat_number:2,display_name:'B',buy_ins:1}]};
@@ -61,4 +61,25 @@ test('offline tournament continues with explicitly ordered zero-stack eliminatio
  assert.throws(()=>readHandQueue(JSON.stringify(changed),'scope',now+5));
  const started=startLocalHand(tail,1,[[1,220],[2,80]],now+5),updated=replaceQueueTail(next,tail,started,now+5);
  assert.deepEqual(removeConfirmedHand(updated,r.hand,now+6).hands[0].start.continuation.eliminations,e);
+});
+
+test('record the final elimination without a fictitious next hand, with exact receipt readback',()=>{
+ const tournament={...g,format:'tournament',eliminated_player_ids:[],tournament_entries_revision:rh,current_hand_no:1};
+ let r=prepareNextHand({...tournament,current_hand_no:0},'host','scope',hid(1),hash,rh,now);
+ r=startLocalHand(r,1,[[1,100],[2,100]],now+1);
+ for(const a of [move(1,'a',1,'post',10),move(2,'b',2,'post',20),move(3,'a',1,'allin',90),move(4,'b',2,'allin',80)])r=addObservation(r,a,now+2);
+ r=recordLocalResult(r,rid(1),[[1]],now+3);
+ const e=['b',2,'native-elimination-22222222-1111-4111-8111-111111111111'];
+ assert.throws(()=>recordTournamentFinish(r,[],now+4));
+ assert.throws(()=>recordTournamentFinish(r,[['a',1,e[2]]],now+4));
+ const done=recordTournamentFinish(r,[e],now+4),queue=singleHandQueue(done);
+ assert.equal(done.terminal.survivor,'a');assert.equal(readHandQueue(JSON.stringify(queue),'scope',now+5).hands.length,1);
+ assert.throws(()=>appendLocalHand(queue,hid(2),hash,now+5));
+ assert.throws(()=>clearLocalResult(done,now+5));
+ assert.equal(terminalReadback(done,tournament,[]),null);
+ const server={...tournament,eliminated_player_ids:['b']},rows=[{id:e[2],player_name:'B',finishing_position:2}];
+ assert.deepEqual(terminalReadback(done,server,rows).eliminated_player_ids,[]);
+ assert.throws(()=>terminalReadback(done,server,[{...rows[0],id:'different'}]));
+ assert.throws(()=>terminalReadback(done,{...server,current_hand_no:2},rows));
+ assert.throws(()=>terminalReadback(done,{...server,tournament_entries_revision:hash},rows));
 });

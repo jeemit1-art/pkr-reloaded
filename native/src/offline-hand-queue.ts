@@ -44,7 +44,8 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
   if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||h.tournamentEntriesRevision!==first.tournamentEntriesRevision||h.termsCapable!==first.termsCapable||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
   ids.add(h.hand);if(h.result)results.add(h.result.id);
   for(const a of h.actions){if(actions.has(a.id))throw Error('Duplicate observed action across local hands.');actions.add(a.id);}
-  for(const e of h.start?.continuation?.eliminations??[]){if(eliminations.has(e[2]))throw Error('Duplicate observed elimination across local hands.');eliminations.add(e[2]);}
+  if(h.terminal&&i!==q.hands.length-1)throw Error('No hand can follow a recorded tournament finish.');
+  for(const e of [...(h.start?.continuation?.eliminations??[]),...(h.terminal?.eliminations??[])]){if(eliminations.has(e[2]))throw Error('Duplicate observed elimination across local hands.');eliminations.add(e[2]);}
   if(i){
    const prev=q.hands[i-1],c=h.start?.continuation;
    if(!prev.result||!prev.stack||!h.start||!c||h.number!==prev.number+1||h.start.previous!==prev.number||c.hand!==prev.hand||c.result!==prev.result.id||h.start.capacity!==prev.stack.layout.capacity)throw Error('Local hand sequence changed.');
@@ -62,6 +63,7 @@ export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=D
  readHandQueue(JSON.stringify(q),q.session,now);
  if(q.hands.length>=offlineHandLimit)throw Error('Twelve local hands are queued. Reconnect and reconcile before continuing.');
  const prev=queueTail(q);
+ if(prev.terminal)throw Error('The tournament finish is already recorded.');
  if(!prev.result||!prev.stack||!localHandId(handId)||prev.number>=1000000)throw Error('Finish the previous local hand first.');
  const completion=localCompletion(prev);if(!completion.ready)throw Error(completion.reason);
  const evidence=followingEvidence(prev,rebuys,moves,eliminations);
