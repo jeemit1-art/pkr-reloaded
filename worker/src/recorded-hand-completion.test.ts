@@ -20,7 +20,7 @@ test('observed fold-out, fully called all-in and completed river are eligible fo
  expect(review([...pre,...streets.slice(0,-1)]).ready).toBe(false);
  expect(review([...pre,...streets]).ready).toBe(true);
 });
-test('zero balance without explicit all-in requires review; no synthetic actions are added',()=>{
- expect(review(posts,[{...opening[0],opening_chips:10},opening[1]]).ready).toBe(false);
+test('verified blind exhaustion is recognised without adding synthetic actions',()=>{
+ expect(review(posts,[{...opening[0],opening_chips:10},opening[1]]).ready).toBe(true);
  const before=JSON.stringify(posts);review(posts);expect(JSON.stringify(posts)).toBe(before);
 });

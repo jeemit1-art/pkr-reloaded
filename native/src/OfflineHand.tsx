@@ -26,7 +26,7 @@ const digest=(s:string)=>Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.S
 export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onBlocked,onChanged}:{gameId?:string;roomId?:string;memberId?:string;connected:boolean;disabled?:boolean;onBlocked?:(v:boolean)=>void;onChanged?:()=>void}){
  const {palette}=useTheme(),[records,setRecords]=useState<HandQueue[]>([]),[selected,setSelected]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[attempt,setAttempt]=useState(0),[tick,setTick]=useState(Date.now());
  const [seat,setSeat]=useState<number|null>(null),[street,setStreet]=useState<Observation['street']>('pre'),[action,setAction]=useState<Observation['action']>('check'),[chips,setChips]=useState('0'),[board,setBoard]=useState('');
- const [dealer,setDealer]=useState<number|null>(null),[counts,setCounts]=useState<Record<number,string>>({}),[choices,setChoices]=useState<Record<number,number[]>>({}),[loaded,setLoaded]=useState(false);
+ const [dealer,setDealer]=useState<number|null>(null),[straddle,setStraddle]=useState(false),[counts,setCounts]=useState<Record<number,string>>({}),[choices,setChoices]=useState<Record<number,number[]>>({}),[loaded,setLoaded]=useState(false);
  const [rebuyChips,setRebuyChips]=useState<Record<number,string>>({}),[rebuyCash,setRebuyCash]=useState<Record<number,string>>({}),[seatMoves,setSeatMoves]=useState<Record<number,string>>({});
  const active=useRef(false),lock=useRef(false);
  useEffect(()=>{
@@ -49,7 +49,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  },[gameId,roomId,memberId,connected,attempt]);
  useEffect(()=>{if(!records.length)return;const timer=setInterval(()=>setTick(Date.now()),1000);return()=>clearInterval(timer)},[records.length]);
  const q=records.find(x=>x.id===selected),r=q?queueTail(q):undefined,expired=!!r&&(tick<r.at||tick-r.at>=offlineLifetime);
- useEffect(()=>{setSeat(null);setDealer(r?.start?.dealer_hint??null);setRebuyChips({});setRebuyCash({});setSeatMoves({});setCounts(Object.fromEntries((r?.start?.continuation?.opening??[]).map(p=>[p[0],String(p[1])])));setChoices({});setStreet(r?.actions[r.actions.length-1]?.street??r?.base.street??'pre');setAction('check');setChips('0');setBoard(r?.board.join(' ')||'');},[selected,r?.hand]);
+ useEffect(()=>{setSeat(null);setDealer(r?.start?.dealer_hint??null);setStraddle(false);setRebuyChips({});setRebuyCash({});setSeatMoves({});setCounts(Object.fromEntries((r?.start?.continuation?.opening??[]).map(p=>[p[0],String(p[1])])));setChoices({});setStreet(r?.actions[r.actions.length-1]?.street??r?.base.street??'pre');setAction('check');setChips('0');setBoard(r?.board.join(' ')||'');},[selected,r?.hand]);
  async function run(work:()=>Promise<void>){if(lock.current||!active.current||disabled)return;lock.current=true;setBusy(true);setNote('');try{await work()}catch(e){if(active.current)setNote(e instanceof Error?e.message:'Hand record not confirmed.')}finally{lock.current=false;if(active.current)setBusy(false)}}
  async function verified(game:string,room:string,owner:string){
   const [person,club,g,hs]=await Promise.all([getMe(),getRoomDetail(room),getLiveGame(game),getHands(game)]);
@@ -193,7 +193,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  const accounting=r?.stack?localAccounting(r):null;
  const closed=r?.result?resultAccounting(r,r.result.choices):null;
  const completion=r?.stack?localCompletion(r):null;
- const positions=r?.start&&!r.stack&&dealer!==null?localLayout(r,r.start.capacity,dealer):null;
+ const positions=r?.start&&!r.stack&&dealer!==null?localLayout(r,r.start.capacity,dealer,straddle&&r.roster.length>2?1:0):null;
  if(!gameId&&!records.length&&!note)return null;
  return <Panel title="Offline hand observations" kicker="DEVICE ONLY">
   <Text style={{color:palette.muted}}>Prepare the current or next hand before disconnecting. Record physical play only. Opening counts, chip accounting and observed winners remain local until the server confirms them.</Text>
@@ -209,9 +209,10 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     <Text style={{color:palette.ink,fontWeight:'800'}}>Start prepared hand</Text>
     <Text style={{color:palette.muted}}>Select the physical dealer. Confirm the displayed blind positions and count every opening stack. For consecutive offline hands, counts must match the previous closing stacks plus recorded cash rebuys. Existing cash players can change seats between completed hands; reconnect for eliminations, new players or tournament rebuys.</Text>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{r.roster.map(p=><Action key={p[0]} label={'Dealer '+p[1]} secondary={dealer!==p[1]} disabled={off} onPress={()=>setDealer(p[1])}/>)}</View>
-    {positions&&<Text style={{color:palette.ink}}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}</Text>}
+    {r.roster.length>2&&<Action label={straddle?'Observed UTG straddle selected':'Record an observed UTG straddle'} secondary={!straddle} disabled={off} onPress={()=>setStraddle(v=>!v)}/>}
+    {positions&&<Text style={{color:palette.ink}}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}{positions.straddle?' · UTG straddle selected':''}</Text>}
     {r.roster.map(p=><View key={p[0]}>{field('Seat '+p[1]+' opening chips',counts[p[1]]??'',v=>setCounts(old=>({...old,[p[1]]:v})) )}</View>)}
-    <Action label="Confirm counts and start local hand" disabled={off||dealer===null} onPress={()=>Alert.alert('Confirm physical opening counts?','Start this hand on this device only.',[{text:'Cancel'},{text:'Start',onPress:()=>void run(async()=>{if(dealer===null)return;const opening:LocalOpening[]=r.roster.map(p=>[p[1],parseCount(counts[p[1]]??'',1,1000000000)]);await persist(r,startLocalHand(r,dealer,opening));setNote('Local full hand started.');})}])}/>
+    <Action label="Confirm counts and start local hand" disabled={off||dealer===null} onPress={()=>Alert.alert('Confirm physical opening counts?','Start this hand on this device only.',[{text:'Cancel'},{text:'Start',onPress:()=>void run(async()=>{if(dealer===null)return;const opening:LocalOpening[]=r.roster.map(p=>[p[1],parseCount(counts[p[1]]??'',1,1000000000)]);await persist(r,startLocalHand(r,dealer,opening,Date.now(),straddle&&r.roster.length>2?1:0));setNote('Local full hand started.');})}])}/>
    </>}
    {!expired&&!r.result&&(!r.start||!!r.stack)&&<>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{r.roster.map(p=><Action key={p[0]} label={'Seat '+p[1]} secondary={seat!==p[1]} disabled={off} onPress={()=>setSeat(p[1])}/>)}</View>

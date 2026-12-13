@@ -92,3 +92,10 @@ describe('live hand tracking: one accurate side-pot model',()=>{
     }
   });
 });
+
+it('browser pot tiers include physically verified exhausted stacks',()=>{
+ const seated=[{name:'A',opening_chips:5},{name:'B',opening_chips:100},{name:'C',opening_chips:100}];
+ const actions=[act('A','post',5),act('B','post',20),act('C','call',20)];
+ expect(calc(actions,seated).map(p=>[p.chips,p.eligible])).toEqual([[15,['A','B','C']],[30,['B','C']]]);
+ expect(displayed(actions,seated)).toEqual(calc(actions,seated));
+});

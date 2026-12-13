@@ -20,8 +20,8 @@ export function reviewRecordedCompletion(capacity:number,hand:BettingHand,openin
   const allin=new Set(actions.filter(a=>a.action==='allin').map(a=>a.display_name));
   const live=audit.stacks.filter(p=>!folded.has(p.display_name));
   if(!live.length)return blocked('No recorded player remains eligible.');
-  if(live.some(p=>p.closing_chips===0&&!allin.has(p.display_name)))
-   return blocked('A zero-chip player has no explicit all-in record. Review short blinds or the recorded contribution before confirming winners.');
+  // The audited zero balance also proves a player is all-in. Keep the
+  // original recorded action and identity unchanged.
   if(!audit.recorded_pot_chips)return blocked('No recorded chips are available to allocate.');
   const last=actions[actions.length-1]?.street;
   if(!last||!['pre','flop','turn','river'].includes(last))return blocked('The recorded betting stage needs review.');

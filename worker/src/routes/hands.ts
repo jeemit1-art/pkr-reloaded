@@ -455,8 +455,13 @@ hands.get('/games/:id/hands/:handId/review-pots',authMiddleware,async c=>{
  const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
  if(!hand||hand.voided||hand.mode!=='full'||hand.pot_chips<=0||isLocked(game)||await hasDeclaredWinner(c,handId))return c.json({error:'An open full hand with recorded chips is required.'},409);
  const history=(await c.env.DB.prepare('SELECT id,display_name,action,chips FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid').bind(handId).all<{id:string;display_name:string;action:string;chips:number}>()).results;
- const roster=(await c.env.DB.prepare('SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL').bind(gameId).all<{display_name:string;seat_number:number}>()).results;
+ let roster:Array<{display_name:string;seat_number:number;opening_chips?:number}>=(await c.env.DB.prepare('SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL').bind(gameId).all<{display_name:string;seat_number:number}>()).results;
  try{
+  if(c.env.PKR_INTEGRITY_STACKS==='1'){
+   const opening=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=? AND game_id=?').bind(handId,gameId).all<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>()).results;
+   if(opening.length>=2)roster=opening;
+   else if(!legacyUnverifiedHand(hand.created_at,history.length,opening.length))return c.json({error:'Confirm opening stacks before reviewing the verified pots.',code:'STACK_BASELINE_REQUIRED'},428);
+  }
   const review=calculateHandPots(history,roster);
   if(review.grossChips!==hand.pot_chips||!review.pots.length)return c.json({error:'Recorded chips do not reconcile.'},409);
   c.header('Cache-Control','private, no-store');
@@ -618,9 +623,28 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
     if(user_id&&matching&&matching.user_id!==user_id)
       return c.json({error:'Player identity does not match the seat.',
         code:'INVALID_PLAYER_IDENTITY'},409);
+    let confirmed:Array<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>|null=null;
+    if(c.env.PKR_INTEGRITY_STACKS==='1'){
+      const saved=(await c.env.DB.prepare(
+        'SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=?'
+      ).bind(handId).all<{
+        user_id:string;display_name:string;seat_number:number;opening_chips:number
+      }>()).results;
+      // Preserve pre-cutoff hand histories already in progress; never invent chips.
+      const legacy=legacyUnverifiedHand(handMeta.created_at,historyRows.length,saved.length);
+      if(!legacy&&(saved.length!==roster.length||
+         !roster.every(p=>saved.some(row=>row.user_id===p.user_id&&
+           row.display_name===p.display_name&&row.seat_number===p.seat_number)))){
+        return c.json({
+          error:'Host-confirmed opening stacks are required for every active player.',
+          code:'STACK_BASELINE_REQUIRED',
+        },428);
+      }
+      if(!legacy)confirmed=saved;
+    }
     const decision=validateBettingAction({
       seats:game.seats,
-      players:roster,
+      players:confirmed??roster,
       hand:{
         dealer_seat:handMeta.dealer_seat as number,
         sb_seat:handMeta.sb_seat,
@@ -638,23 +662,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
         ...(decision.minimumRaise===undefined?{}:{minimum_raise:decision.minimumRaise}),
       },409);
     }
-    if(c.env.PKR_INTEGRITY_STACKS==='1'){
-      const confirmed=(await c.env.DB.prepare(
-        'SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=?'
-      ).bind(handId).all<{
-        user_id:string;display_name:string;seat_number:number;opening_chips:number
-      }>()).results;
-      // Preserve pre-cutoff hand histories already in progress; never invent chips.
-      const legacy=legacyUnverifiedHand(handMeta.created_at,historyRows.length,confirmed.length);
-      if(!legacy&&(confirmed.length!==roster.length||
-         !roster.every(p=>confirmed.some(row=>row.user_id===p.user_id&&
-           row.display_name===p.display_name&&row.seat_number===p.seat_number)))){
-        return c.json({
-          error:'Host-confirmed opening stacks are required for every active player.',
-          code:'STACK_BASELINE_REQUIRED',
-        },428);
-      }
-      if(!legacy){
+    if(confirmed){
         try{
           auditHandStacks(
             confirmed,
@@ -668,7 +676,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
           throw err;
         }
       }
-    }
+
   }
 
   // Compare the previously observed last action within the INSERT itself:
@@ -792,7 +800,7 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
         'SELECT id,display_name,action,chips,street FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid'
       ).bind(handId).all<{id:string;display_name:string;action:string;chips:number;street:string}>()).results;
       expectedLastActionId=history.length?history[history.length-1].id:null;
-      let roster=(await c.env.DB.prepare(
+      let roster:Array<{display_name:string;seat_number:number;opening_chips?:number}>=(await c.env.DB.prepare(
         'SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL'
       ).bind(gameId).all<{display_name:string;seat_number:number}>()).results;
       let verifiedOpening:Array<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>|null=null;

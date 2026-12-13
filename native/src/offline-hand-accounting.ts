@@ -54,14 +54,14 @@ export function checkMove(r:HandJournal,a:Observation){
  if(r.result||r.start&&!r.stack)throw Error('The local hand is not open for more actions.');
  if(!r.stack)return;
  const l=r.stack.layout,prior=moves(r),proposed:BettingAction={display_name:name(a.seat),street:a.street,action:a.action,chips:a.chips};
- const decision=validateBettingAction({seats:l.capacity,players:seats(r),hand:l,actions:prior,proposed});
+ const decision=validateBettingAction({seats:l.capacity,players:opening(r),hand:l,actions:prior,proposed});
  if(!decision.ok)throw Error(decision.error);
  auditHandStacks(opening(r),[...prior,proposed],null,l.dealer_seat,l.capacity);
 }
 export function localAccounting(r:HandJournal){
  if(!r.stack)throw Error('Verified opening counts are unavailable.');
- const l=r.stack.layout,history=moves(r),s=seats(r);
- return {pots:calculateHandPots(history,s),audit:auditHandStacks(opening(r),history,null,l.dealer_seat,l.capacity)};
+ const l=r.stack.layout,history=moves(r),s=opening(r);
+ return {pots:calculateHandPots(history,s),audit:auditHandStacks(s,history,null,l.dealer_seat,l.capacity)};
 }
 export function localCompletion(r:HandJournal):Completion{
  if(!r.stack)return {ready:false,reason:'Verified opening counts are required.'};

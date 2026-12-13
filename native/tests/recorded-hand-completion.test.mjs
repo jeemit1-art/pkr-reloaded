@@ -21,7 +21,7 @@ test('observed fold-out, fully called all-in and completed river are eligible fo
  assert.equal(review([...pre,...streets.slice(0,-1)]).ready,false);
  assert.equal(review([...pre,...streets]).ready,true);
 });
-test('zero balance without explicit all-in requires review; no synthetic actions are added',()=>{
- assert.equal(review(posts,[{...opening[0],opening_chips:10},opening[1]]).ready,false);
+test('verified blind exhaustion is recognised without adding synthetic actions',()=>{
+ assert.equal(review(posts,[{...opening[0],opening_chips:10},opening[1]]).ready,true);
  const before=JSON.stringify(posts);review(posts);assert.equal(JSON.stringify(posts),before);
 });

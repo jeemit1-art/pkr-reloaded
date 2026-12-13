@@ -106,9 +106,9 @@ export function prepareNextHand(g:LiveDetail,owner:string,session:string,handId:
  const dealer=suggestNextDealer(g.seats,handRoster(g).map(p=>p[1]),g.current_dealer_seat);
  return readHandJournal(JSON.stringify({...prepareHand(g,h,owner,session,emptyHash,rosterHash,now),start:{capacity:g.seats,previous,...(dealer!==null?{dealer_hint:dealer}:{})}}),session,now);
 }
-export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now()){
+export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now(),straddle:0|1=0){
  if(!r.start||r.stack||pendingHand(r))throw Error('Prepare a new local hand first.');
- const layout=localLayout(r,r.start.capacity,dealer);
+ const layout=localLayout(r,r.start.capacity,dealer,straddle);
  return readHandJournal(JSON.stringify({...r,stack:{layout,opening:opening.slice().sort((a,b)=>a[0]-b[0]),history:[]}}),r.session,now);
 }
 export function recordLocalResult(r:HandJournal,id:string,choices:number[][],now=Date.now()){

@@ -4,7 +4,7 @@ export interface PotAction {
   display_name:string;action:string;chips:number;
 }
 export interface PotSeat {
-  display_name:string;seat_number:number;
+  display_name:string;seat_number:number;opening_chips?:number;
 }
 export interface UncalledReturn {
   display_name:string;chips:number;
@@ -63,6 +63,16 @@ export function calculateHandPots(
       checkedSum(amounts.get(action.display_name)!,action.chips));
   }
 
+  // Confirmed opening counts prove exhaustion even when the recorded
+  // action was a forced blind, exact call or full bet rather than "allin".
+  // No balance is guessed for historical/unverified players.
+  for(const player of seated){
+    if(player.opening_chips===undefined)continue;
+    if(!Number.isSafeInteger(player.opening_chips)||player.opening_chips<0||amounts.get(player.display_name)!>player.opening_chips)
+      throw new PokerPotError('Recorded contributions exceed a verified opening stack');
+    if(player.opening_chips>0&&amounts.get(player.display_name)===player.opening_chips&&!folded.has(player.display_name))
+      allinNames.add(player.display_name);
+  }
   const values=[...amounts.values()].sort((a,b)=>b-a);
   const grossChips=values.reduce((a,b)=>checkedSum(a,b),0);
   const top=values[0]||0,next=values[1]||0;

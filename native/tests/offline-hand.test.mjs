@@ -65,3 +65,13 @@ test('prepared next full hand persists physical opening counts, enforces the sam
  assert.equal(clearLocalResult(r,now+7).result,undefined);
  assert.deepEqual(readHandJournal(JSON.stringify(r),'scope',now+8),r);
 });
+
+test('offline recorded straddle is explicit, durable and unavailable heads-up',()=>{
+ const g3={...g,players:[...g.players,{user_id:'c',seat_number:3,display_name:'C',buy_ins:1}]};
+ const start=prepareNextHand(g3,'host','scope','native-hand-11111111-1111-4111-8111-111111111111',hash,rh,now);
+ const r=startLocalHand(start,1,[[1,100],[2,100],[3,100]],now+1,1);
+ assert.equal(r.stack.layout.straddle,1);
+ assert.equal(readHandJournal(JSON.stringify(r),'scope',now+2).stack.layout.straddle,1);
+ const duo=prepareNextHand(g,'host','scope','native-hand-22222222-1111-4111-8111-111111111111',hash,rh,now);
+ assert.throws(()=>startLocalHand(duo,1,[[1,100],[2,100]],now+1,1));
+});

@@ -77,7 +77,8 @@ export function reviewedOfflineResult(raw:unknown){
 export function calculateOfflineResult(b:ReturnType<typeof reviewedOfflineResult>,history:Move[]){
  const l=b.layout,roster=b.context.roster.map(p=>({user_id:p[0],seat_number:p[1],display_name:p[3]}));
  if(history.length!==b.context.count||(history[history.length-1]?.id??null)!==b.context.last||history.some(a=>!roster.some(p=>p.display_name===a.display_name&&(a.user_id===null||a.user_id===p.user_id))))throw Error('The saved action sequence or player changed.');
- const pots=calculateHandPots(history,roster);
+ const openingRows=b.opening.map(p=>({display_name:roster.find(r=>r.user_id===p[0])!.display_name,seat_number:p[1],opening_chips:p[2]}));
+ const pots=calculateHandPots(history,openingRows);
  if(pots.grossChips!==b.context.pot||!pots.pots.length||pots.pots.length!==b.choices.length)throw Error('Saved contestable pots changed.');
  const awards:ChipAward[]=pots.pots.map((p,i)=>{
   const names=b.choices[i].map(id=>roster.find(r=>r.user_id===id)!.display_name);
@@ -86,7 +87,6 @@ export function calculateOfflineResult(b:ReturnType<typeof reviewedOfflineResult
   const split=distributeTiedPot(p,names,roster,l.dealer,l.capacity).map(x=>({winnerName:x.display_name,chips:x.chips}));
   return {potIdx:i,winnerName:split.map(x=>x.winnerName).join(', '),chips:p.chips,label:p.label,split_winners:split};
  });
- const openingRows=b.opening.map(p=>({display_name:roster.find(r=>r.user_id===p[0])!.display_name,seat_number:p[1],opening_chips:p[2]}));
  const completion=reviewRecordedCompletion(l.capacity,{dealer_seat:l.dealer,sb_seat:l.sb,bb_seat:l.bb,straddle:l.straddle},openingRows,history);
  if(!completion.ready)throw Error(completion.reason);
  const audit=auditHandStacks(openingRows,history,{pot_winners:awards,uncalled_returns:pots.uncalledReturns},l.dealer,l.capacity),winner=awards.map(p=>p.winnerName).join(', ');
