@@ -145,3 +145,20 @@ test('explicit equal ante terms persist through offline start and hand journal r
  assert.deepEqual(next.start.continuation.opening,[[1,93],[2,107]]);
  assert.equal(next.anteCapable,true);
 });
+
+
+test('observed stage and entry receipt remain continuous when earlier hand is removed',()=>{
+ const tour={...g,format:'tournament',eliminated_player_ids:[],tournament_entries_revision:rh,hand_terms_enabled:true};
+ const stage={levels:[[1,10,20,0,600,0],[2,0,0,0,300,1],[3,20,40,0,600,0]],before:['running',1,1,0],after:['running',1,1,0]};
+ let r=startLocalHand({...prepareNextHand(tour,'host','scope',hid(1),hash,rh,now),stage,tournamentEntryPolicy:[1,100,1,4,1,50]},1,[[1,100],[2,100]],now+1,0,{nominal_small_blind:10,nominal_big_blind:20});
+ for(const a of [move(1,'a',1,'post',10),move(2,'b',2,'post',20),move(3,'a',1,'allin',90),move(4,'b',2,'allin',80)])r=addObservation(r,a,now+2);
+ r=recordLocalResult(r,rid(1),[[1]],now+3);
+ const entry=['native-entry-11111111-1111-4111-8111-111111111111','b',2,'rebuy',100,2000,3],nextStage={levels:stage.levels,before:stage.after,after:['paused',3,10,0]};
+ const next=appendLocalHand(singleHandQueue(r),hid(2),hash,now+4,[],[],[],[entry],nextStage),tail=queueTail(next);
+ assert.equal(tail.stage.after[1],3);assert.equal(tail.tournamentEntryPolicy[0],3);
+ assert.deepEqual(tail.start.continuation.opening,[[1,200],[2,100]]);
+ assert.throws(()=>startLocalHand(tail,2,[[1,200],[2,100]],now+5,0,{nominal_small_blind:10,nominal_big_blind:20}));
+ const started=startLocalHand(tail,2,[[1,200],[2,100]],now+5,0,{nominal_small_blind:20,nominal_big_blind:40});
+ const recovered=removeConfirmedHand(replaceQueueTail(next,tail,started,now+5),r.hand,now+6);
+ assert.equal(queueTail(recovered).stage.after[1],3);assert.deepEqual(queueTail(recovered).tournamentEntryPrefix,[entry]);
+});

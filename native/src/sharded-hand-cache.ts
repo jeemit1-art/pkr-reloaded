@@ -127,6 +127,8 @@ export function shardedHandCache(store:Store,prefix:string){
     ps=await pointers();hs=ps.map(header);
     if(!hs[i]||JSON.stringify(await load(i,ps[i]!,hs[i]!))!==JSON.stringify(queue(legacyRow.raw)))throw Error('Legacy hand migration not confirmed.');
     await legacy.forget(scope,id);
+    const retired=await legacy.list(scope,Date.now(),true);
+    if(retired.damaged||retired.rows.some(r=>r.id===id))throw Error('Legacy hand retirement not confirmed.');
    }
    await write(i,ps[i],hs[i],q);
   }),
@@ -136,6 +138,8 @@ export function shardedHandCache(store:Store,prefix:string){
    if(expected!==undefined&&current.rows.find(x=>x.id===id)?.raw!==JSON.stringify(queue(expected)))throw Error('Hand journal changed. Reload before removing.');
    // Remove legacy first: a crash cannot resurrect an older migrated queue.
    await legacy.forget(scope,id);
+   const retired=await legacy.list(scope,Date.now(),true);
+   if(retired.damaged||retired.rows.some(r=>r.id===id))throw Error('Legacy hand retirement not confirmed.');
    const ps=await pointers();
    for(let i=0;i<ps.length;i++){const h=header(ps[i]);if(h?.scope===scope&&h.id===id)await clearSlot(i);}
   }),

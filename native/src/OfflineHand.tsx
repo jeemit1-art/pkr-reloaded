@@ -279,7 +279,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  const accounting=r?.stack?localAccounting(r):null;
  const closed=r?.result?resultAccounting(r,r.result.choices):null;
  const completion=r?.stack?localCompletion(r):null;
- const nextStage=r?.stage?advanceHandStage(r.stage,r.stage.levels.some(l=>l[0]===stageChoice&&!l[5]&&l[0]>=r.stage!.after[1])?stageChoice!:r.stage.after[1]):undefined;
+ const nextStage=r?.stage?{...r.stage,after:[...r.stage.after] as StageStamp}:undefined;
+ if(nextStage&&nextStage.levels.some(l=>l[0]===stageChoice&&!l[5]&&l[0]>=nextStage.after[1]))nextStage.after[1]=stageChoice!;
  const selectedPolicy=r?entryPolicyForStage(r,nextStage):undefined;
  const hasAdditionalEntries=Object.keys(entryKinds).length>0;
  const remainingAfterEntries=closed?.audit.stacks.filter(p=>!eliminatedSeats.includes(p.seat_number)&&(p.closing_chips>0||!!entryKinds[p.seat_number])).length??0;
