@@ -56,3 +56,15 @@ db.execute("INSERT INTO hand_actions(id,hand_id,game_id,display_name,street,acti
 deny(ante,('later','g',1))
 assert db.execute("SELECT nominal_ante FROM hand_ante_terms WHERE hand_id='new'").fetchone()[0]==1
 print("PASS: immutable, explicit ante terms; no historical backfill")
+
+bb=source.split("export const handBbAnteInsertSQL="+chr(96),1)[1].split(chr(96),1)[0]
+deny(bb,('later','g'))
+db.execute("INSERT INTO hands(id,game_id,hand_no,mode) VALUES('bb','g',4,'full')")
+db.execute("UPDATE games SET current_hand_no=4 WHERE id='g'")
+db.execute(sql,('bb','g',2,4,'h'))
+db.execute(ante,('bb','g',4))
+db.execute(bb,('bb','g'))
+deny(bb,('bb','g'))
+deny("UPDATE hand_bb_ante_terms SET game_id='g' WHERE hand_id='bb'")
+assert db.execute("SELECT COUNT(*) FROM hand_bb_ante_terms").fetchone()[0]==1
+print("PASS: explicit immutable BB-first convention")

@@ -36,3 +36,21 @@ test('main and side pots conserve all ante chips; uncalled live chips alone are 
  assert.equal(calculateHandPots(antes.slice(0,1),roster).uncalledReturns.length,0);
  assert.throws(()=>calculateHandPots([...antes.slice(0,1),...posts],roster));
 });
+
+test('BB-first ante reserves the live blind and supports a short ante without affecting calls',()=>{
+ const h={...hand,nominal_ante:10,nominal_ante_mode:'big_blind_first'},players=roster.map(p=>({...p,opening_chips:p.display_name==='C'?14:100}));
+ const ante=a('C','bbante',4);
+ assert.equal(check([],ante,players,h).ok,true);
+ assert.equal(check([],a('C','bbante',10),players,h).ok,false);
+ assert.equal(check([],a('A','bbante',4),players,h).ok,false);
+ assert.equal(check([ante],a('B','post',5),players,h).ok,true);
+ assert.equal(check([ante,a('B','post',5)],a('C','post',10),players,h).ok,true);
+ const moves=[ante,a('B','post',5),a('C','post',10),a('A','call',10),a('B','call',5)];
+ assert.equal(check(moves,a('C','check'),players,h).ok,false);
+ assert.equal(check(moves,a('B','check',0,'flop'),players,h).ok,true);
+ const pots=calculateHandPots(moves,players);
+ assert.equal(pots.grossChips,34);assert.equal(pots.pots[0].chips,34);assert.equal(pots.uncalledReturns.length,0);
+ const shorter=players.map(p=>({...p,opening_chips:p.display_name==='C'?7:100}));
+ assert.equal(check([],a('C','post',7),shorter,h).ok,true);
+ assert.equal(check([],a('C','bbante',1),shorter,h).ok,false);
+});

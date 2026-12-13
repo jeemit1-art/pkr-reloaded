@@ -35,3 +35,21 @@ test('main and side pots conserve all ante chips; uncalled live chips alone are 
  expect(calculateHandPots(antes.slice(0,1),roster).uncalledReturns.length).toBe(0);
  expect(()=>calculateHandPots([...antes.slice(0,1),...posts],roster)).toThrow();
 });
+
+test('BB-first ante reserves the live blind and supports a short ante without affecting calls',()=>{
+ const h={...hand,nominal_ante:10,nominal_ante_mode:'big_blind_first' as const},players=roster.map(p=>({...p,opening_chips:p.display_name==='C'?14:100}));
+ const ante=a('C','bbante',4);
+ expect(check([],ante,players,h).ok).toBe(true);
+ expect(check([],a('C','bbante',10),players,h).ok).toBe(false);
+ expect(check([],a('A','bbante',4),players,h).ok).toBe(false);
+ expect(check([ante],a('B','post',5),players,h).ok).toBe(true);
+ expect(check([ante,a('B','post',5)],a('C','post',10),players,h).ok).toBe(true);
+ const moves=[ante,a('B','post',5),a('C','post',10),a('A','call',10),a('B','call',5)];
+ expect(check(moves,a('C','check'),players,h).ok).toBe(false);
+ expect(check(moves,a('B','check',0,'flop'),players,h).ok).toBe(true);
+ const pots=calculateHandPots(moves,players);
+ expect(pots.grossChips).toBe(34);expect(pots.pots[0].chips).toBe(34);expect(pots.uncalledReturns.length).toBe(0);
+ const shorter=players.map(p=>({...p,opening_chips:p.display_name==='C'?7:100}));
+ expect(check([],a('C','post',7),shorter,h).ok).toBe(true);
+ expect(check([],a('C','bbante',1),shorter,h).ok).toBe(false);
+});

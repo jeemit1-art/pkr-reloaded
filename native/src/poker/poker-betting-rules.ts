@@ -1,4 +1,4 @@
-import {readBlindTerms} from './hand-blind-terms.ts';
+import {readBlindTerms,expectedAnte,deadAnte} from './hand-blind-terms.ts';
 /**
  * Server-side no-limit hold'em betting validation for complete, seated full hands.
  * Amounts are INCREMENTAL chips contributed by each action, matching hand_actions.
@@ -10,7 +10,7 @@ export interface BettingSeat { display_name:string; seat_number:number; opening_
 export interface BettingHand {
   dealer_seat:number; sb_seat:number|null; bb_seat:number; straddle?:number|boolean|null;
   /** Optional immutable nominal blind evidence, never inferred from a short post. */
-  nominal_small_blind?:number|null; nominal_big_blind?:number|null; nominal_ante?:number|null
+  nominal_small_blind?:number|null; nominal_big_blind?:number|null; nominal_ante?:number|null; nominal_ante_mode?:'big_blind_first'|'individual'|null
 }
 export interface BettingAction {
   display_name:string; street:string; action:string; chips:number
@@ -84,7 +84,7 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
     return invalid('BETTING_STATE_UNAVAILABLE','Dealer and both blinds must be seated.');
   const incomingIndex=STREETS.indexOf(proposed.street as typeof STREETS[number]);
   if(incomingIndex<0||!VOLUNTARY.has(proposed.action)&&
-    proposed.action!=='post'&&proposed.action!=='straddle'&&proposed.action!=='ante')
+    proposed.action!=='post'&&proposed.action!=='straddle'&&!deadAnte(proposed.action))
     return invalid('INVALID_BETTING_ACTION','Invalid street or action.');
   if(!Number.isSafeInteger(proposed.chips)||proposed.chips<0||
     !playerMap.has(proposed.display_name))
@@ -114,25 +114,27 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
   let terms:ReturnType<typeof readBlindTerms>;
   try{terms=readBlindTerms(hand)}catch(e){return invalid('INVALID_BLIND',e instanceof Error?e.message:'Invalid recorded blind amounts.');}
   const nominal=terms?.nominal_big_blind??null;
-  // Equal per-player antes are dead contributions, not live blinds.
-  // A stack exhausted by an ante itself needs a separate house-rule
-  // review; do not invent a zero blind or a different ante priority.
-  const ante=terms?.nominal_ante??0,antePosts=actions.filter(a=>a.action==='ante');
-  if(ante||antePosts.length||proposed.action==='ante'){
-    if(!ante||!verified||players.some(p=>p.opening_chips!<=ante))
-      return invalid('ANTE_REVIEW_REQUIRED','Equal per-player antes require immutable terms and verified stacks greater than the ante.');
-    const firstOther=actions.findIndex(a=>a.action!=='ante');
-    if(antePosts.some(a=>a.street!=='pre'||a.chips!==ante)||new Set(antePosts.map(a=>a.display_name)).size!==antePosts.length||
-      firstOther>=0&&(firstOther!==antePosts.length||antePosts.length!==players.length))
-      return invalid('INVALID_ANTE','Record the same agreed ante once for every player before blinds.');
-    if(proposed.action==='ante'){
-      if(proposed.street!=='pre'||firstOther>=0||antePosts.some(a=>a.display_name===proposed.display_name)||proposed.chips!==ante)
-        return invalid('INVALID_ANTE','Record each observed per-player ante once, before blinds.');
+  // Ante amounts are dead contributions. Explicit BB-first reserves the
+  // full live big blind (or its actual short post), then caps its ante.
+  const ante=terms?.nominal_ante??0,bbAnte=terms?.nominal_ante_mode==='big_blind_first',anteAction=bbAnte?'bbante':'ante',antePosts=actions.filter(a=>deadAnte(a.action));
+  const expected=new Map(players.map(p=>[p.display_name,verified?expectedAnte(terms,p.seat_number,hand.bb_seat,p.opening_chips!):0]));
+  const required=[...expected].filter(([,amount])=>amount>0);
+  if(ante||antePosts.length||deadAnte(proposed.action)){
+    if(!ante||!verified||!bbAnte&&players.some(p=>p.opening_chips!<=ante))
+      return invalid('ANTE_REVIEW_REQUIRED','Ante terms require verified stacks. Individual ante-only stacks need separate review.');
+    const firstOther=actions.findIndex(a=>!deadAnte(a.action));
+    if(antePosts.some(a=>a.action!==anteAction||a.street!=='pre'||a.chips<1||a.chips!==expected.get(a.display_name))||
+      new Set(antePosts.map(a=>a.display_name)).size!==antePosts.length||
+      firstOther>=0&&(firstOther!==antePosts.length||antePosts.length!==required.length))
+      return invalid('INVALID_ANTE','Record the agreed actual ante once for each required payer before blinds.');
+    if(deadAnte(proposed.action)){
+      if(proposed.action!==anteAction||proposed.street!=='pre'||firstOther>=0||antePosts.some(a=>a.display_name===proposed.display_name)||proposed.chips<1||proposed.chips!==expected.get(proposed.display_name))
+        return invalid('INVALID_ANTE','Record the exact observed ante for the designated payer before blinds.');
       return {ok:true,nextActor:null,toCall:0,minimumRaise:terms!.nominal_big_blind,lastFullRaise:terms!.nominal_big_blind};
     }
-    if(antePosts.length!==players.length)return invalid('HAND_ANTES_INCOMPLETE','Record every observed ante before blinds and betting.');
+    if(antePosts.length!==required.length)return invalid('HAND_ANTES_INCOMPLETE','Record each required observed ante before blinds and betting.');
   }
-  const forcedAmount=(name:string,amount:number)=>verified?Math.min(amount,playerMap.get(name)!.opening_chips!-ante):amount;
+  const forcedAmount=(name:string,amount:number)=>verified?Math.min(amount,playerMap.get(name)!.opening_chips!-(expected.get(name)??0)):amount;
   if(terms&&((sbPost&&sbPost.chips!==forcedAmount(smallBlindName!,terms.nominal_small_blind))||
     (bbPost&&bbPost.chips!==forcedAmount(bigBlindName!,terms.nominal_big_blind))||
     (recordedStraddle&&recordedStraddle.chips!==2*terms.nominal_big_blind)))
@@ -168,7 +170,7 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
       }
     }
     for(const action of streetActions){
-      if(action.action==='ante')continue;
+      if(deadAnte(action.action))continue;
       const name=action.display_name;
       const previous=contrib.get(name)||0;
       const raisedTo=previous+action.chips;

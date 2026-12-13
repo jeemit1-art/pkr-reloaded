@@ -1,4 +1,5 @@
 import {clockwiseSeats} from './poker-betting-rules';
+import {deadAnte} from './hand-blind-terms';
 
 export interface PotAction {
   display_name:string;action:string;chips:number;
@@ -47,7 +48,7 @@ export function calculateHandPots(
   const folded=new Set<string>();
   const allinNames=new Set<string>();
   const antes=new Map<string,number>();
-  let antePool=0,anteAmount=0,liveStarted=false;
+  let antePool=0,anteAmount=0,liveStarted=false,anteMode:string|null=null;
   const seatNumbers=new Set<number>();
   for(const p of seated){
     const name=p.display_name?.trim();
@@ -59,12 +60,12 @@ export function calculateHandPots(
   for(const action of actions){
     if(!amounts.has(action.display_name)||!Number.isSafeInteger(action.chips)||action.chips<0)
       throw new PokerPotError('Hand contains an invalid player or chip amount');
-    if(action.action==='ante'){
-      if(liveStarted||action.chips<1||antes.has(action.display_name)||(anteAmount>0&&anteAmount!==action.chips))throw new PokerPotError('Equal per-player antes must be recorded once, before live contributions');
-      anteAmount=action.chips;antes.set(action.display_name,action.chips);antePool=checkedSum(antePool,action.chips);continue;
+    if(deadAnte(action.action)){
+      if(liveStarted||action.chips<1||antes.has(action.display_name)||anteMode!==null&&anteMode!==action.action||(action.action==='bbante'?antes.size>0:anteAmount>0&&anteAmount!==action.chips))throw new PokerPotError('Record the agreed ante convention once, before live contributions');
+      anteMode=action.action;anteAmount=action.chips;antes.set(action.display_name,action.chips);antePool=checkedSum(antePool,action.chips);continue;
     }
     liveStarted=true;
-    if(antes.size&&antes.size!==seated.length)throw new PokerPotError('Every per-player ante must be recorded before live contributions');
+    if(anteMode==='ante'&&antes.size!==seated.length)throw new PokerPotError('Every per-player ante must be recorded before live contributions');
     if(action.action==='fold'){if(action.chips!==0)throw new PokerPotError('Fold cannot contribute chips');folded.add(action.display_name);}
     if(action.action==='allin')allinNames.add(action.display_name);
     if(action.chips)amounts.set(action.display_name,
@@ -79,7 +80,7 @@ export function calculateHandPots(
     const total=checkedSum(amounts.get(player.display_name)!,antes.get(player.display_name)??0);
     if(!Number.isSafeInteger(player.opening_chips)||player.opening_chips<0||total>player.opening_chips)
       throw new PokerPotError('Recorded contributions exceed a verified opening stack');
-    if(anteAmount>0&&player.opening_chips<=anteAmount)throw new PokerPotError('Short or ante-only stacks require separate reviewed rules');
+    if(anteMode==='ante'&&anteAmount>0&&player.opening_chips<=anteAmount)throw new PokerPotError('Short or ante-only stacks require separate reviewed rules');
     if(player.opening_chips>0&&total===player.opening_chips&&!folded.has(player.display_name))
       allinNames.add(player.display_name);
   }

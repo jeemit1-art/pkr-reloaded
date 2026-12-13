@@ -2,6 +2,7 @@
 import {validateBettingAction,type BettingAction,type BettingHand} from './poker-betting-rules';
 import {auditHandStacks,type VerifiedOpeningStack} from './poker-stack-audit';
 import {validateHandStartLayout} from './hand-start-layout';
+import {deadAnte} from './hand-blind-terms';
 export type Completion={ready:boolean;reason:string};
 /** Read-only verification of a physically observed hand. No automated
  * winners, simulated actions or inferred chip/money values. */
@@ -33,7 +34,7 @@ export function reviewRecordedCompletion(capacity:number,hand:BettingHand,openin
   const able=live.filter(p=>p.closing_chips>0&&!allin.has(p.display_name));
   if(!able.length)return {ready:true,reason:'All remaining players are recorded all-in.'};
   if(able.length===1){
-   const contributions=opening.map(p=>({name:p.display_name,chips:actions.filter(a=>a.street===last&&a.action!=='ante'&&a.display_name===p.display_name).reduce((s,a)=>s+a.chips,0)}));
+   const contributions=opening.map(p=>({name:p.display_name,chips:actions.filter(a=>a.street===last&&!deadAnte(a.action)&&a.display_name===p.display_name).reduce((s,a)=>s+a.chips,0)}));
    const amount=contributions.find(p=>p.name===able[0].display_name)!.chips;
    if(amount>=Math.max(...contributions.map(p=>p.chips)))return {ready:true,reason:'No further matched betting is possible; confirm the actual observed outcome.'};
   }
