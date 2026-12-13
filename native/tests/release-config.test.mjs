@@ -23,12 +23,16 @@ test('TestFlight and Play test builds are signed-store candidates isolated from 
   assert.equal(resolved.ios.bundleIdentifier,'app.mypkr.mobile.staging');
   assert.equal(resolved.android.package,'app.mypkr.mobile.staging');
   assert.equal(resolved.name,'PKR Test');
+  assert.ok(resolved.scheme.includes('app.mypkr.mobile.staging'));
+  assert.ok(!resolved.scheme.includes('app.mypkr.mobile'));
  }
  assert.equal(eas.build.playtest.android.buildType,'app-bundle');
 });
 test('production uses the separate live identity and correct API',()=>{
  const resolved=resolve('production','ios');
  assert.equal(resolved.extra.environment,'production');
+ assert.ok(resolved.scheme.includes('app.mypkr.mobile'));
+ assert.ok(!resolved.scheme.includes('app.mypkr.mobile.staging'));
  assert.equal(resolved.ios.bundleIdentifier,'app.mypkr.mobile');
  assert.equal(resolved.android.package,'app.mypkr.mobile');
  assert.equal(eas.build.production.distribution,'store');

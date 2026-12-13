@@ -1,12 +1,12 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,Alert,Image,Platform,Pressable,RefreshControl,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,SafeAreaView} from 'react-native';
+import {ActivityIndicator,AppState,Alert,Image,Linking,Platform,Pressable,RefreshControl,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,SafeAreaView} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
  type Room,type Player,type Game,type RsvpBoard,type JoinRequest,
  getSession,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
- nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession
+ nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
 import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,palette,Panel,Action} from './src/NativeWorkspace';
 import {verifyGames,savedDate} from './src/records';
@@ -44,6 +44,7 @@ export default function App(){
  const [selected,setSelected]=useState(''),[screen,setScreen]=useState<Screen>('home');
  const [snapshot,setSnapshot]=useState<Snapshot>(emptySnapshot),[draft,setDraft]=useState<Draft>(emptyDraft);
  const [transfer,setTransfer]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
+ const [recovery,setRecovery]=useState(false);
  const [refreshing,setRefreshing]=useState(false),[refreshKey,setRefreshKey]=useState(0),[message,setMessage]=useState('');
  const [roomError,setRoomError]=useState(''),[inviteName,setInviteName]=useState(''),[invitePhone,setInvitePhone]=useState('');
  const [pushToken,setPushToken]=useState('');
@@ -98,6 +99,21 @@ export default function App(){
   const foreground=AppState.addEventListener('change',state=>{if(state==='active'){void loadAccount();notification()}});
   void loadAccount();
   return()=>{sub.remove();foreground.remove()};
+ },[loadAccount]);
+ // Return from the system browser, including a cold app launch.
+ useEffect(()=>{
+  let active=true;const seen=new Set<string>();
+  const receive=async(url:string)=>{
+   if(!active||!isGoogleReturn(url)||seen.has(url)||signingOut.current)return;
+   seen.add(url);if(seen.size>8)seen.delete(seen.values().next().value!);
+   try{
+    const completed=await finishNativeGoogle(url);
+    if(completed&&active){setRecovery(false);setTransfer('');await loadAccount()}
+   }catch(e){if(active)setMessage(errorText(e))}
+  };
+  const sub=Linking.addEventListener('url',event=>{void receive(event.url)});
+  void Linking.getInitialURL().then(url=>{if(url)void receive(url)}).catch(()=>{});
+  return()=>{active=false;sub.remove()}
  },[loadAccount]);
  const loadRoom=useCallback(async(key:string,quiet=false)=>{
   const a=accountRef.current,id=key.slice(key.indexOf(':')+1);
@@ -155,7 +171,17 @@ export default function App(){
   finally{actionLock.current=false;setBusy(false)}
  }
  function requireScope(key:string){if(!key||scopeRef.current!==key||signingOut.current)throw Error('Your selected room or account changed. Refresh and try again.')}
- async function redeem(){await action(async()=>{await redeemTransferCode(transfer);setTransfer('');await loadAccount()})}
+ async function redeem(){await action(async()=>{await redeemTransferCode(transfer);setTransfer('');setRecovery(false);await loadAccount()})}
+ async function google(link=false){
+  await action(async()=>{
+   const url=await beginNativeGoogle(link);
+   await Linking.openURL(url);
+   setMessage('Complete Google sign-in in your browser, then return to PKR.')
+  })
+ }
+ function linkGoogle(){
+  Alert.alert('Link your own Google account?','Use this only if you originally joined through WhatsApp without Google. Your existing profile, games and payment records stay with your current PKR membership. Do not select a Google account belonging to another PKR profile.',[{text:'Cancel',style:'cancel'},{text:'Link Google',onPress:()=>void google(true)}])
+ }
  async function saveResponse(){
   if(!game||!board||!me||!choice||!room||!choices.some(c=>c.value===choice))return;
   const key=scope;
@@ -241,10 +267,15 @@ export default function App(){
   {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.coral}/><Body>Opening PKR…</Body></View>:!account?
    <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
     <Text style={s.kicker}>YOUR PRIVATE CLUB</Text><Text style={s.headline}>Poker night, sorted.</Text>
-    <Panel title="Restore your approved account">
-     <Body>In the original signed-in browser, open {nativeWebOrigin.replace('https://','')}/install and generate a five-minute transfer code. Your host does not need to approve you again.</Body>
+    <Panel title="Sign in to PKR">
+     <Body>Use your existing Google account. Hosts and players keep their approved clubs and game history. PKR opens Google in your phone's browser and returns you to the app.</Body>
+     <Action label={busy?'Checking…':'Continue with Google'} disabled={busy||nativeEnvironment==='unconfigured'} onPress={()=>void google()}/>
+     <Action label={recovery?'Hide account recovery':'Joined via WhatsApp? Recover original membership'} secondary disabled={busy} onPress={()=>setRecovery(v=>!v)}/>
+     {recovery&&<>
+     <Body>For an original phone-only account, generate a five-minute transfer code from your signed-in browser at {nativeWebOrigin.replace('https://','')}/install. After connecting, link Google in Account settings. Do not create a second profile.</Body>
      <TextInput style={s.field} value={transfer} onChangeText={setTransfer} secureTextEntry autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Transfer code" placeholder="16-character code" placeholderTextColor={palette.muted} maxLength={23}/>
      <Action label={busy?'Checking…':'Restore access'} disabled={busy||!transfer.trim()||nativeEnvironment==='unconfigured'} onPress={()=>void redeem()}/>
+     </>}
      {nativeEnvironment==='unconfigured'&&<Text style={s.message}>This build is not configured for an approved PKR API environment.</Text>}
      <Action label="Retry saved session" secondary disabled={busy} onPress={()=>void loadAccount()}/>
     </Panel>
@@ -307,9 +338,9 @@ export default function App(){
      </Panel></>}
     </>}
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
-    {me&&<PrivacyWorkspace key={me.id}/>}
+    {me&&<><Panel title="Account settings"><Body>Use the Google account linked to your original PKR profile. Only phone-only approved members need to link Google once.</Body><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></Panel><PrivacyWorkspace key={me.id}/></>}
     <Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','You can restore access with a new transfer code.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','You can sign in again with Google or recover your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable>
     <Text style={s.footer}>PKR · Private club management</Text>
    </ScrollView>}
   {!!account&&rooms.length>0&&<View style={s.bottomNav}>

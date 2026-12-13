@@ -14,7 +14,7 @@ module.exports=({config})=>{
  return {...config,plugins,
   name:stage?'PKR Test':'PKR',
   slug:'pkr-mobile',
-  scheme:stage?'pkr-test':'pkr',
+  scheme:stage?['pkr-test','app.mypkr.mobile.staging']:['pkr','app.mypkr.mobile'],
   ios:{...config.ios,bundleIdentifier:stage?'app.mypkr.mobile.staging':'app.mypkr.mobile'},
   android:{...config.android,package:stage?'app.mypkr.mobile.staging':'app.mypkr.mobile'},
   extra:{...config.extra,environment:stage?'staging':api===PRODUCTION?'production':'unconfigured',

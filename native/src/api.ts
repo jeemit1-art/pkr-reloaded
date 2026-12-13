@@ -1,4 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
+import * as Crypto from 'expo-crypto';
+import {base64url,decodePending,googleMessage,nativeCallback,parseGoogleReturn,type PendingGoogle} from './google-flow';
 import {decodeCredentials,encodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,type DeviceCredentials} from './device-credentials';
 import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
@@ -28,6 +30,7 @@ export const STAGING_API='https://pkr-reloaded-worker-staging.jeemit1.workers.de
 const BASE=(process.env.EXPO_PUBLIC_API_URL||'').replace(/\/$/,'');
 const KEY=BASE===STAGING_API?'pkr_native_staging_session':'pkr_native_session';
 const envKey=BASE===STAGING_API?'stage':'live';
+const GOOGLE_PENDING='pkr_native_google_'+envKey;
 export const nativeEnvironment=BASE===STAGING_API?'staging':BASE===PRODUCTION_API?'production':'unconfigured';
 export const nativeWebOrigin=BASE===STAGING_API?'https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app':'https://mypkr.app';
 function assertBase(){
@@ -55,6 +58,7 @@ export async function setSession(jwt:string){
  generation++;
  const old=await serialize(async()=>{
   const previous=await readCredentials();
+  await SecureStore.deleteItemAsync(GOOGLE_PENDING);
   await writeCredentials({token:jwt,refreshToken:null});
   return previous?.refreshToken??null;
  });
@@ -64,6 +68,7 @@ export async function clearSession():Promise<boolean>{
  generation++;
  const old=await serialize(async()=>{
   const previous=await readCredentials();
+  await SecureStore.deleteItemAsync(GOOGLE_PENDING);
   await SecureStore.deleteItemAsync(KEY);
   return previous?.refreshToken??null;
  });
@@ -144,7 +149,7 @@ async function refreshSession(token:string,epoch:number){
    const refreshed=await fetchWithDeadline(BASE+'/auth/refresh',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
    if(!refreshed.ok){
     const error=await responseError(refreshed);
-    if(refreshRequiresSignIn(refreshed.status,error))throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+    if(refreshRequiresSignIn(refreshed.status,error))throw new SessionExpired('Your PKR session expired. Sign in again with Google or recover your existing account.');
     throw new Error('PKR could not verify your saved sign-in ('+refreshed.status+'). Your session was retained. Refresh and try again.');
    }
    const renewed=await refreshed.json().catch(()=>null) as {token?:unknown}|null;
@@ -189,7 +194,7 @@ async function raw<T>(
     const error=await responseError(response);
     if(token&&isAuthenticationRejection(response.status,error)){
       if(method!=='GET')throw new Error('PKR needs to refresh your sign-in. No update was confirmed. Refresh the saved record before retrying.');
-      throw new SessionExpired('Your PKR session expired. Restore access with a new code.');
+      throw new SessionExpired('Your PKR session expired. Sign in again with Google or recover your existing account.');
     }
     throw new Error(requestFailure(response.status,error,method));
   }
@@ -206,6 +211,79 @@ export async function redeemTransferCode(code:string):Promise<void>{
   });
   if(!result.token)throw new Error('The transfer code could not be verified.');
   await setSession(result.token);
+}
+// Existing PKR OAuth and approved-device sessions. No cloud build service.
+let googleQueue:Promise<unknown>=Promise.resolve();
+function serializeGoogle<T>(work:()=>Promise<T>):Promise<T>{
+ const next=googleQueue.then(work,work);googleQueue=next.catch(()=>undefined);return next
+}
+export function beginNativeGoogle(link=false):Promise<string>{
+ return serializeGoogle(async()=>{
+  assertBase();const origin=nativeCallback(nativeEnvironment);if(!origin)throw Error('This PKR build is not configured.');
+  const status=await raw<{available:boolean}>('/auth/native/status?origin='+encodeURIComponent(origin),{token:'',retry:false});
+  if(status.available!==true)throw Error('Google sign-in is not enabled on this PKR server yet.');
+  const epoch=generation,current=await getSession();
+  if(link&&!current)throw Error('Restore your original membership first.');
+  if(!link&&current)throw Error('Sign out of the existing PKR account before choosing another Google account.');
+  const expectedUser=link?(await getMe()).id:null;
+  if(epoch!==generation||link&&!expectedUser)throw Error('Your PKR account changed.');
+  const state=base64url(await Crypto.getRandomBytesAsync(32)),verifier=base64url(await Crypto.getRandomBytesAsync(32));
+  const challenge=(await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,verifier,{encoding:Crypto.CryptoEncoding.BASE64})).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const pending:PendingGoogle={version:1,origin,state,verifier,expires:Date.now()+600000,expectedUser};
+  if(!decodePending(JSON.stringify(pending),origin))throw Error('Could not generate a secure Google sign-in request.');
+  let url:string;
+  if(link){
+   const response=await raw<{url:string}>('/auth/native/link/start',{method:'POST',body:{origin,challenge,state,confirm:true},retry:false});
+   if(typeof response.url!=='string'||!response.url.startsWith(BASE+'/auth/google?native_link=')||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(response.url.slice((BASE+'/auth/google?native_link=').length)))throw Error('PKR returned an invalid Google link.');
+   url=response.url
+  }else url=BASE+'/auth/google?native_origin='+encodeURIComponent(origin)+'&native_challenge='+challenge+'&native_state='+state;
+  await serialize(async()=>{
+   if(epoch!==generation)throw Error('Your PKR account changed.');
+   await SecureStore.setItemAsync(GOOGLE_PENDING,JSON.stringify(pending))
+  });
+  return url
+ })
+}
+export const isGoogleReturn=(url:string)=>{const origin=nativeCallback(nativeEnvironment);return !!origin&&url.startsWith(origin+'#')};
+export function finishNativeGoogle(url:string):Promise<boolean>{
+ return serializeGoogle(async()=>{
+  const origin=nativeCallback(nativeEnvironment);if(!origin)return false;
+  const response=parseGoogleReturn(url,origin);
+  if(!response)return false;
+  const epoch=generation;
+  const pending=await serialize(async()=>{
+   const flow=decodePending(await SecureStore.getItemAsync(GOOGLE_PENDING),origin);
+   if(!flow||flow.state!==response.state||epoch!==generation)return null;
+   // Ignore unrelated deep links, and do not replay a consumed exchange.
+   await SecureStore.deleteItemAsync(GOOGLE_PENDING);
+   return flow
+  });
+  if(!pending)return false;
+  if(response.error!==null)throw Error(googleMessage(response.error));
+  const current=await getSession();
+  if(pending.expectedUser){
+   if(!current||(await getMe()).id!==pending.expectedUser)throw Error('The original membership changed. Start linking again.');
+  }else if(current)throw Error('The previous PKR account is still signed in.');
+  if(epoch!==generation)throw Error('Your PKR account changed.');
+  const result=await raw<unknown>('/auth/native/exchange',{method:'POST',body:{origin,code:response.code,verifier:pending.verifier,state:pending.state},...(pending.expectedUser?{}:{token:''}),retry:false});
+  const credentials=parseDeviceRenewal(result);
+  if(!credentials)throw Error('PKR returned an invalid approved-device session.');
+  let stored=false,oldRefresh:string|null=null;
+  try{
+   const person=await raw<Player>('/auth/me',{token:credentials.token,retry:false});
+   if(!person?.id||typeof person.name!=='string'||pending.expectedUser&&person.id!==pending.expectedUser)throw Error('The original PKR identity could not be verified.');
+   await serialize(async()=>{
+    if(epoch!==generation)throw Error('Your PKR account changed.');
+    const before=await readCredentials();
+    if(!pending.expectedUser&&before)throw Error('The previous PKR account is still signed in.');
+    oldRefresh=before?.refreshToken??null;
+    await writeCredentials(credentials);
+    generation++;stored=true
+   });
+   if(oldRefresh&&oldRefresh!==credentials.refreshToken)void revokeCredential(oldRefresh);
+   return true
+  }finally{if(!stored)void revokeCredential(credentials.refreshToken)}
+ })
 }
 export const getMe=()=>raw<Player>('/auth/me');
 export const getRooms=()=>raw<Room[]>('/events');
