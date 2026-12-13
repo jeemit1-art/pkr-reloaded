@@ -1,3 +1,4 @@
+import {offlineGuestInsertSQL,offlineGuestEventSQL,offlineGuestBindings} from '../offline-guest-store';
 import {stageChanged} from '../hand-stage';
 import {stageGuardSQL,stageGuardBindings,stageAdvanceSQL,stageAdvanceBindings,savedHandStage} from '../hand-stage-store';
 import {offlineTournamentEntryCreditSQL,offlineStagedEntryCreditSQL,offlineTournamentEntryReceiptSQL,offlineTournamentEntryBindings} from '../tournament-hand-evidence';
@@ -207,6 +208,7 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
  let body:ReturnType<typeof reviewedOfflineStart>;
  try{body=reviewedOfflineStart(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the prepared hand.'},422);}
  const terms=readBlindTerms(body.layout);
+ if(body.cash?.guests.length&&c.env.PKR_OFFLINE_GUESTS_V1!=='1')return c.json({error:'Offline guest registration is not enabled. Retain the journal.'},503);
  if(body.stage&&c.env.PKR_HAND_STAGE_V1!=='1')return c.json({error:'Observed offline tournament stages are not enabled; retain the journal.'},503);
  if(terms?.nominal_ante&&c.env.PKR_HAND_ANTE_V1!=='1')return c.json({error:'Per-player ante terms are not enabled; retain the local journal.'},503);
  if(terms&&c.env.PKR_HAND_TERMS_V1!=='1')return c.json({error:'Immutable hand terms are not enabled; retain the offline journal.'},503);
@@ -257,6 +259,12 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
     priorStatements.push(c.env.DB.prepare(offlineRebuySQL).bind(...row.args),
      c.env.DB.prepare(offlineCountAuditSQL).bind('observed_cash_rebuy',body.id+':'+row.id,1,'insert',JSON.stringify(row.before),JSON.stringify({after:row.after,rebuy:row.rebuy}),gameId));
    }
+  }
+  for(const guest of body.cash?.guests??[]){
+   priorStatements.push(c.env.DB.prepare(offlineGuestInsertSQL).bind(...offlineGuestBindings(gameId,guest)),
+    c.env.DB.prepare(offlineCountAuditSQL).bind('offline_guest',guest[0],1,'insert',null,JSON.stringify(guest),gameId),
+    c.env.DB.prepare(offlineGuestEventSQL).bind(guest[0],guest[2],gameId),
+    c.env.DB.prepare(offlineCountAuditSQL).bind('offline_guest_directory',guest[0],1,'insert',null,JSON.stringify({display_name:guest[2]}),gameId));
   }
   const offset=priorStatements.length;
   const r=await financialBatch(c,gameId,'native_offline_hand_start',[

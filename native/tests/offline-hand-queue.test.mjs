@@ -128,7 +128,7 @@ test('explicit equal ante terms persist through offline start and hand journal r
  const game={...g,hand_terms_enabled:true,hand_ante_enabled:true};
  const prepared=prepareNextHand(game,'host','scope',hid(1),hash,rh,now);
  const terms={nominal_small_blind:5,nominal_big_blind:10,nominal_ante:2};
- assert.throws(()=>startLocalHand(prepared,1,[[1,2],[2,100]],now+1,0,terms),/opening stack/);
+ assert.equal(startLocalHand(prepared,1,[[1,2],[2,100]],now+1,0,terms).stack.layout.nominal_ante,2);
  assert.throws(()=>startLocalHand({...prepared,anteCapable:undefined},1,[[1,100],[2,100]],now+1,0,terms),/enabled/);
  let r=startLocalHand(prepared,1,[[1,100],[2,100]],now+1,0,terms);
  assert.throws(()=>addObservation(r,move(1,'a',1,'post',5),now+2));

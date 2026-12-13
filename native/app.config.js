@@ -15,7 +15,7 @@ module.exports=({config})=>{
   name:stage?'PKR Test':'PKR',
   slug:'pkr-mobile',
   scheme:stage?['pkr-test','app.mypkr.mobile.staging']:['pkr','app.mypkr.mobile'],
-  ios:{...config.ios,bundleIdentifier:stage?'app.mypkr.mobile.staging':'app.mypkr.mobile'},
+  ios:{...config.ios,infoPlist:{...config.ios?.infoPlist,NSLocalNetworkUsageDescription:'Transfer encrypted PKR hand journals to a paired host device on your local network.'},bundleIdentifier:stage?'app.mypkr.mobile.staging':'app.mypkr.mobile'},
   android:{...config.android,package:stage?'app.mypkr.mobile.staging':'app.mypkr.mobile'},
   extra:{...config.extra,environment:stage?'staging':api===PRODUCTION?'production':'unconfigured',
    ...(projectId?{eas:{...config.extra?.eas,projectId}}:{})}

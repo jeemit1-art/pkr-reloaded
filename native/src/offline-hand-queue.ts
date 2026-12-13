@@ -5,12 +5,12 @@ import {tournamentContinuation,type ObservedElimination} from './tournament-hand
 import {readHandJournal,pendingHand,pendingBoundary,localHandId,type HandJournal} from './offline-hand.ts';
 import {resultAccounting,localCompletion,type LocalOpening} from './offline-hand-accounting.ts';
 import {suggestNextDealer} from './poker/hand-start-layout.ts';
-import {carriedOpening,observedRebuys,observedSeatMoves,projectCashRebuys,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
+import {carriedOpening,observedRebuys,observedSeatMoves,projectCashRebuys,projectCashGuests,guestOpening,readGuestPrefix,type ObservedGuest,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
 import {sessionHandLimit} from './sharded-hand-cache.ts';
 export const offlineHandLimit=sessionHandLimit;
 export type HandQueue={v:2;session:string;owner:string;id:string;room:string;at:number;hands:HandJournal[]};
 export const queueTail=(q:HandQueue)=>q.hands[q.hands.length-1];
-export const pendingQueue=(q:HandQueue)=>q.hands.some(h=>pendingHand(h)||pendingBoundary(h));
+export const pendingQueue=(q:HandQueue)=>q.hands.some(h=>!!h.peer||pendingHand(h)||pendingBoundary(h));
 export function singleHandQueue(h:HandJournal):HandQueue{return {v:2,session:h.session,owner:h.owner,id:h.id,room:h.room,at:h.at,hands:[h]};}
 function closing(h:HandJournal):LocalOpening[]{
  if(!h.result||!h.stack)throw Error('Record the actual previous full-hand result before continuing.');
@@ -21,7 +21,8 @@ function closing(h:HandJournal):LocalOpening[]{
 }
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 export function entryPolicyForStage(prev:HandJournal,stage?:HandStage){return prev.tournamentEntryPolicy&&stage?readEntryPolicy([stage.after[1],...prev.tournamentEntryPolicy.slice(1)]):prev.tournamentEntryPolicy;}
-function followingEvidence(prev:HandJournal,raw:ObservedRebuy[]=[],rawMoves:SeatMove[]=[],rawEliminations:ObservedElimination[]=[],rawEntries:ObservedTournamentEntry[]=[],stage?:HandStage){
+function followingEvidence(prev:HandJournal,raw:ObservedRebuy[]=[],rawMoves:SeatMove[]=[],rawEliminations:ObservedElimination[]=[],rawEntries:ObservedTournamentEntry[]=[],stage?:HandStage,rawGuests:ObservedGuest[]=[]){
+ if(rawGuests.length&&(!prev.cash||!prev.guestCapable||prev.cashIdentityVersion!==2||prev.tournamentEntriesRevision))throw Error('Prepare a verified cash table for new guests.');
  if(prev.tournamentEntriesRevision){
   if(raw.length||rawMoves.length)throw Error('Reconnect to review additional tournament entries or seat changes.');
   const entries=reviewEntryBatch(rawEntries,entryPolicyForStage(prev,stage),prev.roster,rawEliminations.map(e=>e[0]));
@@ -37,9 +38,9 @@ function followingEvidence(prev:HandJournal,raw:ObservedRebuy[]=[],rawMoves:Seat
  const capacity=prev.stack?.layout.capacity??15;
  const rebuys=prev.cash?observedRebuys(raw,prev.cash):[];
  const moves=prev.cash?observedSeatMoves(rawMoves,prev.cash,capacity):[];
- const cash=prev.cash?projectCashRebuys(prev.cash,rebuys,moves,capacity):undefined;
+ const cash=prev.cash?projectCashGuests(projectCashRebuys(prev.cash,rebuys,moves,capacity),rawGuests,capacity):undefined;
  const roster=cash?cash.map(p=>[p[0],p[1],p[2]] as HandJournal['roster'][number]):prev.roster;
- return {cash,roster,opening:carriedOpening(closing(prev),rebuys,moves),rebuys,moves,eliminations:[] as ObservedElimination[],entries:[] as ObservedTournamentEntry[],prefix:[] as ObservedTournamentEntry[]};
+ return {cash,roster,opening:guestOpening(carriedOpening(closing(prev),rebuys,moves),rawGuests,capacity),rebuys,moves,eliminations:[] as ObservedElimination[],entries:[] as ObservedTournamentEntry[],prefix:[] as ObservedTournamentEntry[]};
 }
 export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpired=false):HandQueue{
  const p=JSON.parse(raw);
@@ -49,7 +50,7 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
  const first=readHandJournal(JSON.stringify(q.hands[0]),scope,now,allowExpired);
  for(let i=0;i<q.hands.length;i++){
   const h=readHandJournal(JSON.stringify(q.hands[i]),scope,now,allowExpired);
-  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||h.tournamentEntriesRevision!==first.tournamentEntriesRevision||!!h.stage!==!!first.stage||!equal(h.stage?.levels,first.stage?.levels)||!equal(h.stage?h.tournamentEntryPolicy?.slice(1):h.tournamentEntryPolicy,first.stage?first.tournamentEntryPolicy?.slice(1):first.tournamentEntryPolicy)||h.termsCapable!==first.termsCapable||h.anteCapable!==first.anteCapable||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
+  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||h.tournamentEntriesRevision!==first.tournamentEntriesRevision||!!h.stage!==!!first.stage||!equal(h.stage?.levels,first.stage?.levels)||!equal(h.stage?h.tournamentEntryPolicy?.slice(1):h.tournamentEntryPolicy,first.stage?first.tournamentEntryPolicy?.slice(1):first.tournamentEntryPolicy)||h.termsCapable!==first.termsCapable||h.anteCapable!==first.anteCapable||h.guestCapable!==first.guestCapable||h.peer&&i!==q.hands.length-1||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
   ids.add(h.hand);if(h.result)results.add(h.result.id);
   for(const a of h.actions){if(actions.has(a.id))throw Error('Duplicate observed action across local hands.');actions.add(a.id);}
   if(h.terminal&&i!==q.hands.length-1)throw Error('No hand can follow a recorded tournament finish.');
@@ -58,7 +59,8 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
    const prev=q.hands[i-1],c=h.start?.continuation;
    if(!prev.result||!prev.stack||!h.start||!c||h.number!==prev.number+1||h.start.previous!==prev.number||c.hand!==prev.hand||c.result!==prev.result.id||h.start.capacity!==prev.stack.layout.capacity)throw Error('Local hand sequence changed.');
    if(h.stage&&(!prev.stage||!equal(h.stage.before,prev.stage.after)))throw Error('Recorded stage chain changed.');
-   const expected=followingEvidence(prev,c.rebuys??[],c.moves??[],c.eliminations??[],c.entries??[],h.stage);
+   const expected=followingEvidence(prev,c.rebuys??[],c.moves??[],c.eliminations??[],c.entries??[],h.stage,h.start.guests??[]);
+   if(!equal(h.cashGuestPrefix??[],[...(prev.cashGuestPrefix??[]),...(h.start.guests??[])]))throw Error('Provisional guest chain changed.');
    if(!equal(c.opening,expected.opening)||!equal(h.cash,expected.cash)||!equal(h.roster,expected.roster)||!equal(c.rebuys??[],expected.rebuys)||!equal(c.moves??[],expected.moves)||!equal(c.eliminations??[],expected.eliminations)||!equal(c.entries??[],expected.entries)||!equal(h.tournamentEntryPrefix??[],expected.prefix))throw Error('Local chip or cash continuity changed.');
   }
  }
@@ -80,7 +82,7 @@ export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=D
  const evidence=followingEvidence(prev,rebuys,moves,eliminations,entries,stage),policy=entryPolicyForStage(prev,stage);
  const dealer=suggestNextDealer(prev.stack.layout.capacity,evidence.roster.map(p=>p[1]),prev.stack.layout.dealer_seat);
  const next:HandJournal={v:1,session:q.session,owner:q.owner,id:q.id,room:q.room,at:q.at,hand:handId,number:prev.number+1,mode:'full',
-  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),...(prev.termsCapable?{termsCapable:true}:{}),...(prev.anteCapable?{anteCapable:true}:{}),...(prev.tournamentEntriesRevision?{tournamentEntriesRevision:prev.tournamentEntriesRevision}:{}),...(policy?{tournamentEntryPolicy:policy}:{}),...(stage?{stage}:{}),...(evidence.prefix.length?{tournamentEntryPrefix:evidence.prefix}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
+  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),...(prev.guestCapable?{guestCapable:true}:{}),...(prev.cashGuestPrefix?.length?{cashGuestPrefix:prev.cashGuestPrefix}:{}),...(prev.termsCapable?{termsCapable:true}:{}),...(prev.anteCapable?{anteCapable:true}:{}),...(prev.tournamentEntriesRevision?{tournamentEntriesRevision:prev.tournamentEntriesRevision}:{}),...(policy?{tournamentEntryPolicy:policy}:{}),...(stage?{stage}:{}),...(evidence.prefix.length?{tournamentEntryPrefix:evidence.prefix}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
   start:{capacity:prev.stack.layout.capacity,previous:prev.number,...(dealer!==null?{dealer_hint:dealer}:{}),continuation:{hand:prev.hand,result:prev.result.id,opening:evidence.opening,...(evidence.rebuys.length?{rebuys:evidence.rebuys}:{}),...(evidence.moves.length?{moves:evidence.moves}:{}),...(evidence.eliminations.length?{eliminations:evidence.eliminations}:{}),...(evidence.entries.length?{entries:evidence.entries}:{})}}};
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands,next]}),q.session,now);
 }
@@ -89,4 +91,14 @@ export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=D
 export function removeConfirmedHand(q:HandQueue,hand:string,now=Date.now()):HandQueue|null{
  if(q.hands[0].hand!==hand||!pendingHand(q.hands[0]))throw Error('Reconcile local hands in order.');
  return q.hands.length===1?null:readHandQueue(JSON.stringify({...q,hands:q.hands.slice(1)}),q.session,now,true);
+}
+
+export function addPreparedGuest(q:HandQueue,guest:ObservedGuest,now=Date.now()){
+ readHandQueue(JSON.stringify(q),q.session,now);
+ const prev=queueTail(q);
+ if(prev.peer||!prev.start||prev.stack||!prev.cash||!prev.guestCapable||prev.cashIdentityVersion!==2||prev.tournamentEntriesRevision)throw Error('Prepare an unstarted verified cash hand before registering a guest.');
+ const batch=readGuestPrefix([...(prev.start.guests??[]),guest]),prefix=readGuestPrefix([...(prev.cashGuestPrefix??[]),guest]),cash=projectCashGuests(prev.cash,[guest],prev.start.capacity);
+ const start={...prev.start,guests:batch,...(prev.start.continuation?{continuation:{...prev.start.continuation,opening:guestOpening(prev.start.continuation.opening,[guest],prev.start.capacity)}}:{})};
+ const next:HandJournal={...prev,cash,roster:cash.map(p=>[p[0],p[1],p[2]]),cashGuestPrefix:prefix,start};
+ return replaceQueueTail(q,prev,next,now);
 }

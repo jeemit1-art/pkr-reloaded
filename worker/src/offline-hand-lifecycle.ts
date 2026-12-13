@@ -9,7 +9,7 @@ import {reviewRecordedCompletion} from './recorded-hand-completion';
 import {calculateHandPots,distributeTiedPot} from './poker-pot-accounting';
 import {auditHandStacks,type ChipAward} from './poker-stack-audit';
 import {serializeHandCards,revealHandPotAllocations} from './hand-result-pots';
-import {cashRows,observedRebuys,observedSeatMoves,projectCashRebuys,carriedOpening,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
+import {cashRows,observedRebuys,observedSeatMoves,projectCashRebuys,carriedOpening,projectCashGuests,guestOpening,readGuestPrefix,type ObservedGuest,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
 type Context=ReturnType<typeof reviewedHandContext>;
 type Opening=[string,number,number];
 type Layout={capacity:number;dealer:number;sb:number;bb:number;straddle:0|1}&Partial<BlindTerms>;
@@ -35,13 +35,15 @@ export function reviewedOfflineStart(raw:unknown){
  const ctx=reviewedHandContext({expected_mode:'full',expected_board:[],expected_pot_chips:0,expected_action_count:0,expected_last_action_id:null,expected_roster:b.expected_roster});
  const hasPrior=b.previous_hand_id!==undefined||b.previous_result_id!==undefined;
  if(hasPrior&&(typeof b.previous_hand_id!=='string'||!b.previous_hand_id||b.previous_hand_id.length>256||b.previous_hand_id===b.client_hand_id||!identifier(b.previous_result_id,'native-result-')||b.expected_hand_no<1))throw Error('Exact previous hand and result identities are required.');
- let cash:null|{before:CashRow[];after:CashRow[];rebuys:ObservedRebuy[];moves:SeatMove[]}=null;
- if(b.cash_before!==undefined||b.cash_rebuys!==undefined||b.cash_seat_moves!==undefined){
+ let cash:null|{before:CashRow[];after:CashRow[];rebuys:ObservedRebuy[];moves:SeatMove[];guests:ObservedGuest[]}=null;
+ if(b.cash_before!==undefined||b.cash_rebuys!==undefined||b.cash_seat_moves!==undefined||b.cash_guests!==undefined){
   const before=cashRows(b.cash_before),rebuys=observedRebuys(b.cash_rebuys,before);
-  const capacity=layout(b,ctx.roster,true).capacity,moves=observedSeatMoves(b.cash_seat_moves??[],before,capacity),after=projectCashRebuys(before,rebuys,moves,capacity);
+  const capacity=layout(b,ctx.roster,true).capacity,moves=observedSeatMoves(b.cash_seat_moves??[],before,capacity),guests=readGuestPrefix(b.cash_guests??[]),after=projectCashGuests(projectCashRebuys(before,rebuys,moves,capacity),guests,capacity);
+  const stacks=opening(b.opening_stacks,ctx.roster);
+  if(guests.some(g=>!ctx.roster.some(r=>r[0]===g[0]&&r[1]===g[1]&&r[2]===1&&r[3]===g[2])||!stacks.some(s=>s[0]===g[0]&&s[1]===g[1]&&s[2]===g[3])))throw Error('New guest identity and opening stack must match the observed entry.');
   if((rebuys.length||moves.length)&&!hasPrior)throw Error('Cash rebuys and seat changes require a completed previous hand.');
   if(JSON.stringify(after.map(r=>r.slice(0,3)))!==JSON.stringify(ctx.roster.slice().sort((a,b)=>a[1]-b[1]).map(r=>r.slice(0,3))))throw Error('Projected cash roster differs from the next hand.');
-  cash={before,after,rebuys,moves};
+  cash={before,after,rebuys,moves,guests};
  }
  const eliminations=readEliminations(b.tournament_eliminations??[]),revision=b.expected_tournament_entries_revision;
  if(revision!==undefined&&(typeof revision!=='string'||!/^[a-f0-9]{64}$/.test(revision)||cash))throw Error('Review the original tournament entry receipts.');
@@ -145,11 +147,11 @@ export function auditPriorHand(game:string,p:{hand:string;result:string;number:n
  return {prior,stacks,history,closing};
 }
 export function verifyPriorOpening(game:string,b:ReturnType<typeof reviewedOfflineStart>,prior:PriorHand|null,stacks:PriorOpening[],history:PriorMove[]){
- const p=b.predecessor;
- if(!p||stacks.length!==b.roster.length+b.eliminations.length||!b.roster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===(b.cash?.before.find(p=>p[0]===r[0])?.[1]??r[1])&&s.display_name===r[3]))||
+ const p=b.predecessor,priorRoster=b.roster.filter(r=>!b.cash?.guests.some(g=>g[0]===r[0]));
+ if(!p||stacks.length!==priorRoster.length+b.eliminations.length||!priorRoster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===(b.cash?.before.find(p=>p[0]===r[0])?.[1]??r[1])&&s.display_name===r[3]))||
   !b.eliminations.every(e=>stacks.some(s=>s.user_id===e[0]&&s.seat_number===e[1])))throw Error('The previous confirmed hand or roster changed.');
  const evidence=auditPriorHand(game,{...p,number:b.previous,capacity:b.layout.capacity},prior,stacks,history),closing=evidence.closing;
- const expected=b.tournamentRevision?tournamentContinuation(stacks.map(s=>[s.user_id,s.seat_number] as [string,number]),closing,b.eliminations,false,b.entries).opening:carriedOpening(closing,b.cash?.rebuys??[],b.cash?.moves??[]);
+ const expected=b.tournamentRevision?tournamentContinuation(stacks.map(s=>[s.user_id,s.seat_number] as [string,number]),closing,b.eliminations,false,b.entries).opening:guestOpening(carriedOpening(closing,b.cash?.rebuys??[],b.cash?.moves??[]),b.cash?.guests??[],b.layout.capacity);
  if(expected.length!==b.opening.length||!b.opening.every(o=>expected.some(s=>s[0]===o[1]&&s[1]===o[2])))throw Error('Opening counts differ from verified closing stacks plus observed boundary records.');
  return evidence;
 }
@@ -206,7 +208,7 @@ export const offlineCashBoundarySQL=`
 export function offlineCashBoundaryBindings(game:string,b:ReturnType<typeof reviewedOfflineStart>){
  if(!b.cash)throw Error('Cash boundary evidence missing.');
  return [b.id,game,b.previous,game,game,game,game,game,game,game,b.cash.before.length,JSON.stringify(b.cash.before),game,
-  JSON.stringify(b.cash.before),JSON.stringify({after:b.cash.after,rebuys:b.cash.rebuys,moves:b.cash.moves}),game];
+  JSON.stringify(b.cash.before),JSON.stringify({after:b.cash.after,rebuys:b.cash.rebuys,moves:b.cash.moves,guests:b.cash.guests}),game];
 }
 export const offlineRebuySQL=`
  UPDATE game_players SET buy_ins=?,buy_in_total=?

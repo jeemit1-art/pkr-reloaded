@@ -61,3 +61,28 @@ export function carriedOpening(closing:[number,number][],rebuys:ObservedRebuy[],
  if(opening.some(r=>!n(r[1])||r[1]<1||r[1]>1000000000))throw Error('A player has no chips or the count exceeds the supported limit. Record an observed cash rebuy or reconcile eliminations online.');
  return opening;
 }
+
+
+// A provisional cash guest is a new identity, never a name-based account match.
+export type ObservedGuest=[string,number,string,number,number];
+export function readGuestPrefix(raw:unknown):ObservedGuest[]{
+ if(!Array.isArray(raw)||raw.length>15||raw.some(g=>!Array.isArray(g)||g.length!==5||typeof g[0]!=='string'||!/^manual_offline_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(g[0])||!n(g[1])||g[1]<1||g[1]>15||typeof g[2]!=='string'||g[2]!==g[2].trim()||g[2].length<1||g[2].length>60||/[\u0000-\u001f<>\u007f]/.test(g[2])||!n(g[3])||g[3]<1||g[3]>1000000000||!n(g[4])||g[4]<1||g[4]>1000000000))throw Error('Confirm a new guest name, physical seat, counted chips and recorded buy-in.');
+ const rows=raw as ObservedGuest[];
+ if(new Set(rows.map(g=>g[0])).size!==rows.length||new Set(rows.map(g=>g[2].toLowerCase())).size!==rows.length)throw Error('Duplicate provisional guest identity or name.');
+ return rows.map(g=>[...g] as ObservedGuest);
+}
+export function projectCashGuests(before:unknown,raw:unknown,capacity=15):CashRow[]{
+ const rows=cashRows(before),guests=readGuestPrefix(raw);
+ if(rows.length+guests.length>capacity||guests.some(g=>g[1]>capacity||rows.some(r=>r[0]===g[0]||r[1]===g[1]))||new Set(guests.map(g=>g[1])).size!==guests.length)throw Error('The guest seat or identity is already occupied.');
+ return cashRows([...rows,...guests.map(g=>[g[0],g[1],1,g[4],1] as CashRow)]);
+}
+export function removeCashGuests(after:unknown,raw:unknown,capacity=15):CashRow[]{
+ const rows=cashRows(after),guests=readGuestPrefix(raw),before=rows.filter(r=>!guests.some(g=>g[0]===r[0]));
+ if(JSON.stringify(projectCashGuests(before,guests,capacity))!==JSON.stringify(rows))throw Error('Provisional guest financial evidence changed.');
+ return before;
+}
+export function guestOpening(opening:[number,number][],raw:unknown,capacity=15):[number,number][]{
+ const rows=[...opening,...readGuestPrefix(raw).map(g=>[g[1],g[3]] as [number,number])].sort((a,b)=>a[0]-b[0]);
+ if(rows.length>capacity||rows.some(r=>r[0]<1||r[0]>capacity)||new Set(rows.map(r=>r[0])).size!==rows.length)throw Error('Guest opening stack overlaps another seat.');
+ return rows;
+}
