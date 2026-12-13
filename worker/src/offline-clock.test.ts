@@ -9,7 +9,7 @@ describe('offline reviewed tournament clock',()=>{
   expect(offlineClockSQL.match(/\?/g)?.length).toBe(v.length);
  });
  it('rejects stale, backwards, invalid or overlong clock records',()=>{
-  for(const bad of [{prepared_at:1051},{prepared_at:0,base:['running',1,1,0]},{desired:[1,19]},{desired:[2,61]},{desired:[3,0]},{base:['setup',1,980,0]},{seats:[fixture.seats[0],fixture.seats[0]]}])expect(()=>reviewedOfflineClock({...fixture,...bad},1050)).toThrow();
+  for(const bad of [{prepared_at:1051},{prepared_at:-1,base:['running',1,1,0]},{desired:[1,19]},{desired:[2,61]},{desired:[3,0]},{base:['setup',1,980,0]},{seats:[fixture.seats[0],fixture.seats[0]]}])expect(()=>reviewedOfflineClock({...fixture,...bad},1050)).toThrow();
   expect(()=>reviewedOfflineClock(fixture,44200)).toThrow();
  });
 });

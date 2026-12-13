@@ -376,6 +376,8 @@ export const getHands=(id:string)=>raw<NativeHand[]>(gamePath(id)+'/hands?limit=
 export const startHand=(id:string,body:{dealer_seat:number;sb_seat:number;bb_seat:number;mode:'full'|'manual';straddle:number;expected_hand_no:number})=>raw<{id:string}>(gamePath(id)+'/hands',{method:'POST',body,retry:false});
 export const saveHandBoard=(id:string,h:string,board:string[],expected_board:string[])=>raw<{ok:boolean}>(handPath(id,h)+'/board',{method:'PUT',body:{board,expected_board},retry:false});
 export const addHandAction=(id:string,h:string,body:{user_id:string;display_name:string;street:string;action:string;chips:number;expected_last_action_id:string|null})=>raw<{ok:boolean}>(handPath(id,h)+'/actions',{method:'POST',body,retry:false});
+export const syncObservedAction=(id:string,h:string,body:ReturnType<typeof import('./offline-hand').observedContext>&{client_action_id:string;user_id:string;display_name:string;street:string;action:string;chips:number})=>raw<{ok:boolean}>(handPath(id,h)+'/actions',{method:'POST',body,retry:false});
+export const syncObservedBoard=(id:string,h:string,body:ReturnType<typeof import('./offline-hand').observedContext>&{board:string[]})=>raw<{ok:boolean}>(handPath(id,h)+'/offline-board',{method:'PUT',body,retry:false});
 export const reviewPots=(id:string,h:string)=>raw<import('./game-tools-logic').PotReview>(handPath(id,h)+'/review-pots');
 export const saveHandWinner=(id:string,h:string,body:{winner_name:string;winner_user_id?:string;pot_winners?:unknown;split_pot?:boolean;expected_pot_chips:number;expected_last_action_id:string|null})=>raw<{ok:boolean}>(handPath(id,h)+'/result',{method:'POST',body,retry:false});
 export const getStackBaseline=(id:string,h:string)=>raw<StackBaseline>(handPath(id,h)+'/stack-baseline');

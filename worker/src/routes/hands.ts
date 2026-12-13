@@ -1,4 +1,6 @@
 import {requiredRouteParam} from '../route-params';
+import {financialBatch} from '../financial-audit';
+import {reviewedHandContext,validObservedId,validObservedBoard,observedActionInsertSQL,observedBoardSQL,observedGuardBindings,observedHandAuditSQL} from '../offline-hand';
 import { Hono } from 'hono';
 import { Env } from '../types';
 import { authMiddleware, requireEventRole, generateId } from '../middleware';
@@ -433,6 +435,28 @@ hands.put('/games/:id/hands/:handId/board', authMiddleware, async (c) => {
   return c.json({ok:true,board:input.board});
 });
 
+// Offline board review is bound to the exact saved action and roster context.
+hands.put('/games/:id/hands/:handId/offline-board',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),handId=requiredRouteParam(c.req.param('handId'));
+ if(c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1'||c.env.PKR_SETTLEMENT_V2!=='1')
+  return c.json({error:'Guarded offline hand reconciliation is not enabled.'},503);
+ const game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ const raw=await c.req.json().catch(()=>null);
+ let body:ReturnType<typeof reviewedHandContext>;
+ try{body=reviewedHandContext(raw)}catch(e){return c.json({error:e instanceof Error?e.message:'Review the original hand.'},422);}
+ if(!validObservedBoard(raw?.board)||JSON.stringify(raw.board)===JSON.stringify(body.board))return c.json({error:'Review the changed board cards.'},422);
+ const board=JSON.stringify(raw.board);
+ try{
+  const result=await financialBatch(c,gameId,'native_offline_hand_board',[
+   c.env.DB.prepare(observedBoardSQL).bind(board,handId,gameId,...observedGuardBindings(gameId,handId,body)),
+   c.env.DB.prepare(observedHandAuditSQL).bind('hand_board',handId,'update',JSON.stringify({board:body.board}),JSON.stringify({board:raw.board}),gameId)
+  ]);
+  if(result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1)throw Error('Board not confirmed');
+ }catch{return c.json({error:'The hand or board changed. Review the saved record.',code:'BOARD_CONFLICT'},409);}
+ return c.json({ok:true,board:raw.board});
+});
+
 // ── Record a player action ───────────────────────────────────────────────────
 hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
   const gameId = requiredRouteParam(c.req.param('id'));
@@ -444,7 +468,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
   if (await hasDeclaredWinner(c, handId)) return c.json({ error: 'Hand has a declared winner. Undo the winner first.' }, 409);
 
   const input = await c.req.json().catch(() => null) as {
-    user_id?:unknown;display_name?:unknown;street?:unknown;action?:unknown;chips?:unknown;expected_last_action_id?:unknown
+    user_id?:unknown;display_name?:unknown;street?:unknown;action?:unknown;chips?:unknown;expected_last_action_id?:unknown;client_action_id?:unknown
   } | null;
   const display_name = typeof input?.display_name === 'string' ? input.display_name.trim() : '';
   const street = input?.street;
@@ -461,6 +485,17 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
     return c.json({ error: 'Action chips must be a valid nonnegative integer, with zero for fold/check' }, 400);
   }
   const user_id = typeof input?.user_id === 'string' ? input.user_id : null;
+  let offline:ReturnType<typeof reviewedHandContext>|null=null;
+  let observedId:string|null=null;
+  if(input?.client_action_id!==undefined){
+    if(!validObservedId(input.client_action_id))return c.json({error:'Invalid durable observed action ID.'},422);
+    observedId=input.client_action_id;
+    try{offline=reviewedHandContext(input)}catch(e){return c.json({error:e instanceof Error?e.message:'Review the original hand.'},422);}
+    if(c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1'||c.env.PKR_SETTLEMENT_V2!=='1'||(offline.mode==='full'&&c.env.PKR_INTEGRITY_STACKS!=='1'))
+      return c.json({error:'Guarded offline hand reconciliation is not enabled.'},503);
+    if(game.status!=='active'||!offline.roster.some(p=>p[0]===user_id&&p[3]===display_name)||(chips as number)>1000000000)
+      return c.json({error:'The observed player or active game does not match the original roster.'},409);
+  }
 
   // The action IDs and betting history MUST come from the same snapshot.
   // A separate last-action lookup after validation would let a simultaneous
@@ -556,8 +591,23 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
   // publication and game closure are also checked inside the write.
   const expectedLastActionId=historyRows.length?historyRows[historyRows.length-1].id:null;
   if(input?.expected_last_action_id!==undefined&&input.expected_last_action_id!==expectedLastActionId)return c.json({error:'Hand actions changed. Refresh and review.',code:'HAND_ACTION_CONFLICT'},409);
-  const id=generateId();
-  const outcome=await c.env.DB.batch([
+  const id=observedId??generateId();
+  const potUpdate=c.env.DB.prepare(`UPDATE hands SET pot_chips=(
+      SELECT COALESCE(SUM(CASE WHEN action <> 'fold' AND chips > 0 THEN chips ELSE 0 END),0)
+      FROM hand_actions WHERE hand_id=?
+    ) WHERE id=? AND game_id=?`).bind(handId,handId,gameId);
+  let outcome:D1Result[];
+  if(offline){
+    const observed={hand_id:handId,user_id,display_name,street,action,chips};
+    try{
+      outcome=await financialBatch(c,gameId,'native_offline_hand_action',[
+        c.env.DB.prepare(observedActionInsertSQL).bind(id,handId,gameId,user_id,display_name,street,action,chips,...observedGuardBindings(gameId,handId,offline)),
+        c.env.DB.prepare(observedHandAuditSQL).bind('hand_action',id,'insert',null,JSON.stringify(observed),gameId),
+        potUpdate
+      ]);
+      if(outcome[1]?.meta?.changes!==1||outcome[2]?.meta?.changes!==1)throw Error('Observed action not confirmed');
+    }catch{return c.json({error:'Observed action conflicts with saved hand or roster. Review the existing action IDs.',code:'HAND_ACTION_CONFLICT'},409);}
+  }else outcome=await c.env.DB.batch([
     c.env.DB.prepare(`
       INSERT INTO hand_actions(id,hand_id,game_id,user_id,display_name,street,action,chips)
       SELECT ?,?,?,?,?,?,?,? WHERE
@@ -568,10 +618,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
         ORDER BY created_at DESC,rowid DESC LIMIT 1) IS ?
     `).bind(id,handId,gameId,user_id,display_name,street,action,chips,
       handId,gameId,gameId,handId,handId,expectedLastActionId),
-    c.env.DB.prepare(`UPDATE hands SET pot_chips=(
-      SELECT COALESCE(SUM(CASE WHEN action <> 'fold' AND chips > 0 THEN chips ELSE 0 END),0)
-      FROM hand_actions WHERE hand_id=?
-    ) WHERE id=? AND game_id=?`).bind(handId,handId,gameId),
+    potUpdate,
   ]);
   if(!outcome[0]?.meta?.changes){
     return c.json({

@@ -1,5 +1,6 @@
 import {prepareOffline,forgetOfflineGame,OfflineTable} from './OfflineTable';
 import {OfflineClock,forgetOfflineClock} from './OfflineClock';
+import {OfflineHand} from './OfflineHand';
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import LivePlay from './LivePlay';
@@ -103,7 +104,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
 
  const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(''),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
- const [draftBlock,setDraftBlock]=useState(true),[offline,setOffline]=useState(false);
+ const [draftBlock,setDraftBlock]=useState(true),[handBlock,setHandBlock]=useState(true),[offline,setOffline]=useState(false);
  const [schedule,setSchedule]=useState(false),[date,setDate]=useState(''),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
  const [selected,setSelected]=useState<LivePlayer|null>(null),[count,setCount]=useState(''),[buyIn,setBuyIn]=useState(''),[cash,setCash]=useState(''),[destination,setDestination]=useState<number|null>(null);
  const [newSeat,setNewSeat]=useState<number|null>(null),[newMember,setNewMember]=useState('');
@@ -128,7 +129,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   return()=>{active=false};
  },[room.id,memberId,reload,refreshKey]);
  useEffect(()=>{
-  auditRequest.current++;setAuditBusy(false);setDetail(null);setSelected(null);setNewSeat(null);setNewMember('');setAudit(false);setAuditRows([]);setOffset(0);setAuditError('');setDraftBlock(true);
+  auditRequest.current++;setAuditBusy(false);setDetail(null);setSelected(null);setNewSeat(null);setNewMember('');setAudit(false);setAuditRows([]);setOffset(0);setAuditError('');setDraftBlock(true);setHandBlock(true);
  },[gameId,room.id,memberId,reload]);
  const watch=useRef<ReturnType<typeof liveRefresh<LiveDetail>>|null>(null);
  useEffect(()=>{
@@ -240,7 +241,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   finally{if(valid())setAuditBusy(false)}
  }
  function closeCash(){
-  if(!detail||draftBlock||offline)return;
+  if(!detail||draftBlock||handBlock||offline)return;
   try{
    const expected=reviewedCashClose(detail),id=detail.id,key=requestId('native-close-');
    confirm('Finalise cash game?','Record final results and settlement obligations only. No money will be transferred.',()=>void run(async()=>{
@@ -315,13 +316,15 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     editPlayer(p);setCount(String(d.after[0]));setBuyIn(dollars(d.after[1]));setCash(dollars(d.after[2]));
    }}/>}
    <GamePlanningWorkspace key={'planning:'+detail.id+':'+memberId} gameId={detail.id} status={detail.status} memberId={memberId} manager={room.role==='host'||room.role==='cohost'} refreshKey={refreshKey}/>
-   {detail.format!=='cash'&&!detail.historical_import&&open(detail)&&<TournamentWorkspace key={'tournament:'+detail.id+':'+memberId} game={detail} members={members} disabled={busy||offline} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
+   {detail.format!=='cash'&&!detail.historical_import&&open(detail)&&<TournamentWorkspace key={'tournament:'+detail.id+':'+memberId} game={detail} members={members} disabled={busy||offline||handBlock} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
    {detail.status==='active'&&detail.format==='tournament'&&!detail.historical_import&&<OfflineClock key={'clock:'+detail.id+':'+memberId} gameId={detail.id} roomId={room.id} memberId={memberId} connected={!offline} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
-   {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy||offline}/>}
+   {!detail.historical_import&&<OfflineHand key={'hand:'+detail.id+':'+memberId} gameId={detail.id} roomId={room.id} memberId={memberId} connected={!offline} disabled={busy} onBlocked={setHandBlock} onChanged={()=>{void watch.current?.refresh();onChanged()}}/>}
+   {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy||offline||handBlock}/>}
    {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
     {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review the saved results before finalising.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
-    {detail.format==='cash'&&draftBlock&&<Body>Resolve local drafts on this device before closing.</Body>}
-    {detail.format==='cash'&&<Action label="Review and finalise cash game" disabled={!editable||!t?.balanced||draftBlock||offline} onPress={closeCash}/>}
+    {detail.format==='cash'&&draftBlock&&<Body>Resolve local cash drafts on this device before closing.</Body>}
+    {handBlock&&<Body>Resolve local hand observations before closing or editing verified hands.</Body>}
+    {detail.format==='cash'&&<Action label="Review and finalise cash game" disabled={!editable||!t?.balanced||draftBlock||handBlock||offline} onPress={closeCash}/>}
     <Body>Cash games close here. Use Tournament records for reviewed tournament finalisation. Reopened or imported records still require the established audited correction workflow.</Body>
     <Action label="Open full game console ↗" secondary onPress={()=>void openWebWorkspace(room.id,detail.id)}/>
    </Panel>}

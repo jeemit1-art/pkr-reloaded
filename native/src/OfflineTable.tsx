@@ -11,6 +11,7 @@ import {verifyLive,type LiveDetail,type LivePlayer} from './host-records';
 import {savedDate,currency} from './records';
 import {offlineCache,offlineLifetime,offlineCapacity} from './offline-cache';
 import {OfflineClock,clearOfflineClocks} from './OfflineClock';
+import {OfflineHand,clearOfflineHands} from './OfflineHand';
 
 const key='pkr_offline_'+nativeEnvironment;
 const storage={get:(k:string)=>SecureStore.getItemAsync(k),set:(k:string,v:string)=>SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}),remove:(k:string)=>SecureStore.deleteItemAsync(k)};
@@ -36,7 +37,7 @@ export async function forgetOfflineGame(id:string){
  if(raw){try{if(JSON.parse(raw).id===id)await storage.remove(key)}catch{/* corrupt legacy cache cannot be opened */}}
 }
 export async function clearOffline(){
- await Promise.all([cache.clear(),storage.remove(key),clearOfflineClocks()]);
+ await Promise.all([cache.clear(),storage.remove(key),clearOfflineClocks(),clearOfflineHands()]);
 }
 export function OfflineTable({retry,roomId,memberId}:{retry:()=>void;roomId?:string;memberId?:string}){
  const {palette}=useTheme();
@@ -97,5 +98,5 @@ export function OfflineTable({retry,roomId,memberId}:{retry:()=>void;roomId?:str
    <DraftTray key={data.owner+':'+g.id} game={g} owner={data.owner} selected={selected} count={count} total={total} cash={cash} restore={(d,p)=>{setSelected(p);setCount(String(d.after[0]));setTotal((d.after[1]/100).toFixed(2));setCash(d.after[2]===null?'':(d.after[2]/100).toFixed(2));}} blocked={()=>{}} onDrafts={setDrafts} disabled={false} localOnly/>
    <Action label="Forget prepared table" secondary onPress={()=>Alert.alert('Forget this recovery snapshot?','Local drafts remain available for online review in the original game.',[{text:'Cancel'},{text:'Forget',style:'destructive',onPress:()=>void forgetOfflineGame(g.id).then(()=>setAttempt(n=>n+1)).catch(()=>setWarning('Could not forget this table.'))}])}/>
   </>}
- </Panel><OfflineClock roomId={roomId} memberId={memberId} connected={false}/></>
+ </Panel><OfflineClock roomId={roomId} memberId={memberId} connected={false}/><OfflineHand roomId={roomId} memberId={memberId} connected={false}/></>
 }

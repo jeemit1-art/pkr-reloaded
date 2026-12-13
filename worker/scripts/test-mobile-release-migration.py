@@ -115,3 +115,40 @@ assert tuple(db.execute("SELECT status,current_level,level_started_at,paused_ela
 assert db.execute("SELECT COUNT(*) FROM pkr_financial_actor_events WHERE game_id='clock' AND entity_type='tournament_clock' AND actor_id='h'").fetchone()[0]==1
 assert db.execute(clock_sql,clock_args).rowcount==0
 print("PASS: offline tournament clock exact evidence guard and actor audit.")
+
+# Exercise the actual guarded observed-hand INSERT and its audit statement.
+hand_source=(root/"src/offline-hand.ts").read_text()
+def hand_fragment(name):
+ return hand_source.split("export const "+name+"=\x60",1)[1].split("\x60",1)[0]
+hand_guard=hand_fragment("observedHandGuardSQL")
+hand_insert=hand_fragment("observedActionInsertSQL").replace("${observedHandGuardSQL}",hand_guard)
+hand_board=hand_fragment("observedBoardSQL").replace("${observedHandGuardSQL}",hand_guard)
+hand_audit=hand_fragment("observedHandAuditSQL")
+db.executescript("""
+ INSERT INTO games(id,event_id,scheduled_at,status) VALUES('handgame','room',900,'active');
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total,cashout)
+ VALUES('handgame','a','A',1,1,1000,NULL),('handgame','b','B',2,1,1000,NULL);
+ INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)
+ VALUES('handfixture','handgame',1,1,1,2,0,'[]',0,'manual');
+ INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id) VALUES('handgame','h','native_offline_hand_action','hand-fixture');
+""")
+aid='native-observed-11111111-1111-4111-8111-111111111111'
+def hand_args(pot=0,count=0,last=None):
+ g='handgame';h='handfixture';roster=[['a',1,1,'A'],['b',2,1,'B']]
+ return (h,g,'manual',pot,'[]',g,h,h,count,h,last,g,len(roster),json.dumps(roster),g,g,g,g,g)
+insert=(aid,'handfixture','handgame','a','A','pre','bet',50,*hand_args())
+assert hand_insert.count("?")==len(insert)
+db.execute("UPDATE game_players SET seat_number=3 WHERE game_id='handgame' AND user_id='b'")
+assert db.execute(hand_insert,insert).rowcount==0
+try: db.execute(hand_audit,('hand_action',aid,'insert',None,'{}','handgame'))
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Stale hand was audited as successful")
+db.execute("UPDATE game_players SET seat_number=2 WHERE game_id='handgame' AND user_id='b'")
+assert db.execute(hand_insert,insert).rowcount==1
+assert db.execute(hand_audit,('hand_action',aid,'insert',None,'{}','handgame')).rowcount==1
+db.execute("UPDATE hands SET pot_chips=50 WHERE id='handfixture'")
+assert db.execute(hand_insert,insert).rowcount==0
+assert db.execute(hand_board,('["A♠"]','handfixture','handgame',*hand_args(50,1,aid))).rowcount==1
+assert db.execute(hand_audit,('hand_board','handfixture','update','{}','{}','handgame')).rowcount==1
+assert db.execute("SELECT COUNT(*) FROM hand_actions WHERE hand_id='handfixture'").fetchone()[0]==1
+print("PASS: observed hand rejects moved roster and duplicate append, and records the verified actor.")

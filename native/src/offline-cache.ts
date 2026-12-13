@@ -17,7 +17,7 @@ function header(raw:string|null):Header|null{
   throw Error('An offline recovery slot is damaged.');
  return h;
 }
-export function offlineCache(store:Store,prefix:string){
+export function offlineCache(store:Store,prefix:string,preserveExpired=false){
  let queue:Promise<unknown>=Promise.resolve();
  function serial<T>(work:()=>Promise<T>){const p=queue.then(work,work);queue=p.catch(()=>undefined);return p;}
  const head=(i:number)=>prefix+'.'+i+'.head';
@@ -36,12 +36,12 @@ export function offlineCache(store:Store,prefix:string){
   await clearBank(i,0);await clearBank(i,1);
  }
  return {
-  list:(scope:string,now=Date.now())=>serial(async()=>{
+  list:(scope:string,now=Date.now(),includeExpired=false)=>serial(async()=>{
    const rows:{id:string;at:number;raw:string}[]=[];let damaged=0;
    for(let i=0;i<offlineCapacity;i++){
     try{
      const h=header(await store.get(head(i)));
-     if(!h||h.scope!==scope||now<h.at||now-h.at>=offlineLifetime)continue;
+     if(!h||h.scope!==scope||now<h.at||(!includeExpired&&now-h.at>=offlineLifetime))continue;
      const key=bank(i,h.bank);
      if(Number(await store.get(key+'.count'))!==h.parts)throw Error('Incomplete offline recovery.');
      const parts=await Promise.all(Array.from({length:h.parts},(_,j)=>store.get(key+'.'+j)));
@@ -63,7 +63,7 @@ export function offlineCache(store:Store,prefix:string){
    if(!parts.length||parts.length>maxParts)throw Error('Offline table exceeds secure storage capacity.');
    const hs=await headers();
    let i=hs.findIndex(h=>h?.scope===scope&&h.id===id);
-   if(i<0)i=hs.findIndex(h=>!h||h.scope!==scope||at<h.at||at-h.at>=offlineLifetime);
+   if(i<0)i=hs.findIndex(h=>!h||h.scope!==scope||(!preserveExpired&&at>=h.at&&at-h.at>=offlineLifetime));
    if(i<0)throw Error('Six tables are already prepared. Forget an unused table before adding another.');
    const old=hs[i],b:0|1=old?.bank===0?1:0,key=bank(i,b);
    const next=ascii(JSON.stringify({v:1,scope,id,at,bank:b,parts:parts.length}));
