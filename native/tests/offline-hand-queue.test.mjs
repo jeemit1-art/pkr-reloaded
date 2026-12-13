@@ -83,3 +83,23 @@ test('record the final elimination without a fictitious next hand, with exact re
  assert.throws(()=>terminalReadback(done,{...server,current_hand_no:2},rows));
  assert.throws(()=>terminalReadback(done,{...server,tournament_entries_revision:hash},rows));
 });
+
+test('additional entry receipts carry physical chips forward and survive partial queue reconciliation',()=>{
+ const tour={...g,format:'tournament',eliminated_player_ids:[],tournament_entries_revision:rh};
+ const base=prepareNextHand(tour,'host','scope',hid(1),hash,rh,now);
+ let r=startLocalHand({...base,tournamentEntryPolicy:[1,100,1,4,1,50]},1,[[1,100],[2,100]],now+1);
+ for(const a of [move(1,'a',1,'post',10),move(2,'b',2,'post',20),move(3,'a',1,'allin',90),move(4,'b',2,'allin',80)])r=addObservation(r,a,now+2);
+ r=recordLocalResult(r,rid(1),[[1]],now+3);
+ const entry=['native-entry-11111111-1111-4111-8111-111111111111','b',2,'rebuy',100,2000,1],queue=singleHandQueue(r);
+ const next=appendLocalHand(queue,hid(2),hash,now+4,[],[],[],[entry]),tail=queueTail(next);
+ assert.deepEqual(tail.start.continuation.opening,[[1,200],[2,100]]);
+ assert.deepEqual(tail.tournamentEntryPrefix,[entry]);
+ const remaining=removeConfirmedHand(next,r.hand,now+5);
+ assert.equal(pendingQueue(remaining),true);
+ assert.deepEqual(remaining.hands[0].start.continuation.entries,[entry]);
+ assert.throws(()=>appendLocalHand(queue,hid(2),hash,now+4,[],[],[],[[...entry.slice(0,4),101,...entry.slice(5)]]));
+ const changed=structuredClone(next);changed.hands[1].tournamentEntryPrefix=[];
+ assert.throws(()=>readHandQueue(JSON.stringify(changed),'scope',now+5));
+ const begun=startLocalHand(tail,2,[[1,200],[2,100]],now+6);
+ assert.equal(begun.stack.opening[1][1],100);
+});
