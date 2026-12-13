@@ -1,6 +1,7 @@
 
 import {clockwiseSeats,validateBettingAction,type BettingAction} from './poker/poker-betting-rules.ts';
 import {validateHandStartLayout} from './poker/hand-start-layout.ts';
+import {reviewRecordedCompletion,type Completion} from './poker/recorded-hand-completion.ts';
 import {calculateHandPots,distributeTiedPot} from './poker/poker-pot-accounting.ts';
 import {auditHandStacks,type ChipAward} from './poker/poker-stack-audit.ts';
 import type {HandJournal,Observation} from './offline-hand';
@@ -61,6 +62,10 @@ export function localAccounting(r:HandJournal){
  if(!r.stack)throw Error('Verified opening counts are unavailable.');
  const l=r.stack.layout,history=moves(r),s=seats(r);
  return {pots:calculateHandPots(history,s),audit:auditHandStacks(opening(r),history,null,l.dealer_seat,l.capacity)};
+}
+export function localCompletion(r:HandJournal):Completion{
+ if(!r.stack)return {ready:false,reason:'Verified opening counts are required.'};
+ return reviewRecordedCompletion(r.stack.layout.capacity,r.stack.layout,opening(r),moves(r));
 }
 export function resultAccounting(r:HandJournal,choices:number[][]){
  if(!r.stack)throw Error('Full-hand opening counts are required.');

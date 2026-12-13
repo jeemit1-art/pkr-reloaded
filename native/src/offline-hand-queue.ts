@@ -1,6 +1,6 @@
 
 import {readHandJournal,pendingHand,localHandId,type HandJournal} from './offline-hand.ts';
-import {resultAccounting,type LocalOpening} from './offline-hand-accounting.ts';
+import {resultAccounting,localCompletion,type LocalOpening} from './offline-hand-accounting.ts';
 import {suggestNextDealer} from './poker/hand-start-layout.ts';
 import {carriedOpening,observedRebuys,observedSeatMoves,projectCashRebuys,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
 export const offlineHandLimit=12;
@@ -55,6 +55,7 @@ export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=D
  if(q.hands.length>=offlineHandLimit)throw Error('Twelve local hands are queued. Reconnect and reconcile before continuing.');
  const prev=queueTail(q);
  if(!prev.result||!prev.stack||!localHandId(handId)||prev.number>=1000000)throw Error('Finish the previous local hand first.');
+ const completion=localCompletion(prev);if(!completion.ready)throw Error(completion.reason);
  const evidence=followingEvidence(prev,rebuys,moves);
  const dealer=suggestNextDealer(prev.stack.layout.capacity,evidence.roster.map(p=>p[1]),prev.stack.layout.dealer_seat);
  const next:HandJournal={v:1,session:q.session,owner:q.owner,id:q.id,room:q.room,at:q.at,hand:handId,number:prev.number+1,mode:'full',

@@ -1,6 +1,7 @@
 
 import {reviewedHandContext,observedHandGuardSQL,observedGuardBindings} from './offline-hand';
 import {validateHandStartLayout} from './hand-start-layout';
+import {reviewRecordedCompletion} from './recorded-hand-completion';
 import {calculateHandPots,distributeTiedPot} from './poker-pot-accounting';
 import {auditHandStacks,type ChipAward} from './poker-stack-audit';
 import {serializeHandCards,revealHandPotAllocations} from './hand-result-pots';
@@ -86,6 +87,8 @@ export function calculateOfflineResult(b:ReturnType<typeof reviewedOfflineResult
   return {potIdx:i,winnerName:split.map(x=>x.winnerName).join(', '),chips:p.chips,label:p.label,split_winners:split};
  });
  const openingRows=b.opening.map(p=>({display_name:roster.find(r=>r.user_id===p[0])!.display_name,seat_number:p[1],opening_chips:p[2]}));
+ const completion=reviewRecordedCompletion(l.capacity,{dealer_seat:l.dealer,sb_seat:l.sb,bb_seat:l.bb,straddle:l.straddle},openingRows,history);
+ if(!completion.ready)throw Error(completion.reason);
  const audit=auditHandStacks(openingRows,history,{pot_winners:awards,uncalled_returns:pots.uncalledReturns},l.dealer,l.capacity),winner=awards.map(p=>p.winnerName).join(', ');
  if(winner.length>120)throw Error('Winner summary exceeds the supported record length.');
  const ids=new Set(b.choices.flat());

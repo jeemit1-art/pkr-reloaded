@@ -3,7 +3,7 @@ import type {NativeHand} from './api';
 import type {LiveDetail} from './host-records';
 import {suggestNextDealer} from './poker/hand-start-layout.ts';
 import {cashRows,originalCashRows,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
-import {localLayout,validateStackEvidence,checkMove,resultAccounting,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
+import {localLayout,validateStackEvidence,checkMove,resultAccounting,localCompletion,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
 export const observedStreets=['pre','flop','turn','river'] as const;
 export const observedActions=['post','straddle','fold','check','call','bet','raise','allin'] as const;
 type Street=typeof observedStreets[number];type Action=typeof observedActions[number];
@@ -113,6 +113,7 @@ export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[
 }
 export function recordLocalResult(r:HandJournal,id:string,choices:number[][],now=Date.now()){
  if(r.result)throw Error('An observed result is already recorded.');
+ const completion=localCompletion(r);if(!completion.ready)throw Error(completion.reason);
  return readHandJournal(JSON.stringify({...r,result:{id,choices}}),r.session,now);
 }
 export function clearLocalResult(r:HandJournal,now=Date.now()){

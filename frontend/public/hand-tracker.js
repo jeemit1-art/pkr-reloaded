@@ -979,7 +979,7 @@ window.htAssignPotWinner = function(potIdx, winnerName){
     var summary=hs.potWinners.map(function(pw){return pw.label+': '+pw.winnerName;}).join(' | ');
     var potWinnersForApi=hs.potWinners.slice();
     htApi('/games/'+getGameId()+'/hands/'+hs.hand.id+'/result',{method:'POST',
-      body:JSON.stringify({winner_user_id:pE?pE.userId:null,winner_name:hs.potWinners.map(function(pw){return pw.winnerName;}).join(', '),hole_cards:hs.holes,split_pot:hs.potWinners.length>1,pot_winners:hs.potWinners}),
+      body:JSON.stringify({winner_user_id:pE?pE.userId:null,winner_name:hs.potWinners.map(function(pw){return pw.winnerName;}).join(', '),hole_cards:hs.holes,split_pot:hs.potWinners.length>1,pot_winners:hs.potWinners,expected_last_action_id:hs.actions.length?hs.actions[hs.actions.length-1].id:null,expected_pot_chips:hs.pot}),
     }).then(function(saved){
       var cv2=gameInfo().chip_value||0;
       hs._lastHandSummary={
@@ -1016,7 +1016,7 @@ window.htDeclareWinner = function(name){
     if(p&&p.name===actualName)pE=p;
   });
   var payload={winner_user_id:pE?pE.userId:null,
-    winner_name:actualName,hole_cards:hs.holes,split_pot:isTie};
+    winner_name:actualName,hole_cards:hs.holes,split_pot:isTie,expected_last_action_id:hs.actions.length?hs.actions[hs.actions.length-1].id:null,expected_pot_chips:hs.pot};
   if(isTie){
     var players=getSeated(),folded={};
     hs.actions.forEach(function(a){if(a.action==='fold')folded[a.display_name]=true;});

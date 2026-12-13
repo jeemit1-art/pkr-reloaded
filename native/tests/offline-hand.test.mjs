@@ -35,7 +35,7 @@ import {readFileSync} from 'node:fs';
 import {prepareNextHand,startLocalHand,recordLocalResult,clearLocalResult,pendingHand} from '../src/offline-hand.ts';
 import {localAccounting,resultAccounting,resultMatches} from '../src/offline-hand-accounting.ts';
 test('native accounting rules remain identical to the Worker rules',()=>{
- for(const m of ['poker-betting-rules','poker-pot-accounting','poker-stack-audit','hand-start-layout']){
+ for(const m of ['poker-betting-rules','poker-pot-accounting','poker-stack-audit','hand-start-layout','recorded-hand-completion']){
   const server=readFileSync(new URL('../../worker/src/'+m+'.ts',import.meta.url),'utf8');
   const native=readFileSync(new URL('../src/poker/'+m+'.ts',import.meta.url),'utf8').replace(/from '(\.\/[^']+)\.ts'/g,"from '$1'");
   assert.equal(native,server,m);

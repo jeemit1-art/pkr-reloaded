@@ -3,8 +3,8 @@ import {describe,it,expect} from 'vitest';
 import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,offlineSeatVacateSQL,offlineSeatRestoreSQL,offlineSeatMovementBindings,type PriorHand} from './offline-hand-lifecycle';
 const roster=[['a',1,1,'A'],['b',2,1,'B']];
 const start={client_hand_id:'native-hand-11111111-1111-4111-8111-111111111111',expected_hand_no:0,expected_capacity:9,expected_roster:roster,dealer_seat:1,sb_seat:1,bb_seat:2,straddle:0,opening_stacks:[['a',1,100],['b',2,100]]};
-const history=[{id:'x',user_id:'a',display_name:'A',street:'pre',action:'allin',chips:100},{id:'y',user_id:'b',display_name:'B',street:'pre',action:'allin',chips:100}];
-const body={client_result_id:'native-result-11111111-1111-4111-8111-111111111111',expected_mode:'full',expected_board:[],expected_pot_chips:200,expected_action_count:2,expected_last_action_id:'y',expected_roster:roster,expected_capacity:9,expected_dealer:1,expected_sb:1,expected_bb:2,expected_straddle:0,opening_stacks:start.opening_stacks,winner_choices:[['a','b']]};
+const history=[{id:'p1',user_id:'a',display_name:'A',street:'pre',action:'post',chips:10},{id:'p2',user_id:'b',display_name:'B',street:'pre',action:'post',chips:20},{id:'x',user_id:'a',display_name:'A',street:'pre',action:'allin',chips:90},{id:'y',user_id:'b',display_name:'B',street:'pre',action:'allin',chips:80}];
+const body={client_result_id:'native-result-11111111-1111-4111-8111-111111111111',expected_mode:'full',expected_board:[],expected_pot_chips:200,expected_action_count:4,expected_last_action_id:'y',expected_roster:roster,expected_capacity:9,expected_dealer:1,expected_sb:1,expected_bb:2,expected_straddle:0,opening_stacks:start.opening_stacks,winner_choices:[['a','b']]};
 describe('reviewed offline full hand lifecycle',()=>{
  it('requires the exact roster, durable hand ID and all physical chip counts',()=>{
   const b=reviewedOfflineStart(start);
@@ -69,4 +69,10 @@ it('atomically plans cash seat swaps and binds a rebuy to the original user',()=
  expect(rows.find(r=>r.id==='b')?.rebuy).toEqual([2,100,500]);
  expect(()=>reviewedOfflineStart({...raw,cash_seat_moves:[[1,2]]})).toThrow();
  expect(()=>verifyPriorOpening('g',{...following,opening:[['b',1,200],['a',2,100]]},prior,stacks,historyRows)).toThrow();
+});
+
+it('does not close a verified offline hand with only blind posts or an outstanding call',()=>{
+ const partial=history.slice(0,3);
+ const b=reviewedOfflineResult({...body,expected_pot_chips:120,expected_action_count:3,expected_last_action_id:'x',winner_choices:[['a']]});
+ expect(()=>calculateOfflineResult(b,partial)).toThrow();
 });

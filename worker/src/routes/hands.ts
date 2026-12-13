@@ -10,6 +10,7 @@ import { validateBettingAction } from '../poker-betting-rules';
 import { calculateHandPots, distributeTiedPot, PokerPotError } from '../poker-pot-accounting';
 import {auditHandStacks,StackAuditError} from '../poker-stack-audit';
 import {validateHandStartLayout} from '../hand-start-layout';
+import {reviewRecordedCompletion} from '../recorded-hand-completion';
 
 const hands = new Hono<{ Bindings: Env }>();
 
@@ -779,6 +780,7 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
 
   let storedCards:string;
   let expectedLastActionId:string|null=null;
+  let verifiedResultGuard='',verifiedResultArgs:unknown[]=[];
   try {
     let allocations=pot_winners;
     let refunds:Array<{display_name:string;chips:number}>=[];
@@ -787,12 +789,39 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
     // not authority and cannot assign an opponent's uncalled wager to a pot.
     if(hand.mode==='full'&&hand.pot_chips>0){
       const history=(await c.env.DB.prepare(
-        'SELECT id,display_name,action,chips FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid'
-      ).bind(handId).all<{id:string;display_name:string;action:string;chips:number}>()).results;
+        'SELECT id,display_name,action,chips,street FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid'
+      ).bind(handId).all<{id:string;display_name:string;action:string;chips:number;street:string}>()).results;
       expectedLastActionId=history.length?history[history.length-1].id:null;
-      const roster=(await c.env.DB.prepare(
+      let roster=(await c.env.DB.prepare(
         'SELECT display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL'
       ).bind(gameId).all<{display_name:string;seat_number:number}>()).results;
+      let verifiedOpening:Array<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>|null=null;
+      if(c.env.PKR_INTEGRITY_STACKS==='1'){
+        const opening=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=? AND game_id=?').bind(handId,gameId).all<{user_id:string;display_name:string;seat_number:number;opening_chips:number}>()).results;
+        if(!legacyUnverifiedHand(hand.created_at,history.length,opening.length)){
+          const seated=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
+          if(game.status!=='active'||opening.length<2||opening.length!==seated.length||!seated.every(p=>opening.some(o=>o.user_id===p.user_id&&o.display_name===p.display_name&&o.seat_number===p.seat_number)))
+            return c.json({error:'Verified opening counts and the exact seated roster are required before recording winners.',code:'STACK_BASELINE_REQUIRED'},428);
+          const completion=reviewRecordedCompletion(game.seats,hand,opening,history);
+          if(!completion.ready)return c.json({error:completion.reason,code:'HAND_INCOMPLETE'},409);
+          verifiedOpening=opening;roster=opening;
+          // Recheck the verified state inside the result write. A concurrent
+          // board or roster change cannot attach the reviewed result to another hand.
+          verifiedResultGuard=`
+           AND EXISTS(SELECT 1 FROM hands h WHERE h.id=? AND h.game_id=? AND h.board=? AND h.mode='full' AND h.dealer_seat=? AND h.sb_seat=? AND h.bb_seat=? AND h.straddle IS ?
+             AND NOT EXISTS(SELECT 1 FROM hands n WHERE n.game_id=h.game_id AND n.hand_no>h.hand_no))
+           AND (SELECT COUNT(*) FROM hand_actions WHERE hand_id=?)=?
+           AND (SELECT COUNT(*) FROM hand_stack_baselines WHERE hand_id=? AND game_id=?)=?
+           AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0)=?
+           AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
+             SELECT 1 FROM hand_stack_baselines s JOIN game_players p ON p.game_id=s.game_id AND p.user_id=s.user_id
+             WHERE s.hand_id=? AND s.game_id=? AND s.user_id=json_extract(j.value,'$.user_id') AND s.display_name=json_extract(j.value,'$.display_name')
+             AND s.seat_number=json_extract(j.value,'$.seat_number') AND s.opening_chips=json_extract(j.value,'$.opening_chips')
+             AND p.seat_number=s.seat_number AND p.display_name=s.display_name AND p.buy_ins>0))
+          `;
+          verifiedResultArgs=[handId,gameId,hand.board,hand.dealer_seat,hand.sb_seat,hand.bb_seat,hand.straddle,handId,history.length,handId,gameId,opening.length,gameId,opening.length,JSON.stringify(opening),handId,gameId];
+        }
+      }
       let accounting;
       try {
         accounting=calculateHandPots(history,roster);
@@ -873,6 +902,9 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
         }
       }
       allocations=calculated;
+      if(verifiedOpening){
+        try{auditHandStacks(verifiedOpening,history,{pot_winners:calculated,uncalled_returns:refunds},hand.dealer_seat,game.seats);}catch(e){return c.json({error:e instanceof Error?e.message:'Recorded chips do not reconcile.',code:'STACK_AUDIT_FAILED'},409);}
+      }
       const canonicalWinner=calculated.map(p=>p.winnerName).join(', ');
       if(winner_name.trim()!==canonicalWinner){
         return c.json({
@@ -881,6 +913,7 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
         },422);
       }
     }else{
+      if(hand.mode==='full'&&c.env.PKR_INTEGRITY_STACKS==='1')return c.json({error:'A verified full hand must have recorded chip contributions before a result can be saved.',code:'HAND_INCOMPLETE'},409);
       // For a legacy or zero-pot hand, the last action still needs a
       // conditional guard against zero-chip fold/check mutations.
       const last=await c.env.DB.prepare(
@@ -909,9 +942,10 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
     AND EXISTS (SELECT 1 FROM games WHERE id=? AND status NOT IN ('settled','cancelled'))
     AND (SELECT id FROM hand_actions WHERE hand_id=?
       ORDER BY created_at DESC,rowid DESC LIMIT 1) IS ?
+    ${verifiedResultGuard}
     ON CONFLICT(hand_id) DO NOTHING
   `).bind(resultId,handId,gameId,winnerId,winner,hand.pot_chips,storedCards,split,
-    handId,gameId,hand.pot_chips,gameId,handId,expectedLastActionId).run();
+    handId,gameId,hand.pot_chips,gameId,handId,expectedLastActionId,...verifiedResultArgs).run();
 
   const result=await c.env.DB.prepare(
     'SELECT * FROM hand_results WHERE hand_id=?'

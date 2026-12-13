@@ -11,6 +11,7 @@ import * as api from './api';
 import {allocatePots,parseBoard,requestId,type PotReview} from './game-tools-logic';
 import {deriveHandPositions,suggestNextDealer} from './poker/hand-start-layout.ts';
 import {auditHandStacks} from './poker/poker-stack-audit.ts';
+import {reviewRecordedCompletion} from './poker/recorded-hand-completion.ts';
 const msg=(e:unknown)=>e instanceof Error?e.message:String(e);
 function Field({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}){
  const {s,palette}=useThemeStyles(styles);
@@ -37,6 +38,7 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
  const off=disabled||busy||!ready||saved.status!=='active';
  const positions=(()=>{try{return dealer?deriveHandPositions(saved.seats,roster.map(p=>({user_id:p.user_id,display_name:p.display_name,seat_number:p.seat_number!})),Number(dealer),straddle):null}catch{return null}})();
  const actionBlocked=off||!!h&&h.mode==='full'&&(!baseline||baseline.enabled&&!baseline.confirmed);
+ const completion=h?.mode==='full'&&baseline?.confirmed?reviewRecordedCompletion(saved.seats,h,baseline.players.map(p=>({display_name:p.display_name,seat_number:p.seat_number,opening_chips:p.opening_chips!})),h.actions):null;
  const remainingStacks=(()=>{try{if(!h||!baseline?.confirmed)return [];return auditHandStacks(baseline.players.map(p=>({display_name:p.display_name,seat_number:p.seat_number,opening_chips:p.opening_chips!})),h.actions,null,h.dealer_seat,saved.seats).stacks}catch{return []}})();
  async function refresh(){
   const g=verifyLive(await api.getLiveGame(game.id),game.event_id,game.id);
@@ -75,7 +77,7 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
  function record(){if(!h||!selected||actionBlocked)return;try{const n=['check','fold'].includes(action)?0:parseCount(chips,1,1000000000);
   confirm('Record observed action?',player+' · '+action+' · '+n+' chips',()=>api.addHandAction(game.id,h.id,{user_id:selected.user_id,display_name:player,street,action,chips:n,expected_last_action_id:last}));
  }catch(e){setNotice(msg(e))}}
- function winner(){if(!h||actionBlocked)return;try{
+ function winner(){if(!h||actionBlocked||completion&&!completion.ready)return;try{
   const base={expected_pot_chips:h.pot_chips,expected_last_action_id:last};
   if(h.mode==='full'&&h.pot_chips>0){if(!pots||pots.hand_id!==h.id||pots.last_action_id!==last||pots.pot_chips!==h.pot_chips)throw Error('Load the latest pot review.');
    const rows=allocatePots(pots,choices),name=rows.map(r=>r.winnerName).join(', ');
@@ -133,7 +135,8 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
     {h.mode==='full'&&h.pot_chips>0&&<><Action label="Review main and side pots" secondary disabled={off} onPress={()=>void run(async()=>{const p=await api.reviewPots(game.id,h.id);if(p.game_id!==game.id||p.hand_id!==h.id)throw Error('Pot review mismatch.');setPots(p);setChoices({})},false)}/>
     {pots?.pots.map((p,i)=><View key={i}><Text style={s.body}>{p.label} · {p.chips} chips · select all actual winners</Text><View style={s.row}>{p.eligible.map(name=><Action key={name} label={((choices[i]||[]).includes(name)?'✓ ':'')+name} secondary={!(choices[i]||[]).includes(name)} disabled={off} onPress={()=>setChoices(old=>({...old,[i]:(old[i]||[]).includes(name)?old[i].filter(x=>x!==name):[...(old[i]||[]),name]}))}/>)}</View></View>)}
     {pots?.uncalledReturns.map((p,i)=><Text key={i} style={s.body}>Uncalled return: {p.display_name} · {p.chips} chips</Text>)}</>}
-    <Action label="Confirm recorded hand winner(s)" disabled={actionBlocked} onPress={winner}/>
+    {completion&&!completion.ready&&<Text style={s.body}>{completion.reason}</Text>}
+    <Action label="Confirm recorded hand winner(s)" disabled={actionBlocked||!!completion&&!completion.ready} onPress={winner}/>
    </>}
    <Text style={s.title}>Recent recorded hands</Text>{hands.slice(0,5).map(x=><Text key={x.id} style={s.body}>#{x.hand_no} · {x.voided?'Voided':x.result?.winner_name||'Open'} · {x.pot_chips} chips</Text>)}
   </>}

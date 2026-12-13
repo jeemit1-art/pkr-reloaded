@@ -11,7 +11,7 @@ import {parseBoard} from './game-tools-logic';
 import {offlineCache,offlineLifetime} from './offline-cache';
 import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,checkCashHand,prepareHand,prepareNextHand,startLocalHand,recordLocalResult,clearLocalResult,readHandJournal,pendingHand,addObservation,setObservedBoard,observedPot,handPrefix,observedContext,observedStreets,observedActions,type HandJournal,type Observation} from './offline-hand';
 
-import {localLayout,withVerifiedStacks,localAccounting,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
+import {localLayout,withVerifiedStacks,localAccounting,localCompletion,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
 
 import {singleHandQueue,readHandQueue,queueTail,pendingQueue,replaceQueueTail,appendLocalHand,removeConfirmedHand,offlineHandLimit,type HandQueue} from './offline-hand-queue';
 
@@ -192,6 +192,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  const off=busy||disabled||!loaded;
  const accounting=r?.stack?localAccounting(r):null;
  const closed=r?.result?resultAccounting(r,r.result.choices):null;
+ const completion=r?.stack?localCompletion(r):null;
  const positions=r?.start&&!r.stack&&dealer!==null?localLayout(r,r.start.capacity,dealer):null;
  if(!gameId&&!records.length&&!note)return null;
  return <Panel title="Offline hand observations" kicker="DEVICE ONLY">
@@ -228,11 +229,12 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     {accounting.pots.uncalledReturns.map(p=><Text key={p.display_name} style={{color:palette.muted}}>Uncalled chips: {p.display_name} · {p.chips}</Text>)}
     {!r.result&&accounting.pots.pots.length>0&&!expired&&<>
      <Text style={{color:palette.ink,fontWeight:'800'}}>Record observed winners</Text>
+     {completion&&!completion.ready&&<Text style={{color:palette.muted}}>{completion.reason}</Text>}
      {accounting.pots.pots.map(p=><View key={p.potIdx} style={{gap:4}}>
       <Text style={{color:palette.ink}}>{p.label} · {p.chips} chips</Text>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{p.eligible.map(n=>{const number=Number(n.slice(5)),picked=(choices[p.potIdx]??[]).includes(number);return <Action key={n} label={n} secondary={!picked} disabled={off} onPress={()=>setChoices(old=>({...old,[p.potIdx]:picked?(old[p.potIdx]??[]).filter(x=>x!==number):[...(old[p.potIdx]??[]),number]}))}/>})}</View>
      </View>)}
-     <Action label="Save observed result locally" disabled={off||accounting.pots.pots.some(p=>!(choices[p.potIdx]?.length))} onPress={()=>Alert.alert('Record actual observed winners?','Confirm every pot winner against the physical game. This does not transfer money or confirm a club result.',[{text:'Cancel'},{text:'Record',onPress:()=>void run(async()=>{await persist(r,recordLocalResult(r,'native-result-'+Crypto.randomUUID(),accounting.pots.pots.map(p=>choices[p.potIdx]??[])));setNote('Local result saved. Review and synchronise when connected.');})}])}/>
+     <Action label="Save observed result locally" disabled={off||!completion?.ready||accounting.pots.pots.some(p=>!(choices[p.potIdx]?.length))} onPress={()=>Alert.alert('Record actual observed winners?','Confirm every pot winner against the physical game. This does not transfer money or confirm a club result.',[{text:'Cancel'},{text:'Record',onPress:()=>void run(async()=>{await persist(r,recordLocalResult(r,'native-result-'+Crypto.randomUUID(),accounting.pots.pots.map(p=>choices[p.potIdx]??[])));setNote('Local result saved. Review and synchronise when connected.');})}])}/>
     </>}
     {closed&&<>
      {closed.result.pot_winners.map(p=><Text key={p.potIdx} style={{color:palette.ink}}>{p.label}: {p.winnerName} · {p.chips}</Text>)}
