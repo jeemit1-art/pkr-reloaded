@@ -1,15 +1,24 @@
+import {useTheme,useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
+import {playSnapshot} from './live-play';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Text,TextInput,View,StyleSheet} from 'react-native';
-import {Panel,Action,palette} from './NativeWorkspace';
+import {Panel,Action} from './NativeWorkspace';
 import type {LiveDetail} from './host-records';
 import {parseCount,parseCents,verifyLive} from './host-records';
 import {currency} from './records';
 import * as api from './api';
 import {allocatePots,parseBoard,requestId,type PotReview} from './game-tools-logic';
 const msg=(e:unknown)=>e instanceof Error?e.message:String(e);
-function Field({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}){return <View style={{gap:4}}><Text style={s.body}>{label}</Text><TextInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} value={value} onChangeText={onChange} style={s.input}/></View>}
-function Pick({values,value,onChange,disabled}:{values:string[];value:string;onChange:(v:string)=>void;disabled:boolean}){return <View style={s.row}>{values.map(v=><Action key={v} label={(v===value?'✓ ':'')+v} secondary={v!==value} disabled={disabled} onPress={()=>onChange(v)}/>)}</View>}
+function Field({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}){
+ const {s,palette}=useThemeStyles(styles);
+ return <View style={{gap:4}}><Text style={s.body}>{label}</Text><TextInput accessibilityLabel={label} autoCapitalize="none" autoCorrect={false} value={value} onChangeText={onChange} style={s.input}/></View>}
+function Pick({values,value,onChange,disabled}:{values:string[];value:string;onChange:(v:string)=>void;disabled:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+ return <View style={s.row}>{values.map(v=><Action key={v} label={(v===value?'✓ ':'')+v} secondary={v!==value} disabled={disabled} onPress={()=>onChange(v)}/>)}</View>}
 export default function GameTools({game,disabled}:{game:LiveDetail;disabled:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+
  const [open,setOpen]=useState(false),[hands,setHands]=useState<api.NativeHand[]>([]),[saved,setSaved]=useState<LiveDetail>(game),[tour,setTour]=useState<api.TournamentReview|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [dealer,setDealer]=useState('1'),[sb,setSb]=useState('2'),[bb,setBb]=useState('3'),[mode,setMode]=useState('full'),[board,setBoard]=useState(''),[player,setPlayer]=useState(''),[street,setStreet]=useState('pre'),[action,setAction]=useState('check'),[chips,setChips]=useState('0');
  const [baseline,setBaseline]=useState<api.StackBaseline|null>(null),[stacks,setStacks]=useState<Record<string,string>>({}),[audit,setAudit]=useState<{display_name:string;closing_chips:number}[]>([]),[pots,setPots]=useState<PotReview|null>(null),[choices,setChoices]=useState<Record<number,string[]>>({}),[amount,setAmount]=useState(''),[tick,setTick]=useState(Date.now());
@@ -28,12 +37,21 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
   const g=verifyLive(await api.getLiveGame(game.id),game.event_id,game.id);
   const hs=await api.getHands(game.id);if(!Array.isArray(hs)||hs.some(x=>x.game_id!==game.id))throw Error('Invalid saved hand response.');
   const t=g.format!=='cash'?await api.getTournament(game.id):null;
+  playSnapshot(game.id,hs,t);
   if(!alive.current)return;
   setSaved(g);setHands(hs);setTour(t);setPots(null);setChoices({});setBaseline(null);setAudit([]);
   const active=hs.find(x=>!x.voided&&!x.result);setBoard(active?.board?.join(' ')||'');
  }
- async function run(fn:()=>Promise<unknown>,reload=true){if(lock.current||disabled)return;lock.current=true;setBusy(true);setNotice('');
-  try{await fn();if(reload)await refresh();if(alive.current)setNotice('Saved records verified.');}
+ async function run(fn:()=>Promise<unknown>,reload=true,check=true){if(lock.current||disabled||!alive.current)return;lock.current=true;setBusy(true);setNotice('');
+  try{
+   if(check){
+    const [g,hs,t]=await Promise.all([api.getLiveGame(game.id),api.getHands(game.id),game.format==='cash'?null:api.getTournament(game.id)]);
+    verifyLive(g,game.event_id,game.id);playSnapshot(game.id,hs,t);
+    if(g.status!=='active'||g.format!==saved.format||JSON.stringify([g.players,hs,t])!==JSON.stringify([saved.players,hands,tour]))
+     throw Error('Another device changed the table. Your action was not submitted.');
+   }
+   if(!alive.current)return;
+   await fn();if(reload)await refresh();if(alive.current)setNotice('Saved records verified.');}
   catch(e){if(alive.current)setNotice(msg(e)+' Refresh the saved game before retrying.');}
   finally{lock.current=false;if(alive.current)setBusy(false)}
  }
@@ -53,8 +71,8 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
   Alert.alert('Record observed '+kind+'?',player+' · '+currency(body.amount_paid)+' · '+body.chips+' chips. This records an event, not a payment.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void run(async()=>{setRebuyRetry(body);await api.tournamentRebuy(game.id,body);setRebuyRetry(null)})}]);
  }catch(e){setNotice(msg(e))}}
  return <Panel title="Game tools" kicker="RECORDED PLAY">
-  <Text style={s.body}>Record observed play on the saved table. Refresh explicitly to avoid unnecessary network requests.</Text>
-  <Action label={open?'Refresh saved play':'Open hand and tournament tools'} secondary disabled={disabled||busy} onPress={()=>{setOpen(true);void run(async()=>{})}}/>
+  <Text style={s.body}>Record observed play on the saved table. Refresh to load changes before editing. PKR checks the latest table before each action.</Text>
+  <Action label={open?'Refresh saved play':'Open hand and tournament tools'} secondary disabled={disabled||busy} onPress={()=>{setOpen(true);void run(async()=>{},true,false)}}/>
   {!!notice&&<Text accessibilityRole="alert" style={s.body}>{notice}</Text>}
   {open&&<>
    {state&&<>
@@ -95,4 +113,4 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
   </>}
  </Panel>;
 }
-const s=StyleSheet.create({body:{fontSize:14,lineHeight:21,color:palette.muted},title:{fontSize:17,fontWeight:'700',color:palette.ink},input:{borderWidth:1,borderColor:palette.line,borderRadius:10,padding:12,color:palette.ink,backgroundColor:palette.bg},row:{flexDirection:'row',flexWrap:'wrap',gap:7}});
+const styles=(palette:Palette)=>StyleSheet.create({body:{fontSize:14,lineHeight:21,color:palette.muted},title:{fontSize:17,fontWeight:'700',color:palette.ink},input:{borderWidth:1,borderColor:palette.line,borderRadius:10,padding:12,color:palette.ink,backgroundColor:palette.bg},row:{flexDirection:'row',flexWrap:'wrap',gap:7}});

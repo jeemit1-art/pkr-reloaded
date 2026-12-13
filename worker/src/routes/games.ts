@@ -1,3 +1,4 @@
+import {reopenGuard,receiptsSQL,matchReceipts,type PaidRecord} from '../reopen-cash';
 import {financialBatch,financialWrite} from '../financial-audit';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
@@ -1129,6 +1130,30 @@ games.post('/games/:id/settle', authMiddleware, async (c) => {
 
 // Native close uses the complete saved cash-game roster, not inferred results.
 // All reviewed row and game-state checks run in the settlement transaction.
+games.post('/games/:id/reopen-reviewed',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(c.env.PKR_SETTLEMENT_V2!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1')
+  return c.json({error:'Audited corrections are unavailable.'},503);
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'host'))return c.json({error:'Only the club host can reopen cash results.'},403);
+ const body=await c.req.json().catch(()=>null) as {results_token?:unknown}|null;
+ if(typeof body?.results_token!=='string'||!body.results_token)return c.json({error:'Review the saved result first.'},400);
+ const db=c.env.DB;
+ try{
+  await financialBatch(c,id,'reopen_game',[
+   db.prepare(reopenGuard).bind(id,body.results_token,id),
+   db.prepare(`UPDATE event_players SET games_played=MAX(0,games_played-1)
+    WHERE event_id=? AND display_name IN(SELECT display_name FROM game_players WHERE game_id=? AND buy_ins>0)`).bind(game.event_id,id),
+   db.prepare('DELETE FROM settlement_transfers WHERE game_id=?').bind(id),
+   db.prepare('DELETE FROM settlements WHERE game_id=?').bind(id),
+   db.prepare('UPDATE game_players SET net=NULL,settled_at=NULL WHERE game_id=?').bind(id),
+   db.prepare("UPDATE games SET status='active',results_token=NULL,variance=NULL WHERE id=?").bind(id)
+  ],3);
+ }catch{return c.json({error:'Refresh results. Only unpaid cash games before collection can be reopened.'},409)}
+ try{await rebuildLeaderboard(db,game.event_id)}catch{console.warn('PKR leaderboard cache refresh deferred')}
+ return c.json({ok:true,game_id:id});
+});
+
 games.post('/games/:id/settle-saved',authMiddleware,async c=>{
  const gameId=requiredRouteParam(c.req.param('id'));
  if(c.env.PKR_SETTLEMENT_V2!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1')
@@ -1149,6 +1174,11 @@ games.post('/games/:id/settle-saved',authMiddleware,async c=>{
  try{review=reviewedCashPositions(body?.expected);}catch(e){return c.json({error:e instanceof Error?e.message:'Review all saved results.'},422);}
  const positions=review.positions,transfers=minimumTransfers(positions),now=Math.floor(Date.now()/1000);
  const sid=generateId(),token=generateId();
+ const evidence=await c.env.DB.prepare('SELECT ('+receiptsSQL+') AS evidence').bind(gameId).first<string>('evidence');
+ if(!evidence)return c.json({error:'Payment evidence unavailable.'},409);
+ let paid:(number|null)[];
+ try{paid=matchReceipts(JSON.parse(evidence) as PaidRecord[],transfers)}
+ catch{return c.json({error:'A previous payment no longer matches the reviewed amounts. Reconcile before closing.'},409)}
  const payload={settlement_id:sid,game_id:gameId,results:positions,transfers,variance:0,settled_at:now,results_token:token};
  // A NULL idempotency key violates the existing NOT NULL constraint, rolling
  // back the entire D1 batch on stale rows, incomplete hands or changed state.
@@ -1162,7 +1192,7 @@ games.post('/games/:id/settle-saved',authMiddleware,async c=>{
      AND NOT EXISTS(SELECT 1 FROM tournament_state WHERE game_id=?)
      AND NOT EXISTS(SELECT 1 FROM pkr_historical_imports WHERE game_id=?)
      AND NOT EXISTS(SELECT 1 FROM settlements WHERE game_id=?)
-     AND NOT EXISTS(SELECT 1 FROM paid_carryover WHERE game_id=?)
+     AND (${receiptsSQL})=?
      AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
      AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
      AND (SELECT COUNT(*) FROM game_players WHERE game_id=?)=?
@@ -1176,10 +1206,11 @@ games.post('/games/:id/settle-saved',authMiddleware,async c=>{
       AND gp.cashout IS json_extract(j.value,'$.cashout')
       AND gp.net IS NULL AND gp.settled_at IS NULL
      )) THEN ? ELSE NULL END,?)
-   `).bind(sid,gameId,gameId,gameId,gameId,gameId,gameId,gameId,gameId,gameId,review.snapshot.length,JSON.stringify(review.snapshot),gameId,request,JSON.stringify(payload)),
+   `).bind(sid,gameId,gameId,gameId,gameId,gameId,gameId,evidence,gameId,gameId,gameId,review.snapshot.length,JSON.stringify(review.snapshot),gameId,request,JSON.stringify(payload)),
    c.env.DB.prepare("UPDATE games SET status='settled',results_token=?,variance=0 WHERE id=?").bind(token,gameId),
    ...positions.map(p=>c.env.DB.prepare('UPDATE game_players SET net=?,settled_at=? WHERE game_id=? AND user_id=?').bind(p.net,now,gameId,p.user_id)),
-   ...transfers.map(t=>c.env.DB.prepare("INSERT INTO settlement_transfers(id,game_id,from_user,to_user,amount,from_name,to_name,status,paid_at) VALUES(?,?,?,?,?,?,?,'owed',NULL)").bind(generateId(),gameId,t.from,t.to,t.amount,t.from_name,t.to_name)),
+   ...transfers.map((t,i)=>c.env.DB.prepare("INSERT INTO settlement_transfers(id,game_id,from_user,to_user,amount,from_name,to_name,status,paid_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(generateId(),gameId,t.from,t.to,t.amount,t.from_name,t.to_name,paid[i]===null?'owed':'paid',paid[i])),
+   c.env.DB.prepare('DELETE FROM paid_carryover WHERE game_id=?').bind(gameId),
    ...positions.map(p=>c.env.DB.prepare('INSERT INTO event_players(id,event_id,display_name,games_played) VALUES(?,?,?,1) ON CONFLICT(event_id,display_name) DO UPDATE SET games_played=games_played+1').bind(generateId(),game.event_id,p.display_name))
   ]);
  }catch{

@@ -14,7 +14,7 @@ export type Player={id:string;name:string;email:string;avatar_url?:string|null};
 export type Game=SavedGame;
 export type RoomMember={id:string;name:string;role:string;avatar_url?:string|null};
 export type RoomDetail=Room&{members:RoomMember[]};
-export type SettlementControl={game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
+export type SettlementControl={reminders_enabled:boolean;game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
 export type RsvpBoard={
   game:{id:string;status:string;seats:number;scheduled_at:number;location:string|null};
   event:{id:string;name:string};
@@ -168,6 +168,7 @@ async function refreshSession(token:string,epoch:number){
  refreshFlight={generation:epoch,token,promise};
  try{return await promise;}finally{if(refreshFlight?.promise===promise)refreshFlight=null;}
 }
+export class OfflineRead extends Error {}
 async function raw<T>(
   path:string,options:{method?:'GET'|'POST'|'PUT'|'PATCH'|'DELETE';body?:unknown;token?:string;retry?:boolean;gamePassword?:boolean}={}
 ):Promise<T>{
@@ -182,7 +183,8 @@ async function raw<T>(
     ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
   });
   let response=await request(token).catch(error=>{
-    if(method==='GET'||epoch!==generation)throw error;
+    if(epoch!==generation)throw error;
+    if(method==='GET')throw new OfflineRead('Connection lost. Showing the last checked table.');
     throw new UnconfirmedWrite(error instanceof Error?error.message:'Update not confirmed.');
   });
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
@@ -200,7 +202,7 @@ async function raw<T>(
       if(method!=='GET')throw new Error('PKR needs to refresh your sign-in. No update was confirmed. Refresh the saved record before retrying.');
       throw new SessionExpired('Your PKR session expired. Sign in again with Google or recover your existing account.');
     }
-    const Failure=method!=='GET'&&response.status>=500?UnconfirmedWrite:Error;
+    const Failure=response.status>=500?(method==='GET'?OfflineRead:UnconfirmedWrite):Error;
     throw new Failure(requestFailure(response.status,error,method));
   }
   const data=await response.json().catch(()=>{const Failure=method==='GET'?Error:UnconfirmedWrite;throw new Failure('PKR returned an unreadable response. '+(method==='GET'?'Refresh and try again.':'The update was not confirmed. Refresh its current status before retrying.'));}) as T;
@@ -353,8 +355,8 @@ export const saveQuietHours=(roomId:string,body:{enabled:boolean;start_hour?:num
 
 export type NativeHand={id:string;game_id:string;hand_no:number;dealer_seat:number;sb_seat:number;bb_seat:number;mode:string;voided:number;board:string[];pot_chips:number;actions:{id:string;user_id:string|null;display_name:string;street:string;action:string;chips:number}[];result:{winner_name:string}|null};
 export type StackBaseline={enabled:boolean;confirmed:boolean;players:{user_id:string;display_name:string;seat_number:number;opening_chips?:number}[]};
-export type TournamentState={status:string;current_level:number;level_started_at:number|null;paused_elapsed:number;starting_chips:number;buy_in_amount:number;rebuy_allowed:number;rebuy_levels:number;addon_allowed:number;addon_chips:number;total_chips_in_play:number};
-export type TournamentReview={state:TournamentState|null;levels:{level_num:number;small_blind:number;big_blind:number;duration_secs:number}[];rebuys:{id:string;player_name:string;type:string;amount_paid:number}[];eliminations:{player_name:string;finishing_position:number}[];prize_pool_cents:number|null;payouts:{position?:number;amount?:number}[];payout_error:string|null};
+export type TournamentState={game_id?:string;status:string;current_level:number;level_started_at:number|null;paused_elapsed:number;starting_chips:number;buy_in_amount:number;rebuy_allowed:number;rebuy_levels:number;addon_allowed:number;addon_chips:number;total_chips_in_play:number};
+export type TournamentReview={state:TournamentState|null;levels:{is_break?:number;level_num:number;small_blind:number;big_blind:number;duration_secs:number}[];rebuys:{id:string;player_name:string;type:string;amount_paid:number}[];eliminations:{player_name:string;finishing_position:number}[];prize_pool_cents:number|null;payouts:{position?:number;amount?:number}[];payout_error:string|null};
 const gamePath=(id:string)=>'/games/'+encodeURIComponent(id);
 const handPath=(id:string,h:string)=>gamePath(id)+'/hands/'+encodeURIComponent(h);
 export const closeSavedCash=(id:string,expected:ReturnType<typeof import('./game-tools-logic').reviewedCashClose>,key:string)=>raw<Receipt>(gamePath(id)+'/settle-saved',{method:'POST',body:{expected,idempotency_key:key},retry:false});
@@ -404,3 +406,11 @@ export const closeNativeTournament=(id:string,review_id:string,idempotency_key:s
 export const getTournamentPresets=(id:string)=>raw<{presets:TournamentPreset[]}>(clubPath(id)+'/tournament-presets');
 export const saveTournamentPreset=(id:string,name:string,config:TournamentPresetConfig)=>raw<{ok:boolean;id:string}>(clubPath(id)+'/tournament-presets',{method:'POST',body:{name,config},retry:false});
 export const deleteTournamentPreset=(id:string,preset:string)=>raw<{ok:boolean}>(clubPath(id)+'/tournament-presets/'+encodeURIComponent(preset),{method:'DELETE',retry:false});
+
+import type {Profile} from './club-tools';
+const profilePath=(room:string)=>'/events/'+encodeURIComponent(room)+'/profiles';
+export const profiles=(room:string)=>raw<{profiles:Profile[]}>(profilePath(room));
+export const putProfile=(room:string,p:Profile)=>raw<{ok:boolean;profile:Profile}>(profilePath(room),{method:'PUT',body:{...p,expected_updated_at:p.updated_at},retry:false});
+export const broadcast=(game:string,reminders_enabled:boolean)=>raw<{ok:boolean;push_accepted:number;recipients_without_accepted_push:number}>(gamePath(game)+'/settlement-control/broadcast',{method:'POST',body:{reminders_enabled},retry:false});
+export const reminders=(game:string,enabled:boolean)=>raw<{ok:boolean;reminders_enabled:boolean}>(gamePath(game)+'/settlement-control/reminders',{method:'PUT',body:{enabled},retry:false});
+export const reopenCash=(game:string,token:string)=>raw<{ok:boolean;game_id:string}>(gamePath(game)+'/reopen-reviewed',{method:'POST',body:{results_token:token},retry:false});

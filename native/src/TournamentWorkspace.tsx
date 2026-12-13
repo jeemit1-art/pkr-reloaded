@@ -1,9 +1,11 @@
+import {useTheme,useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
 import {StageEditor,AllocationEditor} from './StageEditor';
 import {finaliseReviewed} from './settlement-review';
 import {verifyLive} from './host-records';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,StyleSheet,Text,TextInput,View} from 'react-native';
-import {Action,Panel,palette} from './NativeWorkspace';
+import {Action,Panel} from './NativeWorkspace';
 import * as api from './api';
 import type {LiveDetail} from './host-records';
 import {currency} from './records';
@@ -11,12 +13,16 @@ import {requestId} from './game-tools-logic';
 import {setupForm,parseSetup,verifyTournamentReview,verifyTournamentPresets,type SetupForm,type TournamentReview,type TournamentPreset} from './tournament-records';
 
 const message=(e:unknown)=>e instanceof Error?e.message:'PKR could not verify the saved record.';
-const Small=({children}:React.PropsWithChildren)=><Text style={s.body}>{children}</Text>;
+const Small=({children}:React.PropsWithChildren)=>{const {s,palette}=useThemeStyles(styles);return <Text style={s.body}>{children}</Text>};
 function Field({label,value,change,disabled,multiline=false}:{label:string;value:string;change:(v:string)=>void;disabled:boolean;multiline?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+
  return <View style={{gap:4}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={change} editable={!disabled} autoCorrect={false} multiline={multiline} style={[s.input,multiline?{minHeight:150,textAlignVertical:'top'}:null]}/></View>
 }
 function confirm(title:string,detail:string,work:()=>void){Alert.alert(title,detail,[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:work}])}
 export default function TournamentWorkspace({game,members,disabled,onChanged}:{game:LiveDetail;members:api.RoomMember[];disabled:boolean;onChanged:()=>void}){
+ const {s,palette}=useThemeStyles(styles);
+
  const [open,setOpen]=useState(false),[view,setView]=useState<TournamentReview|null>(null),[form,setForm]=useState<SetupForm|null>(null),[presets,setPresets]=useState<TournamentPreset[]>([]),[presetName,setPresetName]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[presetError,setPresetError]=useState(''),[notice,setNotice]=useState(''),[member,setMember]=useState(''),[seat,setSeat]=useState<number|null>(null);
  const alive=useRef(true),lock=useRef(false),retry=useRef<{review_id:string;key:string}|null>(null);
@@ -77,7 +83,7 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
  return <Panel title="Tournament records" kicker="HOST REVIEW">
   <Small>Configure the saved session, confirm actual entries and review completed results. All changes use the existing club ledger and role checks.</Small>
   <Action label={open?'Refresh tournament review':'Open tournament administration'} secondary disabled={off} onPress={()=>{setOpen(true);void run(load)}}/>
-  {busy&&<ActivityIndicator color={palette.navy}/>}
+  {busy&&<ActivityIndicator color={palette.accentOnSurface}/>}
   {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   {!!notice&&<Small>{notice}</Small>}
   {open&&view&&<>
@@ -113,4 +119,4 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
   </>}
  </Panel>
 }
-const s=StyleSheet.create({title:{fontSize:17,fontWeight:'800',color:palette.ink},body:{fontSize:14,lineHeight:21,color:palette.muted},label:{fontSize:13,fontWeight:'700',color:palette.ink},record:{borderWidth:1,borderColor:palette.line,borderRadius:12,padding:12,gap:9},input:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:10,padding:11,backgroundColor:palette.bg,color:palette.ink,fontSize:15},error:{backgroundColor:palette.soft,color:palette.negative,padding:12,borderRadius:10},wrap:{flexDirection:'row',flexWrap:'wrap',gap:7}});
+const styles=(palette:Palette)=>StyleSheet.create({title:{fontSize:17,fontWeight:'800',color:palette.ink},body:{fontSize:14,lineHeight:21,color:palette.muted},label:{fontSize:13,fontWeight:'700',color:palette.ink},record:{borderWidth:1,borderColor:palette.line,borderRadius:12,padding:12,gap:9},input:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:10,padding:11,backgroundColor:palette.bg,color:palette.ink,fontSize:15},error:{backgroundColor:palette.soft,color:palette.negative,padding:12,borderRadius:10},wrap:{flexDirection:'row',flexWrap:'wrap',gap:7}});

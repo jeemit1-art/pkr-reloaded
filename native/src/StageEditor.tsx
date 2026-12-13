@@ -1,6 +1,8 @@
+import {useTheme,useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
 import React,{useState} from 'react';
 import {StyleSheet,Text,TextInput,View} from 'react-native';
-import {Action,palette} from './NativeWorkspace';
+import {Action} from './NativeWorkspace';
 import {editStages,stageSummary} from './tournament-records';
 
 type Props={value:string;disabled:boolean;change:(value:string)=>void};
@@ -9,6 +11,8 @@ function duration(seconds:number){
  return [hours&&hours+'h',minutes&&minutes+'m',seconds%60&&seconds%60+'s'].filter(Boolean).join(' ');
 }
 export function StageEditor({value,disabled,change}:Props){
+ const {s,palette}=useThemeStyles(styles);
+
  const [selected,select]=useState(0);
  const rows=value.split('\n'),index=Math.min(selected,rows.length-1);
  const {rounds,breaks,total}=stageSummary(value);
@@ -47,6 +51,8 @@ export function StageEditor({value,disabled,change}:Props){
  </View>
 }
 export function AllocationEditor({value,disabled,change,seats}:Props&{seats:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const rows=value.split(',');
  const total=rows.reduce((n,v)=>n+Math.round(Number(v)*100),0);
  return <View style={s.stack}>
@@ -63,7 +69,7 @@ export function AllocationEditor({value,disabled,change,seats}:Props&{seats:numb
   </View>
  </View>
 }
-const s=StyleSheet.create({
+const styles=(palette:Palette)=>StyleSheet.create({
  stack:{gap:9},row:{flexDirection:'row',flexWrap:'wrap',gap:8},field:{flexGrow:1,flexBasis:115,gap:4},
  box:{gap:10,borderWidth:1,borderRadius:12,borderColor:palette.line,padding:10},
  title:{color:palette.ink,fontWeight:'800',fontSize:16},body:{fontSize:14,color:palette.muted},

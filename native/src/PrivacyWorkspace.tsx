@@ -1,8 +1,12 @@
+import {useTheme,useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Linking,Text,StyleSheet} from 'react-native';
-import {Panel,Action,palette} from './NativeWorkspace';
+import {Panel,Action} from './NativeWorkspace';
 import {getDeletionRequest,requestAccountDeletion,nativeWebOrigin,type DeletionRequest} from './api';
 export default function PrivacyWorkspace(){
+ const {s,palette}=useThemeStyles(styles);
+
  const [open,setOpen]=useState(false),[request,setRequest]=useState<DeletionRequest|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
@@ -22,4 +26,4 @@ export default function PrivacyWorkspace(){
   {!!notice&&<Text accessibilityRole="alert" style={s.body}>{notice}</Text>}
  </Panel>
 }
-const s=StyleSheet.create({body:{color:palette.muted,fontSize:14,lineHeight:21}});
+const styles=(palette:Palette)=>StyleSheet.create({body:{color:palette.muted,fontSize:14,lineHeight:21}});

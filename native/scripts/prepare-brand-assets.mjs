@@ -13,3 +13,8 @@ for(const [name,content] of [['pkr-icon.png',source],['pkr-splash.png',transpare
  fs.writeFileSync(path.join(assets,name),result.asPng());
 }
 console.log('Prepared approved PKR icon, splash mark and Android adaptive foreground.');
+for(const mode of ['dark','light']){
+ const name='pkr-wordmark-'+mode;
+ const art=new Resvg(fs.readFileSync(path.join(assets,name+'.svg'),'utf8'),{fitTo:{mode:'width',value:1110}}).render();
+ fs.writeFileSync(path.join(assets,name+'.png'),art.asPng());
+}

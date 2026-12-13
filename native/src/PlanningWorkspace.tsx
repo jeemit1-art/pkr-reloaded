@@ -1,13 +1,17 @@
+import {useTheme,useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,StyleSheet,Text,TextInput,View} from 'react-native';
-import {Action,Panel,palette} from './NativeWorkspace';
+import {Action,Panel} from './NativeWorkspace';
 import {savedDate} from './records';
 import * as api from './api';
 import {pollInput,requestNote,requestKinds,requestLabel,seasonInput,verifyPolls,verifyWaitlist,verifyRequests,verifySeasons,verifySeasonResult,type RequestKind,type RequestStatus,type Season} from './planning-records';
 
 const message=(e:unknown)=>e instanceof Error?e.message:'PKR could not verify this request.';
-const Small=({children}:React.PropsWithChildren)=><Text style={s.body}>{children}</Text>;
+const Small=({children}:React.PropsWithChildren)=>{const {s,palette}=useThemeStyles(styles);return <Text style={s.body}>{children}</Text>};
 function Field({label,value,set,placeholder,disabled,multiline=false}:{label:string;value:string;set:(v:string)=>void;placeholder?:string;disabled:boolean;multiline?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+
  return <View style={{gap:5}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={set} placeholder={placeholder} placeholderTextColor={palette.muted} autoCorrect={false} editable={!disabled} multiline={multiline} style={[s.field,multiline?{minHeight:100,textAlignVertical:'top'}:null]}/></View>
 }
 function ask(title:string,body:string,work:()=>void){Alert.alert(title,body,[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:work}])}
@@ -36,13 +40,17 @@ function useResource<T>(load:()=>Promise<T>,refreshKey:number){
  return {data,error,notice,busy,refresh,change}
 }
 function Status({busy,error,notice,refresh}:{busy:boolean;error:string;notice:string;refresh:()=>Promise<void>}){
- return <>{busy&&<ActivityIndicator color={palette.navy}/>} {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Small>{notice}</Small>}<Action label="Refresh saved records" secondary disabled={busy} onPress={()=>void refresh()}/></>
+ const {s,palette}=useThemeStyles(styles);
+
+ return <>{busy&&<ActivityIndicator color={palette.accentOnSurface}/>} {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Small>{notice}</Small>}<Action label="Refresh saved records" secondary disabled={busy} onPress={()=>void refresh()}/></>
 }
 export function ClubPlanningWorkspace({room,refreshKey}:{room:api.Room;refreshKey:number}){
  const manager=room.role==='host'||room.role==='cohost';
  return <><DatePolls roomId={room.id} manager={manager} refreshKey={refreshKey}/><LeagueSeasons roomId={room.id} manager={manager} refreshKey={refreshKey}/></>
 }
 function DatePolls({roomId,manager,refreshKey}:{roomId:string;manager:boolean;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const load=useCallback(async()=>verifyPolls(await api.getDatePolls(roomId),roomId),[roomId]);
  const r=useResource(load,refreshKey);
  const [title,setTitle]=useState(''),[dates,setDates]=useState(''),[deadline,setDeadline]=useState(''),[formError,setFormError]=useState('');
@@ -83,6 +91,8 @@ export function GamePlanningWorkspace({gameId,status,memberId,manager,refreshKey
  return null
 }
 function Waitlist({gameId,manager,refreshKey}:{gameId:string;manager:boolean;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const load=useCallback(async()=>verifyWaitlist(await api.getWaitlist(gameId),gameId,manager),[gameId,manager]);
  const r=useResource(load,refreshKey),w=r.data;
  const waiting=w?.my_status==='waiting'||w?.my_status==='offered';
@@ -103,6 +113,8 @@ function Waitlist({gameId,manager,refreshKey}:{gameId:string;manager:boolean;ref
  </Panel>
 }
 function MemberRequests({gameId,memberId,manager,refreshKey}:{gameId:string;memberId:string;manager:boolean;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const load=useCallback(async()=>verifyRequests(await api.getMemberRequests(gameId),gameId,memberId,manager),[gameId,memberId,manager]);
  const r=useResource(load,refreshKey),[kind,setKind]=useState<RequestKind>('buyin'),[note,setNote]=useState(''),[error,setError]=useState('');
  const pending=r.data?.requests.some(q=>q.user_id===memberId&&q.kind===kind&&q.status==='pending');
@@ -124,6 +136,8 @@ function MemberRequests({gameId,memberId,manager,refreshKey}:{gameId:string;memb
  </Panel>
 }
 function LeagueSeasons({roomId,manager,refreshKey}:{roomId:string;manager:boolean;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const load=useCallback(async()=>verifySeasons(await api.getSeasons(roomId),roomId),[roomId]);
  const r=useResource(load,refreshKey);
  const [selected,setSelected]=useState(''),[title,setTitle]=useState(''),[start,setStart]=useState(''),[end,setEnd]=useState(''),[points,setPoints]=useState('10, 7, 5, 1'),[error,setError]=useState('');
@@ -148,6 +162,8 @@ function LeagueSeasons({roomId,manager,refreshKey}:{roomId:string;manager:boolea
  </Panel>
 }
 function SeasonStandings({roomId,season,refreshKey}:{roomId:string;season:Season;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const load=useCallback(async()=>verifySeasonResult(await api.getSeasonResult(roomId,season.id),roomId,season.id),[roomId,season.id]);
  const r=useResource(load,refreshKey);
  return <View style={s.record}><Text style={s.title}>{season.name}</Text><Small>{savedDate(season.starts_at)} – {savedDate(season.ends_at)}</Small>
@@ -155,4 +171,4 @@ function SeasonStandings({roomId,season,refreshKey}:{roomId:string;season:Season
   {r.data&&<><Small>{r.data.settled_games} settled games. Points are derived from saved results.</Small>{r.data.standings.map((q,i)=><View style={s.record} key={q.user_id}><Text style={s.title}>{i+1}. {q.display_name}</Text><Small>{q.points} points · {q.games_played} games · {q.first_places} first places</Small>{q.identity_review_required&&<Small>Identity review required; not verified as a linked member.</Small>}</View>)}</>}
  </View>
 }
-const s=StyleSheet.create({body:{fontSize:14,lineHeight:20,color:palette.muted},title:{fontSize:16,fontWeight:'800',color:palette.ink,flexShrink:1},label:{fontSize:13,fontWeight:'700',color:palette.ink},error:{color:palette.negative,backgroundColor:palette.soft,padding:10,borderRadius:8,fontSize:14,lineHeight:20},field:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:12,padding:12,backgroundColor:palette.bg,color:palette.ink,fontSize:15},record:{padding:12,borderWidth:1,borderColor:palette.line,borderRadius:12,gap:9},wrap:{flexDirection:'row',flexWrap:'wrap',gap:7}});
+const styles=(palette:Palette)=>StyleSheet.create({body:{fontSize:14,lineHeight:20,color:palette.muted},title:{fontSize:16,fontWeight:'800',color:palette.ink,flexShrink:1},label:{fontSize:13,fontWeight:'700',color:palette.ink},error:{color:palette.negative,backgroundColor:palette.soft,padding:10,borderRadius:8,fontSize:14,lineHeight:20},field:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:12,padding:12,backgroundColor:palette.bg,color:palette.ink,fontSize:15},record:{padding:12,borderWidth:1,borderColor:palette.line,borderRadius:12,gap:9},wrap:{flexDirection:'row',flexWrap:'wrap',gap:7}});

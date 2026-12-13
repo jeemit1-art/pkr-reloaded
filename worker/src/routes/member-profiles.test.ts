@@ -108,3 +108,9 @@ describe('private room profiles',()=>{
     expect((await call('PUT','host',{...base,profile_key:'history:../escape'})).status).toBe(400);
   });
 });
+it('rejects a stale native profile update without overwriting another device',async()=>{
+ const {call,dbRows}=await setup();
+ const result=await call('PUT','member',{profile_key:'member:member',screen_name:'Later',expected_updated_at:0});
+ expect(result.status).toBe(409);
+ expect(dbRows.get('room-one:member:member')?.screen_name).toBe('Pocket Rocket');
+});
