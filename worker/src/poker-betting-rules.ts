@@ -120,8 +120,8 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
   const expected=new Map(players.map(p=>[p.display_name,verified?expectedAnte(terms,p.seat_number,hand.bb_seat,p.opening_chips!):0]));
   const required=[...expected].filter(([,amount])=>amount>0);
   if(ante||antePosts.length||deadAnte(proposed.action)){
-    if(!ante||!verified||!bbAnte&&players.some(p=>p.opening_chips!<=ante))
-      return invalid('ANTE_REVIEW_REQUIRED','Ante terms require verified stacks. Individual ante-only stacks need separate review.');
+    if(!ante||!verified)
+      return invalid('ANTE_REVIEW_REQUIRED','Ante terms require verified positive opening stacks.');
     const firstOther=actions.findIndex(a=>!deadAnte(a.action));
     if(antePosts.some(a=>a.action!==anteAction||a.street!=='pre'||a.chips<1||a.chips!==expected.get(a.display_name))||
       new Set(antePosts.map(a=>a.display_name)).size!==antePosts.length||
@@ -139,6 +139,11 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
     (bbPost&&bbPost.chips!==forcedAmount(bigBlindName!,terms.nominal_big_blind))||
     (recordedStraddle&&recordedStraddle.chips!==2*terms.nominal_big_blind)))
     return invalid('INVALID_BLIND','Recorded blind posts do not match the immutable hand terms.');
+  // An individual ante may exhaust a designated blind. Zero-chip posts are
+  // never invented; the verified ante and immutable terms prove that nothing
+  // remains to post. The nominal preflop reference remains unchanged.
+  const sbSatisfied=!!sbPost||!!(terms&&verified&&forcedAmount(smallBlindName!,terms.nominal_small_blind)===0);
+  const bbSatisfied=!!bbPost||!!(terms&&verified&&forcedAmount(bigBlindName!,terms.nominal_big_blind)===0);
   const bigBlind=nominal??bbPost?.chips??0;
   const currentPost=actions.filter(a=>a.street==='pre'&&(a.action==='post'||a.action==='straddle'));
   const baseRaise=Math.max(1,bigBlind);
@@ -155,7 +160,7 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
     // A live straddle becomes the opening blind: a full preflop raise must
     // increase the straddle by at least the straddled amount (e.g. 4 -> 8).
     const straddlePost=currentPost.filter(a=>a.action==='straddle').slice(-1)[0];
-    let bet=0,lastFullRaise=street==='pre' ?
+    let bet=street==='pre'&&bbSatisfied?(nominal??0):0,lastFullRaise=street==='pre' ?
       Math.max(baseRaise,straddlePost?.chips||0):baseRaise,lastActor:string|null=null;
     const streetActions=actions.filter(a=>a.street===street);
     const paid=new Map(players.map(p=>[p.display_name,0]));
@@ -231,7 +236,7 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
       return invalid('INVALID_BLIND','Only the designated small or big blind may post.');
     if(proposed.action==='straddle'&&(!hand.straddle||seat!==straddleSeat||ring.length<3))
       return invalid('INVALID_BLIND','Only the next seat after the big blind may straddle.');
-    if(proposed.action==='straddle'&&(!sbPost||!bbPost))
+    if(proposed.action==='straddle'&&(!sbSatisfied||!bbSatisfied))
       return invalid('HAND_BLINDS_INCOMPLETE','Post both blinds before the straddle.');
     if(actions.some(a=>a.street==='pre'&&a.display_name===proposed.display_name&&
       (a.action==='post'||a.action==='straddle')))
@@ -246,7 +251,7 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
     return {ok:true,nextActor:null,toCall:0,minimumRaise:baseRaise,lastFullRaise:baseRaise};
   }
 
-  if(!sbPost||!bbPost)
+  if(!sbSatisfied||!bbSatisfied)
     return invalid('HAND_BLINDS_INCOMPLETE','Post both blinds before recording betting actions.');
   if(hand.straddle&&(!recordedStraddle||recordedStraddle.display_name!==straddlerName))
     return invalid('HAND_BLINDS_INCOMPLETE','Post the nominated UTG straddle before betting.');

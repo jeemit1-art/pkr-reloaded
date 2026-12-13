@@ -32,7 +32,7 @@ export function validateStackEvidence(r:HandJournal){
  const l=s.layout;
  if(r.mode!=='full'||!l||!n(l.capacity)||l.capacity<2||l.capacity>15||(l.straddle!==0&&l.straddle!==1))throw Error('Invalid local full-hand layout.');
  const terms=readBlindTerms(l);
- if(terms?.nominal_ante&&(!r.anteCapable||terms.nominal_ante_mode!=='big_blind_first'&&s.opening?.some(p=>p[1]<=terms.nominal_ante!)))throw Error('Equal per-player antes require each verified opening stack to exceed the ante.');
+ if(terms?.nominal_ante&&!r.anteCapable)throw Error('Individual or big-blind antes require verified ante capability.');
  if(r.start&&r.termsCapable&&!terms)throw Error('Confirm nominal blind amounts for the prepared hand.');
  const expected=localLayout(r,l.capacity,l.dealer_seat,l.straddle);
  if(l.sb_seat!==expected.sb_seat||l.bb_seat!==expected.bb_seat||r.start&&r.start.capacity!==l.capacity)throw Error('Physical dealer and blind seats changed.');

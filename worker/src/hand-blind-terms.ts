@@ -20,6 +20,6 @@ export function sameBlindTerms(a:{nominal_small_blind?:unknown;nominal_big_blind
  * separate dead ante. Zero actual ante means no synthetic zero-chip action. */
 export function expectedAnte(terms:BlindTerms|null,seat:number,bb:number,opening:number){
  const ante=terms?.nominal_ante??0;
- return terms?.nominal_ante_mode==='big_blind_first'?(seat===bb?Math.min(ante,Math.max(0,opening-terms.nominal_big_blind)):0):ante;
+ return terms?.nominal_ante_mode==='big_blind_first'?(seat===bb?Math.min(ante,Math.max(0,opening-terms.nominal_big_blind)):0):Math.min(ante,opening);
 }
 export const deadAnte=(action:string)=>action==='ante'||action==='bbante';

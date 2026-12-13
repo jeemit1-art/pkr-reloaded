@@ -20,7 +20,7 @@ test('equal observed antes are dead contributions and required before blinds',()
  assert.equal(check([...antes,...posts],a('A','call',10)).ok,true);
  assert.equal(check([...antes,...posts],a('A','call',5)).ok,false);
  assert.equal(check([...antes,...posts],a('A','allin',10)).ok,true);
- assert.equal(check([],antes[0],roster.map(p=>({...p,opening_chips:5}))).ok,false);
+ assert.equal(check([],antes[0],roster.map(p=>({...p,opening_chips:5}))).ok,true);
  assert.equal(reviewRecordedCompletion(3,hand,roster,antes).ready,false);
 });
 test('main and side pots conserve all ante chips; uncalled live chips alone are returned',()=>{
@@ -53,4 +53,37 @@ test('BB-first ante reserves the live blind and supports a short ante without af
  const shorter=players.map(p=>({...p,opening_chips:p.display_name==='C'?7:100}));
  assert.equal(check([],a('C','post',7),shorter,h).ok,true);
  assert.equal(check([],a('C','bbante',1),shorter,h).ok,false);
+});
+
+
+test('individual ante-only stack: partial ante tiers, no voluntary action or invented blind',()=>{
+ const players=roster.map(p=>({...p,opening_chips:p.display_name==='A'?3:100}));
+ const actual=[a('A','ante',3),a('B','ante',5),a('C','ante',5)];
+ assert.deepEqual(check([],a('A','ante',2),players).ok,false);
+ assert.deepEqual(check([],actual[0],players).ok,true);
+ assert.deepEqual(check(actual,posts[0],players).ok,true);
+ const start=[...actual,...posts];
+ assert.deepEqual(check(start,a('A','check'),players).ok,false);
+ assert.deepEqual(check(start,a('B','call',5),players).ok,true);
+ const moves=[...start,a('B','call',5),a('C','check')];
+ const pots=calculateHandPots(moves,players);
+ assert.deepEqual(pots.pots.map(p=>[p.chips,p.eligible]),[[9,['A','B','C']],[24,['B','C']]]);
+ assert.deepEqual(pots.uncalledReturns,[]);
+ assert.deepEqual(pots.grossChips,33);
+ assert.deepEqual(reviewRecordedCompletion(3,hand,players,moves).ready,false);
+});
+test('ante-only big blind: no zero-chip post, verified nominal amount remains due',()=>{
+ const players=roster.map(p=>({...p,opening_chips:p.display_name==='C'?5:100}));
+ const start=[...antes,posts[0]];
+ assert.deepEqual(check(start,a('C','post',0),players).ok,false);
+ assert.deepEqual(check(start,a('A','call',5),players).ok,false);
+ assert.deepEqual(check(start,a('A','call',10),players).ok,true);
+ const moves=[...start,a('A','call',10),a('B','call',5)];
+ assert.deepEqual(calculateHandPots(moves,players).pots.map(p=>[p.chips,p.eligible]),[[15,['A','B','C']],[20,['A','B']]]);
+});
+test('all opening stacks exhausted by exact individual antes can be reviewed without blind posts',()=>{
+ const players=roster.map(p=>({...p,opening_chips:5}));
+ assert.deepEqual(reviewRecordedCompletion(3,hand,players,antes.slice(0,2)).ready,false);
+ assert.deepEqual(reviewRecordedCompletion(3,hand,players,antes).ready,true);
+ assert.deepEqual(calculateHandPots(antes,players).pots.map(p=>[p.chips,p.eligible]),[[15,['A','B','C']]]);
 });

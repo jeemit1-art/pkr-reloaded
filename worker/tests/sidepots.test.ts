@@ -116,3 +116,12 @@ it('browser BB-first ante is dead money, not a live bet or a refund',()=>{
  expect(calc(moves,seated).map(p=>p.chips)).toEqual([34]);
  expect(refund(moves,seated)).toBeNull();
 });
+
+
+it('browser individual ante-only tiers conserve chips and exclude the exhausted player from later tiers',()=>{
+ const seated=[{name:'A',opening_chips:3},{name:'B',opening_chips:100},{name:'C',opening_chips:100}];
+ const moves=[act('A','ante',3),act('B','ante',5),act('C','ante',5),act('B','post',5),act('C','post',10),act('B','call',5),act('C','check',0)];
+ expect(calc(moves,seated).map(p=>[p.chips,p.eligible])).toEqual([[9,['A','B','C']],[24,['B','C']]]);
+ expect(displayed(moves,seated)).toEqual(calc(moves,seated));
+ expect(refund(moves,seated)).toBeNull();
+});

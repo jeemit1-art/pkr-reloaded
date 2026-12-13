@@ -61,8 +61,8 @@ export function calculateHandPots(
     if(!amounts.has(action.display_name)||!Number.isSafeInteger(action.chips)||action.chips<0)
       throw new PokerPotError('Hand contains an invalid player or chip amount');
     if(deadAnte(action.action)){
-      if(liveStarted||action.chips<1||antes.has(action.display_name)||anteMode!==null&&anteMode!==action.action||(action.action==='bbante'?antes.size>0:anteAmount>0&&anteAmount!==action.chips))throw new PokerPotError('Record the agreed ante convention once, before live contributions');
-      anteMode=action.action;anteAmount=action.chips;antes.set(action.display_name,action.chips);antePool=checkedSum(antePool,action.chips);continue;
+      if(liveStarted||action.chips<1||antes.has(action.display_name)||anteMode!==null&&anteMode!==action.action||(action.action==='bbante'&&antes.size>0))throw new PokerPotError('Record the agreed ante convention once, before live contributions');
+      anteMode=action.action;anteAmount=Math.max(anteAmount,action.chips);antes.set(action.display_name,action.chips);antePool=checkedSum(antePool,action.chips);continue;
     }
     liveStarted=true;
     if(anteMode==='ante'&&antes.size!==seated.length)throw new PokerPotError('Every per-player ante must be recorded before live contributions');
@@ -80,16 +80,37 @@ export function calculateHandPots(
     const total=checkedSum(amounts.get(player.display_name)!,antes.get(player.display_name)??0);
     if(!Number.isSafeInteger(player.opening_chips)||player.opening_chips<0||total>player.opening_chips)
       throw new PokerPotError('Recorded contributions exceed a verified opening stack');
-    if(anteMode==='ante'&&anteAmount>0&&player.opening_chips<=anteAmount)throw new PokerPotError('Short or ante-only stacks require separate reviewed rules');
+    if(anteMode==='ante'&&antes.has(player.display_name)&&antes.get(player.display_name)!<anteAmount&&antes.get(player.display_name)!==player.opening_chips)throw new PokerPotError('A reduced individual ante must exhaust the verified opening stack');
     if(player.opening_chips>0&&total===player.opening_chips&&!folded.has(player.display_name))
       allinNames.add(player.display_name);
   }
+  if(anteMode==='ante'&&[...antes.values()].some(amount=>amount!==anteAmount)&&seated.some(p=>!Number.isSafeInteger(p.opening_chips)||p.opening_chips!<1))throw new PokerPotError('Unequal individual antes require verified positive opening stacks');
   const values=[...amounts.values()].sort((a,b)=>b-a);
   const grossChips=values.reduce((a,b)=>checkedSum(a,b),antePool);
   const top=values[0]||0,next=values[1]||0;
   const highestPlayer=[...amounts].find(([,v])=>v===top)?.[0]||'';
   const refund=top>next?top-next:0;
   const uncalledReturns=refund?[{display_name:highestPlayer,chips:refund}]:[];
+  // Individual ante-only players may contest only the contribution tiers
+  // they have covered. Use combined actual contributions for eligibility,
+  // but calculate uncalled returns from live contributions alone. Preserve
+  // the established equal-ante and BB-first model for other hands.
+  if(anteMode==='ante'&&antes.size===seated.length&&seated.every(p=>Number.isSafeInteger(p.opening_chips)&&p.opening_chips!>0)&&seated.some(p=>p.opening_chips===antes.get(p.display_name))){
+    const combined=new Map([...amounts].map(([name,amount])=>[name,checkedSum(amount-(name===highestPlayer?refund:0),antes.get(name)??0)]));
+    const max=Math.max(...combined.values());
+    const thresholds=[...new Set([...allinNames].map(name=>combined.get(name)!).filter(level=>level>0&&level<max).concat(max>0?[max]:[]))].sort((a,b)=>a-b);
+    const pots:ContestablePot[]=[];let prior=0;
+    for(const level of thresholds){
+      let chips=0;for(const amount of combined.values())chips=checkedSum(chips,Math.min(level,amount)-Math.min(prior,amount));
+      const eligible=[...combined].filter(([name,amount])=>!folded.has(name)&&amount>=level).map(([name])=>name);
+      if(!eligible.length)throw new PokerPotError('No live player can claim a recorded individual ante tier');
+      if(chips>0)pots.push({potIdx:pots.length,chips,eligible,label:pots.length?'Side Pot '+pots.length:'Main Pot',level});
+      prior=level;
+    }
+    const contestableChips=pots.reduce((sum,p)=>checkedSum(sum,p.chips),0);
+    if(checkedSum(contestableChips,refund)!==grossChips)throw new PokerPotError('Individual ante tiers do not conserve chips');
+    return {grossChips,contestableChips,uncalledReturns,pots};
+  }
   const matchedMaximum=top-refund;
   const levels=new Set<number>();
   if(matchedMaximum>0)levels.add(matchedMaximum);

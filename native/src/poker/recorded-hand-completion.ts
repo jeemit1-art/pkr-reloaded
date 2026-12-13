@@ -2,7 +2,7 @@
 import {validateBettingAction,type BettingAction,type BettingHand} from './poker-betting-rules.ts';
 import {auditHandStacks,type VerifiedOpeningStack} from './poker-stack-audit.ts';
 import {validateHandStartLayout} from './hand-start-layout.ts';
-import {deadAnte} from './hand-blind-terms.ts';
+import {deadAnte,readBlindTerms,expectedAnte} from './hand-blind-terms.ts';
 export type Completion={ready:boolean;reason:string};
 /** Read-only verification of a physically observed hand. No automated
  * winners, simulated actions or inferred chip/money values. */
@@ -14,7 +14,11 @@ export function reviewRecordedCompletion(capacity:number,hand:BettingHand,openin
   if(!layout.ok)return blocked(layout.error);
   const small=opening.find(p=>p.seat_number===hand.sb_seat)!,big=opening.find(p=>p.seat_number===hand.bb_seat)!;
   const posts=actions.filter(a=>a.action==='post'),straddles=actions.filter(a=>a.action==='straddle');
-  if(posts.length!==2||!posts.some(a=>a.display_name===small.display_name&&a.street==='pre'&&a.chips>0)||!posts.some(a=>a.display_name===big.display_name&&a.street==='pre'&&a.chips>0)||straddles.length!==(hand.straddle?1:0))
+  const terms=readBlindTerms(hand);
+  const requiredPost=(p:VerifiedOpeningStack,amount:number)=>terms?Math.min(amount,p.opening_chips-expectedAnte(terms,p.seat_number,hand.bb_seat,p.opening_chips)):null;
+  const requiredSmall=requiredPost(small,terms?.nominal_small_blind??0),requiredBig=requiredPost(big,terms?.nominal_big_blind??0);
+  const correctPost=(p:VerifiedOpeningStack,amount:number|null)=>amount===0?!posts.some(a=>a.display_name===p.display_name):posts.some(a=>a.display_name===p.display_name&&a.street==='pre'&&a.chips>0&&(amount===null||a.chips===amount));
+  if(posts.length!==(Number(requiredSmall!==0)+Number(requiredBig!==0))||!correctPost(small,requiredSmall)||!correctPost(big,requiredBig)||straddles.length!==(hand.straddle?1:0))
    return blocked('Both opening blinds and any recorded straddle must be complete.');
   const audit=auditHandStacks(opening,actions,null,hand.dealer_seat,capacity);
   const folded=new Set(actions.filter(a=>a.action==='fold').map(a=>a.display_name));

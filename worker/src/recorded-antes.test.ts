@@ -19,7 +19,7 @@ test('equal observed antes are dead contributions and required before blinds',()
  expect(check([...antes,...posts],a('A','call',10)).ok).toBe(true);
  expect(check([...antes,...posts],a('A','call',5)).ok).toBe(false);
  expect(check([...antes,...posts],a('A','allin',10)).ok).toBe(true);
- expect(check([],antes[0],roster.map(p=>({...p,opening_chips:5}))).ok).toBe(false);
+ expect(check([],antes[0],roster.map(p=>({...p,opening_chips:5}))).ok).toBe(true);
  expect(reviewRecordedCompletion(3,hand,roster,antes).ready).toBe(false);
 });
 test('main and side pots conserve all ante chips; uncalled live chips alone are returned',()=>{
@@ -52,4 +52,37 @@ test('BB-first ante reserves the live blind and supports a short ante without af
  const shorter=players.map(p=>({...p,opening_chips:p.display_name==='C'?7:100}));
  expect(check([],a('C','post',7),shorter,h).ok).toBe(true);
  expect(check([],a('C','bbante',1),shorter,h).ok).toBe(false);
+});
+
+
+test('individual ante-only stack: partial ante tiers, no voluntary action or invented blind',()=>{
+ const players=roster.map(p=>({...p,opening_chips:p.display_name==='A'?3:100}));
+ const actual=[a('A','ante',3),a('B','ante',5),a('C','ante',5)];
+ expect(check([],a('A','ante',2),players).ok).toEqual(false);
+ expect(check([],actual[0],players).ok).toEqual(true);
+ expect(check(actual,posts[0],players).ok).toEqual(true);
+ const start=[...actual,...posts];
+ expect(check(start,a('A','check'),players).ok).toEqual(false);
+ expect(check(start,a('B','call',5),players).ok).toEqual(true);
+ const moves=[...start,a('B','call',5),a('C','check')];
+ const pots=calculateHandPots(moves,players);
+ expect(pots.pots.map(p=>[p.chips,p.eligible])).toEqual([[9,['A','B','C']],[24,['B','C']]]);
+ expect(pots.uncalledReturns).toEqual([]);
+ expect(pots.grossChips).toEqual(33);
+ expect(reviewRecordedCompletion(3,hand,players,moves).ready).toEqual(false);
+});
+test('ante-only big blind: no zero-chip post, verified nominal amount remains due',()=>{
+ const players=roster.map(p=>({...p,opening_chips:p.display_name==='C'?5:100}));
+ const start=[...antes,posts[0]];
+ expect(check(start,a('C','post',0),players).ok).toEqual(false);
+ expect(check(start,a('A','call',5),players).ok).toEqual(false);
+ expect(check(start,a('A','call',10),players).ok).toEqual(true);
+ const moves=[...start,a('A','call',10),a('B','call',5)];
+ expect(calculateHandPots(moves,players).pots.map(p=>[p.chips,p.eligible])).toEqual([[15,['A','B','C']],[20,['A','B']]]);
+});
+test('all opening stacks exhausted by exact individual antes can be reviewed without blind posts',()=>{
+ const players=roster.map(p=>({...p,opening_chips:5}));
+ expect(reviewRecordedCompletion(3,hand,players,antes.slice(0,2)).ready).toEqual(false);
+ expect(reviewRecordedCompletion(3,hand,players,antes).ready).toEqual(true);
+ expect(calculateHandPots(antes,players).pots.map(p=>[p.chips,p.eligible])).toEqual([[15,['A','B','C']]]);
 });

@@ -209,7 +209,6 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
  const terms=readBlindTerms(body.layout);
  if(body.stage&&c.env.PKR_HAND_STAGE_V1!=='1')return c.json({error:'Observed offline tournament stages are not enabled; retain the journal.'},503);
  if(terms?.nominal_ante&&c.env.PKR_HAND_ANTE_V1!=='1')return c.json({error:'Per-player ante terms are not enabled; retain the local journal.'},503);
- if(terms?.nominal_ante&&terms.nominal_ante_mode!=='big_blind_first'&&body.opening.some(p=>p[2]<=terms.nominal_ante!))return c.json({error:'Stacks exhausted by an ante require separate review.'},422);
  if(terms&&c.env.PKR_HAND_TERMS_V1!=='1')return c.json({error:'Immutable hand terms are not enabled; retain the offline journal.'},503);
  try{
   const priorStatements:D1PreparedStatement[]=[];
