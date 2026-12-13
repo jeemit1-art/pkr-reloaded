@@ -165,3 +165,44 @@ test('shared tournament clock retains the original server clock and pause across
  assert.equal(queueTail(backup).aux.clock.record.local.elapsed,10);
  assert.deepEqual(queueTail(backup).aux.clock.record.base,clock.base);
 });
+
+import {removeLiveObserver,beginLiveDetach,confirmDetachedPrimary} from '../src/peer-live-replication.ts';
+test('optional observer loss does not prevent recovery backup or force a transfer',()=>{
+ const other={pair:'c'.repeat(32),secret:'d'.repeat(64)},ip3='192.168.1.12';
+ const source=prepared('one','native-hand-00000000-0000-4000-8000-000000000001');
+ const receiver=standbyQueue(prepared('two','native-hand-00000000-0000-4000-8000-000000000002'),pair,now);
+ let primary=beginLivePrimary(source,pair,ip1,ip2,now,[{...other,target:ip3}]);
+ assert.equal(liveTargets(primary)[0].target,ip2);
+ const raw=liveFrame(primary,now),backup=readLiveCheckpoint(receiver,raw,ip2,now).next;
+ primary=acknowledgeLivePrimary(primary,ack(raw,1),sha(raw),now);
+ assert.equal(primaryReady(primary),false);
+ assert.throws(()=>removeLiveObserver(primary,pair.pair,now));
+ const next=removeLiveObserver(primary,other.pair,now);
+ assert.equal(primaryReady(next),true);
+ assert.equal(liveTargets(next).length,1);
+ assert.equal(queueTail(next).peer.live.sequence,1);
+ assert.equal(queueTail(backup).peer.role,'replica');
+ assert.throws(()=>liveFrame(next,now,other.pair));
+});
+test('ending backup fences standby durably, requires exact receipt and survives expiry',()=>{
+ const source=prepared('one','native-hand-00000000-0000-4000-8000-000000000001');
+ const receiver=standbyQueue(prepared('two','native-hand-00000000-0000-4000-8000-000000000002'),pair,now);
+ let primary=beginLivePrimary(source,pair,ip1,ip2,now),raw=liveFrame(primary,now);
+ const replica=readLiveCheckpoint(receiver,raw,ip2,now).next;
+ assert.throws(()=>beginLiveDetach(primary,now));
+ primary=acknowledgeLivePrimary(primary,ack(raw,1),sha(raw),now);
+ const later=now+12*3600000+5000,closing=beginLiveDetach(primary,later);
+ assert.equal(queueTail(closing).peer.role,'closing');assert.equal(primaryReady(closing),false);
+ assert.throws(()=>confirmDetachedPrimary(closing,later));
+ assert.throws(()=>advanceLivePrimary(closing,closing,later));
+ const stop=liveFrame(closing,later),packet=readLiveCheckpoint(replica,stop,ip2,later);
+ assert.equal(packet.detached,true);assert.equal(queueTail(packet.next).peer.role,'detached');
+ assert.throws(()=>emergencyPromote(packet.next,true,later));
+ assert.throws(()=>confirmLiveRelease(packet.next,later));
+ assert.deepEqual(readLiveCheckpoint(packet.next,stop,ip2,later+1).next,packet.next);
+ assert.throws(()=>readLiveCheckpoint(packet.next,raw,ip2,later+1));
+ const closed=acknowledgeLivePrimary(closing,ack(stop,2),sha(stop),later);
+ assert.equal(queueTail(confirmDetachedPrimary(closed,later)).peer,undefined);
+ assert.equal(queueTail(emergencyPromote(replica,true,later)).peer,undefined);
+ assert.throws(()=>beginLivePrimary(confirmDetachedPrimary(closed,later),pair,ip1,ip2,later));
+});
