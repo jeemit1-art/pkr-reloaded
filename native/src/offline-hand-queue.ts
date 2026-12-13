@@ -1,6 +1,7 @@
 
 import {readHandJournal,pendingHand,localHandId,type HandJournal} from './offline-hand.ts';
 import {resultAccounting,type LocalOpening} from './offline-hand-accounting.ts';
+import {carriedOpening,observedRebuys,projectCashRebuys,type ObservedRebuy} from './cash-hand-transition.ts';
 export const offlineHandLimit=12;
 export type HandQueue={v:2;session:string;owner:string;id:string;room:string;at:number;hands:HandJournal[]};
 export const queueTail=(q:HandQueue)=>q.hands[q.hands.length-1];
@@ -10,10 +11,17 @@ function closing(h:HandJournal):LocalOpening[]{
  if(!h.result||!h.stack)throw Error('Record the actual previous full-hand result before continuing.');
  const a=resultAccounting(h,h.result.choices).audit;
  const rows=a.stacks.map(s=>[s.seat_number,s.closing_chips] as LocalOpening).sort((a,b)=>a[0]-b[0]);
- if(a.unsettled_pot_chips!==0||rows.some(p=>p[1]<1||p[1]>1000000000))throw Error('A player has no chips or counts exceed the supported limit. Reconnect to reconcile rebuys, eliminations or seat changes.');
+ if(a.unsettled_pot_chips!==0)throw Error('The previous hand is not fully accounted for.');
  return rows;
 }
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+function followingEvidence(prev:HandJournal,raw:ObservedRebuy[]=[]){
+ if(raw.length&&!prev.cash)throw Error('Prepare the cash table online with verified financial revisions before recording a rebuy.');
+ const rebuys=prev.cash?observedRebuys(raw,prev.cash):[];
+ const cash=prev.cash?projectCashRebuys(prev.cash,rebuys):undefined;
+ const roster=cash?cash.map(p=>[p[0],p[1],p[2]] as HandJournal['roster'][number]):prev.roster;
+ return {cash,roster,opening:carriedOpening(closing(prev),rebuys),rebuys};
+}
 export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpired=false):HandQueue{
  const p=JSON.parse(raw);
  if(p?.v===1)return singleHandQueue(readHandJournal(raw,scope,now,allowExpired));
@@ -22,12 +30,14 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
  const first=readHandJournal(JSON.stringify(q.hands[0]),scope,now,allowExpired);
  for(let i=0;i<q.hands.length;i++){
   const h=readHandJournal(JSON.stringify(q.hands[i]),scope,now,allowExpired);
-  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||!equal(h.roster,first.roster)||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
+  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
   ids.add(h.hand);if(h.result)results.add(h.result.id);
   for(const a of h.actions){if(actions.has(a.id))throw Error('Duplicate observed action across local hands.');actions.add(a.id);}
   if(i){
    const prev=q.hands[i-1],c=h.start?.continuation;
-   if(!prev.result||!prev.stack||!h.start||!c||h.number!==prev.number+1||h.start.previous!==prev.number||c.hand!==prev.hand||c.result!==prev.result.id||h.start.capacity!==prev.stack.layout.capacity||!equal(c.opening,closing(prev)))throw Error('Local hand sequence or chip continuity changed.');
+   if(!prev.result||!prev.stack||!h.start||!c||h.number!==prev.number+1||h.start.previous!==prev.number||c.hand!==prev.hand||c.result!==prev.result.id||h.start.capacity!==prev.stack.layout.capacity)throw Error('Local hand sequence changed.');
+   const expected=followingEvidence(prev,c.rebuys??[]);
+   if(!equal(c.opening,expected.opening)||!equal(h.cash,expected.cash)||!equal(h.roster,expected.roster)||!equal(c.rebuys??[],expected.rebuys))throw Error('Local chip or cash continuity changed.');
   }
  }
  return q;
@@ -36,14 +46,15 @@ export function replaceQueueTail(q:HandQueue,record:HandJournal,next:HandJournal
  if(!equal(queueTail(q),record)||record.hand!==next.hand||record.number!==next.number)throw Error('Local hand changed. Reload before editing.');
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands.slice(0,-1),next]}),q.session,now);
 }
-export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=Date.now()){
+export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=Date.now(),rebuys:ObservedRebuy[]=[]){
  readHandQueue(JSON.stringify(q),q.session,now);
  if(q.hands.length>=offlineHandLimit)throw Error('Twelve local hands are queued. Reconnect and reconcile before continuing.');
  const prev=queueTail(q);
  if(!prev.result||!prev.stack||!localHandId(handId)||prev.number>=1000000)throw Error('Finish the previous local hand first.');
+ const evidence=followingEvidence(prev,rebuys);
  const next:HandJournal={v:1,session:q.session,owner:q.owner,id:q.id,room:q.room,at:q.at,hand:handId,number:prev.number+1,mode:'full',
-  roster:prev.roster,rosterHash:prev.rosterHash,base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
-  start:{capacity:prev.stack.layout.capacity,previous:prev.number,continuation:{hand:prev.hand,result:prev.result.id,opening:closing(prev)}}};
+  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
+  start:{capacity:prev.stack.layout.capacity,previous:prev.number,continuation:{hand:prev.hand,result:prev.result.id,opening:evidence.opening,...(evidence.rebuys.length?{rebuys:evidence.rebuys}:{})}}};
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands,next]}),q.session,now);
 }
 // Remove only the oldest explicitly read-back-confirmed hand. The remaining

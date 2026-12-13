@@ -1,6 +1,6 @@
 
 import {describe,it,expect} from 'vitest';
-import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,type PriorHand} from './offline-hand-lifecycle';
+import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,type PriorHand} from './offline-hand-lifecycle';
 const roster=[['a',1,1,'A'],['b',2,1,'B']];
 const start={client_hand_id:'native-hand-11111111-1111-4111-8111-111111111111',expected_hand_no:0,expected_capacity:9,expected_roster:roster,dealer_seat:1,sb_seat:1,bb_seat:2,straddle:0,opening_stacks:[['a',1,100],['b',2,100]]};
 const history=[{id:'x',user_id:'a',display_name:'A',street:'pre',action:'allin',chips:100},{id:'y',user_id:'b',display_name:'B',street:'pre',action:'allin',chips:100}];
@@ -32,4 +32,23 @@ it('a following hand uses exact previous saved closing stacks and durable result
  expect(()=>verifyPriorOpening('g',following,{...prior,voided:1},stacks,moves)).toThrow();
  expect(()=>verifyPriorOpening('g',{...following,opening:[['a',1,101],['b',2,99]]},prior,stacks,moves)).toThrow();
  expect(()=>verifyPriorOpening('g',following,{...prior,result_id:'different'},stacks,moves)).toThrow();
+});
+
+it('reconciles cash rebuys and their physical chips only against a completed prior hand',()=>{
+ const b=reviewedOfflineResult({...body,winner_choices:[['a']]}),result=calculateOfflineResult(b,history);
+ const prior:PriorHand={hand_id:start.client_hand_id,game_id:'g',hand_no:1,dealer_seat:1,sb_seat:1,bb_seat:2,straddle:0,board:'[]',pot_chips:200,mode:'full',voided:0,result_id:body.client_result_id,result_pot:200,winner_name:result.winner,winner_user_id:result.winnerId,hole_cards:result.stored,split_pot:result.split};
+ const stacks=[{user_id:'a',display_name:'A',seat_number:1,opening_chips:100},{user_id:'b',display_name:'B',seat_number:2,opening_chips:100}];
+ const moves=history.map((h,i)=>({...h,ordinal:i+1,created_at:123}));
+ const before=[['a',1,1,1000,2],['b',2,1,1000,2]];
+ const raw={...start,client_hand_id:'native-hand-22222222-1111-4111-8111-111111111111',expected_hand_no:1,dealer_seat:2,sb_seat:2,bb_seat:1,previous_hand_id:prior.hand_id,previous_result_id:prior.result_id,
+  expected_roster:[['a',1,1,'A'],['b',2,2,'B']],opening_stacks:[['a',1,200],['b',2,100]],cash_before:before,cash_rebuys:[[2,100,500]]};
+ const following=reviewedOfflineStart(raw);
+ expect(following.cash?.after).toEqual([['a',1,1,1000,2],['b',2,2,1500,3]]);
+ expect(verifyPriorOpening('g',following,prior,stacks,moves)).toBeTruthy();
+ expect(offlineCashBoundarySQL.match(/\?/g)?.length).toBe(offlineCashBoundaryBindings('g',following).length);
+ expect(offlineRebuySQL.match(/\?/g)?.length).toBe(offlineRebuyBindings('g',following)[0].args.length);
+ expect(()=>reviewedOfflineStart({...raw,previous_hand_id:undefined,previous_result_id:undefined})).toThrow();
+ expect(()=>reviewedOfflineStart({...raw,cash_rebuys:[[2,100,500],[2,100,500]]})).toThrow();
+ expect(()=>reviewedOfflineStart({...raw,expected_roster:roster})).toThrow();
+ expect(()=>verifyPriorOpening('g',{...following,opening:[['a',1,200],['b',2,99]]},prior,stacks,moves)).toThrow();
 });

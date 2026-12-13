@@ -4,6 +4,7 @@ import {validateHandStartLayout} from './hand-start-layout';
 import {calculateHandPots,distributeTiedPot} from './poker-pot-accounting';
 import {auditHandStacks,type ChipAward} from './poker-stack-audit';
 import {serializeHandCards,revealHandPotAllocations} from './hand-result-pots';
+import {cashRows,observedRebuys,projectCashRebuys,carriedOpening,type CashRow,type ObservedRebuy} from './cash-hand-transition';
 type Context=ReturnType<typeof reviewedHandContext>;
 type Opening=[string,number,number];
 type Layout={capacity:number;dealer:number;sb:number;bb:number;straddle:0|1};
@@ -28,7 +29,14 @@ export function reviewedOfflineStart(raw:unknown){
  const ctx=reviewedHandContext({expected_mode:'full',expected_board:[],expected_pot_chips:0,expected_action_count:0,expected_last_action_id:null,expected_roster:b.expected_roster});
  const hasPrior=b.previous_hand_id!==undefined||b.previous_result_id!==undefined;
  if(hasPrior&&(typeof b.previous_hand_id!=='string'||!b.previous_hand_id||b.previous_hand_id.length>256||b.previous_hand_id===b.client_hand_id||!identifier(b.previous_result_id,'native-result-')||b.expected_hand_no<1))throw Error('Exact previous hand and result identities are required.');
- return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null};
+ let cash:null|{before:CashRow[];after:CashRow[];rebuys:ObservedRebuy[]}=null;
+ if(b.cash_before!==undefined||b.cash_rebuys!==undefined){
+  const before=cashRows(b.cash_before),rebuys=observedRebuys(b.cash_rebuys,before),after=projectCashRebuys(before,rebuys);
+  if(rebuys.length&&!hasPrior)throw Error('Cash rebuys require a completed previous hand.');
+  if(JSON.stringify(after.map(r=>r.slice(0,3)))!==JSON.stringify(ctx.roster.slice().sort((a,b)=>a[1]-b[1]).map(r=>r.slice(0,3))))throw Error('Projected cash roster differs from the next hand.');
+  cash={before,after,rebuys};
+ }
+ return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash};
 }
 export const offlineStartSQL=`
  INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)
@@ -114,7 +122,8 @@ export function verifyPriorOpening(game:string,b:ReturnType<typeof reviewedOffli
  const result=revealHandPotAllocations({hole_cards:prior.hole_cards,pot_winners:undefined as ChipAward[]|undefined,uncalled_returns:undefined as {display_name:string;chips:number}[]|undefined});
  if(!result.pot_winners)throw Error('Previous result allocations are unavailable.');
  const audit=auditHandStacks(stacks,history,{pot_winners:result.pot_winners,uncalled_returns:result.uncalled_returns??[]},prior.dealer_seat,b.layout.capacity);
- if(audit.recorded_pot_chips!==prior.pot_chips||audit.unsettled_pot_chips!==0||!b.opening.every(o=>audit.stacks.some(s=>s.seat_number===o[1]&&s.closing_chips===o[2])))throw Error('Opening counts differ from the verified previous closing stacks. Reconcile chip changes first.');
+ const expected=carriedOpening(audit.stacks.map(s=>[s.seat_number,s.closing_chips]),b.cash?.rebuys??[]);
+ if(audit.recorded_pot_chips!==prior.pot_chips||audit.unsettled_pot_chips!==0||!b.opening.every(o=>expected.some(s=>s[0]===o[1]&&s[1]===o[2])))throw Error('Opening counts differ from verified closing stacks plus observed cash rebuys.');
  return {prior,stacks,history};
 }
 // The start batch must see the exact predecessor evidence used to verify
@@ -143,4 +152,46 @@ export function offlinePriorBindings(game:string,b:ReturnType<typeof reviewedOff
   h,game,e.stacks.length,JSON.stringify(e.stacks.map(s=>[s.user_id,s.display_name,s.seat_number,s.opening_chips])),h,game,
   h,game,e.history.length,JSON.stringify(e.history.map(a=>[a.id,a.user_id,a.display_name,a.street,a.action,a.chips,a.ordinal,a.created_at])),h,game,
   JSON.stringify({previous_hand_id:h,previous_result_id:p.result_id,opening:b.opening}),game];
+}
+
+/** Guard the original complete cash roster in the same audited D1 batch as
+ * the new hand and opening stack rows. A conflict audit operation violates
+ * the existing CHECK constraint, rolling back every financial change. */
+export const offlineCashBoundarySQL=`
+ INSERT INTO pkr_financial_actor_events(game_id,entity_type,entity_id,operation,actor_id,action,request_id,old_json,new_json)
+ SELECT game_id,'hand_cash_boundary',?,CASE WHEN
+ EXISTS(SELECT 1 FROM games WHERE id=? AND status='active' AND current_hand_no=?)
+ AND NOT EXISTS(SELECT 1 FROM tournament_state WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM pkr_historical_imports WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM settlements WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM paid_carryover WHERE game_id=?)
+ AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+ AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0)=?
+ AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
+  SELECT 1 FROM game_players p JOIN game_player_revisions v ON v.game_id=p.game_id AND v.user_id=p.user_id
+  WHERE p.game_id=? AND p.user_id=json_extract(j.value,'$[0]') AND p.seat_number=json_extract(j.value,'$[1]')
+  AND p.buy_ins=json_extract(j.value,'$[2]') AND p.buy_in_total=json_extract(j.value,'$[3]') AND v.revision=json_extract(j.value,'$[4]')
+  AND p.cashout IS NULL AND p.net IS NULL AND p.settled_at IS NULL))
+ THEN 'insert' ELSE 'conflict' END,actor_id,action,request_id,?,?
+ FROM pkr_financial_write_context WHERE game_id=?
+`;
+export function offlineCashBoundaryBindings(game:string,b:ReturnType<typeof reviewedOfflineStart>){
+ if(!b.cash)throw Error('Cash boundary evidence missing.');
+ return [b.id,game,b.previous,game,game,game,game,game,game,game,b.cash.before.length,JSON.stringify(b.cash.before),game,
+  JSON.stringify(b.cash.before),JSON.stringify({after:b.cash.after,rebuys:b.cash.rebuys}),game];
+}
+export const offlineRebuySQL=`
+ UPDATE game_players SET buy_ins=?,buy_in_total=?
+ WHERE game_id=? AND user_id=? AND seat_number=? AND buy_ins=? AND buy_in_total=?
+ AND cashout IS NULL AND net IS NULL AND settled_at IS NULL
+ AND EXISTS(SELECT 1 FROM game_player_revisions WHERE game_id=? AND user_id=? AND revision=?)
+`;
+export function offlineRebuyBindings(game:string,b:ReturnType<typeof reviewedOfflineStart>){
+ if(!b.cash)return [];
+ const cash=b.cash;
+ return cash.rebuys.map(rebuy=>{
+  const before=cash.before.find(p=>p[1]===rebuy[0])!,after=cash.after.find(p=>p[1]===rebuy[0])!;
+  return {id:before[0],before,after,rebuy,args:[after[2],after[3],game,before[0],before[1],before[2],before[3],game,before[0],before[4]]};
+ });
 }

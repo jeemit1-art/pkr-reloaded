@@ -1,6 +1,6 @@
 import {requiredRouteParam} from '../route-params';
 import {financialBatch} from '../financial-audit';
-import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,type PriorHand,type PriorOpening,type PriorMove} from '../offline-hand-lifecycle';
+import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,type PriorHand,type PriorOpening,type PriorMove} from '../offline-hand-lifecycle';
 import {reviewedHandContext,validObservedId,validObservedBoard,observedActionInsertSQL,observedBoardSQL,observedGuardBindings,observedHandAuditSQL} from '../offline-hand';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -183,6 +183,14 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
    const history=(await c.env.DB.prepare('SELECT id,user_id,display_name,street,action,chips,rowid AS ordinal,created_at FROM hand_actions WHERE hand_id=? AND game_id=? ORDER BY created_at,rowid').bind(h,gameId).all<PriorMove>()).results;
    const evidence=verifyPriorOpening(gameId,body,prior,stacks,history);
    priorStatements.push(c.env.DB.prepare(offlinePriorGuardSQL).bind(...offlinePriorBindings(gameId,body,evidence)));
+  }
+  if(body.cash){
+   if(c.env.PKR_INTEGRITY_REVISIONS!=='1')return c.json({error:'Verified cash revisions are required for offline cash rebuys.'},503);
+   priorStatements.push(c.env.DB.prepare(offlineCashBoundarySQL).bind(...offlineCashBoundaryBindings(gameId,body)));
+   for(const row of offlineRebuyBindings(gameId,body)){
+    priorStatements.push(c.env.DB.prepare(offlineRebuySQL).bind(...row.args),
+     c.env.DB.prepare(offlineCountAuditSQL).bind('observed_cash_rebuy',body.id+':'+row.id,1,'insert',JSON.stringify(row.before),JSON.stringify({after:row.after,rebuy:row.rebuy}),gameId));
+   }
   }
   const offset=priorStatements.length;
   const r=await financialBatch(c,gameId,'native_offline_hand_start',[

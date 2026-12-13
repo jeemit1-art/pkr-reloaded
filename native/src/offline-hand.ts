@@ -1,6 +1,7 @@
 
 import type {NativeHand} from './api';
 import type {LiveDetail} from './host-records';
+import {cashRows,observedRebuys,originalCashRows,type CashRow,type ObservedRebuy} from './cash-hand-transition.ts';
 import {localLayout,validateStackEvidence,checkMove,resultAccounting,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
 export const observedStreets=['pre','flop','turn','river'] as const;
 export const observedActions=['post','straddle','fold','check','call','bet','raise','allin'] as const;
@@ -9,7 +10,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;continuation?:{hand:string;result:string;opening:LocalOpening[]}};stack?:StackEvidence;result?:LocalResult};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[]}};cash?:CashRow[];stack?:StackEvidence;result?:LocalResult};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -25,6 +26,27 @@ export function handRoster(g:LiveDetail):HandRoster[]{
  if(rows.length<2||rows.length>15||rows.some(r=>!id(r[0])||!n(r[1])||r[1]<1||r[1]>g.seats||!n(r[2])||r[2]<1||typeof r[3]!=='string'||!r[3].trim()||r[3].length>120)||
   new Set(rows.map(r=>r[0])).size!==rows.length||new Set(rows.map(r=>r[1])).size!==rows.length)throw Error('Review the seated player identities.');
  return rows;
+}
+// Preserve names as a digest only, and keep the exact money/revision evidence
+// separately. Rebuy count changes do not alter the stable identity digest.
+export function cashHandSnapshot(g:LiveDetail):CashRow[]|undefined{
+ if(g.format!=='cash'||g.status!=='active'||g.historical_import)return;
+ const roster=handRoster(g);
+ try{return cashRows(roster.map(r=>{
+  const p=g.players.find(p=>p.user_id===r[0])!;
+  if(p.cashout!==null||p.net!==null&&p.net!==undefined||p.settled_at!=null)throw Error('Cash record closed.');
+  return [r[0],r[1],r[2],p.buy_in_total,p.revision];
+ }));}catch{return;}
+}
+export function rosterFingerprint(g:LiveDetail,cash:boolean){
+ const rows=handRoster(g);
+ return JSON.stringify(cash?rows.map(r=>[r[0],r[1],r[3]]):rows);
+}
+export function checkCashHand(g:LiveDetail,r:HandJournal,before=false){
+ if(!r.cash)return;
+ const actual=cashHandSnapshot(g);
+ const expected=before?originalCashRows(r.cash,r.start?.continuation?.rebuys??[]):r.cash;
+ if(!actual||JSON.stringify(actual)!==JSON.stringify(expected))throw Error('Recorded cash amounts, seats or revisions changed on another device.');
 }
 export function actionFingerprint(rows:NativeHand['actions']){
  if(!Array.isArray(rows)||rows.length>2200||rows.some(a=>!a||!id(a.id)||!(a.user_id===null||id(a.user_id))||typeof a.display_name!=='string'||!street(a.street)||!action(a.action)||!n(a.chips))||
@@ -56,6 +78,12 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
   if(r.start.previous<1||!id(c.hand)||c.hand===r.hand||!resultId(c.result)||!Array.isArray(c.opening)||c.opening.length!==r.roster.length||
    c.opening.some(p=>!Array.isArray(p)||p.length!==2||!r.roster.some(x=>x[1]===p[0])||!n(p[1])||p[1]<1||p[1]>1000000000)||new Set(c.opening.map(p=>p[0])).size!==c.opening.length)throw Error('Invalid previous hand closing counts.');
  }
+ if(r.cash!==undefined){
+  const rows=cashRows(r.cash);
+  if(JSON.stringify(rows)!==JSON.stringify(r.cash)||JSON.stringify(rows.map(p=>p.slice(0,3)))!==JSON.stringify(r.roster))throw Error('Saved cash evidence does not match the hand roster.');
+  const rebuys=observedRebuys(r.start?.continuation?.rebuys??[],rows);
+  if(rebuys.length)originalCashRows(rows,rebuys);
+ }else if(r.start?.continuation?.rebuys?.length)throw Error('Cash rebuys require original recorded financial evidence.');
  validateStackEvidence(r);
  if(r.result){
   if(!resultId(r.result.id)||!Array.isArray(r.result.choices)||r.result.choices.some(x=>!Array.isArray(x)||x.some(seat=>!n(seat))))throw Error('Invalid observed result.');
@@ -101,6 +129,7 @@ export function handPrefix(r:HandJournal,g:LiveDetail,h:NativeHand,freshBaseHash
  if(g.id!==r.id||g.event_id!==r.room||g.status!=='active'||g.historical_import||h.game_id!==g.id||h.id!==r.hand||h.hand_no!==r.number||h.mode!==r.mode||h.voided||(h.result&&(!r.result||h.result.id!==r.result.id))||
   freshBaseHash!==r.base.hash||freshRosterHash!==r.rosterHash||
   JSON.stringify(handRoster(g).map(p=>p.slice(0,3)))!==JSON.stringify(r.roster))throw Error('The saved hand or roster changed on another device.');
+ checkCashHand(g,r);
  actionFingerprint(h.actions);
  if(h.actions.length<r.base.count||h.actions.length>r.base.count+r.actions.length||
     (h.actions[r.base.count-1]?.id??null)!==r.base.last)throw Error('The original action sequence changed.');

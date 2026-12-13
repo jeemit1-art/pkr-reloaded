@@ -213,3 +213,35 @@ try: db.execute(prior_guard,pargs)
 except sqlite3.IntegrityError: pass
 else: raise AssertionError("Changed predecessor result allowed continuation")
 print("PASS: consecutive hand start rejects changed predecessor evidence.")
+
+# Cash boundary checks the full original roster and revisions, not merely
+# the player being changed. Rebuy writes and the next hand are transactional.
+cash_boundary=lifecycle_sql("offlineCashBoundarySQL")
+rebuy_sql=lifecycle_sql("offlineRebuySQL")
+db.executescript("""
+ INSERT INTO games(id,event_id,scheduled_at,status) VALUES('rebuygame','room',902,'active');
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total)
+ VALUES('rebuygame','a','A',1,1,1000),('rebuygame','b','B',2,1,1000);
+ INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id) VALUES('rebuygame','h','native_offline_hand_start','rebuy-fixture');
+""")
+g='rebuygame'
+before=[list(x) for x in db.execute("SELECT p.user_id,p.seat_number,p.buy_ins,p.buy_in_total,r.revision FROM game_players p JOIN game_player_revisions r ON r.game_id=p.game_id AND r.user_id=p.user_id WHERE p.game_id=? ORDER BY seat_number",(g,))]
+args=('next-cash-hand',g,0,g,g,g,g,g,g,g,2,json.dumps(before),g,json.dumps(before),'{}',g)
+assert cash_boundary.count("?")==len(args)
+assert db.execute(cash_boundary,args).rowcount==1
+row=before[1]
+rebuy_args=(2,1500,g,row[0],row[1],row[2],row[3],g,row[0],row[4])
+assert rebuy_sql.count("?")==len(rebuy_args)
+# Explicit transaction rollback simulates the later hand insert conflicting.
+db.execute("SAVEPOINT cash_rebuy_trial")
+assert db.execute(rebuy_sql,rebuy_args).rowcount==1
+db.execute("ROLLBACK TO cash_rebuy_trial")
+db.execute("RELEASE cash_rebuy_trial")
+assert tuple(db.execute("SELECT buy_ins,buy_in_total FROM game_players WHERE game_id=? AND user_id='b'",(g,)).fetchone())==(1,1000)
+assert db.execute(rebuy_sql,rebuy_args).rowcount==1
+assert db.execute(rebuy_sql,rebuy_args).rowcount==0
+try: db.execute(cash_boundary,args)
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Stale cash roster allowed rebuy boundary")
+assert db.execute("SELECT COUNT(*) FROM pkr_financial_actor_events WHERE game_id=? AND entity_type='game_players' AND actor_id='h' AND operation='update'",(g,)).fetchone()[0]==1
+print("PASS: observed cash rebuy revision, complete cash roster, rollback and actor attribution.")
