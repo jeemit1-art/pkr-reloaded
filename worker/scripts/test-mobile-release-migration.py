@@ -245,3 +245,24 @@ except sqlite3.IntegrityError: pass
 else: raise AssertionError("Stale cash roster allowed rebuy boundary")
 assert db.execute("SELECT COUNT(*) FROM pkr_financial_actor_events WHERE game_id=? AND entity_type='game_players' AND actor_id='h' AND operation='update'",(g,)).fetchone()[0]==1
 print("PASS: observed cash rebuy revision, complete cash roster, rollback and actor attribution.")
+
+# Swap existing seats within one transaction; old hand records remain intact.
+vacate_sql=lifecycle_sql("offlineSeatVacateSQL")
+restore_sql=lifecycle_sql("offlineSeatRestoreSQL")
+before=[list(x) for x in db.execute("SELECT p.user_id,p.seat_number,p.buy_ins,p.buy_in_total,r.revision FROM game_players p JOIN game_player_revisions r ON r.game_id=p.game_id AND r.user_id=p.user_id WHERE p.game_id=? ORDER BY seat_number",(g,))]
+def vacate(row): return (g,row[0],row[1],row[2],row[3],g,row[0],row[4])
+def restore(row,dest,extra=0): return (dest,row[2]+int(extra>0),row[3]+extra,g,row[0],row[2],row[3],g,row[0],row[4]+1,g,dest,row[0])
+assert vacate_sql.count("?")==len(vacate(before[0]))
+assert restore_sql.count("?")==len(restore(before[0],2))
+db.execute("SAVEPOINT seat_collision")
+assert db.execute(vacate_sql,vacate(before[0])).rowcount==1
+assert db.execute(restore_sql,restore(before[0],2)).rowcount==0
+db.execute("ROLLBACK TO seat_collision")
+db.execute("RELEASE seat_collision")
+for row in before: assert db.execute(vacate_sql,vacate(row)).rowcount==1
+assert db.execute(restore_sql,restore(before[0],2)).rowcount==1
+assert db.execute(restore_sql,restore(before[1],1,500)).rowcount==1
+after=[list(x) for x in db.execute("SELECT p.user_id,p.seat_number,p.buy_ins,p.buy_in_total,r.revision FROM game_players p JOIN game_player_revisions r ON r.game_id=p.game_id AND r.user_id=p.user_id WHERE p.game_id=? ORDER BY seat_number",(g,))]
+assert after==[[before[1][0],1,before[1][2]+1,before[1][3]+500,before[1][4]+2],[before[0][0],2,before[0][2],before[0][3],before[0][4]+2]]
+assert db.execute(vacate_sql,vacate(before[0])).rowcount==0
+print("PASS: cash seat swap preserves identity and revisions; occupied seat conflict rolls back.")

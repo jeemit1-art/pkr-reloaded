@@ -1,7 +1,7 @@
 
 import type {NativeHand} from './api';
 import type {LiveDetail} from './host-records';
-import {cashRows,observedRebuys,originalCashRows,type CashRow,type ObservedRebuy} from './cash-hand-transition.ts';
+import {cashRows,originalCashRows,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition.ts';
 import {localLayout,validateStackEvidence,checkMove,resultAccounting,resultId,type StackEvidence,type LocalOpening,type LocalResult} from './offline-hand-accounting.ts';
 export const observedStreets=['pre','flop','turn','river'] as const;
 export const observedActions=['post','straddle','fold','check','call','bet','raise','allin'] as const;
@@ -10,7 +10,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[]}};cash?:CashRow[];stack?:StackEvidence;result?:LocalResult};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[]}};cash?:CashRow[];cashIdentityVersion?:2;stack?:StackEvidence;result?:LocalResult};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -38,14 +38,17 @@ export function cashHandSnapshot(g:LiveDetail):CashRow[]|undefined{
   return [r[0],r[1],r[2],p.buy_in_total,p.revision];
  }));}catch{return;}
 }
-export function rosterFingerprint(g:LiveDetail,cash:boolean){
+export function rosterFingerprint(g:LiveDetail,cash:boolean,identityVersion?:2){
  const rows=handRoster(g);
+ // Version 2 binds member identity/name across physical seat changes. Exact
+ // seat and money evidence is checked separately on every reconciliation.
+ if(cash&&identityVersion===2)return JSON.stringify(rows.map(r=>[r[0],r[3]]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0));
  return JSON.stringify(cash?rows.map(r=>[r[0],r[1],r[3]]):rows);
 }
 export function checkCashHand(g:LiveDetail,r:HandJournal,before=false){
  if(!r.cash)return;
  const actual=cashHandSnapshot(g);
- const expected=before?originalCashRows(r.cash,r.start?.continuation?.rebuys??[]):r.cash;
+ const expected=before?originalCashRows(r.cash,r.start?.continuation?.rebuys??[],r.start?.continuation?.moves??[],r.start?.capacity??15):r.cash;
  if(!actual||JSON.stringify(actual)!==JSON.stringify(expected))throw Error('Recorded cash amounts, seats or revisions changed on another device.');
 }
 export function actionFingerprint(rows:NativeHand['actions']){
@@ -81,9 +84,11 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  if(r.cash!==undefined){
   const rows=cashRows(r.cash);
   if(JSON.stringify(rows)!==JSON.stringify(r.cash)||JSON.stringify(rows.map(p=>p.slice(0,3)))!==JSON.stringify(r.roster))throw Error('Saved cash evidence does not match the hand roster.');
-  const rebuys=observedRebuys(r.start?.continuation?.rebuys??[],rows);
-  if(rebuys.length)originalCashRows(rows,rebuys);
- }else if(r.start?.continuation?.rebuys?.length)throw Error('Cash rebuys require original recorded financial evidence.');
+  if(r.cashIdentityVersion!==undefined&&r.cashIdentityVersion!==2)throw Error('Unknown cash identity version.');
+  const moves=r.start?.continuation?.moves??[];
+  if(moves.length&&r.cashIdentityVersion!==2)throw Error('Reprepare the older cash journal before moving seats.');
+  originalCashRows(rows,r.start?.continuation?.rebuys??[],moves,r.start?.capacity??15);
+ }else if(r.cashIdentityVersion!==undefined||r.start?.continuation?.rebuys?.length||r.start?.continuation?.moves?.length)throw Error('Cash changes require original recorded financial evidence.');
  validateStackEvidence(r);
  if(r.result){
   if(!resultId(r.result.id)||!Array.isArray(r.result.choices)||r.result.choices.some(x=>!Array.isArray(x)||x.some(seat=>!n(seat))))throw Error('Invalid observed result.');

@@ -1,6 +1,6 @@
 import {requiredRouteParam} from '../route-params';
 import {financialBatch} from '../financial-audit';
-import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,type PriorHand,type PriorOpening,type PriorMove} from '../offline-hand-lifecycle';
+import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,offlineSeatVacateSQL,offlineSeatRestoreSQL,offlineSeatMovementBindings,type PriorHand,type PriorOpening,type PriorMove} from '../offline-hand-lifecycle';
 import {reviewedHandContext,validObservedId,validObservedBoard,observedActionInsertSQL,observedBoardSQL,observedGuardBindings,observedHandAuditSQL} from '../offline-hand';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -187,6 +187,15 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
   if(body.cash){
    if(c.env.PKR_INTEGRITY_REVISIONS!=='1')return c.json({error:'Verified cash revisions are required for offline cash rebuys.'},503);
    priorStatements.push(c.env.DB.prepare(offlineCashBoundarySQL).bind(...offlineCashBoundaryBindings(gameId,body)));
+   const moves=offlineSeatMovementBindings(gameId,body);
+   for(const row of moves){
+    priorStatements.push(c.env.DB.prepare(offlineSeatVacateSQL).bind(...row.vacate),
+     c.env.DB.prepare(offlineCountAuditSQL).bind('observed_seat_vacate',body.id+':'+row.id,1,'update',JSON.stringify(row.before),JSON.stringify({seat:null}),gameId));
+   }
+   for(const row of moves){
+    priorStatements.push(c.env.DB.prepare(offlineSeatRestoreSQL).bind(...row.restore),
+     c.env.DB.prepare(offlineCountAuditSQL).bind('observed_seat_move',body.id+':'+row.id,1,'update',JSON.stringify(row.before),JSON.stringify({after:row.after,move:row.move,rebuy:row.rebuy}),gameId));
+   }
    for(const row of offlineRebuyBindings(gameId,body)){
     priorStatements.push(c.env.DB.prepare(offlineRebuySQL).bind(...row.args),
      c.env.DB.prepare(offlineCountAuditSQL).bind('observed_cash_rebuy',body.id+':'+row.id,1,'insert',JSON.stringify(row.before),JSON.stringify({after:row.after,rebuy:row.rebuy}),gameId));

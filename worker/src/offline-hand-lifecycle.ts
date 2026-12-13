@@ -4,7 +4,7 @@ import {validateHandStartLayout} from './hand-start-layout';
 import {calculateHandPots,distributeTiedPot} from './poker-pot-accounting';
 import {auditHandStacks,type ChipAward} from './poker-stack-audit';
 import {serializeHandCards,revealHandPotAllocations} from './hand-result-pots';
-import {cashRows,observedRebuys,projectCashRebuys,carriedOpening,type CashRow,type ObservedRebuy} from './cash-hand-transition';
+import {cashRows,observedRebuys,observedSeatMoves,projectCashRebuys,carriedOpening,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
 type Context=ReturnType<typeof reviewedHandContext>;
 type Opening=[string,number,number];
 type Layout={capacity:number;dealer:number;sb:number;bb:number;straddle:0|1};
@@ -29,12 +29,13 @@ export function reviewedOfflineStart(raw:unknown){
  const ctx=reviewedHandContext({expected_mode:'full',expected_board:[],expected_pot_chips:0,expected_action_count:0,expected_last_action_id:null,expected_roster:b.expected_roster});
  const hasPrior=b.previous_hand_id!==undefined||b.previous_result_id!==undefined;
  if(hasPrior&&(typeof b.previous_hand_id!=='string'||!b.previous_hand_id||b.previous_hand_id.length>256||b.previous_hand_id===b.client_hand_id||!identifier(b.previous_result_id,'native-result-')||b.expected_hand_no<1))throw Error('Exact previous hand and result identities are required.');
- let cash:null|{before:CashRow[];after:CashRow[];rebuys:ObservedRebuy[]}=null;
- if(b.cash_before!==undefined||b.cash_rebuys!==undefined){
-  const before=cashRows(b.cash_before),rebuys=observedRebuys(b.cash_rebuys,before),after=projectCashRebuys(before,rebuys);
-  if(rebuys.length&&!hasPrior)throw Error('Cash rebuys require a completed previous hand.');
+ let cash:null|{before:CashRow[];after:CashRow[];rebuys:ObservedRebuy[];moves:SeatMove[]}=null;
+ if(b.cash_before!==undefined||b.cash_rebuys!==undefined||b.cash_seat_moves!==undefined){
+  const before=cashRows(b.cash_before),rebuys=observedRebuys(b.cash_rebuys,before);
+  const capacity=layout(b,ctx.roster,true).capacity,moves=observedSeatMoves(b.cash_seat_moves??[],before,capacity),after=projectCashRebuys(before,rebuys,moves,capacity);
+  if((rebuys.length||moves.length)&&!hasPrior)throw Error('Cash rebuys and seat changes require a completed previous hand.');
   if(JSON.stringify(after.map(r=>r.slice(0,3)))!==JSON.stringify(ctx.roster.slice().sort((a,b)=>a[1]-b[1]).map(r=>r.slice(0,3))))throw Error('Projected cash roster differs from the next hand.');
-  cash={before,after,rebuys};
+  cash={before,after,rebuys,moves};
  }
  return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash};
 }
@@ -117,12 +118,12 @@ export type PriorMove=Move&{ordinal:number;created_at:number};
 export function verifyPriorOpening(game:string,b:ReturnType<typeof reviewedOfflineStart>,prior:PriorHand|null,stacks:PriorOpening[],history:PriorMove[]){
  const p=b.predecessor;
  if(!p||!prior||prior.game_id!==game||prior.hand_id!==p.hand||prior.result_id!==p.result||prior.hand_no!==b.previous||prior.mode!=='full'||prior.voided!==0||prior.result_pot!==prior.pot_chips||
-  stacks.length!==b.roster.length||!b.roster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===r[1]&&s.display_name===r[3]))||
+  stacks.length!==b.roster.length||!b.roster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===(b.cash?.before.find(p=>p[0]===r[0])?.[1]??r[1])&&s.display_name===r[3]))||
   history.some(a=>!stacks.some(s=>s.display_name===a.display_name&&(a.user_id===null||s.user_id===a.user_id))))throw Error('The previous confirmed hand or roster changed.');
  const result=revealHandPotAllocations({hole_cards:prior.hole_cards,pot_winners:undefined as ChipAward[]|undefined,uncalled_returns:undefined as {display_name:string;chips:number}[]|undefined});
  if(!result.pot_winners)throw Error('Previous result allocations are unavailable.');
  const audit=auditHandStacks(stacks,history,{pot_winners:result.pot_winners,uncalled_returns:result.uncalled_returns??[]},prior.dealer_seat,b.layout.capacity);
- const expected=carriedOpening(audit.stacks.map(s=>[s.seat_number,s.closing_chips]),b.cash?.rebuys??[]);
+ const expected=carriedOpening(audit.stacks.map(s=>[s.seat_number,s.closing_chips]),b.cash?.rebuys??[],b.cash?.moves??[]);
  if(audit.recorded_pot_chips!==prior.pot_chips||audit.unsettled_pot_chips!==0||!b.opening.every(o=>expected.some(s=>s[0]===o[1]&&s[1]===o[2])))throw Error('Opening counts differ from verified closing stacks plus observed cash rebuys.');
  return {prior,stacks,history};
 }
@@ -179,7 +180,7 @@ export const offlineCashBoundarySQL=`
 export function offlineCashBoundaryBindings(game:string,b:ReturnType<typeof reviewedOfflineStart>){
  if(!b.cash)throw Error('Cash boundary evidence missing.');
  return [b.id,game,b.previous,game,game,game,game,game,game,game,b.cash.before.length,JSON.stringify(b.cash.before),game,
-  JSON.stringify(b.cash.before),JSON.stringify({after:b.cash.after,rebuys:b.cash.rebuys}),game];
+  JSON.stringify(b.cash.before),JSON.stringify({after:b.cash.after,rebuys:b.cash.rebuys,moves:b.cash.moves}),game];
 }
 export const offlineRebuySQL=`
  UPDATE game_players SET buy_ins=?,buy_in_total=?
@@ -190,8 +191,36 @@ export const offlineRebuySQL=`
 export function offlineRebuyBindings(game:string,b:ReturnType<typeof reviewedOfflineStart>){
  if(!b.cash)return [];
  const cash=b.cash;
- return cash.rebuys.map(rebuy=>{
+ return cash.rebuys.filter(rebuy=>!cash.moves.some(m=>m[0]===rebuy[0])).map(rebuy=>{
   const before=cash.before.find(p=>p[1]===rebuy[0])!,after=cash.after.find(p=>p[1]===rebuy[0])!;
   return {id:before[0],before,after,rebuy,args:[after[2],after[3],game,before[0],before[1],before[2],before[3],game,before[0],before[4]]};
+ });
+}
+
+/** Two-phase movement within the SAME D1 batch supports swaps without
+ * temporary duplicate seats. The revision increases for both changes.
+ * Any destination occupied by an unmoved player (including a zero-buy-in
+ * reservation) fails closed. No prior hand roster is ever modified. */
+export const offlineSeatVacateSQL=`
+ UPDATE game_players SET seat_number=NULL
+ WHERE game_id=? AND user_id=? AND seat_number=? AND buy_ins=? AND buy_in_total=?
+ AND cashout IS NULL AND net IS NULL AND settled_at IS NULL
+ AND EXISTS(SELECT 1 FROM game_player_revisions WHERE game_id=? AND user_id=? AND revision=?)
+`;
+export const offlineSeatRestoreSQL=`
+ UPDATE game_players SET seat_number=?,buy_ins=?,buy_in_total=?
+ WHERE game_id=? AND user_id=? AND seat_number IS NULL AND buy_ins=? AND buy_in_total=?
+ AND cashout IS NULL AND net IS NULL AND settled_at IS NULL
+ AND EXISTS(SELECT 1 FROM game_player_revisions WHERE game_id=? AND user_id=? AND revision=?)
+ AND NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND seat_number=? AND user_id<>?)
+`;
+export function offlineSeatMovementBindings(game:string,b:ReturnType<typeof reviewedOfflineStart>){
+ if(!b.cash)return [];
+ const cash=b.cash;
+ return cash.moves.map(move=>{
+  const before=cash.before.find(p=>p[1]===move[0])!,after=cash.after.find(p=>p[0]===before[0])!;
+  return {id:before[0],before,after,move,rebuy:cash.rebuys.find(r=>r[0]===before[1])??null,
+   vacate:[game,before[0],before[1],before[2],before[3],game,before[0],before[4]],
+   restore:[after[1],after[2],after[3],game,before[0],before[2],before[3],game,before[0],before[4]+1,game,after[1],before[0]]};
  });
 }
