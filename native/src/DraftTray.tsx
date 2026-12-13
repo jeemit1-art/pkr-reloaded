@@ -1,3 +1,4 @@
+import {assertIndependentWritable,withOfflineRecordLock,subscribeOfflineRecords} from './offline-session-store';
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import React,{useEffect,useRef,useState} from 'react';
@@ -21,7 +22,7 @@ export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,
  async function run(task:()=>Promise<void>){
   if(lock.current||!live.current)return;
   lock.current=true;setBusy(true);setNote('');
-  try{await task()}catch(e){if(live.current)setNote(e instanceof Error?e.message:'Draft unavailable.')}
+  try{await withOfflineRecordLock(game.id,task)}catch(e){if(live.current)setNote(e instanceof Error?e.message:'Draft unavailable.')}
   finally{lock.current=false;if(live.current)setBusy(false)}
  }
  async function load(){
@@ -33,8 +34,9 @@ export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,
   const drafts=saved.filter((d):d is SeatDraft=>!!d);
   setRows(drafts);onDrafts?.(drafts);blocked(!!drafts.length);
  }
- useEffect(()=>{live.current=true;blocked(true);void run(load);return()=>{live.current=false}},[]);
+ useEffect(()=>{live.current=true;blocked(true);void run(load);const unsubscribe=subscribeOfflineRecords(id=>{if(id===game.id)void run(load);});return()=>{live.current=false;unsubscribe();}},[]);
  async function store(clearCash=false){
+  await assertIndependentWritable(game.id);
   if(!selected||!selected.seat_number)return;
   const saved=await SecureStore.getItemAsync(key(selected.seat_number));
   const previous=saved?readDraft(saved,owner,game,selected.seat_number):undefined;
@@ -47,6 +49,7 @@ export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,
   await load();setNote(previous?'Draft updated; original server revision retained.':'Draft saved on this device only.');
  }
  async function sync(d:SeatDraft){
+  await assertIndependentWritable(game.id);
   const raw=await SecureStore.getItemAsync(key(d.seat));
   if(!raw||JSON.stringify(readDraft(raw,owner,game,d.seat))!==JSON.stringify(d))throw Error('The local draft changed. Reload and review it.');
   const fresh=verifyLive(await getLiveGame(game.id),game.event_id,game.id);
@@ -76,7 +79,7 @@ export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,
  const off=busy||disabled;
  if(!selected&&!rows.length&&!note)return null;
  return <Panel title="On-device drafts" kicker="CASH RECORDS">
-  <Text style={{color:palette.muted}}>Drafts survive app restarts. Reopen a draft to update the amounts without replacing its original server revision. Reconnect and review before synchronising. Drafts do not change club totals.</Text>
+  <Text style={{color:palette.muted}}>Drafts survive app restarts. While paired, use the shared cash panel in the hand journal; independent edits are locked. Reopen a draft to update the amounts without replacing its original server revision. Reconnect and review before synchronising. Drafts do not change club totals.</Text>
   {!!selected&&game.status==='active'&&<><Action label={(rows.some(r=>r.user===selected.user_id&&r.seat===selected.seat_number)?'Update':'Save')+' seat '+selected.seat_number+' draft offline'} disabled={off||!selected.seat_number} onPress={()=>void run(()=>store())}/><Action label="Clear cash-out in local draft" secondary disabled={off||!selected.seat_number} onPress={()=>Alert.alert('Clear draft cash-out?','This only changes the local draft.',[{text:'Cancel'},{text:'Clear',onPress:()=>void run(()=>store(true))}])}/></>}
   {rows.map(d=>{
    const status=draftState(d,game),current=game.players.find(p=>p.user_id===d.user);
@@ -87,7 +90,7 @@ export function DraftTray({game,owner,selected,count,total,cash,restore,blocked,
     {(localOnly||!connected)&&status==='ready'&&current&&<Action label="Reopen saved draft" disabled={off} onPress={()=>restore(d,current)}/>}
     {!localOnly&&connected&&(status==='ready'||status==='partial')&&<Action label="Check server and restore fields" disabled={off} onPress={()=>void run(()=>review(d))}/>}
     {!localOnly&&connected&&status==='ready'&&d.revision!==undefined&&<Action label="Review and synchronise both amounts" disabled={off} onPress={()=>Alert.alert('Synchronise seat '+d.seat+'?', 'Original: '+d.before[0]+' buy-ins / '+currency(d.before[1])+' / Out '+currency(d.before[2])+'\nDraft: '+d.after[0]+' buy-ins / '+currency(d.after[1])+' / Out '+currency(d.after[2])+'. The server must still match the original revision. No payment is made.',[{text:'Cancel'},{text:'Synchronise',onPress:()=>void run(()=>sync(d))}])}/>}
-    <Action label="Discard local draft" secondary disabled={off} onPress={()=>Alert.alert('Discard seat '+d.seat+' draft?','Saved club records stay unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await SecureStore.deleteItemAsync(key(d.seat));await load()})}])}/>
+    <Action label="Discard local draft" secondary disabled={off} onPress={()=>Alert.alert('Discard seat '+d.seat+' draft?','Saved club records stay unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await assertIndependentWritable(game.id);await SecureStore.deleteItemAsync(key(d.seat));await load()})}])}/>
    </View>
   })}
   {!!note&&<Text accessibilityRole="alert" style={{color:palette.ink}}>{note}</Text>}

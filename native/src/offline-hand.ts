@@ -1,3 +1,4 @@
+import {readSessionAux,type SessionAux} from './offline-session-aux.ts';
 import {readHandStage,stageChanged,stageTerms,type HandStage} from './hand-stage.ts';
 import {readEntryPolicy,readTournamentEntries,reviewEntryBatch,type ObservedTournamentEntry,type TournamentEntryPolicy} from './tournament-entry-observations.ts';
 import {readEliminations,tournamentContinuation,type ObservedElimination} from './tournament-hand-transition.ts';
@@ -17,7 +18,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;guests?:ObservedGuest[];tournamentGuests?:ObservedGuest[];lateRegistration?:true;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;guestCapable?:true;cashGuestPrefix?:ObservedGuest[];peer?:PeerAuthority;tournamentGuestTerms?:TournamentGuestTerms;tournamentGuestCutoff?:number;tournamentGuestClosed?:true;tournamentGuestPrefix?:ObservedGuest[];tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;stage?:HandStage;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;guests?:ObservedGuest[];tournamentGuests?:ObservedGuest[];lateRegistration?:true;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[];eliminations?:ObservedElimination[];entries?:ObservedTournamentEntry[]}};cash?:CashRow[];cashIdentityVersion?:2;guestCapable?:true;cashGuestPrefix?:ObservedGuest[];peer?:PeerAuthority;aux?:SessionAux;tournamentGuestTerms?:TournamentGuestTerms;tournamentGuestCutoff?:number;tournamentGuestClosed?:true;tournamentGuestPrefix?:ObservedGuest[];tournamentEntriesRevision?:string;tournamentEntryPolicy?:TournamentEntryPolicy;stage?:HandStage;tournamentEntryPrefix?:ObservedTournamentEntry[];termsCapable?:true;anteCapable?:true;stack?:StackEvidence;result?:LocalResult;terminal?:{eliminations:ObservedElimination[];survivor:string}};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -131,6 +132,7 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
    if(!['primary','retired'].includes(p.role)||!Array.isArray(o)||o.length<1||o.length>3||o.some(x=>!x||!/^([a-f0-9]{32})$/.test(x.pair)||!/^[a-f0-9]{64}$/.test(x.secret)||x.pair===p.pair||x.secret===p.secret||!privateIP(x.target)||x.target===l.source||x.target===l.target||!n(x.acknowledged)||x.acknowledged>l.sequence)||new Set(o.map(x=>x.pair)).size!==o.length||new Set(o.map(x=>x.secret)).size!==o.length||new Set(o.map(x=>x.target)).size!==o.length)throw Error('Invalid read-only observer pairing.');
   }
  }
+ if(r.aux!==undefined)readSessionAux(r.aux,r,now,allowExpired);
  const tGuests=r.tournamentGuestPrefix??[],tBatch=r.start?.tournamentGuests??[];
  if(r.tournamentGuestCutoff!==undefined&&(!r.tournamentGuestTerms||!n(r.tournamentGuestCutoff)||r.tournamentGuestCutoff>100||r.stage&&r.tournamentGuestCutoff>r.stage.levels.length))throw Error('Invalid tournament registration cutoff.');
  if(r.tournamentGuestClosed!==undefined&&(r.tournamentGuestClosed!==true||!r.tournamentGuestTerms))throw Error('Invalid registration closure.');

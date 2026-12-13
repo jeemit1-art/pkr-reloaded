@@ -1,3 +1,4 @@
+import {assertAuxContinuity} from './offline-session-aux.ts';
 import {readHandQueue,queueTail,replaceQueueTail,type HandQueue} from './offline-hand-queue.ts';
 import {maxPeerPayload,privateAddress,readPair,noPeer,originalBase,type Pair} from './peer-hand-transfer.ts';
 import type {PeerAuthority} from './offline-hand.ts';
@@ -27,6 +28,7 @@ export function advanceLivePrimary(before:HandQueue,next:HandQueue,now=Date.now(
  const p=queueTail(before).peer;
  if(!p?.live||!primaryReady(before))throw Error('The latest checkpoint has not been acknowledged. Retry replication before recording again.');
  if(before.session!==next.session||before.owner!==next.owner||before.id!==next.id||before.room!==next.room||next.at!==before.at||next.hands.length<before.hands.length||next.hands.length>before.hands.length+1||!equal(before.hands.slice(0,-1).map(noPeer),next.hands.slice(0,before.hands.length-1).map(noPeer))||next.hands[before.hands.length-1]?.hand!==queueTail(before).hand)throw Error('The paired journal cannot remove or replace previous hands.');
+ assertAuxContinuity(before,next);
  return update(next,{...p,live:{...p.live,sequence:p.live.sequence+1}},now);
 }
 export function retireLivePrimary(q:HandQueue,now=Date.now()){
@@ -60,6 +62,7 @@ export function readLiveCheckpoint(current:HandQueue,raw:string,localIP:string,n
   if(f.sequence!==1||f.kind!=='checkpoint'||current.hands.length!==1||!equal(originalBase(incoming.hands[0]),originalBase(current.hands[0]))||!incoming.hands[0].start&&incoming.hands[0].hand!==current.hands[0].hand)throw Error('The first checkpoint does not match the prepared game.');
  }else{
   const old=p.live!;
+  assertAuxContinuity(current,incoming);
   if(f.source!==old.source||f.target!==old.target||f.sequence<old.sequence||f.sequence>old.sequence+1)throw Error('Checkpoint is stale, missing or from another source.');
   if(f.sequence===old.sequence){
    if(f.kind!==(p.role==='released'?'release':'checkpoint')||!equal(canonical(current),canonical(incoming)))throw Error('Two different histories have the same checkpoint sequence.');

@@ -126,3 +126,42 @@ test('one primary, recovery standby and extra read-only observer must acknowledg
  assert.equal(readLiveCheckpoint(saved.next,liveFrame(retired,now,pair.pair),ip2,now).released,true);
  assert.throws(()=>beginLivePrimary(source,pair,ip1,ip2,now,[{...other,target:ip2}]));
 });
+
+import {cashAuxSnapshot,putSharedDraft,dropSharedDraft,changeSharedClock,auxScope} from '../src/offline-session-aux.ts';
+import {replaceQueueTail,readHandQueue} from '../src/offline-hand-queue.ts';
+test('shared cash draft is durable in the same sequence and cannot be dropped or rebased',()=>{
+ const source=prepared('one','native-hand-00000000-0000-4000-8000-000000000001');
+ const t=queueTail(source),aux={v:1,cash:{snapshot:cashAuxSnapshot(t),initial:[],drafts:[]}};
+ const q=replaceQueueTail(source,t,{...t,aux},now);
+ const target=standbyQueue(prepared('two','native-hand-00000000-0000-4000-8000-000000000002'),pair,now);
+ let primary=beginLivePrimary(q,pair,ip1,ip2,now),raw=liveFrame(primary,now);
+ let backup=readLiveCheckpoint(target,raw,ip2,now).next;
+ primary=acknowledgeLivePrimary(primary,ack(raw,1),sha(raw),now);
+ const last=queueTail(primary),a=putSharedDraft(last.aux,last,1,[2,2000,null],now+1);
+ const changed=replaceQueueTail(primary,last,{...last,aux:a},now+1);
+ primary=advanceLivePrimary(primary,changed,now+1);raw=liveFrame(primary,now+1);
+ backup=readLiveCheckpoint(backup,raw,ip2,now+1).next;
+ assert.deepEqual(queueTail(backup).aux.cash.drafts[0].after,[2,2000,null]);
+ assert.equal(queueTail(backup).aux.cash.drafts[0].revision,2);
+ assert.equal(queueTail(emergencyPromote(backup,true,now+2)).aux.cash.drafts.length,1);
+ const {aux:ignored,...missing}=queueTail(backup);
+ const bad=JSON.parse(raw);delete bad.queue.hands[0].aux;
+ assert.throws(()=>readLiveCheckpoint(backup,JSON.stringify(bad),ip2,now+2));
+ assert.equal(dropSharedDraft(a,last,1,now+2).cash.drafts.length,0);
+});
+test('shared tournament clock retains the original server clock and pause across devices',()=>{
+ const game={...g,format:'tournament',tournament_entries_revision:'a'.repeat(64),eliminated_player_ids:[]};
+ const source=singleHandQueue(prepareNextHand(game,'host','one','native-hand-00000000-0000-4000-8000-000000000001',hash,rh,now));
+ const target=standbyQueue(singleHandQueue(prepareNextHand(game,'host','two','native-hand-00000000-0000-4000-8000-000000000002',hash,rh,now)),pair,now);
+ const t=queueTail(source),clock={v:1,session:auxScope,owner:'host',id:'g',room:'r',at:now,base:['running',1,1,0],levels:[[1,5,10,0,900,0]],entries:[],eliminations:[],seats:[['a',1,1,1000,null],['b',2,1,1000,null]],local:{status:'running',level:1,elapsed:9,anchor:now}};
+ const q=replaceQueueTail(source,t,{...t,aux:{v:1,clock:{initial:clock,record:clock}}},now);
+ let primary=beginLivePrimary(q,pair,ip1,ip2,now),raw=liveFrame(primary,now);
+ let backup=readLiveCheckpoint(target,raw,ip2,now).next;
+ primary=acknowledgeLivePrimary(primary,ack(raw,1),sha(raw),now);
+ const last=queueTail(primary),a=changeSharedClock(last.aux,last,'pause',now+1000);
+ primary=advanceLivePrimary(primary,replaceQueueTail(primary,last,{...last,aux:a},now+1000),now+1000);
+ raw=liveFrame(primary,now+1000);backup=readLiveCheckpoint(backup,raw,ip2,now+1000).next;
+ assert.equal(queueTail(backup).aux.clock.record.local.status,'paused');
+ assert.equal(queueTail(backup).aux.clock.record.local.elapsed,10);
+ assert.deepEqual(queueTail(backup).aux.clock.record.base,clock.base);
+});

@@ -1,3 +1,6 @@
+import {handRecoveryCache as cache,clockRecoveryCache,withOfflineRecordLock,captureSharedRecords,restoreSharedRecords,notifyOfflineRecords} from './offline-session-store';
+import {auxCashGame,putSharedDraft,dropSharedDraft,changeSharedClock} from './offline-session-aux';
+import {prepareClock,projectClock} from './offline-clock';
 import {beginLivePrimary,advanceLivePrimary,primaryReady,liveTargets,liveFullyAcknowledged,retireLivePrimary,liveFrame,acknowledgeLivePrimary,readLiveCheckpoint,emergencyPromote,confirmLiveRelease} from './peer-live-replication';
 import {standbyQueue,retireQueue,outgoingCheckpoint,receiveCheckpoint,readPair,privateAddress} from './peer-hand-transfer';
 import {newPeerPair,sendCheckpoint,receiveEncryptedCheckpoint,peerLanAvailable} from './peer-lan';
@@ -10,7 +13,6 @@ import {readBlindTerms} from './poker/hand-blind-terms.ts';
 
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,AppState,Text,TextInput,View} from 'react-native';
-import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {useTheme} from './theme';
 import {Action,Panel} from './NativeWorkspace';
@@ -18,7 +20,6 @@ import {getOfflineScope,getMe,getRoomDetail,getLiveGame,getHands,getStackBaselin
 import {verifyLive,parseCount,parseCents} from './host-records';
 import {parseBoard} from './game-tools-logic';
 import {offlineLifetime} from './offline-cache';
-import {shardedHandCache} from './sharded-hand-cache';
 import {actionFingerprint,handRoster,cashHandSnapshot,rosterFingerprint,journalRosterFingerprint,tournamentEntryRevision,tournamentRegistrationAvailable,checkCashHand,prepareHand,prepareNextHand,startLocalHand,confirmExpiredBoundary,pendingBoundary,recordLocalResult,recordTournamentFinish,terminalReadback,clearLocalResult,readHandJournal,pendingHand,addObservation,setObservedBoard,observedPot,handPrefix,observedContext,observedStreets,observedActions,type HandJournal,type Observation} from './offline-hand';
 
 import {localLayout,withVerifiedStacks,localAccounting,localCompletion,resultAccounting,confirmedEvidence,resultMatches,type LocalOpening} from './offline-hand-accounting';
@@ -27,10 +28,8 @@ import {singleHandQueue,readHandQueue,queueTail,pendingQueue,replaceQueueTail,ap
 
 import {originalCashRows,removeCashGuests,readTournamentGuestTerms,type ObservedGuest,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
 
-const storage={get:(k:string)=>SecureStore.getItemAsync(k),set:(k:string,v:string)=>SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}),remove:(k:string)=>SecureStore.deleteItemAsync(k)};
 // Pending observations must not be evicted merely because the offline lease
 // expired. They remain available for authenticated online reconciliation.
-const cache=shardedHandCache(storage,'pkr_hands_'+nativeEnvironment);
 export const clearOfflineHands=()=>cache.clear();
 const digest=(s:string)=>Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,s);
 const receipts=(t:TournamentReview)=>receiptRows(t.rebuys.map(r=>[r.id,r.player_name,r.type,r.chips,r.amount_paid,r.created_at]));
@@ -49,6 +48,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  const [guestName,setGuestName]=useState(''),[guestSeat,setGuestSeat]=useState(''),[guestChips,setGuestChips]=useState(''),[guestCash,setGuestCash]=useState('');
  const [peerAddress,setPeerAddress]=useState(''),[peerCode,setPeerCode]=useState(''),[localAddress,setLocalAddress]=useState(''),[observerCodes,setObserverCodes]=useState(''),[listening,setListening]=useState(false);
  const listenFlag=useRef(false);
+ const [auxSeat,setAuxSeat]=useState(''),[auxCount,setAuxCount]=useState(''),[auxIn,setAuxIn]=useState(''),[auxOut,setAuxOut]=useState('');
  const active=useRef(false),lock=useRef(false);
  useEffect(()=>{
   let live=true;active.current=true;onBlocked?.(true);setLoaded(false);
@@ -102,6 +102,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   if(cash)next=readHandJournal(JSON.stringify({...next,cash,cashIdentityVersion:2}),scope);
   if(next.tournamentEntriesRevision){
    const t=await getTournament(g.id),state=t.state,level=t.levels.find(l=>l.level_num===state?.current_level);
+   if(state?.status==='running'||state?.status==='paused')await withOfflineRecordLock(g.id,async()=>{const saved=await clockRecoveryCache.list(scope,Date.now(),true);if(saved.damaged)throw Error('Review damaged local clock records.');if(!saved.rows.some(x=>x.id===g.id)){const clock=prepareClock(g,t,memberId,scope);await clockRecoveryCache.save(scope,g.id,clock.at,JSON.stringify(clock));notifyOfflineRecords(g.id);}});
    if(await digest(JSON.stringify(receipts(t)))!==next.tournamentEntriesRevision)throw Error('Tournament receipts changed during preparation. Refresh.');
    if(g.offline_guests_enabled&&(next.start?.previous===0||g.hand_stage_enabled&&g.hand_terms_enabled)&&state?.game_id===g.id&&state.status==='running'&&(next.start?.previous===0?state.current_level===1:state.current_level<=(t.late_registration_cutoff??1))&&level?.is_break===0&&t.rebuys.length===0&&t.eliminations.length===0&&g.players.filter(p=>p.buy_ins>0).every(p=>p.buy_ins===1&&p.buy_in_total===state.buy_in_amount&&p.seat_number!==null)&&state.total_chips_in_play===g.players.filter(p=>p.buy_ins>0).length*state.starting_chips){
     next=readHandJournal(JSON.stringify({...next,tournamentGuestTerms:readTournamentGuestTerms([state.starting_chips,state.buy_in_amount]),...(t.late_registration_cutoff!==undefined?{tournamentGuestCutoff:t.late_registration_cutoff}:{})}),scope);
@@ -129,6 +130,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  }
  async function storeQueue(expected:HandQueue,next:HandQueue|null){
   const authority=queueTail(expected).peer;
+  if(!next&&queueTail(expected).aux)throw Error('Restore shared cash or clock records before discarding the journal.');
   if(authority){
    if(!next||!primaryReady(expected))throw Error('This device has no recording authority, or its latest backup has not acknowledged the checkpoint.');
    next=advanceLivePrimary(expected,next);
@@ -142,12 +144,14 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
    setRecords(rows=>next?rows.map(x=>x.id===next.id?next:x):rows.filter(x=>x.id!==expected.id));
    onBlocked?.(remaining.some(pendingQueue));
   }
+  notifyOfflineRecords(expected.id);
   if(next&&authority?.role==='primary')await replicateLive(next);
  }
  async function storePeer(expected:HandQueue,next:HandQueue){
   await assertQueue(expected);
   await cache.save(next.session,next.id,next.at,JSON.stringify(next),JSON.stringify(expected));
   if(active.current){setRecords(rows=>rows.map(x=>x.id===next.id?next:x));onBlocked?.(true);}
+  notifyOfflineRecords(next.id);
  }
  async function replicateLive(queue:HandQueue){
   const peer=queueTail(queue).peer;
@@ -169,8 +173,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  async function startLive(queue:HandQueue){
   if(!peerLanAvailable)throw Error('A native PKR local-network build is required.');
   const observers=observerCodes.trim()?observerCodes.trim().split(/\r?\n/).map(line=>{const [target,code,...rest]=line.trim().split(/\s+/);if(!target||!code||rest.length)throw Error('Enter one observer IP and pairing code per line.');return {...readPair(code),target:privateAddress(target)};}):[];
-  const next=beginLivePrimary(queue,readPair(peerCode),localAddress,peerAddress,Date.now(),observers);
-  await storePeer(queue,next);await replicateLive(next);
+  const next=await withOfflineRecordLock(queue.id,async()=>{const withAux=await captureSharedRecords(queue);const paired=beginLivePrimary(withAux,readPair(peerCode),localAddress,peerAddress,Date.now(),observers);await storePeer(queue,paired);return paired;});
+  await replicateLive(next);
   setNote('Live standby confirmed. Every new local hand change must be acknowledged before recording continues.');
  }
  async function releaseLive(queue:HandQueue){
@@ -211,13 +215,12 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  async function makeStandby(queue:HandQueue){
   if(!peerLanAvailable)throw Error('A native PKR local-network build is required.');
   const pair=await newPeerPair();
-  await storePeer(queue,standbyQueue(queue,pair));
+  await withOfflineRecordLock(queue.id,async()=>{await captureSharedRecords(queue,true);await storePeer(queue,standbyQueue(queue,pair));});
   setNote('Standby reserved. Share its pairing code in person with the source host.');
  }
  async function sendPeer(queue:HandQueue){
   if(!peerLanAvailable)throw Error('A native PKR local-network build is required.');
-  const ip=privateAddress(peerAddress),pair=readPair(peerCode),retired=retireQueue(queue,pair);
-  await storePeer(queue,retired);
+  const ip=privateAddress(peerAddress),pair=readPair(peerCode),retired=await withOfflineRecordLock(queue.id,async()=>{const withAux=await captureSharedRecords(queue);const next=retireQueue(withAux,pair);await storePeer(queue,next);return next;});
   await sendCheckpoint(ip,outgoingCheckpoint(retired),pair);
   setNote('Encrypted checkpoint sent. This source remains fenced; check that the standby has confirmed import.');
  }
@@ -364,6 +367,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   while(remaining&&pendingHand(remaining.hands[0])){
    const current:HandQueue=remaining,hand=current.hands[0];
    if(queueTail(current).peer)throw Error('Recording authority is reserved or transferred to another device.');
+   if(queueTail(current).aux)throw Error('Restore shared cash or clock records before reviewing the queued hands.');
    await assertQueue(current);
    await reconcile(hand);
    const next=removeConfirmedHand(current,hand.hand);
@@ -374,6 +378,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   if(active.current){setNote(confirmed+' local hand(s) confirmed by PKR in sequence. Any unstarted preparation and observed boundary changes remain on this device. Confirm opening counts before synchronising the next hand.');setAttempt(n=>n+1);}
  }
  const field=(label:string,value:string,onChangeText:(s:string)=>void)=><View style={{gap:4}}><Text style={{color:palette.muted}}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} autoCapitalize="none" style={{minHeight:48,padding:10,color:palette.ink,backgroundColor:palette.field}}/></View>;
+ let auxClock:ReturnType<typeof projectClock>|undefined;
+ try{if(r?.aux?.clock)auxClock=projectClock(r.aux.clock.record,tick);}catch{/* retain expired shared clock */}
  const off=busy||disabled||!loaded||!!r?.peer&&!primaryReady(q);
  const peerOff=busy||disabled||!loaded||expired||!peerLanAvailable;
  const accounting=r?.stack?localAccounting(r):null;
@@ -404,6 +410,12 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     {r.peer?.role==='retired'&&<Text style={{color:palette.ink}}>Source fenced. Do not continue recording here. Retry only to the same standby.</Text>}
    </View>
    <Text style={{color:palette.muted}}>{q.hands.length} local hand(s) prepared or queued · {offlineHandLimit} maximum before reconciliation</Text>
+   {r.aux&&<View style={{gap:8}}><Text style={{color:palette.ink,fontWeight:'800'}}>Shared cash and tournament records</Text><Text style={{color:palette.muted}}>These observations travel with every acknowledged hand checkpoint. Independent editors remain locked until the recording device restores the shared records. No payment is made.</Text>
+    {r.aux.cash&&<><Text style={{color:palette.muted}}>Original verified cash seats: {auxCashGame(r.aux.cash.snapshot).players.map(p=>p.seat_number).join(', ')}</Text>{r.aux.cash.drafts.map(d=><View key={d.seat} style={{gap:4}}><Text style={{color:palette.ink}}>Seat {d.seat} · {d.after[0]} entries · AUD {(d.after[1]/100).toFixed(2)} · out {d.after[2]===null?'not recorded':(d.after[2]/100).toFixed(2)}</Text><Action label={'Edit seat '+d.seat+' shared draft'} secondary disabled={off||expired} onPress={()=>{setAuxSeat(String(d.seat));setAuxCount(String(d.after[0]));setAuxIn((d.after[1]/100).toFixed(2));setAuxOut(d.after[2]===null?'':(d.after[2]/100).toFixed(2));}}/><Action label={'Discard seat '+d.seat+' shared draft'} secondary disabled={off||expired} onPress={()=>Alert.alert('Discard shared draft?','The original server record stays unchanged.',[{text:'Cancel'},{text:'Discard',onPress:()=>void run(()=>persist(r,{...r,aux:dropSharedDraft(r.aux!,r,d.seat)}))}])}/></View>)}
+     {field('Shared cash seat',auxSeat,setAuxSeat)}{field('Recorded entry count',auxCount,setAuxCount)}{field('Recorded total in (AUD)',auxIn,setAuxIn)}{field('Recorded total out (blank = not recorded)',auxOut,setAuxOut)}<Action label="Save shared cash draft" disabled={off||expired} onPress={()=>void run(()=>persist(r,{...r,aux:putSharedDraft(r.aux!,r,parseCount(auxSeat,1,15),[parseCount(auxCount,0,1000),parseCents(auxIn),auxOut.trim()?parseCents(auxOut):null])}))}/></>}
+    {r.aux.clock&&<><Text style={{color:palette.ink,fontWeight:'600'}}>{auxClock?'Shared clock · stage '+auxClock.level+' · '+Math.floor(auxClock.remaining/60)+':'+String(auxClock.remaining%60).padStart(2,'0')+' · '+auxClock.status:'Shared clock retained; recovery lease expired or device time differs.'}</Text>{auxClock&&<><Action label={auxClock.status==='running'?'Pause shared clock':'Resume shared clock'} disabled={off||expired||auxClock.finished&&auxClock.status==='paused'} onPress={()=>void run(()=>persist(r,{...r,aux:changeSharedClock(r.aux!,r,auxClock!.status==='running'?'pause':'resume')}))}/><Action label="Next shared blind stage" secondary disabled={off||expired||auxClock.level===r.aux.clock.record.levels.length} onPress={()=>void run(()=>persist(r,{...r,aux:changeSharedClock(r.aux!,r,'next')}))}/></>}</>}
+    {!r.peer&&<Action label="Restore shared records to local editors" secondary disabled={off} onPress={()=>Alert.alert('Restore acknowledged shared records?','Existing conflicting independent records will not be overwritten. Restore locally, then review the original revisions before synchronising to PKR.',[{text:'Cancel'},{text:'Restore',onPress:()=>void run(()=>withOfflineRecordLock(q.id,async()=>{const next=await restoreSharedRecords(q);await storeQueue(q,next);setNote('Shared records restored and read back. Review the cash or clock editor separately.');}))}])}/>}
+   </View>}
    {q.hands.slice(0,-1).map(h=><Text key={h.hand} style={{color:palette.ink}}>Hand {h.number} · observed result saved · awaiting ordered reconciliation</Text>)}
    <Text style={{color:palette.ink,fontWeight:'800'}}>Hand {r.number} · {r.mode} · {observedPot(r)} locally recorded pot chips</Text>
    <Text style={{color:palette.muted}}>{r.actions.length} observed actions awaiting review.{r.stack?.layout.nominal_ante?' · Ante '+r.stack.layout.nominal_ante+(r.stack.layout.nominal_ante_mode==='big_blind_first'?' chips, BB first.':' chips per player.'):''} {expired?'Recovery lease expired; records retained for online review.':'12-hour offline recovery.'}</Text>
@@ -485,8 +497,8 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     </>}
    </>}
    {r.actions.slice(-20).map(a=><Text key={a.id} style={{color:palette.ink}}>Seat {a.seat} · {a.street} · {a.action} · {a.chips}</Text>)}
-   {connected&&q.hands.some(pendingHand)&&<Action label="Review and synchronise queued hands" disabled={off||!!r.peer} onPress={()=>Alert.alert('Review local hand queue?',q.hands.filter(pendingHand).length+' pending hand(s). PKR confirms the oldest first and stops on a conflict or uncertain write. Remaining hands stay on this device.',[{text:'Cancel'},{text:'Synchronise',onPress:()=>void run(()=>review(q))}])}/>}
-   <Action label="Discard local hand queue" secondary disabled={off||!!r.peer} onPress={()=>Alert.alert('Discard local observations?','This permanently removes all queued observations for this table. Already saved server records remain unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await storeQueue(q,null);if(active.current)setAttempt(n=>n+1)})}])}/>
+   {connected&&q.hands.some(pendingHand)&&<Action label="Review and synchronise queued hands" disabled={off||!!r.peer||!!r.aux} onPress={()=>Alert.alert('Review local hand queue?',q.hands.filter(pendingHand).length+' pending hand(s). PKR confirms the oldest first and stops on a conflict or uncertain write. Remaining hands stay on this device.',[{text:'Cancel'},{text:'Synchronise',onPress:()=>void run(()=>review(q))}])}/>}
+   <Action label="Discard local hand queue" secondary disabled={off||!!r.peer||!!r.aux} onPress={()=>Alert.alert('Discard local observations?','This permanently removes all queued observations for this table. Already saved server records remain unchanged.',[{text:'Cancel'},{text:'Discard',style:'destructive',onPress:()=>void run(async()=>{await storeQueue(q,null);if(active.current)setAttempt(n=>n+1)})}])}/>
   </>}
   {!!note&&<Text accessibilityRole="alert" style={{color:palette.ink}}>{note}</Text>}
  </Panel>

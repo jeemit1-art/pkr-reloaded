@@ -1,3 +1,4 @@
+import {validateAuxQueue} from './offline-session-aux.ts';
 import {readHandStage,advanceHandStage,type HandStage} from './hand-stage.ts';
 import {reviewEntryBatch,readEntryPolicy,type ObservedTournamentEntry} from './tournament-entry-observations.ts';
 import {tournamentContinuation,type ObservedElimination} from './tournament-hand-transition.ts';
@@ -10,7 +11,7 @@ import {sessionHandLimit} from './sharded-hand-cache.ts';
 export const offlineHandLimit=sessionHandLimit;
 export type HandQueue={v:2;session:string;owner:string;id:string;room:string;at:number;hands:HandJournal[]};
 export const queueTail=(q:HandQueue)=>q.hands[q.hands.length-1];
-export const pendingQueue=(q:HandQueue)=>q.hands.some(h=>!!h.peer||pendingHand(h)||pendingBoundary(h));
+export const pendingQueue=(q:HandQueue)=>q.hands.some(h=>!!h.peer||!!h.aux||pendingHand(h)||pendingBoundary(h));
 export function singleHandQueue(h:HandJournal):HandQueue{return {v:2,session:h.session,owner:h.owner,id:h.id,room:h.room,at:h.at,hands:[h]};}
 function closing(h:HandJournal):LocalOpening[]{
  if(!h.result||!h.stack)throw Error('Record the actual previous full-hand result before continuing.');
@@ -71,6 +72,7 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
    if(!equal(c.opening,expected.opening)||!equal(h.cash,expected.cash)||!equal(h.roster,expected.roster)||!equal(c.rebuys??[],expected.rebuys)||!equal(c.moves??[],expected.moves)||!equal(c.eliminations??[],expected.eliminations)||!equal(c.entries??[],expected.entries)||!equal(h.tournamentEntryPrefix??[],expected.prefix))throw Error('Local chip or cash continuity changed.');
   }
  }
+ validateAuxQueue(q,now,allowExpired);
  return q;
 }
 export function replaceQueueTail(q:HandQueue,record:HandJournal,next:HandJournal,now=Date.now(),allowExpired=false){
@@ -90,14 +92,15 @@ export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=D
  const evidence=followingEvidence(prev,rebuys,moves,eliminations,entries,stage),policy=entryPolicyForStage(prev,stage);
  const dealer=suggestNextDealer(prev.stack.layout.capacity,evidence.roster.map(p=>p[1]),prev.stack.layout.dealer_seat);
  const next:HandJournal={v:1,session:q.session,owner:q.owner,id:q.id,room:q.room,at:q.at,hand:handId,number:prev.number+1,mode:'full',
-  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),...(prev.guestCapable?{guestCapable:true}:{}),...(prev.cashGuestPrefix?.length?{cashGuestPrefix:prev.cashGuestPrefix}:{}),...(prev.tournamentGuestTerms?{tournamentGuestTerms:prev.tournamentGuestTerms,...(prev.tournamentGuestCutoff!==undefined?{tournamentGuestCutoff:prev.tournamentGuestCutoff}:{}),...(prev.tournamentGuestClosed||!stage||stage.after[1]>(prev.tournamentGuestCutoff??1)||evidence.entries.length||evidence.eliminations.length?{tournamentGuestClosed:true as const}:{})}:{}),...(prev.tournamentGuestPrefix?.length?{tournamentGuestPrefix:prev.tournamentGuestPrefix}:{}),...(prev.peer?{peer:prev.peer}:{}),...(prev.termsCapable?{termsCapable:true}:{}),...(prev.anteCapable?{anteCapable:true}:{}),...(prev.tournamentEntriesRevision?{tournamentEntriesRevision:prev.tournamentEntriesRevision}:{}),...(policy?{tournamentEntryPolicy:policy}:{}),...(stage?{stage}:{}),...(evidence.prefix.length?{tournamentEntryPrefix:evidence.prefix}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
+  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),...(prev.guestCapable?{guestCapable:true}:{}),...(prev.cashGuestPrefix?.length?{cashGuestPrefix:prev.cashGuestPrefix}:{}),...(prev.tournamentGuestTerms?{tournamentGuestTerms:prev.tournamentGuestTerms,...(prev.tournamentGuestCutoff!==undefined?{tournamentGuestCutoff:prev.tournamentGuestCutoff}:{}),...(prev.tournamentGuestClosed||!stage||stage.after[1]>(prev.tournamentGuestCutoff??1)||evidence.entries.length||evidence.eliminations.length?{tournamentGuestClosed:true as const}:{})}:{}),...(prev.tournamentGuestPrefix?.length?{tournamentGuestPrefix:prev.tournamentGuestPrefix}:{}),...(prev.peer?{peer:prev.peer}:{}),...(prev.aux?{aux:prev.aux}:{}),...(prev.termsCapable?{termsCapable:true}:{}),...(prev.anteCapable?{anteCapable:true}:{}),...(prev.tournamentEntriesRevision?{tournamentEntriesRevision:prev.tournamentEntriesRevision}:{}),...(policy?{tournamentEntryPolicy:policy}:{}),...(stage?{stage}:{}),...(evidence.prefix.length?{tournamentEntryPrefix:evidence.prefix}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
   start:{capacity:prev.stack.layout.capacity,previous:prev.number,...(dealer!==null?{dealer_hint:dealer}:{}),continuation:{hand:prev.hand,result:prev.result.id,opening:evidence.opening,...(evidence.rebuys.length?{rebuys:evidence.rebuys}:{}),...(evidence.moves.length?{moves:evidence.moves}:{}),...(evidence.eliminations.length?{eliminations:evidence.eliminations}:{}),...(evidence.entries.length?{entries:evidence.entries}:{})}}};
- const {peer,...previous}=prev;
+ const {peer,aux,...previous}=prev;
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands.slice(0,-1),previous,next]}),q.session,now);
 }
 // Remove only the oldest explicitly read-back-confirmed hand. The remaining
 // queue is still one crash-safe cache record and retains its original lease.
 export function removeConfirmedHand(q:HandQueue,hand:string,now=Date.now()):HandQueue|null{
+ if(queueTail(q).aux)throw Error('Restore shared cash or clock records before removing confirmed hands.');
  if(q.hands[0].hand!==hand||!pendingHand(q.hands[0]))throw Error('Reconcile local hands in order.');
  return q.hands.length===1?null:readHandQueue(JSON.stringify({...q,hands:q.hands.slice(1)}),q.session,now,true);
 }
