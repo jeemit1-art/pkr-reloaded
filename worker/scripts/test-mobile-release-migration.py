@@ -22,7 +22,13 @@ needle="INSERT INTO settlements(id,game_id,idempotency_key,payload_json)\n    VA
 guard=source.split(needle,1)
 assert len(guard)==2
 sql=needle+guard[1].split("\x60).bind",1)[0]
-params=("settlement","missing","missing","missing","missing","missing","missing","missing","missing","missing",2,json.dumps([]),"missing","native-close-fixture000000","{}")
+# Expand the exact shared SQL expression used by the Worker template.
+receipts=(root/"src/reopen-cash.ts").read_text().split("export const receiptsSQL=\x60",1)[1].split("\x60",1)[0]
+assert sql.count("${receiptsSQL}")==1
+sql=sql.replace("${receiptsSQL}",receipts)
+def bindings(game,roster,evidence):
+ return ("settlement",game,game,game,game,game,game,evidence,game,game,game,len(roster),json.dumps(roster),game,"native-close-fixture000000","{}")
+params=bindings("missing",[],"[]")
 assert sql.count("?")==len(params)
 try:
  db.execute(sql,params)
@@ -31,3 +37,27 @@ except sqlite3.IntegrityError:
 else: raise AssertionError("Missing active reviewed game allowed settlement")
 assert db.execute("SELECT COUNT(*) FROM settlements").fetchone()[0]==0
 print("PASS: mobile schema, request uniqueness, unactivated alias store, and reviewed settlement guard (in-memory).")
+
+db.executescript("""
+ INSERT INTO users(id,name,email,google_sub) VALUES('h','Fixture','h@fixture.invalid','mock');
+ INSERT INTO events(id,name,host_id,buy_in) VALUES('room','Fixture','h',1000);
+ INSERT INTO games(id,event_id,scheduled_at,status) VALUES('g','room',123,'active');
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total,cashout)
+ VALUES('g','a','A',1,1,1000,0),('g','b','B',2,1,1000,2000);
+ INSERT INTO paid_carryover(game_id,from_user,to_user,amount,paid_at) VALUES('g','a','b',1000,123);
+""")
+db.row_factory=sqlite3.Row
+roster=[dict(row) for row in db.execute("SELECT * FROM game_players WHERE game_id='g'")]
+evidence=db.execute(receipts,("g",)).fetchone()[0]
+assert json.loads(evidence)[0]["paid_at"]==123
+db.execute("UPDATE paid_carryover SET paid_at=456 WHERE game_id='g'")
+try:
+ db.execute(sql,bindings("g",roster,evidence))
+except sqlite3.IntegrityError:
+ pass
+else: raise AssertionError("Changed receipt allowed stale settlement")
+assert db.execute("SELECT COUNT(*) FROM settlements").fetchone()[0]==0
+current=db.execute(receipts,("g",)).fetchone()[0]
+db.execute(sql,bindings("g",roster,current))
+assert db.execute("SELECT COUNT(*) FROM settlements").fetchone()[0]==1
+print("PASS: changed payment evidence rejects a stale close and a fresh review succeeds.")
