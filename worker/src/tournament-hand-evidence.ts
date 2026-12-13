@@ -40,6 +40,8 @@ export const offlineTournamentEntryCreditSQL=`
  AND (SELECT COUNT(*) FROM game_players p WHERE p.game_id=tournament_state.game_id AND p.display_name=? AND p.buy_ins>0 AND NOT EXISTS(SELECT 1 FROM tournament_eliminations e WHERE e.game_id=p.game_id AND e.player_name=p.display_name))=1
  AND EXISTS(SELECT 1 FROM game_players p WHERE p.game_id=tournament_state.game_id AND p.user_id=? AND p.seat_number=? AND p.display_name=? AND p.buy_ins>0)
 `;
+// The paused variant is usable only after the stage guard in the same batch.
+export const offlineStagedEntryCreditSQL=offlineTournamentEntryCreditSQL.replace("status='running'","status IN ('running','paused')");
 export const offlineTournamentEntryReceiptSQL=`
  INSERT INTO tournament_rebuys(id,game_id,player_name,type,chips,amount_paid,created_at)
  SELECT ?,?,?,?,?,?,unixepoch() WHERE changes()=1

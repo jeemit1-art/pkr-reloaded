@@ -40,6 +40,7 @@ export interface Env {
   PKR_HAND_TERMS_V1?: string;
   // Enable only after both hand-term migrations and full acceptance.
   PKR_HAND_ANTE_V1?: string;
+  PKR_HAND_STAGE_V1?: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   JWT_SECRET: string;

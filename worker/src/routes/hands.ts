@@ -1,4 +1,6 @@
-import {offlineTournamentEntryCreditSQL,offlineTournamentEntryReceiptSQL,offlineTournamentEntryBindings} from '../tournament-hand-evidence';
+import {stageChanged} from '../hand-stage';
+import {stageGuardSQL,stageGuardBindings,stageAdvanceSQL,stageAdvanceBindings,savedHandStage} from '../hand-stage-store';
+import {offlineTournamentEntryCreditSQL,offlineStagedEntryCreditSQL,offlineTournamentEntryReceiptSQL,offlineTournamentEntryBindings} from '../tournament-hand-evidence';
 import {reviewedOfflineTournamentFinish,verifyTournamentFinish,offlineTournamentFinishGuardSQL,tournamentFinishGuardBindings} from '../offline-hand-lifecycle';
 import {tournamentEntriesEvidence,tournamentEntryBoundarySQL} from '../tournament-hand-evidence';
 import {offlineTournamentEliminationSQL,offlineTournamentEliminationBindings} from '../offline-hand-lifecycle';
@@ -205,6 +207,7 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
  let body:ReturnType<typeof reviewedOfflineStart>;
  try{body=reviewedOfflineStart(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the prepared hand.'},422);}
  const terms=readBlindTerms(body.layout);
+ if(body.stage&&c.env.PKR_HAND_STAGE_V1!=='1')return c.json({error:'Observed offline tournament stages are not enabled; retain the journal.'},503);
  if(terms?.nominal_ante&&c.env.PKR_HAND_ANTE_V1!=='1')return c.json({error:'Per-player ante terms are not enabled; retain the local journal.'},503);
  if(terms?.nominal_ante&&terms.nominal_ante_mode!=='big_blind_first'&&body.opening.some(p=>p[2]<=terms.nominal_ante!))return c.json({error:'Stacks exhausted by an ante require separate review.'},422);
  if(terms&&c.env.PKR_HAND_TERMS_V1!=='1')return c.json({error:'Immutable hand terms are not enabled; retain the offline journal.'},503);
@@ -214,6 +217,10 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
    const evidence=await tournamentEntriesEvidence(c.env.DB,gameId,body.prefix);
    if(!evidence||evidence.revision!==body.tournamentRevision)throw Error('Tournament additional entry receipts changed.');
    priorStatements.push(c.env.DB.prepare(tournamentEntryBoundarySQL).bind(body.id,gameId,body.previous,gameId,gameId,evidence.raw,JSON.stringify({entry_revision:evidence.revision}),gameId));
+  }
+  if(body.stage){
+   priorStatements.push(c.env.DB.prepare(stageGuardSQL).bind(...stageGuardBindings(gameId,body.id,body.previous,body.stage)));
+   if(stageChanged(body.stage))priorStatements.push(c.env.DB.prepare(stageAdvanceSQL).bind(...stageAdvanceBindings(gameId,body.id,body.stage)),c.env.DB.prepare(offlineCountAuditSQL).bind('observed_tournament_stage_advance',body.id,1,'update',JSON.stringify(body.stage.before),JSON.stringify(body.stage.after),gameId));
   }
   if(body.predecessor){
    const h=body.predecessor.hand;
@@ -225,7 +232,7 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
    if(body.entries.length){
     if(!body.policy)throw Error('Tournament entry policy is missing.');
     for(const row of offlineTournamentEntryBindings(gameId,body.previous,body.policy,body.entries,body.roster)){
-     priorStatements.push(c.env.DB.prepare(offlineTournamentEntryCreditSQL).bind(...row.credit),
+     priorStatements.push(c.env.DB.prepare(body.stage?offlineStagedEntryCreditSQL:offlineTournamentEntryCreditSQL).bind(...row.credit),
       c.env.DB.prepare(offlineTournamentEntryReceiptSQL).bind(...row.receipt),
       c.env.DB.prepare(offlineCountAuditSQL).bind('observed_tournament_entry',row.id,1,'insert',null,JSON.stringify(row.observation),gameId));
     }
@@ -515,7 +522,8 @@ hands.get('/games/:id/hands', authMiddleware, async (c) => {
     const actions = await c.env.DB.prepare('SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at, rowid').bind(h.id).all<any>();
     const result = await c.env.DB.prepare('SELECT * FROM hand_results WHERE hand_id=?').bind(h.id).first() as any;
     const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,h.id,c.env.PKR_HAND_ANTE_V1==='1');
-    results.push({ ...h,...(terms??{}), board: JSON.parse(h.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
+    const stage=c.env.PKR_HAND_STAGE_V1==='1'?await savedHandStage(c.env.DB,gameId,h.id):null;
+    results.push({ ...h,...(terms??{}),...(stage!==null?{tournament_stage:stage}:{}), board: JSON.parse(h.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
   }
   return c.json(results);
 });

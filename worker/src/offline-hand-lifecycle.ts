@@ -1,3 +1,4 @@
+import {readHandStage,stageTerms} from './hand-stage';
 import {readTournamentEntries,readEntryPolicy,reviewEntryBatch} from './tournament-entry-observations';
 import {readEliminations,tournamentContinuation} from './tournament-hand-transition';
 import {readBlindTerms,type BlindTerms} from './hand-blind-terms';
@@ -49,7 +50,9 @@ export function reviewedOfflineStart(raw:unknown){
  const policy=b.tournament_entry_policy===undefined?null:readEntryPolicy(b.tournament_entry_policy);
  if((prefix.length||entries.length||policy)&&(!revision||cash)||entries.length&&!hasPrior||prefix.length+entries.length>120||entries.some(e=>prefix.some(p=>p[0]===e[0])))throw Error('Additional entries require exact preceding tournament receipt evidence.');
  reviewEntryBatch(entries,policy,ctx.roster,eliminations.map(e=>e[0]));
- return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy};
+ const stage=b.tournament_hand_stage===undefined?null:readHandStage(b.tournament_hand_stage);
+ if(stage){if(!revision||cash||policy&&policy[0]!==stage.after[1])throw Error('Observed stage and tournament entry evidence differ.');stageTerms(stage,layout(b,ctx.roster,true));}
+ return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy,stage};
 }
 export const offlineStartSQL=`
  INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)
