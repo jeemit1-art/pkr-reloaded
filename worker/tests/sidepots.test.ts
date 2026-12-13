@@ -99,3 +99,13 @@ it('browser pot tiers include physically verified exhausted stacks',()=>{
  expect(calc(actions,seated).map(p=>[p.chips,p.eligible])).toEqual([[15,['A','B','C']],[30,['B','C']]]);
  expect(displayed(actions,seated)).toEqual(calc(actions,seated));
 });
+
+it('browser ante chips stay in the main pot and never become unmatched live wagers',()=>{
+ const seated=[{name:'A',opening_chips:15},{name:'B',opening_chips:100},{name:'C',opening_chips:100}];
+ const antes=seated.map(p=>act(p.name,'ante',5));
+ const actions=[...antes,act('B','post',5),act('C','post',10),act('A','allin',10),act('B','call',20),act('C','call',30)];
+ expect(calc(actions,seated).map(p=>[p.chips,p.eligible])).toEqual([[45,['A','B','C']],[30,['B','C']]]);
+ expect(refund(actions,seated)).toEqual({display_name:'C',chips:15});
+ expect(refund(antes.slice(0,1),seated)).toBeNull();
+ expect(displayed(actions,seated)).toEqual(calc(actions,seated));
+});
