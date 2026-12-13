@@ -323,6 +323,33 @@ assert db.execute(elimination_sql,eargs2).rowcount==0
 assert db.execute(start_sql,next_args).rowcount==1
 assert db.execute(count_audit,('hand','tour-next',1,'insert',None,'{}',g)).rowcount==1
 assert db.execute("SELECT finishing_position FROM tournament_eliminations WHERE game_id=? AND player_name='C'",(g,)).fetchone()[0]==3
-assert db.execute("SELECT COUNT(*),SUM(buy_in_total) FROM game_players WHERE game_id=?",(g,)).fetchone()==(3,3000)
+assert tuple(db.execute("SELECT COUNT(*),SUM(buy_in_total) FROM game_players WHERE game_id=?",(g,)).fetchone())==(3,3000)
 assert db.execute("SELECT COUNT(*) FROM hands WHERE game_id=?",(g,)).fetchone()[0]==2
 print("PASS: tournament receipt guard, duplicate elimination protection, rollback, remaining hand roster and retained entries.")
+
+# Final elimination is a terminal boundary, not an extra hand or settlement.
+finish_guard=lifecycle_sql("offlineTournamentFinishGuardSQL")
+db.execute("UPDATE games SET current_hand_no=2 WHERE id=?",(g,))
+db.execute("INSERT INTO hand_results(id,game_id,hand_id,winner_name,pot_chips) VALUES('tourlast',?,'tour-next','A',0)",(g,))
+snap=db.execute(entry_snapshot,(g,)).fetchone()[0]
+eargs=('tour-next',g,2,g,g,snap,'{}',g)
+def final_guard(roster):
+ return ('tour-next',g,2,9,g,len(roster),json.dumps(roster),g,g,g,g,g,'{}',g)
+assert finish_guard.count("?")==len(final_guard(remaining))
+assert db.execute(entry_guard,eargs).rowcount==1
+assert db.execute(finish_guard,final_guard(remaining)).rowcount==1
+final_args=('tour-final-elim',g,'B',2,g,2,g,g,2,g,'B',g,'b',2,'B',g,'B',2)
+db.execute("SAVEPOINT final_roster_conflict")
+assert db.execute(elimination_sql,final_args).rowcount==1
+try: db.execute(finish_guard,final_guard([remaining[1]]))
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Wrong remaining player accepted")
+db.execute("ROLLBACK TO final_roster_conflict")
+db.execute("RELEASE final_roster_conflict")
+assert db.execute(elimination_sql,final_args).rowcount==1
+assert db.execute(finish_guard,final_guard([remaining[0]])).rowcount==1
+assert db.execute("SELECT COUNT(*) FROM hands WHERE game_id=?",(g,)).fetchone()[0]==2
+assert db.execute("SELECT COUNT(*) FROM settlements WHERE game_id=?",(g,)).fetchone()[0]==0
+assert db.execute("SELECT status FROM games WHERE id=?",(g,)).fetchone()[0]=='active'
+assert tuple(db.execute("SELECT COUNT(*),SUM(buy_in_total) FROM game_players WHERE game_id=?",(g,)).fetchone())==(3,3000)
+print("PASS: terminal boundary retains entries and history, rejects wrong survivor and does not settle or start a hand.")

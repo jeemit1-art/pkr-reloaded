@@ -1,3 +1,4 @@
+import {reviewedOfflineTournamentFinish,verifyTournamentFinish,offlineTournamentFinishGuardSQL,tournamentFinishGuardBindings} from '../offline-hand-lifecycle';
 import {tournamentEntriesEvidence,tournamentEntryBoundarySQL} from '../tournament-hand-evidence';
 import {offlineTournamentEliminationSQL,offlineTournamentEliminationBindings} from '../offline-hand-lifecycle';
 import {readBlindTerms,sameBlindTerms,type BlindTerms} from '../hand-blind-terms';
@@ -273,6 +274,36 @@ hands.post('/games/:id/hands/:handId/offline-result',authMiddleware,async c=>{
  }catch{return c.json({error:'The hand, opening stacks, board, roster or result changed. Review the saved record.',code:'HAND_RESULT_CONFLICT'},409);}
  c.header('Cache-Control','private, no-store');
  return c.json({ok:true,result_id:body.id},201);
+});
+
+// Final eliminations are explicit observations, not a new hand or settlement.
+hands.post('/games/:id/hands/:handId/offline-tournament-finish',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),handId=requiredRouteParam(c.req.param('handId'));
+ if(!offlineLifecycleReady(c.env))return c.json({error:'Offline full-hand reconciliation is not enabled.'},503);
+ const game=await getGameAndVerify(c,gameId);if(!game)return c.json({error:'Forbidden'},403);
+ let body:ReturnType<typeof reviewedOfflineTournamentFinish>;
+ try{body=reviewedOfflineTournamentFinish(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the final observed result.'},422);}
+ try{
+  const entries=await tournamentEntriesEvidence(c.env.DB,gameId);
+  if(!entries||entries.revision!==body.revision)throw Error('Additional entry receipts changed.');
+  const prior=await c.env.DB.prepare('SELECT h.id AS hand_id,h.game_id,h.hand_no,h.dealer_seat,h.sb_seat,h.bb_seat,h.straddle,h.board,h.pot_chips,h.mode,h.voided,r.id AS result_id,r.pot_chips AS result_pot,r.winner_name,r.winner_user_id,r.hole_cards,r.split_pot FROM hands h JOIN hand_results r ON r.hand_id=h.id AND r.game_id=h.game_id WHERE h.id=? AND h.game_id=?').bind(handId,gameId).first<PriorHand>();
+  const stacks=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number,opening_chips FROM hand_stack_baselines WHERE hand_id=? AND game_id=? ORDER BY seat_number').bind(handId,gameId).all<PriorOpening>()).results;
+  const history=(await c.env.DB.prepare('SELECT id,user_id,display_name,street,action,chips,rowid AS ordinal,created_at FROM hand_actions WHERE hand_id=? AND game_id=? ORDER BY created_at,rowid').bind(handId,gameId).all<PriorMove>()).results;
+  const evidence=verifyTournamentFinish(gameId,handId,body,prior,stacks,history);
+  const rows=offlineTournamentEliminationBindings(gameId,{previous:body.number,roster:evidence.remaining,eliminations:body.eliminations},evidence);
+  const statements:D1PreparedStatement[]=[
+   c.env.DB.prepare(tournamentEntryBoundarySQL).bind(handId,gameId,body.number,gameId,gameId,entries.raw,JSON.stringify({entry_revision:entries.revision}),gameId),
+   c.env.DB.prepare(offlineTournamentFinishGuardSQL).bind(...tournamentFinishGuardBindings(gameId,handId,body)),
+   c.env.DB.prepare(offlinePriorGuardSQL).bind(...offlinePriorBindings(gameId,{id:handId,opening:evidence.opening},evidence))
+  ];
+  for(const row of rows)statements.push(c.env.DB.prepare(offlineTournamentEliminationSQL).bind(...row.args),
+   c.env.DB.prepare(offlineCountAuditSQL).bind('observed_tournament_elimination',row.id,1,'insert',null,JSON.stringify({player_name:row.name,finishing_position:row.place,previous_hand_id:handId}),gameId));
+  statements.push(c.env.DB.prepare(offlineTournamentFinishGuardSQL).bind(...tournamentFinishGuardBindings(gameId,handId,body,true)));
+  const saved=await financialBatch(c,gameId,'native_offline_tournament_finish',statements);
+  if(saved.length!==statements.length||saved.some(r=>r.meta.changes!==1))throw Error('Final observations were not confirmed.');
+ }catch{return c.json({error:'The final hand, finishing order or additional entry records changed. Retain the offline journal and review.',code:'TOURNAMENT_FINISH_CONFLICT'},409);}
+ c.header('Cache-Control','private, no-store');
+ return c.json({ok:true,result_id:body.result,survivor_user_id:body.survivor,elimination_ids:body.eliminations.map(e=>e[2])},201);
 });
 
 // The host sees authoritative seat identities but must physically count chips.
