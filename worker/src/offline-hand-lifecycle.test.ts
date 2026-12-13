@@ -112,3 +112,15 @@ it('verifies terminal finishing order from the exact prior result and zero closi
  const wrong=reviewedOfflineTournamentFinish({...payload,survivor_user_id:'b',tournament_eliminations:[['a',1,payload.tournament_eliminations[0][2]]]});
  expect(()=>verifyTournamentFinish('g',prior.hand_id,wrong,prior,stacks,moves)).toThrow();
 });
+
+it('carries forward only explicitly observed additional chips with exact predecessor evidence',()=>{
+ const result=calculateOfflineResult(reviewedOfflineResult({...body,winner_choices:[['a']]}),history);
+ const prior:PriorHand={hand_id:start.client_hand_id,game_id:'g',hand_no:1,dealer_seat:1,sb_seat:1,bb_seat:2,straddle:0,board:'[]',pot_chips:200,mode:'full',voided:0,result_id:body.client_result_id,result_pot:200,winner_name:result.winner,winner_user_id:result.winnerId,hole_cards:result.stored,split_pot:result.split};
+ const stacks=[{user_id:'a',display_name:'A',seat_number:1,opening_chips:100},{user_id:'b',display_name:'B',seat_number:2,opening_chips:100}],moves=history.map((h,i)=>({...h,ordinal:i+1,created_at:123}));
+ const entry=['native-entry-11111111-1111-4111-8111-111111111111','b',2,'rebuy',100,2000,1],policy=[1,100,1,4,1,50];
+ const raw={...start,client_hand_id:'native-hand-22222222-1111-4111-8111-111111111111',expected_hand_no:1,previous_hand_id:prior.hand_id,previous_result_id:prior.result_id,expected_tournament_entries_revision:'a'.repeat(64),tournament_entry_policy:policy,tournament_entries:[entry],opening_stacks:[['a',1,200],['b',2,100]]};
+ expect(verifyPriorOpening('g',reviewedOfflineStart(raw),prior,stacks,moves).closing).toEqual([[1,200],[2,0]]);
+ expect(()=>reviewedOfflineStart({...raw,tournament_entry_policy:[5,100,1,4,1,50]})).toThrow();
+ expect(()=>reviewedOfflineStart({...raw,tournament_entry_prefix:[entry]})).toThrow();
+ expect(()=>verifyPriorOpening('g',reviewedOfflineStart({...raw,opening_stacks:[['a',1,200],['b',2,101]]}),prior,stacks,moves)).toThrow();
+});

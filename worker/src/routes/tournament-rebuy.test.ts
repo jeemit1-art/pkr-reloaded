@@ -33,8 +33,8 @@ function fixture(opts?:{status?:string;rebuy?:number;addon?:number;level?:number
       if(!credit.sql.includes('NOT EXISTS (SELECT 1 FROM tournament_rebuys')||
          !receipt.sql.includes('changes()=1'))
         throw Error('Idempotent SQL guards were not applied');
-      const [chips,gameId,type,otherType,maxAmount,key,name]=credit.args;
-      if(!credit.sql.includes('NOT EXISTS(SELECT 1 FROM hands h')||!credit.sql.includes('tournament_eliminations te')||name!=='Alice')throw Error('Tournament boundary guard missing');
+      const [chips,gameId,type,otherType,maxAmount,key,guardName]=credit.args;
+      if(!credit.sql.includes('NOT EXISTS(SELECT 1 FROM hands h')||!credit.sql.includes('tournament_eliminations te')||guardName!=='Alice')throw Error('Tournament boundary guard missing');
       const can=!opts?.race&&state.status==='running'&&gameId==='g'&&
         game.status!=='settled'&&game.status!=='cancelled'&&
         !receipts.has(key)&&

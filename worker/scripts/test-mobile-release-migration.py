@@ -353,3 +353,38 @@ assert db.execute("SELECT COUNT(*) FROM settlements WHERE game_id=?",(g,)).fetch
 assert db.execute("SELECT status FROM games WHERE id=?",(g,)).fetchone()[0]=='active'
 assert tuple(db.execute("SELECT COUNT(*),SUM(buy_in_total) FROM game_players WHERE game_id=?",(g,)).fetchone())==(3,3000)
 print("PASS: terminal boundary retains entries and history, rejects wrong survivor and does not settle or start a hand.")
+
+# Additional entries are atomic with the hand boundary; no actual payment is made.
+credit_sql=entry_sql("offlineTournamentEntryCreditSQL")
+receipt_sql=entry_sql("offlineTournamentEntryReceiptSQL")
+# A fresh isolated fixture, using the same schema and audited transaction.
+db.executescript("""
+ INSERT INTO games(id,event_id,scheduled_at,status,current_hand_no) VALUES('entrygame','room',904,'active',0);
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total) VALUES('entrygame','a','A',1,1,1000),('entrygame','b','B',2,1,1000);
+ INSERT INTO tournament_state(game_id,status,current_level,starting_chips,buy_in_amount,rebuy_allowed,rebuy_levels,addon_allowed,addon_chips,total_chips_in_play) VALUES('entrygame','running',1,100,1000,1,4,1,50,200);
+ INSERT INTO tournament_levels(game_id,level_num,small_blind,big_blind,ante,duration_secs,is_break) VALUES('entrygame',1,1,2,0,600,0);
+ INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id) VALUES('entrygame','h','native_offline_hand_start','entry-fixture');
+""")
+g='entrygame'
+args=(100,g,1,100,1,4,1,50,'rebuy',100,'rebuy',100,9007199254740891,'entry1',0,'B','b',2,'B')
+receipt=('entry1',g,'B','rebuy',100,2000)
+assert credit_sql.count("?")==len(args)
+assert receipt_sql.count("?")==len(receipt)
+db.execute("SAVEPOINT changed_entry_policy")
+stale=list(args);stale[2]=2
+assert db.execute(credit_sql,stale).rowcount==0
+assert db.execute(receipt_sql,receipt).rowcount==0
+try: db.execute(count_audit,('observed_tournament_entry','entry1',1,'insert',None,'{}',g))
+except sqlite3.IntegrityError: pass
+else: raise AssertionError("Stale entry policy accepted")
+db.execute("ROLLBACK TO changed_entry_policy")
+db.execute("RELEASE changed_entry_policy")
+assert db.execute(credit_sql,args).rowcount==1
+assert db.execute(receipt_sql,receipt).rowcount==1
+assert db.execute(count_audit,('observed_tournament_entry','entry1',1,'insert',None,'{}',g)).rowcount==1
+assert db.execute(credit_sql,args).rowcount==0
+assert db.execute(receipt_sql,receipt).rowcount==0
+assert db.execute("SELECT total_chips_in_play FROM tournament_state WHERE game_id=?",(g,)).fetchone()[0]==300
+assert tuple(db.execute("SELECT COUNT(*),SUM(amount_paid) FROM tournament_rebuys WHERE game_id=?",(g,)).fetchone())==(1,2000)
+assert tuple(db.execute("SELECT COUNT(*),SUM(buy_in_total) FROM game_players WHERE game_id=?",(g,)).fetchone())==(2,2000)
+print("PASS: additional tournament entry receipt is counted once with verified policy and no participant ledger rewrite.")

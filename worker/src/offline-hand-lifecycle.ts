@@ -1,3 +1,4 @@
+import {readTournamentEntries,readEntryPolicy,reviewEntryBatch} from './tournament-entry-observations';
 import {readEliminations,tournamentContinuation} from './tournament-hand-transition';
 import {readBlindTerms,type BlindTerms} from './hand-blind-terms';
 
@@ -44,7 +45,11 @@ export function reviewedOfflineStart(raw:unknown){
  const eliminations=readEliminations(b.tournament_eliminations??[]),revision=b.expected_tournament_entries_revision;
  if(revision!==undefined&&(typeof revision!=='string'||!/^[a-f0-9]{64}$/.test(revision)||cash))throw Error('Review the original tournament entry receipts.');
  if(eliminations.length&&(!hasPrior||!revision||cash||eliminations.some(e=>ctx.roster.some(p=>p[0]===e[0]||p[1]===e[1]))))throw Error('Tournament eliminations require the exact previous result and remaining active roster.');
- return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined};
+ const prefix=readTournamentEntries(b.tournament_entry_prefix??[]),entries=readTournamentEntries(b.tournament_entries??[]);
+ const policy=b.tournament_entry_policy===undefined?null:readEntryPolicy(b.tournament_entry_policy);
+ if((prefix.length||entries.length||policy)&&(!revision||cash)||entries.length&&!hasPrior||prefix.length+entries.length>120||entries.some(e=>prefix.some(p=>p[0]===e[0])))throw Error('Additional entries require exact preceding tournament receipt evidence.');
+ reviewEntryBatch(entries,policy,ctx.roster,eliminations.map(e=>e[0]));
+ return {id:b.client_hand_id,previous:b.expected_hand_no,roster:ctx.roster,layout:layout(b,ctx.roster,true),opening:opening(b.opening_stacks,ctx.roster),predecessor:hasPrior?{hand:b.previous_hand_id as string,result:b.previous_result_id as string}:null,cash,eliminations,tournamentRevision:revision as string|undefined,prefix,entries,policy};
 }
 export const offlineStartSQL=`
  INSERT INTO hands(id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)
@@ -141,7 +146,7 @@ export function verifyPriorOpening(game:string,b:ReturnType<typeof reviewedOffli
  if(!p||stacks.length!==b.roster.length+b.eliminations.length||!b.roster.every(r=>stacks.some(s=>s.user_id===r[0]&&s.seat_number===(b.cash?.before.find(p=>p[0]===r[0])?.[1]??r[1])&&s.display_name===r[3]))||
   !b.eliminations.every(e=>stacks.some(s=>s.user_id===e[0]&&s.seat_number===e[1])))throw Error('The previous confirmed hand or roster changed.');
  const evidence=auditPriorHand(game,{...p,number:b.previous,capacity:b.layout.capacity},prior,stacks,history),closing=evidence.closing;
- const expected=b.tournamentRevision?tournamentContinuation(stacks.map(s=>[s.user_id,s.seat_number] as [string,number]),closing,b.eliminations).opening:carriedOpening(closing,b.cash?.rebuys??[],b.cash?.moves??[]);
+ const expected=b.tournamentRevision?tournamentContinuation(stacks.map(s=>[s.user_id,s.seat_number] as [string,number]),closing,b.eliminations,false,b.entries).opening:carriedOpening(closing,b.cash?.rebuys??[],b.cash?.moves??[]);
  if(expected.length!==b.opening.length||!b.opening.every(o=>expected.some(s=>s[0]===o[1]&&s[1]===o[2])))throw Error('Opening counts differ from verified closing stacks plus observed boundary records.');
  return evidence;
 }
@@ -276,7 +281,8 @@ export function reviewedOfflineTournamentFinish(raw:unknown){
   !identifier(result,'native-result-')||typeof revision!=='string'||!/^[a-f0-9]{64}$/.test(revision)||
   typeof survivor!=='string'||!ctx.roster.some(p=>p[0]===survivor)||eliminations.length!==ctx.roster.length-1||
   eliminations.some(e=>e[0]===survivor||!ctx.roster.some(p=>p[0]===e[0]&&p[1]===e[1])))throw Error('Confirm the final result, exact registered roster and complete observed finishing order.');
- return {number,capacity,result,revision,survivor,roster:ctx.roster,eliminations};
+ const prefix=readTournamentEntries(b.tournament_entry_prefix??[]);
+ return {number,capacity,result,revision,survivor,roster:ctx.roster,eliminations,prefix};
 }
 export function verifyTournamentFinish(game:string,hand:string,b:ReturnType<typeof reviewedOfflineTournamentFinish>,prior:PriorHand|null,stacks:PriorOpening[],history:PriorMove[]){
  if(stacks.length!==b.roster.length||!b.roster.every(p=>stacks.some(s=>s.user_id===p[0]&&s.seat_number===p[1]&&s.display_name===p[3])))throw Error('The final hand roster has changed.');
