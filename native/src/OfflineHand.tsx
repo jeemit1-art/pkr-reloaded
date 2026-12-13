@@ -1,4 +1,4 @@
-import {beginLivePrimary,advanceLivePrimary,primaryReady,retireLivePrimary,liveFrame,acknowledgeLivePrimary,readLiveCheckpoint,emergencyPromote,confirmLiveRelease} from './peer-live-replication';
+import {beginLivePrimary,advanceLivePrimary,primaryReady,liveTargets,liveFullyAcknowledged,retireLivePrimary,liveFrame,acknowledgeLivePrimary,readLiveCheckpoint,emergencyPromote,confirmLiveRelease} from './peer-live-replication';
 import {standbyQueue,retireQueue,outgoingCheckpoint,receiveCheckpoint,readPair,privateAddress} from './peer-hand-transfer';
 import {newPeerPair,sendCheckpoint,receiveEncryptedCheckpoint,peerLanAvailable} from './peer-lan';
 import {readHandStage,advanceHandStage,type StageStamp} from './hand-stage.ts';
@@ -47,7 +47,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  const [dealer,setDealer]=useState<number|null>(null),[straddle,setStraddle]=useState(false),[smallBlind,setSmallBlind]=useState(''),[bigBlind,setBigBlind]=useState(''),[ante,setAnte]=useState('0'),[bbAnte,setBbAnte]=useState(false),[stageChoice,setStageChoice]=useState<number|null>(null),[counts,setCounts]=useState<Record<number,string>>({}),[choices,setChoices]=useState<Record<number,number[]>>({}),[loaded,setLoaded]=useState(false);
  const [rebuyChips,setRebuyChips]=useState<Record<number,string>>({}),[rebuyCash,setRebuyCash]=useState<Record<number,string>>({}),[seatMoves,setSeatMoves]=useState<Record<number,string>>({}),[eliminatedSeats,setEliminatedSeats]=useState<number[]>([]),[entryKinds,setEntryKinds]=useState<Record<number,'rebuy'|'addon'>>({}),[entryCash,setEntryCash]=useState<Record<number,string>>({});
  const [guestName,setGuestName]=useState(''),[guestSeat,setGuestSeat]=useState(''),[guestChips,setGuestChips]=useState(''),[guestCash,setGuestCash]=useState('');
- const [peerAddress,setPeerAddress]=useState(''),[peerCode,setPeerCode]=useState(''),[localAddress,setLocalAddress]=useState(''),[listening,setListening]=useState(false);
+ const [peerAddress,setPeerAddress]=useState(''),[peerCode,setPeerCode]=useState(''),[localAddress,setLocalAddress]=useState(''),[observerCodes,setObserverCodes]=useState(''),[listening,setListening]=useState(false);
  const listenFlag=useRef(false);
  const active=useRef(false),lock=useRef(false);
  useEffect(()=>{
@@ -152,18 +152,24 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
  async function replicateLive(queue:HandQueue){
   const peer=queueTail(queue).peer;
   if(!peer?.live||!['primary','retired'].includes(peer.role))throw Error('No live primary authority.');
-  const raw=liveFrame(queue),hash=await digest(JSON.stringify(JSON.parse(raw)));
+  let current=queue;
   try{
-   await sendCheckpoint(peer.live.target,raw,peer);
-   const reply=await receiveEncryptedCheckpoint(peer.live.source,peer,12000);
-   await storePeer(queue,acknowledgeLivePrimary(queue,reply,hash));
+   for(const target of liveTargets(queue)){
+    if(target.acknowledged===peer.live.sequence)continue;
+    const raw=liveFrame(current,Date.now(),target.pair),hash=await digest(JSON.stringify(JSON.parse(raw)));
+    await sendCheckpoint(target.target,raw,target);
+    const reply=await receiveEncryptedCheckpoint(peer.live.source,target,12000);
+    const next=acknowledgeLivePrimary(current,reply,hash,Date.now(),target.pair);
+    await storePeer(current,next);current=next;
+   }
   }catch{
    throw Error('Saved locally, but the standby did not acknowledge this exact checkpoint. Recording is paused. Keep both devices and retry the saved checkpoint.');
   }
  }
  async function startLive(queue:HandQueue){
   if(!peerLanAvailable)throw Error('A native PKR local-network build is required.');
-  const next=beginLivePrimary(queue,readPair(peerCode),localAddress,peerAddress);
+  const observers=observerCodes.trim()?observerCodes.trim().split(/\r?\n/).map(line=>{const [target,code,...rest]=line.trim().split(/\s+/);if(!target||!code||rest.length)throw Error('Enter one observer IP and pairing code per line.');return {...readPair(code),target:privateAddress(target)};}):[];
+  const next=beginLivePrimary(queue,readPair(peerCode),localAddress,peerAddress,Date.now(),observers);
   await storePeer(queue,next);await replicateLive(next);
   setNote('Live standby confirmed. Every new local hand change must be acknowledged before recording continues.');
  }
@@ -178,7 +184,7 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
   try{
    while(listenFlag.current&&active.current){
     const peer=queueTail(current).peer;
-    if(!peer||!['standby','replica','released'].includes(peer.role))break;
+    if(!peer||!['standby','replica','released','observer'].includes(peer.role))break;
     let raw:string;
     try{raw=await receiveEncryptedCheckpoint(local,peer,5000)}catch{continue;}
     if(!listenFlag.current||!active.current)break;
@@ -392,9 +398,9 @@ export function OfflineHand({gameId,roomId,memberId,connected,disabled=false,onB
     {!peerLanAvailable&&<Text style={{color:palette.muted}}>Install a native pilot build with local-network support.</Text>}
     {!r.peer&&!pendingQueue(q)&&<Action label="Reserve this device as standby" secondary disabled={peerOff} onPress={()=>void run(()=>makeStandby(q))}/>}
     {r.peer?.role==='standby'&&<><Text selectable style={{color:palette.ink}}>Pairing code (share privately): {r.peer.pair}:{r.peer.secret}</Text>{field('This device Wi-Fi IPv4 address',peerAddress,setPeerAddress)}<Action label="Listen for encrypted handover" disabled={peerOff} onPress={()=>void run(()=>receivePeer(q))}/></>}
-    {(!r.peer||r.peer.role==='retired'&&!r.peer.live)&&<>{field('Standby Wi-Fi IPv4 address',peerAddress,setPeerAddress)}{field('Standby pairing code',peerCode,setPeerCode)}<Action label={r.peer?'Retry same handover':'Fence this device and transfer journal'} secondary disabled={peerOff} onPress={()=>Alert.alert('Transfer hand-recording authority?','This device will remain read-only for this journal even if delivery fails. Only the matching standby may import it.',[{text:'Cancel'},{text:'Transfer',onPress:()=>void run(()=>sendPeer(q))}])}/>{!r.peer&&<>{field('This device Wi-Fi IPv4 address',localAddress,setLocalAddress)}<Action label="Enable continuous acknowledged backup" disabled={peerOff} onPress={()=>void run(()=>startLive(q))}/></>}</>}
-    {(r.peer?.role==='standby'||r.peer?.role==='replica'||r.peer?.role==='released')&&<>{(r.peer.role==='replica'||r.peer.role==='released')&&<>{field('This device Wi-Fi IPv4 address',r.peer.live?.target??peerAddress,setPeerAddress)}<Text style={{color:palette.ink}}>Last durable backup: checkpoint {r.peer.live?.sequence} · read-only</Text></>}<Action label={listening?'Stop live listener':'Start live standby listener'} disabled={listening?false:peerOff} onPress={()=>{if(listening){listenFlag.current=false;setListening(false);}else void run(()=>listenLive(q));}}/>{r.peer.role==='released'&&<Action label="Confirm resume after planned transfer" disabled={peerOff||listening} onPress={()=>Alert.alert('Resume recording on this device?','The source was fenced before releasing the journal. Stop the listener after the acknowledgement has been received, then resume here. The source cannot be reused.',[{text:'Cancel'},{text:'Resume',onPress:()=>void run(async()=>{await storePeer(q,confirmLiveRelease(q));setNote('Recording authority confirmed on this device.');})}])}/>}{r.peer.role==='replica'&&<Action label="Emergency takeover from saved backup" secondary disabled={peerOff||listening} onPress={()=>Alert.alert('Confirm the original host is disabled','Only continue if the original device is powered off or physically secured and will not resume this game. The last saved backup may omit the most recent physical action. Compare the table before continuing.',[{text:'Cancel'},{text:'Source disabled; take over',onPress:()=>void run(()=>takeOver(q))}])}/>}</>}
-    {r.peer?.live&&(r.peer.role==='primary'||r.peer.role==='retired')&&<><Text style={{color:palette.ink}}>Checkpoint {r.peer.live.sequence} · standby acknowledged {r.peer.live.acknowledged}</Text>{r.peer.live.sequence!==r.peer.live.acknowledged&&<Action label="Retry last saved checkpoint" disabled={peerOff} onPress={()=>void run(async()=>{await replicateLive(q);setNote('Exact checkpoint acknowledged by standby.');})}/>}{r.peer.role==='primary'&&<Action label="Transfer recording authority to live standby" secondary disabled={peerOff||!primaryReady(q)} onPress={()=>Alert.alert('Transfer to standby?','This source will be durably fenced before the standby receives recording authority.',[{text:'Cancel'},{text:'Transfer',onPress:()=>void run(()=>releaseLive(q))}])}/>}</>}
+    {(!r.peer||r.peer.role==='retired'&&!r.peer.live)&&<>{field('Standby Wi-Fi IPv4 address',peerAddress,setPeerAddress)}{field('Standby pairing code',peerCode,setPeerCode)}<Action label={r.peer?'Retry same handover':'Fence this device and transfer journal'} secondary disabled={peerOff} onPress={()=>Alert.alert('Transfer hand-recording authority?','This device will remain read-only for this journal even if delivery fails. Only the matching standby may import it.',[{text:'Cancel'},{text:'Transfer',onPress:()=>void run(()=>sendPeer(q))}])}/>{!r.peer&&<>{field('This device Wi-Fi IPv4 address',localAddress,setLocalAddress)}<Text style={{color:palette.muted}}>Optional: up to three extra read-only devices. Enter one private IP and pairing code per line.</Text><TextInput accessibilityLabel="Observer addresses and pairing codes" multiline value={observerCodes} onChangeText={setObserverCodes} autoCapitalize="none" style={{minHeight:72,padding:10,color:palette.ink,backgroundColor:palette.field}}/><Action label="Enable continuous acknowledged backup" disabled={peerOff} onPress={()=>void run(()=>startLive(q))}/></>}</>}
+    {(r.peer?.role==='standby'||r.peer?.role==='replica'||r.peer?.role==='released'||r.peer?.role==='observer')&&<>{(r.peer.role==='replica'||r.peer.role==='released'||r.peer.role==='observer')&&<>{field('This device Wi-Fi IPv4 address',r.peer.live?.target??peerAddress,setPeerAddress)}<Text style={{color:palette.ink}}>Last durable {r.peer.role==='observer'?'observer':'backup'} checkpoint {r.peer.live?.sequence} · read-only</Text></>}<Action label={listening?'Stop live listener':'Start live standby listener'} disabled={listening?false:peerOff} onPress={()=>{if(listening){listenFlag.current=false;setListening(false);}else void run(()=>listenLive(q));}}/>{r.peer.role==='released'&&<Action label="Confirm resume after planned transfer" disabled={peerOff||listening} onPress={()=>Alert.alert('Resume recording on this device?','The source was fenced before releasing the journal. Stop the listener after the acknowledgement has been received, then resume here. The source cannot be reused.',[{text:'Cancel'},{text:'Resume',onPress:()=>void run(async()=>{await storePeer(q,confirmLiveRelease(q));setNote('Recording authority confirmed on this device.');})}])}/>}{r.peer.role==='replica'&&<Action label="Emergency takeover from saved backup" secondary disabled={peerOff||listening} onPress={()=>Alert.alert('Confirm the original host is disabled','Only continue if the original device is powered off or physically secured and will not resume this game. The last saved backup may omit the most recent physical action. Compare the table before continuing.',[{text:'Cancel'},{text:'Source disabled; take over',onPress:()=>void run(()=>takeOver(q))}])}/>}</>}
+    {r.peer?.live&&(r.peer.role==='primary'||r.peer.role==='retired')&&<><Text style={{color:palette.ink}}>Checkpoint {r.peer.live.sequence} · {liveTargets(q).filter(t=>t.acknowledged===r.peer!.live!.sequence).length}/{liveTargets(q).length} devices acknowledged</Text>{liveTargets(q).map(t=><Text key={t.pair} style={{color:palette.muted}}>{t.observer?'Observer':'Recovery standby'} {t.target} · {t.acknowledged}</Text>)}{!liveFullyAcknowledged(q)&&<Action label="Retry last saved checkpoint" disabled={peerOff} onPress={()=>void run(async()=>{await replicateLive(q);setNote('Exact checkpoint acknowledged by standby.');})}/>}{r.peer.role==='primary'&&<Action label="Transfer recording authority to live standby" secondary disabled={peerOff||!primaryReady(q)} onPress={()=>Alert.alert('Transfer to standby?','This source will be durably fenced before the standby receives recording authority.',[{text:'Cancel'},{text:'Transfer',onPress:()=>void run(()=>releaseLive(q))}])}/>}</>}
     {r.peer?.role==='retired'&&<Text style={{color:palette.ink}}>Source fenced. Do not continue recording here. Retry only to the same standby.</Text>}
    </View>
    <Text style={{color:palette.muted}}>{q.hands.length} local hand(s) prepared or queued · {offlineHandLimit} maximum before reconciliation</Text>

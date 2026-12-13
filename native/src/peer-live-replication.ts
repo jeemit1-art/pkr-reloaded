@@ -3,20 +3,25 @@ import {maxPeerPayload,privateAddress,readPair,noPeer,originalBase,type Pair} fr
 import type {PeerAuthority} from './offline-hand.ts';
 
 type Live=NonNullable<PeerAuthority['live']>;
-type Frame={v:2;kind:'checkpoint'|'release';pair:string;source:string;target:string;sequence:number;queue:HandQueue};
+type Frame={v:2;kind:'checkpoint'|'release';pair:string;source:string;target:string;sequence:number;queue:HandQueue;observer?:true};
+export type LiveTarget=Pair&{target:string;acknowledged:number;observer:boolean};
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const canonical=(q:HandQueue)=>({...q,session:'peer-transfer',at:0,hands:q.hands.map(h=>({...noPeer(h),session:'peer-transfer',at:0}))});
 const update=(q:HandQueue,peer:PeerAuthority|undefined,now:number)=>{
  const tail=queueTail(q),h=noPeer(tail);
  return replaceQueueTail(q,tail,peer?{...h,peer}:h,now);
 };
-export const primaryReady=(q:HandQueue|undefined)=>{const p=q&&queueTail(q).peer;return p?.role==='primary'&&!!p.live&&p.live.sequence===p.live.acknowledged;};
-export function beginLivePrimary(q:HandQueue,pair:Pair,source:string,target:string,now=Date.now()){
+export function liveTargets(q:HandQueue):LiveTarget[]{const p=queueTail(q).peer,l=p?.live;if(!p||!l||!['primary','retired'].includes(p.role))return [];return [...(l.observers??[]).map(o=>({...o,observer:true})),{pair:p.pair,secret:p.secret,target:l.target,acknowledged:l.acknowledged,observer:false}];}
+export const liveFullyAcknowledged=(q:HandQueue|undefined)=>{const p=q&&queueTail(q).peer;return !!(q&&p?.live&&['primary','retired'].includes(p.role)&&liveTargets(q).every(o=>o.acknowledged===p.live!.sequence));};
+export const primaryReady=(q:HandQueue|undefined)=>!!(q&&queueTail(q).peer?.role==='primary'&&liveFullyAcknowledged(q));
+export function beginLivePrimary(q:HandQueue,pair:Pair,source:string,target:string,now=Date.now(),observers:(Pair&{target:string})[]=[]){
  if(queueTail(q).peer)throw Error('This journal already has local device authority.');
  readPair(pair.pair+':'+pair.secret);
  const local=privateAddress(source),remote=privateAddress(target);
  if(local===remote)throw Error('Use two different device addresses.');
- return update(q,{role:'primary',...pair,live:{source:local,target:remote,sequence:1,acknowledged:0}},now);
+ if(observers.length>3)throw Error('Use at most three read-only observers.');
+ const extra=observers.map(o=>({...readPair(o.pair+':'+o.secret),target:privateAddress(o.target),acknowledged:0}));
+ return update(q,{role:'primary',...pair,live:{source:local,target:remote,sequence:1,acknowledged:0,...(extra.length?{observers:extra}:{})}},now);
 }
 export function advanceLivePrimary(before:HandQueue,next:HandQueue,now=Date.now()){
  const p=queueTail(before).peer;
@@ -29,24 +34,26 @@ export function retireLivePrimary(q:HandQueue,now=Date.now()){
  if(!p?.live||!primaryReady(q))throw Error('Confirm the latest backup before transferring authority.');
  return update(q,{...p,role:'retired',live:{...p.live,sequence:p.live.sequence+1}},now);
 }
-export function liveFrame(q:HandQueue,now=Date.now()){
+export function liveFrame(q:HandQueue,now=Date.now(),pairId?:string){
  const p=queueTail(q).peer;
  if(!p?.live||!['primary','retired'].includes(p.role))throw Error('No live primary checkpoint.');
  readHandQueue(JSON.stringify(q),q.session,now);
- const frame:Frame={v:2,kind:p.role==='retired'?'release':'checkpoint',pair:p.pair,source:p.live.source,target:p.live.target,sequence:p.live.sequence,queue:{...q,session:'peer-transfer',hands:q.hands.map(h=>({...noPeer(h),session:'peer-transfer'}))}};
+ const target=liveTargets(q).find(o=>o.pair===(pairId??p.pair));if(!target)throw Error('Unknown paired device.');
+ const frame:Frame={v:2,kind:p.role==='retired'&&!target.observer?'release':'checkpoint',pair:target.pair,source:p.live.source,target:target.target,sequence:p.live.sequence,...(target.observer?{observer:true as const}:{}),queue:{...q,session:'peer-transfer',hands:q.hands.map(h=>({...noPeer(h),session:'peer-transfer'}))}};
  const raw=JSON.stringify(frame);
  if(raw.length>maxPeerPayload)throw Error('The encrypted journal exceeds the live transfer limit.');
  return raw;
 }
-export function acknowledgeLivePrimary(q:HandQueue,raw:string,hash:string,now=Date.now()){
+export function acknowledgeLivePrimary(q:HandQueue,raw:string,hash:string,now=Date.now(),expectedPair?:string){
  const p=queueTail(q).peer,a=JSON.parse(raw);
- if(!p?.live||!['primary','retired'].includes(p.role)||a?.v!==2||a.kind!=='ack'||a.pair!==p.pair||a.sequence!==p.live.sequence||a.hash!==hash||!/^[a-f0-9]{64}$/.test(hash))throw Error('The standby did not acknowledge the exact saved checkpoint.');
- return update(q,{...p,live:{...p.live,acknowledged:p.live.sequence}},now);
+ if(!p?.live||!['primary','retired'].includes(p.role)||a?.v!==2||a.kind!=='ack'||a.pair!==(expectedPair??p.pair)||!liveTargets(q).some(t=>t.pair===a.pair)||a.sequence!==p.live.sequence||a.hash!==hash||!/^[a-f0-9]{64}$/.test(hash))throw Error('The standby did not acknowledge the exact saved checkpoint.');
+ const l=p.live;
+ return update(q,{...p,live:{...l,acknowledged:a.pair===p.pair?l.sequence:l.acknowledged,...(l.observers?{observers:l.observers.map(o=>o.pair===a.pair?{...o,acknowledged:l.sequence}:o)}:{})}},now);
 }
 export function readLiveCheckpoint(current:HandQueue,raw:string,localIP:string,now=Date.now()){
  if(raw.length>maxPeerPayload)throw Error('Checkpoint exceeds the transfer limit.');
  const p=queueTail(current).peer,f=JSON.parse(raw) as Frame;
- if(!p||!['standby','replica','released'].includes(p.role)||f?.v!==2||!['checkpoint','release'].includes(f.kind)||f.pair!==p.pair||!Number.isSafeInteger(f.sequence)||f.sequence<1||privateAddress(f.target)!==privateAddress(localIP)||privateAddress(f.source)===f.target)throw Error('Checkpoint does not match the reserved standby.');
+ if(!p||!['standby','replica','released','observer'].includes(p.role)||f?.v!==2||!['checkpoint','release'].includes(f.kind)||f.pair!==p.pair||f.observer!==undefined&&f.observer!==true||f.observer===true&&f.kind!=='checkpoint'||p.role!=='standby'&&(p.role==='observer')!==(f.observer===true)||!Number.isSafeInteger(f.sequence)||f.sequence<1||privateAddress(f.target)!==privateAddress(localIP)||privateAddress(f.source)===f.target)throw Error('Checkpoint does not match the reserved standby.');
  const incoming=readHandQueue(JSON.stringify(f.queue),'peer-transfer',now);
  if(incoming.owner!==current.owner||incoming.id!==current.id||incoming.room!==current.room||incoming.hands.some(h=>h.peer))throw Error('Checkpoint belongs to a different game or host.');
  if(p.role==='standby'){
@@ -64,7 +71,7 @@ export function readLiveCheckpoint(current:HandQueue,raw:string,localIP:string,n
  }
  const at=Math.min(current.at,incoming.at),next=readHandQueue(JSON.stringify({...incoming,at,session:current.session,hands:incoming.hands.map(h=>({...h,at,session:current.session}))}),current.session,now);
  const live:Live={source:f.source,target:f.target,sequence:f.sequence,acknowledged:f.sequence};
- return {next:update(next,{role:f.kind==='release'?'released':'replica',pair:p.pair,secret:p.secret,live},now),source:f.source,sequence:f.sequence,pair:p.pair,released:f.kind==='release'};
+ return {next:update(next,{role:f.observer?'observer':f.kind==='release'?'released':'replica',pair:p.pair,secret:p.secret,live},now),source:f.source,sequence:f.sequence,pair:p.pair,released:f.kind==='release'};
 }
 export function emergencyPromote(q:HandQueue,sourcePhysicallyDisabled:boolean,now=Date.now()){
  const p=queueTail(q).peer;

@@ -102,3 +102,27 @@ test('first-level late entry extends verified closing chips; explicit approval a
  assert.throws(()=>addPreparedTournamentGuest(q,[...guest.slice(0,4),999],now+5,true));
  assert.throws(()=>startLocalHand(queueTail(next),1,[[1,99],[2,101],[3,100]],now+6,0,{nominal_small_blind:10,nominal_big_blind:20}));
 });
+
+import {liveTargets,liveFullyAcknowledged} from '../src/peer-live-replication.ts';
+test('one primary, recovery standby and extra read-only observer must acknowledge independently',()=>{
+ const other={pair:'c'.repeat(32),secret:'d'.repeat(64)},ip3='192.168.1.12';
+ const source=prepared('one','native-hand-00000000-0000-4000-8000-000000000001');
+ const receiver=standbyQueue(prepared('two','native-hand-00000000-0000-4000-8000-000000000002'),pair,now);
+ const observer=standbyQueue(prepared('three','native-hand-00000000-0000-4000-8000-000000000003'),other,now);
+ let primary=beginLivePrimary(source,pair,ip1,ip2,now,[{...other,target:ip3}]);
+ const frame=liveFrame(primary,now,other.pair),packet=readLiveCheckpoint(observer,frame,ip3,now);
+ assert.equal(queueTail(packet.next).peer.role,'observer');
+ assert.throws(()=>emergencyPromote(packet.next,true,now));
+ const reply=JSON.stringify({v:2,kind:'ack',pair:other.pair,sequence:1,hash:sha(frame)});
+ assert.throws(()=>acknowledgeLivePrimary(primary,reply,sha(frame),now));
+ primary=acknowledgeLivePrimary(primary,reply,sha(frame),now,other.pair);assert.equal(primaryReady(primary),false);
+ const backup=liveFrame(primary,now,pair.pair);const saved=readLiveCheckpoint(receiver,backup,ip2,now);
+ primary=acknowledgeLivePrimary(primary,ack(backup,1),sha(backup),now);
+ assert.equal(liveTargets(primary).length,2);assert.equal(liveFullyAcknowledged(primary),true);
+ const retired=retireLivePrimary(primary,now);
+ const readOnly=readLiveCheckpoint(packet.next,liveFrame(retired,now,other.pair),ip3,now);
+ assert.equal(queueTail(readOnly.next).peer.role,'observer');
+ assert.equal(readOnly.released,false);
+ assert.equal(readLiveCheckpoint(saved.next,liveFrame(retired,now,pair.pair),ip2,now).released,true);
+ assert.throws(()=>beginLivePrimary(source,pair,ip1,ip2,now,[{...other,target:ip2}]));
+});

@@ -11,7 +11,8 @@ import {localLayout,validateStackEvidence,checkMove,resultAccounting,localComple
 export const observedStreets=['pre','flop','turn','river'] as const;
 export const observedActions=['ante','bbante','post','straddle','fold','check','call','bet','raise','allin'] as const;
 type Street=typeof observedStreets[number];type Action=typeof observedActions[number];
-export type PeerAuthority={role:'standby'|'retired'|'primary'|'replica'|'released';pair:string;secret:string;live?:{source:string;target:string;sequence:number;acknowledged:number}};
+export type PeerObserver={pair:string;secret:string;target:string;acknowledged:number};
+export type PeerAuthority={role:'standby'|'retired'|'primary'|'replica'|'released'|'observer';pair:string;secret:string;live?:{source:string;target:string;sequence:number;acknowledged:number;observers?:PeerObserver[]}};
 type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
@@ -124,7 +125,11 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  if(r.peer!==undefined){
   const p=r.peer,l=p?.live;
   const privateIP=(ip:unknown)=>typeof ip==='string'&&/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(ip)&&ip.split('.').length===4&&ip.split('.').every(x=>/^\d{1,3}$/.test(x)&&Number(x)<=255&&String(Number(x))===x);
-  if(!p||!['standby','retired','primary','replica','released'].includes(p.role)||!/^[a-f0-9]{32}$/.test(p.pair)||!/^[a-f0-9]{64}$/.test(p.secret)||((p.role==='primary'||p.role==='replica'||p.role==='released')&&!l)||p.role==='standby'&&l||l&&(!privateIP(l.source)||!privateIP(l.target)||l.source===l.target||!n(l.sequence)||l.sequence<1||!n(l.acknowledged)||l.acknowledged>l.sequence||(p.role==='replica'||p.role==='released')&&l.acknowledged!==l.sequence))throw Error('Invalid local peer authority.');
+  if(!p||!['standby','retired','primary','replica','released','observer'].includes(p.role)||!/^[a-f0-9]{32}$/.test(p.pair)||!/^[a-f0-9]{64}$/.test(p.secret)||((p.role==='primary'||p.role==='replica'||p.role==='released'||p.role==='observer')&&!l)||p.role==='standby'&&l||l&&(!privateIP(l.source)||!privateIP(l.target)||l.source===l.target||!n(l.sequence)||l.sequence<1||!n(l.acknowledged)||l.acknowledged>l.sequence||(p.role==='replica'||p.role==='released'||p.role==='observer')&&l.acknowledged!==l.sequence))throw Error('Invalid local peer authority.');
+  if(l?.observers!==undefined){
+   const o=l.observers;
+   if(!['primary','retired'].includes(p.role)||!Array.isArray(o)||o.length<1||o.length>3||o.some(x=>!x||!/^([a-f0-9]{32})$/.test(x.pair)||!/^[a-f0-9]{64}$/.test(x.secret)||x.pair===p.pair||x.secret===p.secret||!privateIP(x.target)||x.target===l.source||x.target===l.target||!n(x.acknowledged)||x.acknowledged>l.sequence)||new Set(o.map(x=>x.pair)).size!==o.length||new Set(o.map(x=>x.secret)).size!==o.length||new Set(o.map(x=>x.target)).size!==o.length)throw Error('Invalid read-only observer pairing.');
+  }
  }
  const tGuests=r.tournamentGuestPrefix??[],tBatch=r.start?.tournamentGuests??[];
  if(r.tournamentGuestClosed!==undefined&&(r.tournamentGuestClosed!==true||!r.tournamentGuestTerms))throw Error('Invalid registration closure.');
