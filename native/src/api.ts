@@ -388,3 +388,14 @@ export const decideMemberRequest=(id:string,requestId:string,status:Exclude<Requ
 export const getSeasons=(id:string)=>raw<{seasons:Season[]}>(clubPath(id)+'/seasons');
 export const createSeason=(id:string,body:SeasonInput)=>raw<{ok:boolean;id:string}>(clubPath(id)+'/seasons',{method:'POST',body,retry:false});
 export const getSeasonResult=(id:string,seasonId:string)=>raw<SeasonResult>(clubPath(id)+'/seasons/'+encodeURIComponent(seasonId)+'/standings');
+
+import type {TournamentPresetConfig,TournamentPreset,TournamentReview as NativeTournamentReview} from './tournament-records';
+const nativeTournamentPath=(id:string)=>gamePath(id)+'/tournament/native-';
+export const getNativeTournamentReview=(id:string)=>raw<NativeTournamentReview>(nativeTournamentPath(id)+'review');
+export const saveNativeTournamentSetup=(id:string,review_id:string,config:TournamentPresetConfig)=>raw<{ok:boolean}>(nativeTournamentPath(id)+'setup',{method:'POST',body:{review_id,config},retry:false});
+export const saveNativeTournamentSeat=(id:string,review_id:string,user_id:string,seat_number:number)=>raw<{ok:boolean}>(nativeTournamentPath(id)+'seat',{method:'POST',body:{review_id,user_id,seat_number},retry:false});
+export const saveNativeTournamentEntry=(id:string,review_id:string,user_id:string,registered:boolean)=>raw<{ok:boolean}>(nativeTournamentPath(id)+'entry',{method:'POST',body:{review_id,user_id,registered},retry:false});
+export const closeNativeTournament=(id:string,review_id:string,idempotency_key:string)=>raw<{game_id:string;review_id:string;settlement_id:string;variance:number}>(nativeTournamentPath(id)+'close',{method:'POST',body:{review_id,idempotency_key},retry:false});
+export const getTournamentPresets=(id:string)=>raw<{presets:TournamentPreset[]}>(clubPath(id)+'/tournament-presets');
+export const saveTournamentPreset=(id:string,name:string,config:TournamentPresetConfig)=>raw<{ok:boolean;id:string}>(clubPath(id)+'/tournament-presets',{method:'POST',body:{name,config},retry:false});
+export const deleteTournamentPreset=(id:string,preset:string)=>raw<{ok:boolean}>(clubPath(id)+'/tournament-presets/'+encodeURIComponent(preset),{method:'DELETE',retry:false});

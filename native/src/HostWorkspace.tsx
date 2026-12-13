@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {Action,Panel,openWebWorkspace,palette} from './NativeWorkspace';
 import GameTools from './GameTools';
+import TournamentWorkspace from './TournamentWorkspace';
 import {GamePlanningWorkspace} from './PlanningWorkspace';
 import {reviewedCashClose,requestId} from './game-tools-logic';
 import {closeSavedCash} from './api';
@@ -246,11 +247,12 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     <Action label="Close player" secondary disabled={busy} onPress={()=>setSelected(null)}/>
    </Panel>}
    <GamePlanningWorkspace key={'planning:'+detail.id+':'+memberId} gameId={detail.id} status={detail.status} memberId={memberId} manager={room.role==='host'||room.role==='cohost'} refreshKey={refreshKey}/>
+   {detail.format!=='cash'&&!detail.historical_import&&open(detail)&&<TournamentWorkspace key={'tournament:'+detail.id+':'+memberId} game={detail} members={members} disabled={busy} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
    {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy}/>}
    {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
     {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review the saved results before finalising.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
     {detail.format==='cash'&&<Action label="Review and finalise cash game" disabled={!editable||!t?.balanced} onPress={closeCash}/>}
-    <Body>Native closure requires a fully reviewed cash game. Tournament finalisation and reopened paid settlements still require the established browser console.</Body>
+    <Body>Cash games close here. Use Tournament records for reviewed tournament finalisation. Reopened or imported records still require the established audited correction workflow.</Body>
     <Action label="Open full game console ↗" secondary onPress={()=>void openWebWorkspace(room.id,detail.id)}/>
    </Panel>}
    <Panel title="Financial change history" kicker="AUDIT">
