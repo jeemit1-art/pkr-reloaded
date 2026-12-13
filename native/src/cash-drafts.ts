@@ -54,3 +54,20 @@ export function recoverSeats(raw:string,session:string,now=Date.now()):{owner:st
  }));
  return {owner:data.owner,game:{id:data.id,event_id:data.room,scheduled_at:data.start,seats:data.capacity,status:'active',format:'cash',results_token:null,location:null,players}};
 }
+
+/** Replace a local draft without moving its original server baseline. A changed
+ * revision or a partial server application must be resolved, never rebased. */
+export function reviseDraft(previous:SeatDraft|undefined,next:SeatDraft,g:LiveDetail):SeatDraft{
+ if(!previous)return next;
+ if(previous.owner!==next.owner||previous.room!==next.room||previous.game!==next.game||
+    previous.user!==next.user||previous.seat!==next.seat||previous.revision!==next.revision||
+    JSON.stringify(previous.before)!==JSON.stringify(next.before)||draftState(previous,g)!=='ready')
+  throw Error('The original draft no longer matches this seat. Review the saved server record first.');
+ return {...next,created:previous.created};
+}
+
+export function offlineSyncBody(d:SeatDraft,g:LiveDetail){
+ if(draftState(d,g)!=='ready'||d.revision===undefined||!Number.isSafeInteger(d.revision+1))
+  throw Error('A verified original seat revision is required. Review the saved server record first.');
+ return {seat_number:d.seat,expected_revision:d.revision,before:d.before,after:d.after};
+}

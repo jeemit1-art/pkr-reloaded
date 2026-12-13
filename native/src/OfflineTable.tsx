@@ -53,7 +53,7 @@ export function OfflineTable({retry}:{retry:()=>void}){
     setSelected(p);setCount(String(p.buy_ins));setTotal(((p.buy_in_total??0)/100).toFixed(2));setCash(p.cashout===null?'':(p.cashout/100).toFixed(2));
    }}/>)}</View>
    {selected&&<>{field('Buy-in count',count,setCount)}{field('Total buy-ins ($)',total,setTotal)}{field('Cash-out ($)',cash,setCash)}</>}
-   <DraftTray game={g} owner={data.owner} selected={selected} count={count} total={total} cash={cash} restore={()=>{}} blocked={()=>{}} disabled={false} localOnly/>
+   <DraftTray game={g} owner={data.owner} selected={selected} count={count} total={total} cash={cash} restore={(d,p)=>{setSelected(p);setCount(String(d.after[0]));setTotal((d.after[1]/100).toFixed(2));setCash(d.after[2]===null?'':(d.after[2]/100).toFixed(2));}} blocked={()=>{}} disabled={false} localOnly/>
   </>}
  </Panel>
 }

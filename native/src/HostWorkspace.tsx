@@ -308,7 +308,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     </>}
     <Action label="Close player" secondary disabled={busy} onPress={()=>setSelected(null)}/>
    </Panel>}
-   {detail.format==='cash'&&!detail.historical_import&&<DraftTray key={'draft:'+detail.id} game={detail} owner={memberId} selected={selected} count={count} total={buyIn} cash={cash} disabled={busy} blocked={setDraftBlock} restore={(d,p)=>{
+   {detail.format==='cash'&&!detail.historical_import&&<DraftTray key={'draft:'+detail.id} game={detail} owner={memberId} selected={selected} count={count} total={buyIn} cash={cash} disabled={busy} connected={!offline} onSynced={()=>{setSelected(null);void watch.current?.refresh();onChanged()}} blocked={setDraftBlock} restore={(d,p)=>{
     editPlayer(p);setCount(String(d.after[0]));setBuyIn(dollars(d.after[1]));setCash(dollars(d.after[2]));
    }}/>}
    <GamePlanningWorkspace key={'planning:'+detail.id+':'+memberId} gameId={detail.id} status={detail.status} memberId={memberId} manager={room.role==='host'||room.role==='cohost'} refreshKey={refreshKey}/>

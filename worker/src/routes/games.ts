@@ -1,5 +1,6 @@
 import {reopenGuard,receiptsSQL,matchReceipts,type PaidRecord} from '../reopen-cash';
 import {financialBatch,financialWrite} from '../financial-audit';
+import {reviewedOfflineSeat,offlineSeatSQL,offlineSeatBindings} from '../offline-cash';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env, SettleRequest, Transfer } from '../types';
@@ -721,6 +722,33 @@ games.delete('/games/:id/seat/:userId', authMiddleware, async (c) => {
     'SELECT * FROM game_players WHERE game_id=? ORDER BY seat_number ASC NULLS LAST,created_at ASC'
   ).bind(gameId).all();
   return c.json({ok:true,players:players.results});
+});
+
+/* Native offline cash capture: one atomic, revision-bound reviewed write.
+   Keep the original per-field routes for older clients and legacy mode. */
+games.put('/games/:id/cash-seat-sync/:userId',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),userId=requiredRouteParam(c.req.param('userId'));
+ if(!revisionMode(c.env)||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1'||c.env.PKR_SETTLEMENT_V2!=='1')
+  return c.json({error:'Reviewed offline synchronisation is not enabled. Restore the fields for individual review.',code:'REVISION_UNAVAILABLE'},503);
+ const game=await c.env.DB.prepare('SELECT event_id,status FROM games WHERE id=?').bind(gameId).first<{event_id:string;status:string}>();
+ if(!game)return c.json({error:'Game not found'},404);
+ if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Forbidden'},403);
+ let body:ReturnType<typeof reviewedOfflineSeat>;
+ try{body=reviewedOfflineSeat(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Invalid reviewed seat.'},422);}
+ if(game.status!=='active')return c.json({error:'Game no longer active.',code:'GAME_CLOSED'},409);
+ const result=await financialWrite(c,gameId,'native_offline_cash_sync',c.env.DB.prepare(offlineSeatSQL).bind(...offlineSeatBindings(gameId,userId,body)));
+ if(result.meta.changes!==1)return c.json({error:'Seat, revision, game or settlement records changed. Review the latest server record.',code:'EDIT_CONFLICT'},409);
+ const current=await c.env.DB.prepare('SELECT gp.buy_ins,gp.buy_in_total,gp.cashout,gp.seat_number,r.revision,gp.display_name FROM game_players gp JOIN game_player_revisions r ON r.game_id=gp.game_id AND r.user_id=gp.user_id WHERE gp.game_id=? AND gp.user_id=?').bind(gameId,userId).first<{buy_ins:number;buy_in_total:number;cashout:number|null;seat_number:number;revision:number;display_name:string}>();
+ if(!current||current.revision!==body.expected_revision+1||current.seat_number!==body.seat_number||
+    JSON.stringify([current.buy_ins,current.buy_in_total,current.cashout])!==JSON.stringify(body.after))
+  return c.json({error:'The write may have succeeded, but a fresh read could not confirm it. Review the latest server record.',code:'EDIT_CONFLICT'},409);
+ // One notice for the combined recorded change, not two separate events.
+ c.executionCtx.waitUntil(sendPushToPlayer(c.env,game.event_id,current.display_name,{
+  title:'Cash records updated',body:'Your host synchronised reviewed cash records in PKR. This is not payment confirmation.',
+  data:{gameId,eventId:game.event_id,type:'cashout',notificationId:'offline-cash:'+gameId+':'+userId+':'+current.revision},
+ },userId).catch(error=>console.warn('Offline cash notification failed',String(error))));
+ c.header('Cache-Control','private, no-store');
+ return c.json({ok:true,revision:current.revision});
 });
 
 /* ── Exact buy-in update with an atomic expected-value guard ── */

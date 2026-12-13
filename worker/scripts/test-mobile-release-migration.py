@@ -61,3 +61,25 @@ current=db.execute(receipts,("g",)).fetchone()[0]
 db.execute(sql,bindings("g",roster,current))
 assert db.execute("SELECT COUNT(*) FROM settlements").fetchone()[0]==1
 print("PASS: changed payment evidence rejects a stale close and a fresh review succeeds.")
+
+# Exercise the exact atomic offline cash update on a fresh active cash game.
+offline_sql=(root/"src/offline-cash.ts").read_text().split("export const offlineSeatSQL=\x60",1)[1].split("\x60",1)[0]
+db.executescript("""
+ INSERT INTO games(id,event_id,scheduled_at,status) VALUES('offline','room',456,'active');
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total,cashout)
+ VALUES('offline','a','A',1,1,1000,NULL);
+""")
+revision=db.execute("SELECT revision FROM game_player_revisions WHERE game_id='offline' AND user_id='a'").fetchone()[0]
+def offline_bindings(rev, seat=1, game="offline"):
+ return (3,3000,2500,game,"a",seat,1,1000,None,game,game,"a",rev,game,game,game,game,game)
+assert offline_sql.count("?")==len(offline_bindings(revision))
+assert db.execute(offline_sql,offline_bindings(revision,2)).rowcount==0
+assert db.execute(offline_sql,offline_bindings(revision-1)).rowcount==0
+db.execute("INSERT INTO paid_carryover(game_id,from_user,to_user,amount,paid_at) VALUES('offline','a','b',1000,123)")
+assert db.execute(offline_sql,offline_bindings(revision)).rowcount==0
+db.execute("DELETE FROM paid_carryover WHERE game_id='offline'")
+assert db.execute(offline_sql,offline_bindings(revision)).rowcount==1
+assert tuple(db.execute("SELECT buy_ins,buy_in_total,cashout FROM game_players WHERE game_id='offline'").fetchone())==(3,3000,2500)
+assert db.execute("SELECT revision FROM game_player_revisions WHERE game_id='offline' AND user_id='a'").fetchone()[0]==revision+1
+assert db.execute(offline_sql,offline_bindings(revision)).rowcount==0
+print("PASS: atomic offline cash record rejects stale revisions, moved seats, paid carryovers and duplicate submission.")
