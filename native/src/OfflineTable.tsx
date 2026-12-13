@@ -10,6 +10,7 @@ import {recoverSeats,seatSnapshot,localCashProjection,type SeatDraft} from './ca
 import {verifyLive,type LiveDetail,type LivePlayer} from './host-records';
 import {savedDate,currency} from './records';
 import {offlineCache,offlineLifetime,offlineCapacity} from './offline-cache';
+import {OfflineClock,clearOfflineClocks} from './OfflineClock';
 
 const key='pkr_offline_'+nativeEnvironment;
 const storage={get:(k:string)=>SecureStore.getItemAsync(k),set:(k:string,v:string)=>SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY}),remove:(k:string)=>SecureStore.deleteItemAsync(k)};
@@ -35,7 +36,7 @@ export async function forgetOfflineGame(id:string){
  if(raw){try{if(JSON.parse(raw).id===id)await storage.remove(key)}catch{/* corrupt legacy cache cannot be opened */}}
 }
 export async function clearOffline(){
- await Promise.all([cache.clear(),storage.remove(key)]);
+ await Promise.all([cache.clear(),storage.remove(key),clearOfflineClocks()]);
 }
 export function OfflineTable({retry,roomId,memberId}:{retry:()=>void;roomId?:string;memberId?:string}){
  const {palette}=useTheme();
@@ -74,7 +75,7 @@ export function OfflineTable({retry,roomId,memberId}:{retry:()=>void;roomId?:str
  function field(label:string,value:string,onChangeText:(s:string)=>void){
   return <View><Text style={{color:palette.muted}}>{label}</Text><TextInput accessibilityLabel={label} keyboardType="decimal-pad" value={value} onChangeText={onChangeText} style={{minHeight:48,padding:10,color:palette.ink,backgroundColor:palette.field}}/></View>
  }
- return <Panel title="Offline tables" kicker="DEVICE ONLY">
+ return <><Panel title="Offline tables" kicker="DEVICE ONLY">
   <Action label="Reconnect to PKR" onPress={retry}/>
   {!!warning&&<Text accessibilityRole="alert" style={{color:palette.ink}}>{warning}</Text>}
   {!tables.length&&<Text style={{color:palette.muted}}>No prepared tables for this sign-in. Open a verified host cash game while connected to prepare recovery.</Text>}
@@ -96,5 +97,5 @@ export function OfflineTable({retry,roomId,memberId}:{retry:()=>void;roomId?:str
    <DraftTray key={data.owner+':'+g.id} game={g} owner={data.owner} selected={selected} count={count} total={total} cash={cash} restore={(d,p)=>{setSelected(p);setCount(String(d.after[0]));setTotal((d.after[1]/100).toFixed(2));setCash(d.after[2]===null?'':(d.after[2]/100).toFixed(2));}} blocked={()=>{}} onDrafts={setDrafts} disabled={false} localOnly/>
    <Action label="Forget prepared table" secondary onPress={()=>Alert.alert('Forget this recovery snapshot?','Local drafts remain available for online review in the original game.',[{text:'Cancel'},{text:'Forget',style:'destructive',onPress:()=>void forgetOfflineGame(g.id).then(()=>setAttempt(n=>n+1)).catch(()=>setWarning('Could not forget this table.'))}])}/>
   </>}
- </Panel>
+ </Panel><OfflineClock roomId={roomId} memberId={memberId} connected={false}/></>
 }

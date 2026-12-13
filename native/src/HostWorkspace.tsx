@@ -1,4 +1,5 @@
 import {prepareOffline,forgetOfflineGame,OfflineTable} from './OfflineTable';
+import {OfflineClock,forgetOfflineClock} from './OfflineClock';
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import LivePlay from './LivePlay';
@@ -139,11 +140,12 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   },g=>{
    if(lock.current)return;
    setOffline(false);setError('');setMembers(g.roster);setDetail(g);
+   if(g.status==='settled'||g.status==='cancelled')void Promise.all([forgetOfflineGame(g.id),forgetOfflineClock(g.id)]).catch(()=>{});
    setGames(list=>list.map(item=>item.id===g.id?{...item,status:g.status}:item));
   },e=>{
    if(lock.current)return;
    if(e instanceof OfflineRead){setOffline(true);return}
-   void forgetOfflineGame(gameId).catch(()=>{});setDetail(null);setSelected(null);setAuditRows([]);setMembers([]);setError(errorText(e));
+   void Promise.all([forgetOfflineGame(gameId),forgetOfflineClock(gameId)]).catch(()=>{});setDetail(null);setSelected(null);setAuditRows([]);setMembers([]);setError(errorText(e));
   });
   watch.current=poll;
   const sub=AppState.addEventListener('change',state=>poll.foreground(state==='active'));
@@ -314,6 +316,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
    }}/>}
    <GamePlanningWorkspace key={'planning:'+detail.id+':'+memberId} gameId={detail.id} status={detail.status} memberId={memberId} manager={room.role==='host'||room.role==='cohost'} refreshKey={refreshKey}/>
    {detail.format!=='cash'&&!detail.historical_import&&open(detail)&&<TournamentWorkspace key={'tournament:'+detail.id+':'+memberId} game={detail} members={members} disabled={busy||offline} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
+   {detail.status==='active'&&detail.format==='tournament'&&!detail.historical_import&&<OfflineClock key={'clock:'+detail.id+':'+memberId} gameId={detail.id} roomId={room.id} memberId={memberId} connected={!offline} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
    {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy||offline}/>}
    {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
     {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review the saved results before finalising.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}

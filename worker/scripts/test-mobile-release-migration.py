@@ -83,3 +83,35 @@ assert tuple(db.execute("SELECT buy_ins,buy_in_total,cashout FROM game_players W
 assert db.execute("SELECT revision FROM game_player_revisions WHERE game_id='offline' AND user_id='a'").fetchone()[0]==revision+1
 assert db.execute(offline_sql,offline_bindings(revision)).rowcount==0
 print("PASS: atomic offline cash record rejects stale revisions, moved seats, paid carryovers and duplicate submission.")
+
+# Actual guarded clock SQL and actor audit, in the disposable database.
+clock_source=(root/"src/offline-clock.ts").read_text()
+clock_sql=clock_source.split("export const offlineClockSQL=\x60",1)[1].split("\x60",1)[0]
+clock_audit=clock_source.split("export const offlineClockAuditSQL=\x60",1)[1].split("\x60",1)[0]
+db.executescript("""
+ INSERT INTO games(id,event_id,scheduled_at,status) VALUES('clock','room',789,'active');
+ INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total,cashout)
+ VALUES('clock','a','A',1,1,1000,NULL),('clock','b','B',2,1,1000,NULL);
+ INSERT INTO tournament_state(game_id,status,current_level,level_started_at,paused_elapsed) VALUES('clock','running',1,980,0);
+ INSERT INTO tournament_levels(id,game_id,level_num,small_blind,big_blind,ante,duration_secs,is_break)
+ VALUES('clock1','clock',1,25,50,0,60,0),('clock2','clock',2,50,100,0,60,0);
+ INSERT INTO pkr_financial_write_context(game_id,actor_id,action,request_id) VALUES('clock','h','native_offline_clock_sync','clock-fixture');
+""")
+clock_levels=[[1,25,50,0,60,0],[2,50,100,0,60,0]]
+clock_seats=[['a',1,1,1000,None],['b',2,1,1000,None]]
+clock_args=(2,1045,5,'clock','running',1,980,0,*(['clock']*5),*sum(([ 'clock',len(rows),json.dumps(rows),'clock'] for rows in (clock_levels,[],[],clock_seats)),[]))
+assert clock_sql.count("?")==len(clock_args)
+db.execute("UPDATE game_players SET buy_in_total=2000 WHERE game_id='clock' AND user_id='a'")
+assert db.execute(clock_sql,clock_args).rowcount==0
+try:
+ db.execute(clock_audit,('{}','{}','clock'))
+except sqlite3.IntegrityError:
+ pass
+else: raise AssertionError("Stale clock was audited as a successful update")
+db.execute("UPDATE game_players SET buy_in_total=1000 WHERE game_id='clock' AND user_id='a'")
+assert db.execute(clock_sql,clock_args).rowcount==1
+assert db.execute(clock_audit,('{}','{}','clock')).rowcount==1
+assert tuple(db.execute("SELECT status,current_level,level_started_at,paused_elapsed FROM tournament_state WHERE game_id='clock'").fetchone())==('paused',2,1045,5)
+assert db.execute("SELECT COUNT(*) FROM pkr_financial_actor_events WHERE game_id='clock' AND entity_type='tournament_clock' AND actor_id='h'").fetchone()[0]==1
+assert db.execute(clock_sql,clock_args).rowcount==0
+print("PASS: offline tournament clock exact evidence guard and actor audit.")

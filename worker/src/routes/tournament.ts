@@ -1,4 +1,5 @@
 import {financialBatch,financialWrite} from '../financial-audit';
+import {reviewedOfflineClock,offlineClockSQL,offlineClockBindings,offlineClockAuditSQL} from '../offline-clock';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -247,6 +248,34 @@ tournament.post('/games/:id/tournament/advance-due',authMiddleware,async(c)=>{
     current_level:result.meta.changes?next.level_num:state.current_level,
     level_started_at:result.meta.changes?now:startedAt,
     level:result.meta.changes?next:null});
+});
+
+// Record only an explicitly reviewed, paused local clock. No financial
+// entries or payouts are changed and no client timestamp is used as server time.
+tournament.put('/games/:id/tournament/clock-reconcile',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id'));
+ if(c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_SETTLEMENT_V2!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1')
+  return c.json({error:'Reviewed offline clock reconciliation is not enabled.'},503);
+ const game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ if(game.status!=='active')return c.json({error:'Tournament no longer active.'},409);
+ const now=Math.floor(Date.now()/1000);
+ let body:ReturnType<typeof reviewedOfflineClock>;
+ try{body=reviewedOfflineClock(await c.req.json(),now)}catch(e){return c.json({error:e instanceof Error?e.message:'Invalid reviewed clock.'},422);}
+ const [level,elapsed]=body.desired,started=now-elapsed;
+ const old=JSON.stringify({status:body.base[0],current_level:body.base[1],level_started_at:body.base[2],paused_elapsed:body.base[3]});
+ const next=JSON.stringify({status:'paused',current_level:level,level_started_at:started,paused_elapsed:elapsed});
+ try{
+  const result=await financialBatch(c,gameId,'native_offline_clock_sync',[
+   c.env.DB.prepare(offlineClockSQL).bind(...offlineClockBindings(gameId,body,now)),
+   c.env.DB.prepare(offlineClockAuditSQL).bind(old,next,gameId)
+  ]);
+  if(result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1)throw Error('Clock write not confirmed');
+ }catch{
+  return c.json({error:'Clock, entries, seats or blind structure changed. Reconcile manually; no update was confirmed.',code:'TOURNAMENT_STATE_CONFLICT'},409);
+ }
+ c.header('Cache-Control','private, no-store');
+ return c.json({ok:true,current_level:level,paused_elapsed:elapsed,level_started_at:started});
 });
 
 tournament.post('/games/:id/tournament/pause', authMiddleware, async (c) => {
