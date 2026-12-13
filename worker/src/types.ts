@@ -36,6 +36,8 @@ export interface Env {
   PKR_INTEGRITY_REVISIONS?: string;
   // Disabled until verified hand_stack_baselines migration and host confirmation.
   PKR_INTEGRITY_STACKS?: string;
+  // Enable only after the additive immutable hand_blind_terms migration.
+  PKR_HAND_TERMS_V1?: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   JWT_SECRET: string;

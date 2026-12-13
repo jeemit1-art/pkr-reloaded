@@ -1,3 +1,4 @@
+import {readBlindTerms,type BlindTerms} from './hand-blind-terms';
 
 import {reviewedHandContext,observedHandGuardSQL,observedGuardBindings} from './offline-hand';
 import {validateHandStartLayout} from './hand-start-layout';
@@ -8,7 +9,7 @@ import {serializeHandCards,revealHandPotAllocations} from './hand-result-pots';
 import {cashRows,observedRebuys,observedSeatMoves,projectCashRebuys,carriedOpening,type CashRow,type ObservedRebuy,type SeatMove} from './cash-hand-transition';
 type Context=ReturnType<typeof reviewedHandContext>;
 type Opening=[string,number,number];
-type Layout={capacity:number;dealer:number;sb:number;bb:number;straddle:0|1};
+type Layout={capacity:number;dealer:number;sb:number;bb:number;straddle:0|1}&Partial<BlindTerms>;
 type Move={id:string;user_id:string|null;display_name:string;street:string;action:string;chips:number};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const identifier=(v:unknown,prefix:string):v is string=>typeof v==='string'&&new RegExp('^'+prefix+'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$').test(v);
@@ -17,7 +18,8 @@ function layout(raw:Record<string,unknown>,roster:Context['roster'],start:boolea
  if(!n(capacity)||capacity<2||capacity>15||!n(dealer)||!n(sb)||!n(bb)||(straddle!==0&&straddle!==1))throw Error('Review the physical dealer and blind layout.');
  const check=validateHandStartLayout(capacity,roster.map(p=>({user_id:p[0],seat_number:p[1],display_name:p[3]})),{dealer_seat:dealer,sb_seat:sb,bb_seat:bb,straddle:!!straddle});
  if(!check.ok)throw Error(check.error);
- return {capacity,dealer,sb,bb,straddle};
+ const terms=readBlindTerms(raw);
+ return {capacity,dealer,sb,bb,straddle,...(terms??{})};
 }
 function opening(raw:unknown,roster:Context['roster']):Opening[]{
  if(!Array.isArray(raw)||raw.length!==roster.length||raw.some(p=>!Array.isArray(p)||p.length!==3||!roster.some(r=>r[0]===p[0]&&r[1]===p[1])||!n(p[2])||p[2]<1||p[2]>1000000000)||new Set(raw.map(p=>p[0])).size!==raw.length)throw Error('Confirm all physical opening counts for the exact roster.');
@@ -87,7 +89,7 @@ export function calculateOfflineResult(b:ReturnType<typeof reviewedOfflineResult
   const split=distributeTiedPot(p,names,roster,l.dealer,l.capacity).map(x=>({winnerName:x.display_name,chips:x.chips}));
   return {potIdx:i,winnerName:split.map(x=>x.winnerName).join(', '),chips:p.chips,label:p.label,split_winners:split};
  });
- const completion=reviewRecordedCompletion(l.capacity,{dealer_seat:l.dealer,sb_seat:l.sb,bb_seat:l.bb,straddle:l.straddle},openingRows,history);
+ const completion=reviewRecordedCompletion(l.capacity,{dealer_seat:l.dealer,sb_seat:l.sb,bb_seat:l.bb,straddle:l.straddle,...(readBlindTerms(l)??{})},openingRows,history);
  if(!completion.ready)throw Error(completion.reason);
  const audit=auditHandStacks(openingRows,history,{pot_winners:awards,uncalled_returns:pots.uncalledReturns},l.dealer,l.capacity),winner=awards.map(p=>p.winnerName).join(', ');
  if(winner.length>120)throw Error('Winner summary exceeds the supported record length.');

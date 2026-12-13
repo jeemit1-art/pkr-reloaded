@@ -1,3 +1,4 @@
+import {readBlindTerms} from './hand-blind-terms';
 /**
  * Server-side no-limit hold'em betting validation for complete, seated full hands.
  * Amounts are INCREMENTAL chips contributed by each action, matching hand_actions.
@@ -9,7 +10,7 @@ export interface BettingSeat { display_name:string; seat_number:number; opening_
 export interface BettingHand {
   dealer_seat:number; sb_seat:number|null; bb_seat:number; straddle?:number|boolean|null;
   /** Optional immutable nominal blind evidence, never inferred from a short post. */
-  nominal_big_blind?:number
+  nominal_small_blind?:number|null; nominal_big_blind?:number|null
 }
 export interface BettingAction {
   display_name:string; street:string; action:string; chips:number
@@ -110,7 +111,14 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
   const bbPost=actions.find(a=>a.street==='pre'&&a.action==='post'&&a.display_name===bigBlindName);
   const sbPost=actions.find(a=>a.street==='pre'&&a.action==='post'&&a.display_name===smallBlindName);
   const recordedStraddle=actions.find(a=>a.street==='pre'&&a.action==='straddle');
-  const nominal=Number.isSafeInteger(hand.nominal_big_blind)&&hand.nominal_big_blind!>0?hand.nominal_big_blind!:null;
+  let terms:ReturnType<typeof readBlindTerms>;
+  try{terms=readBlindTerms(hand)}catch(e){return invalid('INVALID_BLIND',e instanceof Error?e.message:'Invalid recorded blind amounts.');}
+  const nominal=terms?.nominal_big_blind??null;
+  const forcedAmount=(name:string,amount:number)=>verified?Math.min(amount,playerMap.get(name)!.opening_chips!):amount;
+  if(terms&&((sbPost&&sbPost.chips!==forcedAmount(smallBlindName!,terms.nominal_small_blind))||
+    (bbPost&&bbPost.chips!==forcedAmount(bigBlindName!,terms.nominal_big_blind))||
+    (recordedStraddle&&recordedStraddle.chips!==2*terms.nominal_big_blind)))
+    return invalid('INVALID_BLIND','Recorded blind posts do not match the immutable hand terms.');
   const bigBlind=nominal??bbPost?.chips??0;
   const currentPost=actions.filter(a=>a.street==='pre'&&(a.action==='post'||a.action==='straddle'));
   const baseRaise=Math.max(1,bigBlind);
@@ -209,6 +217,11 @@ export function validateBettingAction(req:BettingRequest):BettingDecision{
       return invalid('INVALID_BLIND','The blind or straddle is already recorded.');
     if(proposed.chips<=0)
       return invalid('INVALID_BLIND','Posted chips must be positive.');
+    if(terms){
+      const expected=proposed.action==='straddle'?2*terms.nominal_big_blind:
+        forcedAmount(proposed.display_name,seat===hand.sb_seat?terms.nominal_small_blind:terms.nominal_big_blind);
+      if(proposed.chips!==expected)return invalid('INVALID_BLIND','Record the agreed blind, capped by the verified opening stack. A selected straddle must be posted in full.');
+    }
     return {ok:true,nextActor:null,toCall:0,minimumRaise:baseRaise,lastFullRaise:baseRaise};
   }
 

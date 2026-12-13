@@ -155,5 +155,15 @@ it('uses actual matched obligations when a single solvent player faces all-ins',
 it('requires immutable nominal big blind evidence for a multiway exhausted big blind',()=>{
  const stackPlayers=players.map(p=>({...p,opening_chips:p.display_name==='Big'?2:100}));
  expect(assess(posts,action('UTG','call',2),{players:stackPlayers})).toMatchObject({ok:false,code:'BLIND_LEVEL_REQUIRED'});
- expect(assess(posts,action('UTG','call',4),{players:stackPlayers,hand:{...hand,nominal_big_blind:4}})).toMatchObject({ok:true,toCall:4,minimumRaise:4});
+ expect(assess(posts,action('UTG','call',4),{players:stackPlayers,hand:{...hand,nominal_small_blind:1,nominal_big_blind:4}})).toMatchObject({ok:true,toCall:4,minimumRaise:4});
+});
+
+it('uses immutable blind amounts with physically short posts and rejects changed nominal posts',()=>{
+ const stackPlayers=players.map(p=>({...p,opening_chips:p.display_name==='Big'?2:100}));
+ const opts={players:stackPlayers,hand:{...hand,nominal_small_blind:1,nominal_big_blind:4}};
+ expect(assess([],action('Small','post',1),opts)).toMatchObject({ok:true});
+ expect(assess([],action('Small','post',2),opts)).toMatchObject({ok:false,code:'INVALID_BLIND'});
+ expect(assess([posts[0]],action('Big','post',2),opts)).toMatchObject({ok:true});
+ expect(assess(posts,action('UTG','call',4),opts)).toMatchObject({ok:true,toCall:4});
+ expect(assess(posts,action('UTG','call',2),opts)).toMatchObject({ok:false,code:'INVALID_CALL'});
 });

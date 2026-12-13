@@ -1,3 +1,4 @@
+import {readBlindTerms} from './poker/hand-blind-terms.ts';
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import {playSnapshot} from './live-play';
@@ -23,7 +24,7 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
  const {s,palette}=useThemeStyles(styles);
 
  const [open,setOpen]=useState(true),[ready,setReady]=useState(false),[hands,setHands]=useState<api.NativeHand[]>([]),[saved,setSaved]=useState<LiveDetail>(game),[tour,setTour]=useState<api.TournamentReview|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const [dealer,setDealer]=useState(''),[straddle,setStraddle]=useState(false),[mode,setMode]=useState('full'),[board,setBoard]=useState(''),[player,setPlayer]=useState(''),[street,setStreet]=useState('pre'),[action,setAction]=useState('check'),[chips,setChips]=useState('0');
+ const [dealer,setDealer]=useState(''),[straddle,setStraddle]=useState(false),[smallBlind,setSmallBlind]=useState(''),[bigBlind,setBigBlind]=useState(''),[mode,setMode]=useState('full'),[board,setBoard]=useState(''),[player,setPlayer]=useState(''),[street,setStreet]=useState('pre'),[action,setAction]=useState('check'),[chips,setChips]=useState('0');
  const [baseline,setBaseline]=useState<api.StackBaseline|null>(null),[stacks,setStacks]=useState<Record<string,string>>({}),[audit,setAudit]=useState<{display_name:string;closing_chips:number}[]>([]),[pots,setPots]=useState<PotReview|null>(null),[choices,setChoices]=useState<Record<number,string[]>>({}),[amount,setAmount]=useState(''),[tick,setTick]=useState(Date.now());
  const [rebuyRetry,setRebuyRetry]=useState<{idempotency_key:string;player_name:string;type:'rebuy'|'addon';chips:number;amount_paid:number}|null>(null);
  const lock=useRef(false),alive=useRef(true);
@@ -56,6 +57,8 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
   if(!active){
    const suggested=suggestNextDealer(g.seats,g.players.filter(p=>p.buy_ins>0&&p.seat_number!==null).map(p=>p.seat_number!),g.current_dealer_seat??latest?.dealer_seat);
    setDealer(suggested===null?'':String(suggested));setStraddle(false);
+   const currentLevel=t?.levels.find(x=>x.level_num===t.state?.current_level);
+   setSmallBlind(String(currentLevel?.small_blind||latest?.nominal_small_blind||''));setBigBlind(String(currentLevel?.big_blind||latest?.nominal_big_blind||''));
   }
   setReady(true);
  }
@@ -113,11 +116,12 @@ export default function GameTools({game,disabled}:{game:LiveDetail;disabled:bool
     <Text style={s.body}>Physical dealer</Text>
     <View style={s.row}>{roster.map(p=><Action key={p.user_id} label={(String(p.seat_number)===dealer?'✓ ':'')+p.seat_number+' · '+p.display_name} secondary={String(p.seat_number)!==dealer} disabled={off} onPress={()=>setDealer(String(p.seat_number))}/>)}</View>
     {roster.length>2&&mode==='full'&&<Action label={straddle?'Observed UTG straddle selected':'Record an observed UTG straddle'} secondary={!straddle} disabled={off} onPress={()=>setStraddle(v=>!v)}/>}
+    {saved.hand_terms_enabled&&mode==='full'&&<><Field label="Nominal small blind (chips)" value={smallBlind} onChange={setSmallBlind}/><Field label="Nominal big blind (chips)" value={bigBlind} onChange={setBigBlind}/></>}
     {positions&&<Text style={s.body}>Dealer {positions.dealer_seat} · Small blind {positions.sb_seat} · Big blind {positions.bb_seat}{roster.length===2?' · Heads-up':''}</Text>}
     {roster.length<2&&<Text style={s.body}>Record at least two participating players and their seats before starting.</Text>}
-    <Action label={'Confirm and start hand '+((saved.current_hand_no??0)+1)} disabled={off||!positions||roster.length<2} onPress={()=>{if(!positions)return;confirm('Start recorded hand?','Confirm the actual dealer and blind positions. Starting the record does not post chips or cash.',()=>api.startHand(game.id,{...positions,mode:mode==='full'?'full':'manual',straddle:mode==='full'&&positions.straddle?1:0,expected_hand_no:saved.current_hand_no??0}));}}/>
+    <Action label={'Confirm and start hand '+((saved.current_hand_no??0)+1)} disabled={off||!positions||roster.length<2} onPress={()=>{if(!positions)return;try{const terms=saved.hand_terms_enabled&&mode==='full'?readBlindTerms({nominal_small_blind:parseCount(smallBlind,1,500000000),nominal_big_blind:parseCount(bigBlind,2,500000000)}):null;confirm('Start recorded hand?','Confirm the actual dealer and blind positions'+(terms?' and '+terms.nominal_small_blind+'/'+terms.nominal_big_blind+' nominal chips.':'.')+' Starting the record does not post chips or cash.',()=>api.startHand(game.id,{...positions,...(terms??{}),mode:mode==='full'?'full':'manual',straddle:mode==='full'&&positions.straddle?1:0,expected_hand_no:saved.current_hand_no??0}));}catch(e){setNotice(msg(e))}}}/>
    </>:<>
-    <Text style={s.body}>{h.pot_chips} recorded pot chips · {h.mode} tracking · D {h.dealer_seat} / SB {h.sb_seat} / BB {h.bb_seat}</Text>
+    <Text style={s.body}>{h.pot_chips} recorded pot chips · {h.mode} tracking · D {h.dealer_seat} / SB {h.sb_seat} / BB {h.bb_seat}{h.nominal_big_blind?' · Nominal '+h.nominal_small_blind+'/'+h.nominal_big_blind+' chips':''}</Text>
     {h.mode==='full'&&<><Action label="Review opening chip counts" secondary disabled={off} onPress={()=>void run(async()=>{const b=await api.getStackBaseline(game.id,h.id);setBaseline(b);setStacks({})},false)}/>
     {baseline&&<><Text style={s.body}>{!baseline.enabled?'Verified opening stacks unavailable.':baseline.confirmed?'Opening stacks confirmed.':'Enter physically counted opening chips.'}</Text>
     {baseline.enabled&&!baseline.confirmed&&<>{baseline.players.map(p=><Field key={p.user_id} label={p.display_name+' opening chips'} value={stacks[p.user_id]||''} onChange={v=>setStacks(x=>({...x,[p.user_id]:v}))}/>)}<Action label="Confirm opening counts" disabled={off} onPress={()=>{try{const rows=baseline.players.map(p=>({...p,opening_chips:parseCount(stacks[p.user_id]||'',1,1000000000)}));confirm('Confirm physical chip counts?','These counts establish the verified opening balance.',()=>api.confirmOpeningStacks(game.id,h.id,rows));}catch(e){setNotice(msg(e))}}}/></>}

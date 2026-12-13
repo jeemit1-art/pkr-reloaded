@@ -1,3 +1,4 @@
+import {readBlindTerms,type BlindTerms} from './poker/hand-blind-terms.ts';
 
 import type {NativeHand} from './api';
 import type {LiveDetail} from './host-records';
@@ -11,7 +12,7 @@ type Roster=[string,number,number]; // account, seat, recorded buy-in count
 export type HandRoster=[string,number,number,string];
 export type Observation={id:string;user:string;seat:number;street:Street;action:Action;chips:number};
 export type HandJournal={v:1;session:string;owner:string;id:string;room:string;at:number;hand:string;number:number;mode:'manual'|'full';
- roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[]}};cash?:CashRow[];cashIdentityVersion?:2;stack?:StackEvidence;result?:LocalResult};
+ roster:Roster[];rosterHash:string;base:{hash:string;count:number;last:string|null;street:Street;pot:number;board:string[]};board:string[];actions:Observation[];start?:{capacity:number;previous:number;dealer_hint?:number;continuation?:{hand:string;result:string;opening:LocalOpening[];rebuys?:ObservedRebuy[];moves?:SeatMove[]}};cash?:CashRow[];cashIdentityVersion?:2;termsCapable?:true;stack?:StackEvidence;result?:LocalResult};
 const n=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=256;
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -63,7 +64,7 @@ export function prepareHand(g:LiveDetail,h:NativeHand,owner:string,session:strin
  const roster: Roster[]=handRoster(g).map(r=>[r[0],r[1],r[2]]);
  const last=h.actions[h.actions.length-1];
  return readHandJournal(JSON.stringify({v:1,session,owner,id:g.id,room:g.event_id,at:now,hand:h.id,number:h.hand_no,mode:h.mode,roster,rosterHash,
-  base:{hash:baseHash,count:h.actions.length,last:last?.id??null,street:last?.street??'pre',pot:h.pot_chips,board:h.board},board:h.board,actions:[]}),session,now);
+  ...(g.hand_terms_enabled===true?{termsCapable:true}:{}),base:{hash:baseHash,count:h.actions.length,last:last?.id??null,street:last?.street??'pre',pot:h.pot_chips,board:h.board},board:h.board,actions:[]}),session,now);
 }
 export function readHandJournal(raw:string,session:string,now=Date.now(),allowExpired=false):HandJournal{
  const r=JSON.parse(raw) as HandJournal;
@@ -77,6 +78,7 @@ export function readHandJournal(raw:string,session:string,now=Date.now(),allowEx
  let previous=observedStreets.indexOf(r.base.street);
  for(const a of r.actions){const index=observedStreets.indexOf(a.street);if(index<previous)throw Error('Observed streets cannot go backwards.');previous=index;}
  if(r.start&&(!localHandId(r.hand)||r.mode!=='full'||!n(r.start.capacity)||r.start.capacity<2||r.start.capacity>15||!n(r.start.previous)||r.start.previous>=1000000||r.number!==r.start.previous+1||r.base.count!==0||r.base.pot!==0||r.base.board.length||(!r.stack&&(r.actions.length||r.board.length||r.result))))throw Error('Invalid prepared next hand.');
+ if(r.termsCapable!==undefined&&r.termsCapable!==true)throw Error('Invalid recorded blind capability.');
  if(r.start?.dealer_hint!==undefined&&(!n(r.start.dealer_hint)||!r.roster.some(p=>p[1]===r.start!.dealer_hint)||r.start.dealer_hint>r.start.capacity))throw Error('Suggested dealer is not an occupied seat.');
  if(r.start?.continuation){
   const c=r.start.continuation;
@@ -106,9 +108,11 @@ export function prepareNextHand(g:LiveDetail,owner:string,session:string,handId:
  const dealer=suggestNextDealer(g.seats,handRoster(g).map(p=>p[1]),g.current_dealer_seat);
  return readHandJournal(JSON.stringify({...prepareHand(g,h,owner,session,emptyHash,rosterHash,now),start:{capacity:g.seats,previous,...(dealer!==null?{dealer_hint:dealer}:{})}}),session,now);
 }
-export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now(),straddle:0|1=0){
+export function startLocalHand(r:HandJournal,dealer:number,opening:LocalOpening[],now=Date.now(),straddle:0|1=0,terms?:BlindTerms){
  if(!r.start||r.stack||pendingHand(r))throw Error('Prepare a new local hand first.');
- const layout=localLayout(r,r.start.capacity,dealer,straddle);
+ const confirmed=readBlindTerms(terms??{});
+ if(r.termsCapable&&!confirmed)throw Error('Confirm the actual nominal blind amounts before starting.');
+ const layout={...localLayout(r,r.start.capacity,dealer,straddle),...(confirmed??{})};
  return readHandJournal(JSON.stringify({...r,stack:{layout,opening:opening.slice().sort((a,b)=>a[0]-b[0]),history:[]}}),r.session,now);
 }
 export function recordLocalResult(r:HandJournal,id:string,choices:number[][],now=Date.now()){

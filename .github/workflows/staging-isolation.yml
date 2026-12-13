@@ -46,6 +46,7 @@ jobs:
       - name: Test indexed history, deletion requests and guarded close in disposable SQLite
         run: |
           python3 worker/scripts/test-mobile-release-migration.py
+          python3 worker/scripts/test-hand-blind-terms-migration.py
           python3 -m py_compile worker/scripts/cutover-room-merge-index.py
       - name: Test additive club planning schema in disposable SQLite
         run: python3 worker/scripts/test-club-planning-migration.py

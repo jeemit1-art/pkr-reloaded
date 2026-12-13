@@ -3555,7 +3555,7 @@ if (ctx && ctx.gameId) {
     // Refresh display-only game configuration from the server, including
     // chip value and hand tracking. This is never a financial or seat write.
     if(state.game){
-      ['chip_value','starting_chips','hand_tracking','small_blind','big_blind','current_hand_no'].forEach(function(field){
+      ['chip_value','starting_chips','hand_tracking','small_blind','big_blind','current_hand_no','hand_terms_enabled'].forEach(function(field){
         if(game[field]!==undefined&&game[field]!==null)state.game[field]=game[field];
       });
       if(game.current_dealer_seat!==undefined)state.game.currentDealerSeat=game.current_dealer_seat||0;
@@ -3582,6 +3582,7 @@ if (ctx && ctx.gameId) {
         small_blind: game.small_blind || 0,
         big_blind: game.big_blind || 0,
         hand_tracking: game.hand_tracking || 0,
+        hand_terms_enabled: game.hand_terms_enabled === true,
         current_hand_no: game.current_hand_no || 0,
         currentDealerSeat: game.current_dealer_seat || 0,
       };

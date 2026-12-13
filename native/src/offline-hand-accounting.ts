@@ -1,3 +1,4 @@
+import {readBlindTerms,sameBlindTerms,type BlindTerms} from './poker/hand-blind-terms.ts';
 
 import {clockwiseSeats,validateBettingAction,type BettingAction} from './poker/poker-betting-rules.ts';
 import {validateHandStartLayout} from './poker/hand-start-layout.ts';
@@ -7,7 +8,7 @@ import {auditHandStacks,type ChipAward} from './poker/poker-stack-audit.ts';
 import type {HandJournal,Observation} from './offline-hand';
 import type {NativeHand,StackBaseline} from './api';
 import type {LiveDetail} from './host-records';
-export type LocalLayout={capacity:number;dealer_seat:number;sb_seat:number;bb_seat:number;straddle:0|1};
+export type LocalLayout={capacity:number;dealer_seat:number;sb_seat:number;bb_seat:number;straddle:0|1}&Partial<BlindTerms>;
 export type LocalOpening=[number,number];
 type Move=[number,Observation['street'],Observation['action'],number];
 export type StackEvidence={layout:LocalLayout;opening:LocalOpening[];history:Move[]};
@@ -30,6 +31,8 @@ export function validateStackEvidence(r:HandJournal){
  const s=r.stack;if(!s)return;
  const l=s.layout;
  if(r.mode!=='full'||!l||!n(l.capacity)||l.capacity<2||l.capacity>15||(l.straddle!==0&&l.straddle!==1))throw Error('Invalid local full-hand layout.');
+ const terms=readBlindTerms(l);
+ if(r.start&&r.termsCapable&&!terms)throw Error('Confirm nominal blind amounts for the prepared hand.');
  const expected=localLayout(r,l.capacity,l.dealer_seat,l.straddle);
  if(l.sb_seat!==expected.sb_seat||l.bb_seat!==expected.bb_seat||r.start&&r.start.capacity!==l.capacity)throw Error('Physical dealer and blind seats changed.');
  if(!Array.isArray(s.opening)||s.opening.length!==r.roster.length||s.opening.some(x=>!Array.isArray(x)||x.length!==2||!r.roster.some(p=>p[1]===x[0])||!n(x[1])||x[1]<1||x[1]>1000000000)||new Set(s.opening.map(x=>x[0])).size!==s.opening.length)throw Error('Confirm every opening stack exactly once.');
@@ -41,7 +44,7 @@ export function validateStackEvidence(r:HandJournal){
 export function withVerifiedStacks(r:HandJournal,g:LiveDetail,h:NativeHand,b:StackBaseline):HandJournal{
  if(!b.enabled||!b.confirmed||h.mode!=='full')return r;
  if(b.players.length!==r.roster.length||!r.roster.every(p=>b.players.some(x=>x.user_id===p[0]&&x.seat_number===p[1]&&x.display_name===g.players.find(q=>q.user_id===p[0])?.display_name)))throw Error('Saved opening stacks do not match the roster.');
- const layout:LocalLayout={capacity:g.seats,dealer_seat:h.dealer_seat,sb_seat:h.sb_seat,bb_seat:h.bb_seat,straddle:h.straddle===1?1:0};
+ const layout:LocalLayout={capacity:g.seats,dealer_seat:h.dealer_seat,sb_seat:h.sb_seat,bb_seat:h.bb_seat,straddle:h.straddle===1?1:0,...(readBlindTerms(h)??{})};
  const history:Move[]=h.actions.map(a=>{
   const p=g.players.find(p=>p.user_id===a.user_id&&p.display_name===a.display_name)??(a.user_id===null?g.players.find(p=>p.display_name===a.display_name):undefined);
   if(!p?.seat_number||!r.roster.some(x=>x[0]===p.user_id&&x[1]===p.seat_number))throw Error('Original action identity is ambiguous.');
@@ -84,7 +87,7 @@ export function resultAccounting(r:HandJournal,choices:number[][]){
 export function confirmedEvidence(r:HandJournal,g:LiveDetail,h:NativeHand,b:StackBaseline){
  if(!r.stack)return;
  const l=r.stack.layout;
- if(g.seats!==l.capacity||h.dealer_seat!==l.dealer_seat||h.sb_seat!==l.sb_seat||h.bb_seat!==l.bb_seat||(h.straddle??0)!==l.straddle||!b.enabled||!b.confirmed||b.players.length!==r.roster.length||!r.roster.every(p=>b.players.some(x=>x.user_id===p[0]&&x.seat_number===p[1]&&x.display_name===g.players.find(q=>q.user_id===p[0])?.display_name&&x.opening_chips===r.stack!.opening.find(o=>o[0]===p[1])?.[1])))throw Error('Saved hand layout or opening chips changed.');
+ if(!sameBlindTerms(h,l)||g.seats!==l.capacity||h.dealer_seat!==l.dealer_seat||h.sb_seat!==l.sb_seat||h.bb_seat!==l.bb_seat||(h.straddle??0)!==l.straddle||!b.enabled||!b.confirmed||b.players.length!==r.roster.length||!r.roster.every(p=>b.players.some(x=>x.user_id===p[0]&&x.seat_number===p[1]&&x.display_name===g.players.find(q=>q.user_id===p[0])?.display_name&&x.opening_chips===r.stack!.opening.find(o=>o[0]===p[1])?.[1])))throw Error('Saved hand layout or opening chips changed.');
 }
 export function resultMatches(r:HandJournal,g:LiveDetail,h:NativeHand){
  if(!r.result||!h.result||h.result.id!==r.result.id)return false;

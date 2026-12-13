@@ -222,7 +222,7 @@ games.get('/games/:id', authMiddleware, async (c) => {
     ? (await c.env.DB.prepare('SELECT * FROM settlement_transfers WHERE game_id=?').bind(gameId).all()).results
     : [];
   const historical=c.env.PKR_HISTORICAL_IMPORT_V1==='1'?await c.env.DB.prepare('SELECT local_date,imported_at FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first<{local_date:string;imported_at:number}>():null;
-  return c.json({...clientSafeGame(game), buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
+  return c.json({...clientSafeGame(game), hand_terms_enabled:c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
 });
 
 /* ── Update game ── */

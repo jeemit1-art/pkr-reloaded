@@ -34,7 +34,7 @@ export function readHandQueue(raw:string,scope:string,now=Date.now(),allowExpire
  const first=readHandJournal(JSON.stringify(q.hands[0]),scope,now,allowExpired);
  for(let i=0;i<q.hands.length;i++){
   const h=readHandJournal(JSON.stringify(q.hands[i]),scope,now,allowExpired);
-  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
+  if(h.owner!==q.owner||h.id!==q.id||h.room!==q.room||h.at!==q.at||h.rosterHash!==first.rosterHash||h.cashIdentityVersion!==first.cashIdentityVersion||h.termsCapable!==first.termsCapable||ids.has(h.hand)||h.result&&results.has(h.result.id))throw Error('Local hands have inconsistent table or result identities.');
   ids.add(h.hand);if(h.result)results.add(h.result.id);
   for(const a of h.actions){if(actions.has(a.id))throw Error('Duplicate observed action across local hands.');actions.add(a.id);}
   if(i){
@@ -59,7 +59,7 @@ export function appendLocalHand(q:HandQueue,handId:string,emptyHash:string,now=D
  const evidence=followingEvidence(prev,rebuys,moves);
  const dealer=suggestNextDealer(prev.stack.layout.capacity,evidence.roster.map(p=>p[1]),prev.stack.layout.dealer_seat);
  const next:HandJournal={v:1,session:q.session,owner:q.owner,id:q.id,room:q.room,at:q.at,hand:handId,number:prev.number+1,mode:'full',
-  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
+  roster:evidence.roster,rosterHash:prev.rosterHash,...(evidence.cash?{cash:evidence.cash}:{}),...(prev.cashIdentityVersion?{cashIdentityVersion:prev.cashIdentityVersion}:{}),...(prev.termsCapable?{termsCapable:true}:{}),base:{hash:emptyHash,count:0,last:null,street:'pre',pot:0,board:[]},board:[],actions:[],
   start:{capacity:prev.stack.layout.capacity,previous:prev.number,...(dealer!==null?{dealer_hint:dealer}:{}),continuation:{hand:prev.hand,result:prev.result.id,opening:evidence.opening,...(evidence.rebuys.length?{rebuys:evidence.rebuys}:{}),...(evidence.moves.length?{moves:evidence.moves}:{})}}};
  return readHandQueue(JSON.stringify({...q,hands:[...q.hands,next]}),q.session,now);
 }

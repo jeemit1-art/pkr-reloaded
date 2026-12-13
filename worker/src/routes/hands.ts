@@ -1,3 +1,5 @@
+import {readBlindTerms,sameBlindTerms,type BlindTerms} from '../hand-blind-terms';
+import {loadHandTerms,handTermsInsertSQL,handTermsBindings} from '../hand-blind-store';
 import {requiredRouteParam} from '../route-params';
 import {financialBatch} from '../financial-audit';
 import {reviewedOfflineStart,offlineStartSQL,offlineStartBindings,offlineOpeningSQL,offlineCountAuditSQL,reviewedOfflineResult,calculateOfflineResult,offlineResultSQL,offlineResultBindings,verifyPriorOpening,offlinePriorGuardSQL,offlinePriorBindings,offlineCashBoundarySQL,offlineCashBoundaryBindings,offlineRebuySQL,offlineRebuyBindings,offlineSeatVacateSQL,offlineSeatRestoreSQL,offlineSeatMovementBindings,type PriorHand,type PriorOpening,type PriorMove} from '../offline-hand-lifecycle';
@@ -88,7 +90,7 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
   if(isLocked(game))return c.json({error:lockedMessage},409);
   const input=await c.req.json().catch(()=>null) as {
     dealer_seat?:unknown;sb_seat?:unknown;bb_seat?:unknown;
-    straddle?:unknown;mode?:unknown;expected_hand_no?:unknown
+    straddle?:unknown;mode?:unknown;expected_hand_no?:unknown;nominal_small_blind?:unknown;nominal_big_blind?:unknown
   }|null;
   const dealer=input?.dealer_seat,small=input?.sb_seat,big=input?.bb_seat;
   const mode=input?.mode==='manual'?'manual':input?.mode===undefined||
@@ -103,6 +105,10 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
   const straddle=input?.straddle??0;
   if(straddle!==0&&straddle!==1&&straddle!==true&&straddle!==false)
     return c.json({error:'Straddle must be 0 or 1.'},400);
+  let terms:BlindTerms|null;
+  try{terms=readBlindTerms(input??{});}catch(e){return c.json({error:e instanceof Error?e.message:'Review the nominal blinds.'},422);}
+  if(terms&&mode!=='full')return c.json({error:'Nominal blind evidence belongs to full-hand tracking.'},422);
+  if(terms&&(c.env.PKR_HAND_TERMS_V1!=='1'||c.env.PKR_INTEGRITY_STACKS!=='1'))return c.json({error:'Immutable hand terms and verified stacks are not enabled on this server.'},503);
   let registeredSeats:Array<{user_id:string;display_name:string;seat_number:number}>=[];
   if(mode==='full'){
     if(game.status!=='active')
@@ -131,7 +137,8 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
   // An unfinished non-voided hand must be resolved before the next one.
   // The conditional INSERT and matching game counter run in a single
   // D1 transaction; stale second hosts cannot start the same hand twice.
-  const results=await c.env.DB.batch([
+  let results:D1Result[];
+  try{results=await c.env.DB.batch([
     c.env.DB.prepare(`
       INSERT INTO hands
       (id,game_id,hand_no,dealer_seat,sb_seat,bb_seat,straddle,board,pot_chips,mode)
@@ -170,13 +177,14 @@ hands.post('/games/:id/hands', authMiddleware, async (c) => {
       WHERE id=? AND current_hand_no=? AND status NOT IN ('settled','cancelled')
       AND changes()=1
     `).bind(nextNo,dealer,gameId,currentNo),
-  ]);
-  if(!results[0]?.meta?.changes||!results[1]?.meta?.changes){
+    ...(terms?[c.env.DB.prepare(handTermsInsertSQL).bind(...handTermsBindings(id,gameId,terms,c.get('userId')))]:[])
+  ]);}catch{return c.json({error:'The hand or confirmed blind terms changed before the start was recorded.',code:'HAND_START_CONFLICT'},409);}
+  if(!results[0]?.meta?.changes||!results[1]?.meta?.changes||(terms&&results[2]?.meta?.changes!==1)){
     return c.json({error:'Another host started a hand, or the previous hand is unfinished. Refresh the hand tracker.',
       code:'HAND_START_CONFLICT'},409);
   }
   const hand=await c.env.DB.prepare('SELECT * FROM hands WHERE id=?').bind(id).first();
-  return c.json(hand,201);
+  return c.json({...hand,...(terms??{})},201);
 });
 
 // Full-hand recovery writes reuse the existing role guard, stack baselines
@@ -188,6 +196,8 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
  const game=await getGameAndVerify(c,gameId);if(!game)return c.json({error:'Forbidden'},403);
  let body:ReturnType<typeof reviewedOfflineStart>;
  try{body=reviewedOfflineStart(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the prepared hand.'},422);}
+ const terms=readBlindTerms(body.layout);
+ if(terms&&c.env.PKR_HAND_TERMS_V1!=='1')return c.json({error:'Immutable hand terms are not enabled; retain the offline journal.'},503);
  try{
   const priorStatements:D1PreparedStatement[]=[];
   if(body.predecessor){
@@ -222,9 +232,11 @@ hands.post('/games/:id/offline-hand-start',authMiddleware,async c=>{
    c.env.DB.prepare("UPDATE games SET current_hand_no=?,current_dealer_seat=?,hand_tracking=1 WHERE id=? AND status='active' AND current_hand_no=?").bind(body.previous+1,body.layout.dealer,gameId,body.previous),
    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_counter',gameId,1,'update',JSON.stringify({hand_no:body.previous}),JSON.stringify({hand_no:body.previous+1}),gameId),
    c.env.DB.prepare(offlineOpeningSQL).bind(body.id,gameId,c.get('userId'),JSON.stringify(body.opening),gameId),
-   c.env.DB.prepare(offlineCountAuditSQL).bind('hand_opening_stacks',body.id,body.opening.length,'insert',null,JSON.stringify(body.opening),gameId)
+   c.env.DB.prepare(offlineCountAuditSQL).bind('hand_opening_stacks',body.id,body.opening.length,'insert',null,JSON.stringify(body.opening),gameId),
+   ...(terms?[c.env.DB.prepare(handTermsInsertSQL).bind(...handTermsBindings(body.id,gameId,terms,c.get('userId'))),
+    c.env.DB.prepare(offlineCountAuditSQL).bind('hand_blind_terms',body.id,1,'insert',null,JSON.stringify(terms),gameId)]:[])
   ]);
-  if(r[offset]?.meta?.changes!==1||r[offset+2]?.meta?.changes!==1||r[offset+4]?.meta?.changes!==body.opening.length)throw Error('Hand write not confirmed');
+  if(r[offset]?.meta?.changes!==1||r[offset+2]?.meta?.changes!==1||r[offset+4]?.meta?.changes!==body.opening.length||(terms&&r[offset+6]?.meta?.changes!==1))throw Error('Hand write not confirmed');
  }catch{return c.json({error:'The hand counter, roster, game or settlement changed. Review before retrying.',code:'HAND_START_CONFLICT'},409);}
  c.header('Cache-Control','private, no-store');
  return c.json({ok:true,hand_id:body.id},201);
@@ -235,6 +247,8 @@ hands.post('/games/:id/hands/:handId/offline-result',authMiddleware,async c=>{
  const game=await getGameAndVerify(c,gameId);if(!game)return c.json({error:'Forbidden'},403);
  let body:ReturnType<typeof reviewedOfflineResult>;
  try{body=reviewedOfflineResult(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Review the observed result.'},422);}
+ const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+ if(!sameBlindTerms(body.layout,terms??{}))return c.json({error:'The immutable nominal blind evidence differs from the saved hand. Retain the local journal.',code:'HAND_STATE_CONFLICT'},409);
  const history=(await c.env.DB.prepare('SELECT id,user_id,display_name,street,action,chips FROM hand_actions WHERE hand_id=? AND game_id=? ORDER BY created_at,rowid').bind(handId,gameId).all<{id:string;user_id:string|null;display_name:string;street:string;action:string;chips:number}>()).results;
  let result:ReturnType<typeof calculateOfflineResult>;
  try{result=calculateOfflineResult(body,history)}catch(e){return c.json({error:e instanceof Error?e.message:'Review the saved hand accounting.',code:'POT_RECONCILIATION_REQUIRED'},409);}
@@ -441,7 +455,8 @@ hands.get('/games/:id/hands', authMiddleware, async (c) => {
   for (const h of handRows.results) {
     const actions = await c.env.DB.prepare('SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at, rowid').bind(h.id).all<any>();
     const result = await c.env.DB.prepare('SELECT * FROM hand_results WHERE hand_id=?').bind(h.id).first() as any;
-    results.push({ ...h, board: JSON.parse(h.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
+    const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,h.id);
+    results.push({ ...h,...(terms??{}), board: JSON.parse(h.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
   }
   return c.json(results);
 });
@@ -480,7 +495,8 @@ hands.get('/games/:id/hands/:handId', authMiddleware, async (c) => {
   if (!hand) return c.json({ error: 'Hand not found' }, 404);
   const actions = await c.env.DB.prepare('SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at, rowid').bind(handId).all<any>();
   const result = await c.env.DB.prepare('SELECT * FROM hand_results WHERE hand_id=?').bind(handId).first() as any;
-  return c.json({ ...hand, board: JSON.parse(hand.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
+  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+  return c.json({ ...hand,...(terms??{}), board: JSON.parse(hand.board || '[]'), actions: actions.results, result:revealHandPotAllocations(result) });
 });
 
 // ── Update board cards, rejecting stale edits and finished hands ──────────────
@@ -642,6 +658,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
       }
       if(!legacy)confirmed=saved;
     }
+    const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
     const decision=validateBettingAction({
       seats:game.seats,
       players:confirmed??roster,
@@ -649,7 +666,7 @@ hands.post('/games/:id/hands/:handId/actions', authMiddleware, async (c) => {
         dealer_seat:handMeta.dealer_seat as number,
         sb_seat:handMeta.sb_seat,
         bb_seat:handMeta.bb_seat as number,
-        straddle:handMeta.straddle,
+        straddle:handMeta.straddle,...(terms??{}),
       },
       actions:historyRows,
       proposed:{display_name,street,action,chips:chips as number},
@@ -810,7 +827,8 @@ hands.post('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
           const seated=(await c.env.DB.prepare('SELECT user_id,display_name,seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND buy_ins>0').bind(gameId).all<{user_id:string;display_name:string;seat_number:number}>()).results;
           if(game.status!=='active'||opening.length<2||opening.length!==seated.length||!seated.every(p=>opening.some(o=>o.user_id===p.user_id&&o.display_name===p.display_name&&o.seat_number===p.seat_number)))
             return c.json({error:'Verified opening counts and the exact seated roster are required before recording winners.',code:'STACK_BASELINE_REQUIRED'},428);
-          const completion=reviewRecordedCompletion(game.seats,hand,opening,history);
+          const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+          const completion=reviewRecordedCompletion(game.seats,{...hand,...(terms??{})},opening,history);
           if(!completion.ready)return c.json({error:completion.reason,code:'HAND_INCOMPLETE'},409);
           verifiedOpening=opening;roster=opening;
           // Recheck the verified state inside the result write. A concurrent
@@ -1016,7 +1034,8 @@ hands.put('/games/:id/hands/:handId/assign', authMiddleware, async (c) => {
   ]);
   if(result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1)return c.json({error:'Positions are locked once opening chips, actions or a later hand exist.',code:'HAND_STATE_CONFLICT'},409);
   const saved=await c.env.DB.prepare('SELECT * FROM hands WHERE id=? AND game_id=?').bind(handId,gameId).first<any>();
-  return c.json({...saved,board:JSON.parse(saved.board||'[]')});
+  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+  return c.json({...saved,...(terms??{}),board:JSON.parse(saved.board||'[]')});
 });
 
 // ── Void hand without destroying recorded evidence ───────────────────────
@@ -1073,7 +1092,8 @@ hands.delete('/games/:id/hands/:handId/result', authMiddleware, async (c) => {
   const actions=await c.env.DB.prepare(
     'SELECT * FROM hand_actions WHERE hand_id=? ORDER BY created_at,rowid'
   ).bind(handId).all();
-  return c.json({...hand,board:JSON.parse(hand.board||'[]'),actions:actions.results,result:null});
+  const terms=await loadHandTerms(c.env.DB,c.env.PKR_HAND_TERMS_V1==='1',gameId,handId);
+  return c.json({...hand,...(terms??{}),board:JSON.parse(hand.board||'[]'),actions:actions.results,result:null});
 });
 
 // ── Toggle live card submission ──────────────────────────────────────────────

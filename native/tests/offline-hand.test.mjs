@@ -35,7 +35,7 @@ import {readFileSync} from 'node:fs';
 import {prepareNextHand,startLocalHand,recordLocalResult,clearLocalResult,pendingHand} from '../src/offline-hand.ts';
 import {localAccounting,resultAccounting,resultMatches} from '../src/offline-hand-accounting.ts';
 test('native accounting rules remain identical to the Worker rules',()=>{
- for(const m of ['poker-betting-rules','poker-pot-accounting','poker-stack-audit','hand-start-layout','recorded-hand-completion']){
+ for(const m of ['poker-betting-rules','poker-pot-accounting','poker-stack-audit','hand-start-layout','recorded-hand-completion','hand-blind-terms']){
   const server=readFileSync(new URL('../../worker/src/'+m+'.ts',import.meta.url),'utf8');
   const native=readFileSync(new URL('../src/poker/'+m+'.ts',import.meta.url),'utf8').replace(/from '(\.\/[^']+)\.ts'/g,"from '$1'");
   assert.equal(native,server,m);
@@ -74,4 +74,14 @@ test('offline recorded straddle is explicit, durable and unavailable heads-up',(
  assert.equal(readHandJournal(JSON.stringify(r),'scope',now+2).stack.layout.straddle,1);
  const duo=prepareNextHand(g,'host','scope','native-hand-22222222-1111-4111-8111-111111111111',hash,rh,now);
  assert.throws(()=>startLocalHand(duo,1,[[1,100],[2,100]],now+1,1));
+});
+
+test('new prepared offline hand retains explicit immutable nominal blind amounts',()=>{
+ const g3={...g,hand_terms_enabled:true,players:[...g.players,{user_id:'c',seat_number:3,display_name:'C',buy_ins:1}]};
+ const start=prepareNextHand(g3,'host','scope','native-hand-11111111-1111-4111-8111-111111111111',hash,rh,now);
+ assert.equal(start.termsCapable,true);
+ assert.throws(()=>startLocalHand(start,1,[[1,100],[2,2],[3,100]],now+1,0));
+ assert.throws(()=>startLocalHand(start,1,[[1,100],[2,2],[3,100]],now+1,0,{nominal_small_blind:10,nominal_big_blind:5}));
+ const r=startLocalHand(start,1,[[1,100],[2,2],[3,100]],now+1,0,{nominal_small_blind:1,nominal_big_blind:4});
+ assert.equal(readHandJournal(JSON.stringify(r),'scope',now+2).stack.layout.nominal_big_blind,4);
 });
