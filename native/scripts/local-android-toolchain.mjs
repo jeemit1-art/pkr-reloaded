@@ -9,10 +9,11 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export function withoutDownloadResolver(text){
- const declaration=/^[ \t]*id\(["']org\.gradle\.toolchains\.foojay-resolver-convention["']\)(?:\s*\.version\(["']1\.0\.0["']\)|\s+version\s+["']1\.0\.0["'])[ \t]*(?:\/\/[^\r\n]*)?\r?$/gm;
- const matches=[...text.matchAll(declaration)];
+ const standalone=/^[ \t]*id\(["']org\.gradle\.toolchains\.foojay-resolver-convention["']\)(?:[ \t]*\.version\(["']1\.0\.0["']\)|[ \t]+version[ \t]+["']1\.0\.0["'])[ \t]*(?:\/\/[^\r\n]*)?\r?$/gm;
+ const inline=/^[ \t]*plugins[ \t]*\{[ \t]*id\(["']org\.gradle\.toolchains\.foojay-resolver-convention["']\)(?:[ \t]*\.version\(["']1\.0\.0["']\)|[ \t]+version[ \t]+["']1\.0\.0["'])[ \t]*\}[ \t]*(?:\/\/[^\r\n]*)?\r?$/gm;
+ const matches=[...text.matchAll(standalone),...text.matchAll(inline)];
  if(matches.length!==1)throw Error('Unexpected React Native settings; review the exact toolchain declaration instead of patching an unknown build.');
- const updated=text.replace(declaration,'  // PKR staging: use the locally installed JDK; auto-provisioning is disabled.');
+ const updated=text.replace(standalone,'  // PKR staging: use the locally installed JDK; auto-provisioning is disabled.').replace(inline,'// PKR staging: use the locally installed JDK; auto-provisioning is disabled.');
  if(updated.includes('org.gradle.toolchains.foojay-resolver-convention'))throw Error('Additional resolver references require manual review.');
  return updated;
 }

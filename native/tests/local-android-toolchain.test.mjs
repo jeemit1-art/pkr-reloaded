@@ -21,3 +21,13 @@ test('unknown declarations, multiple references and missing JDK fail closed',()=
  assert.throws(()=>withoutDownloadResolver('id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"\n// org.gradle.toolchains.foojay-resolver-convention'));
  assert.throws(()=>verifyLocalJdk(''));
 });
+
+test('single-line upstream Kotlin plugins block supports the same pinned resolver only',()=>{
+ const prefix='pluginManagement { repositories { gradlePluginPortal(); google(); mavenCentral() } }\n',suffix='\ninclude(":react-native-gradle-plugin", ":settings-plugin", ":shared")\nrootProject.name = "gradle-plugin-root"\n';
+ const declaration='plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }';
+ const out=withoutDownloadResolver(prefix+declaration+suffix);
+ assert.ok(out.startsWith(prefix));assert.ok(out.endsWith(suffix));assert.ok(!out.includes('foojay-resolver-convention'));
+ assert.throws(()=>withoutDownloadResolver(prefix+declaration.replace('1.0.0','2.0.0')+suffix));
+ assert.throws(()=>withoutDownloadResolver(prefix+declaration+'\n'+declaration+suffix));
+ assert.throws(()=>withoutDownloadResolver(prefix+declaration.replace(' }','; id("other.plugin") }')+suffix));
+});
