@@ -13,7 +13,8 @@ describe('reviewed recorded tournament closure',()=>{
   expect(reviewedTournamentPositions(s).positions).toEqual(r.positions)
  });
  it('refuses ambiguous money, names, unfinished hands, clock or placements and historical/reopened records',()=>{
-  for(const mutate of [(s:TournamentSnapshot)=>{s.players[1].buy_in_total=2000},s=>{s.players[1].display_name='b'},s=>{s.eliminations[0].finishing_position=2},s=>{s.eliminations.pop()},s=>{s.open_hands=1},s=>{s.state!.status='running'},s=>{s.state!.total_chips_in_play=9999},s=>{s.players[0].cashout=1},s=>{s.carryover=1},s=>{s.historical=1},s=>{s.reopened=1}]){const s=fixture();mutate(s);expect(()=>reviewedTournamentPositions(s)).toThrow()}
+  const mutations:Array<(s:TournamentSnapshot)=>void>=[s=>{s.players[1].buy_in_total=2000},s=>{s.players[1].display_name='b'},s=>{s.eliminations[0].finishing_position=2},s=>{s.eliminations.pop()},s=>{s.open_hands=1},s=>{s.state!.status='running'},s=>{s.state!.total_chips_in_play=9999},s=>{s.players[0].cashout=1},s=>{s.carryover=1},s=>{s.historical=1},s=>{s.reopened=1}];
+  for(const mutate of mutations){const s=fixture();mutate(s);expect(()=>reviewedTournamentPositions(s)).toThrow()}
  });
  it('allows a saved configuration only before confirmed entries and locks entry records once the clock starts',()=>{
   const s=fixture();s.state!.status='setup';s.state!.started_at=null;s.hands=0;s.rebuys=[];s.eliminations=[];
