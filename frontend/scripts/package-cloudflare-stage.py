@@ -16,6 +16,13 @@ import stat
 import tarfile
 
 TARGET = "pkr-reloaded-frontend-staging"
+LEGACY_API = "https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
+BRANDED_API = "https://api-staging.mypkr.app"
+PROFILES = {"legacy":LEGACY_API,"branded":BRANDED_API}
+
+def profile_fields(profile):
+    require(profile in PROFILES,"Unrecognised isolated staging package profile")
+    return {} if profile == "legacy" else {"stageProfile":"branded","apiOrigin":BRANDED_API}
 REPOSITORY = "jeemit1-art/pkr-reloaded"
 LOCK = "ee82a035859c02bbcf38307acd20b0e046875e947c1021d6fea57299fc585b3e"
 SUITES = ["commercial-journey-browser", "app-experience", "app-release-updates"]
@@ -74,17 +81,21 @@ def inventory(root):
     require(isinstance(config, dict), "Invalid Build Output root configuration")
     return rows
 
-def read_proof(root, rows, expected):
+def read_proof(root, rows, expected, profile="legacy"):
+    profile_fields(profile)
     matches = [row for row in rows if row["path"].endswith("/release-proof.json") or row["path"] == "release-proof.json"]
     require(bool(matches), "Missing bundled release proof")
     for row in matches:
         require(row["bytes"] <= 4096, "Unexpected release proof size")
         value = json.loads((root/row["path"]).read_text())
         require(value == {"schema":1,"commit":expected,"environment":"staging",
-                          "api_origin":"https://pkr-reloaded-worker-staging.jeemit1.workers.dev"},
+                          "api_origin":PROFILES[profile]},
                 "Bundled proof is not the exact staging source")
 
-def validate_evidence(proof, env):
+def validate_evidence(proof, env, profile="legacy"):
+    fields=profile_fields(profile)
+    require(all(proof.get(key)==value for key,value in fields.items()),"Wrong branded staging build evidence")
+    require(profile!="legacy" or not ({"stageProfile","apiOrigin"} & set(proof)),"Legacy publisher rejects branded stage packages")
     require(env.get("GITHUB_REPOSITORY") == REPOSITORY and env.get("CI") == "true", "PKR CI context required")
     source = env.get("GITHUB_SHA", "")
     tree = env.get("PKR_SOURCE_TREE", "")
@@ -99,11 +110,11 @@ def validate_evidence(proof, env):
             "Complete matching local runtime evidence required")
     return {"sourceSha": source, "sourceTree": tree, "prHeadSha": pr, "runId": run}
 
-def package(root, snapshot, proof, output, env):
-    identity = validate_evidence(proof, env)
+def package(root, snapshot, proof, output, env, profile="legacy"):
+    identity = validate_evidence(proof, env, profile)
     rows = inventory(root)
     require(rows == snapshot, "Compiled output changed after initial build inventory")
-    read_proof(root, rows, identity["sourceSha"])
+    read_proof(root, rows, identity["sourceSha"],profile)
     output.mkdir(parents=True, exist_ok=True)
     archive = output/"cloudflare-build-output-v1.tar.gz"
     require(not archive.exists(), "Refuse to overwrite a prepared package")
@@ -121,7 +132,7 @@ def package(root, snapshot, proof, output, env):
                     with source.open("rb") as data:
                         tar.addfile(info, data)
     require(inventory(root) == rows, "Output changed during packaging")
-    manifest = {"schema":1,"repository":REPOSITORY,**identity,
+    manifest = {"schema":1,"repository":REPOSITORY,**identity,**profile_fields(profile),
                 "targetRequested":TARGET,"lockSha256":LOCK,
                 "archive":archive.name,"archiveBytes":archive.stat().st_size,
                 "archiveSha256":sha256_file(archive),"files":rows,
@@ -138,13 +149,14 @@ def main():
     parser.add_argument("--snapshot",type=Path,required=True)
     parser.add_argument("--evidence",type=Path)
     parser.add_argument("--output",type=Path)
+    parser.add_argument("--profile",choices=tuple(PROFILES),default="legacy")
     args = parser.parse_args()
     if args.mode == "snapshot":
         args.snapshot.write_text(json.dumps(inventory(args.root),indent=2)+"\n")
         print("Captured initial compiled Worker inventory")
     else:
         require(args.evidence is not None and args.output is not None,"Packaging inputs missing")
-        package(args.root,json.loads(args.snapshot.read_text()),json.loads(args.evidence.read_text()),args.output,os.environ)
+        package(args.root,json.loads(args.snapshot.read_text()),json.loads(args.evidence.read_text()),args.output,os.environ,args.profile)
 
 if __name__ == "__main__":
     try:
