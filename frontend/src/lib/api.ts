@@ -380,8 +380,8 @@ export const api = {
   },
   billing: {
     plan:     () => req<PlanStatus>('/billing/plan',{cache:'no-store'}),
-    checkout: (plan: 'starter' | 'pro') =>
-      req<{url:string}>('/billing/checkout',{method:'POST',body:JSON.stringify({plan})}),
+    checkout: (plan: 'starter' | 'pro',consent:{version:string;adult:boolean;lawfulUse:boolean;recurringPayment:boolean}) =>
+      req<{url:string}>('/billing/checkout',{method:'POST',body:JSON.stringify({plan,consent})}),
     portal:   () => req<{url:string}>('/billing/portal',{method:'POST'}),
   },
   vapidKey: () => req<{key:string}>('/vapid-public-key'),
@@ -400,6 +400,7 @@ export interface PlanStatus {
   has_payment: boolean;
   billing_portal_available?:boolean;
   new_checkout_available?:boolean;
+  legal_terms_version?:string|null;
   max_groups: number | null;
   max_seats: number;
 }

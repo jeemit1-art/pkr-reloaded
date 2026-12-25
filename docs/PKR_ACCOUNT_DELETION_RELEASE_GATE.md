@@ -19,3 +19,5 @@ providers, cross-border disclosures and age eligibility before publishing a
 final privacy policy. Review store real-money gaming and billing rules.
 Apple: https://developer.apple.com/app-store/review/guidelines/
 Google: https://support.google.com/googleplay/android-developer/answer/10144311
+
+CL06 adds a read-only restored-SQLite discovery planner and test. See docs/PKR_COMMERCIAL_LEGAL_GATE.md for use, review and unresolved actual deletion processing. A plan or inventory is not deletion. Do not mark completed without verified removal.

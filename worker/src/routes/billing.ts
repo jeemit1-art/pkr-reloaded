@@ -1,6 +1,7 @@
 // worker/src/routes/billing.ts
 // Handles Stripe subscription checkout, webhooks, and customer portal
 import { Hono } from 'hono';
+import {LEGAL_VERSION,legalLaunchApproved} from '../legal-release';
 import { Env, User } from '../types';
 import { authMiddleware,freeFirstGameEligible } from '../middleware';
 import {effectiveHostAccess,type PaidPlan} from '../billing-entitlement';
@@ -45,6 +46,7 @@ billing.get('/plan', authMiddleware, async (c) => {
     free_game_in_progress:freeGameInProgress,
     has_payment: !!user.stripe_customer_id&&!!user.stripe_subscription_id,
     billing_portal_available: liveBillingConfigured(c.env)&&!!user.stripe_customer_id?.startsWith('cus_'),
+    legal_terms_version: legalLaunchApproved(c.env)?LEGAL_VERSION:null,
     new_checkout_available: newCheckoutConfigured(c.env)&&effectivePlan!=='lifetime'&&!user.stripe_subscription_id,
     // What this plan allows:
     max_groups: access.max_groups,
@@ -54,12 +56,12 @@ billing.get('/plan', authMiddleware, async (c) => {
 
 // ── POST /billing/checkout — create Stripe Checkout session ──────────────────
 billing.post('/checkout',authMiddleware,async(c)=>{
-  const input=await c.req.json().catch(()=>null) as {plan?:unknown}|null;
+  const input=await c.req.json().catch(()=>null) as {plan?:unknown;consent?:unknown}|null;
   const plan=input?.plan;
   if(plan!=='starter'&&plan!=='pro')return c.json({error:'Invalid plan'},400);
   if(!newCheckoutConfigured(c.env))return c.json({error:'New PKR subscriptions are not enabled. Contact support.',code:'BILLING_UNAVAILABLE'},503);
   try{
-    const url=await createHostCheckout(c.env,stripeClient(c.env),c.get('userId'),plan);
+    const url=await createHostCheckout(c.env,stripeClient(c.env),c.get('userId'),plan,input?.consent);
     return c.json({url});
   }catch(error){
     if(error instanceof BillingBlocked)return c.json({error:error.message,code:error.code},error.status);

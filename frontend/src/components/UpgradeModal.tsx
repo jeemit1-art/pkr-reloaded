@@ -26,6 +26,8 @@ export default function UpgradeModal() {
   const [portalAvailable,setPortalAvailable]=useState(false);
   const [checkoutAvailable,setCheckoutAvailable]=useState(false);
   const [billingReady,setBillingReady]=useState(false);
+  const [termsVersion,setTermsVersion]=useState<string|null>(null);
+  const [adult,setAdult]=useState(false),[lawfulUse,setLawfulUse]=useState(false),[recurringPayment,setRecurringPayment]=useState(false);
   const [billingError,setBillingError]=useState('');
 
   useEffect(() => {
@@ -42,22 +44,24 @@ export default function UpgradeModal() {
   useEffect(() => {
     if(!open)return;
     let current=true;
+    setTermsVersion(null);setAdult(false);setLawfulUse(false);setRecurringPayment(false);
     setBillingReady(false);setCheckoutAvailable(false);setPortalAvailable(false);setHasSubscription(false);setBillingError('');
     api.billing.plan().then(p=>{
       if(!current)return;
       setHasSubscription(p.has_payment);
       setPortalAvailable(p.billing_portal_available===true||p.has_payment);
       setCheckoutAvailable(p.new_checkout_available===true&&!p.has_payment&&p.plan!=='lifetime');
+      setTermsVersion(p.legal_terms_version||null);
       setBillingReady(true);
     }).catch(()=>{if(current){setBillingError('Could not verify billing availability. Reopen this window to retry.');setBillingReady(true);}});
     return()=>{current=false};
   }, [open]);
 
   async function checkout(plan: 'starter' | 'pro') {
-    if(!checkoutAvailable||!billingReady||loading)return;
+    if(!checkoutAvailable||!billingReady||loading||!termsVersion||!adult||!lawfulUse||!recurringPayment)return;
     setBillingError('');setLoading(plan);
     try {
-      const { url } = await api.billing.checkout(plan);
+      const { url } = await api.billing.checkout(plan,{version:termsVersion,adult,lawfulUse,recurringPayment});
       window.location.href = url;
     } catch (e: any) {
       setBillingError(e.message || 'Failed to start checkout. Refresh your saved status before retrying.');
@@ -176,6 +180,13 @@ export default function UpgradeModal() {
               </div>}
               {billingReady&&!checkoutAvailable&&!billingError&&<p role="status">New subscriptions are not currently available. Existing billing records remain accessible.</p>}
               {portalAvailable&&<button style={s.btn('ghost')} onClick={openPortal} disabled={!!loading}>View existing billing and invoices</button>}
+              {checkoutAvailable&&termsVersion&&<fieldset style={{border:'1px solid var(--pkr-personal-line)',padding:12,margin:'12px 0',display:'grid',gap:10,fontSize:13}}>
+                <legend>Before subscribing</legend>
+                <p>Read the <a href="/terms" target="_blank" rel="noopener noreferrer">subscription terms</a>, <a href="/privacy" target="_blank" rel="noopener noreferrer">privacy information</a> and <a href="/responsible-use" target="_blank" rel="noopener noreferrer">responsible use guidance</a>.</p>
+                <label><input type="checkbox" checked={adult} onChange={e=>setAdult(e.target.checked)}/> I am at least 18 years old.</label>
+                <label><input type="checkbox" checked={lawfulUse} onChange={e=>setLawfulUse(e.target.checked)}/> I will use PKR only for lawful private record-keeping in my location.</label>
+                <label><input type="checkbox" checked={recurringPayment} onChange={e=>setRecurringPayment(e.target.checked)}/> I accept the current terms and recurring monthly subscription charges until cancelled.</label>
+              </fieldset>}
               {/* Starter Plan */}
               <div style={s.planCard(detail.preferredPlan==='starter')}>
                 <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
@@ -192,7 +203,7 @@ export default function UpgradeModal() {
                   style={{...s.btn('ghost'), marginTop:12, padding:'9px 0', fontSize:12,
                     border:'1px solid var(--pkr-personal-line,rgba(201,168,76,0.25))', borderRadius:4, color:'var(--pkr-personal-accent,rgba(201,168,76,0.8))'}}
                   onClick={() => checkout('starter')}
-                  disabled={!!loading||!checkoutAvailable||!billingReady}
+                  disabled={!!loading||!checkoutAvailable||!billingReady||!termsVersion||!adult||!lawfulUse||!recurringPayment}
                 >
                   {loading==='starter' ? 'Redirecting…' : 'Subscribe →'}
                 </button>
@@ -214,7 +225,7 @@ export default function UpgradeModal() {
                 <button
                   style={{...s.btn('gold'), marginTop:12, padding:'9px 0', fontSize:12, borderRadius:4}}
                   onClick={() => checkout('pro')}
-                  disabled={!!loading||!checkoutAvailable||!billingReady}
+                  disabled={!!loading||!checkoutAvailable||!billingReady||!termsVersion||!adult||!lawfulUse||!recurringPayment}
                 >
                   {loading==='pro' ? 'Redirecting…' : 'Subscribe →'}
                 </button>

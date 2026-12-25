@@ -1,5 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import type {Env} from './types';
+import {LEGAL_VERSION,legalMetadata} from './legal-release';
+const consent={version:LEGAL_VERSION,adult:true,lawfulUse:true,recurringPayment:true};
 import {createHostCheckout} from './billing-checkout';
 import {newCheckoutConfigured,providerUrl,type StripeRequest} from './billing-stripe';
 
@@ -36,6 +38,7 @@ function fixture(){
   const customer={id:ids.customer,livemode:true,metadata:{pkr_user_id:ids.user}};
   const env={DB,PKR_ENV:'production',FRONTEND_URL:'https://mypkr.app',STRIPE_SECRET_KEY:'sk_live_synthetic_only',
     PKR_STRIPE_ACCOUNT_ID:ids.account,PKR_STRIPE_NEW_CHECKOUT_V1:'1',STRIPE_WEBHOOK_SECRET:'whsec_synthetic',
+    PKR_LEGAL_APPROVED_VERSION:LEGAL_VERSION,PKR_LEGAL_WEB_SCOPE_APPROVED:'1',PKR_PRIVACY_OPERATIONS_APPROVED:'1',
     PKR_STRIPE_FINANCIAL_POLICY_APPROVED:'1',PKR_STRIPE_TAX_MODE:'not_registered',
     STRIPE_PRICE_STARTER:ids.starter,STRIPE_PRICE_PRO:ids.pro} as unknown as Env;
   const stripe:StripeRequest=vi.fn(async(path,method='GET',body?,key?)=>{
@@ -60,6 +63,7 @@ function fixture(){
           url:'https://checkout.stripe.com/c/pay/synthetic-'+sessionCreates,subscription:null,
           currency:'aud',amount_total:body['metadata[plan]']==='starter'?999:1999,
           total_details:{amount_tax:body['metadata[pkr_tax_mode]']==='au_gst_inclusive'?Math.round((body['metadata[plan]']==='starter'?999:1999)/11):0,amount_discount:0,amount_shipping:0}};
+        for(const k of Object.keys(legalMetadata))session.metadata[k]=body['metadata['+k+']'];
         session.metadata.pkr_tax_mode=body['metadata[pkr_tax_mode]'];session.metadata.pkr_gst_rate=body['metadata[pkr_gst_rate]'];
         keys.set(key,session);
       }
@@ -68,7 +72,7 @@ function fixture(){
     }
     throw Error('Unexpected synthetic Stripe request');
   });
-  return {host,env,stripe,subscriptions,checkout:(plan:'starter'|'pro'='starter',now=NOW)=>createHostCheckout(env,stripe,ids.user,plan,now),
+  return {host,env,stripe,subscriptions,checkout:(plan:'starter'|'pro'='starter',now=NOW)=>createHostCheckout(env,stripe,ids.user,plan,consent,now),
     get attempt(){return attempt},get session(){return session},get customerCreates(){return customerCreates},
     get sessionCreates(){return sessionCreates},loseResponse(){dropResponse=true;},wrongMerchant(){accountId='acct_wrong';}};
 }
@@ -129,6 +133,17 @@ describe('isolated PKR checkout with synthetic Stripe and D1',()=>{
     g.session.amount_total=1099;
     await expect(g.checkout()).rejects.toMatchObject({status:503});
     expect(g.sessionCreates).toBe(1);
+  });
+  it('blocks new checkout without the approved legal version, privacy operations, and explicit current consent',async()=>{
+    const f=fixture();f.env.PKR_LEGAL_APPROVED_VERSION='old';
+    await expect(f.checkout()).rejects.toMatchObject({status:503});expect(f.stripe).not.toHaveBeenCalled();
+    const g=fixture();g.env.PKR_PRIVACY_OPERATIONS_APPROVED=undefined;
+    await expect(g.checkout()).rejects.toMatchObject({status:503});expect(g.stripe).not.toHaveBeenCalled();
+    const h=fixture();await expect(createHostCheckout(h.env,h.stripe,ids.user,'starter',{...consent,adult:false},NOW)).rejects.toMatchObject({code:'TERMS_REQUIRED'});
+    expect(h.stripe).not.toHaveBeenCalled();
+    await h.checkout();expect(h.session.metadata.pkr_terms_version).toBe(LEGAL_VERSION);
+    h.session.metadata.pkr_terms_version='old';await expect(h.checkout()).rejects.toMatchObject({status:503});
+    expect(h.sessionCreates).toBe(1);
   });
   it('rejects lookalike and insecure payment URLs',()=>{
     for(const url of ['https://checkout.stripe.com.evil.test/a','https://user@checkout.stripe.com/a','http://checkout.stripe.com/a','https://checkout.stripe.com:444/a'])

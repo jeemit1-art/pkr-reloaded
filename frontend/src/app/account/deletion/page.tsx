@@ -14,6 +14,7 @@ export default function DeletionPage(){
  useEffect(()=>{alive.current=true;const auth=!!getToken();setSignedIn(auth);setReady(true);if(auth)void load();return()=>{alive.current=false}},[]);
  return <main style={{maxWidth:720,margin:'0 auto',padding:'32px 20px',lineHeight:1.65}}>
   <h1>Account deletion</h1><p>Initiate deletion of your own PKR account and personal data. Requests require verified processing. Shared game, settlement and audit history will be assessed for lawful retention.</p>
+  <p>Before requesting deletion, synchronise any offline records and use <a href="/account#settings-profile">billing management</a> for existing subscriptions. A deletion request is not a cancellation confirmation. If you cannot sign in, use <a href="/support">account recovery and support</a>; do not create a duplicate account.</p>
   {!ready?<p>Checking sign-in…</p>:!signedIn?<p><a href="/mobile-login">Sign in to manage your deletion request</a>, then return to this page.</p>:<>
    <p>{request?'Current request: '+request.status:'No deletion request is currently recorded.'}</p>
    <button disabled={busy} onClick={()=>void load()}>Refresh status</button>

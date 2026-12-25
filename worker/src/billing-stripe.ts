@@ -1,5 +1,6 @@
 /** Direct PKR merchant billing only. No player money, Connect or transfers. */
 import type {Env} from './types';
+import {legalLaunchApproved} from './legal-release';
 import {isConfiguredAudPrice,type PaidPlan} from './billing-entitlement';
 
 export type StripeRequest=(path:string,method?:'GET'|'POST',body?:Record<string,string>,idempotencyKey?:string)=>Promise<any>;
@@ -13,7 +14,7 @@ export function liveBillingConfigured(env:Env):boolean{
     /^(?:sk|rk)_live_/.test(env.STRIPE_SECRET_KEY||'');
 }
 export function newCheckoutConfigured(env:Env):boolean{
-  return liveBillingConfigured(env)&&env.PKR_STRIPE_NEW_CHECKOUT_V1==='1'&&
+  return liveBillingConfigured(env)&&legalLaunchApproved(env)&&env.PKR_STRIPE_NEW_CHECKOUT_V1==='1'&&
     validId(env.PKR_STRIPE_ACCOUNT_ID,'acct_')&&
     validId(env.STRIPE_PRICE_STARTER,'price_')&&validId(env.STRIPE_PRICE_PRO,'price_')&&
     env.STRIPE_PRICE_STARTER!==env.STRIPE_PRICE_PRO&&

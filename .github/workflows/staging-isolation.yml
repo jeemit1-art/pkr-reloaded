@@ -65,6 +65,7 @@ jobs:
           python3 worker/scripts/test-frontend-release.py
           python3 worker/scripts/test-billing-checkout-migration.py
           python3 worker/scripts/test-billing-lifecycle-migration.py
+          python3 worker/scripts/test-account-deletion-plan.py
           node worker/scripts/test-stripe-launch.mjs
           node worker/scripts/test-stripe-finance.mjs
           python3 -m py_compile worker/scripts/cutover-room-merge-index.py

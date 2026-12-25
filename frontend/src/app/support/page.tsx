@@ -23,7 +23,7 @@ export default function SupportPage(){
   <section className="pkr-marketing-prose" aria-labelledby="pkr-contact-help"><span className="pkr-marketing-kicker">FURTHER HELP</span><h2 id="pkr-contact-help">Contact the operator</h2>
    <p>Prepare your account issue, what you were trying to do, when it occurred and whether you were on the web app or installed shortcut. Include the app version from Account → Devices &amp; support if available. Do not share passwords, login codes, player contact lists, card details or private game records.</p>
    {contact?<p><a href={'mailto:'+contact+'?subject=PKR%20support'}>Email PKR support</a>. This opens your email application; it does not submit a ticket automatically.</p>:<p>Direct support contact details are not yet configured for this release. You can use the guides above while the operator establishes a verified support channel.</p>}
-   <p><a href="/privacy">Privacy information</a></p>
+   <p><a href="/privacy">Privacy information</a> · <a href="/account/deletion">Account deletion</a> · <a href="/terms">Subscription terms</a> · <a href="/responsible-use">Responsible use and independent help</a></p>
   </section>
  </main>
 }

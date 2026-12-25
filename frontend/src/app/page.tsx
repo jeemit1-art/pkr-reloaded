@@ -209,7 +209,7 @@ export default function HomePage() {
       </main>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structuredData).replace(/</g,'\\u003c')}}/>
-      <footer className="pkr-l2-footer"><a className="pkr-l2-brand" href="/" aria-label="PKR home"><img className="pkr-no-marketing-logo" src="/brand/pkr-night-logo.svg" alt="PKR — Your Private Game Club" width={225} height={77}/></a><p>THE NIGHT IS ON.<br/>Your people. Your table. Your game.</p><nav aria-label="More about PKR"><a href="/home-poker-game-tracker">Game tracker</a><a href="/poker-tournament-manager">Tournaments</a><a href="/home-poker-settlement">Settlement</a><a href="/pricing">Plans</a><a href="/install">Install</a><a href="/support">Help &amp; support</a><a href="/brand">Brand kit</a></nav></footer>
+      <footer className="pkr-l2-footer"><a className="pkr-l2-brand" href="/" aria-label="PKR home"><img className="pkr-no-marketing-logo" src="/brand/pkr-night-logo.svg" alt="PKR — Your Private Game Club" width={225} height={77}/></a><p>THE NIGHT IS ON.<br/>Your people. Your table. Your game.</p><nav aria-label="More about PKR"><a href="/home-poker-game-tracker">Game tracker</a><a href="/poker-tournament-manager">Tournaments</a><a href="/home-poker-settlement">Settlement</a><a href="/pricing">Plans</a><a href="/install">Install</a><a href="/support">Help &amp; support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/responsible-use">Responsible use</a><a href="/brand">Brand kit</a></nav></footer>
 
       {loginOpen&&<AppDialog aria-label="Host sign in" onDismiss={closeLogin} onClick={event=>{if(event.target===event.currentTarget)closeLogin();}}>
         <div className="pkr-launch-signin">

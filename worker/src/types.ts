@@ -51,6 +51,9 @@ export interface Env {
   VAPID_PRIVATE_KEY: string;
   VAPID_EMAIL: string;
   STRIPE_SECRET_KEY: string;       // sk_live_... or sk_test_...
+  PKR_LEGAL_APPROVED_VERSION?: string;
+  PKR_LEGAL_WEB_SCOPE_APPROVED?: string;
+  PKR_PRIVACY_OPERATIONS_APPROVED?: string;
   PKR_STRIPE_NEW_CHECKOUT_V1?: string; // explicitly enabled only after merchant and sandbox acceptance
   PKR_STRIPE_FINANCIAL_POLICY_APPROVED?: string;
   PKR_STRIPE_TAX_MODE?: 'not_registered'|'au_gst_inclusive';

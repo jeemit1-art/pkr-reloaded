@@ -1,0 +1,22 @@
+import type {ReactNode} from 'react';
+import MarketingBrandHeader from '@/components/MarketingBrandHeader';
+import {approvedSupportAddress} from '@/lib/billing-journey';
+const VERSION='2026-12-25-v1';
+export default function LegalDocument({title,children}:{title:string;children:ReactNode}){
+ const operator=process.env.NEXT_PUBLIC_PKR_LEGAL_OPERATOR?.trim();
+ const privacyContact=approvedSupportAddress(process.env.NEXT_PUBLIC_PKR_PRIVACY_EMAIL);
+ const support=approvedSupportAddress(process.env.NEXT_PUBLIC_PKR_SUPPORT_EMAIL);
+ const approved=process.env.NEXT_PUBLIC_PKR_LEGAL_APPROVED_VERSION===VERSION&&!!operator&&!!privacyContact&&!!support;
+ return <main className="pkr-marketing-editorial">
+  <MarketingBrandHeader/>
+  <nav className="pkr-marketing-breadcrumb" aria-label="Breadcrumb"><a href="/">PKR Home</a><span>›</span><span>{title}</span></nav>
+  <header className="pkr-marketing-hero"><span className="pkr-marketing-kicker">PKR SERVICE INFORMATION</span><h1>{title}</h1><p>Version {VERSION}</p></header>
+  <section className="pkr-marketing-prose">
+   {!approved?<p role="status"><strong>Pre-launch information:</strong> Commercial terms, legal operator, retention schedule and contact arrangements are subject to final review. This is not a notice that PKR has been approved for commercial or app-store distribution.</p>:<p>Service operator: {operator}.</p>}
+   {children}
+   <h2>Contact and complaints</h2>
+   <p>{privacyContact&&approved?<a href={'mailto:'+privacyContact}>Contact the privacy operator</a>:<>Privacy contact details are awaiting operator confirmation.</>} {' '}<a href="/support">Customer support</a>.</p>
+   <p><a href="/terms">Subscription terms</a> · <a href="/privacy">Privacy information</a> · <a href="/responsible-use">Responsible use</a> · <a href="/account/deletion">Account deletion</a></p>
+  </section>
+ </main>
+}

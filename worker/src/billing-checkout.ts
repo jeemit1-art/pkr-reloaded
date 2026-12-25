@@ -3,6 +3,7 @@
  * Never issue a second payment link based on local timeout alone.
  */
 import type {Env} from './types';
+import {acceptsCurrentTerms,legalMetadata,verifiedLegalMetadata} from './legal-release';
 import {HOST_PRICES,type PaidPlan} from './billing-entitlement';
 import {blocked,unavailable,validId,stripeId,providerUrl,requireCustomer,requireMerchant,
   requirePrice,customerSubscriptions,newCheckoutConfigured,verifiedList,terminalSubscription,
@@ -41,13 +42,15 @@ function openSession(session:any,attempt:Attempt,plan:PaidPlan,env:Env){
   const expectedTax=env.PKR_STRIPE_TAX_MODE==='au_gst_inclusive'?Math.round(gross/11):0;
   if(session.currency!=='aud'||session.amount_total!==gross||session.total_details?.amount_tax!==expectedTax||
     session.total_details?.amount_discount!==0||session.total_details?.amount_shipping!==0||
+    !verifiedLegalMetadata(session.metadata)||
     session.metadata?.pkr_tax_mode!==env.PKR_STRIPE_TAX_MODE||
     session.metadata?.pkr_gst_rate!==(env.PKR_STRIPE_GST_RATE_ID||'none'))
     return unavailable('Checkout price or approved tax treatment differs. Contact support before paying.');
   return providerUrl(session.url,'checkout.stripe.com');
 }
-export async function createHostCheckout(env:Env,stripe:StripeRequest,userId:string,plan:PaidPlan,now=nowSeconds()):Promise<string>{
+export async function createHostCheckout(env:Env,stripe:StripeRequest,userId:string,plan:PaidPlan,consent:unknown,now=nowSeconds()):Promise<string>{
   if(!newCheckoutConfigured(env))return unavailable('New PKR subscriptions are not enabled. Contact support.');
+  if(!acceptsCurrentTerms(consent))return blocked('TERMS_REQUIRED','Review the current terms and confirm adult, lawful and recurring subscription use.');
   const db=env.DB;
   let host=await readHost(db,userId);
   if(!host)return unavailable('Host account could not be verified.');
@@ -128,6 +131,7 @@ export async function createHostCheckout(env:Env,stripe:StripeRequest,userId:str
       'subscription_data[metadata][pkr_attempt_id]':attempt.attempt_id,
       'metadata[pkr_user_id]':userId,'metadata[plan]':attempt.plan,
       'metadata[pkr_attempt_id]':attempt.attempt_id,'payment_method_types[0]':'card',
+      ...Object.fromEntries(Object.entries(legalMetadata).flatMap(([k,v])=>[[`metadata[${k}]`,v],[`subscription_data[metadata][${k}]`,v]])),
       'metadata[pkr_tax_mode]':env.PKR_STRIPE_TAX_MODE!,
       'metadata[pkr_gst_rate]':env.PKR_STRIPE_GST_RATE_ID||'none',
       'automatic_tax[enabled]':'false','adaptive_pricing[enabled]':'false','allow_promotion_codes':'false',
