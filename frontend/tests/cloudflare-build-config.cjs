@@ -47,3 +47,13 @@ for(const wrong of [{...env,NEXT_PUBLIC_PKR_ENV:'production'},{...env,NEXT_PUBLI
 const registryBad=structuredClone(fixture);registryBad.packages['node_modules/picomatch'].resolved+='?key=fictional';
 assert.throws(()=>checkLock(patched,registryBad));
 console.log('PASS public-only Cloudflare configuration, exact staging isolation, pinned adapter manifest, nested dependency checks and ESM config conversion');
+
+const brandedEnv=stageEnvironment(config,{},true);
+assert.equal(brandedEnv.NEXT_PUBLIC_API_URL,'https://api-staging.mypkr.app');
+assert.equal(brandedEnv.PKR_BRANDED_STAGE_BUILD,'1');
+vm.runInNewContext(configCheck,{process:{env:brandedEnv}});
+for(const bad of [{PKR_BRANDED_STAGE_BUILD:undefined},{NEXT_PUBLIC_API_URL:targets.production.api},{NEXT_PUBLIC_API_URL:targets.staging.api},{VERCEL_ENV:'preview'},{NEXT_PUBLIC_PKR_ENV:'production'}])
+ assert.throws(()=>vm.runInNewContext(configCheck,{process:{env:{...brandedEnv,...bad}}}));
+assert.throws(()=>stageEnvironment(config,{PKR_BRANDED_STAGE_BUILD:'1'}));
+assert.throws(()=>stageEnvironment(config,{NEXT_PUBLIC_API_URL:targets.production.api},true));
+console.log('PASS opt-in branded staging build configuration; legacy profile and production remain isolated');

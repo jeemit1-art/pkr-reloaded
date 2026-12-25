@@ -1,9 +1,10 @@
 // Keep the private pilot install separate from the eventual production binary.
 const STAGING='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const BRANDED_STAGING='https://api-staging.mypkr.app';
 const PRODUCTION='https://pkr-reloaded-worker.jeemit1.workers.dev';
 module.exports=({config})=>{
  const api=(process.env.EXPO_PUBLIC_API_URL||'').replace(/\/$/,'');
- const stage=api===STAGING;
+ const stage=api===STAGING||api===BRANDED_STAGING;
  const channel=process.env.PKR_RELEASE_CHANNEL||'';
  if(channel&&(!['testflight','playtest','production'].includes(channel)||
     (channel==='production'?api!==PRODUCTION:api!==STAGING)))

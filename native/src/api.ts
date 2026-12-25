@@ -28,14 +28,18 @@ export type JoinRequest={id:string;name:string;expected_member:string;phone:stri
 
 export const PRODUCTION_API='https://pkr-reloaded-worker.jeemit1.workers.dev';
 export const STAGING_API='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+export const BRANDED_STAGING_API='https://api-staging.mypkr.app';
 const BASE=(process.env.EXPO_PUBLIC_API_URL||'').replace(/\/$/,'');
-const KEY=BASE===STAGING_API?'pkr_native_staging_session':'pkr_native_session';
-const envKey=BASE===STAGING_API?'stage':'live';
+const isStage=BASE===STAGING_API||BASE===BRANDED_STAGING_API;
+// Both stage endpoints use the existing isolated stage account/session store.
+// Never relabel a branded staging build as the production mobile app.
+const KEY=isStage?'pkr_native_staging_session':'pkr_native_session';
+const envKey=isStage?'stage':'live';
 const GOOGLE_PENDING='pkr_native_google_'+envKey;
-export const nativeEnvironment=BASE===STAGING_API?'staging':BASE===PRODUCTION_API?'production':'unconfigured';
-export const nativeWebOrigin=BASE===STAGING_API?'https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app':'https://mypkr.app';
+export const nativeEnvironment=isStage?'staging':BASE===PRODUCTION_API?'production':'unconfigured';
+export const nativeWebOrigin=BASE===BRANDED_STAGING_API?'https://staging.mypkr.app':BASE===STAGING_API?'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev':'https://mypkr.app';
 function assertBase(){
-  if(BASE!==PRODUCTION_API&&BASE!==STAGING_API)
+  if(BASE!==PRODUCTION_API&&!isStage)
     throw new Error('PKR API is not configured for an approved HTTPS environment.');
 }
 let generation=0;

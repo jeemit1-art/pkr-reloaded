@@ -22,3 +22,9 @@ assert.deepEqual(Object.keys(createProof({...stage,UNRELATED_SECRET:'synthetic'}
 assert.equal(validateTarget({PKR_CLOUDFLARE_BUILD:'1',NEXT_PUBLIC_PKR_ENV:'staging',NEXT_PUBLIC_API_URL:STAGING}).environment,'staging');
 for(const bad of [{PKR_CLOUDFLARE_BUILD:'1'},{PKR_CLOUDFLARE_BUILD:'1',NEXT_PUBLIC_PKR_ENV:'production',NEXT_PUBLIC_API_URL:PRODUCTION},{...stage,PKR_CLOUDFLARE_BUILD:'1'}])assert.throws(()=>validateTarget(bad));
 console.log('PASS exact hosted Worker origin, source identity, local fallback and public-only release proof');
+
+const branded={PKR_CLOUDFLARE_BUILD:'1',PKR_BRANDED_STAGE_BUILD:'1',NEXT_PUBLIC_PKR_ENV:'staging',NEXT_PUBLIC_API_URL:'https://api-staging.mypkr.app',GITHUB_SHA:a};
+assert.deepEqual(createProof(branded,()=>a),{schema:1,commit:a,environment:'staging',api_origin:'https://api-staging.mypkr.app'});
+for(const bad of [{PKR_BRANDED_STAGE_BUILD:undefined},{PKR_BRANDED_STAGE_BUILD:'0'},{PKR_CLOUDFLARE_BUILD:undefined},{VERCEL_ENV:'preview'},{NEXT_PUBLIC_PKR_ENV:'production'},{NEXT_PUBLIC_API_URL:'https://api.mypkr.app'},{NEXT_PUBLIC_API_URL:STAGING},{NEXT_PUBLIC_API_URL:'https://api-staging.mypkr.app.evil.test'}])
+ assert.throws(()=>validateTarget({...branded,...bad}));
+console.log('PASS exact opt-in branded staging compatibility proof; existing production and publisher gates unchanged');

@@ -2,7 +2,7 @@
 // Source-controlled allowlist of genuinely public, browser-embedded variables.
 // Never read or dump all of process.env. Do not put payment or auth secrets here.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {STAGING,PRODUCTION}=require('./release-proof.cjs');
+const {STAGING,PRODUCTION,BRANDED_STAGING}=require('./release-proof.cjs');
 const keys=['NEXT_PUBLIC_API_URL','NEXT_PUBLIC_PKR_ENV','NEXT_PUBLIC_PKR_CLUB_PLANNING_V1','NEXT_PUBLIC_PKR_CLUB_EXTRAS_V1','NEXT_PUBLIC_PKR_FREE_FIRST_GAME_V1'];
 const targets={staging:{api:STAGING,worker:'pkr-reloaded-frontend-staging',origin:'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev'},production:{api:PRODUCTION,worker:'pkr-reloaded-frontend',origin:'https://mypkr.app'}};
 function validated(config,target){
@@ -15,12 +15,14 @@ function validated(config,target){
  for(const key of keys.slice(2))assert(['0','1'].includes(entry.variables[key]),'Invalid public feature flag');
  return entry;
 }
-function stageEnvironment(config,env){
+function stageEnvironment(config,env,branded=false){
  const entry=validated(config,'staging');
  assert(!env.CLOUDFLARE_API_TOKEN&&!env.CLOUDFLARE_API_KEY&&!env.VERCEL_TOKEN&&!env.STRIPE_SECRET_KEY&&!env.JWT_SECRET&&!env.GOOGLE_CLIENT_SECRET,'Credential-free compatibility build required');
- for(const [key,value] of Object.entries(entry.variables))if(env[key]!==undefined)assert.equal(env[key],value,'Conflicting public variable: '+key);
+ const variables={...entry.variables,...(branded?{NEXT_PUBLIC_API_URL:BRANDED_STAGING}:{})};
+ assert(env.PKR_BRANDED_STAGE_BUILD===undefined||(branded&&env.PKR_BRANDED_STAGE_BUILD==='1'),'Conflicting branded stage profile');
+ for(const [key,value] of Object.entries(variables))if(env[key]!==undefined)assert.equal(env[key],value,'Conflicting public variable: '+key);
  assert(!env.VERCEL_ENV&&!env.VERCEL_GIT_COMMIT_SHA,'Vercel metadata is not valid in this Cloudflare build');
- return {...entry.variables,PKR_CLOUDFLARE_BUILD:'1',NEXT_TELEMETRY_DISABLED:'1'};
+ return {...variables,PKR_CLOUDFLARE_BUILD:'1',...(branded?{PKR_BRANDED_STAGE_BUILD:'1'}:{}),NEXT_TELEMETRY_DISABLED:'1'};
 }
 function renderWorker(template,config,target){
  const entry=validated(config,target);
@@ -32,8 +34,8 @@ function renderWorker(template,config,target){
 if(require.main===module){
  const root=path.resolve(__dirname,'..'),config=require('../cloudflare/public-build-config.json');
  const mode=process.argv[2];
- if(mode==='stage-env'){
-  const vars=stageEnvironment(config,process.env);
+ if(mode==='stage-env'||mode==='stage-branded-env'){
+  const vars=stageEnvironment(config,process.env,mode==='stage-branded-env');
   // These values are constrained to fixed URLs, identifiers and 0/1 flags;
   // the emitted file can be sourced by bash without evaluation of input.
   for(const [key,value] of Object.entries(vars)){

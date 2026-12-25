@@ -48,3 +48,23 @@ test('rejects cross-environment store configuration',()=>{
   Object.assign(process.env,before);
  }
 });
+
+test('branded staging is a private staging app and cannot enter an unreviewed store profile',()=>{
+ const before={...process.env};
+ try{
+  delete process.env.PKR_RELEASE_CHANNEL;
+  process.env.EXPO_PUBLIC_API_URL='https://api-staging.mypkr.app';
+  const resolved=config({config:app});
+  assert.equal(resolved.extra.environment,'staging');
+  assert.equal(resolved.name,'PKR Test');
+  assert.equal(resolved.ios.bundleIdentifier,'app.mypkr.mobile.staging');
+  assert.equal(resolved.android.package,'app.mypkr.mobile.staging');
+  for(const channel of ['production','testflight','playtest']){
+   process.env.PKR_RELEASE_CHANNEL=channel;
+   assert.throws(()=>config({config:app}),/do not match/);
+  }
+ }finally{
+  for(const key of Object.keys(process.env))if(!(key in before))delete process.env[key];
+  Object.assign(process.env,before);
+ }
+});

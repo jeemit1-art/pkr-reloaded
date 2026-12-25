@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import stage,{resolveStageBindings,type StageBindings} from './staging';
+import {LEGACY_STAGE_API,BRANDED_STAGE_API,BRANDED_STAGE_FRONTEND,LEGACY_STAGE_FRONTEND,stageOriginPolicy,acceptsStageRequest} from './stage-origin-policy';
 
 const base={
   PKR_ENV:'staging',FRONTEND_URL:'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev',
@@ -33,14 +34,41 @@ describe('isolated secret migration',()=>{
       expect(resolveStageBindings({...base,...patch} as StageBindings)).toBeNull();
   });
   it('never exposes credentials or serves a healthy response on mismatch',async()=>{
-    const response=await stage.fetch(new Request('https://staging.invalid/health'),
+    const response=await stage.fetch(new Request(LEGACY_STAGE_API+'/health'),
       {...base,JWT_SECRET:'wrong'},{} as ExecutionContext);
     expect(response.status).toBe(503);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(await response.text()).toBe('{"error":"Staging authentication configuration unavailable"}');
   });
+  it('requires explicit branded staging pairing and rejects cross-environment or malformed origins',async()=>{
+    const branded={...base,FRONTEND_URL:BRANDED_STAGE_FRONTEND,PKR_STAGE_BRANDED_ORIGINS:'1',GOOGLE_CLIENT_ID:'synthetic-client'};
+    expect(resolveStageBindings(branded)).not.toBeNull();
+    for(const patch of [{PKR_STAGE_BRANDED_ORIGINS:undefined},{PKR_STAGE_BRANDED_ORIGINS:'0'},{PKR_STAGE_BRANDED_ORIGINS:'true'},{FRONTEND_URL:'https://mypkr.app'},{FRONTEND_URL:BRANDED_STAGE_FRONTEND+'/'},{FRONTEND_URL:LEGACY_STAGE_FRONTEND}])
+      expect(resolveStageBindings({...branded,...patch})).toBeNull();
+    const ctx={} as ExecutionContext;
+    for(const origin of [BRANDED_STAGE_API,LEGACY_STAGE_API]){
+      const response=await stage.fetch(new Request(origin+'/auth/google'),branded,ctx);
+      expect(response.status).toBe(302);
+      const url=new URL(response.headers.get('Location')!);
+      expect(url.hostname).toBe('accounts.google.com');
+      expect(url.searchParams.get('redirect_uri')).toBe(origin+'/auth/callback');
+      expect(response.headers.get('Set-Cookie')).toContain('__Host-pkr_oauth_state=');
+      const preflight=await stage.fetch(new Request(origin+'/auth/me',{method:'OPTIONS',headers:{Origin:BRANDED_STAGE_FRONTEND,'Access-Control-Request-Method':'GET'}}),branded,ctx);
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe(BRANDED_STAGE_FRONTEND);
+      const bad=await stage.fetch(new Request(origin+'/auth/me',{method:'OPTIONS',headers:{Origin:'https://mypkr.app'}}),branded,ctx);
+      expect(bad.headers.get('Access-Control-Allow-Origin')).not.toBe('https://mypkr.app');
+    }
+    for(const origin of ['https://api.mypkr.app','https://mypkr.app',BRANDED_STAGE_API+'.evil.test','http://api-staging.mypkr.app','https://api-staging.mypkr.app:444']){
+      const response=await stage.fetch(new Request(origin+'/auth/google'),branded,ctx);
+      expect(response.status).toBe(421);
+      expect(response.headers.get('Location')).toBeNull();
+    }
+    expect((await stage.fetch(new Request(BRANDED_STAGE_API+'/auth/google'),base,ctx)).status).toBe(421);
+    expect(acceptsStageRequest('not a URL',stageOriginPolicy(BRANDED_STAGE_FRONTEND,'1')!)).toBe(false);
+  });
   it('passes the exact approved staging bindings to the existing application',async()=>{
-    const response=await stage.fetch(new Request('https://staging.invalid/health'),base,{} as ExecutionContext);
+    const response=await stage.fetch(new Request(LEGACY_STAGE_API+'/health'),base,{} as ExecutionContext);
     const health=await response.json() as {ok:boolean;environment:string;features:{new_paid_checkout_configured:boolean}};
     expect(response.status).toBe(200);expect(health.ok).toBe(true);
     expect(health.environment).toBe('staging');expect(health.features.new_paid_checkout_configured).toBe(false);
