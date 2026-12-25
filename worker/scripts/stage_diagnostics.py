@@ -14,6 +14,13 @@ LABELS=frozenset((
     "worker_d1_binding","worker_kv_binding","worker_environment","worker_origin",
     "hosted_frontend_proof","worker_active_version","worker_dry_run",
     "backend_current_head","worker_unchanged","backend_publish","backend_health",
+    "branded_context","branded_ready","branded_package_identity","branded_restore",
+    "branded_zone","branded_dns","branded_routes","branded_domains","branded_workers",
+    "branded_legacy_version","branded_api_version","branded_legacy_bindings",
+    "branded_inventory","branded_api_settings","branded_previous_health","branded_config",
+    "branded_frontend_dry_run","branded_frontend_publish","branded_api_publish",
+    "branded_attach_api","branded_attach_frontend","branded_public_checks","branded_preflight",
+    "branded_cli","branded_head","branded_settings_match",
 ))
 CODES=frozenset(("REJECTED","INVALID_DATA","IO_ERROR","TIMEOUT","COMMAND_FAILED","UNEXPECTED"))
 class ReadFailure(RuntimeError):

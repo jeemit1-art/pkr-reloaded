@@ -3,6 +3,9 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import contextlib
+import io
+
 
 p=Path(__file__).resolve().parents[1]/"scripts/publish-branded-stage.py"
 spec=importlib.util.spec_from_file_location("rollout",p)
@@ -72,4 +75,34 @@ class Tests(unittest.TestCase):
     def test_wrong_baselines(self):
         for value in ({**baseline,"sha":"main"},{**baseline,"extra":True},{**baseline,"versionId":"unknown"}):
             with self.assertRaises(ValueError):m.exact_baseline(value)
+    def inventory_fixture(self):
+        row={"deployments":[{"id":deployment,"versions":[{"version_id":version,"percentage":100}]}]}
+        return {
+          m.ZPATH:{"result":{"id":m.ZONE,"name":"mypkr.app","status":"active","account":{"id":m.pub.ACCOUNT}}},
+          m.ZPATH+"/dns_records?per_page=100":{"result":[],"result_info":{"total_count":0}},
+          m.ZPATH+"/workers/routes":{"result":[]},
+          m.DPATH:{"result":[]},
+          m.SCRIPTS:{"result":[{"id":n} for n in ("pkr-reloaded-worker",m.API,m.LEGACY)]},
+          m.SCRIPTS+"/"+m.LEGACY+"/deployments":{"result":row},
+          m.SCRIPTS+"/"+m.API+"/deployments":{"result":row},
+          m.SCRIPTS+"/"+m.LEGACY+"/settings":{"result":{"bindings":[{"name":"ASSETS","type":"assets"}]}}
+        }
+    def test_inventory_success_and_denials(self):
+        fixture=self.inventory_fixture()
+        identity={"previous_frontend":baseline,"previous_api":baseline}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(m.inventory(identity,lambda method,path:fixture[path]),{})
+        for label,path in (("branded_zone",m.ZPATH),("branded_dns",m.ZPATH+"/dns_records?per_page=100"),("branded_routes",m.ZPATH+"/workers/routes"),("branded_domains",m.DPATH),("branded_workers",m.SCRIPTS)):
+            def read(method,key):
+                self.assertEqual(method,"GET")
+                if key==path:raise m.backend.ReadFailure(403)
+                return fixture[key]
+            with self.subTest(label=label),contextlib.redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(m.backend.ReadFailure):m.inventory(identity,read)
+                self.assertIn("PKR_STAGE_CHECK "+label+" FAIL HTTP_403",out.getvalue())
+    def test_diagnostic_does_not_print_exception_contents(self):
+        def fail():raise RuntimeError("synthetic confidential contents")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(RuntimeError):m.phase("branded_restore",fail)
+        self.assertEqual(out.getvalue().splitlines(),["PKR_STAGE_CHECK branded_restore START","PKR_STAGE_CHECK branded_restore FAIL REJECTED"])
 if __name__=="__main__":unittest.main()
