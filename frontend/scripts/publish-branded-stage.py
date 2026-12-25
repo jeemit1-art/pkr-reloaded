@@ -38,6 +38,9 @@ WORKFLOW=".github/workflows/cloudflare-branded-stage-request.yml"
 BUILD=".github/workflows/branded-stage-compatibility.yml"
 ARTIFACT="pkr-cloudflare-branded-stage-package"
 UUID=re.compile(r"[a-f0-9-]{36}")
+# Cloudflare returned an actual 40-character hexadecimal custom-domain ID.
+# Retain legacy 32-hex and canonical UUID representations; do not confuse domain IDs with Worker version IDs.
+DOMAIN_ID=re.compile(r"(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})")
 
 def exact_baseline(value):
     require(isinstance(value,dict) and set(value)=={"sha","deploymentId","versionId"}
@@ -210,7 +213,7 @@ def attach(read,host,expected):
     row=read("PUT",DPATH,{"hostname":host,"service":DOMAINS[host],"zone_id":ZONE})["result"]
     require(row.get("hostname")==host and row.get("service")==DOMAINS[host]
             and row.get("zone_id")==ZONE and isinstance(row.get("id"),str)
-            and re.fullmatch(r"[a-f0-9-]{32,36}",row["id"]),"Domain attachment not confirmed")
+            and DOMAIN_ID.fullmatch(row["id"]),"Domain attachment not confirmed")
     new={**expected,host:{"id":row["id"],"service":DOMAINS[host],"zone_id":ZONE}}
     require_unchanged(read,new)
     return new

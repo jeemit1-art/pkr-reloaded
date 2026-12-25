@@ -1,7 +1,7 @@
 name: PKR protected domain-only staging recovery
 on:
   push:
-    branches: [recovery/pkr-branded-stage-domains-20261226, release/pkr-store-beta-preflight-20261211]
+    branches: [recovery/pkr-branded-stage-final-domain-20261226, release/pkr-store-beta-preflight-20261211]
     paths: ['.github/pkr-branded-stage-recovery.json', 'frontend/scripts/recover-branded-stage-domains.py', 'frontend/tests/branded-stage-domain-recovery.py', '.github/workflows/branded-stage-domain-recovery.yml']
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Independently restore already-deployed package and interrupted evidence
         env:
@@ -51,12 +51,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Verify existing deployments, attach two domains and run hosted checks
+      - name: Verify existing deployments, attach only remaining frontend domain and run hosted checks
         env:
           CI: 'true'
           PKR_STAGE_FRONTEND_RELEASE_ENABLED: ${{ vars.PKR_STAGE_FRONTEND_RELEASE_ENABLED }}

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "operation": "resume_branded_staging_domains_only",
+  "operation": "resume_remaining_branded_frontend_domain_only",
   "deployed": {
     "sha": "af69285b30697fdc3ed796d087d277914e616792",
     "tree": "046cae15e6518b014db2bf53d8c345d0537ba785",
@@ -45,5 +45,20 @@
   "requires_environment_review": true,
   "allow_production": false,
   "allow_billing": false,
-  "allow_worker_publish": false
+  "allow_worker_publish": false,
+  "prior_recovery": {
+    "sha": "c66066f33e3d501eee22cd29b755c38f0e98ff7b",
+    "run": "51808465990",
+    "job": "160167850619",
+    "artifact": "17857890175",
+    "digest": "86eb9caeaa58c217ce450af39f0e154a6570f62795d397ab0bb8a629c7a55371",
+    "size": 855
+  },
+  "existing_domains": {
+    "api-staging.mypkr.app": {
+      "id": "d29b73eb9b213b54d88909b7a525dff3e95d444d",
+      "service": "pkr-reloaded-worker-staging",
+      "zone_id": "2e05133f01553b43ae8a493c247994f6"
+    }
+  }
 }

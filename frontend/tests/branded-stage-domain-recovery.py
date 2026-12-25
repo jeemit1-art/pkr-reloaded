@@ -16,6 +16,20 @@ class Recovery(unittest.TestCase):
         for key in ("allow_production","allow_billing","allow_worker_publish"):
             with self.assertRaises(ValueError):m.validate_request({**q,key:True})
         with self.assertRaises(ValueError):m.validate_request({**q,"domains":{"mypkr.app":m.m.TARGET}})
+    def test_reconciled_domain_scope(self):
+        for patch in ({}, {"api-staging.mypkr.app":{**m.RECONCILED[m.API_HOST],"id":"f"*40}},
+                      {**m.RECONCILED,"staging.mypkr.app":m.RECONCILED[m.API_HOST]}):
+            with self.assertRaises(ValueError):m.validate_request({**q,"existing_domains":patch})
+    def test_prior_recovery_receipt(self):
+        r={"schema":1,**{k:q["deployed"][k] for k in ("sha","tree","run","artifact","digest")},
+           "target":m.m.TARGET,"state":"attachment_requested:"+m.API_HOST,"domainsBefore":{},"createdDomains":{},
+           "recoveryRequestCommit":m.PREVIOUS_RECOVERY,"interruptedArtifact":q["interrupted"]["artifact"],
+           "brandedApi":q["brandedApi"],"brandedFrontend":q["brandedFrontend"],"previous_frontend":q["previous_frontend"],
+           "previous_api":q["previous_api"],"legacyFrontendUnchanged":True,"hostedRuntimeAccepted":False,
+           "authenticatedAcceptance":False,"commercialApproval":False,"paidCheckoutEnabled":False}
+        m.validate_prior_recovery(r,q)
+        for patch in ({"state":"attachment_requested:"+m.FRONT_HOST},{"createdDomains":m.RECONCILED},{"brandedApi":q["production"]}):
+            with self.assertRaises(ValueError):m.validate_prior_recovery({**r,**patch},q)
     def test_receipt(self):
         r={"schema":1,**{k:q["deployed"][k] for k in ("sha","tree","run","artifact","digest")},
            "target":m.m.TARGET,"domainsBefore":{},"createdDomains":{},"previous_frontend":q["previous_frontend"],"previous_api":q["previous_api"],
@@ -50,13 +64,15 @@ class Recovery(unittest.TestCase):
         def read(method,path):
             self.assertEqual(method,"GET")
             if path==p.ZPATH:return {"result":{"id":p.ZONE,"name":"mypkr.app","status":"active","account":{"id":p.pub.ACCOUNT}}}
-            if path==p.ZPATH+"/workers/routes" or path==p.DPATH:return {"result":[]}
+            if path==p.ZPATH+"/workers/routes":return {"result":[]}
+            if path==p.DPATH:return {"result":[{"hostname":host,**row,"enabled":True,"previews_enabled":False} for host,row in m.RECONCILED.items()]}
             if path==p.ZPATH+"/dns_records?per_page=100":return {"result":[],"result_info":{"total_count":0}}
             for name,row in versions.items():
                 if path==p.SCRIPTS+"/"+name+"/deployments":return {"result":{"deployments":[{"id":row["deploymentId"],"versions":[{"version_id":row["versionId"],"percentage":100}]}]}}
                 if path==p.SCRIPTS+"/"+name+"/settings":return {"result":{"bindings":[{"name":"ASSETS","type":"assets"}]}}
             raise AssertionError("Unexpected request")
-        m.readback(q,{},read)
-        versions[p.API]=q["production"]
+        m.readback(q,m.RECONCILED,read)
         with self.assertRaises(ValueError):m.readback(q,{},read)
+        versions[p.API]=q["production"]
+        with self.assertRaises(ValueError):m.readback(q,m.RECONCILED,read)
 if __name__=="__main__":unittest.main()
