@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "status": "draft_not_submittable",
+  "note": "Source-derived inventory, not completed Apple App Privacy or Google Data safety form. Review every actual SDK, provider, release config and platform-specific behaviour. Null answers remain unresolved.",
+  "rows": [
+    {
+      "id": "identity",
+      "data": "Account name, email, user ID, optional profile image",
+      "source": "Google sign-in, Worker /auth/me, D1 users",
+      "purpose": "Authentication, account recovery, club membership",
+      "review": "Inspect linked identity and OAuth scope; confirm retention and third-party handling.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "contacts",
+      "data": "Host-entered member names and phone/contact information",
+      "source": "Native inviteMember / phone-contacts, D1, optional WhatsApp handoff",
+      "purpose": "Authorised member invitations",
+      "review": "Confirm authority, contact encryption, sharing destination and retention; not device-wide contacts access by assumption.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "group_records",
+      "data": "Group IDs, roles, invitations, requests, RSVP and schedule data",
+      "source": "Worker events/games routes, D1, native offline records",
+      "purpose": "Group administration and participant access",
+      "review": "Review shared-record retention, access controls and deletion.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "game_financial_records",
+      "data": "Cash buy-ins, cash-outs, hands/chips, tournament records, results and settlement balances/status",
+      "source": "D1 game/settlement tables, native offline journals, authorised shared views",
+      "purpose": "In-person game record keeping",
+      "review": "Review financial-info classification; recorded values are not fund transfers. Verify shared/retained records.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "subscription_records",
+      "data": "Host plan, expiry, Stripe references, billing status",
+      "source": "Worker billing/auth routes, Stripe for approved web billing",
+      "purpose": "Subscription administration and account access",
+      "review": "Confirm actual enabled billing flow, external navigation, provider data and lawful retention.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "device_credentials",
+      "data": "Session/refresh credentials, native auth exchange, paired device identifiers",
+      "source": "SecureStore, Worker device-session routes and KV/D1",
+      "purpose": "Session security, recovery, synchronisation",
+      "review": "Verify encryption, revocation, backup and credential deletion on both platforms.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "notification_data",
+      "data": "Push tokens, notification preferences and delivery records",
+      "source": "Expo notifications, native-push routes, APNs/FCM when configured",
+      "purpose": "Account and game updates",
+      "review": "Inspect actual SDK configuration and permission flow; verify third-party collection, opt-out, retention.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "offline_storage",
+      "data": "Locally stored game records and offline drafts, paired journals",
+      "source": "Native offline-session and journal storage, local network pilot",
+      "purpose": "Offline recovery and host handover",
+      "review": "Verify device-at-rest protection, transfer safeguards, device backup and sign-out/deletion handling.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    },
+    {
+      "id": "support_and_logs",
+      "data": "Support messages, operational logs and crash/diagnostic information if collected",
+      "source": "Support workflow, hosting providers, build SDKs",
+      "purpose": "Troubleshooting, security and service operations",
+      "review": "Inspect deployed telemetry and provider logging; do not assert absent tracking or diagnostics without evidence.",
+      "appleAnswer": null,
+      "googleAnswer": null,
+      "retention": null,
+      "providerSharing": null,
+      "status": "review_required"
+    }
+  ]
+}

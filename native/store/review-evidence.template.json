@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "sourceSha": null,
+  "platform": null,
+  "channel": null,
+  "applicationId": null,
+  "version": null,
+  "buildRef": null,
+  "buildSha256": null,
+  "listingSha256": null,
+  "privacyInventorySha256": null,
+  "approvedTerritories": [],
+  "references": {
+    "classification": null,
+    "billing": null,
+    "legal": null,
+    "privacyForms": null,
+    "privacyPolicy": null,
+    "accountDeletion": null,
+    "reviewerAccess": null,
+    "deviceAcceptance": null,
+    "ageRating": null,
+    "exportCompliance": null,
+    "screenshotSpecs": null,
+    "operatorIdentity": null,
+    "storeSigning": null,
+    "publicLinks": null
+  },
+  "screenshots": [],
+  "ownerSubmissionApproval": false
+}

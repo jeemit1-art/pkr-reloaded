@@ -18,7 +18,7 @@ The currently implemented native membership screen is read-only and uses signed-
 
 1. Active Apple Developer Program membership for TestFlight and/or verified Google Play Console account for Android.
 2. Owner-controlled Expo/EAS project; reserve bundle/package IDs and link it using `eas init`. Set `EXPO_PUBLIC_EAS_PROJECT_ID` in the applicable EAS build environment. Never commit private signing credentials or share passwords in chat.
-3. Retrieve the reviewed package-lock.json from the exact-head native CI artifact, validate its dependency versions and commit it. The store signing preflight rejects missing or inconsistent locks.
+3. Verify the committed native/package-lock.json against the reviewed manifest and latest exact-head CI. The store signing preflight rejects missing or inconsistent locks.
 4. Confirm tester contact/feedback address, approved test users, reviewer access path and demo records. TestFlight external groups need Apple's initial beta review. New eligible personal Play developer accounts need a closed test before production access.
 
 ## Build commands (run only after prerequisites)
@@ -44,4 +44,7 @@ From native/ with the owner account authenticated and EAS CLI installed:
 Record test build ID, commit, tester/device/OS, date, expected versus actual and defects. No public release until failed/blocked mandatory checks are resolved.
 
 ## CL08 private-build evidence
-See docs/PKR_NATIVE_BUILD_ACCEPTANCE.md. Reviewed lock bytes are pinned; the temporary artifact bootstrap is not permanent lock tracking. Optional unsigned simulator workflow requires explicit cost approval and is not an iPhone-installable build. No device acceptance implied.
+See docs/PKR_NATIVE_BUILD_ACCEPTANCE.md. Reviewed lock bytes are permanently tracked; the historical artifact is recovery evidence only. Optional unsigned simulator workflow requires explicit cost approval and is not an iPhone-installable build. No device acceptance implied.
+
+## CL09 review materials
+Use `docs/PKR_STORE_SUBMISSION.md` and `native/store/` for candidate listing text, privacy inventory, reviewer procedure and private evidence template. Local validation is not approval, signing, submission or publication. No web marketing screenshot may be substituted for a native capture. Complete the separate per-store review and actual deletion operations before submission.

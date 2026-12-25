@@ -12,7 +12,6 @@ on:
         default: false
 permissions:
   contents: read
-  actions: read
 jobs:
   native-check:
     runs-on: ubuntu-latest
@@ -32,10 +31,8 @@ jobs:
       - name: Test native records with fictional data (no API or credentials)
         working-directory: native
         run: npm test
-      - name: Restore and verify exact reviewed native dependency lock
+      - name: Verify committed reviewed native dependency lock
         working-directory: native
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: bash scripts/prepare-reviewed-lock.sh
       - name: Clean install from reviewed lock
         working-directory: native
@@ -72,7 +69,7 @@ jobs:
           path: ${{ runner.temp }}/pkr-native-bundle-evidence.json
           retention-days: 14
           if-no-files-found: error
-      - name: Retain generated dependency lock for review
+      - name: Retain committed dependency lock for build evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pkr-native-reviewed-dependency-lock
@@ -98,10 +95,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Restore reviewed npm lock
+      - name: Verify committed reviewed native dependency lock
         working-directory: native
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: bash scripts/prepare-reviewed-lock.sh
       - name: Validate and build unsigned standalone simulator
         working-directory: native
