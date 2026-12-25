@@ -8,10 +8,17 @@ test "${CI:-}" = true
 test -n "${RUNNER_TEMP:-}"
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 export PKR_SOURCE_TREE="$(git rev-parse HEAD^{tree})"
+profile="${1:-legacy}"
+case "$profile" in
+ legacy) test -z "${PKR_BRANDED_STAGE_BUILD:-}"; env_mode=stage-env; suffix="" ;;
+ branded) test -z "${PKR_BRANDED_STAGE_BUILD:-}"; env_mode=stage-branded-env; suffix="-branded" ;;
+ *) echo "Invalid staging package profile" >&2; exit 1 ;;
+esac
+export PKR_PACKAGE_PROFILE="$profile"
 test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${VERCEL_TOKEN:-}${STRIPE_SECRET_KEY:-}${JWT_SECRET:-}${GOOGLE_CLIENT_SECRET:-}"
 unset VERCEL_ENV VERCEL_GIT_COMMIT_SHA
 work="$(mktemp -d "$RUNNER_TEMP/pkr-cloudflare-candidate.XXXXXX")"
-out="$RUNNER_TEMP/pkr-cloudflare-review"
+out="$RUNNER_TEMP/pkr-cloudflare-review$suffix"
 mkdir -p "$out"
 server=""
 cleanup() {
@@ -28,10 +35,11 @@ node tests/cloudflare-build-config.cjs
 python3 tests/cloudflare-reviewed-lock.py
 python3 tests/cloudflare-stage-package.py
 python3 tests/cloudflare-stage-restore.py
+python3 tests/cloudflare-branded-stage-package.py
 python3 tests/cloudflare-stage-publish.py
 node ../worker/scripts/test-stage-public-probe.cjs
 node tests/cloudflare-hosted-stage.cjs
-node scripts/cloudflare-build-config.cjs stage-env > "$work/staging.env"
+node scripts/cloudflare-build-config.cjs "$env_mode" > "$work/staging.env"
 source "$work/staging.env"
 # The inspected candidate graph has a clean audit. Restore the exact bytes;
 # never repeat resolution after review. The original Next lock is unchanged.
@@ -58,7 +66,7 @@ cp public/release-proof.json "$out/"
 (cd "$out" && sha256sum package.json package-lock.json cloudflare.config.ts > SHA256SUMS.txt)
 audit_status=0
 npm audit --audit-level=high --json > "$out/dependency-audit.json" || audit_status=$?
-node -e 'const a=require(process.env.RUNNER_TEMP+"/pkr-cloudflare-review/dependency-audit.json");if(!a.metadata?.vulnerabilities)throw Error("Missing audit result");console.log("Cloudflare audit: "+JSON.stringify(a.metadata.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities||{}))console.log(name+": "+v.severity+" "+v.range+" at "+v.nodes.join(", "));'
+node -e 'const a=require(process.env.RUNNER_TEMP+"/pkr-cloudflare-review"+(process.env.PKR_PACKAGE_PROFILE==="branded"?"-branded":"")+"/dependency-audit.json");if(!a.metadata?.vulnerabilities)throw Error("Missing audit result");console.log("Cloudflare audit: "+JSON.stringify(a.metadata.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities||{}))console.log(name+": "+v.severity+" "+v.range+" at "+v.nodes.join(", "));'
 test "$audit_status" = 0
 npm run build:vinext 2>&1 | tee "$out/build-log.txt"
 python3 scripts/package-cloudflare-stage.py snapshot --root .cloudflare/output/v1 --snapshot "$out/compiled-output-inventory.json"
@@ -89,16 +97,16 @@ export NODE_PATH="$browser/node_modules"
 for suite in commercial-journey-browser app-experience app-release-updates; do
   node "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"
 done
-node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const dir=process.env.RUNNER_TEMP+"/pkr-cloudflare-review";const hash=name=>crypto.createHash("sha256").update(fs.readFileSync(dir+"/"+name)).digest("hex");const proof={schema:1,sourceSha:process.env.GITHUB_SHA,prHeadSha:process.env.PKR_PR_HEAD_SHA||process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,adapter:"vinext@1.4.9",target:"pkr-reloaded-frontend-staging",lockSha256:hash("package-lock.json"),configSha256:hash("cloudflare.config.ts"),localRuntimeVerified:true,syntheticBrowserSuites:["commercial-journey-browser","app-experience","app-release-updates"],remoteDeployment:false,commercialApproval:false};fs.writeFileSync(dir+"/candidate-evidence.json",JSON.stringify(proof,null,2)+"\n")'
+node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const branded=process.env.PKR_PACKAGE_PROFILE==="branded";const dir=process.env.RUNNER_TEMP+"/pkr-cloudflare-review"+(branded?"-branded":"");const hash=name=>crypto.createHash("sha256").update(fs.readFileSync(dir+"/"+name)).digest("hex");const proof={schema:1,sourceSha:process.env.GITHUB_SHA,prHeadSha:process.env.PKR_PR_HEAD_SHA||process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,adapter:"vinext@1.4.9",target:"pkr-reloaded-frontend-staging",lockSha256:hash("package-lock.json"),configSha256:hash("cloudflare.config.ts"),localRuntimeVerified:true,syntheticBrowserSuites:["commercial-journey-browser","app-experience","app-release-updates"],remoteDeployment:false,commercialApproval:false,...(branded?{stageProfile:"branded",apiOrigin:"https://api-staging.mypkr.app"}:{})};fs.writeFileSync(dir+"/candidate-evidence.json",JSON.stringify(proof,null,2)+"\n")'
 # Build once and validate the exact prebuilt output without credentials.
 # The audited cf CLI is already present in the restored lock; do not fetch
 # another CLI, provision resources, rebuild, or upload a Worker.
 test -x node_modules/.bin/cf
 node -e 'const p=require("./node_modules/cf/package.json");if(p.version!=="1.4.0")throw Error("Unreviewed cf CLI")'
 node_modules/.bin/cf deploy --prebuilt --dry-run --no-provision 2>&1 | tee "$out/prebuilt-dry-run.txt"
-python3 scripts/package-cloudflare-stage.py package --root .cloudflare/output/v1 --snapshot "$out/compiled-output-inventory.json" --evidence "$out/candidate-evidence.json" --output "$RUNNER_TEMP/pkr-cloudflare-stage-package"
+python3 scripts/package-cloudflare-stage.py package --root .cloudflare/output/v1 --snapshot "$out/compiled-output-inventory.json" --evidence "$out/candidate-evidence.json" --output "$RUNNER_TEMP/pkr-cloudflare-stage-package$suffix" --profile "$profile"
 # Independently restore the retained archive in a fresh directory and verify all
 # file bytes before handing it to the protected deployment review.
-package="$RUNNER_TEMP/pkr-cloudflare-stage-package"
+package="$RUNNER_TEMP/pkr-cloudflare-stage-package$suffix"
 digest="$(sha256sum "$package/cloudflare-build-output-v1.tar.gz" | cut -d ' ' -f1)"
-python3 scripts/verify-cloudflare-stage-package.py --package "$package" --output "$work/verified-stage-output" --source "$GITHUB_SHA" --head "${PKR_PR_HEAD_SHA:-$GITHUB_SHA}" --tree "$PKR_SOURCE_TREE" --run "$GITHUB_RUN_ID" --archive-sha256 "$digest" | tee "$out/package-restore-check.txt"
+python3 scripts/verify-cloudflare-stage-package.py --package "$package" --output "$work/verified-stage-output" --source "$GITHUB_SHA" --head "${PKR_PR_HEAD_SHA:-$GITHUB_SHA}" --tree "$PKR_SOURCE_TREE" --run "$GITHUB_RUN_ID" --archive-sha256 "$digest" --profile "$profile" | tee "$out/package-restore-check.txt"
