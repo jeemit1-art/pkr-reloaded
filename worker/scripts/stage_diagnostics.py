@@ -1,0 +1,51 @@
+"""Fixed-label stage diagnostics. Never relay exception messages, bodies or credentials."""
+import re
+import urllib.error
+
+LABELS=frozenset((
+    "request_context","trusted_artifact","restore_package","backend_preflight",
+    "frontend_baseline","current_head","frontend_publish","frontend_readback",
+    "backend_context","backend_checkout","backend_config","database_identity",
+    "database_schema","database_revisions","worker_settings","worker_secret_types",
+    "worker_d1_binding","worker_kv_binding","worker_environment","worker_origin",
+    "hosted_frontend_proof","worker_active_version","worker_dry_run",
+    "backend_current_head","worker_unchanged","backend_publish","backend_health",
+))
+CODES=frozenset(("REJECTED","INVALID_DATA","IO_ERROR","TIMEOUT","COMMAND_FAILED","UNEXPECTED"))
+class ReadFailure(RuntimeError):
+    def __init__(self,status):
+        super().__init__("Protected read failed")
+        self.status=status
+
+def failure_code(exc):
+    if isinstance(exc,ReadFailure) and type(exc.status) is int and 100<=exc.status<=599:
+        return "HTTP_"+str(exc.status)
+    if isinstance(exc,TimeoutError):return "TIMEOUT"
+    if isinstance(exc,(ValueError,KeyError,TypeError,AttributeError)):return "INVALID_DATA"
+    if isinstance(exc,OSError):return "IO_ERROR"
+    if isinstance(exc,RuntimeError):return "REJECTED"
+    return "UNEXPECTED"
+
+def phase(label,action,*args,**kwargs):
+    if label not in LABELS:raise ValueError("Unknown diagnostic phase")
+    print("PKR_STAGE_CHECK "+label+" START",flush=True)
+    try:result=action(*args,**kwargs)
+    except Exception as exc:
+        print("PKR_STAGE_CHECK "+label+" FAIL "+failure_code(exc),flush=True)
+        raise
+    print("PKR_STAGE_CHECK "+label+" PASS",flush=True)
+    return result
+
+def safe_lines(output):
+    if not isinstance(output,str):return []
+    rows=[]
+    for line in output.splitlines():
+        match=re.fullmatch(r"PKR_STAGE_CHECK ([a-z_]+) (START|PASS|FAIL(?: (?:[A-Z_]+|HTTP_[1-5][0-9]{2})))",line)
+        if not match or match[1] not in LABELS:continue
+        state=match[2]
+        if state.startswith("FAIL "):
+            code=state[5:]
+            if code not in CODES and not re.fullmatch(r"HTTP_[1-5][0-9]{2}",code):continue
+        rows.append(line)
+        if len(rows)>=256:break
+    return rows

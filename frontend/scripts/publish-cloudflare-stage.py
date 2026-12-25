@@ -17,6 +17,7 @@ import shutil
 import stat
 import subprocess
 import urllib.request
+import urllib.error
 import zipfile
 
 HERE=Path(__file__).resolve().parent
@@ -27,6 +28,7 @@ def load(name,file):
     spec.loader.exec_module(module)
     return module
 
+diag=load("stage_diagnostics",ROOT/"worker/scripts/stage_diagnostics.py")
 restore=load("restore_stage",HERE/"verify-cloudflare-stage-package.py")
 pack=restore.pack
 release=load("release_checks",ROOT/"worker/scripts/check-launch-readiness.py")
@@ -65,6 +67,8 @@ def get_json(url,token,limit=4*1024*1024):
             data=response.read(limit+1)
             require(len(data)<=limit,"Provider response too large")
             return json.loads(data)
+    except urllib.error.HTTPError as exc:
+        raise diag.ReadFailure(exc.code) from None
     except Exception:
         raise ValueError("Provider read failed; no publish permitted") from None
 
@@ -299,9 +303,9 @@ def main():
     p.add_argument("--workspace",type=Path,required=True)
     p.add_argument("--cli",type=Path)
     a=p.parse_args()
-    identity=context(os.environ)
+    identity=diag.phase("request_context",context,os.environ)
     token=os.environ.get("PKR_STAGE_GITHUB_READ_TOKEN","")
-    size,digest=trusted_artifact(identity,token)
+    size,digest=diag.phase("trusted_artifact",trusted_artifact,identity,token)
     work=a.workspace
     archive=work/"reviewed.zip"
     if a.mode=="prepare":
@@ -314,7 +318,7 @@ def main():
     require(a.cli is not None and a.cli.is_absolute() and a.cli.is_file(),"Reviewed pinned cf executable required")
     cf_token=os.environ.get("CLOUDFLARE_API_TOKEN","")
     require(bool(cf_token) and os.environ.get("CLOUDFLARE_ACCOUNT_ID")==ACCOUNT,"Scoped staging Cloudflare credential and exact account required")
-    project,output=restore_project(archive,work/"publish",identity,size,digest)
+    project,output=diag.phase("restore_package",restore_project,archive,work/"publish",identity,size,digest)
     read=lambda path:cf_read(path,cf_token)
     handoff=identity.get("handoff")
     if handoff:
@@ -322,24 +326,29 @@ def main():
         # its schema, secret binding types and old frontend proof before this step.
         # Re-run the read-only backend preflight here so direct invocation cannot
         # bypass that requirement. Only the already approved environment has tokens.
-        preflight=subprocess.run(["python3",str(ROOT/"worker/scripts/deploy-offline-staging.py"),
-             "--expected-commit",identity["sha"],"--frontend","cloudflare","--preflight-only",
-             "--existing-frontend-commit",handoff["sha"]],cwd=ROOT,capture_output=True,timeout=300)
-        require(preflight.returncode==0,"Protected backend preflight failed; no frontend replacement")
-        before=update_preflight(read,handoff)
+        def backend_check():
+            preflight=subprocess.run(["python3",str(ROOT/"worker/scripts/deploy-offline-staging.py"),
+                 "--expected-commit",identity["sha"],"--frontend","cloudflare","--preflight-only",
+                 "--existing-frontend-commit",handoff["sha"]],cwd=ROOT,capture_output=True,text=True,timeout=300)
+            for line in diag.safe_lines(preflight.stdout):print(line,flush=True)
+            require(preflight.returncode==0,"Protected backend preflight failed; no frontend replacement")
+        diag.phase("backend_preflight",backend_check)
+        before=diag.phase("frontend_baseline",update_preflight,read,handoff)
         print("Verified previous isolated frontend version and backend readiness.",flush=True)
     else:
-        before=initial_preflight(read)
+        before=diag.phase("frontend_baseline",initial_preflight,read)
     # Recheck current protected release head immediately before provider mutation.
-    verify_ref(github("/git/ref/heads/"+BRANCH,token),identity["sha"])
+    diag.phase("current_head",lambda:verify_ref(github("/git/ref/heads/"+BRANCH,token),identity["sha"]))
     child=dict(os.environ)
     child.pop("PKR_STAGE_GITHUB_READ_TOKEN",None)
     child.pop("GH_TOKEN",None)
     child.pop("GITHUB_TOKEN",None)
     command=[str(a.cli),"deploy","--prebuilt","--no-provision","--message","PKR isolated staging "+identity["sha"],"--tag",identity["sha"]]
-    result=subprocess.run(command,cwd=project,env=child,capture_output=True,timeout=600)
-    require(result.returncode==0,"Frontend publish not confirmed; inspect Cloudflare before any retry")
-    remote=verify_remote(read,before)
+    def publish():
+        result=subprocess.run(command,cwd=project,env=child,capture_output=True,timeout=600)
+        require(result.returncode==0,"Frontend publish not confirmed; inspect Cloudflare before any retry")
+    diag.phase("frontend_publish",publish)
+    remote=diag.phase("frontend_readback",verify_remote,read,before)
     if handoff:
         require(remote["versionId"]!=handoff["versionId"] and remote["deploymentId"]!=handoff["deploymentId"],
                 "Replacement frontend version not confirmed")

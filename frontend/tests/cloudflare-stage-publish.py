@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import copy
+import contextlib
+import io
 import importlib.util
 import json
 from pathlib import Path
@@ -34,6 +36,22 @@ class PublishTests(unittest.TestCase):
         (self.root/"config.json").write_text(json.dumps(mod.EXPECTED_ROOT if root is None else root))
         (self.root/"workers/default/worker.config.json").write_text(json.dumps(mod.EXPECTED_WORKER if worker is None else worker))
         (self.root/"workers/default/bundle/index.js").write_text("export default {};")
+
+    def test_protected_diagnostics_never_relay_raw_error_or_token(self):
+        diag=mod.diag
+        stream=io.StringIO()
+        def reject():
+            raise diag.ReadFailure(403)
+        with contextlib.redirect_stdout(stream):
+            with self.assertRaises(diag.ReadFailure):diag.phase("database_schema",reject)
+            self.assertEqual(diag.phase("worker_settings",lambda:123),123)
+            with self.assertRaises(RuntimeError):diag.phase("backend_context",lambda:(_ for _ in ()).throw(RuntimeError("synthetic-private-token")))
+        output=stream.getvalue()
+        self.assertNotIn("synthetic-private-token",output)
+        self.assertIn("PKR_STAGE_CHECK database_schema FAIL HTTP_403",output)
+        self.assertIn("PKR_STAGE_CHECK worker_settings PASS",output)
+        self.assertIn("PKR_STAGE_CHECK backend_context FAIL REJECTED",output)
+        self.assertEqual(diag.safe_lines(output+"synthetic-private-token\nPKR_STAGE_CHECK secret_value PASS\nPKR_STAGE_CHECK worker_settings FAIL SECRET_TOKEN\nPKR_STAGE_CHECK database_schema FAIL HTTP_403 raw value\n"),output.splitlines())
 
     def test_exact_manual_context(self):
         self.assertEqual(mod.context(self.env,self.git),self.identity)

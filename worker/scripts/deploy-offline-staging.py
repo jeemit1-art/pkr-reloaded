@@ -12,7 +12,9 @@ import subprocess
 import tempfile
 import tomllib
 import urllib.request
+import urllib.error
 from pathlib import Path
+from stage_diagnostics import phase,ReadFailure
 
 ROOT=Path(__file__).resolve().parents[1]
 ACCOUNT="4b4794b983d6966f4207d2ff4fd8c991"
@@ -81,6 +83,8 @@ def get_json(request,limit=2*1024*1024):
             body=response.read(limit+1)
             require(len(body)<=limit,"Read response exceeds limit")
             return json.loads(body),response.headers
+    except urllib.error.HTTPError as exc:
+        raise ReadFailure(exc.code) from None
     except Exception:
         raise RuntimeError("Could not verify protected staging read") from None
 
@@ -129,12 +133,12 @@ def verify_secret_bindings(bindings):
             "Unexpected billing credentials in offline staging; isolate subscription testing first")
 
 def settings():
-    data=api("GET","/workers/scripts/"+WORKER+"/settings")
+    data=phase("worker_settings",api,"GET","/workers/scripts/"+WORKER+"/settings")
     b=data.get("bindings",[])
-    verify_secret_bindings(b)
-    require([x.get("id",x.get("database_id")) for x in b if x.get("type")=="d1" and x.get("name")=="DB"]==[DB],"Deployed staging D1 does not match")
-    require([x.get("namespace_id",x.get("id")) for x in b if x.get("type")=="kv_namespace" and x.get("name")=="KV"]==[KV],"Deployed staging KV does not match")
-    require(any(x.get("name")=="PKR_ENV" and x.get("text")=="staging" for x in b),"Deployed staging environment does not match")
+    phase("worker_secret_types",verify_secret_bindings,b)
+    phase("worker_d1_binding",require,[x.get("id",x.get("database_id")) for x in b if x.get("type")=="d1" and x.get("name")=="DB"]==[DB],"Deployed staging D1 does not match")
+    phase("worker_kv_binding",require,[x.get("namespace_id",x.get("id")) for x in b if x.get("type")=="kv_namespace" and x.get("name")=="KV"]==[KV],"Deployed staging KV does not match")
+    phase("worker_environment",require,any(x.get("name")=="PKR_ENV" and x.get("text")=="staging" for x in b),"Deployed staging environment does not match")
     return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1")}
 
 def verify_origin_transition(current,target):
@@ -153,14 +157,20 @@ def active_stage_version():
     require(all(isinstance(x,str) and re.fullmatch(r"[0-9a-f-]{36}",x) for x in identity),"Unexpected rollback identity")
     return identity
 def schema():
-    db=api("GET","/d1/database/"+DB)
-    require(db.get("uuid")==DB and db.get("name")=="pkr-reloaded-db-staging","Staging database identity mismatch")
-    names=",".join("'"+n+"'" for n in OBJECTS)
-    result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT name,type FROM sqlite_master WHERE name IN ("+names+")"})
-    rows={x["name"]:x["type"] for item in result for x in item.get("results",[])}
-    require(rows==OBJECTS,"Missing staging schema objects: "+", ".join(sorted(set(OBJECTS)-set(rows))))
-    result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT COUNT(*) AS missing FROM game_players gp LEFT JOIN game_player_revisions r ON r.game_id=gp.game_id AND r.user_id=gp.user_id WHERE r.revision IS NULL"})
-    require(result[0]["results"][0]["missing"]==0,"Missing player revision rows; review staging before activation")
+    def identity():
+        db=api("GET","/d1/database/"+DB)
+        require(db.get("uuid")==DB and db.get("name")=="pkr-reloaded-db-staging","Staging database identity mismatch")
+    def objects():
+        names=",".join("'"+n+"'" for n in OBJECTS)
+        result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT name,type FROM sqlite_master WHERE name IN ("+names+")"})
+        rows={x["name"]:x["type"] for item in result for x in item.get("results",[])}
+        require(rows==OBJECTS,"Missing staging schema objects")
+    def revisions():
+        result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT COUNT(*) AS missing FROM game_players gp LEFT JOIN game_player_revisions r ON r.game_id=gp.game_id AND r.user_id=gp.user_id WHERE r.revision IS NULL"})
+        require(result[0]["results"][0]["missing"]==0,"Missing player revision rows; review staging before activation")
+    phase("database_identity",identity)
+    phase("database_schema",objects)
+    phase("database_revisions",revisions)
 def require_current_head(commit,env=None,read=get_json):
     env=os.environ if env is None else env
     token=env.get("PKR_STAGE_GITHUB_READ_TOKEN")
@@ -190,40 +200,47 @@ def main():
     require(not (a.deploy and a.preflight_only),"Preflight and deployment are mutually exclusive")
     require((a.existing_frontend_commit is None) or (a.preflight_only and a.frontend=="cloudflare"),"Previous frontend proof only allowed for read-only preflight")
     target=CLOUDFLARE_FRONTEND if a.frontend=="cloudflare" else FRONTEND
-    handoff=validate_deployment_context(os.environ,a.expected_commit,target) if a.deploy or a.preflight_only else None
+    handoff=phase("backend_context",validate_deployment_context,os.environ,a.expected_commit,target) if a.deploy or a.preflight_only else None
     if handoff and a.preflight_only:
         require(a.existing_frontend_commit==handoff["sha"],"Previous frontend proof must match the approved request")
-    require(command("git","rev-parse","HEAD")==a.expected_commit,"Checked-out commit differs from reviewed SHA")
-    require(not command("git","status","--porcelain","--untracked-files=no"),"Tracked worktree has changes")
-    command("node","scripts/check-staging-config.mjs")
-    cfg=validate_config((ROOT/"wrangler.staging.toml").read_text(),a.expected_commit,target)
+    def checkout():
+        require(command("git","rev-parse","HEAD")==a.expected_commit,"Checked-out commit differs from reviewed SHA")
+        require(not command("git","status","--porcelain","--untracked-files=no"),"Tracked worktree has changes")
+    def configuration():
+        command("node","scripts/check-staging-config.mjs")
+        return validate_config((ROOT/"wrangler.staging.toml").read_text(),a.expected_commit,target)
+    phase("backend_checkout",checkout)
+    cfg=phase("backend_config",configuration)
     schema()
     before=settings()
-    verify_origin_transition(before.get("FRONTEND_URL"),target)
-    if target==CLOUDFLARE_FRONTEND:verify_cloudflare_frontend(a.existing_frontend_commit or a.expected_commit)
-    baseline=active_stage_version() if a.deploy or a.preflight_only else None
+    phase("worker_origin",verify_origin_transition,before.get("FRONTEND_URL"),target)
+    if target==CLOUDFLARE_FRONTEND:phase("hosted_frontend_proof",verify_cloudflare_frontend,a.existing_frontend_commit or a.expected_commit)
+    baseline=phase("worker_active_version",active_stage_version) if a.deploy or a.preflight_only else None
     print("Verified isolated staging identity, required schema and player revisions.",flush=True)
     with tempfile.NamedTemporaryFile("w",suffix=".toml",prefix="pkr-staging-release-",dir=ROOT,delete=False) as tmp:
         tmp.write(cfg);path=Path(tmp.name)
     try:
         with tempfile.TemporaryDirectory() as out:
             # Dry run and deploy use the same generated staging config.
-            command("npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars","--dry-run","--outdir",out)
+            phase("worker_dry_run",command,"npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars","--dry-run","--outdir",out)
         print("Staging Worker packaging passed.",flush=True)
         if a.preflight_only:
-            require_current_head(a.expected_commit)
-            require(settings()==before and active_stage_version()==baseline,"Staging changed during preflight")
+            phase("backend_current_head",require_current_head,a.expected_commit)
+            phase("worker_unchanged",lambda:require(settings()==before and active_stage_version()==baseline,"Staging changed during preflight"))
             print("PASS staging backend readiness; no provider mutation.",flush=True)
             return
         if not a.deploy:return
-        require_current_head(a.expected_commit)
-        if target==CLOUDFLARE_FRONTEND:verify_cloudflare_frontend(a.expected_commit)
-        require(settings()==before and active_stage_version()==baseline,"Staging changed during review; inspect before deployment")
+        phase("backend_current_head",require_current_head,a.expected_commit)
+        if target==CLOUDFLARE_FRONTEND:phase("hosted_frontend_proof",verify_cloudflare_frontend,a.expected_commit)
+        phase("worker_unchanged",lambda:require(settings()==before and active_stage_version()==baseline,"Staging changed during review; inspect before deployment"))
         print("Prior isolated staging deployment/version for controlled rollback: "+baseline[0]+" / "+baseline[1],flush=True)
-        command("npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars")
+        phase("backend_publish",command,"npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars")
         after=settings()
         require(all(after.get(k)=="1" for k in FLAGS) and after.get("PKR_RELEASE_COMMIT")==a.expected_commit and after.get("FRONTEND_URL")==target and after.get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0","Staging bindings not confirmed after deployment; inspect before retry")
-        health(a.expected_commit)
+        phase("backend_health",health,a.expected_commit)
         print("Exact staging commit and offline pilot flags confirmed. No production deployment or database writes.",flush=True)
     finally:path.unlink(missing_ok=True)
-if __name__=="__main__":main()
+if __name__=="__main__":
+    try:main()
+    except Exception:
+        raise SystemExit("Protected staging backend stopped; inspect the fixed diagnostic phase markers.") from None

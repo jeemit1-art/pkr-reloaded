@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Pure local tests. No credentials, network or deployment."""
 import importlib.util
+import sys
 import tomllib
 from pathlib import Path
 root=Path(__file__).resolve().parent
+sys.path.insert(0,str(root))
 spec=importlib.util.spec_from_file_location("pilot",root/"deploy-offline-staging.py")
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 raw=(root.parent/"wrangler.staging.toml").read_text()
