@@ -9,6 +9,7 @@ import PkrGlyph from '@/components/PkrGlyph';
 
 import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
+import {legalPolicyPublished,LEGAL_POLICY_VERSION} from '@/lib/billing-journey';
 
 interface UpgradeDetail {
   preferredPlan?: 'starter'|'pro';
@@ -50,7 +51,7 @@ export default function UpgradeModal() {
       if(!current)return;
       setHasSubscription(p.has_payment);
       setPortalAvailable(p.billing_portal_available===true||p.has_payment);
-      setCheckoutAvailable(p.new_checkout_available===true&&!p.has_payment&&p.plan!=='lifetime');
+      setCheckoutAvailable(p.new_checkout_available===true&&!p.has_payment&&p.plan!=='lifetime'&&p.legal_terms_version===LEGAL_POLICY_VERSION&&legalPolicyPublished(process.env.NEXT_PUBLIC_PKR_LEGAL_APPROVED_VERSION,process.env.NEXT_PUBLIC_PKR_LEGAL_OPERATOR,process.env.NEXT_PUBLIC_PKR_PRIVACY_EMAIL,process.env.NEXT_PUBLIC_PKR_SUPPORT_EMAIL));
       setTermsVersion(p.legal_terms_version||null);
       setBillingReady(true);
     }).catch(()=>{if(current){setBillingError('Could not verify billing availability. Reopen this window to retry.');setBillingReady(true);}});

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const filename=path.join(__dirname,'../src/lib/billing-journey.ts');
 const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const fixture={exports:{}};new Function('module','exports',compiled)(fixture,fixture.exports);
-const {savePlanIntent,takePlanIntent,clearPlanIntent,planChoice,returnKind,withoutQueryKeys,hasVerifiedPaidAccess,billingAccessLabel,refreshSavedAccess,approvedSupportAddress}=fixture.exports;
+const {savePlanIntent,takePlanIntent,clearPlanIntent,planChoice,returnKind,withoutQueryKeys,hasVerifiedPaidAccess,billingAccessLabel,refreshSavedAccess,approvedSupportAddress,legalPolicyPublished,LEGAL_POLICY_VERSION}=fixture.exports;
 const memory=new Map(),storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
 const now=Date.now(),unix=Math.floor(now/1000),q=value=>new URLSearchParams(value);
 assert.equal(planChoice('premium'),null);
@@ -32,6 +32,8 @@ assert.equal(billingAccessLabel(free,unix),'One free cash game available');
 assert.equal(billingAccessLabel({...free,plan:'lifetime'},unix),'Lifetime host access');
 assert.equal(billingAccessLabel({...free,has_payment:true},unix),'Subscription needs attention');
 assert.equal(approvedSupportAddress('care@mypkr.app'),'care@mypkr.app');
+assert.equal(legalPolicyPublished(LEGAL_POLICY_VERSION,'Synthetic operator','privacy@mypkr.app','support@mypkr.app'),true);
+for(const args of [['old','Synthetic','privacy@mypkr.app','support@mypkr.app'],[LEGAL_POLICY_VERSION,'','privacy@mypkr.app','support@mypkr.app'],[LEGAL_POLICY_VERSION,'Synthetic','privacy@wrong.invalid','support@mypkr.app'],[LEGAL_POLICY_VERSION,'Synthetic','privacy@mypkr.app',undefined]])assert.equal(legalPolicyPublished(...args),false);
 for(const email of [undefined,'care@wrong.test','care@mypkr.app?cc=other@test','care@mypkr.app\nBcc:other@test','mailto:care@mypkr.app'])assert.equal(approvedSupportAddress(email),null);
 (async()=>{
  let calls=0,updates=[];

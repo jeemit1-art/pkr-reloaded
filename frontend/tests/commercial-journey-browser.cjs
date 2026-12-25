@@ -72,6 +72,15 @@ async function run(engine,width,height){
   await page.goto(BASE+'/support',{waitUntil:'domcontentloaded'});
   await page.getByRole('heading',{name:'How can we help?'}).waitFor();
   assert.equal(await page.getByText('Direct support contact details are not yet configured for this release.',{exact:false}).count(),1);
+  for(const [url,heading] of [['/terms','Subscription terms'],['/privacy','Privacy information'],['/responsible-use','Responsible use']]){
+   await page.goto(BASE+url,{waitUntil:'domcontentloaded'});
+   await page.getByRole('heading',{name:heading,exact:true,level:1}).waitFor();
+   await page.getByText('Pre-launch information:',{exact:true}).waitFor();
+   await page.getByRole('link',{name:'Account deletion',exact:true}).last().waitFor();
+   const d=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
+   assert(d.scroll<=d.width+4,'Legal page overflows');
+  }
+  await page.getByRole('link',{name:'1800 858 858',exact:true}).waitFor();
   assert.equal(writes.length,0,'No billing mutation is allowed');
   assert.equal(errors.length,0,errors.join('\n'));
   const dimensions=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));

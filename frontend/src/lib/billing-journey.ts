@@ -77,3 +77,11 @@ export async function refreshSavedAccess<T extends SavedAccess>(userId:string,re
 export function approvedSupportAddress(value:unknown):string|null{
   return typeof value==='string'&&/^[a-z0-9][a-z0-9._+-]{0,63}@mypkr\.app$/i.test(value)?value:null;
 }
+
+export const LEGAL_POLICY_VERSION='2026-12-25-v1';
+// Public environment values only. A backend approval alone cannot present a
+// new checkout if the served legal identity or version is missing.
+export function legalPolicyPublished(version:unknown,operator:unknown,privacy:unknown,support:unknown){
+  return version===LEGAL_POLICY_VERSION&&typeof operator==='string'&&operator.trim().length>0&&
+    !!approvedSupportAddress(privacy)&&!!approvedSupportAddress(support);
+}

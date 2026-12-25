@@ -1,12 +1,11 @@
 import type {ReactNode} from 'react';
 import MarketingBrandHeader from '@/components/MarketingBrandHeader';
-import {approvedSupportAddress} from '@/lib/billing-journey';
-const VERSION='2026-12-25-v1';
+import {approvedSupportAddress,legalPolicyPublished,LEGAL_POLICY_VERSION as VERSION} from '@/lib/billing-journey';
 export default function LegalDocument({title,children}:{title:string;children:ReactNode}){
  const operator=process.env.NEXT_PUBLIC_PKR_LEGAL_OPERATOR?.trim();
  const privacyContact=approvedSupportAddress(process.env.NEXT_PUBLIC_PKR_PRIVACY_EMAIL);
  const support=approvedSupportAddress(process.env.NEXT_PUBLIC_PKR_SUPPORT_EMAIL);
- const approved=process.env.NEXT_PUBLIC_PKR_LEGAL_APPROVED_VERSION===VERSION&&!!operator&&!!privacyContact&&!!support;
+ const approved=legalPolicyPublished(process.env.NEXT_PUBLIC_PKR_LEGAL_APPROVED_VERSION,operator,privacyContact,support);
  return <main className="pkr-marketing-editorial">
   <MarketingBrandHeader/>
   <nav className="pkr-marketing-breadcrumb" aria-label="Breadcrumb"><a href="/">PKR Home</a><span>›</span><span>{title}</span></nav>
