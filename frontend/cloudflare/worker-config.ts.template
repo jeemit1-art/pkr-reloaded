@@ -1,0 +1,17 @@
+// Generated only in an isolated Cloudflare compatibility build.
+// No API service, secret, database, queue, R2 or KV bindings in the web frontend.
+import { bindings, defineConfig, defineWorker } from "cf/config";
+export default defineConfig({
+  accountId: "4b4794b983d6966f4207d2ff4fd8c991",
+  worker: defineWorker({
+    name: "__PKR_WORKER_NAME__",
+    entrypoint: "vinext/server/fetch-handler",
+    compatibilityDate: "2026-11-02",
+    assets: {
+      htmlHandling: "none",
+      notFoundHandling: "none",
+      runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+    },
+    env: { ASSETS: bindings.assets() },
+  }),
+});

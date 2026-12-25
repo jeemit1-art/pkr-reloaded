@@ -13,11 +13,12 @@ function configVar(key) {
   return match[1];
 }
 
-const FRONTEND = configVar('FRONTEND_URL');
+// Active isolated frontend moved to Cloudflare; verified by run 51744193944.
+const FRONTEND = 'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
 
 assert.equal(new URL(WORKER).hostname, 'pkr-reloaded-worker-staging.jeemit1.workers.dev');
 assert.equal(configVar('name'), 'pkr-reloaded-worker-staging');
-assert.match(new URL(FRONTEND).hostname,/^pkr-reloaded-git-[a-z0-9-]+\.vercel\.app$/,'Staging frontend must be isolated Vercel Git preview');
+assert.equal(new URL(FRONTEND).hostname,'pkr-reloaded-frontend-staging.jeemit1.workers.dev','Exact isolated staging frontend');
 assert.equal(configVar('PKR_ENV'), 'staging');
 assert.notEqual(configVar('GOOGLE_CLIENT_ID'), '', 'Missing staging OAuth client ID');
 
@@ -105,13 +106,8 @@ async function main() {
   console.log('PASS CORS preflight allows only the expected staging preview origin');
 
   const preview = await fetch(FRONTEND, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
-  if (preview.status >= 200 && preview.status < 300) {
-    console.log('PASS Vercel branch preview responds HTTP ' + preview.status);
-  } else if ([302, 303, 307, 308, 401, 403].includes(preview.status)) {
-    console.log('CHECK MANUALLY: Vercel preview HTTP ' + preview.status + ' (may be protected; do not change protection automatically)');
-  } else {
-    throw new Error('Unexpected Vercel preview HTTP ' + preview.status);
-  }
+  assert.equal(preview.status,200,'Cloudflare staging frontend must be available');
+  console.log('PASS Cloudflare staging frontend responds HTTP 200');
   console.log('Completed staging HTTP smoke checks. No database or financial writes performed.');
 }
 

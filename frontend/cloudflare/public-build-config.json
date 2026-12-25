@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "source": "PKR Vercel environment inventory verified 2026-12-25; public frontend values only; backend feature flags verified on both Cloudflare Workers",
+  "targets": {
+    "staging": {
+      "worker": "pkr-reloaded-frontend-staging",
+      "origin": "https://pkr-reloaded-frontend-staging.jeemit1.workers.dev",
+      "variables": {
+        "NEXT_PUBLIC_API_URL": "https://pkr-reloaded-worker-staging.jeemit1.workers.dev",
+        "NEXT_PUBLIC_PKR_ENV": "staging",
+        "NEXT_PUBLIC_PKR_CLUB_PLANNING_V1": "1",
+        "NEXT_PUBLIC_PKR_CLUB_EXTRAS_V1": "1",
+        "NEXT_PUBLIC_PKR_FREE_FIRST_GAME_V1": "1"
+      }
+    },
+    "production": {
+      "worker": "pkr-reloaded-frontend",
+      "origin": "https://mypkr.app",
+      "variables": {
+        "NEXT_PUBLIC_API_URL": "https://pkr-reloaded-worker.jeemit1.workers.dev",
+        "NEXT_PUBLIC_PKR_ENV": "production",
+        "NEXT_PUBLIC_PKR_CLUB_PLANNING_V1": "1",
+        "NEXT_PUBLIC_PKR_CLUB_EXTRAS_V1": "1",
+        "NEXT_PUBLIC_PKR_FREE_FIRST_GAME_V1": "1"
+      }
+    }
+  },
+  "unresolvedOptionalPublicKeys": [
+    "NEXT_PUBLIC_PKR_LEGAL_OPERATOR",
+    "NEXT_PUBLIC_PKR_LEGAL_APPROVED_VERSION",
+    "NEXT_PUBLIC_PKR_PRIVACY_EMAIL",
+    "NEXT_PUBLIC_PKR_SUPPORT_EMAIL"
+  ],
+  "deploymentApproved": false
+}

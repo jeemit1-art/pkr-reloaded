@@ -1,9 +1,7 @@
 name: PKR Game Night and sharing checks
 on:
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/whatsapp-sharing-checks.yml'
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
