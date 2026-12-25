@@ -13,6 +13,7 @@ jobs:
       CI: 'true'
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -23,13 +24,14 @@ jobs:
       - name: Test native records with fictional data (no API or credentials)
         working-directory: native
         run: npm test
-      - name: Resolve native dependency lock and clean install
+      - name: Verify committed reviewed native dependency lock
+        working-directory: native
+        run: bash scripts/prepare-reviewed-lock.sh
+      - name: Clean install from reviewed lock
         working-directory: native
         run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
           npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
       - name: Verify installed Expo SDK dependencies
         working-directory: native
         run: npx --no-install expo install --check
@@ -48,7 +50,19 @@ jobs:
       - name: Build Android JavaScript bundle for isolated staging
         working-directory: native
         run: npx --no-install expo export --platform android --output-dir "${RUNNER_TEMP}/pkr-native-android" --clear
-      - name: Retain generated dependency lock for review
+      - name: Verify source and record unsigned bundle evidence
+        working-directory: native
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/native-build-evidence.mjs bundles "$RUNNER_TEMP/pkr-native-bundle-evidence.json" "$RUNNER_TEMP/pkr-native-ios" "$RUNNER_TEMP/pkr-native-android"
+      - name: Retain unsigned bundle evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-unsigned-bundle-evidence
+          path: ${{ runner.temp }}/pkr-native-bundle-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain committed dependency lock for build evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pkr-native-reviewed-dependency-lock
