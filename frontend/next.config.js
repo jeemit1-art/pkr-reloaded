@@ -15,7 +15,8 @@ module.exports = {
       source,
       headers:[{key:'X-Robots-Tag',value:'noindex, nofollow, noarchive'}]
     }));
-    return [...privateHeaders,...['/release-proof.json','/app-version.json','/sw.js','/manifest.json','/icon-192.png','/icon-512.png','/apple-touch-icon.png'].map(source=>({
+    const stageHeaders=process.env.PKR_CLOUDFLARE_BUILD==='1'?[{source:'/:path*',headers:[{key:'X-Robots-Tag',value:'noindex, nofollow, noarchive'}]}]:[];
+    return [...stageHeaders,...privateHeaders,...['/release-proof.json','/app-version.json','/sw.js','/manifest.json','/icon-192.png','/icon-512.png','/apple-touch-icon.png'].map(source=>({
       source,headers:[{key:'Cache-Control',value:'no-store, max-age=0'}]
     }))];
   },

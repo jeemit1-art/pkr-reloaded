@@ -9,11 +9,7 @@ on:
     paths:
       - '.github/workflows/pkr-d1-private-restore.yml'
   pull_request:
-    paths:
-      - '.github/workflows/pkr-d1-private-restore.yml'
-      - 'worker/scripts/preflight-club-release.py'
-      - 'worker/scripts/test-restore-preflight.py'
-      - 'worker/scripts/verify-restored-d1.py'
+    branches: [main]
   workflow_dispatch:
     inputs:
       target:

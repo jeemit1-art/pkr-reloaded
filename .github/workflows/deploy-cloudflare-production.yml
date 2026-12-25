@@ -28,25 +28,7 @@ on:
       - 'worker/package-lock.json'
       - '.github/workflows/deploy-cloudflare-production.yml'
   pull_request:
-    paths:
-      - 'frontend/**'
-      - 'worker/package.json'
-      - 'worker/scripts/check-frontend-release.py'
-      - 'worker/scripts/test-frontend-release.py'
-      - 'worker/scripts/deploy-settlement-v2-production.py'
-      - 'worker/scripts/settlement-push-dependencies-ci.py'
-      - 'worker/scripts/reconcile-authorised-legacy-ci.py'
-      - 'worker/scripts/test-reconcile-authorised-legacy-ci.py'
-      - 'worker/scripts/deploy-settlement-v2-production.py'
-      - 'worker/migrations/20261029_room_player_profiles.sql'
-      - 'worker/migrations/20261129_host_planning_sync.sql'
-      - 'worker/scripts/check-commercial-release.py'
-      - 'worker/scripts/test-commercial-release.py'
-      - 'worker/scripts/check-launch-readiness.py'
-      - 'worker/scripts/test-launch-readiness.py'
-      - 'worker/src/index.ts'
-      - 'worker/wrangler.toml'
-      - '.github/workflows/deploy-cloudflare-production.yml'
+    branches: [main]
   workflow_dispatch:
     inputs:
       expected_commit:

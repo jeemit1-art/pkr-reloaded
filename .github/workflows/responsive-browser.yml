@@ -8,9 +8,7 @@ on:
       - 'frontend/**'
       - '.github/workflows/responsive-browser.yml'
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/responsive-browser.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:

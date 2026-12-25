@@ -19,4 +19,6 @@ assert.throws(()=>createProof({...stage,VERCEL_GIT_COMMIT_SHA:'main'},()=>null),
 assert.throws(()=>createProof({...stage,VERCEL_GIT_COMMIT_SHA:undefined},()=>null),/exact source/);
 assert.deepEqual(Object.keys(createProof({...stage,UNRELATED_SECRET:'synthetic'},()=>a)).sort(),
   ['api_origin','commit','environment','schema']);
+assert.equal(validateTarget({PKR_CLOUDFLARE_BUILD:'1',NEXT_PUBLIC_PKR_ENV:'staging',NEXT_PUBLIC_API_URL:STAGING}).environment,'staging');
+for(const bad of [{PKR_CLOUDFLARE_BUILD:'1'},{PKR_CLOUDFLARE_BUILD:'1',NEXT_PUBLIC_PKR_ENV:'production',NEXT_PUBLIC_API_URL:PRODUCTION},{...stage,PKR_CLOUDFLARE_BUILD:'1'}])assert.throws(()=>validateTarget(bad));
 console.log('PASS exact hosted Worker origin, source identity, local fallback and public-only release proof');

@@ -1,9 +1,7 @@
 name: PKR Android private staging APK
 on:
   pull_request:
-    paths:
-      - 'native/**'
-      - '.github/workflows/native-android-pilot.yml'
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

@@ -10,6 +10,10 @@ function validateTarget(env){
   const vercel=env.VERCEL_ENV||'';
   const label=env.NEXT_PUBLIC_PKR_ENV||'';
   const api=env.NEXT_PUBLIC_API_URL||'';
+  if(env.PKR_CLOUDFLARE_BUILD==='1'){
+    if(vercel||label!=='staging'||api!==STAGING)throw Error('Cloudflare migration builds are staging-only until separately accepted.');
+    return {environment:'staging',api_origin:STAGING};
+  }
   if(vercel==='preview'||label==='staging'){
     if(vercel==='production'||label!=='staging'||api!==STAGING)
       throw Error('PKR staging requires the exact isolated Worker and staging environment.');

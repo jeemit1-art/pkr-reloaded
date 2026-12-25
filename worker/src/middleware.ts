@@ -91,7 +91,9 @@ export function corsHeaders(origin: string, frontendUrl?: string, staging=false)
   // Only PKR's own Vercel project may call the isolated staging Worker.
   // Production keeps its original exact-origin allowlist.
   const isPkrPreview = staging && /^https:\/\/pkr-reloaded-[a-z0-9-]+-jeemit1-arts-projects\.vercel\.app$/.test(origin);
-  const ao = isPkrPreview ? origin : (allowed.find(a => a === origin) ?? allowed[0] ?? '*');
+  // Fixed Cloudflare frontend pilot only; no wildcard workers.dev origins.
+  const isCloudflarePilot=staging&&origin==='https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+  const ao = isPkrPreview || isCloudflarePilot ? origin : (allowed.find(a => a === origin) ?? allowed[0] ?? '*');
   return {
     'Access-Control-Allow-Origin':      ao,
     'Access-Control-Allow-Methods':     'GET,POST,PUT,PATCH,DELETE,OPTIONS',

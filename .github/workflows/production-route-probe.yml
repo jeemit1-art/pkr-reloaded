@@ -1,9 +1,7 @@
 name: PKR read-only live Worker route probe
 on:
   pull_request:
-    paths:
-      - 'worker/**'
-      - '.github/workflows/production-route-probe.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:

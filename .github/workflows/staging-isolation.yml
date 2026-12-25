@@ -4,10 +4,7 @@ on:
   push:
     branches: [release/pkr-store-beta-preflight-20261211]
   pull_request:
-    paths:
-      - 'worker/**'
-      - 'frontend/**'
-      - '.github/workflows/staging-isolation.yml'
+    branches: [main]
   workflow_dispatch:
     inputs:
       deploy_offline_staging:
@@ -132,8 +129,34 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+  cloudflare-frontend-compatibility:
+    # No API token, environment secrets, deployment or custom domain changes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      PKR_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build isolated Cloudflare frontend and verify actual local runtime
+        run: bash frontend/scripts/build-cloudflare-candidate.sh
+      - name: Retain candidate dependency, configuration and test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-frontend-review
+          path: ${{ runner.temp }}/pkr-cloudflare-review/
+          retention-days: 14
+          if-no-files-found: ignore
+
   deploy-offline-staging:
-    needs: [staging-isolation, frontend-preview-build]
+    needs: [staging-isolation, frontend-preview-build, cloudflare-frontend-compatibility]
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && ((github.event_name == 'push' && vars.PKR_AUTO_STAGING_RELEASE == '1') || (github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && inputs.expected_commit == github.sha))
     runs-on: ubuntu-latest
     timeout-minutes: 15

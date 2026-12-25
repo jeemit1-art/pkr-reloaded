@@ -1,9 +1,7 @@
 name: PKR native TypeScript, records and bundle checks
 on:
   pull_request:
-    paths:
-      - 'native/**'
-      - '.github/workflows/native-check.yml'
+    branches: [main]
   workflow_dispatch:
     inputs:
       build_ios_simulator:
