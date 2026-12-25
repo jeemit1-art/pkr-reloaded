@@ -38,6 +38,7 @@ function fixture(){
   const customer={id:ids.customer,livemode:true,metadata:{pkr_user_id:ids.user}};
   const env={DB,PKR_ENV:'production',FRONTEND_URL:'https://mypkr.app',STRIPE_SECRET_KEY:'sk_live_synthetic_only',
     PKR_STRIPE_ACCOUNT_ID:ids.account,PKR_STRIPE_NEW_CHECKOUT_V1:'1',STRIPE_WEBHOOK_SECRET:'whsec_synthetic',
+    PKR_RELEASE_COMMIT:'a'.repeat(40),PKR_COMMERCIAL_APPROVED_COMMIT:'a'.repeat(40),
     PKR_LEGAL_APPROVED_VERSION:LEGAL_VERSION,PKR_LEGAL_WEB_SCOPE_APPROVED:'1',PKR_PRIVACY_OPERATIONS_APPROVED:'1',
     PKR_STRIPE_FINANCIAL_POLICY_APPROVED:'1',PKR_STRIPE_TAX_MODE:'not_registered',
     STRIPE_PRICE_STARTER:ids.starter,STRIPE_PRICE_PRO:ids.pro} as unknown as Env;
@@ -79,7 +80,9 @@ function fixture(){
 describe('isolated PKR checkout with synthetic Stripe and D1',()=>{
   it('refuses requests without explicit live approval, account identity and environment',async()=>{
     for(const change of [{PKR_STRIPE_NEW_CHECKOUT_V1:undefined},{PKR_ENV:'staging'},{STRIPE_SECRET_KEY:'sk_test_fake'},
-      {PKR_STRIPE_ACCOUNT_ID:undefined},{STRIPE_PRICE_PRO:ids.starter},{FRONTEND_URL:'https://wrong.invalid'}]){
+      {PKR_STRIPE_ACCOUNT_ID:undefined},{STRIPE_PRICE_PRO:ids.starter},{FRONTEND_URL:'https://wrong.invalid'},
+      {PKR_COMMERCIAL_APPROVED_COMMIT:undefined},{PKR_COMMERCIAL_APPROVED_COMMIT:'b'.repeat(40)},
+      {PKR_RELEASE_COMMIT:'main',PKR_COMMERCIAL_APPROVED_COMMIT:'main'}]){
       const f=fixture();Object.assign(f.env,change);
       expect(newCheckoutConfigured(f.env)).toBe(false);
       await expect(f.checkout()).rejects.toMatchObject({status:503});

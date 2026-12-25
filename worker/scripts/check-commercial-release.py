@@ -41,6 +41,8 @@ def verify_production(data,expected):
     require(data.get("release_commit")==expected,"Production is not serving the reviewed exact commit")
     require(data.get("features",{}).get("settlement_v2") is True,
             "Existing settlement capability not verified")
+    require(data.get("features",{}).get("new_paid_checkout_configured") is False,
+            "New paid checkout must remain held during coordinated rollout")
 
 def verify_candidate(env,git_fn,health_fn):
     require(env.get("GITHUB_REPOSITORY")=="jeemit1-art/pkr-reloaded" and

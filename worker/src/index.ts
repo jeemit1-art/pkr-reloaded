@@ -10,6 +10,7 @@ import games   from './routes/games';
 import rsvpBoard from './routes/rsvp-board';
 import phoneMembers from './routes/phone-members';
 import billing from './routes/billing';
+import {newCheckoutConfigured} from './billing-stripe';
 import hands      from './routes/hands';
 import tournament from './routes/tournament';
 import analysis   from './routes/analysis';
@@ -92,6 +93,7 @@ app.get('/health', async (c) => {
     club_planning_v1:c.env.PKR_CLUB_PLANNING_V1==='1',
     club_extras_v1:c.env.PKR_CLUB_EXTRAS_V1==='1',
     free_first_game_v1:c.env.PKR_FREE_FIRST_GAME_V1==='1',
+    new_paid_checkout_configured:newCheckoutConfigured(c.env),
   },
   room_merge_store:roomMergeMode(c.env),
   ts:Date.now(),

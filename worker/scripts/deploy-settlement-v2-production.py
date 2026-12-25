@@ -662,6 +662,12 @@ def main():
         raise Stop("Exact reviewed production commit is required.")
     if command("git","status","--porcelain","--untracked-files=no").strip():
         raise Stop("Production checkout contains unreviewed tracked changes.")
+    if (os.environ.get("GITHUB_REPOSITORY")!="jeemit1-art/pkr-reloaded" or
+        os.environ.get("GITHUB_REF")!="refs/heads/main" or
+        os.environ.get("GITHUB_REF_PROTECTED")!="true" or
+        os.environ.get("GITHUB_SHA")!=expected_commit or
+        command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]):
+        raise Stop("Protected current PKR main required before any production schema change.")
     verify_target()
     preflight_secrets()
     before = preflight_backup()
@@ -751,7 +757,8 @@ def main():
         raise Stop("A newer main head exists; re-review before deployment.")
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars",
-             "--var", "PKR_RELEASE_COMMIT:"+expected_commit)
+             "--var", "PKR_RELEASE_COMMIT:"+expected_commit,
+             "--var", "PKR_STRIPE_NEW_CHECKOUT_V1:0")
     print("Production Worker deployed.", flush=True)
     # A prior disabled flag can exist; explicitly activate the reviewed release.
     wrangler("secret", "put", "PKR_SETTLEMENT_V2",

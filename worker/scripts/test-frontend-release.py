@@ -42,3 +42,10 @@ rejects(lambda:m.require_project_hold("synthetic"))
 m.api=lambda *args,**kwargs:{"id":m.PROJECT}
 rejects(lambda:m.require_project_hold("synthetic"))
 print("PASS exact project, target, commit, immutable and branch-alias proof, and production hold")
+
+m.api=lambda *args,**kwargs:{"id":m.TEAM,"billing":{"plan":"pro"}}
+m.require_commercial_hosting("synthetic")
+for plan in ("hobby",None,"unknown"):
+    m.api=lambda *args,**kwargs:{"id":m.TEAM,"billing":{"plan":plan}}
+    rejects(lambda:m.require_commercial_hosting("synthetic"))
+print("PASS commercial hosting preflight rejects Hobby before production mutation")

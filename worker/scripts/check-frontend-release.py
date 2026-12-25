@@ -108,6 +108,11 @@ def require_project_hold(token):
     require(project.get("id")==PROJECT and project.get("autoAssignCustomDomains") is False,
             "Vercel production auto-assignment must be disabled before release")
 
+def require_commercial_hosting(token):
+    team=api("/v2/teams/"+TEAM,token)
+    require(team.get("id")==TEAM and (team.get("billing") or {}).get("plan") in ("pro","enterprise"),
+            "Commercial Vercel hosting eligibility is not verified; no production changes")
+
 def current_main(commit):
     try:
         value=subprocess.check_output(["git","ls-remote","origin","refs/heads/main"],
@@ -149,9 +154,7 @@ def worker_ready(commit):
 
 def promote(commit,token,bypass,uid):
     require_project_hold(token)
-    team=api("/v2/teams/"+TEAM,token)
-    require(team.get("id")==TEAM and (team.get("billing") or {}).get("plan") in ("pro","enterprise"),
-            "Commercial Vercel hosting eligibility is not verified; no promotion")
+    require_commercial_hosting(token)
     uid,host=select_production(commit,token,uid)
     verify_proof(read_proof(host,bypass),commit,"production")
     worker_ready(commit)
@@ -186,6 +189,8 @@ def main():
     bypass=env.get("VERCEL_AUTOMATION_BYPASS_SECRET")
     require_project_hold(token)
     if args.staging:
+        # Run this before Worker/D1 mutations, not merely before frontend promotion.
+        require_commercial_hosting(token)
         verify_stage(exact_sha(env.get("PKR_ACCEPTED_STAGE_SHA")),
                      deployment_id(env.get("PKR_ACCEPTED_STAGE_FRONTEND_ID")),token,bypass)
     else:

@@ -5,6 +5,7 @@ export interface Env {
   FRONTEND_URL: string;
   PKR_ENV?: 'production' | 'staging';
   PKR_RELEASE_COMMIT?: string;
+  PKR_COMMERCIAL_APPROVED_COMMIT?: string; // separately approved exact production release, not a deploy flag
   // Enable only after native OAuth migration and device acceptance.
   PKR_NATIVE_GOOGLE?: string;
   // Activated only after the isolated RSVP schema is verified.

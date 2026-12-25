@@ -22,6 +22,8 @@ on:
       - 'worker/wrangler.toml'
       - 'worker/scripts/check-commercial-release.py'
       - 'worker/scripts/test-commercial-release.py'
+      - 'worker/scripts/check-launch-readiness.py'
+      - 'worker/scripts/test-launch-readiness.py'
       - 'worker/migrations/**'
       - 'worker/package-lock.json'
       - '.github/workflows/deploy-cloudflare-production.yml'
@@ -40,6 +42,8 @@ on:
       - 'worker/migrations/20261129_host_planning_sync.sql'
       - 'worker/scripts/check-commercial-release.py'
       - 'worker/scripts/test-commercial-release.py'
+      - 'worker/scripts/check-launch-readiness.py'
+      - 'worker/scripts/test-launch-readiness.py'
       - 'worker/src/index.ts'
       - 'worker/wrangler.toml'
       - '.github/workflows/deploy-cloudflare-production.yml'
@@ -87,6 +91,7 @@ jobs:
       - name: Test exact-batch audit and concurrency guards without credentials
         run: |
           python3 worker/scripts/test-commercial-release.py
+          python3 worker/scripts/test-launch-readiness.py
           python3 worker/scripts/test-frontend-release.py
           python3 worker/scripts/test-billing-checkout-migration.py
           python3 worker/scripts/test-billing-lifecycle-migration.py
@@ -109,6 +114,9 @@ jobs:
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && ((github.event_name == 'push' && vars.PKR_AUTO_PRODUCTION_RELEASE == '1') || (github.event_name == 'workflow_dispatch' && inputs.deploy_production_worker && inputs.expected_commit == github.sha && !inputs.reconcile_authorised_legacy))
     runs-on: ubuntu-24.04
     environment: pkr-production
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 30
     env:
       CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
@@ -131,6 +139,12 @@ jobs:
         env:
           PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
         run: python3 worker/scripts/check-commercial-release.py
+      - name: Verify exact-candidate CI and independent commercial rollout evidence
+        env:
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
+          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 worker/scripts/check-launch-readiness.py
       - name: Confirm accepted staging frontend and production hold
         env:
           PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}

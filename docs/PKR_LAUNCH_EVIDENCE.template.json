@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "candidate_sha": null,
+  "source_tree": null,
+  "scope": "coordinated_web_rollout_only",
+  "new_checkout_enabled": false,
+  "native_distribution_approved": false,
+  "approved_at": null,
+  "expires_at": null,
+  "reviews": {
+    "protected_release_environment": {
+      "status": "pending",
+      "reference": null
+    },
+    "staging_identity_and_secrets": {
+      "status": "pending",
+      "reference": null
+    },
+    "staging_signed_in_acceptance": {
+      "status": "pending",
+      "reference": null
+    },
+    "physical_device_acceptance": {
+      "status": "pending",
+      "reference": null
+    },
+    "restore_and_financial_integrity": {
+      "status": "pending",
+      "reference": null
+    },
+    "existing_subscription_reconciliation": {
+      "status": "pending",
+      "reference": null
+    },
+    "pkr_merchant_and_sandbox": {
+      "status": "pending",
+      "reference": null
+    },
+    "financial_tax_and_consumer_review": {
+      "status": "pending",
+      "reference": null
+    },
+    "legal_scope_age_geography": {
+      "status": "pending",
+      "reference": null
+    },
+    "privacy_and_actual_deletion": {
+      "status": "pending",
+      "reference": null
+    },
+    "operator_support_and_incident_response": {
+      "status": "pending",
+      "reference": null
+    },
+    "eligible_frontend_hosting": {
+      "status": "pending",
+      "reference": null
+    },
+    "rollback_and_maintenance_window": {
+      "status": "pending",
+      "reference": null
+    },
+    "owner_web_rollout_approval": {
+      "status": "pending",
+      "reference": null
+    }
+  }
+}

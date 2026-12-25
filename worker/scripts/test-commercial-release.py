@@ -38,10 +38,11 @@ reject(lambda:gate.verify_candidate(env,lambda *x:"different" if x[-1]==b+"^{tre
 reject(lambda:gate.verify_candidate(env,lambda *x:"M changed" if x[0]=="status" else git(*x),lambda _:staging))
 reject(lambda:gate.verify_candidate(env,lambda *x:b+"\trefs/heads/main" if x[0]=="ls-remote" else git(*x),lambda _:staging))
 live={"ok":True,"environment":"production","service":"pkr-reloaded-worker",
-      "release_commit":a,"features":{"settlement_v2":True}}
+      "release_commit":a,"features":{"settlement_v2":True,"new_paid_checkout_configured":False}}
 gate.verify_production(live,a)
 reject(lambda:gate.verify_production(live,b))
 reject(lambda:gate.verify_production({**live,"features":{}},a))
+reject(lambda:gate.verify_production({**live,"features":{"settlement_v2":True,"new_paid_checkout_configured":True}},a))
 
 objects=[{"name":n,"type":"table"} for n in ("pkr_room_merges","pkr_room_merge_cutover","pkr_room_merge_audit","pkr_account_deletion_requests")]+[
     {"name":n,"type":"index"} for n in ("idx_pkr_room_merge_audit","idx_pkr_deletion_open","idx_pkr_deletion_user")]

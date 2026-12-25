@@ -14,7 +14,9 @@ export function liveBillingConfigured(env:Env):boolean{
     /^(?:sk|rk)_live_/.test(env.STRIPE_SECRET_KEY||'');
 }
 export function newCheckoutConfigured(env:Env):boolean{
+  // A routine deploy cannot carry the previous version's paid-acquisition approval forward.
   return liveBillingConfigured(env)&&legalLaunchApproved(env)&&env.PKR_STRIPE_NEW_CHECKOUT_V1==='1'&&
+    /^[a-f0-9]{40}$/.test(env.PKR_RELEASE_COMMIT||'')&&env.PKR_COMMERCIAL_APPROVED_COMMIT===env.PKR_RELEASE_COMMIT&&
     validId(env.PKR_STRIPE_ACCOUNT_ID,'acct_')&&
     validId(env.STRIPE_PRICE_STARTER,'price_')&&validId(env.STRIPE_PRICE_PRO,'price_')&&
     env.STRIPE_PRICE_STARTER!==env.STRIPE_PRICE_PRO&&
