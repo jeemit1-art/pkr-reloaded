@@ -16,5 +16,5 @@
     "high": 0,
     "critical": 0
   },
-  "status": "dependency_review_only_runtime_not_accepted"
+  "status": "audited_lock_tracked_runtime_acceptance_pending"
 }

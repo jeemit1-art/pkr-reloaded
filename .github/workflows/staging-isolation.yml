@@ -130,11 +130,10 @@ jobs:
         run: npm run build
 
   cloudflare-frontend-compatibility:
-    # Temporary Actions read token retrieves the exact inspected public lock.
-    # No Cloudflare API token, environment secrets, deployment or DNS changes.
+    # The independently audited dependency lock is committed in this exact tree.
+    # No Actions artifact token, Cloudflare credential, deployment or DNS changes.
     permissions:
       contents: read
-      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -149,8 +148,6 @@ jobs:
         with:
           node-version: '22'
       - name: Build isolated Cloudflare frontend and verify actual local runtime
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: bash frontend/scripts/build-cloudflare-candidate.sh
       - name: Retain candidate dependency, configuration and test evidence
         if: always()
