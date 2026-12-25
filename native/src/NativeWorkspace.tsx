@@ -216,7 +216,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all'}:{viewer:str
    {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!leaders.length?<Small>No verified standings to show.</Small>:leaders.map((l,i)=><View style={s.row} key={l.user_id}><View style={s.rank}><Text style={s.rankText}>{i+1}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} recorded game(s)</Small></View><Amount value={l.total_net} sign/></View>)}
    <Small>Entries requiring identity review are excluded from this view. Historical results only.</Small>
   </Panel>}
-  {showPlayers&&(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">
+  {section==='all'&&(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">
    <Small>Native host controls include planning, hand records, the tournament clock and reviewed cash-game finalisation. Remaining advanced settings and settlement reviews are available in the existing browser console.</Small>
    <Action label="Open PKR host console ↗" onPress={()=>void openWebWorkspace(room.id)}/>
   </Panel>}
