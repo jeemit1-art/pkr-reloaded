@@ -22,6 +22,23 @@ on:
         options: [vercel, cloudflare]
         default: vercel
         required: true
+      publish_cloudflare_frontend:
+        description: 'Initial isolated Cloudflare frontend only; does not change API, DNS or production'
+        type: boolean
+        default: false
+        required: true
+      frontend_build_run:
+        description: 'Successful exact release-branch push workflow run ID'
+        type: string
+        required: false
+      frontend_artifact_id:
+        description: 'Reviewed frontend stage package artifact ID from that push run'
+        type: string
+        required: false
+      frontend_archive_sha256:
+        description: 'Reviewed inner cloudflare-build-output-v1.tar.gz SHA-256'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -189,7 +206,7 @@ jobs:
 
   deploy-offline-staging:
     needs: [staging-isolation, frontend-preview-build, cloudflare-frontend-compatibility]
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && ((github.event_name == 'push' && vars.PKR_AUTO_STAGING_RELEASE == '1') || (github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && inputs.expected_commit == github.sha))
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && ((github.event_name == 'push' && vars.PKR_AUTO_STAGING_RELEASE == '1') || (github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && !inputs.publish_cloudflare_frontend && inputs.expected_commit == github.sha))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Owner must configure required reviewers and a dedicated staging credential
@@ -227,3 +244,72 @@ jobs:
           else
             node worker/scripts/smoke-staging.mjs
           fi
+
+  publish-cloudflare-frontend:
+    # Never runs on push/PR. Publish only already-reviewed push bytes, not a
+    # PR synthetic merge SHA or a rebuild, and never replace an existing Worker.
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.publish_cloudflare_frontend && !inputs.deploy_offline_staging && inputs.expected_commit == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    environment: pkr-offline-staging
+    concurrency:
+      group: pkr-offline-staging-deploy
+      cancel-in-progress: false
+    env:
+      EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+      BUILD_RUN_ID: ${{ inputs.frontend_build_run }}
+      BUILD_ARTIFACT_ID: ${{ inputs.frontend_artifact_id }}
+      BUILD_ARCHIVE_SHA256: ${{ inputs.frontend_archive_sha256 }}
+      PKR_STAGE_FRONTEND_RELEASE_ENABLED: ${{ vars.PKR_STAGE_FRONTEND_RELEASE_ENABLED }}
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify and restore already tested push package without Cloudflare credentials
+        env:
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
+        run: |
+          python3 frontend/scripts/publish-cloudflare-stage.py prepare --workspace "$RUNNER_TEMP/pkr-stage-publish"
+      - name: Prepare pinned cf CLI without provider credentials or fresh resolution
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/pkr-cloudflare-candidate.tools"
+          mkdir "$tools"
+          git archive HEAD | tar -x -C "$tools"
+          cd "$tools/frontend"
+          node scripts/cloudflare-build-config.cjs stage-env > "$tools/staging.env"
+          source "$tools/staging.env"
+          node scripts/patch-cloudflare-dependencies.cjs
+          rm package-lock.json
+          python3 scripts/restore-cloudflare-reviewed-lock.py
+          node scripts/patch-cloudflare-dependencies.cjs verify
+          npm ci --no-audit --no-fund
+          node -e 'if(require("./node_modules/cf/package.json").version!=="1.4.0")throw Error("Unreviewed CLI")'
+          cd "$RUNNER_TEMP/pkr-stage-publish/prepared/project"
+          "$tools/frontend/node_modules/.bin/cf" deploy --prebuilt --dry-run --no-provision
+      - name: Publish exact initial isolated frontend using protected stage token
+        env:
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+        run: |
+          python3 frontend/scripts/publish-cloudflare-stage.py publish --workspace "$RUNNER_TEMP/pkr-stage-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.tools/frontend/node_modules/.bin/cf"
+      - name: Verify the actual hosted frontend against restored exact bytes without credentials
+        run: |
+          node frontend/scripts/check-hosted-cloudflare-stage.cjs "$EXPECTED_COMMIT" "$RUNNER_TEMP/pkr-stage-publish/publish/project/.cloudflare/output/v1"
+          node -e 'const fs=require("node:fs");const dir=process.env.RUNNER_TEMP+"/pkr-stage-publish";const p=dir+"/publish-evidence.json";const d=JSON.parse(fs.readFileSync(p));if(d.sha!==process.env.EXPECTED_COMMIT||d.remoteFrontendPublished!==true)throw Error("Wrong frontend");d.hostedRuntimeAccepted=true;fs.writeFileSync(p,JSON.stringify(d,null,2)+"\n")'
+      - name: Retain non-secret frontend publish evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-hosted-frontend-evidence
+          path: ${{ runner.temp }}/pkr-stage-publish/publish-evidence.json
+          retention-days: 14
+          if-no-files-found: ignore
