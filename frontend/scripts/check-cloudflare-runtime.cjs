@@ -2,6 +2,7 @@
 // Exercise the actual built Worker locally; no provider requests, no real data.
 const assert=require('node:assert/strict');
 const {STAGING}=require('./release-proof.cjs');
+const {verifyBrandRoutes}=require('./check-brand-image-runtime.cjs');
 const origin='http://127.0.0.1:3000',sha=process.env.GITHUB_SHA;
 assert(/^[a-f0-9]{40}$/.test(sha||''),'Exact candidate SHA required');
 async function request(path){
@@ -24,7 +25,7 @@ async function request(path){
   assert((await response.arrayBuffer()).byteLength>20);
  }
  const robots=await request('/robots.txt');assert.match(await robots.text(),/Disallow:\s*\/\s*(?:\n|$)/i);
- const og=await request('/opengraph-image');assert.match(og.headers.get('content-type')||'',/image\/png/);assert((await og.arrayBuffer()).byteLength>5000);
+ await verifyBrandRoutes();
  const missing=await fetch(origin+'/definitely-not-a-pkr-route-20261225',{redirect:'manual'});
  assert.equal(missing.status,404,'Missing URLs must not silently become successful pages');
  console.log('PASS actual local Cloudflare Worker: public/private routes, release proof, indexing, install assets, social image and 404');

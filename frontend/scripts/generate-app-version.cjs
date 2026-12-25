@@ -8,6 +8,7 @@ const crypto=require('node:crypto');
 const generated=new Set([
   'src/lib/app-version.generated.json','public/app-version.json',
   'public/design-version.json','public/release-proof.json','src/app/pkr-theme-a.css',
+  'src/lib/brand-route-images.generated.json',
 ]);
 const stamp=/^\/\/ PKR app release: [a-f0-9]{64}\r?\n/;
 function unstampedWorker(source){return source.replace(stamp,'');}
