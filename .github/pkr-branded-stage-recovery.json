@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "operation": "resume_branded_staging_domains_only",
+  "deployed": {
+    "sha": "af69285b30697fdc3ed796d087d277914e616792",
+    "tree": "046cae15e6518b014db2bf53d8c345d0537ba785",
+    "run": "51805531975",
+    "artifact": "17856257724",
+    "digest": "01d0e8f485054afc1da8a47f4b181a2a9a679cd9eec74b28289eb07a35c89e54",
+    "outerDigest": "7e42b0ddba64501b43cad9b223b8dd79f968293b8867a7d5723f2b37dd89c53a"
+  },
+  "interrupted": {
+    "run": "51805531991",
+    "job": "160165710262",
+    "artifact": "17857561489",
+    "digest": "f3139a7c3be8c622a7ffa0b0ae5887cdcb07153222ebdbc21180aad30e97d707",
+    "size": 1471
+  },
+  "brandedFrontend": {
+    "deploymentId": "57af41c8-7384-40b2-aa12-962952890a3b",
+    "versionId": "eee4fcb5-8672-4c9d-a6d2-bf349b448279"
+  },
+  "brandedApi": {
+    "deploymentId": "74ab48d8-5937-4ad7-a4e6-5f415e89185c",
+    "versionId": "2e65461d-9592-4f7a-ac77-d1c6754f3bdd"
+  },
+  "previous_frontend": {
+    "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
+    "deploymentId": "ee277a25-1a9e-4f37-a57a-8926c9446551",
+    "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f"
+  },
+  "previous_api": {
+    "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
+    "deploymentId": "7770f2e6-f0cd-4bef-a858-4c1d2a638569",
+    "versionId": "cd2f8a06-4751-4ea3-8d10-852b12c67ff5"
+  },
+  "production": {
+    "deploymentId": "6c2c7e15-5aa6-4557-9d5e-df94d5c9f103",
+    "versionId": "8454670f-de2d-49ab-af0d-8ce795a5db12"
+  },
+  "domains": {
+    "api-staging.mypkr.app": "pkr-reloaded-worker-staging",
+    "staging.mypkr.app": "pkr-reloaded-frontend-branded-staging"
+  },
+  "requires_environment_review": true,
+  "allow_production": false,
+  "allow_billing": false,
+  "allow_worker_publish": false
+}
