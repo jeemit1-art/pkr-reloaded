@@ -82,6 +82,7 @@ async function performRememberApprovedDevice():Promise<boolean>{
 export function clearToken() {
   if (typeof window === 'undefined')return;
   localStorage.removeItem('pkr_token');
+  try{sessionStorage.removeItem('pkr_host_plan_intent');sessionStorage.removeItem('pkr_host_plan_intent_v2')}catch{}
   const credential=localStorage.getItem(deviceKey);
   localStorage.removeItem(deviceKey);
   if(credential)void fetch(API+'/auth/device-session/revoke',{
@@ -190,7 +191,7 @@ export const api = {
   auth: {
     deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion'),
     requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})}),
-    me:       () => req<User>('/auth/me'),
+    me:       () => req<User>('/auth/me',{cache:'no-store'}),
     logout:   () => req('/auth/logout',{method:'POST'}),
     loginUrl: () => `${API}/auth/google`,
     transferStart:()=>req<{code:string;expires_in:number}>('/auth/transfer/start',{method:'POST'}),
@@ -378,7 +379,7 @@ export const api = {
       {method:'POST',body:JSON.stringify(config)}),
   },
   billing: {
-    plan:     () => req<PlanStatus>('/billing/plan'),
+    plan:     () => req<PlanStatus>('/billing/plan',{cache:'no-store'}),
     checkout: (plan: 'starter' | 'pro') =>
       req<{url:string}>('/billing/checkout',{method:'POST',body:JSON.stringify({plan})}),
     portal:   () => req<{url:string}>('/billing/portal',{method:'POST'}),

@@ -262,6 +262,7 @@ auth.post('/device-session/revoke',async c=>{
 
 // /me — returns user + plan status
 auth.get('/me', authMiddleware, async (c) => {
+  c.header('Cache-Control','private, no-store');
   const user = await c.env.DB.prepare(
     'SELECT id, email, name, avatar_url, plan, trial_started_at, plan_expires_at, stripe_customer_id, stripe_subscription_id FROM users WHERE id=?'
   ).bind(c.get('userId')).first<User>();

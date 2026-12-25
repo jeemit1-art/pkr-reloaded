@@ -10,6 +10,9 @@ import { useEffect, useState, Suspense, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, User, Event, Game, EventMember, fmt, fmtDate, fmtSign, saveToken, clearToken, getToken, rememberApprovedDevice, renewApprovedDevice, ensureApprovedDevice, hasApprovedDeviceCredential } from '@/lib/api';
 import UpgradeModal from '@/components/UpgradeModal';
+import BillingReturnNotice from '@/components/BillingReturnNotice';
+import HostLaunchGuide from '@/components/HostLaunchGuide';
+import {takePlanIntent,returnKind,withoutQueryKeys} from '@/lib/billing-journey';
 import PkrMobileNav from '@/components/PkrMobileNav';
 import CasinoArtwork from '@/components/CasinoArtwork';
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
@@ -30,6 +33,9 @@ function DashboardInner() {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm]   = useState({name:'',description:'',buy_in:'',master_password:''});
   const [saving, setSaving] = useState(false);
+  const creatingRoom=useRef(false);
+  const [createError,setCreateError]=useState('');
+  const [roomCheckRequired,setRoomCheckRequired]=useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
@@ -61,17 +67,13 @@ function DashboardInner() {
   // exact plan after Google sign-in, without an automatic charge.
   useEffect(()=>{
     if(loading||!user)return;
-    let plan='';
+    let plan:'starter'|'pro'|null=null;
     try{
-      const requested=searchParams.get('subscribe');
-      const stored=sessionStorage.getItem('pkr_host_plan_intent');
-      plan=(requested==='starter'||requested==='pro')?requested:(stored||'');
-      if(plan==='starter'||plan==='pro'){
-        sessionStorage.removeItem('pkr_host_plan_intent');
-        if(requested)window.history.replaceState({},'','/dashboard');
-      }
+      const query=new URLSearchParams(window.location.search);
+      plan=takePlanIntent(sessionStorage,query);
+      if(query.has('subscribe'))window.history.replaceState(window.history.state,'',withoutQueryKeys(window.location.href,['subscribe']));
     }catch{}
-    if(plan!=='starter'&&plan!=='pro')return;
+    if(!plan||user.plan==='lifetime')return;
     const selected=plan;
     const timeout=window.setTimeout(()=>{
       window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{
@@ -80,7 +82,7 @@ function DashboardInner() {
       }}));
     },150);
     return()=>window.clearTimeout(timeout);
-  },[loading,user?.id,searchParams]);
+  },[loading,user?.id]);
 
   useEffect(()=>{
     const handler = (e:any) => { e.preventDefault(); setInstallPrompt(e); setShowInstallBanner(true); };
@@ -95,17 +97,8 @@ function DashboardInner() {
     if (outcome==='accepted') setShowInstallBanner(false);
   }
 
-  // Handle ?upgraded=1 and ?upgrade_cancelled=1 query params
-  useEffect(() => {
-    if (searchParams.get('upgraded') === '1') {
-      window.history.replaceState({}, '', '/dashboard');
-      // Refresh user to get updated plan
-      api.auth.me().then(u => setUser(u)).catch(() => {});
-    }
-    if (searchParams.get('upgrade_cancelled') === '1') {
-      window.history.replaceState({}, '', '/dashboard');
-    }
-  }, [searchParams]);
+  const checkoutReturn=returnKind(searchParams);
+  const dismissCheckoutReturn=()=>window.history.replaceState(window.history.state,'',withoutQueryKeys(window.location.href,['upgraded','upgrade_cancelled']));
 
   useEffect(()=>{
     async function init() {
@@ -117,7 +110,7 @@ function DashboardInner() {
           if (res.ok) { const { token } = await res.json(); if (token) { saveToken(token); void rememberApprovedDevice().catch(()=>{}); } }
           else { router.push('/'); return; }
         } catch(e) { console.error('Token exchange failed', e); router.push('/'); return; }
-        window.history.replaceState({},'','/dashboard');
+        window.history.replaceState(window.history.state,'',withoutQueryKeys(window.location.href,['code']));
       } else if (!getToken() && !(await renewApprovedDevice())) {
         // A Home Screen app has its own storage on iOS. Take previously
         // approved players to the secure transfer-code recovery screen,
@@ -151,7 +144,7 @@ function DashboardInner() {
     const onScan=()=>{void startScan();};
     window.addEventListener('pkr:scan-invite',onScan);
     if(searchParams.get('scanInvite')==='1'){
-      window.history.replaceState(window.history.state,'','/dashboard');
+      window.history.replaceState(window.history.state,'',withoutQueryKeys(window.location.href,['scanInvite']));
       void startScan();
     }
     return()=>window.removeEventListener('pkr:scan-invite',onScan);
@@ -259,26 +252,40 @@ function DashboardInner() {
   }, [showScanner]);
 
   async function create() {
-    if (!form.name.trim()) return;
-    setSaving(true);
+    if (!form.name.trim()||creatingRoom.current||roomCheckRequired) return;
+    const buyIn=form.buy_in.trim()===''?0:Math.round(Number(form.buy_in)*100);
+    if(!Number.isSafeInteger(buyIn)||buyIn<0){setCreateError('Enter a valid non-negative buy-in.');return;}
+    creatingRoom.current=true;setSaving(true);setCreateError('');
     try {
       const evt = await api.events.create({
         name: form.name.trim(),
         description: form.description||undefined,
-        buy_in: form.buy_in ? Math.round(parseFloat(form.buy_in)*100) : 0,
+        buy_in: buyIn,
         master_password: form.master_password||undefined,
       });
-      setEvents(e=>[evt,...e]);
+      setEvents(e=>[evt,...e.filter(room=>room.id!==evt.id)]);
+      setPreferredRoomId(evt.id);
+      try{localStorage.setItem('pkr_preferred_room',evt.id)}catch{}
       setShowCreate(false);
       setForm({name:'',description:'',buy_in:'',master_password:''});
     } catch(e:any) {
-      // 402 errors are handled by the global UpgradeModal — don't show an alert
-      if (!e.message?.toLowerCase().includes('upgrade') && !e.message?.toLowerCase().includes('plan')) {
-        alert(e.message);
-      }
-      setShowCreate(false);
+      // A lost response may follow a successful create. Never automatically
+      // submit another room. A 402 opens the existing subscription modal.
+      setCreateError(e.message||'Room creation could not be confirmed.');
+      setRoomCheckRequired(true);
     }
-    finally { setSaving(false); }
+    finally {creatingRoom.current=false;setSaving(false);}
+  }
+  async function checkSavedRooms(){
+    if(creatingRoom.current)return;
+    creatingRoom.current=true;setSaving(true);
+    try{
+      const saved=await api.events.list();
+      setEvents(saved);
+      setRoomCheckRequired(false);
+      setCreateError('Saved rooms refreshed. Check the list before submitting again.');
+    }catch{setCreateError('Could not verify saved rooms. Retry this check before creating another room.');}
+    finally{creatingRoom.current=false;setSaving(false);}
   }
 
   async function openBillingPortal() {
@@ -294,7 +301,6 @@ function DashboardInner() {
 
   const needsUpgrade = user && !user.is_active;
   const onTrial = user && user.plan === 'trial' && user.trial_active;
-  const isPaid = user && user.is_active && !user.free_game_available;
   const activeRooms = events.filter(evt => evt.status !== 'ended');
   const playerOnly = activeRooms.length>0 && activeRooms.every(evt=>evt.role==='member');
   const totalPending = Object.values(pendingByRoom).reduce((sum,count)=>sum+count,0);
@@ -491,6 +497,7 @@ function DashboardInner() {
           The desktop sidebar and accessible /account settings retain all controls. */}
 
       <div className="pkr-content" style={{maxWidth:1600,margin:'0 auto',padding:'22px 22px 45px',position:'relative',zIndex:1}}>
+        {checkoutReturn&&user&&<BillingReturnNotice key={user.id+checkoutReturn} kind={checkoutReturn} user={user} onUpdate={setUser} onDismiss={dismissCheckoutReturn}/>}
         {totalPending > 0 && (
           <section className="pkr-approval-alert" aria-label="Pending membership approvals" role="status"
             style={{padding:'14px 17px',marginBottom:17,border:'1px solid var(--gold)',
@@ -521,6 +528,7 @@ function DashboardInner() {
             </button>
           </section>
         )}
+        {featuredRoom&&user&&!previewPlayer&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
         {featuredRoom&&(featuredRoom.role==='member'||previewPlayer
           ?<PlayerRoomDashboard room={featuredRoom} games={featuredGames} history={featuredHistory}
             leaders={featuredLeaders} memberId={user?.id} memberName={user?.name}/>
@@ -533,7 +541,7 @@ function DashboardInner() {
           planName={user?.plan==='trial'?'TRIAL':user?.plan==='lifetime'?'LIFETIME':(user?.plan||'').toUpperCase()}
           searchValue={search} onSearchChange={setSearch}
           onRefreshData={()=>setFeaturedRefresh(v=>v+1)} refreshing={featuredRefreshing} refreshError={featuredRefreshError}
-          onPlan={()=>{if(isPaid){void openBillingPortal();}else{
+          onPlan={()=>{if(user?.plan==='lifetime'){router.push('/account#settings-profile');}else if(user?.billing_portal_available||user?.has_payment){void openBillingPortal();}else{
             window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Select a host plan.'}}));}}}
           onSignOut={()=>{clearToken();void api.auth.logout().finally(()=>router.push('/'));}}
           onRoomSelect={roomId=>{
@@ -553,9 +561,9 @@ function DashboardInner() {
         {!featuredRoom&&<section className="pkr-dual-no-room" aria-label="Create your poker room">
           <span className="pkr-eyebrow">WELCOME TO PKR</span>
           <h2>Your poker nights start here.</h2>
-          <p>Create or join a private room to see your games, players and preferred dashboard.</p>
+          <p>Hosting? Create a private room, invite your players and schedule your first game. Invited players join free using their host’s invitation.</p>
           <div><button type="button" className="btn btn-primary" onClick={openCreate}>+ Create a poker room</button>
-            <button type="button" className="btn btn-ghost" onClick={startScan}>Scan an invitation</button></div>
+            <button type="button" className="btn btn-ghost" onClick={startScan}>Scan an invitation</button><a className="btn btn-ghost" href="/support">How PKR works</a></div>
         </section>}
 
         <section className="pkr-list-head" id="pkr-rooms" aria-label="Your poker rooms">
@@ -638,11 +646,13 @@ function DashboardInner() {
               </div>
             </div>
             <div style={{display:'flex',gap:8,marginTop:20}}>
-              <button className="btn btn-primary" disabled={!form.name.trim()||saving} onClick={create} style={{flex:1}}>
-                {saving ? 'Creating…' : 'Create Table'}
+              <button className="btn btn-primary" disabled={!form.name.trim()||saving||roomCheckRequired} onClick={create} style={{flex:1}}>
+                {saving ? 'Checking…' : 'Create Table'}
               </button>
-              <button className="btn btn-ghost" onClick={()=>setShowCreate(false)}>Cancel</button>
+              <button className="btn btn-ghost" disabled={saving} onClick={()=>setShowCreate(false)}>Cancel</button>
             </div>
+            {createError&&<p role="status" style={{marginTop:10,overflowWrap:'anywhere'}}>{createError}</p>}
+            {roomCheckRequired&&<button type="button" className="btn btn-ghost" disabled={saving} onClick={()=>void checkSavedRooms()}>Check saved rooms before retrying</button>}
           </div>
         )}
 

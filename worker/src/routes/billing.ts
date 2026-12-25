@@ -14,6 +14,7 @@ const billing = new Hono<{ Bindings: Env }>();
 // payment-disabled; new production checkouts require explicit launch approval.
 // ── GET /billing/plan — current plan status for logged-in user ────────────────
 billing.get('/plan', authMiddleware, async (c) => {
+  c.header('Cache-Control','private, no-store');
   const user = await c.env.DB.prepare(
     'SELECT id, email, name, plan, trial_started_at, plan_expires_at, stripe_customer_id, stripe_subscription_id FROM users WHERE id=?'
   ).bind(c.get('userId')).first<User>();
@@ -44,7 +45,7 @@ billing.get('/plan', authMiddleware, async (c) => {
     free_game_in_progress:freeGameInProgress,
     has_payment: !!user.stripe_customer_id&&!!user.stripe_subscription_id,
     billing_portal_available: liveBillingConfigured(c.env)&&!!user.stripe_customer_id?.startsWith('cus_'),
-    new_checkout_available: newCheckoutConfigured(c.env)&&effectivePlan!=='lifetime',
+    new_checkout_available: newCheckoutConfigured(c.env)&&effectivePlan!=='lifetime'&&!user.stripe_subscription_id,
     // What this plan allows:
     max_groups: access.max_groups,
     max_seats: access.max_seats,
