@@ -52,3 +52,24 @@ assert not prod.mobile_schema_state()
 prod.remote_query=lambda _:[{"name":"pkr_room_merges","type":"view"}]
 reject(prod.mobile_schema_state)
 print("PASS: protected main, exact accepted staging tree, dirty checkout rejection, production identity, and mobile migration skip guards")
+
+import sqlite3
+db=sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys=ON")
+db.executescript("CREATE TABLE users(id TEXT PRIMARY KEY,plan TEXT,stripe_customer_id TEXT,stripe_subscription_id TEXT,plan_expires_at INTEGER);"
+                 "INSERT INTO users VALUES('synthetic','pro','cus_test','sub_test',1800000000);")
+def query(sql):
+    cur=db.execute(sql)
+    return [dict(zip([c[0] for c in cur.description],r)) for r in cur.fetchall()]
+assert not prod.billing_schema_state(query)
+prod.rehearse_billing_migrations(db)
+assert prod.billing_schema_state(query)
+prod.rehearse_billing_migrations(db)
+assert db.execute("SELECT plan FROM users").fetchone()==("pro",)
+bad=sqlite3.connect(":memory:")
+bad.executescript("CREATE TABLE pkr_billing_event_receipts(event_id TEXT PRIMARY KEY)")
+def bad_query(sql):
+    cur=bad.execute(sql)
+    return [dict(zip([c[0] for c in cur.description],r)) for r in cur.fetchall()]
+reject(lambda:prod.billing_schema_state(bad_query))
+print("PASS billing schema backup rehearsal, idempotence, existing entitlement preservation and incompatible-schema rejection")

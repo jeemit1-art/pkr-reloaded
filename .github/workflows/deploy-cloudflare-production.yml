@@ -88,6 +88,8 @@ jobs:
         run: |
           python3 worker/scripts/test-commercial-release.py
           python3 worker/scripts/test-frontend-release.py
+          python3 worker/scripts/test-billing-checkout-migration.py
+          python3 worker/scripts/test-billing-lifecycle-migration.py
           python3 worker/scripts/test-reconcile-authorised-legacy-ci.py
           python3 worker/scripts/test-d1-export-diagnostic-ci.py
           python3 worker/scripts/test-d1-api-export-fallback-ci.py

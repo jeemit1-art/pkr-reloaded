@@ -33,6 +33,7 @@ HOST_PLANNING_MIGRATION = "migrations/20261129_host_planning_sync.sql"
 ACTOR_AUDIT_MIGRATION = "migrations/20261130_financial_actor_audit.sql"
 HISTORY_MIGRATION = "migrations/20261130_reviewed_history.sql"
 MOBILE_MIGRATION = "migrations/20261211_mobile_release.sql"
+BILLING_MIGRATIONS = ("migrations/20261225_billing_checkout_attempts.sql", "migrations/20261225_billing_lifecycle.sql")
 HISTORY_COLUMNS = {"game_id", "event_id", "source_key", "local_date", "preview_hash", "payload_json", "imported_by", "imported_at"}
 HISTORY_TRIGGERS = set(["trg_pkr_history_provenance_update","trg_pkr_history_provenance_delete","trg_pkr_history_games_update","trg_pkr_history_games_delete","trg_pkr_history_game_players_insert","trg_pkr_history_game_players_update","trg_pkr_history_game_players_delete","trg_pkr_history_settlement_transfers_insert","trg_pkr_history_settlement_transfers_update","trg_pkr_history_settlement_transfers_delete","trg_pkr_history_settlements_insert","trg_pkr_history_settlements_update","trg_pkr_history_settlements_delete","trg_pkr_history_settlement_notification_settings_insert","trg_pkr_history_settlement_notification_settings_update","trg_pkr_history_settlement_notification_settings_delete"])
 ACTOR_AUDIT_TABLES = {
@@ -332,6 +333,7 @@ def preflight_backup():
             for table in ('pkr_room_merges','pkr_room_merge_cutover','pkr_room_merge_audit','pkr_account_deletion_requests'):
                 if not conn.execute('SELECT name FROM sqlite_master WHERE type=\'table\' AND name=?',(table,)).fetchone():
                     raise Stop('Mobile migration rehearsal failed.')
+            rehearse_billing_migrations(conn)
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -607,6 +609,53 @@ def mobile_schema_state():
     return actual==expected
 
 
+BILLING_COLUMNS = {
+    "pkr_billing_checkout_attempts": ("user_id","attempt_id","plan","price_id","customer_id","created_at","session_id"),
+    "pkr_billing_lifecycle_locks": ("user_id","token","lease_until"),
+    "pkr_billing_event_receipts": ("event_id","user_id","event_type","processed_at","lease_token"),
+}
+
+def billing_schema_state(query):
+    # Verify names, exact column shape, primary keys, and uniqueness before use.
+    # No destructive repairs if a partially applied schema is incompatible.
+    expected={name:"table" for name in BILLING_COLUMNS}
+    expected["idx_pkr_billing_receipts_user"]="index"
+    names=",".join("'"+name+"'" for name in expected)
+    actual={row["name"]:row["type"] for row in query("SELECT name,type FROM sqlite_master WHERE name IN ("+names+")")}
+    if any(expected.get(name)!=kind for name,kind in actual.items()):
+        raise Stop("Billing schema contains incompatible objects.")
+    unique={"pkr_billing_checkout_attempts":{("user_id",),("attempt_id",),("session_id",)},
+            "pkr_billing_lifecycle_locks":{("user_id",)},"pkr_billing_event_receipts":{("event_id",)}}
+    for table,columns in BILLING_COLUMNS.items():
+        if table not in actual: continue
+        info=query("PRAGMA table_info('"+table+"')")
+        if tuple(row["name"] for row in info)!=columns or not info or info[0]["pk"]!=1:
+            raise Stop("Billing table columns or primary key differ.")
+        found=set()
+        for idx in query("PRAGMA index_list('"+table+"')"):
+            if idx["unique"]!=1 or idx.get("partial",0)!=0: continue
+            name=idx["name"].replace("'","''")
+            found.add(tuple(row["name"] for row in query("PRAGMA index_info('"+name+"')")))
+        if not unique[table]<=found:
+            raise Stop("Billing table uniqueness constraints missing.")
+        foreign=query("PRAGMA foreign_key_list('"+table+"')")
+        if not any(row["table"]=="users" and row["from"]=="user_id" and row["to"]=="id" and row["on_delete"].upper()=="CASCADE" for row in foreign):
+            raise Stop("Billing table user foreign key missing.")
+    return actual==expected
+
+def rehearse_billing_migrations(conn):
+    query=lambda sql:[dict(zip([c[0] for c in cursor.description],row)) for cursor in [conn.execute(sql)] for row in cursor.fetchall()]
+    before=conn.execute("SELECT id,plan,stripe_customer_id,stripe_subscription_id,plan_expires_at FROM users ORDER BY id").fetchall()
+    billing_schema_state(query)
+    for name in BILLING_MIGRATIONS:
+        sql=(ROOT/name).read_text(encoding="utf-8")
+        conn.executescript(sql)
+        conn.executescript(sql)
+    if not billing_schema_state(query):
+        raise Stop("Billing migration rehearsal incomplete.")
+    if conn.execute("SELECT id,plan,stripe_customer_id,stripe_subscription_id,plan_expires_at FROM users ORDER BY id").fetchall()!=before:
+        raise Stop("Billing rehearsal changed existing entitlements.")
+
 def main():
     expected_commit=os.environ.get("PKR_EXPECTED_RELEASE_COMMIT","")
     if not re.fullmatch(r"[a-f0-9]{40}",expected_commit) or command("git","rev-parse","HEAD").strip()!=expected_commit:
@@ -688,6 +737,15 @@ def main():
         raise Stop("Mobile migration schema incomplete; Worker not deployed.")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during mobile schema upgrade; halted.")
+    # Both billing tables are required by the candidate webhook route, even
+    # when new checkout stays disabled. Never deploy against missing schema.
+    if not billing_schema_state(remote_query):
+        for name in BILLING_MIGRATIONS:
+            wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote", "--file", name)
+    if not billing_schema_state(remote_query):
+        raise Stop("Billing schema incomplete; Worker not deployed.")
+    if {t: aggregate(t) for t in before} != before:
+        raise Stop("Financial aggregates changed during billing schema upgrade; halted.")
     # Refuse an outdated queued release before touching Worker code.
     if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
         raise Stop("A newer main head exists; re-review before deployment.")

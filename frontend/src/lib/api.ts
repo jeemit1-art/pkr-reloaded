@@ -397,6 +397,7 @@ export interface PlanStatus {
   plan_expires_at: number | null;
   is_active: boolean;
   has_payment: boolean;
+  new_checkout_available?:boolean;
   max_groups: number | null;
   max_seats: number;
 }

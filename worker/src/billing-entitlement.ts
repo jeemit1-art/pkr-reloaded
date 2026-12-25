@@ -20,9 +20,10 @@ export function verifiedPaidSubscription(
   const items=subscription.items?.data;
   if(!Array.isArray(items)||items.length!==1)return null;
   const item=items[0],price=item?.price;
+  if(priceIds.starter&&priceIds.starter===priceIds.pro)return null;
   const plan=(['starter','pro'] as PaidPlan[]).find(p=>priceIds[p]&&priceIds[p]===price?.id);
   if(!plan||price?.currency!=='aud'||price?.unit_amount!==HOST_PRICES[plan]||
-     !monthlyTerms(price)||Number(item.quantity)!==1)return null;
+     !monthlyTerms(price)||item.quantity!==1)return null;
   const invoice=subscription.latest_invoice;
   // Requires the expanded invoice, confirming a real successful payment.
   if(!invoice||typeof invoice!=='object'||invoice.status!=='paid'||

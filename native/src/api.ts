@@ -33,7 +33,7 @@ const KEY=BASE===STAGING_API?'pkr_native_staging_session':'pkr_native_session';
 const envKey=BASE===STAGING_API?'stage':'live';
 const GOOGLE_PENDING='pkr_native_google_'+envKey;
 export const nativeEnvironment=BASE===STAGING_API?'staging':BASE===PRODUCTION_API?'production':'unconfigured';
-export const nativeWebOrigin=BASE===STAGING_API?'https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app':'https://mypkr.app';
+export const nativeWebOrigin=BASE===STAGING_API?'https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app':'https://mypkr.app';
 function assertBase(){
   if(BASE!==PRODUCTION_API&&BASE!==STAGING_API)
     throw new Error('PKR API is not configured for an approved HTTPS environment.');
@@ -303,7 +303,10 @@ export function finishNativeGoogle(url:string):Promise<boolean>{
   }finally{if(!stored)void revokeCredential(credentials.refreshToken)}
  })
 }
-export const getMe=()=>raw<Player>('/auth/me');
+export type NativeHostAccess={plan:'trial'|'starter'|'pro'|'lifetime';is_active:boolean;max_groups:number|null;max_seats:number;free_game_available?:boolean;free_game_in_progress?:boolean;has_payment:boolean;plan_expires_at:number|null};
+export const getMe=()=>raw<Player&NativeHostAccess>('/auth/me');
+// Read the same server-authoritative access state as web; no native purchase link or local unlock.
+export const getHostAccess=()=>raw<NativeHostAccess>('/billing/plan');
 export const getRooms=()=>raw<Room[]>('/events');
 export const getGames=(roomId:string)=>raw<Game[]>('/events/'+encodeURIComponent(roomId)+'/games');
 export const getSavedGame=(gameId:string)=>raw<SavedDetail>('/games/'+encodeURIComponent(gameId));

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {HOST_PRICES,isConfiguredAudPrice,verifiedPaidSubscription} from './billing-entitlement';
+import {HOST_PRICES,isConfiguredAudPrice,verifiedPaidSubscription,effectiveHostAccess} from './billing-entitlement';
 
 const prices={starter:'price_synthetic_starter',pro:'price_synthetic_pro'};
 const now=1800000000;
@@ -41,4 +41,20 @@ describe('paid host entitlements',()=>{
    expect(isConfiguredAudPrice({...p,unit_amount:0},'pro')).toBe(false);
    expect(isConfiguredAudPrice({...p,recurring:{interval:'month',trial_period_days:5}},'pro')).toBe(false);
  });
+});
+
+describe('effective host access shared across account reads and server gates',()=>{
+  it('preserves lifetime accounts and exact paid-through access',()=>{
+    expect(effectiveHostAccess({plan:'lifetime',stripe_subscription_id:null,plan_expires_at:null},now)).toEqual({plan:'lifetime',is_active:true,max_groups:null,max_seats:15});
+    expect(effectiveHostAccess({plan:'pro',stripe_subscription_id:'sub_paid',plan_expires_at:now+1},now).max_groups).toBeNull();
+    expect(effectiveHostAccess({plan:'starter',stripe_subscription_id:'sub_paid',plan_expires_at:now+1},now).max_seats).toBe(9);
+  });
+  it('never exposes premium capabilities to expired or unverified subscriptions',()=>{
+    for(const data of [{plan:'pro',stripe_subscription_id:null,plan_expires_at:now+1},
+      {plan:'pro',stripe_subscription_id:'sub_paid',plan_expires_at:now},
+      {plan:'pro',stripe_subscription_id:'sub_paid',plan_expires_at:null},
+      {plan:'pro',stripe_subscription_id:'invalid',plan_expires_at:now+1}]){
+      expect(effectiveHostAccess(data,now)).toEqual({plan:'trial',is_active:false,max_groups:1,max_seats:9});
+    }
+  });
 });

@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import { Env, User } from '../types';
 import { authMiddleware,freeFirstGameEligible } from '../middleware';
-import {type PaidPlan} from '../billing-entitlement';
+import {effectiveHostAccess,type PaidPlan} from '../billing-entitlement';
 import {reconcileBillingEvent,parseBillingEvent,BillingRetry} from '../billing-lifecycle';
 import {createHostCheckout,readHost} from '../billing-checkout';
 import {BillingBlocked,liveBillingConfigured,newCheckoutConfigured,stripeClient,requireCustomer,providerUrl,stripeId,validId} from '../billing-stripe';
@@ -21,28 +21,11 @@ billing.get('/plan', authMiddleware, async (c) => {
 
   const now = Math.floor(Date.now() / 1000);
 
-  // Initialise trial_started_at on first call if not set
-  if (!user.trial_started_at) {
-    await c.env.DB.prepare('UPDATE users SET trial_started_at=? WHERE id=?').bind(now, user.id).run();
-    user.trial_started_at = now;
-  }
-
-  const TRIAL_DAYS = 5;
-  const trialEnd = user.trial_started_at + TRIAL_DAYS * 86400;
-  const trialActive = false; // No complimentary hosting access.
-  const trialDaysLeft = 0;
-
-  // Check if a paid plan has expired
-  let effectivePlan = user.plan;
-  if ((user.plan === 'starter' || user.plan === 'pro') && user.plan_expires_at && user.plan_expires_at < now) {
-    effectivePlan = 'trial';
-    await c.env.DB.prepare('UPDATE users SET plan=? WHERE id=?').bind('trial', user.id).run();
-  }
-
-  const paid=(effectivePlan==='starter'||effectivePlan==='pro')&&
-    !!user.stripe_subscription_id?.startsWith('sub_')&&
-    Number.isSafeInteger(user.plan_expires_at)&&Number(user.plan_expires_at)>now;
-  const isActive=effectivePlan==='lifetime'||paid;
+  // A read cannot race a successful renewal by overwriting the paid plan.
+  const trialEnd=(user.trial_started_at??now)+5*86400;
+  const trialActive=false,trialDaysLeft=0;
+  const access=effectiveHostAccess(user,now);
+  const effectivePlan=access.plan,isActive=access.is_active;
   const freeAvailable=!isActive&&await freeFirstGameEligible(c.env.DB,user.id,c.env.PKR_FREE_FIRST_GAME_V1==='1');
   const priorFree=!isActive&&c.env.PKR_FREE_FIRST_GAME_V1==='1'&&!freeAvailable
     ?await c.env.DB.prepare(
@@ -62,8 +45,8 @@ billing.get('/plan', authMiddleware, async (c) => {
     has_payment: !!user.stripe_customer_id&&!!user.stripe_subscription_id,
     new_checkout_available: newCheckoutConfigured(c.env)&&effectivePlan!=='lifetime',
     // What this plan allows:
-    max_groups: effectivePlan === 'pro' || effectivePlan === 'lifetime' ? null : 1,
-    max_seats: effectivePlan === 'pro' || effectivePlan === 'lifetime' ? 15 : 9,
+    max_groups: access.max_groups,
+    max_seats: access.max_seats,
   });
 });
 
