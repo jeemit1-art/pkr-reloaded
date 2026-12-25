@@ -2,7 +2,7 @@
   "schema": 1,
   "operation": "coordinated_cloudflare_staging_handoff",
   "branch": "release/pkr-store-beta-preflight-20261211",
-  "base_sha": "e0e28afc57d2c708f8d7a18c3515be9d071cd213",
+  "base_sha": "804cc5171df6d0b2bab4e5c1284433b3e9ef4ae3",
   "target": "pkr-reloaded-frontend-staging",
   "requires_environment_review": true,
   "allow_production": false,

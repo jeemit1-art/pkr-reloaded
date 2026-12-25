@@ -47,7 +47,9 @@ def ready_run(push_doc,pr_doc,sha):
     return str(push["id"])
 
 def wait_for_build(sha,token):
-    deadline=time.monotonic()+1200
+    # Browser shards permit 25 minutes after a runner starts. Include runner
+    # queue time and artifact finalisation without relaxing any acceptance gate.
+    deadline=time.monotonic()+2400
     query=urllib.parse.urlencode({"head_sha":sha,"event":"push","per_page":100})
     while time.monotonic()<deadline:
         pub.verify_ref(pub.github("/git/ref/heads/"+pub.BRANCH,token),sha)
