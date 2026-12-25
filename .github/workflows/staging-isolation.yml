@@ -172,6 +172,14 @@ jobs:
           path: ${{ runner.temp }}/pkr-cloudflare-review/
           retention-days: 14
           if-no-files-found: ignore
+      - name: Retain validated exact frontend Build Output for protected staging review
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-frontend-stage-package
+          path: ${{ runner.temp }}/pkr-cloudflare-stage-package/
+          retention-days: 7
+          if-no-files-found: error
 
   deploy-offline-staging:
     needs: [staging-isolation, frontend-preview-build, cloudflare-frontend-compatibility]

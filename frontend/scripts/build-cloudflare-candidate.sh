@@ -7,6 +7,7 @@ test "${GITHUB_REPOSITORY:-}" = jeemit1-art/pkr-reloaded
 test "${CI:-}" = true
 test -n "${RUNNER_TEMP:-}"
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+export PKR_SOURCE_TREE="$(git rev-parse HEAD^{tree})"
 test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${VERCEL_TOKEN:-}${STRIPE_SECRET_KEY:-}${JWT_SECRET:-}${GOOGLE_CLIENT_SECRET:-}"
 unset VERCEL_ENV VERCEL_GIT_COMMIT_SHA
 work="$(mktemp -d "$RUNNER_TEMP/pkr-cloudflare-candidate.XXXXXX")"
@@ -25,6 +26,7 @@ cd "$work/frontend"
 test ! -f .env && test ! -f .env.local && test ! -f .env.production && test ! -f .env.production.local
 node tests/cloudflare-build-config.cjs
 python3 tests/cloudflare-reviewed-lock.py
+python3 tests/cloudflare-stage-package.py
 node scripts/cloudflare-build-config.cjs stage-env > "$work/staging.env"
 source "$work/staging.env"
 # The inspected candidate graph has a clean audit. Restore the exact bytes;
@@ -55,6 +57,7 @@ npm audit --audit-level=high --json > "$out/dependency-audit.json" || audit_stat
 node -e 'const a=require(process.env.RUNNER_TEMP+"/pkr-cloudflare-review/dependency-audit.json");if(!a.metadata?.vulnerabilities)throw Error("Missing audit result");console.log("Cloudflare audit: "+JSON.stringify(a.metadata.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities||{}))console.log(name+": "+v.severity+" "+v.range+" at "+v.nodes.join(", "));'
 test "$audit_status" = 0
 npm run build:vinext 2>&1 | tee "$out/build-log.txt"
+python3 scripts/package-cloudflare-stage.py snapshot --root .cloudflare/output/v1 --snapshot "$out/compiled-output-inventory.json"
 # The preview runs the compiled Cloudflare Worker in the local runtime.
 npm run start:vinext -- --host 127.0.0.1 --port 3000 --strictPort > "$out/local-runtime-log.txt" 2>&1 &
 server=$!
@@ -82,3 +85,10 @@ for suite in commercial-journey-browser app-experience app-release-updates; do
   node "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"
 done
 node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const dir=process.env.RUNNER_TEMP+"/pkr-cloudflare-review";const hash=name=>crypto.createHash("sha256").update(fs.readFileSync(dir+"/"+name)).digest("hex");const proof={schema:1,sourceSha:process.env.GITHUB_SHA,prHeadSha:process.env.PKR_PR_HEAD_SHA||process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,adapter:"vinext@1.4.9",target:"pkr-reloaded-frontend-staging",lockSha256:hash("package-lock.json"),configSha256:hash("cloudflare.config.ts"),localRuntimeVerified:true,syntheticBrowserSuites:["commercial-journey-browser","app-experience","app-release-updates"],remoteDeployment:false,commercialApproval:false};fs.writeFileSync(dir+"/candidate-evidence.json",JSON.stringify(proof,null,2)+"\n")'
+# Build once and validate the exact prebuilt output without credentials.
+# The audited cf CLI is already present in the restored lock; do not fetch
+# another CLI, provision resources, rebuild, or upload a Worker.
+test -x node_modules/.bin/cf
+node -e 'const p=require("./node_modules/cf/package.json");if(p.version!=="1.4.0")throw Error("Unreviewed cf CLI")'
+node_modules/.bin/cf deploy --prebuilt --dry-run --no-provision 2>&1 | tee "$out/prebuilt-dry-run.txt"
+python3 scripts/package-cloudflare-stage.py package --root .cloudflare/output/v1 --snapshot "$out/compiled-output-inventory.json" --evidence "$out/candidate-evidence.json" --output "$RUNNER_TEMP/pkr-cloudflare-stage-package"
