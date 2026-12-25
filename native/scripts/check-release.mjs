@@ -12,11 +12,11 @@ if(!channel){console.log('PKR local/pilot build: store signing preflight not req
 const fail=m=>{console.error(m);process.exit(1);};
 const eas=JSON.parse(fs.readFileSync(path.join(root,'eas.json'),'utf8'));
 if(!['testflight','playtest','production'].includes(channel))fail('Unknown PKR store build profile.');
-let source=process.env.EAS_BUILD_GIT_COMMIT_HASH||'';
+let source=process.env.EAS_BUILD_GIT_COMMIT_HASH||'',hasGitCheckout=false;
 try{
  const head=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
  if(source&&source!==head)fail('EAS source and local checkout differ.');
- source=head;
+ source=head;hasGitCheckout=true;
  const dirty=execFileSync('git',['status','--porcelain','--untracked-files=no'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
  if(dirty)fail('Store release requires a clean reviewed checkout.');
 }catch{if(!source)fail('Exact store source could not be verified.');}
@@ -32,12 +32,15 @@ if(app.extra?.eas?.projectId&&app.extra.eas.projectId!==id)fail('EAS project ID 
 const lockPath=path.join(root,'package-lock.json');
 if(!fs.existsSync(lockPath))fail('Commit the reviewed native package-lock.json before store signing.');
 try{verifyAt(root);}catch(e){fail(e.message);}
-try{
- const tracked=execFileSync('git',['ls-files','--error-unmatch','package-lock.json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
- if(!tracked)fail('The reviewed lock must be committed before store signing.');
-}catch{
- // EAS can run from an archive without Git metadata. Require the local
- // reviewed source preflight first; never use a regenerated lock.
- if(!process.env.EAS_BUILD_GIT_COMMIT_HASH)fail('The reviewed lock must be tracked before store signing.');
+if(hasGitCheckout){
+ try{
+  const tracked=execFileSync('git',['ls-files','--error-unmatch','package-lock.json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+  if(!tracked)fail('The reviewed lock must be committed before store signing.');
+ }catch{fail('The reviewed lock must be committed before store signing.');}
+}else{
+ // A remote archive without Git metadata cannot prove source tracking by
+ // itself. The operator must attest that the exact local tracked preflight ran.
+ if(!process.env.EAS_BUILD_GIT_COMMIT_HASH||process.env.PKR_NATIVE_TRACKED_LOCK_APPROVED_SHA!==source)
+  fail('Exact tracked lock approval is required for a store build archive.');
 }
 console.log('PKR '+channel+' configuration and operator-attested policy preflight passed. Actual platform review, signing and device testing remain separate release gates.');

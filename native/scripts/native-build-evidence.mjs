@@ -1,7 +1,6 @@
 /** Evidence for private engineering artifacts only; never store acceptance. */
-import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,readdirSync,statSync} from 'node:fs';
-import {resolve,relative,basename} from 'node:path';
+import {resolve,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyAt,sha256} from './verify-reviewed-lock.mjs';
 const STAGING='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
@@ -13,7 +12,9 @@ export function baseEvidence(env,lock,kind){
  must(/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'')&&/^\d+$/.test(env.GITHUB_RUN_ID||'')&&/^\d+$/.test(env.GITHUB_RUN_ATTEMPT||''),'Missing exact CI build provenance');
  must(hash(lock.lockSha256),'Missing reviewed dependency evidence');
  must(['unsigned_js_bundles','disposable_android_apk','unsigned_ios_simulator'].includes(kind),'Unrecognised private build kind');
- return {schema:1,kind,repository:env.GITHUB_REPOSITORY,sourceSha:env.GITHUB_SHA,workflowRunId:env.GITHUB_RUN_ID,workflowAttempt:env.GITHUB_RUN_ATTEMPT,
+ const candidate=env.PKR_PR_HEAD_SHA||env.GITHUB_SHA;
+ must(/^[a-f0-9]{40}$/.test(candidate),'Missing release candidate provenance');
+ return {schema:1,kind,repository:env.GITHUB_REPOSITORY,sourceSha:env.GITHUB_SHA,releaseCandidateSha:candidate,workflowRunId:env.GITHUB_RUN_ID,workflowAttempt:env.GITHUB_RUN_ATTEMPT,
   environment:'staging',apiOrigin:STAGING,applicationId:ID,lockSha256:lock.lockSha256,storeSigned:false,physicalDeviceAccepted:false,commerciallyAccepted:false};
 }
 export function apkEvidence(badging,signature,bytes){
@@ -23,6 +24,14 @@ export function apkEvidence(badging,signature,bytes){
  must(certs.length===1,'Expected one verified disposable signing certificate');
  must(Buffer.isBuffer(bytes)&&bytes.length>0,'APK artifact missing');
  return {file:'PKR-Test-staging.apk',sha256:sha256(bytes),bytes:bytes.length,versionCode:match[2],versionName:match[3],signerCertificateSha256:certs[0][1].toLowerCase(),signing:'disposable_staging_only'};
+}
+export function simulatorEvidence(info,architectures,bytes){
+ must(info?.CFBundleIdentifier===ID&&Array.isArray(info.CFBundleSupportedPlatforms)&&info.CFBundleSupportedPlatforms.length===1&&info.CFBundleSupportedPlatforms[0]==='iPhoneSimulator','Not an isolated iOS simulator app');
+ must(typeof info.CFBundleShortVersionString==='string'&&typeof info.CFBundleVersion==='string','Missing iOS bundle version');
+ const arch=architectures.trim().split(/\s+/);
+ must(arch.length>0&&arch.every(a=>a==='arm64'||a==='x86_64'),'Unexpected simulator binary architecture');
+ must(Buffer.isBuffer(bytes)&&bytes.length>0,'Simulator archive missing');
+ return {file:'PKR-Test-iOS-simulator.zip',sha256:sha256(bytes),bytes:bytes.length,version:info.CFBundleShortVersionString,build:info.CFBundleVersion,architectures:arch,signing:'unsigned_simulator_only'};
 }
 function filesIn(root,current=root){
  const out=[];
@@ -48,9 +57,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const root=fileURLToPath(new URL('../',import.meta.url)),lock=verifyAt(root);
   const [mode,out,a,b,c]=process.argv.slice(2);
-  const kind=mode==='apk'?'disposable_android_apk':mode==='bundles'?'unsigned_js_bundles':null;
+  const kind=mode==='apk'?'disposable_android_apk':mode==='bundles'?'unsigned_js_bundles':mode==='simulator'?'unsigned_ios_simulator':null;
   const base=baseEvidence(process.env,lock,kind);
-  const proof=mode==='apk'?{artifact:apkEvidence(readFileSync(b,'utf8'),readFileSync(c,'utf8'),readFileSync(a))}:{bundles:bundleEvidence(a,b)};
+  const proof=mode==='apk'?{artifact:apkEvidence(readFileSync(b,'utf8'),readFileSync(c,'utf8'),readFileSync(a))}:mode==='simulator'?{artifact:simulatorEvidence(JSON.parse(readFileSync(b,'utf8')),readFileSync(c,'utf8'),readFileSync(a))}:{bundles:bundleEvidence(a,b)};
   writeFileSync(out,JSON.stringify({...base,...proof},null,2)+'\n',{flag:'wx'});
   console.log('PASS private native artifact evidence; no physical device or commercial acceptance asserted');
  }catch(e){console.error('Native build evidence failed: '+e.message);process.exitCode=1;}

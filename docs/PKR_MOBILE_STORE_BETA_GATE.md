@@ -42,3 +42,6 @@ From native/ with the owner account authenticated and EAS CLI installed:
 | Store review | Demo sign-in, verified privacy disclosures and deletion process, gambling/companion policy classification, payment/subscription review, age rating, screenshots, approved icon, support URL, encryption/export answers |
 
 Record test build ID, commit, tester/device/OS, date, expected versus actual and defects. No public release until failed/blocked mandatory checks are resolved.
+
+## CL08 private-build evidence
+See docs/PKR_NATIVE_BUILD_ACCEPTANCE.md. Reviewed lock bytes are pinned; the temporary artifact bootstrap is not permanent lock tracking. Optional unsigned simulator workflow requires explicit cost approval and is not an iPhone-installable build. No device acceptance implied.

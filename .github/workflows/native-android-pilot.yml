@@ -16,6 +16,7 @@ jobs:
       CI: 'true'
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -40,7 +41,9 @@ jobs:
           node -e 'const c=require(process.env.RUNNER_TEMP+"/pkr-pilot-config.json");if(c.name!=="PKR Test"||c.android.package!=="app.mypkr.mobile.staging"||c.ios.bundleIdentifier!=="app.mypkr.mobile.staging"||c.extra.environment!=="staging")throw Error("Pilot isolation failed")'
       - name: Generate Android native project
         working-directory: native
-        run: npx --no-install expo prebuild --platform android --no-install --clean
+        run: |
+          npx --no-install expo prebuild --platform android --no-install --clean
+          node scripts/verify-reviewed-lock.mjs
       - name: Compile standalone Android staging APK
         working-directory: native/android
         run: |
@@ -79,8 +82,11 @@ jobs:
           keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass "$PASS" -keypass "$PASS" -alias staging-pilot -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=PKR Disposable Staging Pilot'
           mkdir -p "$RUNNER_TEMP/pkr-android-pilot"
           "$BUILD_TOOLS" sign --ks "$KEY" --ks-key-alias staging-pilot --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" "$APK"
-          "$BUILD_TOOLS" verify --verbose "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk"
-          "$AAPT" dump badging "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" | grep -F "package: name='app.mypkr.mobile.staging'"
+          "$BUILD_TOOLS" verify --verbose --print-certs "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" > "$RUNNER_TEMP/pkr-apk-signature.txt"
+          "$AAPT" dump badging "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" > "$RUNNER_TEMP/pkr-apk-badging.txt"
+          grep -F "package: name='app.mypkr.mobile.staging'" "$RUNNER_TEMP/pkr-apk-badging.txt"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node ../scripts/native-build-evidence.mjs apk "$RUNNER_TEMP/pkr-android-pilot/build-evidence.json" "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" "$RUNNER_TEMP/pkr-apk-badging.txt" "$RUNNER_TEMP/pkr-apk-signature.txt"
           cd "$RUNNER_TEMP/pkr-android-pilot"
           sha256sum PKR-Test-staging.apk > SHA256SUMS.txt
           printf 'PKR Test - staging only. This disposable test certificate is not a production signing identity. Uninstall before installing a differently signed pilot. Use approved staging accounts only. Remote push requires separate EAS/FCM configuration.\n' > READ-ME.txt

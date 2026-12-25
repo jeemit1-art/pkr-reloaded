@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {baseEvidence,apkEvidence,bundleEvidence} from '../scripts/native-build-evidence.mjs';
+import {baseEvidence,apkEvidence,bundleEvidence,simulatorEvidence} from '../scripts/native-build-evidence.mjs';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -31,4 +31,11 @@ test('bundle evidence inventories actual files and rejects missing executable bu
   const proof=bundleEvidence(i,a);assert.equal(proof.ios[0].path,'index.hbc');assert.equal(proof.android[0].sha256.length,64);
   rmSync(join(a,'index.hbc'));assert.throws(()=>bundleEvidence(i,a));
  }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('simulator evidence cannot be confused with physical iOS distribution',()=>{
+ const info={CFBundleIdentifier:'app.mypkr.mobile.staging',CFBundleSupportedPlatforms:['iPhoneSimulator'],CFBundleShortVersionString:'0.3.0',CFBundleVersion:'3'};
+ const proof=simulatorEvidence(info,'arm64 x86_64',Buffer.from('fictional zip'));
+ assert.deepEqual(proof.architectures,['arm64','x86_64']);assert.equal(proof.signing,'unsigned_simulator_only');
+ assert.throws(()=>simulatorEvidence({...info,CFBundleSupportedPlatforms:['iPhoneOS']},'arm64',Buffer.from('x')));
+ assert.throws(()=>simulatorEvidence(info,'armv7',Buffer.from('x')));
 });
