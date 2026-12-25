@@ -2,6 +2,8 @@
 """Pure local tests. No credentials, network or deployment."""
 import importlib.util
 import sys
+import json
+from types import SimpleNamespace
 import tomllib
 from pathlib import Path
 root=Path(__file__).resolve().parent
@@ -72,17 +74,39 @@ m.verify_origin_transition(m.CLOUDFLARE_FRONTEND,m.CLOUDFLARE_FRONTEND)
 denied(m.verify_origin_transition,m.CLOUDFLARE_FRONTEND,m.FRONTEND)
 denied(m.verify_origin_transition,"https://mypkr.app",m.CLOUDFLARE_FRONTEND)
 
-def proof_read(request,limit):
-    assert request.full_url==m.CLOUDFLARE_FRONTEND+"/release-proof.json"
-    assert request.get_header("Authorization") is None
+def proof_read(kind):
+    assert kind=="frontend-proof"
     return {"schema":1,"commit":sha,"environment":"staging","api_origin":m.URL},{"Cache-Control":"no-store"}
 m.verify_cloudflare_frontend(sha,proof_read)
 denied(m.verify_cloudflare_frontend,"b"*40,proof_read)
-denied(m.verify_cloudflare_frontend,sha,lambda request,limit:(proof_read(request,limit)[0],{"Cache-Control":"max-age=600"}))
-denied(m.verify_cloudflare_frontend,sha,lambda request,limit:({**proof_read(request,limit)[0],"environment":"production"},{"Cache-Control":"no-store"}))
+denied(m.verify_cloudflare_frontend,sha,lambda kind:(proof_read(kind)[0],{"Cache-Control":"max-age=600"}))
+denied(m.verify_cloudflare_frontend,sha,lambda kind:({**proof_read(kind)[0],"environment":"production"},{"Cache-Control":"no-store"}))
 context={"GITHUB_REPOSITORY":m.REPO,"GITHUB_REF":m.RELEASE_REF,"GITHUB_REF_PROTECTED":"true","GITHUB_SHA":sha,
          "GITHUB_EVENT_NAME":"workflow_dispatch","PKR_STAGE_FRONTEND_TARGET":"cloudflare"}
 m.validate_deployment_context(context,sha,m.CLOUDFLARE_FRONTEND)
 for patch in ({"GITHUB_REF_PROTECTED":"false"},{"GITHUB_REF":"refs/heads/main"},{"GITHUB_EVENT_NAME":"push","GITHUB_WORKFLOW_REF":"unapproved"},{"GITHUB_SHA":"b"*40},{"PKR_STAGE_FRONTEND_TARGET":"vercel"}):
     denied(m.validate_deployment_context,{**context,**patch},sha,m.CLOUDFLARE_FRONTEND)
 print("PASS explicit protected Cloudflare handoff, exact hosted proof, isolated bindings, disabled acquisition and no implicit rollback")
+
+from stage_diagnostics import read_public_json,ReadFailure
+calls=[]
+def node_probe(args,**kwargs):
+    assert args[0]=="node" and args[1].endswith("/stage-public-probe.cjs") and args[2]=="frontend-proof"
+    assert set(kwargs["env"])=={"PATH"} and kwargs["capture_output"] is True
+    calls.append(args)
+    proof,_=proof_read("frontend-proof")
+    return SimpleNamespace(returncode=0,stdout=json.dumps({"status":200,"cacheControl":"no-store","body":proof}))
+assert read_public_json("frontend-proof",node_probe)==proof_read("frontend-proof")
+assert len(calls)==1
+def forbidden(args,**kwargs):
+    calls.append(args)
+    return SimpleNamespace(returncode=0,stdout='{"status":403}')
+try:read_public_json("frontend-proof",forbidden)
+except ReadFailure as exc:assert exc.status==403
+else:raise AssertionError("403 did not stop the public probe")
+assert len(calls)==2
+try:read_public_json("https://mypkr.app",node_probe)
+except ValueError:pass
+else:raise AssertionError("Public probe accepted arbitrary endpoint")
+assert len(calls)==2
+print("PASS isolated Node public probe bridge; no credential forwarding, 403 fails closed")

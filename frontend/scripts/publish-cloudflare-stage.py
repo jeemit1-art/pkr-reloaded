@@ -266,19 +266,13 @@ def verify_remote(read,before):
         require(isinstance(value,str) and re.fullmatch(r"[0-9a-f-]{36}",value),"Unexpected deployed version identity")
     return {"deploymentId":current["id"],"versionId":versions[0]["version_id"]}
 
-def verify_prior_frontend(sha):
-    request=urllib.request.Request("https://pkr-reloaded-frontend-staging.jeemit1.workers.dev/release-proof.json",
-                                  headers={"Cache-Control":"no-cache","Accept":"application/json"})
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(request,timeout=25) as response:
-            require(response.status==200 and "no-store" in response.headers.get("Cache-Control","").lower(),
-                    "Prior hosted proof unavailable or cached")
-            data=response.read(4097)
-        require(len(data)<=4096 and json.loads(data)=={"schema":1,"commit":sha,"environment":"staging",
-                    "api_origin":"https://pkr-reloaded-worker-staging.jeemit1.workers.dev"},
-                "Prior hosted source does not match reviewed baseline")
-    except Exception:
-        raise ValueError("Prior hosted frontend proof does not match; stop before replacing it") from None
+def verify_prior_frontend(sha,read=diag.read_public_json):
+    require(isinstance(sha,str) and SHA.fullmatch(sha),"Exact prior frontend SHA required")
+    proof,headers=read("frontend-proof")
+    require("no-store" in headers.get("Cache-Control","").lower(),"Prior hosted proof unavailable or cached")
+    require(proof=={"schema":1,"commit":sha,"environment":"staging",
+                   "api_origin":"https://pkr-reloaded-worker-staging.jeemit1.workers.dev"},
+            "Prior hosted source does not match reviewed baseline")
 
 def update_preflight(read,baseline,proof=verify_prior_frontend):
     workers=read(WORKERS_PATH)

@@ -63,6 +63,10 @@ def main():
     env=os.environ
     require(not any(env.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"No provider credential before environment review")
     identity=pub.request_context(env)
+    if identity.get("handoff"):
+        # Fail before asking for protected approval if the prior public
+        # release cannot be verified. A denial remains a hard stop.
+        pub.diag.phase("hosted_frontend_proof",pub.verify_prior_frontend,identity["handoff"]["sha"])
     token=env.get("PKR_STAGE_GITHUB_READ_TOKEN","")
     require(bool(token),"Scoped GitHub read token required")
     identity["run"]=wait_for_build(identity["sha"],token)

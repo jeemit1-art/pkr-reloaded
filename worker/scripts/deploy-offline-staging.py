@@ -14,7 +14,7 @@ import tomllib
 import urllib.request
 import urllib.error
 from pathlib import Path
-from stage_diagnostics import phase,ReadFailure
+from stage_diagnostics import phase,ReadFailure,read_public_json
 
 ROOT=Path(__file__).resolve().parents[1]
 ACCOUNT="4b4794b983d6966f4207d2ff4fd8c991"
@@ -88,10 +88,9 @@ def get_json(request,limit=2*1024*1024):
     except Exception:
         raise RuntimeError("Could not verify protected staging read") from None
 
-def verify_cloudflare_frontend(commit,read=get_json):
+def verify_cloudflare_frontend(commit,read=read_public_json):
     require(re.fullmatch(r"[a-f0-9]{40}",commit),"Exact frontend SHA required")
-    request=urllib.request.Request(CLOUDFLARE_FRONTEND+"/release-proof.json",headers={"Cache-Control":"no-cache","Accept":"application/json"})
-    proof,headers=read(request,4096)
+    proof,headers=read("frontend-proof")
     require(proof=={"schema":1,"commit":commit,"environment":"staging","api_origin":URL},"Cloudflare frontend does not serve the reviewed staging source")
     require("no-store" in headers.get("Cache-Control","").lower(),"Frontend proof may be cached")
     print("Verified exact hosted Cloudflare staging frontend proof.",flush=True)
@@ -183,8 +182,7 @@ def require_current_head(commit,env=None,read=get_json):
     require(data.get("ref")==RELEASE_REF and (data.get("object") or {}).get("type")=="commit" and data["object"].get("sha")==commit,"A newer or different staging head exists; review before deployment")
 
 def health(commit):
-    req=urllib.request.Request(URL+"/health",headers={"Cache-Control":"no-cache"})
-    data,_=get_json(req)
+    data,_=read_public_json("api-health")
     require(data.get("ok") is True and data.get("environment")=="staging" and data.get("staging_commit")==commit and data.get("release_commit")==commit,"Staging exact-commit health mismatch")
     keys=("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")
     require(all(data.get("offline_pilot",{}).get(k) is True for k in keys),"Offline pilot features not confirmed by health")

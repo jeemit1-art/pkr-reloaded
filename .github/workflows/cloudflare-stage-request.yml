@@ -27,6 +27,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
       - name: Verify exact request and wait for all existing required checks
         id: review
         env:
@@ -34,6 +37,7 @@ jobs:
           PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
         run: |
           python3 frontend/tests/cloudflare-stage-publish.py
+          node worker/scripts/test-stage-public-probe.cjs
           python3 frontend/scripts/prepare-cloudflare-stage-request.py
 
   publish-cloudflare-frontend:

@@ -53,6 +53,18 @@ class PublishTests(unittest.TestCase):
         self.assertIn("PKR_STAGE_CHECK backend_context FAIL REJECTED",output)
         self.assertEqual(diag.safe_lines(output+"synthetic-private-token\nPKR_STAGE_CHECK secret_value PASS\nPKR_STAGE_CHECK worker_settings FAIL SECRET_TOKEN\nPKR_STAGE_CHECK database_schema FAIL HTTP_403 raw value\n"),output.splitlines())
 
+    def test_prior_public_proof_matches_exact_baseline(self):
+        sha="a"*40
+        proof={"schema":1,"commit":sha,"environment":"staging","api_origin":"https://pkr-reloaded-worker-staging.jeemit1.workers.dev"}
+        def read(kind):
+            self.assertEqual(kind,"frontend-proof")
+            return proof,{"Cache-Control":"no-store"}
+        mod.verify_prior_frontend(sha,read)
+        with self.assertRaises(ValueError):mod.verify_prior_frontend("b"*40,read)
+        with self.assertRaises(ValueError):mod.verify_prior_frontend(sha,lambda kind:(proof,{"Cache-Control":"max-age=600"}))
+        def forbidden(kind):raise mod.diag.ReadFailure(403)
+        with self.assertRaises(mod.diag.ReadFailure):mod.verify_prior_frontend(sha,forbidden)
+
     def test_exact_manual_context(self):
         self.assertEqual(mod.context(self.env,self.git),self.identity)
         for patch in ({"GITHUB_REF_PROTECTED":"false"},{"GITHUB_EVENT_NAME":"push"},{"GITHUB_REF":"refs/heads/main"},

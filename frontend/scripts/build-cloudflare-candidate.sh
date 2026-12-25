@@ -29,6 +29,7 @@ python3 tests/cloudflare-reviewed-lock.py
 python3 tests/cloudflare-stage-package.py
 python3 tests/cloudflare-stage-restore.py
 python3 tests/cloudflare-stage-publish.py
+node ../worker/scripts/test-stage-public-probe.cjs
 node tests/cloudflare-hosted-stage.cjs
 node scripts/cloudflare-build-config.cjs stage-env > "$work/staging.env"
 source "$work/staging.env"

@@ -1,6 +1,10 @@
 """Fixed-label stage diagnostics. Never relay exception messages, bodies or credentials."""
 import re
 import urllib.error
+import json
+import os
+import subprocess
+from pathlib import Path
 
 LABELS=frozenset((
     "request_context","trusted_artifact","restore_package","backend_preflight",
@@ -49,3 +53,25 @@ def safe_lines(output):
         rows.append(line)
         if len(rows)>=256:break
     return rows
+
+def read_public_json(kind,runner=subprocess.run):
+    """Use the previously successful Node public-probe transport, not provider auth."""
+    if kind not in ("frontend-proof","api-health"):
+        raise ValueError("Unknown public staging check")
+    child={"PATH":os.environ.get("PATH","")}
+    try:
+        result=runner(["node",str(Path(__file__).with_name("stage-public-probe.cjs")),kind],
+                      env=child,capture_output=True,text=True,timeout=30)
+        if result.returncode!=0 or len(result.stdout)>65536:
+            raise ValueError("Public staging probe did not complete")
+        data=json.loads(result.stdout)
+        status=data.get("status")
+        if type(status) is not int or not 100<=status<=599:
+            raise ValueError("Invalid public probe status")
+        if status!=200:raise ReadFailure(status)
+        if set(data)!={"status","cacheControl","body"} or not isinstance(data["body"],dict) or not isinstance(data["cacheControl"],str) or len(data["cacheControl"])>1024:
+            raise ValueError("Invalid public probe result")
+        return data["body"],{"Cache-Control":data["cacheControl"]}
+    except ReadFailure:raise
+    except subprocess.TimeoutExpired:raise TimeoutError("Public staging probe timed out") from None
+    except Exception:raise RuntimeError("Public staging probe failed; no response or credential details logged") from None
