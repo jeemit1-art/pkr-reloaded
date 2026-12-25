@@ -1,7 +1,7 @@
 name: PKR branded staging compatibility (no deployment)
 on:
   push:
-    branches: [development/pkr-branded-staging-20261225, release/pkr-store-beta-preflight-20261211]
+    branches: [development/pkr-branded-staging-20261225, development/pkr-branded-stage-package-20261225, release/pkr-store-beta-preflight-20261211]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
         run: npm test
   branded-local-runtime:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       CI: 'true'
       NEXT_TELEMETRY_DISABLED: '1'
@@ -39,5 +39,20 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Build and verify branded isolated frontend locally
-        run: bash frontend/scripts/check-branded-stage-local.sh
+      - name: Build, exercise and independently restore branded isolated frontend
+        run: bash frontend/scripts/build-cloudflare-candidate.sh branded
+      - name: Retain branded review package only (not accepted by legacy publisher)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-branded-stage-package
+          path: ${{ runner.temp }}/pkr-cloudflare-stage-package-branded
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain non-secret branded local test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-branded-stage-review
+          path: ${{ runner.temp }}/pkr-cloudflare-review-branded
+          retention-days: 14
+          if-no-files-found: ignore
