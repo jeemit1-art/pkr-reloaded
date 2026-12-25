@@ -60,8 +60,17 @@ describe('isolated secret migration',()=>{
       const callback=await stage.fetch(new Request(origin+'/auth/callback?code=synthetic&state=invalid'),branded,ctx);
       expect(callback.status).toBe(302);
       expect(callback.headers.get('Location')).toBe(frontend+'/?error=oauth_denied');
-      const bad=await stage.fetch(new Request(origin+'/auth/me',{method:'OPTIONS',headers:{Origin:'https://mypkr.app'}}),branded,ctx);
-      expect(bad.headers.get('Access-Control-Allow-Origin')).not.toBe('https://mypkr.app');
+      const opposite=frontend===BRANDED_STAGE_FRONTEND?LEGACY_STAGE_FRONTEND:BRANDED_STAGE_FRONTEND;
+      for(const denied of [opposite,'https://mypkr.app','https://pkr-reloaded-frontend.jeemit1.workers.dev','https://pkr-reloaded-test-jeemit1-arts-projects.vercel.app','http://localhost:3000','http://localhost:3001',frontend+'.evil.invalid','null']){
+        const bad=await stage.fetch(new Request(origin+'/auth/me',{method:'OPTIONS',headers:{Origin:denied,'Access-Control-Request-Method':'GET'}}),branded,ctx);
+        expect(bad.status).toBe(204);
+        expect(bad.headers.get('Access-Control-Allow-Origin')).toBe(frontend);
+        expect(bad.headers.get('Access-Control-Allow-Origin')).not.toBe(denied);
+        expect(bad.headers.get('Vary')).toContain('Origin');
+        const actual=await stage.fetch(new Request(origin+'/auth/me',{headers:{Origin:denied}}),branded,ctx);
+        expect(actual.status).toBe(401);
+        expect(actual.headers.get('Access-Control-Allow-Origin')).toBe(frontend);
+      }
     }
     for(const origin of ['https://api.mypkr.app','https://mypkr.app',BRANDED_STAGE_API+'.evil.test','http://api-staging.mypkr.app','https://api-staging.mypkr.app:444']){
       const response=await stage.fetch(new Request(origin+'/auth/google'),branded,ctx);

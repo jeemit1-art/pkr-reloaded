@@ -4,6 +4,8 @@ export interface Env {
   DB: D1Database;
   FRONTEND_URL: string;
   PKR_ENV?: 'production' | 'staging';
+  // Set only by the validated staging wrapper. Never enables production.
+  PKR_STAGE_BRANDED_ORIGINS?: string;
   PKR_RELEASE_COMMIT?: string;
   PKR_COMMERCIAL_APPROVED_COMMIT?: string; // separately approved exact production release, not a deploy flag
   // Enable only after native OAuth migration and device acceptance.
