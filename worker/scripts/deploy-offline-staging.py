@@ -20,6 +20,8 @@ DB="03577857-fc94-49ed-bd1b-5cd658aa0978"
 KV="9e86adbcfb5d4817a32dfd4482d3dbf9"
 URL="https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
 FRONTEND="https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app"
+CLOUDFLARE_FRONTEND="https://pkr-reloaded-frontend-staging.jeemit1.workers.dev"
+REPO="jeemit1-art/pkr-reloaded"
 RELEASE_REF="refs/heads/release/pkr-store-beta-preflight-20261211"
 FLAGS=("PKR_INTEGRITY_REVISIONS","PKR_INTEGRITY_STACKS","PKR_FINANCIAL_ACTOR_AUDIT","PKR_HISTORICAL_IMPORT_V1","PKR_SETTLEMENT_V2","PKR_HAND_TERMS_V1","PKR_HAND_ANTE_V1","PKR_HAND_STAGE_V1","PKR_OFFLINE_GUESTS_V1","PKR_TOURNAMENT_LATE_POLICY_V1")
 OBJECTS={
@@ -37,10 +39,13 @@ OBJECTS={
 def require(ok,reason):
     if not ok: raise RuntimeError(reason)
 def command(*args,env=None):
-    p=subprocess.run(args,cwd=ROOT,text=True,capture_output=True,env=env)
+    child=dict(os.environ if env is None else env)
+    child.pop("PKR_STAGE_GITHUB_READ_TOKEN",None)
+    p=subprocess.run(args,cwd=ROOT,text=True,capture_output=True,env=child)
     require(p.returncode==0,"Command failed: "+" ".join(args[:3])+" (exit "+str(p.returncode)+")")
     return p.stdout.strip()
-def validate_config(raw,commit):
+def validate_config(raw,commit,frontend=FRONTEND):
+    require(frontend in (FRONTEND,CLOUDFLARE_FRONTEND),"Unapproved staging frontend")
     d=tomllib.loads(raw)
     require(re.fullmatch(r"[a-f0-9]{40}",commit),"Expected exact commit SHA")
     require(d.get("account_id")==ACCOUNT and d.get("name")==WORKER and d.get("main")=="src/index.ts","Unexpected staging worker identity")
@@ -54,18 +59,47 @@ def validate_config(raw,commit):
     end=raw.find("\n[",start)
     if end<0:end=len(raw)
     block=raw[start:end]
-    for key in (*FLAGS,"PKR_RELEASE_COMMIT"):
+    for key in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1"):
         block=re.sub(r"(?m)^\s*"+re.escape(key)+r"\s*=\s*[^\n]*\n?","",block)
-    generated=raw[:start]+"\n"+ "\n".join(k+' = "1"' for k in FLAGS)+'\nPKR_RELEASE_COMMIT = "'+commit+'"\n'+block.lstrip("\n")+raw[end:]
+    generated=raw[:start]+"\n"+ "\n".join(k+' = "1"' for k in FLAGS)+'\nPKR_RELEASE_COMMIT = "'+commit+'"\nFRONTEND_URL = "'+frontend+'"\nPKR_STRIPE_NEW_CHECKOUT_V1 = "0"\n'+block.lstrip("\n")+raw[end:]
     check=tomllib.loads(generated)
     require(check["name"]==WORKER and check["d1_databases"]==d["d1_databases"] and check["kv_namespaces"]==d["kv_namespaces"] and all(check["vars"].get(k)=="1" for k in FLAGS) and check["vars"]["PKR_RELEASE_COMMIT"]==commit,"Generated configuration failed validation")
+    require(check["vars"].get("FRONTEND_URL")==frontend and check["vars"].get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0" and check.get("previews")==d.get("previews"),"Unsafe frontend handoff or preview configuration")
     return generated
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+def get_json(request,limit=2*1024*1024):
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request,timeout=30) as response:
+            require(response.status==200,"Unexpected read status")
+            body=response.read(limit+1)
+            require(len(body)<=limit,"Read response exceeds limit")
+            return json.loads(body),response.headers
+    except Exception:
+        raise RuntimeError("Could not verify protected staging read") from None
+
+def verify_cloudflare_frontend(commit,read=get_json):
+    require(re.fullmatch(r"[a-f0-9]{40}",commit),"Exact frontend SHA required")
+    request=urllib.request.Request(CLOUDFLARE_FRONTEND+"/release-proof.json",headers={"Cache-Control":"no-cache","Accept":"application/json"})
+    proof,headers=read(request,4096)
+    require(proof=={"schema":1,"commit":commit,"environment":"staging","api_origin":URL},"Cloudflare frontend does not serve the reviewed staging source")
+    require("no-store" in headers.get("Cache-Control","").lower(),"Frontend proof may be cached")
+    print("Verified exact hosted Cloudflare staging frontend proof.",flush=True)
+
+def validate_deployment_context(env,commit,frontend):
+    require(env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REF")==RELEASE_REF and env.get("GITHUB_REF_PROTECTED")=="true" and env.get("GITHUB_SHA")==commit,"Protected exact PKR staging branch required")
+    require(frontend in (FRONTEND,CLOUDFLARE_FRONTEND),"Unapproved frontend")
+    if frontend==CLOUDFLARE_FRONTEND:
+        require(env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("PKR_STAGE_FRONTEND_TARGET")=="cloudflare","Cloudflare frontend handoff requires explicit protected manual dispatch")
+
 def api(method,path,body=None):
     token=os.environ.get("CLOUDFLARE_API_TOKEN")
     require(token,"Dedicated staging deployment token is unavailable")
     url="https://api.cloudflare.com/client/v4/accounts/"+ACCOUNT+path
     req=urllib.request.Request(url,method=method,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},data=None if body is None else json.dumps(body).encode())
-    with urllib.request.urlopen(req,timeout=30) as response: data=json.load(response)
+    data,_=get_json(req)
     require(data.get("success") is True,"Cloudflare rejected staging request")
     return data["result"]
 def verify_secret_bindings(bindings):
@@ -84,7 +118,23 @@ def settings():
     require([x.get("id",x.get("database_id")) for x in b if x.get("type")=="d1" and x.get("name")=="DB"]==[DB],"Deployed staging D1 does not match")
     require([x.get("namespace_id",x.get("id")) for x in b if x.get("type")=="kv_namespace" and x.get("name")=="KV"]==[KV],"Deployed staging KV does not match")
     require(any(x.get("name")=="PKR_ENV" and x.get("text")=="staging" for x in b),"Deployed staging environment does not match")
-    return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL")}
+    return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1")}
+
+def verify_origin_transition(current,target):
+    require(current in (FRONTEND,CLOUDFLARE_FRONTEND),"Unrecognised existing staging frontend; review first")
+    require(target in (FRONTEND,CLOUDFLARE_FRONTEND),"Unapproved staging target")
+    require(not(current==CLOUDFLARE_FRONTEND and target==FRONTEND),"Refuse implicit rollback of Cloudflare staging; separately review rollback")
+
+def active_stage_version():
+    data=api("GET","/workers/scripts/"+WORKER+"/deployments")
+    deployments=data.get("deployments",[])
+    require(bool(deployments),"Missing current staging deployment")
+    current=deployments[0]
+    versions=current.get("versions",[])
+    require(len(versions)==1 and versions[0].get("percentage")==100,"Staging has active split; review before rollout")
+    identity=(current.get("id"),versions[0].get("version_id"))
+    require(all(isinstance(x,str) and re.fullmatch(r"[0-9a-f-]{36}",x) for x in identity),"Unexpected rollback identity")
+    return identity
 def schema():
     db=api("GET","/d1/database/"+DB)
     require(db.get("uuid")==DB and db.get("name")=="pkr-reloaded-db-staging","Staging database identity mismatch")
@@ -94,25 +144,41 @@ def schema():
     require(rows==OBJECTS,"Missing staging schema objects: "+", ".join(sorted(set(OBJECTS)-set(rows))))
     result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT COUNT(*) AS missing FROM game_players gp LEFT JOIN game_player_revisions r ON r.game_id=gp.game_id AND r.user_id=gp.user_id WHERE r.revision IS NULL"})
     require(result[0]["results"][0]["missing"]==0,"Missing player revision rows; review staging before activation")
-def require_current_head(commit):
-    require(command("git","ls-remote","origin",RELEASE_REF).split()==[commit,RELEASE_REF],"A newer staging head exists; review before deployment")
+def require_current_head(commit,env=None,read=get_json):
+    env=os.environ if env is None else env
+    token=env.get("PKR_STAGE_GITHUB_READ_TOKEN")
+    require(bool(token),"Scoped GitHub branch read token required")
+    # Exact GitHub ref read, without persisting checkout credentials or sending
+    # the GitHub token to Cloudflare/Wrangler or following redirects.
+    endpoint="https://api.github.com/repos/"+REPO+"/git/ref/heads/release/pkr-store-beta-preflight-20261211"
+    request=urllib.request.Request(endpoint,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Cache-Control":"no-cache"})
+    data,_=read(request,32768)
+    require(data.get("ref")==RELEASE_REF and (data.get("object") or {}).get("type")=="commit" and data["object"].get("sha")==commit,"A newer or different staging head exists; review before deployment")
 
 def health(commit):
     req=urllib.request.Request(URL+"/health",headers={"Cache-Control":"no-cache"})
-    with urllib.request.urlopen(req,timeout=30) as response: data=json.load(response)
+    data,_=get_json(req)
     require(data.get("ok") is True and data.get("environment")=="staging" and data.get("staging_commit")==commit and data.get("release_commit")==commit,"Staging exact-commit health mismatch")
     keys=("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")
     require(all(data.get("offline_pilot",{}).get(k) is True for k in keys),"Offline pilot features not confirmed by health")
+    require(data.get("features",{}).get("new_paid_checkout_configured") is False,"New paid acquisition must be disabled in offline staging")
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-commit",required=True)
     parser.add_argument("--deploy",action="store_true",help="Explicitly deploy after exact-head validation")
+    parser.add_argument("--frontend",choices=("vercel","cloudflare"),default="vercel")
     a=parser.parse_args()
+    target=CLOUDFLARE_FRONTEND if a.frontend=="cloudflare" else FRONTEND
+    if a.deploy:validate_deployment_context(os.environ,a.expected_commit,target)
     require(command("git","rev-parse","HEAD")==a.expected_commit,"Checked-out commit differs from reviewed SHA")
     require(not command("git","status","--porcelain","--untracked-files=no"),"Tracked worktree has changes")
     command("node","scripts/check-staging-config.mjs")
-    cfg=validate_config((ROOT/"wrangler.staging.toml").read_text(),a.expected_commit)
-    schema();settings()
+    cfg=validate_config((ROOT/"wrangler.staging.toml").read_text(),a.expected_commit,target)
+    schema()
+    before=settings()
+    verify_origin_transition(before.get("FRONTEND_URL"),target)
+    if target==CLOUDFLARE_FRONTEND:verify_cloudflare_frontend(a.expected_commit)
+    baseline=active_stage_version() if a.deploy else None
     print("Verified isolated staging identity, required schema and player revisions.",flush=True)
     with tempfile.NamedTemporaryFile("w",suffix=".toml",prefix="pkr-staging-release-",dir=ROOT,delete=False) as tmp:
         tmp.write(cfg);path=Path(tmp.name)
@@ -123,9 +189,12 @@ def main():
         print("Staging Worker packaging passed.",flush=True)
         if not a.deploy:return
         require_current_head(a.expected_commit)
+        if target==CLOUDFLARE_FRONTEND:verify_cloudflare_frontend(a.expected_commit)
+        require(settings()==before and active_stage_version()==baseline,"Staging changed during review; inspect before deployment")
+        print("Prior isolated staging deployment/version for controlled rollback: "+baseline[0]+" / "+baseline[1],flush=True)
         command("npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars")
         after=settings()
-        require(all(after.get(k)=="1" for k in FLAGS) and after.get("PKR_RELEASE_COMMIT")==a.expected_commit and after.get("FRONTEND_URL")==FRONTEND,"Staging bindings not confirmed after deployment; inspect before retry")
+        require(all(after.get(k)=="1" for k in FLAGS) and after.get("PKR_RELEASE_COMMIT")==a.expected_commit and after.get("FRONTEND_URL")==target and after.get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0","Staging bindings not confirmed after deployment; inspect before retry")
         health(a.expected_commit)
         print("Exact staging commit and offline pilot flags confirmed. No production deployment or database writes.",flush=True)
     finally:path.unlink(missing_ok=True)

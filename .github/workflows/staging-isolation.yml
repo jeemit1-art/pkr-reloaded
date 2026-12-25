@@ -16,6 +16,12 @@ on:
         description: 'Reviewed 40-character commit SHA, must equal selected branch head'
         type: string
         required: false
+      staging_frontend:
+        description: 'Cloudflare only after the exact reviewed frontend is already hosted; Vercel fallback otherwise'
+        type: choice
+        options: [vercel, cloudflare]
+        default: vercel
+        required: true
 
 permissions:
   contents: read
@@ -206,8 +212,18 @@ jobs:
         working-directory: worker
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
+          PKR_STAGE_FRONTEND_TARGET: ${{ inputs.staging_frontend || 'vercel' }}
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
-        run: python3 scripts/deploy-offline-staging.py --expected-commit "$EXPECTED_COMMIT" --deploy
+        run: python3 scripts/deploy-offline-staging.py --expected-commit "$EXPECTED_COMMIT" --frontend "$PKR_STAGE_FRONTEND_TARGET" --deploy
 
       - name: Verify isolated staging routes after deployment
-        run: node worker/scripts/smoke-staging.mjs
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+          PKR_STAGE_FRONTEND_TARGET: ${{ inputs.staging_frontend || 'vercel' }}
+        run: |
+          if [ "$PKR_STAGE_FRONTEND_TARGET" = cloudflare ]; then
+            node worker/scripts/smoke-staging.mjs --cloudflare-frontend
+          else
+            node worker/scripts/smoke-staging.mjs
+          fi

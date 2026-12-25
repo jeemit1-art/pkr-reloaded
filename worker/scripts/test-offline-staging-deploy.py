@@ -35,10 +35,45 @@ assert config["vars"]["FRONTEND_URL"]==m.FRONTEND
 try: m.validate_config(raw.replace(m.FRONTEND,"https://pkr-reloaded-git-wrong.vercel.app"),sha)
 except RuntimeError: pass
 else: raise AssertionError("Wrong staging frontend accepted")
-m.command=lambda *args:sha+"\t"+m.RELEASE_REF
-m.require_current_head(sha)
-m.command=lambda *args:"b"*40+"\t"+m.RELEASE_REF
-try:m.require_current_head(sha)
+env={"PKR_STAGE_GITHUB_READ_TOKEN":"synthetic-read-only-token"}
+def branch_read(request,limit):
+    assert request.full_url=="https://api.github.com/repos/"+m.REPO+"/git/ref/heads/release/pkr-store-beta-preflight-20261211"
+    assert request.get_header("Authorization")=="Bearer synthetic-read-only-token"
+    return {"ref":m.RELEASE_REF,"object":{"type":"commit","sha":sha}},{}
+m.require_current_head(sha,env,branch_read)
+try:m.require_current_head("b"*40,env,branch_read)
 except RuntimeError:pass
 else:raise AssertionError("Stale staging checkout accepted")
 print("PASS exact current staging branch and approved frontend origin")
+
+def denied(fn,*args):
+    try:fn(*args)
+    except RuntimeError:return
+    raise AssertionError("Unsafe staging handoff accepted")
+
+cloud=tomllib.loads(m.validate_config(raw,sha,m.CLOUDFLARE_FRONTEND))
+assert cloud["vars"]["FRONTEND_URL"]==m.CLOUDFLARE_FRONTEND
+assert cloud["vars"]["PKR_STRIPE_NEW_CHECKOUT_V1"]=="0"
+assert cloud["previews"]==config["previews"]
+assert cloud["d1_databases"]==config["d1_databases"] and cloud["kv_namespaces"]==config["kv_namespaces"]
+for bad in ("https://mypkr.app",m.CLOUDFLARE_FRONTEND+".evil.invalid","http://pkr-reloaded-frontend-staging.jeemit1.workers.dev"):
+    denied(m.validate_config,raw,sha,bad)
+m.verify_origin_transition(m.FRONTEND,m.CLOUDFLARE_FRONTEND)
+m.verify_origin_transition(m.CLOUDFLARE_FRONTEND,m.CLOUDFLARE_FRONTEND)
+denied(m.verify_origin_transition,m.CLOUDFLARE_FRONTEND,m.FRONTEND)
+denied(m.verify_origin_transition,"https://mypkr.app",m.CLOUDFLARE_FRONTEND)
+
+def proof_read(request,limit):
+    assert request.full_url==m.CLOUDFLARE_FRONTEND+"/release-proof.json"
+    assert request.get_header("Authorization") is None
+    return {"schema":1,"commit":sha,"environment":"staging","api_origin":m.URL},{"Cache-Control":"no-store"}
+m.verify_cloudflare_frontend(sha,proof_read)
+denied(m.verify_cloudflare_frontend,"b"*40,proof_read)
+denied(m.verify_cloudflare_frontend,sha,lambda request,limit:(proof_read(request,limit)[0],{"Cache-Control":"max-age=600"}))
+denied(m.verify_cloudflare_frontend,sha,lambda request,limit:({**proof_read(request,limit)[0],"environment":"production"},{"Cache-Control":"no-store"}))
+context={"GITHUB_REPOSITORY":m.REPO,"GITHUB_REF":m.RELEASE_REF,"GITHUB_REF_PROTECTED":"true","GITHUB_SHA":sha,
+         "GITHUB_EVENT_NAME":"workflow_dispatch","PKR_STAGE_FRONTEND_TARGET":"cloudflare"}
+m.validate_deployment_context(context,sha,m.CLOUDFLARE_FRONTEND)
+for patch in ({"GITHUB_REF_PROTECTED":"false"},{"GITHUB_REF":"refs/heads/main"},{"GITHUB_EVENT_NAME":"push"},{"GITHUB_SHA":"b"*40},{"PKR_STAGE_FRONTEND_TARGET":"vercel"}):
+    denied(m.validate_deployment_context,{**context,**patch},sha,m.CLOUDFLARE_FRONTEND)
+print("PASS explicit protected Cloudflare handoff, exact hosted proof, isolated bindings, disabled acquisition and no implicit rollback")

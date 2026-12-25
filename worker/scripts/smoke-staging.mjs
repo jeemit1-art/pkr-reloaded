@@ -13,12 +13,17 @@ function configVar(key) {
   return match[1];
 }
 
-const FRONTEND = configVar('FRONTEND_URL');
+const VERCEL = configVar('FRONTEND_URL');
+const CLOUDFLARE = 'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+const cloudflare = process.argv.includes('--cloudflare-frontend');
+const FRONTEND = cloudflare ? CLOUDFLARE : VERCEL;
 const predeploy = process.argv.includes('--predeploy');
+assert(!cloudflare||!predeploy,'Cloudflare handoff must use the post-deploy checks');
 
 assert.equal(new URL(WORKER).hostname, 'pkr-reloaded-worker-staging.jeemit1.workers.dev');
 assert.equal(configVar('name'), 'pkr-reloaded-worker-staging');
-assert.match(new URL(FRONTEND).hostname,/^pkr-reloaded-git-[a-z0-9-]+\.vercel\.app$/,'Staging frontend must be isolated Vercel Git preview');
+assert.equal(VERCEL,'https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app');
+assert([VERCEL,CLOUDFLARE].includes(FRONTEND),'Unexpected staging frontend');
 assert.equal(configVar('PKR_ENV'), 'staging');
 assert.notEqual(configVar('GOOGLE_CLIENT_ID'), '', 'Missing staging OAuth client ID');
 
@@ -91,7 +96,7 @@ async function main() {
   const noState = await request('/auth/callback?code=synthetic-invalid-code&state=synthetic-invalid-state');
   assert.equal(noState.status, 302, 'Invalid OAuth state must be rejected');
   if (!predeploy) assert.equal(noState.headers.get('location'), FRONTEND + '/?error=oauth_denied');
-  else assert.match(noState.headers.get('location') || '', /^https:\/\/pkr-reloaded-git-[a-z0-9-]+\.vercel\.app\/\?error=oauth_denied$/,'Existing staging callback must remain a staging preview');
+  else assert([VERCEL+'/?error=oauth_denied',CLOUDFLARE+'/?error=oauth_denied'].includes(noState.headers.get('location')),'Existing staging callback must remain an exact reviewed staging origin');
   console.log('PASS invalid OAuth callback rejected before attempting login');
 
   const unauthorized = await request('/auth/me');
@@ -110,6 +115,19 @@ async function main() {
   assert.equal(preflight.headers.get('access-control-allow-origin'), FRONTEND);
   console.log('PASS CORS preflight allows only the expected staging preview origin');
 
+  if(cloudflare){
+    const sha=process.env.EXPECTED_COMMIT;
+    assert.match(sha||'',/^[a-f0-9]{40}$/,'Exact deployed commit required');
+    assert.equal(payload.release_commit,sha);assert.equal(payload.staging_commit,sha);
+    assert.equal(payload.features?.new_paid_checkout_configured,false);
+    const proof=await fetch(CLOUDFLARE+'/release-proof.json',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(15000)});
+    assert.equal(proof.status,200);assert.match(proof.headers.get('cache-control')||'',/no-store/i);
+    assert.deepEqual(await proof.json(),{schema:1,commit:sha,environment:'staging',api_origin:WORKER});
+    const {verifyBackend}=await import('../../frontend/scripts/check-hosted-cloudflare-stage.cjs').then(m=>m.default);
+    await verifyBackend({sha});
+    console.log('PASS exact Cloudflare staging frontend and backend handoff; authenticated acceptance still required');
+    return;
+  }
   const preview = await fetch(FRONTEND, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
   if (preview.status >= 200 && preview.status < 300) {
     console.log('PASS Vercel branch preview responds HTTP ' + preview.status);
