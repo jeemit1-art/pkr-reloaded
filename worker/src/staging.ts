@@ -39,6 +39,6 @@ export default {
     if(!frontend)return new Response(JSON.stringify({error:'Unapproved staging API origin'}),{
       status:421,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},
     });
-    return worker.fetch(request,{...env,FRONTEND_URL:frontend},ctx);
+    return worker.fetch(request,{...env,FRONTEND_URL:frontend,PKR_STAGE_BRANDED_ORIGINS:raw.PKR_STAGE_BRANDED_ORIGINS},ctx);
   },
 };

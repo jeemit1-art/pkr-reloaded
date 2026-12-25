@@ -81,7 +81,7 @@ export async function getPlanStatus(db: D1Database, userId: string, freeFirstEna
 
 export function generateId(): string { return crypto.randomUUID(); }
 
-export function corsHeaders(origin: string, frontendUrl?: string, staging=false): Record<string,string> {
+export function corsHeaders(origin: string, frontendUrl?: string, staging=false, exactStagePair=false): Record<string,string> {
   const allowed = [
     frontendUrl || '',
     'http://localhost:3000',
@@ -93,11 +93,17 @@ export function corsHeaders(origin: string, frontendUrl?: string, staging=false)
   const isPkrPreview = staging && /^https:\/\/pkr-reloaded-[a-z0-9-]+-jeemit1-arts-projects\.vercel\.app$/.test(origin);
   // Fixed Cloudflare frontend pilot only; no wildcard workers.dev origins.
   const isCloudflarePilot=staging&&origin==='https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
-  const ao = isPkrPreview || isCloudflarePilot ? origin : (allowed.find(a => a === origin) ?? allowed[0] ?? '*');
+  // Once the branded staging pair is explicitly enabled, the wrapper has
+  // selected the exact frontend for the request's validated API hostname.
+  // Do not retain the preview, localhost or other stage pair exceptions.
+  // A mismatched Origin receives the canonical paired value, not its own.
+  const ao = staging && exactStagePair ? (frontendUrl || 'null') :
+    (isPkrPreview || isCloudflarePilot ? origin : (allowed.find(a => a === origin) ?? allowed[0] ?? '*'));
   return {
     'Access-Control-Allow-Origin':      ao,
     'Access-Control-Allow-Methods':     'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers':     'Content-Type,Authorization',
     'Access-Control-Allow-Credentials': 'true',
+    ...(staging && exactStagePair ? { 'Vary': 'Origin' } : {}),
   };
 }

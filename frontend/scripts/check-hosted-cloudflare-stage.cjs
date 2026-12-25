@@ -16,7 +16,7 @@ async function verifyBackend({sha,read=fetch,origin=HOSTED,apiOrigin=STAGING}){
  assert.equal(h.ok,true);assert.equal(h.environment,'staging');
  assert.equal(h.release_commit,sha);assert.equal(h.staging_commit,sha);
  assert.equal(h.features?.new_paid_checkout_configured,false,'Staging paid acquisition must remain disabled');
- for(const candidate of [origin,origin===HOSTED?BRANDED:HOSTED,'https://not-pkr.invalid','https://pkr-reloaded-frontend.jeemit1.workers.dev','https://mypkr.app',origin+'.evil.invalid']){
+ for(const candidate of [origin,origin===HOSTED?BRANDED:HOSTED,'https://not-pkr.invalid','https://pkr-reloaded-frontend.jeemit1.workers.dev','https://mypkr.app','https://pkr-reloaded-test-jeemit1-arts-projects.vercel.app','http://localhost:3000','http://localhost:3001',origin+'.evil.invalid']){
   const res=await request('/auth/me',{method:'OPTIONS',headers:{Origin:candidate,'Access-Control-Request-Method':'GET'}});
   assert.equal(res.status,204);
   if(candidate===origin){assert.equal(res.headers.get('access-control-allow-origin'),origin);assert.equal(res.headers.get('access-control-allow-credentials'),'true');}
