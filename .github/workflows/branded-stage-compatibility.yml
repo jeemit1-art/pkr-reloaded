@@ -17,6 +17,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Test protected branded rollout without provider credentials
+        run: |
+          python3 frontend/tests/branded-stage-rollout.py
+          python3 worker/scripts/test-offline-staging-deploy.py
+          node frontend/tests/cloudflare-hosted-stage.cjs
       - name: Verify hosted origin policy, OAuth state and cross-environment isolation
         working-directory: worker
         run: |
