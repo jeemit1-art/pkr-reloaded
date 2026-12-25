@@ -1,0 +1,62 @@
+name: PKR staging deployed release verification
+
+on:
+  push:
+    branches: [verification/pkr-cloudflare-staging-615cb2f]
+    paths: ['.github/workflows/verify-deployed-stage.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify-existing-stage:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/verification/pkr-cloudflare-staging-615cb2f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '615cb2f999ba06ec4203970f2d109ddbe03b8e02'
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Check exact deployed frontend proof and API health
+        env:
+          EXPECTED_COMMIT: '615cb2f999ba06ec4203970f2d109ddbe03b8e02'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const {readPublicStageJson}=require('./worker/scripts/stage-public-probe.cjs');
+          (async()=>{
+            const sha=process.env.EXPECTED_COMMIT;
+            const proof=await readPublicStageJson('frontend-proof');
+            assert.equal(proof.status,200);
+            assert.match(proof.cacheControl,/no-store/i);
+            assert.deepEqual(proof.body,{schema:1,commit:sha,environment:'staging',api_origin:'https://pkr-reloaded-worker-staging.jeemit1.workers.dev'});
+            console.log('PASS exact deployed Cloudflare frontend release proof');
+            const health=await readPublicStageJson('api-health');
+            assert.equal(health.status,200);
+            const h=health.body;
+            assert.equal(h.ok,true);
+            assert.equal(h.environment,'staging');
+            assert.equal(h.release_commit,sha);
+            assert.equal(h.staging_commit,sha);
+            for(const k of ['revisions','stacks','hand_terms','ante_terms','stages','guests','late_policy'])assert.equal(h.offline_pilot?.[k],true);
+            assert.equal(h.features?.new_paid_checkout_configured,false);
+            console.log('PASS exact deployed Cloudflare API health, all seven pilot flags and paid checkout hold');
+          })().catch(()=>{console.error('FAIL public stage identity or health');process.exitCode=1;});
+          NODE
+      - name: Verify existing API authentication and OAuth boundary
+        env:
+          EXPECTED_COMMIT: '615cb2f999ba06ec4203970f2d109ddbe03b8e02'
+        run: |
+          node <<'NODE'
+          const {verifyBackend}=require('./frontend/scripts/check-hosted-cloudflare-stage.cjs');
+          verifyBackend({sha:process.env.EXPECTED_COMMIT}).catch(()=>{console.error('FAIL hosted API OAuth or CORS boundary');process.exitCode=1;});
+          NODE
+      - name: Record scope
+        run: |
+          echo 'Verified already deployed staging release; no credentials, publish, DNS, billing or database mutations. Signed-in functional acceptance remains separate.' >> "$GITHUB_STEP_SUMMARY"
