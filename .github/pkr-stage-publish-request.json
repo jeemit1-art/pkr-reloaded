@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "operation": "initial_cloudflare_frontend_staging_only",
+  "branch": "release/pkr-store-beta-preflight-20261211",
+  "base_sha": "fcef07d2595f94e13b88fb7e30b61a01df40d820",
+  "target": "pkr-reloaded-frontend-staging",
+  "requires_environment_review": true,
+  "allow_production": false,
+  "allow_api_handoff": false
+}

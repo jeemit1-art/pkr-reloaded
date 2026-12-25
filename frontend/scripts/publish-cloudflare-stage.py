@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Initial isolated frontend publish from an already reviewed build package.
 
-Only a protected manual GitHub staging job can call the publish phase.
+Only a protected manual GitHub staging job or an explicit one-time
+release-branch request can call the publish phase. Environment review remains mandatory.
 No production domain, data binding, API Worker, credentials or trigger changes.
 """
 import argparse
@@ -35,6 +36,8 @@ ACCOUNT="4b4794b983d6966f4207d2ff4fd8c991"
 WORKER=pack.TARGET
 WORKERS_PATH="/workers/scripts"
 WORKFLOW=".github/workflows/staging-isolation.yml"
+REQUEST_WORKFLOW=".github/workflows/cloudflare-stage-request.yml"
+REQUEST_FILE=".github/pkr-stage-publish-request.json"
 ARTIFACT="pkr-cloudflare-frontend-stage-package"
 EXPECTED_ROOT={"producer":{"name":"@cloudflare/vite-plugin","version":"2.2.3"},
                "settings":{"accountId":ACCOUNT},"buildContext":{"isPreview":False,"mode":"production"}}
@@ -66,10 +69,46 @@ def get_json(url,token,limit=4*1024*1024):
 def git(*args):
     return subprocess.check_output(["git",*args],cwd=ROOT,text=True,stderr=subprocess.DEVNULL,timeout=30).strip()
 
-def context(env,git_fn=git):
+def read_request_json(path):
+    return restore.checked_json(Path(path),1024*1024)
+
+def request_context(env,git_fn=git,read_json=read_request_json):
+    """An explicit newly committed request is the only allowed push trigger."""
+    sha=env.get("GITHUB_SHA","")
+    require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==REPO
+            and env.get("GITHUB_REF")==REF and env.get("GITHUB_REF_PROTECTED")=="true"
+            and env.get("GITHUB_EVENT_NAME")=="push"
+            and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+REQUEST_WORKFLOW+"@"+REF
+            and SHA.fullmatch(sha) and git_fn("rev-parse","HEAD")==sha,
+            "Protected exact PKR request workflow required")
+    require(not git_fn("status","--porcelain","--untracked-files=no"),"Tracked checkout changed")
+    parent=git_fn("rev-parse","HEAD^")
+    require(SHA.fullmatch(parent),"Single request commit parent required")
+    payload=read_json(env.get("GITHUB_EVENT_PATH",""))
+    require(isinstance(payload,dict) and payload.get("before")==parent and payload.get("after")==sha
+            and payload.get("ref")==REF and payload.get("forced") is False
+            and payload.get("deleted") is False and payload.get("created") is False
+            and (payload.get("repository") or {}).get("id")==REPO_ID
+            and (payload.get("repository") or {}).get("full_name")==REPO,
+            "Unexpected or stale push event")
+    require(git_fn("diff","--name-only",parent,sha,"--",REQUEST_FILE)==REQUEST_FILE,
+            "A new one-time staging request must be committed")
+    expected={"schema":1,"operation":"initial_cloudflare_frontend_staging_only",
+              "branch":BRANCH,"base_sha":parent,"target":WORKER,
+              "requires_environment_review":True,"allow_production":False,"allow_api_handoff":False}
+    require(read_json(ROOT/REQUEST_FILE)==expected,"Unapproved request contents or previous source")
+    tree=git_fn("rev-parse","HEAD^{tree}")
+    require(SHA.fullmatch(tree),"Exact request tree required")
+    return {"sha":sha,"tree":tree}
+
+def context(env,git_fn=git,read_json=read_request_json):
     require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REF")==REF
-            and env.get("GITHUB_REF_PROTECTED")=="true" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch",
-            "Protected manual PKR staging context required")
+            and env.get("GITHUB_REF_PROTECTED")=="true",
+            "Protected PKR staging context required")
+    if env.get("GITHUB_EVENT_NAME")=="push":
+        request_context(env,git_fn,read_json)
+    else:
+        require(env.get("GITHUB_EVENT_NAME")=="workflow_dispatch","Manual dispatch or explicit protected request required")
     require(env.get("PKR_STAGE_FRONTEND_RELEASE_ENABLED")=="1","Administrator has not enabled the protected frontend staging publisher")
     sha=env.get("EXPECTED_COMMIT","")
     run=env.get("BUILD_RUN_ID","")

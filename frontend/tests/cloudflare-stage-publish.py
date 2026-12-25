@@ -66,4 +66,49 @@ class PublishTests(unittest.TestCase):
         result[mod.WORKERS_PATH].append({"id":mod.WORKER})
         with self.assertRaises(ValueError):mod.initial_preflight(result.__getitem__)
 
+    def test_one_time_protected_request(self):
+        parent="e"*40
+        env={**self.env,"GITHUB_EVENT_NAME":"push",
+             "GITHUB_WORKFLOW_REF":mod.REPO+"/"+mod.REQUEST_WORKFLOW+"@"+mod.REF,
+             "GITHUB_EVENT_PATH":"synthetic-event"}
+        event={"before":parent,"after":"a"*40,"ref":mod.REF,"forced":False,"deleted":False,"created":False,
+               "repository":{"id":mod.REPO_ID,"full_name":mod.REPO}}
+        request={"schema":1,"operation":"initial_cloudflare_frontend_staging_only","branch":mod.BRANCH,
+                 "base_sha":parent,"target":mod.WORKER,"requires_environment_review":True,
+                 "allow_production":False,"allow_api_handoff":False}
+        def git(*args):
+            if args==("rev-parse","HEAD^"):return parent
+            if args[0]=="diff":return mod.REQUEST_FILE
+            return self.git(*args)
+        def read(path):return event if path=="synthetic-event" else request
+        self.assertEqual(mod.context(env,git,read),self.identity)
+        for patch in ({"GITHUB_REF_PROTECTED":"false"},{"GITHUB_WORKFLOW_REF":mod.REPO+"/"+mod.WORKFLOW+"@"+mod.REF},
+                      {"GITHUB_REF":"refs/heads/main"},{"PKR_STAGE_FRONTEND_RELEASE_ENABLED":"0"}):
+            with self.assertRaises(ValueError):mod.context({**env,**patch},git,read)
+        for field,value in (("forced",True),("before","f"*40),("after","f"*40)):
+            changed={**event,field:value}
+            with self.assertRaises(ValueError):mod.context(env,git,lambda path:changed if path=="synthetic-event" else request)
+        for field,value in (("allow_production",True),("allow_api_handoff",True),("base_sha","f"*40),
+                            ("requires_environment_review",False)):
+            changed={**request,field:value}
+            with self.assertRaises(ValueError):mod.context(env,git,lambda path:event if path=="synthetic-event" else changed)
+        def unchanged(*args):return "" if args[0]=="diff" else git(*args)
+        with self.assertRaises(ValueError):mod.context(env,unchanged,read)
+
+    def test_automatic_preparation_waits_for_every_exact_check(self):
+        spec2=importlib.util.spec_from_file_location("prepare",Path(__file__).resolve().parents[1]/"scripts/prepare-cloudflare-stage-request.py")
+        prep=importlib.util.module_from_spec(spec2)
+        spec2.loader.exec_module(prep)
+        push={**self.run,"run_number":1,"run_attempt":1}
+        rows=[{**self.run,"path":path,"event":"pull_request","id":i+500,"run_number":1,"run_attempt":1}
+              for i,path in enumerate(mod.release.WORKFLOWS)]
+        def doc(items):return {"total_count":len(items),"workflow_runs":items}
+        self.assertEqual(prep.ready_run(doc([push]),doc(rows),"a"*40),"123")
+        self.assertIsNone(prep.ready_run(doc([push]),doc(rows[:-1]),"a"*40))
+        running={**rows[0],"status":"in_progress","conclusion":None}
+        self.assertIsNone(prep.ready_run(doc([push]),doc([running,*rows[1:]]),"a"*40))
+        failed={**rows[0],"conclusion":"failure"}
+        with self.assertRaises(ValueError):prep.ready_run(doc([push]),doc([failed,*rows[1:]]),"a"*40)
+        with self.assertRaises(ValueError):prep.ready_run(doc([{**push,"head_sha":"b"*40}]),doc(rows),"a"*40)
+
 if __name__=="__main__":unittest.main()
