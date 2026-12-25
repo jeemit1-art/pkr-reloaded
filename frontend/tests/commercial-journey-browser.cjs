@@ -33,7 +33,7 @@ async function run(engine,width,height){
   return route.fulfill({status,contentType:'application/json',body:JSON.stringify(result),headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'}});
  });
  try{
-  await page.goto(BASE+'/dashboard?upgraded=1&room='+room.id,{waitUntil:'domcontentloaded'});
+  await page.goto(BASE+'/dashboard?upgraded=1&keep=synthetic&room='+room.id,{waitUntil:'domcontentloaded'});
   const notice=page.getByTestId('billing-return');
   await notice.getByRole('heading',{name:'Subscription confirmation pending'}).waitFor();
   assert.equal(await notice.getByText('Your saved host access is active').count(),0);
@@ -43,7 +43,11 @@ async function run(engine,width,height){
   await notice.getByRole('heading',{name:'Your saved host access is active'}).waitFor();
   await notice.getByRole('button',{name:'Dismiss'}).click();
   await notice.waitFor({state:'detached'});
-  assert.equal(new URL(page.url()).searchParams.has('upgraded'),false);
+  await page.waitForURL(url=>!url.searchParams.has('upgraded')&&!url.searchParams.has('upgrade_cancelled'));
+   assert.equal(new URL(page.url()).searchParams.get('keep'),'synthetic');
+   await page.reload({waitUntil:'domcontentloaded'});
+   assert.equal(new URL(page.url()).searchParams.has('upgraded'),false);
+   await notice.waitFor({state:'detached'});
   // Existing failed-renewal account retains its billing path even as a free-tier host.
   person={...person,plan:'trial',is_active:false};
   await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});

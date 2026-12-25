@@ -101,8 +101,12 @@ function DashboardInner() {
   const [dismissedReturn,setDismissedReturn]=useState(false);
   const checkoutReturn=dismissedReturn?null:returnKind(searchParams);
   const dismissCheckoutReturn=()=>{
+    const clean=withoutQueryKeys(window.location.href,['upgraded','upgrade_cancelled']);
+    // Remove the return markers before hiding the notice, including on an
+    // immediate reload. The local dismissal handles a lagging router snapshot.
+    try{window.history.replaceState(window.history.state,'',clean);}
+    catch{router.replace(clean,{scroll:false});}
     setDismissedReturn(true);
-    router.replace(withoutQueryKeys(window.location.href,['upgraded','upgrade_cancelled']),{scroll:false});
   };
 
   useEffect(()=>{
