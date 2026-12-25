@@ -3,14 +3,16 @@
 const assert=require('node:assert/strict');
 const {STAGING}=require('./release-proof.cjs');
 const {verifyBrandRoutes}=require('./check-brand-image-runtime.cjs');
-const origin='http://127.0.0.1:3000',sha=process.env.GITHUB_SHA;
-assert(/^[a-f0-9]{40}$/.test(sha||''),'Exact candidate SHA required');
-async function request(path){
- const response=await fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});
- assert.equal(response.status,200,'Local Worker failed '+path);
- return response;
-}
-(async()=>{
+const LOCAL='http://127.0.0.1:3000';
+const HOSTED='https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+async function verifyRuntime({origin=LOCAL,sha,publicRoot,read=fetch,verifyImages=verifyBrandRoutes}){
+ assert([LOCAL,HOSTED].includes(origin),'Unexpected frontend origin');
+ assert(/^[a-f0-9]{40}$/.test(sha||''),'Exact candidate SHA required');
+ async function request(path){
+  const response=await read(origin+path,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});
+  assert.equal(response.status,200,'Frontend Worker failed '+path);
+  return response;
+ }
  const proof=await request('/release-proof.json');
  assert.match(proof.headers.get('cache-control')||'',/no-store/,'Release proof must not be cached');
  assert.deepEqual(await proof.json(),{schema:1,commit:sha,environment:'staging',api_origin:STAGING});
@@ -25,8 +27,10 @@ async function request(path){
   assert((await response.arrayBuffer()).byteLength>20);
  }
  const robots=await request('/robots.txt');assert.match(await robots.text(),/Disallow:\s*\/\s*(?:\n|$)/i);
- await verifyBrandRoutes();
- const missing=await fetch(origin+'/definitely-not-a-pkr-route-20261225',{redirect:'manual'});
+ await verifyImages({origin,publicRoot,fetch:read});
+ const missing=await read(origin+'/definitely-not-a-pkr-route-20261225',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});
  assert.equal(missing.status,404,'Missing URLs must not silently become successful pages');
- console.log('PASS actual local Cloudflare Worker: public/private routes, release proof, indexing, install assets, social image and 404');
-})().catch(e=>{console.error(e.message);process.exitCode=1;});
+ console.log('PASS '+(origin===LOCAL?'actual local':'hosted staging')+' Cloudflare Worker: public/private routes, release proof, indexing, install assets, social image and 404');
+}
+if(require.main===module)verifyRuntime({sha:process.env.GITHUB_SHA}).catch(e=>{console.error(e.message);process.exitCode=1;});
+module.exports={verifyRuntime,LOCAL,HOSTED};

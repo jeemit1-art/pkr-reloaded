@@ -27,6 +27,8 @@ test ! -f .env && test ! -f .env.local && test ! -f .env.production && test ! -f
 node tests/cloudflare-build-config.cjs
 python3 tests/cloudflare-reviewed-lock.py
 python3 tests/cloudflare-stage-package.py
+python3 tests/cloudflare-stage-restore.py
+node tests/cloudflare-hosted-stage.cjs
 node scripts/cloudflare-build-config.cjs stage-env > "$work/staging.env"
 source "$work/staging.env"
 # The inspected candidate graph has a clean audit. Restore the exact bytes;
@@ -92,3 +94,8 @@ test -x node_modules/.bin/cf
 node -e 'const p=require("./node_modules/cf/package.json");if(p.version!=="1.4.0")throw Error("Unreviewed cf CLI")'
 node_modules/.bin/cf deploy --prebuilt --dry-run --no-provision 2>&1 | tee "$out/prebuilt-dry-run.txt"
 python3 scripts/package-cloudflare-stage.py package --root .cloudflare/output/v1 --snapshot "$out/compiled-output-inventory.json" --evidence "$out/candidate-evidence.json" --output "$RUNNER_TEMP/pkr-cloudflare-stage-package"
+# Independently restore the retained archive in a fresh directory and verify all
+# file bytes before handing it to the protected deployment review.
+package="$RUNNER_TEMP/pkr-cloudflare-stage-package"
+digest="$(sha256sum "$package/cloudflare-build-output-v1.tar.gz" | cut -d ' ' -f1)"
+python3 scripts/verify-cloudflare-stage-package.py --package "$package" --output "$work/verified-stage-output" --source "$GITHUB_SHA" --head "${PKR_PR_HEAD_SHA:-$GITHUB_SHA}" --tree "$PKR_SOURCE_TREE" --run "$GITHUB_RUN_ID" --archive-sha256 "$digest" | tee "$out/package-restore-check.txt"

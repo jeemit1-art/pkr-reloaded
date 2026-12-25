@@ -6,13 +6,17 @@ const {inspectPng,images}=require('./generate-brand-route-images.cjs');
 const origin='http://127.0.0.1:3000';
 const root=path.resolve(__dirname,'..');
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
-async function verifyBrandRoutes(){
+async function verifyBrandRoutes(options={}){
+ const selectedOrigin=options.origin||origin;
+ assert([origin,'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev'].includes(selectedOrigin),'Unexpected brand image runtime origin');
+ const read=options.fetch||fetch;
+ const publicRoot=options.publicRoot||path.join(root,'public');
  for(const [route,key] of [['/opengraph-image','og'],['/icon','icon'],['/apple-icon','apple']]){
   const info=images[key];
-  const expected=fs.readFileSync(path.join(root,'public',info.file));
+  const expected=fs.readFileSync(path.join(publicRoot,info.file));
   inspectPng(expected,info.width,info.height);
   for(const url of [route,'/'+info.file]){
-   const response=await fetch(origin+url,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+   const response=await read(selectedOrigin+url,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});
    assert.equal(response.status,200,'Local brand image failed '+url);
    assert.match(response.headers.get('content-type')||'',/^image\/png(?:;|$)/i,'Wrong MIME type '+url);
    const actual=Buffer.from(await response.arrayBuffer());
