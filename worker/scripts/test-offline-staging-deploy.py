@@ -20,3 +20,13 @@ try:m.validate_config(raw,"main")
 except RuntimeError:pass
 else:raise AssertionError("Non-exact revision accepted")
 print("PASS: exact staging target, generated pilot flags, unchanged preview and rejection of production or secret configuration")
+
+safe=[{"name":name,"type":"secret_text"} for name in ("GOOGLE_CLIENT_SECRET","JWT_SECRET","PKR_CONTACT_KEY")]
+m.verify_secret_bindings(safe)
+for unsafe in (safe[:-1], [*safe,{"name":"JWT_SECRET","type":"plain_text"}],
+               [{"name":"JWT_SECRET","type":"plain_text"},*safe[::2]],
+               [*safe,{"name":"STRIPE_SECRET_KEY","type":"secret_text"}]):
+    try: m.verify_secret_bindings(unsafe)
+    except RuntimeError: pass
+    else: raise AssertionError("Unsafe staging bindings accepted")
+print("PASS: staging requires protected authentication bindings and rejects unexpected billing credentials")

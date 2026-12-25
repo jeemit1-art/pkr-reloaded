@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "wrangler.toml"
 DB = "DB"
-EXPORT_DATABASE_NAME = "pkr-reloaded-db"
+EXPORT_DATABASE_NAME = "pkr-db"
 ACCOUNT = "4b4794b983d6966f4207d2ff4fd8c991"
 DATABASE_ID = "e21a4823-ef28-496a-9f49-fa3e04dc73bf"
 WORKER = "pkr-reloaded-worker"
@@ -592,7 +592,27 @@ def check_profile_route(*, attempts=12, delay_seconds=5):
     raise Stop("Production profile route did not activate; last HTTP " + status)
 
 
+def mobile_schema_state():
+    expected={
+        "pkr_room_merges":"table", "pkr_room_merge_cutover":"table",
+        "pkr_room_merge_audit":"table", "pkr_account_deletion_requests":"table",
+        "idx_pkr_room_merge_audit":"index", "idx_pkr_deletion_open":"index",
+        "idx_pkr_deletion_user":"index",
+    }
+    rows=remote_query("SELECT name,type FROM sqlite_master WHERE name IN ("+
+                      ",".join("'"+name+"'" for name in expected)+")")
+    actual={row["name"]:row["type"] for row in rows}
+    if any(expected.get(name)!=kind for name,kind in actual.items()):
+        raise Stop("Mobile migration contains incompatible schema objects.")
+    return actual==expected
+
+
 def main():
+    expected_commit=os.environ.get("PKR_EXPECTED_RELEASE_COMMIT","")
+    if not re.fullmatch(r"[a-f0-9]{40}",expected_commit) or command("git","rev-parse","HEAD").strip()!=expected_commit:
+        raise Stop("Exact reviewed production commit is required.")
+    if command("git","status","--porcelain","--untracked-files=no").strip():
+        raise Stop("Production checkout contains unreviewed tracked changes.")
     verify_target()
     preflight_secrets()
     before = preflight_backup()
@@ -660,14 +680,17 @@ def main():
         raise Stop("Financial aggregates changed during history migration; halted.")
     print("Historical import schema: PRESENT", flush=True)
     # Additive privacy and indexed alias tables. Alias cutover is separate.
-    wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote", "--file", MOBILE_MIGRATION)
-    mobile_tables={r["name"] for r in remote_query("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'pkr_%'")}
-    if not {"pkr_room_merges","pkr_room_merge_cutover","pkr_room_merge_audit","pkr_account_deletion_requests"} <= mobile_tables:
+    if not mobile_schema_state():
+        wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote", "--file", MOBILE_MIGRATION)
+    else:
+        print("Mobile schema already present; skipping migration.",flush=True)
+    if not mobile_schema_state():
         raise Stop("Mobile migration schema incomplete; Worker not deployed.")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during mobile schema upgrade; halted.")
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
-    wrangler("deploy", "--config", "wrangler.toml", "--keep-vars")
+    wrangler("deploy", "--config", "wrangler.toml", "--keep-vars",
+             "--var", "PKR_RELEASE_COMMIT:"+expected_commit)
     print("Production Worker deployed.", flush=True)
     # A prior disabled flag can exist; explicitly activate the reviewed release.
     wrangler("secret", "put", "PKR_SETTLEMENT_V2",
@@ -675,6 +698,7 @@ def main():
     print("Settlement V2 secret configured.", flush=True)
     check_api_route()
     check_profile_route()
+    command(sys.executable, "scripts/check-commercial-release.py", "--production-health")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial totals changed during deployment; investigate.")
     print("PRODUCTION SETTLEMENT V2 ROLLOUT: PASS.", flush=True)

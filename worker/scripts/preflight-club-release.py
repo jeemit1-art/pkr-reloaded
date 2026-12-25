@@ -19,7 +19,7 @@ spec.loader.exec_module(release)
 
 TARGETS={
  "staging":("wrangler.staging.toml","pkr-reloaded-db-staging","03577857-fc94-49ed-bd1b-5cd658aa0978","pkr-reloaded-worker-staging"),
- "production":("wrangler.toml","pkr-reloaded-db","e21a4823-ef28-496a-9f49-fa3e04dc73bf","pkr-reloaded-worker"),
+ "production":("wrangler.toml","pkr-db","e21a4823-ef28-496a-9f49-fa3e04dc73bf","pkr-reloaded-worker"),
 }
 MIGRATIONS=["20261126_club_planning.sql","20261126_club_extras.sql"]
 NEW={"room_date_polls","room_date_poll_votes","game_waitlist","game_member_requests","room_league_seasons","room_shared_expenses","room_shared_expense_splits","room_tournament_presets","host_free_first_games"}

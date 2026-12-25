@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Synthetic fixtures: no network, credentials or real customer data."""
+import importlib.util
+from pathlib import Path
+from copy import deepcopy
+
+def load(name):
+    spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+".py"))
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+gate=load("check-commercial-release")
+prod=load("deploy-settlement-v2-production")
+a,b="a"*40,"b"*40
+env={"GITHUB_REPOSITORY":"jeemit1-art/pkr-reloaded","GITHUB_REF":"refs/heads/main",
+     "GITHUB_REF_PROTECTED":"true","GITHUB_SHA":a,"PKR_ACCEPTED_STAGE_SHA":b}
+staging={"ok":True,"environment":"staging","service":"pkr-reloaded-worker",
+         "staging_commit":b,"release_commit":b,"offline_pilot":dict.fromkeys(gate.PILOT,True)}
+def git(*args):
+    return "" if args[0]=="status" else a if args[1]=="HEAD" else "tree"
+assert gate.verify_candidate(env,git,lambda _:staging)==a
+
+def reject(fn):
+    try: fn()
+    except (RuntimeError,prod.Stop): return
+    raise AssertionError("Unsafe release accepted")
+
+for key,value in (("GITHUB_REF_PROTECTED","false"),("GITHUB_REF","refs/heads/release"),
+                  ("GITHUB_REPOSITORY","other/repo"),("PKR_ACCEPTED_STAGE_SHA","main"),
+                  ("GITHUB_SHA","c"*40)):
+    reject(lambda:gate.verify_candidate({**env,key:value},git,lambda _:staging))
+for key,value in (("environment","production"),("release_commit",a),("staging_commit",a),
+                  ("offline_pilot",{}),("ok",False)):
+    reject(lambda:gate.verify_candidate(env,git,lambda _:{**staging,key:value}))
+reject(lambda:gate.verify_candidate(env,lambda *x:"different" if x[-1]==b+"^{tree}" else git(*x),lambda _:staging))
+reject(lambda:gate.verify_candidate(env,lambda *x:"M changed" if x[0]=="status" else git(*x),lambda _:staging))
+live={"ok":True,"environment":"production","service":"pkr-reloaded-worker",
+      "release_commit":a,"features":{"settlement_v2":True}}
+gate.verify_production(live,a)
+reject(lambda:gate.verify_production(live,b))
+reject(lambda:gate.verify_production({**live,"features":{}},a))
+
+objects=[{"name":n,"type":"table"} for n in ("pkr_room_merges","pkr_room_merge_cutover","pkr_room_merge_audit","pkr_account_deletion_requests")]+[
+    {"name":n,"type":"index"} for n in ("idx_pkr_room_merge_audit","idx_pkr_deletion_open","idx_pkr_deletion_user")]
+prod.remote_query=lambda _:objects
+assert prod.mobile_schema_state()
+prod.remote_query=lambda _:objects[:-1]
+assert not prod.mobile_schema_state()
+prod.remote_query=lambda _:[{"name":"pkr_room_merges","type":"view"}]
+reject(prod.mobile_schema_state)
+print("PASS: protected main, exact accepted staging tree, dirty checkout rejection, production identity, and mobile migration skip guards")

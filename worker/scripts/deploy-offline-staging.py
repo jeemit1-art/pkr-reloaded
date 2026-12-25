@@ -66,9 +66,19 @@ def api(method,path,body=None):
     with urllib.request.urlopen(req,timeout=30) as response: data=json.load(response)
     require(data.get("success") is True,"Cloudflare rejected staging request")
     return data["result"]
+def verify_secret_bindings(bindings):
+    required={"GOOGLE_CLIENT_SECRET","JWT_SECRET","PKR_CONTACT_KEY"}
+    by_name={name:[x.get("type") for x in bindings if x.get("name")==name] for name in required}
+    missing=sorted(name for name,types in by_name.items() if types!=["secret_text"])
+    require(not missing,"Staging requires protected secret bindings: "+", ".join(missing))
+    # No live billing credentials belong in the offline-only staging pilot.
+    require(not any(x.get("name") in ("STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET") for x in bindings),
+            "Unexpected billing credentials in offline staging; isolate subscription testing first")
+
 def settings():
     data=api("GET","/workers/scripts/"+WORKER+"/settings")
     b=data.get("bindings",[])
+    verify_secret_bindings(b)
     require([x.get("id",x.get("database_id")) for x in b if x.get("type")=="d1" and x.get("name")=="DB"]==[DB],"Deployed staging D1 does not match")
     require([x.get("namespace_id",x.get("id")) for x in b if x.get("type")=="kv_namespace" and x.get("name")=="KV"]==[KV],"Deployed staging KV does not match")
     require(any(x.get("name")=="PKR_ENV" and x.get("text")=="staging" for x in b),"Deployed staging environment does not match")

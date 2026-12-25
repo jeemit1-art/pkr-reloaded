@@ -1,6 +1,8 @@
 name: PKR staging isolation and Worker tests
 
 on:
+  push:
+    branches: [release/pkr-store-beta-preflight-20261211]
   pull_request:
     paths:
       - 'worker/**'
@@ -59,6 +61,7 @@ jobs:
           python3 worker/scripts/test-hand-blind-terms-migration.py
           python3 worker/scripts/test-offline-guest-transaction.py
           python3 worker/scripts/test-offline-staging-deploy.py
+          python3 worker/scripts/test-commercial-release.py
           python3 -m py_compile worker/scripts/cutover-room-merge-index.py
       - name: Test additive club planning schema in disposable SQLite
         run: python3 worker/scripts/test-club-planning-migration.py
@@ -124,7 +127,7 @@ jobs:
 
   deploy-offline-staging:
     needs: [staging-isolation, frontend-preview-build]
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && inputs.expected_commit == github.sha
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && ((github.event_name == 'push' && vars.PKR_AUTO_STAGING_RELEASE == '1') || (github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && inputs.expected_commit == github.sha))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Owner must configure required reviewers and a dedicated staging credential
@@ -146,6 +149,9 @@ jobs:
       - name: Confirm selected head and stage only
         working-directory: worker
         env:
-          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          EXPECTED_COMMIT: ${{ github.sha }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
         run: python3 scripts/deploy-offline-staging.py --expected-commit "$EXPECTED_COMMIT" --deploy
+
+      - name: Verify isolated staging routes after deployment
+        run: node worker/scripts/smoke-staging.mjs

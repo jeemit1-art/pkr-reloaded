@@ -10,7 +10,7 @@ id = "35132989116243c6b9a79f7a8151e328"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "pkr-reloaded-db"
+database_name = "pkr-db"
 database_id = "e21a4823-ef28-496a-9f49-fa3e04dc73bf"
 
 [vars]
