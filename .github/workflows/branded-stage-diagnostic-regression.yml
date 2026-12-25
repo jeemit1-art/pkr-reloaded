@@ -1,0 +1,19 @@
+name: PKR branded deployment diagnostic regression (no deployment)
+on:
+  push:
+    branches: [development/pkr-branded-deployment-diagnostics-20261226]
+permissions:
+  contents: read
+jobs:
+  safe-diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test fixed labels, synthetic provider permissions and existing protected checks
+        run: |
+          python3 -m py_compile frontend/scripts/publish-branded-stage.py
+          python3 frontend/tests/branded-stage-rollout.py
+          python3 worker/scripts/test-offline-staging-deploy.py

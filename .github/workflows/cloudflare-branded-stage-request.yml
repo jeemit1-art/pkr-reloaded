@@ -82,12 +82,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
           CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
           PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
-        run: python3 frontend/scripts/publish-branded-stage.py publish --workspace "$RUNNER_TEMP/pkr-branded-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.branded-tools/frontend/node_modules/.bin/cf"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkr-branded-diagnostics"
+          python3 frontend/scripts/publish-branded-stage.py publish --workspace "$RUNNER_TEMP/pkr-branded-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.branded-tools/frontend/node_modules/.bin/cf" | tee "$RUNNER_TEMP/pkr-branded-diagnostics/checkpoints.txt"
       - name: Retain non-secret release and rollback evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pkr-branded-stage-rollout-evidence
-          path: ${{ runner.temp }}/pkr-branded-publish/rollout-evidence.json
+          path: |
+            ${{ runner.temp }}/pkr-branded-publish/rollout-evidence.json
+            ${{ runner.temp }}/pkr-branded-diagnostics/checkpoints.txt
           retention-days: 14
           if-no-files-found: ignore

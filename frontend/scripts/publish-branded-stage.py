@@ -26,6 +26,8 @@ pub=load("publisher",HERE/"publish-cloudflare-stage.py")
 old=load("legacy_prepare",HERE/"prepare-cloudflare-stage-request.py")
 backend=load("backend",ROOT/"worker/scripts/deploy-offline-staging.py")
 require=pub.require
+phase=backend.phase
+
 ZONE="2e05133f01553b43ae8a493c247994f6"
 TARGET=pub.pack.BRANDED_TARGET
 API=backend.WORKER
@@ -176,24 +178,24 @@ def baseline_ids(baseline):
     return {k:baseline[k] for k in ("deploymentId","versionId")}
 
 def inventory(identity,read=cloud):
-    zone=result(read,ZPATH)
+    zone=phase("branded_zone",result,read,ZPATH)
     require(zone.get("id")==ZONE and zone.get("name")=="mypkr.app" and zone.get("status")=="active"
             and zone.get("account",{}).get("id")==pub.ACCOUNT,"Wrong or inactive zone")
-    dns_clear(read,set(DOMAINS))
-    require(result(read,ZPATH+"/workers/routes")==[],"Unexpected existing zone routes; review first")
-    domains=domain_map(result(read,DPATH))
+    phase("branded_dns",dns_clear,read,set(DOMAINS))
+    require(phase("branded_routes",result,read,ZPATH+"/workers/routes")==[],"Unexpected existing zone routes; review first")
+    domains=phase("branded_domains",lambda:domain_map(result(read,DPATH)))
     require(not any(h in domains for h in DOMAINS) and not any(
         row["service"]==TARGET for row in domains.values()),"Branded domain already assigned; review first")
     require(not any(h.startswith("*.") and any(x.endswith(h[1:]) for x in DOMAINS) for h in domains),
             "Conflicting wildcard Worker domain")
-    workers=result(read,SCRIPTS)
+    workers=phase("branded_workers",result,read,SCRIPTS)
     require(isinstance(workers,list) and len(workers)<100,"Complete Worker inventory required")
     names=[x.get("id") for x in workers]
     require(all(names.count(n)==1 for n in ("pkr-reloaded-worker",API,LEGACY)) and TARGET not in names,
             "Unexpected Worker inventory; no replacement of an existing branded Worker")
-    require(active(read,LEGACY)==baseline_ids(identity["previous_frontend"])
-            and active(read,API)==baseline_ids(identity["previous_api"]),"Staging deployment changed; review again")
-    legacy=result(read,SCRIPTS+"/"+LEGACY+"/settings")["bindings"]
+    require(phase("branded_legacy_version",active,read,LEGACY)==baseline_ids(identity["previous_frontend"])
+            and phase("branded_api_version",active,read,API)==baseline_ids(identity["previous_api"]),"Staging deployment changed; review again")
+    legacy=phase("branded_legacy_bindings",lambda:result(read,SCRIPTS+"/"+LEGACY+"/settings")["bindings"])
     require(len(legacy)==1 and legacy[0].get("name")=="ASSETS" and legacy[0].get("type")=="assets",
             "Unexpected legacy frontend binding")
     return domains
@@ -240,19 +242,19 @@ def wait_public(kind,check):
 
 def publish(identity,project,output,work,cli,token):
     require(os.environ.get("PKR_STAGE_FRONTEND_RELEASE_ENABLED")=="1","Protected staging publisher is disabled")
-    require(cli.is_absolute() and cli.is_file(),"Reviewed pinned cf CLI required")
-    current(identity["sha"],token)
-    domains=inventory(identity)
-    before=backend.settings()
-    require(before.get("FRONTEND_URL")==backend.CLOUDFLARE_FRONTEND
+    phase("branded_cli",require,cli.is_absolute() and cli.is_file(),"Reviewed pinned cf CLI required")
+    phase("branded_head",current,identity["sha"],token)
+    domains=phase("branded_inventory",inventory,identity)
+    before=phase("branded_api_settings",backend.settings)
+    phase("branded_settings_match",require,before.get("FRONTEND_URL")==backend.CLOUDFLARE_FRONTEND
             and before.get("PKR_STAGE_BRANDED_ORIGINS") in (None,"0")
             and before.get("PKR_RELEASE_COMMIT")==identity["previous_api"]["sha"]
             and before.get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0","Unexpected previous isolated API settings")
     backend.schema()
-    backend.verify_cloudflare_frontend(identity["previous_frontend"]["sha"])
-    backend.health(identity["previous_api"]["sha"])
-    backend.command("node","scripts/check-staging-config.mjs")
-    cfg=backend.validate_config((backend.ROOT/"wrangler.staging.toml").read_text(),identity["sha"],
+    phase("hosted_frontend_proof",backend.verify_cloudflare_frontend,identity["previous_frontend"]["sha"])
+    phase("branded_previous_health",backend.health,identity["previous_api"]["sha"])
+    phase("backend_config",backend.command,"node","scripts/check-staging-config.mjs")
+    cfg=phase("branded_config",backend.validate_config,(backend.ROOT/"wrangler.staging.toml").read_text(),identity["sha"],
                                backend.BRANDED_FRONTEND,branded=True)
     evidence={"schema":1,**identity,"target":TARGET,"domainsBefore":domains,"createdDomains":{},
               "legacyFrontendUnchanged":True,"hostedRuntimeAccepted":False,"authenticatedAcceptance":False,
@@ -264,14 +266,14 @@ def publish(identity,project,output,work,cli,token):
         config=Path(f.name)
     try:
         with tempfile.TemporaryDirectory() as temp:
-            backend.command("npx","--no-install","wrangler","deploy","--config",config.name,
+            phase("worker_dry_run",backend.command,"npx","--no-install","wrangler","deploy","--config",config.name,
                             "--keep-vars","--dry-run","--outdir",temp)
-        cli_command([str(cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
+        phase("branded_frontend_dry_run",cli_command,[str(cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
         current(identity["sha"],token)
         require(inventory(identity)==domains and backend.settings()==before,"Staging baseline changed before mutation")
         evidence["state"]="frontend_publish_requested"
         save(ep,evidence)
-        cli_command([str(cli),"deploy","--prebuilt","--no-provision","--message",
+        phase("branded_frontend_publish",cli_command,[str(cli),"deploy","--prebuilt","--no-provision","--message",
                      "PKR branded staging "+identity["sha"],"--tag",identity["sha"]],project,True)
         frontend_version=active(cloud,TARGET)
         bindings=result(cloud,SCRIPTS+"/"+TARGET+"/settings")["bindings"]
@@ -285,7 +287,7 @@ def publish(identity,project,output,work,cli,token):
                 and active(cloud,LEGACY)==baseline_ids(identity["previous_frontend"]),"Staging changed before API mutation")
         evidence["state"]="api_publish_requested"
         save(ep,evidence)
-        backend.command("npx","--no-install","wrangler","deploy","--config",config.name,"--keep-vars")
+        phase("branded_api_publish",backend.command,"npx","--no-install","wrangler","deploy","--config",config.name,"--keep-vars")
         after=backend.settings()
         require(all(after.get(k)=="1" for k in backend.FLAGS)
                 and after.get("PKR_RELEASE_COMMIT")==identity["sha"]
@@ -303,7 +305,7 @@ def publish(identity,project,output,work,cli,token):
                     and active(cloud,LEGACY)==baseline_ids(identity["previous_frontend"]),"Worker baseline changed before domain attachment")
             evidence["state"]="attachment_requested:"+host
             save(ep,evidence)
-            expected=attach(cloud,host,domains)
+            expected=phase("branded_attach_api" if host=="api-staging.mypkr.app" else "branded_attach_frontend",attach,cloud,host,domains)
             evidence["createdDomains"][host]=expected[host]
             domains=expected
             evidence["state"]="attached:"+host
@@ -335,13 +337,13 @@ def main():
     p.add_argument("--workspace",type=Path,required=True)
     p.add_argument("--cli",type=Path)
     a=p.parse_args()
-    identity=context(os.environ)
+    identity=phase("branded_context",context,os.environ)
     token=os.environ.get("PKR_STAGE_GITHUB_READ_TOKEN","")
     require(bool(token),"Scoped GitHub read token required")
     if a.mode=="prepare":
         require(not any(os.environ.get(x) for x in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"Credential-free preparation required")
-        identity,size,outer=ready(identity,token,True)
-        identity,_,_=verified_package(identity,size,outer,token,a.workspace)
+        identity,size,outer=phase("branded_ready",ready,identity,token,True)
+        identity,_,_=phase("branded_restore",verified_package,identity,size,outer,token,a.workspace)
         with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
             for key in ("sha","run","artifact","digest"):
                 f.write(key+"="+identity[key]+"\n")
@@ -350,12 +352,12 @@ def main():
                     "\n\nTen PR workflows and branded push build passed. Separate branded frontend, isolated API and two staging custom domains only. Existing frontend retained; no production, billing or database changes. Protected approval required.\n")
         return
     require(a.cli is not None,"Pinned cf CLI required")
-    identity,size,outer=ready(identity,token)
-    require(identity["sha"]==os.environ.get("EXPECTED_COMMIT")
+    identity,size,outer=phase("branded_ready",ready,identity,token)
+    phase("branded_package_identity",require,identity["sha"]==os.environ.get("EXPECTED_COMMIT")
             and identity["run"]==os.environ.get("BUILD_RUN_ID") and identity["artifact"]==os.environ.get("BUILD_ARTIFACT_ID")
             and pub.HASH.fullmatch(os.environ.get("BUILD_ARCHIVE_SHA256","")),"Approved package identity changed")
-    identity,project,output=verified_package(identity,size,outer,token,a.workspace,os.environ["BUILD_ARCHIVE_SHA256"])
-    publish(identity,project,output,a.workspace,a.cli,token)
+    identity,project,output=phase("branded_restore",verified_package,identity,size,outer,token,a.workspace,os.environ["BUILD_ARCHIVE_SHA256"])
+    phase("branded_preflight",publish,identity,project,output,a.workspace,a.cli,token)
 
 if __name__=="__main__":
     try:
