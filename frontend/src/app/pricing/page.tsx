@@ -11,7 +11,8 @@ export const metadata:Metadata={
 const questions=[
  {q:'Do invited poker players need to pay?',a:'No. Hosting plans are for the group host. Players join a private group using an invitation from their host.'},
  {q:'Is PKR a native iPhone or Android app?',a:'PKR is a browser-based web app. Open it on your phone or computer and add it to your home screen where supported.'},
- {q:'Who processes the subscription payment?',a:'Stripe handles the host subscription checkout. Review the final price and subscription details before confirming payment.'},
+ {q:'Who processes the subscription payment?',a:'Stripe handles recurring host subscription checkout. Existing subscribers can view invoices, update payment details and cancel through billing management.'},
+ {q:'How does cancellation work?',a:'The proposed launch terms use monthly auto-renewal with cancellation at the end of the paid period. Check the available terms before subscribing. Your statutory consumer rights are not limited by the subscription terms.'},
  {q:'Does PKR charge or transfer money between players?',a:'No. PKR keeps records of game buy-ins, results and settlements. Your group handles payments independently.'}
 ];
 export default function PricingPage(){
@@ -33,7 +34,7 @@ export default function PricingPage(){
    <article className="pkr-marketing-plan"><span>STARTER</span><h2>Your regular poker night.</h2><div className="pkr-marketing-price">AUD $9.99 <small>per month</small></div><p>A focused plan for a single private poker group.</p><ul><li>One active group</li><li>Up to 9 seats</li><li>Cash-game tracking and game scheduling</li><li>RSVPs, leaderboard and settlement records</li></ul><a href="/?subscribe=starter" className="pkr-marketing-button">Choose Starter <b>↗</b></a></article>
    <article className="pkr-marketing-plan featured"><span>PRO</span><h2>More games. More room.</h2><div className="pkr-marketing-price">AUD $19.99 <small>per month</small></div><p>For hosts managing multiple rooms or bigger nights.</p><ul><li>Multiple private poker groups</li><li>Up to 15 seats</li><li>Cash games and tournament controls</li><li>Extended features, history and player insights</li></ul><a href="/?subscribe=pro" className="pkr-marketing-button primary">Choose Pro <b>↗</b></a></article>
   </section>
-  <p className="pkr-marketing-fine-print">Host subscriptions are billed in Australian dollars. Confirm the final terms and charges at Stripe checkout. PKR records game results but does not handle money between players.</p>
+  <p className="pkr-marketing-fine-print">Host subscriptions are recurring monthly prices in Australian dollars, inclusive of any applicable GST. New subscriptions are subject to availability. Confirm the renewal and cancellation terms before payment. PKR records game results but does not handle money between players.</p>
   <section className="pkr-marketing-prose" aria-labelledby="pricing-faq"><span className="pkr-marketing-kicker">STRAIGHT ANSWERS</span><h2 id="pricing-faq">Frequently asked <em>questions.</em></h2>
    {questions.map(item=><details key={item.q}><summary>{item.q}<b>+</b></summary><p>{item.a}</p></details>)}
   </section>

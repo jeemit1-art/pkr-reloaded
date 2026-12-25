@@ -4,6 +4,7 @@
  */
 import type {PaidPlan} from './billing-entitlement';
 import {verifiedPaidSubscription} from './billing-entitlement';
+import {verifyPaidPeriod,classifyCapturedCharge} from './billing-financial';
 import {stripeId,validId,terminalSubscription,verifiedList,type StripeRequest} from './billing-stripe';
 
 export const BILLING_EVENTS=['checkout.session.completed','customer.subscription.created','customer.subscription.updated',
@@ -65,6 +66,35 @@ async function compute(host:Host,input:Input,stripe:StripeRequest,prices:Record<
     if(current)return {plan:'trial',subscription:input.subscription,expires:Math.min(host.plan_expires_at??now-1,now-1)};
     return unchanged(host);
   }
+  // A paid invoice from an earlier cycle, a credit or a prorated plan change
+  // cannot establish a new paid-through date. Preserve existing records and
+  // request review/retry instead of silently downgrading a paid customer.
+  const proof=verifyPaidPeriod(actual,paid.plan,paid.periodEnd,live,now);
+  if(!proof)return retry('Paid invoice does not prove the current subscription period');
+  const invoice=actual.latest_invoice;
+  // Legacy Stripe API includes invoice.charge. Newer API exposes invoice
+  // payments, linked to the PaymentIntent. Explicitly reconcile one payment.
+  let chargeId=stripeId(invoice.charge);
+  if(!chargeId){
+    const payments=verifiedList(await stripe('/invoice_payments?'+new URLSearchParams({invoice:proof.invoiceId,limit:'100'})));
+    const settled=payments.filter(p=>p.status==='paid');
+    if(settled.length!==1)return retry('Invoice payment allocation requires review');
+    const p=settled[0];
+    if(p.livemode!==live||stripeId(p.invoice)!==proof.invoiceId||p.currency!=='aud'||p.amount_paid!==proof.grossCents)
+      return retry('Invoice payment allocation could not be verified');
+    const intentId=stripeId(p.payment?.payment_intent);
+    if(p.payment?.type!=='payment_intent'||!validId(intentId,'pi_'))
+      return retry('Non-card invoice payment requires review');
+    const intent=await stripe('/payment_intents/'+encodeURIComponent(intentId));
+    if(intent?.id!==intentId||intent.livemode!==live||stripeId(intent.customer)!==host.stripe_customer_id||
+       intent.currency!=='aud'||intent.status!=='succeeded'||intent.amount_received!==proof.grossCents)
+      return retry('Invoice PaymentIntent could not be verified');
+    chargeId=stripeId(intent.latest_charge);
+  }
+  if(!validId(chargeId,'ch_'))return retry('Invoice capture requires review');
+  const charge=await stripe('/charges/'+encodeURIComponent(chargeId));
+  if(charge?.id!==chargeId||classifyCapturedCharge(charge,host.stripe_customer_id,live,proof.grossCents)!=='captured')
+    return retry('Refund, dispute or unverified captured funds require review');
   if(!current){
     if(host.stripe_subscription_id){
       const previous=await subscription(stripe,host.stripe_subscription_id,host,live,false);

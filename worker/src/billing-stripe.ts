@@ -17,7 +17,10 @@ export function newCheckoutConfigured(env:Env):boolean{
     validId(env.PKR_STRIPE_ACCOUNT_ID,'acct_')&&
     validId(env.STRIPE_PRICE_STARTER,'price_')&&validId(env.STRIPE_PRICE_PRO,'price_')&&
     env.STRIPE_PRICE_STARTER!==env.STRIPE_PRICE_PRO&&
-    /^whsec_/.test(env.STRIPE_WEBHOOK_SECRET||'');
+    /^whsec_/.test(env.STRIPE_WEBHOOK_SECRET||'')&&
+    env.PKR_STRIPE_FINANCIAL_POLICY_APPROVED==='1'&&
+    ((env.PKR_STRIPE_TAX_MODE==='not_registered'&&!env.PKR_STRIPE_GST_RATE_ID)||
+     (env.PKR_STRIPE_TAX_MODE==='au_gst_inclusive'&&validId(env.PKR_STRIPE_GST_RATE_ID,'txr_')));
 }
 export class BillingBlocked extends Error{
   constructor(readonly code:string,readonly status:409|503,message:string){super(message);}
@@ -50,7 +53,7 @@ export async function requireMerchant(env:Env,stripe:StripeRequest){
     return unavailable('PKR merchant is not ready for subscription billing.');
 }
 export function requirePrice(price:any,priceId:string,plan:PaidPlan){
-  if(price?.id!==priceId||price.livemode!==true||!isConfiguredAudPrice(price,plan))
+  if(price?.id!==priceId||price.livemode!==true||price.tax_behavior!=='inclusive'||!isConfiguredAudPrice(price,plan))
     return unavailable('Subscription pricing is not configured for the advertised AUD monthly plan.');
 }
 export function requireCustomer(customer:any,id:string,userId:string){

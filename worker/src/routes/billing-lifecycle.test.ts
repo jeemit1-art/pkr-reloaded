@@ -27,10 +27,11 @@ function fixture(live=true){
   let onFetch:(()=>Promise<void>)|null=null;
   const sub:any={id:'sub_synthetic',created:time-60,livemode:live,status:'active',
     customer:'cus_synthetic',metadata:{pkr_user_id:'synthetic-host',plan:'starter'},
-    items:{data:[{current_period_end:time+86400,quantity:1,
+    items:{data:[{id:'si_synthetic',current_period_start:time-60,current_period_end:time+86400,quantity:1,
       price:{id:prices.starter,currency:'aud',unit_amount:999,type:'recurring',billing_scheme:'per_unit',
         recurring:{interval:'month',interval_count:1,usage_type:'licensed'}}}]},
-    latest_invoice:{id:'in_synthetic',status:'paid',amount_paid:999}};
+    latest_invoice:{id:'in_synthetic',livemode:live,customer:'cus_synthetic',subscription:'sub_synthetic',currency:'aud',status:'paid',amount_paid:999,total:999,amount_remaining:0,post_payment_credit_notes_amount:0,pre_payment_credit_notes_amount:0,status_transitions:{paid_at:time-30},charge:'ch_synthetic',lines:{has_more:false,data:[{livemode:live,currency:'aud',quantity:1,amount:999,price:prices.starter,subscription:'sub_synthetic',subscription_item:'si_synthetic',proration:false,period:{start:time-60,end:time+86400}}]}}};
+  const charge:any={id:'ch_synthetic',livemode:live,customer:'cus_synthetic',currency:'aud',status:'succeeded',paid:true,captured:true,amount_captured:999,amount_refunded:0,disputed:false};
   const extra:any[]=[];
   function bound(query:string,args:any[]){
     const statement=sql.prepare(query);
@@ -49,6 +50,9 @@ function fixture(live=true){
     }} as unknown as D1Database;
   const stripe=vi.fn(async(path:string)=>{
     calls++;
+    if(path==='/charges/ch_synthetic')return {...charge};
+    if(path.startsWith('/invoice_payments?'))return {object:'list',has_more:false,data:[{livemode:live,invoice:sub.latest_invoice.id,currency:'aud',status:'paid',amount_paid:charge.amount_captured,payment:{type:'payment_intent',payment_intent:'pi_synthetic'}}]};
+    if(path==='/payment_intents/pi_synthetic')return {id:'pi_synthetic',livemode:live,customer:'cus_synthetic',currency:'aud',status:'succeeded',amount_received:charge.amount_captured,latest_charge:charge.id};
     if(path.startsWith('/subscriptions?'))return {object:'list',data:[sub,...extra].map(x=>({...x})),has_more:false};
     if(path.startsWith('/subscriptions/')){
       const id=decodeURIComponent(path.split('/').pop()!.split('?')[0]);
@@ -74,7 +78,7 @@ function fixture(live=true){
       headers:{'Content-Type':'application/json','stripe-signature':override??await signature(payload)},body:payload},env);
   }
   const process=(e:any)=>reconcileBillingEvent(DB,stripe,prices,e,live,()=>time);
-  return {env,sql,DB,sub,extra,event,send,process,stripe,get calls(){return calls;},get user(){return sql.prepare('SELECT * FROM users WHERE id=?').get('synthetic-host') as any;},
+  return {env,sql,DB,sub,charge,extra,event,send,process,stripe,get calls(){return calls;},get user(){return sql.prepare('SELECT * FROM users WHERE id=?').get('synthetic-host') as any;},
     get receipts(){return Number(sql.prepare('SELECT COUNT(*) AS n FROM pkr_billing_event_receipts').get()!.n);},
     setUser(plan:string,id:string|null='sub_synthetic',expires:number|null=time+3600){sql.prepare('UPDATE users SET plan=?,stripe_subscription_id=?,plan_expires_at=? WHERE id=?').run(plan,id,expires,'synthetic-host');},
     failNextBatch(){failBatch=true;},onNextFetch(fn:()=>Promise<void>){onFetch=fn;},advance(seconds:number){time+=seconds;}};
@@ -109,7 +113,9 @@ describe('signed live-route and isolated test-mode subscription lifecycle',()=>{
   it('renews and changes plan from current provider state, including failed renewal and later recovery',async()=>{
     const f=fixture();await f.process(f.event('invoice.paid',invoice));
     f.sub.items.data[0].price={...f.sub.items.data[0].price,id:prices.pro,unit_amount:1999};
-    f.sub.latest_invoice.amount_paid=1999;f.sub.items.data[0].current_period_end+=86400;
+    f.sub.latest_invoice.amount_paid=1999;f.sub.latest_invoice.total=1999;f.charge.amount_captured=1999;
+    f.sub.items.data[0].current_period_end+=86400;
+    Object.assign(f.sub.latest_invoice.lines.data[0],{price:prices.pro,amount:1999,period:{start:f.sub.items.data[0].current_period_start,end:f.sub.items.data[0].current_period_end}});
     await f.process(f.event('customer.subscription.updated',update));
     expect(f.user.plan).toBe('pro');
     expect((await getPlanStatus(f.DB,'synthetic-host')).max_seats).toBe(15);
@@ -159,6 +165,25 @@ describe('signed live-route and isolated test-mode subscription lifecycle',()=>{
     f.failNextBatch();await expect(f.process(e)).rejects.toThrow(/batch failure/);
     expect(f.receipts).toBe(0);expect(f.user.plan).toBe('trial');
     await f.process(e);expect(f.receipts).toBe(1);expect(f.user.plan).toBe('starter');
+  });
+  it('does not extend access from a historical paid invoice, credit note or disputed/refunded capture',async()=>{
+    const f=fixture();await f.process(f.event('invoice.paid',invoice));
+    const before=f.user.plan_expires_at;
+    f.sub.items.data[0].current_period_end+=86400;
+    await expect(f.process(f.event('invoice.paid',invoice))).rejects.toThrow(/does not prove/);
+    expect(f.user.plan_expires_at).toBe(before);
+    f.sub.items.data[0].current_period_end=before;
+    for(const change of [{amount_refunded:999},{amount_refunded:100},{disputed:true}]){
+      Object.assign(f.charge,{amount_refunded:0,disputed:false},change);
+      await expect(f.process(f.event('invoice.paid',invoice))).rejects.toThrow(/require review/);
+      expect(f.user.plan_expires_at).toBe(before);
+    }
+    expect(f.receipts).toBe(1);
+  });
+  it('supports modern invoice-payment allocation and capture, not only the legacy invoice charge',async()=>{
+    const f=fixture(false);delete f.sub.latest_invoice.charge;
+    expect(await f.process(f.event('invoice.paid',invoice))).toBe('processed');
+    expect(f.user.plan).toBe('starter');
   });
   it('refuses a second nonterminal subscription and invalid or test-mode live webhook deliveries',async()=>{
     const f=fixture();f.extra.push({...f.sub,id:'sub_other'});

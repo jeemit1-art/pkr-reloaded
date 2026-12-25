@@ -6,10 +6,10 @@ const c=loadConfig(env);
 const list=data=>({object:'list',data,has_more:false});
 function response(path){
   if(path==='/account')return {id:c.accountId,country:'AU',charges_enabled:true,details_submitted:true};
-  if(path.startsWith('/prices/')){const id=path.split('/').pop().split('?')[0];return {id,active:true,livemode:true,currency:'aud',unit_amount:id===c.starter?999:1999,
+  if(path.startsWith('/prices/')){const id=path.split('/').pop().split('?')[0];return {id,active:true,livemode:true,currency:'aud',unit_amount:id===c.starter?999:1999,tax_behavior:'inclusive',
     type:'recurring',billing_scheme:'per_unit',recurring:{interval:'month',interval_count:1,usage_type:'licensed'},product:{active:true,livemode:true}};}
   if(path.startsWith('/webhook_endpoints?'))return list([{url:c.webhook,livemode:true,status:'enabled',enabled_events:['*']}]);
-  if(path.startsWith('/billing_portal/configurations?'))return list([{active:true,is_default:true,livemode:true,features:{subscription_cancel:{enabled:true},invoice_history:{enabled:true},payment_method_update:{enabled:true}}}]);
+  if(path.startsWith('/billing_portal/configurations?'))return list([{active:true,is_default:true,livemode:true,features:{subscription_cancel:{enabled:true,mode:'at_period_end',proration_behavior:'none'},subscription_update:{enabled:false},invoice_history:{enabled:true},payment_method_update:{enabled:true}}}]);
   throw Error('Unexpected synthetic request');
 }
 const r=await verify(c,async p=>response(p));

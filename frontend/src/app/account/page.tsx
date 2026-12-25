@@ -180,9 +180,10 @@ export default function AccountSettings(){
       <h3>Membership & subscription</h3>
     <div className="pkr-account-actions">
      {user?.plan&&<span className="pkr-account-plan">Plan: {user.plan.toUpperCase()}</span>}
-     {user?.plan&&user.plan!=='trial'&&rooms.some(r=>r.role==='host')&&
-       <button type="button" className="pkr-primary-outline" disabled={busy} onClick={()=>void managePlan()}>Manage subscription ↗</button>}
+     {(user?.billing_portal_available||user?.has_payment)&&
+       <button type="button" className="pkr-primary-outline" disabled={busy} onClick={()=>void managePlan()}>Billing, invoices & cancellation ↗</button>}
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard#pkr-rooms')}>My poker clubs ↗</button>
+     {(user?.billing_portal_available||user?.has_payment)&&<p>View subscription invoices, payment details and cancellation options securely through Stripe. For a failed renewal, use billing management rather than starting another subscription.</p>}
     </div>
    </section>
    <section className="pkr-primary-panel">

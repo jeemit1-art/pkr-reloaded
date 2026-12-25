@@ -23,6 +23,10 @@ export default function UpgradeModal() {
   const [detail, setDetail] = useState<UpgradeDetail>({});
   const [loading, setLoading] = useState<'starter'|'pro'|null>(null);
   const [hasSubscription, setHasSubscription] = useState(false);
+  const [portalAvailable,setPortalAvailable]=useState(false);
+  const [checkoutAvailable,setCheckoutAvailable]=useState(false);
+  const [billingReady,setBillingReady]=useState(false);
+  const [billingError,setBillingError]=useState('');
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -36,31 +40,39 @@ export default function UpgradeModal() {
 
   // Check if user already has a subscription (can go to portal instead)
   useEffect(() => {
-    if (open) {
-      api.billing.plan().then(p => {
-        setHasSubscription(p.is_active && p.has_payment && (p.plan === 'starter' || p.plan === 'pro'));
-      }).catch(() => {});
-    }
+    if(!open)return;
+    let current=true;
+    setBillingReady(false);setCheckoutAvailable(false);setPortalAvailable(false);setHasSubscription(false);setBillingError('');
+    api.billing.plan().then(p=>{
+      if(!current)return;
+      setHasSubscription(p.has_payment);
+      setPortalAvailable(p.billing_portal_available===true||p.has_payment);
+      setCheckoutAvailable(p.new_checkout_available===true&&!p.has_payment&&p.plan!=='lifetime');
+      setBillingReady(true);
+    }).catch(()=>{if(current){setBillingError('Could not verify billing availability. Reopen this window to retry.');setBillingReady(true);}});
+    return()=>{current=false};
   }, [open]);
 
   async function checkout(plan: 'starter' | 'pro') {
-    setLoading(plan);
+    if(!checkoutAvailable||!billingReady||loading)return;
+    setBillingError('');setLoading(plan);
     try {
       const { url } = await api.billing.checkout(plan);
       window.location.href = url;
     } catch (e: any) {
-      alert(e.message || 'Failed to start checkout. Try again.');
+      setBillingError(e.message || 'Failed to start checkout. Refresh your saved status before retrying.');
       setLoading(null);
     }
   }
 
   async function openPortal() {
-    setLoading('starter'); // repurpose loading state
+    if(!portalAvailable||loading)return;
+    setBillingError('');setLoading('starter');
     try {
       const { url } = await api.billing.portal();
       window.location.href = url;
     } catch (e: any) {
-      alert(e.message || 'Could not open billing portal.');
+      setBillingError(e.message || 'Could not open billing portal.');
       setLoading(null);
     }
   }
@@ -146,12 +158,14 @@ export default function UpgradeModal() {
         </div>
 
         <div style={s.body}>
+          {billingError&&<p role="alert" style={{fontSize:13,lineHeight:1.5}}>{billingError}</p>}
+          {!billingReady&&<p role="status">Checking your billing status…</p>}
           {hasSubscription ? (
             <>
               <div style={{fontSize:13, color:'var(--pkr-personal-muted,rgba(255,255,255,0.5))', textAlign:'center', marginBottom:16, fontFamily:'DM Sans,sans-serif'}}>
-                You already have a subscription. Manage or upgrade it in the billing portal.
+                You have an existing subscription record. Use billing management to view invoices, resolve payment issues or cancel.
               </div>
-              <button style={s.btn('gold')} onClick={openPortal} disabled={!!loading}>
+              <button style={s.btn('gold')} onClick={openPortal} disabled={!!loading||!portalAvailable}>
                 {loading ? 'Opening…' : 'Manage Subscription'}
               </button>
             </>
@@ -160,6 +174,8 @@ export default function UpgradeModal() {
               {detail.preferredPlan&&<div style={{fontSize:12,color:'var(--pkr-personal-accent,#f3dca9)',marginBottom:14,lineHeight:1.55}}>
                 Selected on the website: <strong>{detail.preferredPlan==='pro'?'Pro':'Starter'}</strong>. Review both plans before subscribing.
               </div>}
+              {billingReady&&!checkoutAvailable&&!billingError&&<p role="status">New subscriptions are not currently available. Existing billing records remain accessible.</p>}
+              {portalAvailable&&<button style={s.btn('ghost')} onClick={openPortal} disabled={!!loading}>View existing billing and invoices</button>}
               {/* Starter Plan */}
               <div style={s.planCard(detail.preferredPlan==='starter')}>
                 <div style={{display:'flex', justifyContent:'space-between', alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
@@ -176,7 +192,7 @@ export default function UpgradeModal() {
                   style={{...s.btn('ghost'), marginTop:12, padding:'9px 0', fontSize:12,
                     border:'1px solid var(--pkr-personal-line,rgba(201,168,76,0.25))', borderRadius:4, color:'var(--pkr-personal-accent,rgba(201,168,76,0.8))'}}
                   onClick={() => checkout('starter')}
-                  disabled={!!loading}
+                  disabled={!!loading||!checkoutAvailable||!billingReady}
                 >
                   {loading==='starter' ? 'Redirecting…' : 'Subscribe →'}
                 </button>
@@ -198,7 +214,7 @@ export default function UpgradeModal() {
                 <button
                   style={{...s.btn('gold'), marginTop:12, padding:'9px 0', fontSize:12, borderRadius:4}}
                   onClick={() => checkout('pro')}
-                  disabled={!!loading}
+                  disabled={!!loading||!checkoutAvailable||!billingReady}
                 >
                   {loading==='pro' ? 'Redirecting…' : 'Subscribe →'}
                 </button>
@@ -208,7 +224,7 @@ export default function UpgradeModal() {
                 fontSize:11, color:'var(--pkr-personal-muted,rgba(255,255,255,0.3))', textAlign:'center',
                 fontFamily:'DM Sans,sans-serif', marginTop:8, lineHeight:1.6,
               }}>
-                Paid monthly subscription · Cancel anytime · AUD pricing
+                Recurring monthly AUD price, inclusive of applicable GST. Cancel future renewals through billing management. Plan changes and refunds are subject to reviewed billing terms.
               </div>
             </>
           )}

@@ -30,7 +30,7 @@ export async function verify(config,request){
   if(live)require(account.charges_enabled===true&&account.details_submitted===true,'Live merchant onboarding incomplete');
   for(const [id,cents] of [[config.starter,999],[config.pro,1999]]){
     const p=await request('/prices/'+encodeURIComponent(id)+'?expand%5B%5D=product');
-    require(p?.id===id&&p.active===true&&p.livemode===live&&p.currency==='aud'&&p.unit_amount===cents&&
+    require(p?.id===id&&p.active===true&&p.livemode===live&&p.currency==='aud'&&p.unit_amount===cents&&p.tax_behavior==='inclusive'&&
       p.type==='recurring'&&p.billing_scheme==='per_unit'&&p.recurring?.interval==='month'&&p.recurring.interval_count===1&&
       p.recurring.usage_type==='licensed'&&p.recurring.trial_period_days==null&&p.custom_unit_amount==null&&
       p.transform_quantity==null&&p.product?.active===true&&p.product.livemode===live,'Subscription price or product does not match reviewed AUD monthly plan');
@@ -43,6 +43,7 @@ export async function verify(config,request){
   require(portals.length===1,'Default active customer portal missing');
   const f=portals[0].features||{};
   require(f.subscription_cancel?.enabled===true&&f.invoice_history?.enabled===true&&f.payment_method_update?.enabled===true,'Portal cancellation, invoice history or payment-method update missing');
+  require(f.subscription_cancel?.mode==='at_period_end'&&f.subscription_cancel?.proration_behavior==='none'&&f.subscription_update?.enabled===false,'Launch portal requires paid-period cancellation and no unreviewed plan changes');
   return {mode:config.mode,merchantIdentityVerified:true,audMonthlyPricesVerified:true,webhookEventConfigurationVerified:true,
     customerPortalConfigurationVerified:true,merchantPolicyApprovalVerified:false,taxAndInvoicePolicyVerified:false,
     actualWebhookDeliveryVerified:false,actualSandboxLifecycleVerified:false};

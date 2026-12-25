@@ -36,11 +36,13 @@ function fixture(){
   const customer={id:ids.customer,livemode:true,metadata:{pkr_user_id:ids.user}};
   const env={DB,PKR_ENV:'production',FRONTEND_URL:'https://mypkr.app',STRIPE_SECRET_KEY:'sk_live_synthetic_only',
     PKR_STRIPE_ACCOUNT_ID:ids.account,PKR_STRIPE_NEW_CHECKOUT_V1:'1',STRIPE_WEBHOOK_SECRET:'whsec_synthetic',
+    PKR_STRIPE_FINANCIAL_POLICY_APPROVED:'1',PKR_STRIPE_TAX_MODE:'not_registered',
     STRIPE_PRICE_STARTER:ids.starter,STRIPE_PRICE_PRO:ids.pro} as unknown as Env;
   const stripe:StripeRequest=vi.fn(async(path,method='GET',body?,key?)=>{
     if(path==='/account')return {id:accountId,country:'AU',charges_enabled:true,details_submitted:true};
+    if(path==='/tax_rates/txr_synthetic')return {id:'txr_synthetic',livemode:true,active:true,country:'AU',inclusive:true,percentage:10,tax_type:'gst',rate_type:'percentage'};
     if(path.startsWith('/prices/')){const id=path.split('/').pop();return {id,livemode:true,active:true,currency:'aud',
-      unit_amount:id===ids.starter?999:1999,type:'recurring',billing_scheme:'per_unit',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};}
+      unit_amount:id===ids.starter?999:1999,tax_behavior:'inclusive',type:'recurring',billing_scheme:'per_unit',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};}
     if(path==='/customers'&&method==='POST'){
       if(!key)throw Error('No customer idempotency key');
       if(!customers.has(key)){customers.set(key,customer);customerCreates++;}
@@ -55,7 +57,10 @@ function fixture(){
       if(!keys.has(key)){
         sessionCreates++;session={id:'cs_live_synthetic_'+sessionCreates,livemode:true,mode:'subscription',status:'open',
           customer:body.customer,metadata:{pkr_user_id:body['metadata[pkr_user_id]'],plan:body['metadata[plan]'],pkr_attempt_id:body['metadata[pkr_attempt_id]']},
-          url:'https://checkout.stripe.com/c/pay/synthetic-'+sessionCreates,subscription:null};
+          url:'https://checkout.stripe.com/c/pay/synthetic-'+sessionCreates,subscription:null,
+          currency:'aud',amount_total:body['metadata[plan]']==='starter'?999:1999,
+          total_details:{amount_tax:body['metadata[pkr_tax_mode]']==='au_gst_inclusive'?Math.round((body['metadata[plan]']==='starter'?999:1999)/11):0,amount_discount:0,amount_shipping:0}};
+        session.metadata.pkr_tax_mode=body['metadata[pkr_tax_mode]'];session.metadata.pkr_gst_rate=body['metadata[pkr_gst_rate]'];
         keys.set(key,session);
       }
       if(dropResponse){dropResponse=false;throw Error('Synthetic response lost');}
@@ -114,6 +119,16 @@ describe('isolated PKR checkout with synthetic Stripe and D1',()=>{
     await expect(f.checkout()).rejects.toMatchObject({status:503});
     f.subscriptions.push({id:'sub_synthetic',customer:ids.customer,livemode:true,status:'canceled'});
     await expect(f.checkout()).resolves.toContain('checkout.stripe.com');
+  });
+  it('requires explicit financial approval and a verified inclusive GST configuration',async()=>{
+    const f=fixture();f.env.PKR_STRIPE_FINANCIAL_POLICY_APPROVED=undefined;
+    await expect(f.checkout()).rejects.toMatchObject({status:503});expect(f.stripe).not.toHaveBeenCalled();
+    const g=fixture();g.env.PKR_STRIPE_TAX_MODE='au_gst_inclusive';g.env.PKR_STRIPE_GST_RATE_ID='txr_synthetic';
+    await expect(g.checkout()).resolves.toContain('checkout.stripe.com');
+    expect(g.session.amount_total).toBe(999);expect(g.session.total_details.amount_tax).toBe(91);
+    g.session.amount_total=1099;
+    await expect(g.checkout()).rejects.toMatchObject({status:503});
+    expect(g.sessionCreates).toBe(1);
   });
   it('rejects lookalike and insecure payment URLs',()=>{
     for(const url of ['https://checkout.stripe.com.evil.test/a','https://user@checkout.stripe.com/a','http://checkout.stripe.com/a','https://checkout.stripe.com:444/a'])

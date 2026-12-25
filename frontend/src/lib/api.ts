@@ -397,6 +397,7 @@ export interface PlanStatus {
   plan_expires_at: number | null;
   is_active: boolean;
   has_payment: boolean;
+  billing_portal_available?:boolean;
   new_checkout_available?:boolean;
   max_groups: number | null;
   max_seats: number;
@@ -414,6 +415,9 @@ export interface User {
   is_active: boolean;
   free_game_available?:boolean;
   free_game_in_progress?:boolean;
+  has_payment?:boolean;
+  billing_portal_available?:boolean;
+  plan_expires_at?:number|null;
 }
 
 export interface Event {
