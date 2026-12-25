@@ -98,8 +98,12 @@ function DashboardInner() {
     if (outcome==='accepted') setShowInstallBanner(false);
   }
 
-  const checkoutReturn=returnKind(searchParams);
-  const dismissCheckoutReturn=()=>window.history.replaceState(window.history.state,'',withoutQueryKeys(window.location.href,['upgraded','upgrade_cancelled']));
+  const [dismissedReturn,setDismissedReturn]=useState(false);
+  const checkoutReturn=dismissedReturn?null:returnKind(searchParams);
+  const dismissCheckoutReturn=()=>{
+    setDismissedReturn(true);
+    router.replace(withoutQueryKeys(window.location.href,['upgraded','upgrade_cancelled']),{scroll:false});
+  };
 
   useEffect(()=>{
     async function init() {

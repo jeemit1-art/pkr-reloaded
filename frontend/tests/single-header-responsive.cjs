@@ -483,7 +483,7 @@ async function check(engine,size){
     'synthetic-only-session','The account navigation lost its approved session');
   await page.locator('.pkr-account-plan').waitFor({state:'visible'});
   assert.equal((await page.locator('.pkr-account-plan').innerText()).trim(),
-    'Plan: LIFETIME','Account must retain the member plan');
+    'Lifetime host access','Account must retain the lifetime entitlement label');
   if(size.containedScenario)await installedNavigation(page,size,returnOffset,engine.name());
   assert.deepEqual(problems,[]);
   console.log('PASS '+engine.name()+' '+size.name+' single header, account access and overflow'+
