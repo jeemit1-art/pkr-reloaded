@@ -61,6 +61,8 @@ async function compute(host:Host,input:Input,stripe:StripeRequest,prices:Record<
   if(current&&terminalSubscription(actual.status))return {plan:'trial',subscription:null,expires:null};
   const paid=verifiedPaidSubscription(actual,host.id,host.stripe_customer_id,prices,now);
   if(!paid){
+    if(actual.status==='active'&&actual.latest_invoice?.status==='paid')return retry('Paid subscription evidence requires review');
+    if(actual.status==='active'&&current)return unchanged(host);
     // Initial unpaid or incomplete subscriptions remain unattached. A paid
     // invoice or later subscription update can recover without Checkout order.
     if(current)return {plan:'trial',subscription:input.subscription,expires:Math.min(host.plan_expires_at??now-1,now-1)};

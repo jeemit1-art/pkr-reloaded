@@ -1,4 +1,5 @@
 import {effectiveHostAccess} from '../billing-entitlement';
+import {liveBillingConfigured} from '../billing-stripe';
 // worker/src/routes/auth.ts
 // FULL REPLACEMENT — adds plan fields to /me, initialises trial on signup
 import { Hono } from 'hono';
@@ -294,7 +295,7 @@ auth.get('/me', authMiddleware, async (c) => {
     free_game_available:freeAvailable,
     free_game_in_progress:freeGameInProgress,
     has_payment: !!user.stripe_customer_id&&!!user.stripe_subscription_id,
-    billing_portal_available: c.env.PKR_ENV==='production'&&!!user.stripe_customer_id?.startsWith('cus_'),
+    billing_portal_available: liveBillingConfigured(c.env)&&!!user.stripe_customer_id?.startsWith('cus_'),
     // Computed limits
     max_groups: access.max_groups,
     max_seats: access.max_seats,

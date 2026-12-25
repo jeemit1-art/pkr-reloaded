@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {loadConfig,verify,main} from './verify-stripe-launch.mjs';
-const env={PKR_STRIPE_VERIFY_MODE:'live',PKR_STRIPE_ACCOUNT_ID:'acct_synthetic',STRIPE_SECRET_KEY:'rk_live_synthetic',
+const env={PKR_STRIPE_TAX_MODE:'not_registered',PKR_STRIPE_VERIFY_MODE:'live',PKR_STRIPE_ACCOUNT_ID:'acct_synthetic',STRIPE_SECRET_KEY:'rk_live_synthetic',
   STRIPE_PRICE_STARTER:'price_starter',STRIPE_PRICE_PRO:'price_pro',PKR_STRIPE_EXPECTED_WEBHOOK_URL:'https://pkr-reloaded-worker.jeemit1.workers.dev/billing/webhook'};
 const c=loadConfig(env);
 const list=data=>({object:'list',data,has_more:false});
@@ -21,4 +21,9 @@ for(const change of [(p,v)=>p==='/account'?{...v,id:'acct_wrong'}:v,(p,v)=>p.sta
   await assert.rejects(verify(c,async p=>change(p,response(p))));
 let calls=0;
 await main(env,async(url,options)=>{calls++;assert.equal(options.method,'GET');assert.equal(options.redirect,'error');return new Response(JSON.stringify(response(url.slice('https://api.stripe.com/v1'.length))));});
-assert.equal(calls,5);console.log('PASS read-only merchant identity, mode, AUD prices, webhook events and portal configuration');
+assert.equal(calls,5);
+const gst=loadConfig({...env,PKR_STRIPE_TAX_MODE:'au_gst_inclusive',PKR_STRIPE_GST_RATE_ID:'txr_synthetic'});
+const rate={id:'txr_synthetic',livemode:true,active:true,country:'AU',inclusive:true,percentage:10,tax_type:'gst',rate_type:'percentage'};
+assert.equal((await verify(gst,async p=>p==='/tax_rates/txr_synthetic'?rate:response(p))).configuredTaxModeVerified,true);
+await assert.rejects(verify(gst,async p=>p==='/tax_rates/txr_synthetic'?{...rate,inclusive:false}:response(p)));
+assert.throws(()=>loadConfig({...env,PKR_STRIPE_TAX_MODE:undefined}));console.log('PASS read-only merchant identity, mode, AUD prices, webhook events and portal configuration');
