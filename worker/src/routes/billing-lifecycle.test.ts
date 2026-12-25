@@ -21,7 +21,7 @@ function fixture(){
     id:'sub_synthetic',created:now()-60,livemode:true,status:'active',
     customer:'cus_synthetic',metadata:{pkr_user_id:'synthetic-host',plan:'starter'},
     items:{data:[{current_period_end:now()+86400,quantity:1,
-      price:{id:prices.starter,currency:'aud',unit_amount:999,recurring:{interval:'month'}}}]},
+      price:{id:prices.starter,currency:'aud',unit_amount:999,type:'recurring',billing_scheme:'per_unit',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}}}]},
     latest_invoice:{id:'in_synthetic',status:'paid',amount_paid:999},
   };
   const DB={
@@ -30,7 +30,7 @@ function fixture(){
         bind(...values:any[]){
           return {
             async first(){
-              if(sql.includes('SELECT stripe_customer_id,stripe_subscription_id FROM users WHERE id=?'))
+              if(sql.includes('SELECT stripe_customer_id,stripe_subscription_id,plan FROM users WHERE id=?'))
                 return values[0]==='synthetic-host'?{...user}:null;
               if(sql.includes('SELECT id FROM users WHERE stripe_subscription_id=?'))
                 return values[0]===user.stripe_subscription_id?{id:'synthetic-host'}:null;
@@ -38,13 +38,15 @@ function fixture(){
             },
             async run(){
               if(sql.startsWith('UPDATE users SET plan=?,plan_expires_at=?,stripe_subscription_id=?')){
-                user.plan=values[0];user.plan_expires_at=values[1];user.stripe_subscription_id=values[2];
+                if(user.plan!=='lifetime'&&user.stripe_customer_id===values[4]&&user.stripe_subscription_id===values[5]){
+                  user.plan=values[0];user.plan_expires_at=values[1];user.stripe_subscription_id=values[2];
+                }
               }else if(sql.includes("UPDATE users SET plan='trial',plan_expires_at=?")){
-                if(user.stripe_subscription_id===values[2]){
+                if(user.plan!=='lifetime'&&user.stripe_subscription_id===values[2]&&user.stripe_customer_id===values[3]){
                   user.plan='trial';user.plan_expires_at=values[0];
                 }
               }else if(sql.includes("UPDATE users SET plan='trial',stripe_subscription_id=NULL")){
-                if(user.stripe_subscription_id===values[1]){
+                if(user.plan!=='lifetime'&&user.stripe_subscription_id===values[1]&&user.stripe_customer_id===values[2]){
                   user.plan='trial';user.stripe_subscription_id=null;user.plan_expires_at=null;
                 }
               }else throw Error('Unexpected synthetic SQL: '+sql);
@@ -55,7 +57,7 @@ function fixture(){
       };
     },
   };
-  const env:any={DB,PKR_ENV:'production',STRIPE_WEBHOOK_SECRET:secret,
+  const env:any={DB,PKR_ENV:'production',FRONTEND_URL:'https://mypkr.app',STRIPE_WEBHOOK_SECRET:secret,
     STRIPE_SECRET_KEY:'sk_live_synthetic_test_only',STRIPE_PRICE_STARTER:prices.starter,
     STRIPE_PRICE_PRO:prices.pro};
   vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
@@ -65,7 +67,7 @@ function fixture(){
     throw Error('Unexpected external request: '+url);
   }));
   async function send(type:string,object:any,overrideSignature?:string){
-    const payload=JSON.stringify({id:'evt_synthetic',type,data:{object}});
+    const payload=JSON.stringify({id:'evt_synthetic',livemode:true,type,data:{object:{livemode:true,customer:'cus_synthetic',...object}}});
     return billing.request('https://isolated.invalid/webhook',{
       method:'POST',headers:{'Content-Type':'application/json',
         'stripe-signature':overrideSignature??await signature(payload)},body:payload,
@@ -126,6 +128,18 @@ describe('paid Stripe webhook lifecycle with only synthetic events',()=>{
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(f.user.plan).toBe('trial');
     expect(f.user.stripe_subscription_id).toBeNull();
+  });
+  it('never downgrades or replaces a grandfathered lifetime account',async()=>{
+    const f=fixture();f.user.plan='lifetime';f.user.stripe_subscription_id='sub_synthetic';
+    await f.send('checkout.session.completed',{mode:'subscription',payment_status:'paid',subscription:'sub_synthetic',metadata:{pkr_user_id:'synthetic-host'}});
+    await f.send('customer.subscription.deleted',{id:'sub_synthetic',metadata:{pkr_user_id:'synthetic-host'}});
+    expect(f.user.plan).toBe('lifetime');
+    expect(f.user.stripe_subscription_id).toBe('sub_synthetic');
+  });
+  it('ignores a cancellation from a different customer even when the subscription ID matches',async()=>{
+    const f=fixture();f.user.plan='starter';f.user.stripe_subscription_id='sub_synthetic';
+    await f.send('customer.subscription.deleted',{id:'sub_synthetic',customer:'cus_other',metadata:{pkr_user_id:'synthetic-host'}});
+    expect(f.user.plan).toBe('starter');
   });
   it('rejects invalid webhook signatures without changing the account',async()=>{
     const f=fixture();

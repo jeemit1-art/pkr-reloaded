@@ -105,6 +105,7 @@ def main():
     connection.executescript((ROOT / 'migrations/20261213_native_oauth.sql').read_text(encoding='utf-8'))
     connection.executescript((ROOT / 'migrations/20261213_hand_blind_terms.sql').read_text(encoding='utf-8'))
     connection.executescript((ROOT / 'migrations/20261213_hand_ante_terms.sql').read_text(encoding='utf-8'))
+    connection.executescript((ROOT / 'migrations/20261225_billing_checkout_attempts.sql').read_text(encoding='utf-8'))
     checked = 0
     dynamic = []
     problems = []

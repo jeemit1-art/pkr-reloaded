@@ -51,6 +51,10 @@ export interface Env {
   VAPID_PRIVATE_KEY: string;
   VAPID_EMAIL: string;
   STRIPE_SECRET_KEY: string;       // sk_live_... or sk_test_...
+  PKR_STRIPE_NEW_CHECKOUT_V1?: string; // explicitly enabled only after merchant and sandbox acceptance
+  PKR_STRIPE_ACCOUNT_ID?: string; // approved PKR merchant, never a different business
+  STRIPE_PRICE_STARTER?: string;
+  STRIPE_PRICE_PRO?: string;
   STRIPE_WEBHOOK_SECRET: string;   // whsec_...
 }
 
