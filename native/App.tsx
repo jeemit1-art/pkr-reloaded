@@ -19,6 +19,8 @@ import {verifyGames,savedDate} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
 import PrivacyWorkspace from './src/PrivacyWorkspace';
+import MembershipWorkspace from './src/MembershipWorkspace';
+import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
@@ -57,6 +59,7 @@ function Workspace(){
  const {s,palette}=useThemeStyles(styles);
 
  const [lost,setLost]=useState(false);
+ const [membership,setMembership]=useState<Membership|null>(null),[membershipVerified,setMembershipVerified]=useState(false),[membershipChecking,setMembershipChecking]=useState(false);
  const [ready,setReady]=useState(false),[account,setAccount]=useState<{person:Player;rooms:Room[]}|null>(null);
  const [selected,setSelected]=useState(''),[screen,setScreen]=useState<Screen>('home');
  const [snapshot,setSnapshot]=useState<Snapshot>(emptySnapshot),[draft,setDraft]=useState<Draft>(emptyDraft);
@@ -85,15 +88,18 @@ function Workspace(){
  const loadAccount=useCallback(async()=>{
   if(signingOut.current)return;
   const request=++accountRequest.current,valid=()=>!signingOut.current&&request===accountRequest.current;
+  setMembershipChecking(true);setMembershipVerified(false);
   try{
    const token=await getSession();
    if(!valid())return;
-   if(!token){setLost(false);setAccount(null);setSelected('');setSnapshot(emptySnapshot);return}
+   if(!token){setMembership(null);setLost(false);setAccount(null);setSelected('');setSnapshot(emptySnapshot);return}
    const [person,list]=await Promise.all([getMe(),getRooms()]);
    if(!valid())return;
    if(!person?.id||typeof person.name!=='string'||!Array.isArray(list))throw Error('Account records could not be verified.');
    const approved=list.filter(r=>r&&typeof r.id==='string'&&r.status!=='ended'&&['host','cohost','member'].includes(r.role||''));
    const target=pendingNotification.current;pendingNotification.current='';
+   const verifiedMembership=parseMembership(person,person.id);
+   setMembership(verifiedMembership);setMembershipVerified(verifiedMembership!==null);
    setLost(false);setAccount({person,rooms:approved});
    void ensureApprovedDeviceSession().catch(()=>{});
    setSelected(old=>approved.some(r=>r.id===target)?target:approved.some(r=>r.id===old)?old:approved[0]?.id||'');
@@ -101,10 +107,11 @@ function Workspace(){
    setMessage('');
   }catch(e){
    if(!valid())return;
+   setMembership(null);setMembershipVerified(false);
    setLost(e instanceof OfflineRead);
    if(isExpiredSession(e)){await clearSession();if(valid()){setAccount(null);setSelected('');setSnapshot(emptySnapshot)}}
    if(valid())setMessage(errorText(e));
-  }finally{if(valid())setReady(true)}
+  }finally{if(valid()){setMembershipChecking(false);setReady(true)}}
  },[]);
  useEffect(()=>{
   const notification=()=>setRefreshKey(k=>k+1);
@@ -257,7 +264,7 @@ function Workspace(){
  }
  async function signOut(){
   if(actionLock.current||signingOut.current)return;
-  signingOut.current=true;accountRequest.current++;roomRequest.current++;setBusy(true);
+  signingOut.current=true;accountRequest.current++;roomRequest.current++;setMembership(null);setMembershipVerified(false);setMembershipChecking(false);setBusy(true);
   let warning=false;
   try{
    const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);
@@ -374,7 +381,7 @@ function Workspace(){
      </Panel></>}
     </>}
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
-    {me&&<><Panel title="Account settings"><Body>Use the Google account linked to your original PKR profile. Only phone-only approved members need to link Google once.</Body><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></Panel><PrivacyWorkspace key={me.id}/></>}
+    {me&&<><Panel title="Account settings"><Body>Use the Google account linked to your original PKR profile. Only phone-only approved members need to link Google once.</Body><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></Panel><MembershipWorkspace key={'membership:'+me.id} accountId={me.id} snapshot={membership} verified={membershipVerified} checking={membershipChecking} onRefresh={()=>void loadAccount()}/><PrivacyWorkspace key={me.id}/></>}
     <Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/>
     <Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','You can sign in again with Google or recover your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable>
     <Text style={s.footer}>PKR · Private club management</Text>

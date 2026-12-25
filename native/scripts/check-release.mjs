@@ -3,12 +3,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {storeBillingGate} from './store-billing-gate.mjs';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const channel=process.env.PKR_RELEASE_CHANNEL||process.argv[2]||'';
 if(!channel){console.log('PKR local/pilot build: store signing preflight not requested.');process.exit(0);}
 const fail=m=>{console.error(m);process.exit(1);};
 const eas=JSON.parse(fs.readFileSync(path.join(root,'eas.json'),'utf8'));
 if(!['testflight','playtest','production'].includes(channel))fail('Unknown PKR store build profile.');
+let source=process.env.EAS_BUILD_GIT_COMMIT_HASH||'';
+try{
+ const head=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+ if(source&&source!==head)fail('EAS source and local checkout differ.');
+ source=head;
+ const dirty=execFileSync('git',['status','--porcelain','--untracked-files=no'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+ if(dirty)fail('Store release requires a clean reviewed checkout.');
+}catch{if(!source)fail('Exact store source could not be verified.');}
+try{storeBillingGate(process.env,channel,source);}catch(e){fail(e instanceof Error?e.message:'Store policy evidence could not be verified.');}
 const profile=eas.build[channel];
 if(profile.distribution!=='store'||profile.env.PKR_RELEASE_CHANNEL!==channel)fail('Invalid store build profile.');
 const actual=(process.env.EXPO_PUBLIC_API_URL||profile.env.EXPO_PUBLIC_API_URL).replace(/\/$/,'');
@@ -25,4 +36,4 @@ if(lock.name!==pkg.name||lock.version!==pkg.version||!lock.packages?.[''])fail('
 for(const group of ['dependencies','devDependencies'])for(const [name,version] of Object.entries(pkg[group]||{})){
  if(lock.packages[''][group]?.[name]!==version)fail('Native lockfile dependency mismatch: '+name);
 }
-console.log('PKR '+channel+' configuration preflight passed. Signing, store policy and device testing remain separate release gates.');
+console.log('PKR '+channel+' configuration and operator-attested policy preflight passed. Actual platform review, signing and device testing remain separate release gates.');

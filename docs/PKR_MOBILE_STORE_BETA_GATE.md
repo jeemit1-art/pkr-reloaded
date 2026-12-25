@@ -10,6 +10,10 @@ This checklist is for engineering, owner and reviewer sign-off. It does not repr
 - Do not enable live native push before device testing and APNs/FCM credentials are verified.
 - Store beta review is not an exemption from Apple/Google real-money gaming and companion-app rules. Describe actual buy-in, payout and settlement-record features accurately. No bets or funds are transferred by PKR; assess the actual features and local legal eligibility before any store submission, including external beta. Do not disguise monetary features or use a remote feature switch to evade review.
 
+## CL07 — native billing classification gate
+
+The currently implemented native membership screen is read-only and uses signed-in server account status. Do not start native purchases, show web checkout links, or claim purchase restoration. Before any store-signed profile, record the actual platform determination and exact reviewed source under docs/PKR_NATIVE_SUBSCRIPTION_ARCHITECTURE.md. A private non-store staging APK and unsigned bundles remain available for internal engineering acceptance. The preflight cannot itself verify the authenticity of operator evidence. Review existing browser navigation rather than assuming the absence of a purchase button establishes compliance.
+
 ## Owner action needed before first signed beta
 
 1. Active Apple Developer Program membership for TestFlight and/or verified Google Play Console account for Android.
@@ -21,9 +25,9 @@ This checklist is for engineering, owner and reviewer sign-off. It does not repr
 
 From native/ with the owner account authenticated and EAS CLI installed:
 
-- `npm run release:check -- testflight`; `eas build --platform ios --profile testflight`; after inspecting the signed staging build, `eas submit --platform ios --profile testflight`.
-- `npm run release:check -- playtest`; `eas build --platform android --profile playtest`. Upload the signed staging AAB to the staging Play app internal testing track. Do not select production.
-- `npm run release:check -- production` and production builds only after staging acceptance, legal/policy clearance, privacy/account deletion, store metadata and approved production signing. Store submission/publication requires a separate owner decision.
+- `PKR_NATIVE_BUILD_PLATFORM=ios npm run release:check -- testflight`; `eas build --platform ios --profile testflight`; after inspecting the signed staging build, `eas submit --platform ios --profile testflight`.
+- `PKR_NATIVE_BUILD_PLATFORM=android npm run release:check -- playtest`; `eas build --platform android --profile playtest`. Upload the signed staging AAB to the staging Play app internal testing track. Do not select production.
+- `PKR_NATIVE_BUILD_PLATFORM=ios npm run release:check -- production` (or `android` for Play) and production builds only after staging acceptance, legal/policy clearance, privacy/account deletion, store metadata and approved production signing. Store submission/publication requires a separate owner decision.
 
 ## Acceptance matrix (not yet signed off)
 

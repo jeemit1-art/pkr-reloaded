@@ -36,7 +36,9 @@ billing.get('/plan', authMiddleware, async (c) => {
   const freeGameInProgress=!!priorFree&&['scheduled','lobby','active'].includes(priorFree.status);
 
   return c.json({
+    id:user.id,
     plan: effectivePlan,
+    access_checked_at:now,
     trial_active: trialActive,
     trial_days_left: trialDaysLeft,
     trial_end: trialEnd,

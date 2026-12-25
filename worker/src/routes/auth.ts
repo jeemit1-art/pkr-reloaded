@@ -288,6 +288,7 @@ auth.get('/me', authMiddleware, async (c) => {
     name: user.name,
     avatar_url: user.avatar_url,
     plan: effectivePlan,
+    access_checked_at:now,
     trial_active: trialActive,
     trial_days_left: trialDaysLeft,
     trial_end: trialEnd,

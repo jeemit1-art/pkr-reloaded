@@ -303,7 +303,7 @@ export function finishNativeGoogle(url:string):Promise<boolean>{
   }finally{if(!stored)void revokeCredential(credentials.refreshToken)}
  })
 }
-export type NativeHostAccess={plan:'trial'|'starter'|'pro'|'lifetime';is_active:boolean;max_groups:number|null;max_seats:number;free_game_available?:boolean;free_game_in_progress?:boolean;has_payment:boolean;plan_expires_at:number|null};
+export type NativeHostAccess={id:string;access_checked_at:number;plan:'trial'|'starter'|'pro'|'lifetime';is_active:boolean;max_groups:number|null;max_seats:number;free_game_available?:boolean;free_game_in_progress?:boolean;has_payment:boolean;plan_expires_at:number|null};
 export const getMe=()=>raw<Player&NativeHostAccess>('/auth/me');
 // Read the same server-authoritative access state as web; no native purchase link or local unlock.
 export const getHostAccess=()=>raw<NativeHostAccess>('/billing/plan');
