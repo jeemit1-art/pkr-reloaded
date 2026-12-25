@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {storeBillingGate} from './store-billing-gate.mjs';
+import {verifyAt} from './verify-reviewed-lock.mjs';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const channel=process.env.PKR_RELEASE_CHANNEL||process.argv[2]||'';
 if(!channel){console.log('PKR local/pilot build: store signing preflight not requested.');process.exit(0);}
@@ -30,10 +31,13 @@ if(!id||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
 if(app.extra?.eas?.projectId&&app.extra.eas.projectId!==id)fail('EAS project ID does not match app.json.');
 const lockPath=path.join(root,'package-lock.json');
 if(!fs.existsSync(lockPath))fail('Commit the reviewed native package-lock.json before store signing.');
-const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
-const lock=JSON.parse(fs.readFileSync(lockPath,'utf8'));
-if(lock.name!==pkg.name||lock.version!==pkg.version||!lock.packages?.[''])fail('Native lockfile does not match the application version.');
-for(const group of ['dependencies','devDependencies'])for(const [name,version] of Object.entries(pkg[group]||{})){
- if(lock.packages[''][group]?.[name]!==version)fail('Native lockfile dependency mismatch: '+name);
+try{verifyAt(root);}catch(e){fail(e.message);}
+try{
+ const tracked=execFileSync('git',['ls-files','--error-unmatch','package-lock.json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+ if(!tracked)fail('The reviewed lock must be committed before store signing.');
+}catch{
+ // EAS can run from an archive without Git metadata. Require the local
+ // reviewed source preflight first; never use a regenerated lock.
+ if(!process.env.EAS_BUILD_GIT_COMMIT_HASH)fail('The reviewed lock must be tracked before store signing.');
 }
 console.log('PKR '+channel+' configuration and operator-attested policy preflight passed. Actual platform review, signing and device testing remain separate release gates.');

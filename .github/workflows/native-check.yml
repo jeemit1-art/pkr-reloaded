@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   native-check:
     runs-on: ubuntu-latest
@@ -25,13 +26,16 @@ jobs:
       - name: Test native records with fictional data (no API or credentials)
         working-directory: native
         run: npm test
-      - name: Resolve native dependency lock and clean install
+      - name: Restore and verify exact reviewed native dependency lock
+        working-directory: native
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prepare-reviewed-lock.sh
+      - name: Clean install from reviewed lock
         working-directory: native
         run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          fi
           npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
       - name: Verify installed Expo SDK dependencies
         working-directory: native
         run: npx --no-install expo install --check
