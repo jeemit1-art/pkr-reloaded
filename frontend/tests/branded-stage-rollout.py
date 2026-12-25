@@ -65,6 +65,23 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):m.attach(read,"mypkr.app",result)
         with self.assertRaises(ValueError):m.attach(read,"api-staging.mypkr.app",result)
         with self.assertRaises(ValueError):m.attach(read,"staging.mypkr.app",{})
+    def test_provider_40_hex_domain_id(self):
+        rows=[]
+        actual="d29b73eb9b213b54d88909b7a525dff3e95d444d"
+        def read(method,path,body=None):
+            if method=="GET" and path==m.DPATH:return {"result":rows[:]}
+            if method=="GET" and path==m.ZPATH+"/dns_records?per_page=100":
+                return {"result":[],"result_info":{"total_count":0}}
+            self.assertEqual((method,path),("PUT",m.DPATH))
+            row={**body,"id":actual,"enabled":True,"previews_enabled":False}
+            rows.append(row)
+            return {"result":row}
+        result=m.attach(read,"api-staging.mypkr.app",{})
+        self.assertEqual(result["api-staging.mypkr.app"]["id"],actual)
+        self.assertIsNotNone(m.DOMAIN_ID.fullmatch("f"*32))
+        self.assertIsNotNone(m.DOMAIN_ID.fullmatch("01234567-89ab-cdef-0123-456789abcdef"))
+        for bad in ("", "a"*39, "a"*41, "-"*36, "../production"):
+            self.assertIsNone(m.DOMAIN_ID.fullmatch(bad))
     def test_active_version(self):
         def read(method,path):
             self.assertEqual(path,m.SCRIPTS+"/"+m.API+"/deployments")

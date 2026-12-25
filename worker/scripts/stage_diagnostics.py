@@ -21,6 +21,7 @@ LABELS=frozenset((
     "branded_frontend_dry_run","branded_frontend_publish","branded_api_publish",
     "branded_attach_api","branded_attach_frontend","branded_public_checks","branded_preflight",
     "branded_cli","branded_head","branded_settings_match",
+    "branded_existing_api_health","branded_hosted_frontend_suite","branded_legacy_api_suite",
 ))
 CODES=frozenset(("REJECTED","INVALID_DATA","IO_ERROR","TIMEOUT","COMMAND_FAILED","UNEXPECTED"))
 class ReadFailure(RuntimeError):
