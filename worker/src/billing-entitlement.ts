@@ -43,3 +43,15 @@ export function isConfiguredAudPrice(price:any,plan:PaidPlan):boolean{
     price.unit_amount===HOST_PRICES[plan]&&
     monthlyTerms(price);
 }
+
+/** One effective host access calculation for web, native and API guards.
+ * Expiration is computed on reads, never persisted by an unauthoritative GET.
+ */
+export function effectiveHostAccess(user:{plan:string;stripe_subscription_id:string|null;plan_expires_at:number|null},now:number){
+  const paid=(user.plan==='starter'||user.plan==='pro')&&
+    typeof user.stripe_subscription_id==='string'&&/^sub_[A-Za-z0-9_]+$/.test(user.stripe_subscription_id)&&
+    Number.isSafeInteger(user.plan_expires_at)&&Number(user.plan_expires_at)>now;
+  const plan:PaidPlan|'trial'|'lifetime'=user.plan==='lifetime'?'lifetime':paid?user.plan as PaidPlan:'trial';
+  const premium=plan==='pro'||plan==='lifetime';
+  return {plan,is_active:plan!=='trial',max_groups:premium?null:1,max_seats:premium?15:9};
+}

@@ -3,7 +3,8 @@
 import { Hono } from 'hono';
 import { Env, User } from '../types';
 import { authMiddleware,freeFirstGameEligible } from '../middleware';
-import {verifiedPaidSubscription,type PaidPlan} from '../billing-entitlement';
+import {type PaidPlan} from '../billing-entitlement';
+import {reconcileBillingEvent,parseBillingEvent,BillingRetry} from '../billing-lifecycle';
 import {createHostCheckout,readHost} from '../billing-checkout';
 import {BillingBlocked,liveBillingConfigured,newCheckoutConfigured,stripeClient,requireCustomer,providerUrl,stripeId,validId} from '../billing-stripe';
 
@@ -117,101 +118,23 @@ billing.post('/webhook', async (c) => {
   const valid = await verifyStripeSignature(body, sig, c.env.STRIPE_WEBHOOK_SECRET);
   if (!valid) return c.json({ error: 'Invalid signature' }, 400);
 
-  let event:{id?:string;type:string;livemode?:boolean;account?:string;data:{object:any}};
-  try{event=JSON.parse(body);}catch{return c.json({error:'Invalid webhook payload'},400);}
-  if(!validId(event?.id,'evt_')||event.livemode!==true||typeof event.type!=='string'||
-     !event.data?.object||typeof event.data.object!=='object'||event.account)
-    return c.json({error:'Invalid direct live webhook event'},400);
+  let event:unknown;
+  try{event=JSON.parse(body);parseBillingEvent(event,true);}
+  catch{return c.json({error:'Invalid direct live webhook event'},400);}
   const stripe=stripeClient(c.env);
-  if(c.env.PKR_STRIPE_ACCOUNT_ID){
-    const account=await stripe('/account');
-    if(account?.id!==c.env.PKR_STRIPE_ACCOUNT_ID)return c.json({error:'PKR merchant could not be verified.'},503);
+  try{
+    if(c.env.PKR_STRIPE_ACCOUNT_ID){
+      const account=await stripe('/account');
+      if(account?.id!==c.env.PKR_STRIPE_ACCOUNT_ID)return c.json({error:'PKR merchant could not be verified.'},503);
+    }
+    const priceIds:Record<PaidPlan,string|undefined>={starter:c.env.STRIPE_PRICE_STARTER,pro:c.env.STRIPE_PRICE_PRO};
+    await reconcileBillingEvent(c.env.DB,stripe,priceIds,event,true);
+    return c.json({ok:true});
+  }catch(error){
+    // A non-2xx response deliberately asks Stripe to redeliver. Never
+    // acknowledge a provider or database failure as a processed payment.
+    return c.json({error:'Subscription reconciliation temporarily unavailable.',code:error instanceof BillingRetry?'BILLING_RETRY':'BILLING_UNAVAILABLE'},503);
   }
-  const now=Math.floor(Date.now()/1000);
-  const priceIds:Record<PaidPlan,string|undefined>={
-    starter:c.env.STRIPE_PRICE_STARTER,pro:c.env.STRIPE_PRICE_PRO,
-  };
-
-  async function refreshSubscription(userId:string,subId:string,allowNew=false,customerFromCheckout?:string){
-    const user=await c.env.DB.prepare(
-      'SELECT stripe_customer_id,stripe_subscription_id,plan FROM users WHERE id=?'
-    ).bind(userId).first<{stripe_customer_id:string|null;stripe_subscription_id:string|null;plan:string}>();
-    if(!validId(subId,'sub_')||!user?.stripe_customer_id||user.plan==='lifetime')return;
-    if(customerFromCheckout&&customerFromCheckout!==user.stripe_customer_id)return;
-    if(!allowNew&&user.stripe_subscription_id!==subId)return;
-    const actual=await stripe('/subscriptions/'+encodeURIComponent(subId)+'?expand%5B%5D=latest_invoice');
-    // Stripe's current record is authoritative; delayed/replayed webhook bodies
-    // cannot reactivate a canceled or unpaid subscription.
-    if(actual?.id!==subId||actual.livemode!==true||stripeId(actual.customer)!==user.stripe_customer_id||
-        actual.metadata?.pkr_user_id!==userId)
-      throw new Error('Stripe subscription identity or live mode could not be verified');
-    const entitlement=verifiedPaidSubscription(
-      actual,userId,user.stripe_customer_id,priceIds,now
-    );
-    if(entitlement){
-      if(allowNew&&user.stripe_subscription_id&&user.stripe_subscription_id!==subId){
-        // A delayed Checkout event cannot replace a newer paid subscription.
-        const previous=await stripe('/subscriptions/'+encodeURIComponent(user.stripe_subscription_id));
-        // Do not replace a non-terminal previous subscription even if a second
-        // Checkout event arrives; the duplicate must be resolved with support.
-        if(previous?.id!==user.stripe_subscription_id||previous.livemode!==true||
-           stripeId(previous.customer)!==user.stripe_customer_id||
-           !['canceled','incomplete_expired'].includes(previous.status)||
-           Number(previous.created)>=Number(actual.created))return;
-      }
-      await c.env.DB.prepare(
-        "UPDATE users SET plan=?,plan_expires_at=?,stripe_subscription_id=? WHERE id=? AND stripe_customer_id=? AND stripe_subscription_id IS ? AND plan<>'lifetime'"
-      ).bind(entitlement.plan,entitlement.periodEnd,subId,userId,user.stripe_customer_id,user.stripe_subscription_id).run();
-    }else if(!allowNew&&user.stripe_subscription_id===subId){
-      await c.env.DB.prepare(
-        "UPDATE users SET plan='trial',plan_expires_at=? WHERE id=? AND stripe_subscription_id=? AND stripe_customer_id=? AND plan<>'lifetime'"
-      ).bind(now-1,userId,subId,user.stripe_customer_id).run();
-    }
-  }
-
-  switch(event.type){
-    case 'checkout.session.completed':{
-      const session=event.data.object;
-      if(session.mode!=='subscription'||session.payment_status!=='paid'||session.livemode!==true)break;
-      const userId=session.metadata?.pkr_user_id;
-      const subId=typeof session.subscription==='string'?session.subscription:session.subscription?.id;
-      const customer=typeof session.customer==='string'?session.customer:session.customer?.id;
-      if(userId&&subId&&customer)
-        await refreshSubscription(userId,subId,true,customer);
-      break;
-    }
-    case 'customer.subscription.updated':
-    case 'customer.subscription.created':{
-      const sub=event.data.object;
-      if(sub.metadata?.pkr_user_id&&sub.id)
-        await refreshSubscription(sub.metadata.pkr_user_id,sub.id);
-      break;
-    }
-    case 'customer.subscription.deleted':{
-      const sub=event.data.object;
-      const customer=stripeId(sub.customer);
-      if(sub.metadata?.pkr_user_id&&validId(sub.id,'sub_')&&validId(customer,'cus_')&&sub.livemode===true)
-        await c.env.DB.prepare(
-          "UPDATE users SET plan='trial',stripe_subscription_id=NULL,plan_expires_at=NULL WHERE id=? AND stripe_subscription_id=? AND stripe_customer_id=? AND plan<>'lifetime'"
-        ).bind(sub.metadata.pkr_user_id,sub.id,customer).run();
-      break;
-    }
-    case 'invoice.paid':
-    case 'invoice.payment_failed':{
-      const invoice=event.data.object;
-      const subId=invoice.subscription||invoice.parent?.subscription_details?.subscription;
-      const id=typeof subId==='string'?subId:subId?.id;
-      if(id){
-        const current=await c.env.DB.prepare(
-          'SELECT id FROM users WHERE stripe_subscription_id=?'
-        ).bind(id).first<{id:string}>();
-        if(current)await refreshSubscription(current.id,id);
-      }
-      break;
-    }
-  }
-
-  return c.json({ ok: true });
 });
 
 // ── Stripe webhook signature verification ─────────────────────────────────────
@@ -220,8 +143,7 @@ billing.post('/webhook', async (c) => {
  * tolerance and cryptographic HMAC verification (instead of a string equality
  * comparison). Accept multiple v1 signatures to support secret rotation.
  *
- * This only authenticates a delivery. Persistent event-ID deduplication and
- * subscription-state ordering require a separate transactional work item.
+ * Delivery authentication is separate from the durable fenced reconciliation.
  */
 export async function verifyStripeSignature(
   payload: string,
