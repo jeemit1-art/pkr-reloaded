@@ -15,6 +15,7 @@ function configVar(key) {
 
 const VERCEL = configVar('FRONTEND_URL');
 const CLOUDFLARE = 'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+const LEGACY = 'https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app';
 const cloudflare = process.argv.includes('--cloudflare-frontend');
 const FRONTEND = cloudflare ? CLOUDFLARE : VERCEL;
 const predeploy = process.argv.includes('--predeploy');
@@ -96,7 +97,7 @@ async function main() {
   const noState = await request('/auth/callback?code=synthetic-invalid-code&state=synthetic-invalid-state');
   assert.equal(noState.status, 302, 'Invalid OAuth state must be rejected');
   if (!predeploy) assert.equal(noState.headers.get('location'), FRONTEND + '/?error=oauth_denied');
-  else assert([VERCEL+'/?error=oauth_denied',CLOUDFLARE+'/?error=oauth_denied'].includes(noState.headers.get('location')),'Existing staging callback must remain an exact reviewed staging origin');
+  else assert([LEGACY,VERCEL,CLOUDFLARE].map(origin=>origin+'/?error=oauth_denied').includes(noState.headers.get('location')),'Existing staging callback must remain an exact reviewed staging origin');
   console.log('PASS invalid OAuth callback rejected before attempting login');
 
   const unauthorized = await request('/auth/me');

@@ -21,6 +21,9 @@ KV="9e86adbcfb5d4817a32dfd4482d3dbf9"
 URL="https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
 FRONTEND="https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app"
 CLOUDFLARE_FRONTEND="https://pkr-reloaded-frontend-staging.jeemit1.workers.dev"
+# Exact legacy live staging origin verified by read-only Cloudflare settings.
+# It is a migration baseline only, never a new deployment target.
+LEGACY_FRONTEND="https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app"
 REPO="jeemit1-art/pkr-reloaded"
 RELEASE_REF="refs/heads/release/pkr-store-beta-preflight-20261211"
 FLAGS=("PKR_INTEGRITY_REVISIONS","PKR_INTEGRITY_STACKS","PKR_FINANCIAL_ACTOR_AUDIT","PKR_HISTORICAL_IMPORT_V1","PKR_SETTLEMENT_V2","PKR_HAND_TERMS_V1","PKR_HAND_ANTE_V1","PKR_HAND_STAGE_V1","PKR_OFFLINE_GUESTS_V1","PKR_TOURNAMENT_LATE_POLICY_V1")
@@ -121,7 +124,7 @@ def settings():
     return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1")}
 
 def verify_origin_transition(current,target):
-    require(current in (FRONTEND,CLOUDFLARE_FRONTEND),"Unrecognised existing staging frontend; review first")
+    require(current in (LEGACY_FRONTEND,FRONTEND,CLOUDFLARE_FRONTEND),"Unrecognised existing staging frontend; review first")
     require(target in (FRONTEND,CLOUDFLARE_FRONTEND),"Unapproved staging target")
     require(not(current==CLOUDFLARE_FRONTEND and target==FRONTEND),"Refuse implicit rollback of Cloudflare staging; separately review rollback")
 

@@ -59,6 +59,11 @@ assert cloud["d1_databases"]==config["d1_databases"] and cloud["kv_namespaces"]=
 for bad in ("https://mypkr.app",m.CLOUDFLARE_FRONTEND+".evil.invalid","http://pkr-reloaded-frontend-staging.jeemit1.workers.dev"):
     denied(m.validate_config,raw,sha,bad)
 m.verify_origin_transition(m.FRONTEND,m.CLOUDFLARE_FRONTEND)
+m.verify_origin_transition(m.LEGACY_FRONTEND,m.CLOUDFLARE_FRONTEND)
+m.verify_origin_transition(m.LEGACY_FRONTEND,m.FRONTEND)
+denied(m.validate_config,raw,sha,m.LEGACY_FRONTEND)
+denied(m.verify_origin_transition,m.FRONTEND,m.LEGACY_FRONTEND)
+denied(m.verify_origin_transition,m.LEGACY_FRONTEND+".evil.invalid",m.CLOUDFLARE_FRONTEND)
 m.verify_origin_transition(m.CLOUDFLARE_FRONTEND,m.CLOUDFLARE_FRONTEND)
 denied(m.verify_origin_transition,m.CLOUDFLARE_FRONTEND,m.FRONTEND)
 denied(m.verify_origin_transition,"https://mypkr.app",m.CLOUDFLARE_FRONTEND)
