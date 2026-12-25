@@ -10,7 +10,7 @@ function safePositive(v:unknown):v is number{return typeof v==='number'&&Number.
 export function parseMembership(value:unknown,expectedAccount:string,receivedAt=Date.now()):Membership|null{
  if(!value||typeof value!=='object'||Array.isArray(value)||!expectedAccount||!safePositive(receivedAt))return null;
  const v=value as Record<string,unknown>;
- if(v.id!==expectedAccount||!['trial','starter','pro','lifetime'].includes(String(v.plan))||
+ if(v.id!==expectedAccount||(typeof v.plan!=='string'||!['trial','starter','pro','lifetime'].includes(v.plan))||
    typeof v.is_active!=='boolean'||typeof v.has_payment!=='boolean'||
    typeof v.free_game_available!=='boolean'||typeof v.free_game_in_progress!=='boolean'||
    !safePositive(v.access_checked_at)||(v.plan_expires_at!==null&&!safePositive(v.plan_expires_at)))return null;
