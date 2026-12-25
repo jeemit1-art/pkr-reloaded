@@ -24,6 +24,7 @@ KV="9e86adbcfb5d4817a32dfd4482d3dbf9"
 URL="https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
 FRONTEND="https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app"
 CLOUDFLARE_FRONTEND="https://pkr-reloaded-frontend-staging.jeemit1.workers.dev"
+BRANDED_FRONTEND="https://staging.mypkr.app"
 # Exact legacy live staging origin verified by read-only Cloudflare settings.
 # It is a migration baseline only, never a new deployment target.
 LEGACY_FRONTEND="https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app"
@@ -50,8 +51,8 @@ def command(*args,env=None):
     p=subprocess.run(args,cwd=ROOT,text=True,capture_output=True,env=child)
     require(p.returncode==0,"Command failed: "+" ".join(args[:3])+" (exit "+str(p.returncode)+")")
     return p.stdout.strip()
-def validate_config(raw,commit,frontend=FRONTEND):
-    require(frontend in (FRONTEND,CLOUDFLARE_FRONTEND),"Unapproved staging frontend")
+def validate_config(raw,commit,frontend=FRONTEND,branded=False):
+    require((branded is True and frontend==BRANDED_FRONTEND) or (branded is False and frontend in (FRONTEND,CLOUDFLARE_FRONTEND)),"Unapproved staging frontend")
     d=tomllib.loads(raw)
     require(re.fullmatch(r"[a-f0-9]{40}",commit),"Expected exact commit SHA")
     require(d.get("account_id")==ACCOUNT and d.get("name")==WORKER and d.get("main")=="src/staging.ts","Unexpected staging worker identity")
@@ -65,12 +66,12 @@ def validate_config(raw,commit,frontend=FRONTEND):
     end=raw.find("\n[",start)
     if end<0:end=len(raw)
     block=raw[start:end]
-    for key in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1"):
+    for key in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1","PKR_STAGE_BRANDED_ORIGINS"):
         block=re.sub(r"(?m)^\s*"+re.escape(key)+r"\s*=\s*[^\n]*\n?","",block)
-    generated=raw[:start]+"\n"+ "\n".join(k+' = "1"' for k in FLAGS)+'\nPKR_RELEASE_COMMIT = "'+commit+'"\nFRONTEND_URL = "'+frontend+'"\nPKR_STRIPE_NEW_CHECKOUT_V1 = "0"\n'+block.lstrip("\n")+raw[end:]
+    generated=raw[:start]+"\n"+ "\n".join(k+' = "1"' for k in FLAGS)+'\nPKR_RELEASE_COMMIT = "'+commit+'"\nFRONTEND_URL = "'+frontend+'"\nPKR_STRIPE_NEW_CHECKOUT_V1 = "0"\nPKR_STAGE_BRANDED_ORIGINS = "'+("1" if branded else "0")+'"\n'+block.lstrip("\n")+raw[end:]
     check=tomllib.loads(generated)
     require(check["name"]==WORKER and check["d1_databases"]==d["d1_databases"] and check["kv_namespaces"]==d["kv_namespaces"] and all(check["vars"].get(k)=="1" for k in FLAGS) and check["vars"]["PKR_RELEASE_COMMIT"]==commit,"Generated configuration failed validation")
-    require(check["vars"].get("FRONTEND_URL")==frontend and check["vars"].get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0" and check.get("previews")==d.get("previews"),"Unsafe frontend handoff or preview configuration")
+    require(check["vars"].get("FRONTEND_URL")==frontend and check["vars"].get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0" and check["vars"].get("PKR_STAGE_BRANDED_ORIGINS")==("1" if branded else "0") and check.get("previews")==d.get("previews"),"Unsafe frontend handoff or preview configuration")
     return generated
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -138,7 +139,7 @@ def settings():
     phase("worker_d1_binding",require,[x.get("id",x.get("database_id")) for x in b if x.get("type")=="d1" and x.get("name")=="DB"]==[DB],"Deployed staging D1 does not match")
     phase("worker_kv_binding",require,[x.get("namespace_id",x.get("id")) for x in b if x.get("type")=="kv_namespace" and x.get("name")=="KV"]==[KV],"Deployed staging KV does not match")
     phase("worker_environment",require,any(x.get("name")=="PKR_ENV" and x.get("text")=="staging" for x in b),"Deployed staging environment does not match")
-    return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1")}
+    return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL","PKR_STRIPE_NEW_CHECKOUT_V1","PKR_STAGE_BRANDED_ORIGINS")}
 
 def verify_origin_transition(current,target):
     require(current in (LEGACY_FRONTEND,FRONTEND,CLOUDFLARE_FRONTEND),"Unrecognised existing staging frontend; review first")

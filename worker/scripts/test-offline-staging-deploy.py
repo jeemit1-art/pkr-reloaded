@@ -60,6 +60,16 @@ def denied(fn,*args):
 cloud=tomllib.loads(m.validate_config(raw,sha,m.CLOUDFLARE_FRONTEND))
 assert cloud["vars"]["FRONTEND_URL"]==m.CLOUDFLARE_FRONTEND
 assert cloud["vars"]["PKR_STRIPE_NEW_CHECKOUT_V1"]=="0"
+assert cloud["vars"]["PKR_STAGE_BRANDED_ORIGINS"]=="0"
+branded=tomllib.loads(m.validate_config(raw,sha,m.BRANDED_FRONTEND,branded=True))
+assert branded["vars"]["PKR_STAGE_BRANDED_ORIGINS"]=="1"
+assert branded["vars"]["FRONTEND_URL"]==m.BRANDED_FRONTEND
+assert branded["vars"]["PKR_STRIPE_NEW_CHECKOUT_V1"]=="0"
+assert branded["previews"]==config["previews"]
+assert branded["d1_databases"]==config["d1_databases"] and branded["kv_namespaces"]==config["kv_namespaces"]
+denied(m.validate_config,raw,sha,m.BRANDED_FRONTEND)
+denied(m.validate_config,raw,sha,m.CLOUDFLARE_FRONTEND,True)
+denied(m.validate_deployment_context,{},sha,m.BRANDED_FRONTEND)
 assert cloud["previews"]==config["previews"]
 assert cloud["d1_databases"]==config["d1_databases"] and cloud["kv_namespaces"]==config["kv_namespaces"]
 for bad in ("https://mypkr.app",m.CLOUDFLARE_FRONTEND+".evil.invalid","http://pkr-reloaded-frontend-staging.jeemit1.workers.dev"):

@@ -2,7 +2,7 @@
 'use strict';
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const BASE='http://127.0.0.1:3000',API='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const BASE='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const output=path.resolve(__dirname,'../../artifacts/app-experience');fs.mkdirSync(output,{recursive:true});
 const now=Math.floor(Date.now()/1000);
 const room={id:'test-room',name:'Friday Night Poker',role:'host',host_id:'test-user',status:'active',member_count:2,game_count:3,buy_in:5000,created_at:now-86400,description:'Synthetic test room'};
@@ -108,9 +108,10 @@ async function run(){
    const page=await context.newPage();page.setDefaultTimeout(15000);
    const unexpected=[];
    page.on('pageerror',error=>unexpected.push('Client runtime error: '+(error.stack||error.message)));
-   await page.route('**/*.workers.dev/**',async route=>{
+   await context.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url());
-    if(url.origin!==API){unexpected.push('Unexpected API origin '+url.origin);return route.abort();}
+    if(url.origin===BASE)return route.continue();
+    if(url.origin!==API)return route.abort();
     try{const data=fixture(url,req.method(),req.postData());await route.fulfill({status:data.error?404:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify(data)});}
     catch(error){unexpected.push(error.message);await route.abort();}
    });

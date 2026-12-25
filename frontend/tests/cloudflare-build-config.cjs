@@ -49,6 +49,10 @@ assert.throws(()=>checkLock(patched,registryBad));
 console.log('PASS public-only Cloudflare configuration, exact staging isolation, pinned adapter manifest, nested dependency checks and ESM config conversion');
 
 const brandedEnv=stageEnvironment(config,{},true);
+const brandedWorker=renderWorker(template,config,'staging',true);
+assert(brandedWorker.includes('pkr-reloaded-frontend-branded-staging'));
+assert(!brandedWorker.includes('pkr-reloaded-frontend-staging'));
+assert.throws(()=>renderWorker(template,config,'production',true));
 assert.equal(brandedEnv.NEXT_PUBLIC_API_URL,'https://api-staging.mypkr.app');
 assert.equal(brandedEnv.PKR_BRANDED_STAGE_BUILD,'1');
 vm.runInNewContext(configCheck,{process:{env:brandedEnv}});

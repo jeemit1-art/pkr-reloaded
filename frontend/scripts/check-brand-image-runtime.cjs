@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'..');
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 async function verifyBrandRoutes(options={}){
  const selectedOrigin=options.origin||origin;
- assert([origin,'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev'].includes(selectedOrigin),'Unexpected brand image runtime origin');
+ assert([origin,'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev','https://staging.mypkr.app'].includes(selectedOrigin),'Unexpected brand image runtime origin');
  const read=options.fetch||fetch;
  const publicRoot=options.publicRoot||path.join(root,'public');
  for(const [route,key] of [['/opengraph-image','og'],['/icon','icon'],['/apple-icon','apple']]){
