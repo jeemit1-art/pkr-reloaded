@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const ENDPOINTS=Object.freeze({
  'frontend-proof':{url:'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev/release-proof.json',limit:4096},
  'api-health':{url:'https://pkr-reloaded-worker-staging.jeemit1.workers.dev/health',limit:32768},
+ 'branded-worker-proof':{url:'https://pkr-reloaded-frontend-branded-staging.jeemit1.workers.dev/release-proof.json',limit:4096},
  'branded-frontend-proof':{url:'https://staging.mypkr.app/release-proof.json',limit:4096},
  'branded-api-health':{url:'https://api-staging.mypkr.app/health',limit:32768},
 });

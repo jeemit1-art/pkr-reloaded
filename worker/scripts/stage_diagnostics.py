@@ -63,7 +63,7 @@ def safe_lines(output):
 
 def read_public_json(kind,runner=subprocess.run):
     """Use the previously successful Node public-probe transport, not provider auth."""
-    if kind not in ("frontend-proof","api-health","branded-frontend-proof","branded-api-health"):
+    if kind not in ("frontend-proof","api-health","branded-frontend-proof","branded-api-health","branded-worker-proof"):
         raise ValueError("Unknown public staging check")
     child={"PATH":os.environ.get("PATH","")}
     try:
