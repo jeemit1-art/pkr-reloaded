@@ -1,0 +1,11 @@
+# CL01 branded staging signed-in acceptance (verification branch only)
+
+This supplements, not replaces, issue #116 and worker/UAT_ACCEPTANCE.md. The old Vercel Preview prerequisite is superseded for the branded migration by the exact protected rollout evidence. Use only https://staging.mypkr.app and https://api-staging.mypkr.app after the protected workflow has succeeded, retaining the existing workers.dev pair for compatibility. Do not use production accounts, customer data or real funds.
+
+1. Download the protected rollout-evidence.json artifact from the exact successful branded request. Independently confirm source SHA, Git tree, deployed version IDs and both public release proofs, with checkout disabled. Confirm the secret metadata and rotation/retirement review in #111 separately.
+2. On the verification branch run:
+   `python3 worker/scripts/check-branded-stage-uat.py --rollout /private/rollout-evidence.json --sha EXPECTED_RELEASE_SHA --tree EXPECTED_RELEASE_TREE --write-template /private/pkr-uat.json`
+3. Complete all cases listed by the script and the original test matrix. Use the installed iPhone and Android PWAs, physical tablet, desktop and independent fictional host/cohost/member accounts. For each case keep private evidence with test date, tester, expected/actual, device/OS/browser, defect and retest references. Role aliases must be opaque and distinct, not emails. Include the independent restore reference and exact financial reconciliation. Never fill a case based solely on a synthetic test. Pending, blocked or failed cases remain unaccepted.
+4. Run the same checker with `--receipt /private/pkr-uat.json` instead of `--write-template`. It rejects incomplete, wrong-source, wrong-domain and inconsistent coverage records. It cannot authenticate private evidence or prove real execution. Independent reviewer must verify the underlying evidence and approve the result before recording an opaque reference in the existing private commercial release receipt. Never commit filled receipts, account details or logs.
+
+This branch has no deployment path, provider credentials or approval powers. It does not change the frozen commercial candidate. Native signed device acceptance and historic production financial review (#115) remain independent gates. No live payment, production changes or commercial approval.
