@@ -14,4 +14,12 @@ for(const patch of [{worker:'pkr-reloaded-worker'},{origin:'https://mypkr.app'},
  const c=structuredClone(config);Object.assign(c.targets.staging,patch);assert.throws(()=>validated(c,'staging'));
 }
 assert.throws(()=>renderWorker(template.replace('bindings.assets()','bindings.d1({name:"unsafe"})'),config,'staging'));
-console.log('PASS public-only Cloudflare configuration, exact staging/production isolation and credential-free build');
+const {apply}=require('../scripts/patch-cloudflare-dependencies.cjs');
+const original={devDependencies:{vinext:'1.4.9',example:'1.2.3'},dependencies:{next:'16.4.6'},overrides:{'source-map-js':'1.2.2'}};
+const patched=apply(original);assert.deepEqual(patched.dependencies,original.dependencies);assert.deepEqual(patched.devDependencies,original.devDependencies);
+assert.equal(patched.overrides['browserslist@>=4.0.0 <4.28.7'],'4.28.7');
+assert.equal(patched.overrides['picomatch@>=2.0.0 <2.3.2'],'2.3.2');
+assert.equal(original.overrides['browserslist@>=4.0.0 <4.28.7'],undefined);
+assert.throws(()=>apply({...original,devDependencies:{vinext:'latest'}}));
+assert.throws(()=>apply({...original,overrides:{'browserslist@>=4.0.0 <4.28.7':'4.28.6'}}));
+console.log('PASS public-only Cloudflare configuration, exact staging/production isolation, credential-free build and scoped security patch policy');
