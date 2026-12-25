@@ -1,7 +1,8 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 // Node 22 test-only SQLite. No runtime Worker dependency or external D1.
-import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+const sqliteName='node:sqlite',fsName='node:fs';
+const {DatabaseSync}=await import(/* @vite-ignore */ sqliteName);
+const {readFileSync}=await import(/* @vite-ignore */ fsName);
 import billing from './billing';
 import {reconcileBillingEvent} from '../billing-lifecycle';
 import {getPlanStatus} from '../middleware';
@@ -10,7 +11,7 @@ const now=()=>Math.floor(Date.now()/1000);
 const secret='whsec_synthetic_local_test_only';
 const prices={starter:'price_synthetic_starter',pro:'price_synthetic_pro'};
 const baseSQL="CREATE TABLE users(id TEXT PRIMARY KEY,plan TEXT NOT NULL,stripe_customer_id TEXT,stripe_subscription_id TEXT,plan_expires_at INTEGER,trial_started_at INTEGER);";
-const migration=readFileSync(new URL('../../migrations/20261225_billing_lifecycle.sql',import.meta.url),'utf8');
+const migration=readFileSync(new URL('../../migrations/20261225_billing_lifecycle.sql',(import.meta as ImportMeta & {url:string}).url),'utf8');
 const closers:(()=>void)[]=[];
 async function signature(payload:string){
   const timestamp=now();
