@@ -36,10 +36,30 @@ export function validateDraft(listing,inventory,app){
  return {listingFormatValid:true,privacyInventoryCompleteForReview:true,privacyFormsApproved:false,submissionApproved:false};
 }
 
+function pngCRC(bytes){
+ let crc=0xffffffff;
+ for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+ return (crc^0xffffffff)>>>0;
+}
 export function pngDimensions(bytes){
  must(Buffer.isBuffer(bytes)&&bytes.length>=33&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&bytes.readUInt32BE(8)===13&&bytes.toString('ascii',12,16)==='IHDR','Expected a native PNG capture');
  const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
  must(width>=320&&height>=320&&width<=10000&&height<=10000,'Implausible screenshot dimensions');
+ // Validate bounded PNG chunk structure and checksums. A header-only file
+ // or altered capture cannot stand in for a real image. This is not a
+ // pixel-content or platform screenshot-specification audit.
+ let offset=8,hasImage=false,ended=false,count=0;
+ while(offset<bytes.length){
+  must(++count<=100000&&bytes.length-offset>=12,'Truncated PNG chunk');
+  const n=bytes.readUInt32BE(offset),end=offset+12+n;
+  must(end<=bytes.length,'Truncated PNG payload');
+  const type=bytes.toString('ascii',offset+4,offset+8);
+  must(pngCRC(bytes.subarray(offset+4,end-4))===bytes.readUInt32BE(end-4),'Invalid PNG checksum');
+  if(type==='IDAT'&&n>0)hasImage=true;
+  if(type==='IEND'){must(n===0&&end===bytes.length&&hasImage,'Invalid PNG end or missing image data');ended=true;break;}
+  offset=end;
+ }
+ must(ended,'PNG image is incomplete');
  return {width,height};
 }
 function screenshotBytes(directory,path){
