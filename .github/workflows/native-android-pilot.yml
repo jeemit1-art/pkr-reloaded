@@ -75,15 +75,18 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -F "package: name='app.mypkr.mobile.staging'"
           KEY="$RUNNER_TEMP/pkr-disposable-pilot.p12"
           PASS=$(openssl rand -hex 24)
-          trap 'rm -f "$KEY"' EXIT
+          CERT="$RUNNER_TEMP/pkr-disposable-pilot.der"
+          trap 'rm -f "$KEY" "$CERT"' EXIT
           keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass "$PASS" -keypass "$PASS" -alias staging-pilot -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=PKR Disposable Staging Pilot'
+          keytool -exportcert -keystore "$KEY" -storetype PKCS12 -storepass "$PASS" -alias staging-pilot -file "$CERT"
+          test -s "$CERT"
           mkdir -p "$RUNNER_TEMP/pkr-android-pilot"
           "$BUILD_TOOLS" sign --ks "$KEY" --ks-key-alias staging-pilot --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --out "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" "$APK"
-          "$BUILD_TOOLS" verify --verbose --print-certs "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" > "$RUNNER_TEMP/pkr-apk-signature.txt"
+          "$BUILD_TOOLS" verify --verbose --print-certs-pem "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" > "$RUNNER_TEMP/pkr-apk-signature.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" > "$RUNNER_TEMP/pkr-apk-badging.txt"
           grep -F "package: name='app.mypkr.mobile.staging'" "$RUNNER_TEMP/pkr-apk-badging.txt"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node ../scripts/native-build-evidence.mjs apk "$RUNNER_TEMP/pkr-android-pilot/build-evidence.json" "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" "$RUNNER_TEMP/pkr-apk-badging.txt" "$RUNNER_TEMP/pkr-apk-signature.txt"
+          node ../scripts/native-build-evidence.mjs apk "$RUNNER_TEMP/pkr-android-pilot/build-evidence.json" "$RUNNER_TEMP/pkr-android-pilot/PKR-Test-staging.apk" "$RUNNER_TEMP/pkr-apk-badging.txt" "$RUNNER_TEMP/pkr-apk-signature.txt" "$CERT"
           cd "$RUNNER_TEMP/pkr-android-pilot"
           sha256sum PKR-Test-staging.apk > SHA256SUMS.txt
           printf 'PKR Test - staging only. This disposable test certificate is not a production signing identity. Uninstall before installing a differently signed pilot. Use approved staging accounts only. Remote push requires separate EAS/FCM configuration.\n' > READ-ME.txt

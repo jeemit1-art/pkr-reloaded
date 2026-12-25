@@ -17,13 +17,31 @@ export function baseEvidence(env,lock,kind){
  return {schema:1,kind,repository:env.GITHUB_REPOSITORY,sourceSha:env.GITHUB_SHA,releaseCandidateSha:candidate,workflowRunId:env.GITHUB_RUN_ID,workflowAttempt:env.GITHUB_RUN_ATTEMPT,
   environment:'staging',apiOrigin:STAGING,applicationId:ID,lockSha256:lock.lockSha256,storeSigned:false,physicalDeviceAccepted:false,commerciallyAccepted:false};
 }
-export function apkEvidence(badging,signature,bytes){
+export function apkEvidence(badging,signature,bytes,expectedCertificate){
  const match=badging.match(/^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'/m);
  must(match&&match[1]===ID&&/^\d+$/.test(match[2])&&!!match[3],'APK package or version not verified');
- const certs=[...signature.matchAll(/^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$/gm)];
- must(certs.length===1,'Expected one verified disposable signing certificate');
+
+ // apksigner verifies the APK before printing its signing certificates. New
+ // build-tools versions may use SDK-range signer labels instead of "#1".
+ // Match actual DER bytes to the newly generated staging key, never parse a
+ // version-dependent human-readable fingerprint label or accept any signer.
+ must(Buffer.isBuffer(expectedCertificate)&&expectedCertificate.length>0&&expectedCertificate.length<=65536,'Missing disposable signing certificate');
+ must(typeof signature==='string'&&signature.length>0&&signature.length<=1024*1024,'Missing verified APK certificate output');
+ const pem=[...signature.matchAll(/-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\r\n \t]+?)\s*-----END CERTIFICATE-----/g)];
+ must(pem.length>0&&pem.length<=32,'Verified APK certificate PEM missing or ambiguous');
+ const begins=(signature.match(/-----BEGIN CERTIFICATE-----/g)||[]).length;
+ const ends=(signature.match(/-----END CERTIFICATE-----/g)||[]).length;
+ must(begins===pem.length&&ends===pem.length,'Incomplete verified APK certificate output');
+ const signers=[...signature.matchAll(/^\s*Number of signers:\s*(\d+)\s*$/gm)];
+ must(signers.length<=1&&signers.every(s=>s[1]==='1'),'Expected one verified APK signer');
+ const fingerprint=sha256(expectedCertificate);
+ for(const match of pem){
+  const encoded=match[1].replace(/\s+/g,'');
+  const der=Buffer.from(encoded,'base64');
+  must(der.length>0&&der.toString('base64')===encoded&&der.equals(expectedCertificate),'APK signer does not match disposable staging certificate');
+ }
  must(Buffer.isBuffer(bytes)&&bytes.length>0,'APK artifact missing');
- return {file:'PKR-Test-staging.apk',sha256:sha256(bytes),bytes:bytes.length,versionCode:match[2],versionName:match[3],signerCertificateSha256:certs[0][1].toLowerCase(),signing:'disposable_staging_only'};
+ return {file:'PKR-Test-staging.apk',sha256:sha256(bytes),bytes:bytes.length,versionCode:match[2],versionName:match[3],signerCertificateSha256:fingerprint,signing:'disposable_staging_only'};
 }
 export function simulatorEvidence(info,architectures,bytes){
  must(info?.CFBundleIdentifier===ID&&Array.isArray(info.CFBundleSupportedPlatforms)&&info.CFBundleSupportedPlatforms.length===1&&info.CFBundleSupportedPlatforms[0]==='iPhoneSimulator','Not an isolated iOS simulator app');
@@ -56,10 +74,10 @@ export function bundleEvidence(ios,android){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const root=fileURLToPath(new URL('../',import.meta.url)),lock=verifyAt(root);
-  const [mode,out,a,b,c]=process.argv.slice(2);
+  const [mode,out,a,b,c,d]=process.argv.slice(2);
   const kind=mode==='apk'?'disposable_android_apk':mode==='bundles'?'unsigned_js_bundles':mode==='simulator'?'unsigned_ios_simulator':null;
   const base=baseEvidence(process.env,lock,kind);
-  const proof=mode==='apk'?{artifact:apkEvidence(readFileSync(b,'utf8'),readFileSync(c,'utf8'),readFileSync(a))}:mode==='simulator'?{artifact:simulatorEvidence(JSON.parse(readFileSync(b,'utf8')),readFileSync(c,'utf8'),readFileSync(a))}:{bundles:bundleEvidence(a,b)};
+  const proof=mode==='apk'?{artifact:apkEvidence(readFileSync(b,'utf8'),readFileSync(c,'utf8'),readFileSync(a),readFileSync(d))}:mode==='simulator'?{artifact:simulatorEvidence(JSON.parse(readFileSync(b,'utf8')),readFileSync(c,'utf8'),readFileSync(a))}:{bundles:bundleEvidence(a,b)};
   writeFileSync(out,JSON.stringify({...base,...proof},null,2)+'\n',{flag:'wx'});
   console.log('PASS private native artifact evidence; no physical device or commercial acceptance asserted');
  }catch(e){console.error('Native build evidence failed: '+e.message);process.exitCode=1;}

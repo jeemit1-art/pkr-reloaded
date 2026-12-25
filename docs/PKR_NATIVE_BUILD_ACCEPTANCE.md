@@ -31,3 +31,6 @@ For each scenario capture candidate SHA, artifact/run ID and SHA-256, device mod
 | Cross-platform parity | Web and native see same server-authoritative room, saved game records and membership; observe conflict recovery and never claim direct disconnected transport without evidence. |
 
 CL08 remains open until latest exact-head CI, stable dependency lock, actual native install/device acceptance and approved staging deployment. No production migration, signing, paid service, real payment or store submission authorised by this batch.
+
+## CL08 regression closure — certificate evidence
+The 436cc9e4 candidate assembled and verified its APK with apksigner, but the evidence parser expected a legacy human-readable fingerprint label and rejected the result. The corrected workflow independently exports the generated disposable public certificate in DER format and asks apksigner to verify the APK and emit its certificate PEM. Evidence requires every returned signing certificate to match the exact exported DER bytes; rejects missing/malformed/mixed certificates and reported multiple signers. This is a stricter binding than relying on a label. Repeated identical certificates for SDK-specific signature schemes are permitted. No key/password or certificate private material retained. Fresh exact-head artifact generation and actual install acceptance remain necessary.
