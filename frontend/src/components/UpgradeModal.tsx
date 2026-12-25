@@ -229,6 +229,7 @@ export default function UpgradeModal() {
             </>
           )}
 
+          <a href="/support" style={{display:'block',textAlign:'center',fontSize:12,lineHeight:1.5,marginTop:12,color:'var(--pkr-personal-accent,#f3dca9)'}}>Need help with billing?</a>
           <button style={s.btn('ghost')} onClick={() => setOpen(false)}>
             Maybe later
           </button>

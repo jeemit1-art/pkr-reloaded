@@ -58,7 +58,8 @@ export async function refreshSavedAccess<T extends SavedAccess>(userId:string,re
     if(signal.aborted)return 'cancelled';
     try{
       const value=await read();
-      if(signal.aborted||value.id!==userId)return 'cancelled';
+      if(signal.aborted)return 'cancelled';
+      if(value.id!==userId)return 'unavailable';
       readable=true;onRead?.(value);
       if(hasVerifiedPaidAccess(value))return 'active';
       if(value.plan==='lifetime')return 'active';

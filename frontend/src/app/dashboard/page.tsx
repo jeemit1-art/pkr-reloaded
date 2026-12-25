@@ -36,6 +36,7 @@ function DashboardInner() {
   const creatingRoom=useRef(false);
   const [createError,setCreateError]=useState('');
   const [roomCheckRequired,setRoomCheckRequired]=useState(false);
+  const roomsBeforeCreate=useRef<Set<string>>(new Set());
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
@@ -255,6 +256,7 @@ function DashboardInner() {
     if (!form.name.trim()||creatingRoom.current||roomCheckRequired) return;
     const buyIn=form.buy_in.trim()===''?0:Math.round(Number(form.buy_in)*100);
     if(!Number.isSafeInteger(buyIn)||buyIn<0){setCreateError('Enter a valid non-negative buy-in.');return;}
+    roomsBeforeCreate.current=new Set(events.map(room=>room.id));
     creatingRoom.current=true;setSaving(true);setCreateError('');
     try {
       const evt = await api.events.create({
@@ -282,8 +284,17 @@ function DashboardInner() {
     try{
       const saved=await api.events.list();
       setEvents(saved);
-      setRoomCheckRequired(false);
-      setCreateError('Saved rooms refreshed. Check the list before submitting again.');
+      const possible=saved.filter(room=>room.role==='host'&&!roomsBeforeCreate.current.has(room.id)&&room.name.trim()===form.name.trim());
+      if(possible.length===1){
+        setPreferredRoomId(possible[0].id);
+        try{localStorage.setItem('pkr_preferred_room',possible[0].id)}catch{}
+        setShowCreate(false);setForm({name:'',description:'',buy_in:'',master_password:''});setRoomCheckRequired(false);setCreateError('');
+      }else if(possible.length>1){
+        setCreateError('More than one matching saved room exists. Review your rooms rather than creating another.');
+      }else{
+        setRoomCheckRequired(false);
+        setCreateError('No new matching room was returned. Check the room list before choosing whether to submit again.');
+      }
     }catch{setCreateError('Could not verify saved rooms. Retry this check before creating another room.');}
     finally{creatingRoom.current=false;setSaving(false);}
   }
@@ -477,7 +488,7 @@ function DashboardInner() {
           further games require an appropriate paid host plan.
         </div>
       )}
-      {needsUpgrade && !user?.free_game_in_progress && !playerOnly && (
+      {needsUpgrade && !checkoutReturn && !user?.free_game_in_progress && !playerOnly && (
         <div style={{background:'var(--pkr-personal-loss-surface)',borderBottom:'1px solid var(--pkr-personal-loss-line)',
           padding:'10px 20px',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}>
           <div style={{fontSize:12,color:'var(--pkr-personal-loss)',fontFamily:'var(--font-body),sans-serif'}}>
@@ -528,7 +539,7 @@ function DashboardInner() {
             </button>
           </section>
         )}
-        {featuredRoom&&user&&!previewPlayer&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
+        {featuredRoom&&user&&!previewPlayer&&loadedFeaturedRoom.current===featuredRoom.id&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
         {featuredRoom&&(featuredRoom.role==='member'||previewPlayer
           ?<PlayerRoomDashboard room={featuredRoom} games={featuredGames} history={featuredHistory}
             leaders={featuredLeaders} memberId={user?.id} memberName={user?.name}/>

@@ -12,6 +12,7 @@ import {PersonalAppearanceSettings} from '@/components/PersonalAppearance';
 import {useAppUpdate} from '@/components/AppUpdateContext';
 import {collectDisplayDetails} from '@/lib/app-display-details';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
+import {billingAccessLabel} from '@/lib/billing-journey';
 import './account.css';
 
 type Registration={user_id:string;device_count:number};
@@ -179,10 +180,11 @@ export default function AccountSettings(){
       <div><h2>{user?.name||'PKR member'}</h2><p>{user?.email||'Your PKR account'}</p></div></div>
       <h3>Membership & subscription</h3>
     <div className="pkr-account-actions">
-     {user?.plan&&<span className="pkr-account-plan">Plan: {user.plan.toUpperCase()}</span>}
+     {user?.plan&&<span className="pkr-account-plan">{billingAccessLabel(user)}</span>}
      {(user?.billing_portal_available||user?.has_payment)&&
        <button type="button" className="pkr-primary-outline" disabled={busy} onClick={()=>void managePlan()}>Billing, invoices & cancellation ↗</button>}
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard#pkr-rooms')}>My poker clubs ↗</button>
+     <a className="pkr-primary-outline" href="/support">Subscription &amp; account help ↗</a>
      {(user?.billing_portal_available||user?.has_payment)&&<p>View subscription invoices, payment details and cancellation options securely through Stripe. For a failed renewal, use billing management rather than starting another subscription.</p>}
     </div>
    </section>
@@ -245,8 +247,9 @@ export default function AccountSettings(){
     </section>
     <section id="settings-panel-devices" className="pkr-settings-area" hidden={area!=='devices'} aria-label="Devices and support">
      <header className="pkr-settings-area-heading"><span>04 / DEVICE CARE</span><h2>Devices &amp; support</h2><p>Install PKR, check your app version and diagnose display issues.</p></header>
-     <section className="pkr-primary-panel"><h2>Installation</h2><p>Reconnect this browser or install PKR on your device.</p><div className="pkr-account-actions">
+     <section className="pkr-primary-panel"><h2>Installation &amp; help</h2><p>Reconnect this browser or install PKR on your device.</p><div className="pkr-account-actions">
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/install'+(selected?'?group='+encodeURIComponent(selected):''))}>Install / reconnect PKR ↗</button>
+     <a className="pkr-primary-outline" href="/support">Help &amp; support ↗</a>
      </div></section>
    <section className="pkr-primary-panel">
     <h2>App version & updates</h2>
