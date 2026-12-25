@@ -37,5 +37,13 @@ for(const [name,version] of Object.entries({picomatch:'2.3.1',fflate:'0.7.3',sem
 const nested=structuredClone(fixture);nested.packages['node_modules/vite/node_modules/picomatch']=entry('picomatch','4.0.7');checkLock(patched,nested);
 nested.packages['node_modules/vite/node_modules/picomatch'].version='2.3.1';assert.throws(()=>checkLock(patched,nested));
 const originalConfig="require('./scripts/release-proof.cjs').validateTarget(process.env);\nmodule.exports = {\n};";
-assert(esmNextConfig(originalConfig).includes("export default {"));assert.throws(()=>esmNextConfig('unknown config'));
+const esm=esmNextConfig(originalConfig);
+assert(esm.includes("export default {"));assert(!esm.includes("require("));assert(!esm.includes("import releaseProof"));
+assert(esm.includes(targets.staging.api));assert.throws(()=>esmNextConfig('unknown config'));
+const vm=require('node:vm');
+const configCheck=esm.replace('export default {','globalThis.config = {');
+vm.runInNewContext(configCheck,{process:{env}});
+for(const wrong of [{...env,NEXT_PUBLIC_PKR_ENV:'production'},{...env,NEXT_PUBLIC_API_URL:targets.production.api},{...env,VERCEL_ENV:'preview'},{}])assert.throws(()=>vm.runInNewContext(configCheck,{process:{env:wrong}}));
+const registryBad=structuredClone(fixture);registryBad.packages['node_modules/picomatch'].resolved+='?key=fictional';
+assert.throws(()=>checkLock(patched,registryBad));
 console.log('PASS public-only Cloudflare configuration, exact staging isolation, pinned adapter manifest, nested dependency checks and ESM config conversion');

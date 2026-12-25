@@ -41,7 +41,7 @@ function checkLock(pkg,lock,review=policy){
   if(!key)continue;
   assert(key.startsWith('node_modules/')&&!entry.link,'Unexpected linked dependency: '+key);
   assert(typeof entry.resolved==='string'&&typeof entry.integrity==='string','Missing registry integrity: '+key);
-  const url=new URL(entry.resolved);assert(url.protocol==='https:'&&url.hostname==='registry.npmjs.org'&&!url.username&&!url.password&&!url.port,'Unexpected dependency registry: '+key);
+  const url=new URL(entry.resolved);assert(url.protocol==='https:'&&url.hostname==='registry.npmjs.org'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash,'Unexpected dependency registry: '+key);
   const name=key.split('node_modules/').at(-1),allowed=review.requiredPatchedVersions[name];
   if(allowed){
    assert(allowed.includes(entry.version),'Unpatched or unreviewed dependency '+name+' '+entry.version+' at '+key);
@@ -54,7 +54,11 @@ function checkLock(pkg,lock,review=policy){
 function esmNextConfig(source){
  assert.equal(source.split("require('./scripts/release-proof.cjs').validateTarget(process.env);").length,2);
  assert.equal(source.split('module.exports = {').length,2);
- return source.replace("require('./scripts/release-proof.cjs').validateTarget(process.env);","import releaseProof from './scripts/release-proof.cjs';\nreleaseProof.validateTarget(process.env);").replace('module.exports = {','export default {');
+ // Vite's module runner evaluates imported local .cjs as ESM. Use an
+ // inline staging-only invariant rather than importing a CommonJS script.
+ // The existing full release-proof validator also runs in prebuild.
+ return source.replace("require('./scripts/release-proof.cjs').validateTarget(process.env);",
+  "if(process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='staging'||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker-staging.jeemit1.workers.dev'||process.env.VERCEL_ENV)throw Error('Invalid isolated Cloudflare build configuration');").replace('module.exports = {','export default {');
 }
 if(require.main===module){
  assert.equal(process.env.PKR_CLOUDFLARE_BUILD,'1');

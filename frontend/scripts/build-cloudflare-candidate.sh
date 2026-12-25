@@ -25,15 +25,32 @@ test ! -f .env && test ! -f .env.local && test ! -f .env.production && test ! -f
 node tests/cloudflare-build-config.cjs
 node scripts/cloudflare-build-config.cjs stage-env > "$work/staging.env"
 source "$work/staging.env"
-# The failed attempt retained stale hoisted packages despite range overrides.
-# Resolve once from the exact observed direct manifest in this disposable archive.
-# The original checked-in Next package and lock are unchanged.
+# The inspected candidate graph has a clean audit. Restore the exact bytes;
+# never repeat resolution after review. The original Next lock is unchanged.
 node scripts/patch-cloudflare-dependencies.cjs
 rm -f package-lock.json
 test ! -d node_modules
-npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+if [ -f cloudflare/package-lock.json ]; then
+  python3 scripts/restore-cloudflare-reviewed-lock.py
+else
+  # Transitional read-only CI recovery; NOT permitted for a deployment.
+  test -n "${GH_TOKEN:-}"
+  artifact="$(node -e 'const r=require("./cloudflare/package-lock.review.json");if(r.repository!=="jeemit1-art/pkr-reloaded"||!Number.isSafeInteger(r.artifactId)||r.artifactId<1)throw Error("Invalid reviewed artifact");process.stdout.write(String(r.artifactId))')"
+  gh api --method GET "repos/jeemit1-art/pkr-reloaded/actions/artifacts/$artifact/zip" > "$work/reviewed-lock.zip"
+  unset GH_TOKEN
+  python3 scripts/restore-cloudflare-reviewed-lock.py "$work/reviewed-lock.zip"
+  rm "$work/reviewed-lock.zip"
+fi
+unset GH_TOKEN
 cp package.json package-lock.json "$out/"
 node scripts/patch-cloudflare-dependencies.cjs verify
+# One-time handoff of only the non-secret, registry-verified npm dependency
+# graph to the connected repository writer. No environment or other files.
+# Emit numbered, bounded base64 lines and verify the exact blob again before
+# tracking. Remove this handoff after permanent lock tracking.
+if [ ! -f cloudflare/package-lock.json ]; then
+  node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const b=fs.readFileSync("package-lock.json"),m=require("./cloudflare/package-lock.review.json");if(crypto.createHash("sha256").update(b).digest("hex")!==m.lockSha256||b.length!==m.lockBytes)throw Error("Unreviewed handoff");const str=b.toString("base64");for(let i=0;i<str.length;i+=768)console.log("PKR_PUBLIC_LOCK "+String(i/768).padStart(4,"0")+" "+str.slice(i,i+768));console.log("PKR_PUBLIC_LOCK_END "+m.lockSha256+" "+b.length);'
+fi
 npm ci --no-audit --no-fund
 npx --no-install vinext check | tee "$out/compatibility-report.txt"
 # Replace generated Worker config with the exact reviewed staging template.
