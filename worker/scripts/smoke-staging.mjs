@@ -14,6 +14,7 @@ function configVar(key) {
 }
 
 const FRONTEND = configVar('FRONTEND_URL');
+const predeploy = process.argv.includes('--predeploy');
 
 assert.equal(new URL(WORKER).hostname, 'pkr-reloaded-worker-staging.jeemit1.workers.dev');
 assert.equal(configVar('name'), 'pkr-reloaded-worker-staging');
@@ -89,13 +90,18 @@ async function main() {
 
   const noState = await request('/auth/callback?code=synthetic-invalid-code&state=synthetic-invalid-state');
   assert.equal(noState.status, 302, 'Invalid OAuth state must be rejected');
-  assert.equal(noState.headers.get('location'), FRONTEND + '/?error=oauth_denied');
+  if (!predeploy) assert.equal(noState.headers.get('location'), FRONTEND + '/?error=oauth_denied');
+  else assert.match(noState.headers.get('location') || '', /^https:\/\/pkr-reloaded-git-[a-z0-9-]+\.vercel\.app\/\?error=oauth_denied$/,'Existing staging callback must remain a staging preview');
   console.log('PASS invalid OAuth callback rejected before attempting login');
 
   const unauthorized = await request('/auth/me');
   assert.equal(unauthorized.status, 401, 'Unauthenticated account lookup must be denied');
   console.log('PASS /auth/me denies unauthenticated requests');
 
+  if (predeploy) {
+    console.log('Pre-deploy check only: candidate callback origin/CORS and frontend proof require post-deploy verification.');
+    return;
+  }
   const preflight = await request('/auth/me', {
     method: 'OPTIONS',
     headers: { Origin: FRONTEND, 'Access-Control-Request-Method': 'GET' },

@@ -30,3 +30,15 @@ for unsafe in (safe[:-1], [*safe,{"name":"JWT_SECRET","type":"plain_text"}],
     except RuntimeError: pass
     else: raise AssertionError("Unsafe staging bindings accepted")
 print("PASS: staging requires protected authentication bindings and rejects unexpected billing credentials")
+
+assert config["vars"]["FRONTEND_URL"]==m.FRONTEND
+try: m.validate_config(raw.replace(m.FRONTEND,"https://pkr-reloaded-git-wrong.vercel.app"),sha)
+except RuntimeError: pass
+else: raise AssertionError("Wrong staging frontend accepted")
+m.command=lambda *args:sha+"\t"+m.RELEASE_REF
+m.require_current_head(sha)
+m.command=lambda *args:"b"*40+"\t"+m.RELEASE_REF
+try:m.require_current_head(sha)
+except RuntimeError:pass
+else:raise AssertionError("Stale staging checkout accepted")
+print("PASS exact current staging branch and approved frontend origin")

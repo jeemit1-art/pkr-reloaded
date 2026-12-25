@@ -62,6 +62,7 @@ jobs:
           python3 worker/scripts/test-offline-guest-transaction.py
           python3 worker/scripts/test-offline-staging-deploy.py
           python3 worker/scripts/test-commercial-release.py
+          python3 worker/scripts/test-frontend-release.py
           python3 -m py_compile worker/scripts/cutover-room-merge-index.py
       - name: Test additive club planning schema in disposable SQLite
         run: python3 worker/scripts/test-club-planning-migration.py
@@ -97,7 +98,7 @@ jobs:
       - name: Smoke test live staging Worker and preview (read-only)
         run: |
           node --check worker/scripts/smoke-staging.mjs
-          node worker/scripts/smoke-staging.mjs
+          node worker/scripts/smoke-staging.mjs --predeploy
 
   frontend-preview-build:
     # GitHub build verification is independent of Vercel plan build limits.

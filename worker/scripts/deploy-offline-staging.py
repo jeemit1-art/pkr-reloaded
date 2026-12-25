@@ -19,6 +19,8 @@ WORKER="pkr-reloaded-worker-staging"
 DB="03577857-fc94-49ed-bd1b-5cd658aa0978"
 KV="9e86adbcfb5d4817a32dfd4482d3dbf9"
 URL="https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
+FRONTEND="https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app"
+RELEASE_REF="refs/heads/release/pkr-store-beta-preflight-20261211"
 FLAGS=("PKR_INTEGRITY_REVISIONS","PKR_INTEGRITY_STACKS","PKR_FINANCIAL_ACTOR_AUDIT","PKR_HISTORICAL_IMPORT_V1","PKR_SETTLEMENT_V2","PKR_HAND_TERMS_V1","PKR_HAND_ANTE_V1","PKR_HAND_STAGE_V1","PKR_OFFLINE_GUESTS_V1","PKR_TOURNAMENT_LATE_POLICY_V1")
 OBJECTS={
  "game_player_revisions":"table","hand_stack_baselines":"table",
@@ -46,7 +48,7 @@ def validate_config(raw,commit):
     require(d.get("d1_databases")==[{"binding":"DB","database_name":"pkr-reloaded-db-staging","database_id":DB}],"Unexpected staging database")
     require(d.get("kv_namespaces")==[{"binding":"KV","id":KV}],"Unexpected staging KV")
     v=d.get("vars",{})
-    require(v.get("PKR_ENV")=="staging" and str(v.get("FRONTEND_URL","")).startswith("https://pkr-reloaded-git-"),"Unexpected staging environment")
+    require(v.get("PKR_ENV")=="staging" and v.get("FRONTEND_URL")==FRONTEND,"Unexpected staging environment")
     require(not any(k in v for k in ("JWT_SECRET","GOOGLE_CLIENT_SECRET","CLOUDFLARE_API_TOKEN","STRIPE_SECRET_KEY","PKR_CONTACT_KEY")),"Do not store secrets in config")
     start=raw.index("[vars]")+len("[vars]")
     end=raw.find("\n[",start)
@@ -82,7 +84,7 @@ def settings():
     require([x.get("id",x.get("database_id")) for x in b if x.get("type")=="d1" and x.get("name")=="DB"]==[DB],"Deployed staging D1 does not match")
     require([x.get("namespace_id",x.get("id")) for x in b if x.get("type")=="kv_namespace" and x.get("name")=="KV"]==[KV],"Deployed staging KV does not match")
     require(any(x.get("name")=="PKR_ENV" and x.get("text")=="staging" for x in b),"Deployed staging environment does not match")
-    return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT")}
+    return {x["name"]:x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name") in (*FLAGS,"PKR_RELEASE_COMMIT","FRONTEND_URL")}
 def schema():
     db=api("GET","/d1/database/"+DB)
     require(db.get("uuid")==DB and db.get("name")=="pkr-reloaded-db-staging","Staging database identity mismatch")
@@ -92,10 +94,13 @@ def schema():
     require(rows==OBJECTS,"Missing staging schema objects: "+", ".join(sorted(set(OBJECTS)-set(rows))))
     result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT COUNT(*) AS missing FROM game_players gp LEFT JOIN game_player_revisions r ON r.game_id=gp.game_id AND r.user_id=gp.user_id WHERE r.revision IS NULL"})
     require(result[0]["results"][0]["missing"]==0,"Missing player revision rows; review staging before activation")
+def require_current_head(commit):
+    require(command("git","ls-remote","origin",RELEASE_REF).split()==[commit,RELEASE_REF],"A newer staging head exists; review before deployment")
+
 def health(commit):
     req=urllib.request.Request(URL+"/health",headers={"Cache-Control":"no-cache"})
     with urllib.request.urlopen(req,timeout=30) as response: data=json.load(response)
-    require(data.get("ok") is True and data.get("environment")=="staging" and data.get("staging_commit")==commit,"Staging exact-commit health mismatch")
+    require(data.get("ok") is True and data.get("environment")=="staging" and data.get("staging_commit")==commit and data.get("release_commit")==commit,"Staging exact-commit health mismatch")
     keys=("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")
     require(all(data.get("offline_pilot",{}).get(k) is True for k in keys),"Offline pilot features not confirmed by health")
 def main():
@@ -117,9 +122,10 @@ def main():
             command("npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars","--dry-run","--outdir",out)
         print("Staging Worker packaging passed.",flush=True)
         if not a.deploy:return
+        require_current_head(a.expected_commit)
         command("npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars")
         after=settings()
-        require(all(after.get(k)=="1" for k in FLAGS) and after.get("PKR_RELEASE_COMMIT")==a.expected_commit,"Staging bindings not confirmed after deployment; inspect before retry")
+        require(all(after.get(k)=="1" for k in FLAGS) and after.get("PKR_RELEASE_COMMIT")==a.expected_commit and after.get("FRONTEND_URL")==FRONTEND,"Staging bindings not confirmed after deployment; inspect before retry")
         health(a.expected_commit)
         print("Exact staging commit and offline pilot flags confirmed. No production deployment or database writes.",flush=True)
     finally:path.unlink(missing_ok=True)

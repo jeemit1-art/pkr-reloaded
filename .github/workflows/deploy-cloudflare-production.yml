@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'frontend/**'
+      - 'worker/package.json'
+      - 'worker/scripts/check-frontend-release.py'
+      - 'worker/scripts/test-frontend-release.py'
       - 'worker/src/**'
       - 'worker/scripts/deploy-settlement-v2-production.py'
       - 'worker/scripts/settlement-push-dependencies-ci.py'
@@ -23,6 +27,10 @@ on:
       - '.github/workflows/deploy-cloudflare-production.yml'
   pull_request:
     paths:
+      - 'frontend/**'
+      - 'worker/package.json'
+      - 'worker/scripts/check-frontend-release.py'
+      - 'worker/scripts/test-frontend-release.py'
       - 'worker/scripts/deploy-settlement-v2-production.py'
       - 'worker/scripts/settlement-push-dependencies-ci.py'
       - 'worker/scripts/reconcile-authorised-legacy-ci.py'
@@ -79,6 +87,7 @@ jobs:
       - name: Test exact-batch audit and concurrency guards without credentials
         run: |
           python3 worker/scripts/test-commercial-release.py
+          python3 worker/scripts/test-frontend-release.py
           python3 worker/scripts/test-reconcile-authorised-legacy-ci.py
           python3 worker/scripts/test-d1-export-diagnostic-ci.py
           python3 worker/scripts/test-d1-api-export-fallback-ci.py
@@ -120,6 +129,13 @@ jobs:
         env:
           PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
         run: python3 worker/scripts/check-commercial-release.py
+      - name: Confirm accepted staging frontend and production hold
+        env:
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
+          PKR_ACCEPTED_STAGE_FRONTEND_ID: ${{ vars.PKR_ACCEPTED_STAGE_FRONTEND_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: python3 worker/scripts/check-frontend-release.py --staging
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -163,3 +179,12 @@ jobs:
         env:
           PKR_EXPECTED_RELEASE_COMMIT: ${{ github.sha }}
         run: python3 worker/scripts/check-commercial-release.py --production-health
+
+      - name: Promote only the verified production frontend after the Worker is ready
+        if: vars.PKR_AUTO_FRONTEND_PROMOTION == '1'
+        env:
+          PKR_AUTO_FRONTEND_PROMOTION: ${{ vars.PKR_AUTO_FRONTEND_PROMOTION }}
+          PKR_PRODUCTION_FRONTEND_ID: ${{ vars.PKR_PRODUCTION_FRONTEND_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: python3 worker/scripts/check-frontend-release.py --promote

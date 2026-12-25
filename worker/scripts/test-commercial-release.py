@@ -18,6 +18,7 @@ env={"GITHUB_REPOSITORY":"jeemit1-art/pkr-reloaded","GITHUB_REF":"refs/heads/mai
 staging={"ok":True,"environment":"staging","service":"pkr-reloaded-worker",
          "staging_commit":b,"release_commit":b,"offline_pilot":dict.fromkeys(gate.PILOT,True)}
 def git(*args):
+    if args[0]=="ls-remote": return a+"\trefs/heads/main"
     return "" if args[0]=="status" else a if args[1]=="HEAD" else "tree"
 assert gate.verify_candidate(env,git,lambda _:staging)==a
 
@@ -35,6 +36,7 @@ for key,value in (("environment","production"),("release_commit",a),("staging_co
     reject(lambda:gate.verify_candidate(env,git,lambda _:{**staging,key:value}))
 reject(lambda:gate.verify_candidate(env,lambda *x:"different" if x[-1]==b+"^{tree}" else git(*x),lambda _:staging))
 reject(lambda:gate.verify_candidate(env,lambda *x:"M changed" if x[0]=="status" else git(*x),lambda _:staging))
+reject(lambda:gate.verify_candidate(env,lambda *x:b+"\trefs/heads/main" if x[0]=="ls-remote" else git(*x),lambda _:staging))
 live={"ok":True,"environment":"production","service":"pkr-reloaded-worker",
       "release_commit":a,"features":{"settlement_v2":True}}
 gate.verify_production(live,a)

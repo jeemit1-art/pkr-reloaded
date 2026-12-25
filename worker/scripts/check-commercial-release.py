@@ -49,6 +49,7 @@ def verify_candidate(env,git_fn,health_fn):
     expected=exact_sha(env.get("GITHUB_SHA"))
     accepted=exact_sha(env.get("PKR_ACCEPTED_STAGE_SHA"))
     require(git_fn("rev-parse","HEAD")==expected,"Checked-out production SHA differs")
+    require(git_fn("ls-remote","origin","refs/heads/main").split()==[expected,"refs/heads/main"],"A newer main head exists; do not release an outdated queue")
     require(not git_fn("status","--porcelain","--untracked-files=no"),"Tracked checkout is dirty")
     verify_staging(health_fn(STAGING),accepted)
     require(git_fn("rev-parse",expected+"^{tree}")==git_fn("rev-parse",accepted+"^{tree}"),

@@ -688,6 +688,9 @@ def main():
         raise Stop("Mobile migration schema incomplete; Worker not deployed.")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during mobile schema upgrade; halted.")
+    # Refuse an outdated queued release before touching Worker code.
+    if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
+        raise Stop("A newer main head exists; re-review before deployment.")
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars",
              "--var", "PKR_RELEASE_COMMIT:"+expected_commit)

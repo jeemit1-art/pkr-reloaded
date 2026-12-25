@@ -26,10 +26,7 @@ const checks = [
   ['distinct KV', quoted(stage, 'id') !== quoted(prod, 'id')],
   ['staging label', quoted(stage, 'PKR_ENV') === 'staging'],
   ['distinct frontend origin', quoted(stage, 'FRONTEND_URL') !== quoted(prod, 'FRONTEND_URL')],
-  ['staging frontend origin', (() => {
-    const host = new URL(quoted(stage, 'FRONTEND_URL')).hostname;
-    return host.startsWith('staging.') || (host.endsWith('.vercel.app') && host.includes('-git-'));
-  })()],
+  ['exact reviewed staging frontend origin', quoted(stage, 'FRONTEND_URL') === 'https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app'],
   ['no cron triggers', !/^\s*\[triggers\]\s*$/m.test(stage)],
   ['no production routes', !/^\s*(routes?|zone_id)\s*=/m.test(stage)],
   ['staging Google OAuth client ID differs from production', quoted(stage, 'GOOGLE_CLIENT_ID') !== quoted(prod, 'GOOGLE_CLIENT_ID')],
