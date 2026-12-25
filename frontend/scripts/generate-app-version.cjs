@@ -21,8 +21,8 @@ function filesWithin(root,directory){
   });
 }
 function releaseVersion(root){
-  const configuration=['package.json','package-lock.json','next.config.js','tsconfig.json',
-    'tailwind.config.js','tailwind.config.ts','postcss.config.js'];
+  const configuration=['package.json','package-lock.json','next.config.js','next.config.mjs','vite.config.ts','cloudflare.config.ts','tsconfig.json',
+    'tailwind.config.js','tailwind.config.ts','tailwind.config.cjs','postcss.config.js','postcss.config.cjs'];
   const inputs=[...filesWithin(root,'src'),...filesWithin(root,'public'),...filesWithin(root,'scripts'),
     ...configuration.filter(file=>fs.existsSync(path.join(root,file)))].filter(file=>!generated.has(file)).sort();
   const hash=crypto.createHash('sha256');

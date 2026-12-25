@@ -25,21 +25,17 @@ test ! -f .env && test ! -f .env.local && test ! -f .env.production && test ! -f
 node tests/cloudflare-build-config.cjs
 node scripts/cloudflare-build-config.cjs stage-env > "$work/staging.env"
 source "$work/staging.env"
-npm ci --no-audit --no-fund
-# Pin the reviewed candidate adapter. Transitive resolution and generated
-# config are review artifacts, not an approved permanent deployment lock.
-npm install --save-dev --save-exact --no-audit --no-fund vinext@1.4.9
-npx --no-install vinext check | tee "$out/compatibility-report.txt"
-# Preserve the existing CommonJS next.config.js when init adds Vite.
-node -e 'const fs=require("node:fs");const p=JSON.parse(fs.readFileSync("package.json"));p.type="commonjs";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
-npx --no-install vinext init --platform=cloudflare --name pkr-reloaded-frontend-staging --cdn-cache=none --data-cache=none --image-optimization=none
-node -e 'const l=require("./package-lock.json");if(l.packages?.["node_modules/vinext"]?.version!=="1.4.9")throw Error("Adapter version drift");if(!l.packages?.["node_modules/@cloudflare/vite-plugin"])throw Error("Missing Cloudflare Vite plugin")'
-# Patch the exact vulnerable dependency release lines identified by the first
-# audit. Keep the full audit mandatory; do not downgrade or force a fix.
+# The failed attempt retained stale hoisted packages despite range overrides.
+# Resolve once from the exact observed direct manifest in this disposable archive.
+# The original checked-in Next package and lock are unchanged.
 node scripts/patch-cloudflare-dependencies.cjs
+rm -f package-lock.json
+test ! -d node_modules
 npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+cp package.json package-lock.json "$out/"
+node scripts/patch-cloudflare-dependencies.cjs verify
 npm ci --no-audit --no-fund
-node -e 'const l=require("./package-lock.json");if(l.packages?.["node_modules/vinext"]?.version!=="1.4.9")throw Error("Adapter version drift after remediation")'
+npx --no-install vinext check | tee "$out/compatibility-report.txt"
 # Replace generated Worker config with the exact reviewed staging template.
 node scripts/cloudflare-build-config.cjs stage-config
 # Run all existing prebuild gates and generate the identical app/brand
@@ -47,12 +43,15 @@ node scripts/cloudflare-build-config.cjs stage-config
 npm run prebuild
 # Retain the exact reviewed dependency graph even if audit or build fails.
 cp package.json package-lock.json cloudflare.config.ts "$out/"
-for file in vite.config.ts vite.config.js vite.config.mts tsconfig.json; do
+for file in vite.config.ts next.config.mjs postcss.config.cjs tailwind.config.cjs tsconfig.json; do
   if [ -f "$file" ]; then cp "$file" "$out/"; fi
 done
 cp public/release-proof.json "$out/"
 (cd "$out" && sha256sum package.json package-lock.json cloudflare.config.ts > SHA256SUMS.txt)
-npm audit --audit-level=high --json > "$out/dependency-audit.json"
+audit_status=0
+npm audit --audit-level=high --json > "$out/dependency-audit.json" || audit_status=$?
+node -e 'const a=require(process.env.RUNNER_TEMP+"/pkr-cloudflare-review/dependency-audit.json");if(!a.metadata?.vulnerabilities)throw Error("Missing audit result");console.log("Cloudflare audit: "+JSON.stringify(a.metadata.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities||{}))console.log(name+": "+v.severity+" "+v.range+" at "+v.nodes.join(", "));'
+test "$audit_status" = 0
 npm run build:vinext 2>&1 | tee "$out/build-log.txt"
 # The preview runs the compiled Cloudflare Worker in the local runtime.
 npm run start:vinext -- --port 3000 > "$out/local-runtime-log.txt" 2>&1 &

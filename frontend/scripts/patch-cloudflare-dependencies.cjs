@@ -1,25 +1,76 @@
 'use strict';
-// Apply only the reviewed same-release-line fixes to the temporary adapter
-// project. Never use npm audit fix --force or change the retained Next build.
+// Prepare a candidate from the observed adapter manifest. Use a clean lock
+// resolution once in an isolated CI archive, never in a credentialed deploy.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const policy=require('../cloudflare/dependency-overrides.json');
 function apply(pkg,review=policy){
- assert.equal(review.schema,1);
+ assert.deepEqual(review,policy,'Unexpected dependency override policy');
+ assert.equal(review.schema,2);
  assert.equal(review.appliesOnlyTo,'isolated Cloudflare migration candidate');
- assert.equal(pkg.devDependencies?.vinext,'1.4.9','Expected pinned compatibility adapter');
- assert.deepEqual(review.overrides,policy.overrides,'Unexpected dependency override policy');
+ assert.equal(pkg.name,'pkr-reloaded');assert.equal(pkg.private,true);
  const copy=structuredClone(pkg);copy.overrides??={};
+ for(const group of ['dependencies','devDependencies']){
+  for(const [name,version] of Object.entries(pkg[group]||{})){
+   const pin=review[group][name];
+   assert(pin,'Unreviewed direct dependency: '+name);
+   // Preserve exact original dependencies; permit a previously resolved
+   // compatible version only for a range already present in this source.
+   if(/^\d+\.\d+\.\d+$/.test(version))assert.equal(pin,version,'Exact original dependency changed: '+name);
+   else assert(/^[~^]\d+(?:\.\d+){0,2}$/.test(version)&&pin.split('.')[0]===version.slice(1).split('.')[0],'Unexpected direct dependency range: '+name);
+  }
+  copy[group]={...review[group]};
+ }
  for(const [range,version] of Object.entries(review.overrides)){
-  assert(!Object.hasOwn(copy.overrides,range)||copy.overrides[range]===version,'Conflicting package override: '+range);
+  if(Object.hasOwn(copy.overrides,range))assert.deepEqual(copy.overrides[range],version,'Conflicting package override: '+range);
   copy.overrides[range]=version;
  }
+ copy.type='module';
+ copy.scripts={...copy.scripts,'dev:vinext':'vite dev --port 3001','build:vinext':'vite build','start:vinext':'vite preview'};
+ // No deploy script in the unaccepted candidate.
  return copy;
+}
+function checkLock(pkg,lock,review=policy){
+ assert.equal(lock.lockfileVersion,3);
+ const root=lock.packages?.[''];assert(root,'Missing candidate lock root');
+ for(const group of ['dependencies','devDependencies']){
+  assert.deepEqual(root[group],pkg[group],'Lock root does not match candidate package: '+group);
+  for(const [name,version] of Object.entries(pkg[group]))assert.equal(lock.packages['node_modules/'+name]?.version,version,'Direct version drift: '+name);
+ }
+ const seen=new Set();
+ for(const [key,entry] of Object.entries(lock.packages)){
+  if(!key)continue;
+  assert(key.startsWith('node_modules/')&&!entry.link,'Unexpected linked dependency: '+key);
+  assert(typeof entry.resolved==='string'&&typeof entry.integrity==='string','Missing registry integrity: '+key);
+  const url=new URL(entry.resolved);assert(url.protocol==='https:'&&url.hostname==='registry.npmjs.org'&&!url.username&&!url.password&&!url.port,'Unexpected dependency registry: '+key);
+  const name=key.split('node_modules/').at(-1),allowed=review.requiredPatchedVersions[name];
+  if(allowed){
+   assert(allowed.includes(entry.version),'Unpatched or unreviewed dependency '+name+' '+entry.version+' at '+key);
+   seen.add(name);
+  }
+ }
+ for(const name of Object.keys(review.requiredPatchedVersions))assert(seen.has(name),'Missing expected audited package '+name);
+ return {packages:Object.keys(lock.packages).length-1,patches:[...seen].sort()};
+}
+function esmNextConfig(source){
+ assert.equal(source.split("require('./scripts/release-proof.cjs').validateTarget(process.env);").length,2);
+ assert.equal(source.split('module.exports = {').length,2);
+ return source.replace("require('./scripts/release-proof.cjs').validateTarget(process.env);","import releaseProof from './scripts/release-proof.cjs';\nreleaseProof.validateTarget(process.env);").replace('module.exports = {','export default {');
 }
 if(require.main===module){
  assert.equal(process.env.PKR_CLOUDFLARE_BUILD,'1');
  assert.equal(process.env.NEXT_PUBLIC_PKR_ENV,'staging');
  assert(process.cwd().includes('/pkr-cloudflare-candidate.'),'Must run in temporary compatibility checkout');
  const p=JSON.parse(fs.readFileSync('package.json','utf8'));
- fs.writeFileSync('package.json',JSON.stringify(apply(p),null,2)+'\n');
+ if(process.argv[2]==='verify'){
+  const result=checkLock(p,JSON.parse(fs.readFileSync('package-lock.json','utf8')));
+  console.log('PASS exact candidate direct versions and patched dependency nodes ('+result.packages+' packages)');
+ }else{
+  assert.equal(process.argv.length,2);
+  fs.writeFileSync('package.json',JSON.stringify(apply(p),null,2)+'\n');
+  fs.writeFileSync('next.config.mjs',esmNextConfig(fs.readFileSync('next.config.js','utf8')),{flag:'wx'});
+  fs.unlinkSync('next.config.js');
+  for(const name of ['postcss','tailwind'])fs.renameSync(name+'.config.js',name+'.config.cjs');
+  fs.copyFileSync('cloudflare/vite.config.ts.template','vite.config.ts',fs.constants.COPYFILE_EXCL);
+ }
 }
-module.exports={apply};
+module.exports={apply,checkLock,esmNextConfig};
