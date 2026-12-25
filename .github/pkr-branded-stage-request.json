@@ -2,7 +2,7 @@
   "schema": 1,
   "operation": "initial_branded_staging_pair",
   "branch": "release/pkr-store-beta-preflight-20261211",
-  "base_sha": "6eb188b7c9bb7ed2400b5a9b77493abcd208b7b0",
+  "base_sha": "8d251faa4c017fc5283911c4e30d1a715a22d047",
   "target": "pkr-reloaded-frontend-branded-staging",
   "requires_environment_review": true,
   "allow_production": false,
