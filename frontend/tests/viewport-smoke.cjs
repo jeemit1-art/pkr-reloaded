@@ -248,9 +248,14 @@ async function test(){
         const map=await guestPage.request.get(BASE+'/sitemap.xml');
         if(!map.ok()||!(await map.text()).includes('/poker-tournament-manager'))
           errors.push('Public marketing sitemap missing tournament manager');
+        const proof=await guestPage.request.get(BASE+'/release-proof.json');
+        const release=await proof.json();
+        if(!proof.ok()||release.environment!=='staging'||release.api_origin!==API)
+          errors.push('Viewport smoke requires the exact isolated staging build');
         const robots=await guestPage.request.get(BASE+'/robots.txt');
-        if(!robots.ok()||!(await robots.text()).includes('Sitemap:'))
-          errors.push('robots.txt missing sitemap declaration');
+        const robotsText=await robots.text();
+        if(!robots.ok()||!/^User-agent:\s*\*\s*$/im.test(robotsText)||!/^Disallow:\s*\/\s*$/im.test(robotsText)||/^(?:Sitemap|Allow|Host):/im.test(robotsText))
+          errors.push('Staging robots.txt must disallow all indexing and not advertise a sitemap');
       }
     }catch(e){errors.push(size.name+' landing: '+(e?.message||e));}
     finally{await guestContext.close();}
