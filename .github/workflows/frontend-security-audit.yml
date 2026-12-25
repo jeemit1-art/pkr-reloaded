@@ -2,9 +2,7 @@ name: PKR frontend dependency security gate
 
 on:
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend-security-audit.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:

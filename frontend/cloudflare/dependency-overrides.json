@@ -1,0 +1,98 @@
+{
+  "schema": 2,
+  "appliesOnlyTo": "isolated Cloudflare migration candidate",
+  "sourceArtifact": {
+    "runId": 51725150883,
+    "artifactId": 17824324837,
+    "archiveSha256": "5c1d0cf81ae238389e0c38837a2162db7e56fa92bc1a71dbdb1c4511572bf505",
+    "lockSha256": "9ce939662cbc3fe3cd4d893281a861e54bad41c3c4bf27dd63bf2b0aab481a00"
+  },
+  "dependencies": {
+    "@vinext/cloudflare": "1.5.1",
+    "date-fns": "3.6.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-server-dom-webpack": "19.3.1",
+    "swr": "2.4.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@types/node": "20.19.35",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "@vitejs/plugin-rsc": "0.5.41",
+    "autoprefixer": "10.4.27",
+    "cf": "1.4.0",
+    "postcss": "8.5.23",
+    "tailwindcss": "3.4.19",
+    "typescript": "5.9.3",
+    "vinext": "1.4.9",
+    "vite": "8.4.6"
+  },
+  "advisories": {
+    "browserslist": [
+      "GHSA-c83g-rgw3-j3cx",
+      "GHSA-73wf-gq98-2v4g"
+    ],
+    "picomatch": [
+      "GHSA-3v7f-55p6-f55p",
+      "GHSA-c2c7-rcm5-vvqj"
+    ],
+    "fflate": [
+      "GHSA-px8p-9vwx-vf98"
+    ],
+    "postcss-selector-parser": [
+      "GHSA-w9m9-85wc-3x92",
+      "GHSA-rj75-hqrm-r3gf",
+      "GHSA-67xj-gfww-g738"
+    ],
+    "semver": [
+      "GHSA-rfgr-cjwv-66j6"
+    ]
+  },
+  "overrides": {
+    "browserslist": "4.28.7",
+    "fflate": "0.7.5",
+    "postcss-selector-parser": "6.1.6",
+    "semver@7": "7.8.6",
+    "picomatch@2": "2.3.2",
+    "anymatch": {
+      "picomatch": "2.3.2"
+    },
+    "micromatch": {
+      "picomatch": "2.3.2"
+    },
+    "readdirp": {
+      "picomatch": "2.3.2"
+    },
+    "vite": {
+      "picomatch": "4.0.7"
+    },
+    "tinyglobby": {
+      "picomatch": "4.0.7"
+    },
+    "sharp": {
+      "semver": "7.8.6"
+    }
+  },
+  "requiredPatchedVersions": {
+    "browserslist": [
+      "4.28.7"
+    ],
+    "picomatch": [
+      "2.3.2",
+      "4.0.7"
+    ],
+    "fflate": [
+      "0.7.5"
+    ],
+    "postcss-selector-parser": [
+      "6.1.6"
+    ],
+    "semver": [
+      "7.8.6"
+    ]
+  }
+}

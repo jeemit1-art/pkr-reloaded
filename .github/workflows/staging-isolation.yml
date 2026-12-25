@@ -2,10 +2,7 @@ name: PKR staging isolation and Worker tests
 
 on:
   pull_request:
-    paths:
-      - 'worker/**'
-      - 'frontend/**'
-      - '.github/workflows/staging-isolation.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -101,3 +98,36 @@ jobs:
       - name: Verify frontend Preview production build
         working-directory: frontend
         run: npm run build
+      - name: Verify public legal pages in the built Next application
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run start -- --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/pkr-legal-next.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl -fsS --max-time 5 http://127.0.0.1:3000/privacy >/dev/null 2>&1; then ready=1; break; fi
+            kill -0 "$server" 2>/dev/null || break
+            sleep 1
+          done
+          test "$ready" = 1
+          node scripts/check-public-legal.cjs http://127.0.0.1:3000
+
+  cloudflare-frontend-compatibility:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build and run exact source in isolated Cloudflare runtime
+        run: bash frontend/scripts/check-legal-cloudflare-compatibility.sh

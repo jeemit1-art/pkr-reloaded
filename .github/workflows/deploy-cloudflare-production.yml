@@ -18,15 +18,7 @@ on:
       - 'worker/wrangler.toml'
       - '.github/workflows/deploy-cloudflare-production.yml'
   pull_request:
-    paths:
-      - 'worker/scripts/deploy-settlement-v2-production.py'
-      - 'worker/scripts/settlement-push-dependencies-ci.py'
-      - 'worker/scripts/reconcile-authorised-legacy-ci.py'
-      - 'worker/scripts/test-reconcile-authorised-legacy-ci.py'
-      - 'worker/scripts/deploy-settlement-v2-production.py'
-      - 'worker/migrations/20261029_room_player_profiles.sql'
-      - 'worker/migrations/20261129_host_planning_sync.sql'
-      - '.github/workflows/deploy-cloudflare-production.yml'
+    branches: [main]
   workflow_dispatch:
     inputs:
       deploy_production_worker:

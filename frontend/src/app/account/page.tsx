@@ -243,6 +243,7 @@ export default function AccountSettings(){
     </section>
     <section id="settings-panel-devices" className="pkr-settings-area" hidden={area!=='devices'} aria-label="Devices and support">
      <header className="pkr-settings-area-heading"><span>04 / DEVICE CARE</span><h2>Devices &amp; support</h2><p>Install PKR, check your app version and diagnose display issues.</p></header>
+     <section className="pkr-primary-panel" aria-label="Privacy and legal information"><h2>Privacy &amp; legal</h2><p>Read our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>. Contact <a href="mailto:support@mypkr.app">PKR support</a> for privacy questions or account deletion requests.</p></section>
      <section className="pkr-primary-panel"><h2>Installation</h2><p>Reconnect this browser or install PKR on your device.</p><div className="pkr-account-actions">
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/install'+(selected?'?group='+encodeURIComponent(selected):''))}>Install / reconnect PKR ↗</button>
      </div></section>

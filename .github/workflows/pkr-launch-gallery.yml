@@ -2,9 +2,7 @@ name: PKR launch screenshots (fictional records only)
 
 on:
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/pkr-launch-gallery.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:

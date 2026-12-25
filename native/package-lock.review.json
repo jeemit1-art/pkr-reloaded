@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "repository": "jeemit1-art/pkr-reloaded",
+  "repositoryId": 1172349094,
+  "runId": 51714615086,
+  "sourceSha": "bba92d288eaa0688b94f9a5eef46b7c82f056749",
+  "artifactId": 17820776252,
+  "artifactName": "pkr-native-reviewed-dependency-lock",
+  "archiveSha256": "4194575b741c6f29c9f13f58ab7e51eb0a31466d8bbecb05ee28f0321f094cb1",
+  "lockSha256": "76c4d977687af2b76d152471642bad745d2b4b13e166dbd37aba52d97b23515d",
+  "lockGitBlob": "4ec5adf19204a7fe194807a35a04d0f1dd8fc31e",
+  "lockBytes": 251362,
+  "artifactExpiresAt": "2027-01-08T03:09:49Z"
+}

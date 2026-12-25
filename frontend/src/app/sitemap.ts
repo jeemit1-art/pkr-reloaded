@@ -10,6 +10,8 @@ export default function sitemap():MetadataRoute.Sitemap {
   {url:origin+'/home-poker-game-tracker',lastModified:updated,changeFrequency:'monthly',priority:.9},
   {url:origin+'/poker-tournament-manager',lastModified:updated,changeFrequency:'monthly',priority:.8},
   {url:origin+'/home-poker-settlement',lastModified:updated,changeFrequency:'monthly',priority:.8},
-  {url:origin+'/install',lastModified:updated,changeFrequency:'monthly',priority:.6}
+  {url:origin+'/install',lastModified:updated,changeFrequency:'monthly',priority:.6},
+  {url:origin+'/privacy',lastModified:new Date('2026-12-25T00:00:00+10:00'),changeFrequency:'monthly',priority:.5},
+  {url:origin+'/terms',lastModified:new Date('2026-12-25T00:00:00+10:00'),changeFrequency:'monthly',priority:.5}
  ];
 }

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "repository": "jeemit1-art/pkr-reloaded",
+  "repositoryId": 1172349094,
+  "sourceSha": "61c400c04d064b680613654918c5a210d365b0ce",
+  "runId": 51725605860,
+  "artifactId": 17825057572,
+  "artifactName": "pkr-cloudflare-frontend-review",
+  "archiveSha256": "dc17a558a69581674ec9bdce01e5885b0018ae4bc91c38fe076e40ff35a379f1",
+  "lockSha256": "ee82a035859c02bbcf38307acd20b0e046875e947c1021d6fea57299fc585b3e",
+  "lockGitBlob": "815523fa92897eaa0463a7b7c14cb0297de9d20b",
+  "lockBytes": 155937,
+  "packages": 309,
+  "audit": {
+    "total": 0,
+    "high": 0,
+    "critical": 0
+  },
+  "status": "audited_lock_tracked_runtime_acceptance_pending"
+}

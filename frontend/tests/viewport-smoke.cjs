@@ -417,7 +417,14 @@ async function test(){
            await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
            await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
          }
-         const liveSeatCount=await page.locator('.pkr-dual-felt-stage .pkr-dual-table-seat').count();
+         // The layout attribute is set before the asynchronous game list and
+         // saved layout have finished loading. Await the actual rendered table
+         // and its complete fixture seating rather than counting an interim DOM.
+         // Keep the exact eight-seat requirement; a missing seat still fails.
+         const livePanel=page.locator('[data-testid="dual-dashboard"][data-layout="live"] .pkr-dual-table-panel');
+         await livePanel.waitFor({state:'visible',timeout:15000});
+         await page.waitForFunction(()=>document.querySelectorAll('[data-testid="dual-dashboard"][data-layout="live"] .pkr-dual-felt-stage .pkr-dual-table-seat').length===8,null,{timeout:15000});
+         const liveSeatCount=await livePanel.locator('.pkr-dual-felt-stage .pkr-dual-table-seat').count();
          if(liveSeatCount!==8) errors.push(size.name+' approved perimeter seating count '+liveSeatCount+' !== 8');
          if(!await page.locator('.pkr-dual-stage-note').isVisible())
            errors.push(size.name+' missing read-only pot/chip-stack disclaimer');
