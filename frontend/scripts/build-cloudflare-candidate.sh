@@ -77,6 +77,7 @@ if [ "$ready" != 1 ]; then
   exit 1
 fi
 node scripts/check-cloudflare-runtime.cjs | tee "$out/runtime-checks.txt"
+node scripts/check-public-legal.cjs http://127.0.0.1:3000 | tee "$out/public-legal-checks.txt"
 # Keep the browser harness separate from the candidate dependency graph.
 browser="$work/browser-tools"
 npm install --prefix "$browser" --no-save --package-lock=false --ignore-scripts playwright@1.56.1

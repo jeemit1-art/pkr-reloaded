@@ -166,6 +166,7 @@ jobs:
           done
           if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/pkr-next-brand.log"; exit 1; fi
           node scripts/check-brand-image-runtime.cjs
+          node scripts/check-public-legal.cjs http://127.0.0.1:3000
 
   cloudflare-frontend-compatibility:
     # The independently audited dependency lock is committed in this exact tree.
@@ -206,7 +207,7 @@ jobs:
 
   deploy-offline-staging:
     needs: [staging-isolation, frontend-preview-build, cloudflare-frontend-compatibility]
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && ((github.event_name == 'push' && vars.PKR_AUTO_STAGING_RELEASE == '1') || (github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && !inputs.publish_cloudflare_frontend && inputs.expected_commit == github.sha))
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && (github.event_name == 'workflow_dispatch' && inputs.deploy_offline_staging && !inputs.publish_cloudflare_frontend && inputs.expected_commit == github.sha)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Owner must configure required reviewers and a dedicated staging credential

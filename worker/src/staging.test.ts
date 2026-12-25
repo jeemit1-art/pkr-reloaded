@@ -53,9 +53,13 @@ describe('isolated secret migration',()=>{
       expect(url.hostname).toBe('accounts.google.com');
       expect(url.searchParams.get('redirect_uri')).toBe(origin+'/auth/callback');
       expect(response.headers.get('Set-Cookie')).toContain('__Host-pkr_oauth_state=');
-      const preflight=await stage.fetch(new Request(origin+'/auth/me',{method:'OPTIONS',headers:{Origin:BRANDED_STAGE_FRONTEND,'Access-Control-Request-Method':'GET'}}),branded,ctx);
+      const frontend=origin===BRANDED_STAGE_API?BRANDED_STAGE_FRONTEND:LEGACY_STAGE_FRONTEND;
+      const preflight=await stage.fetch(new Request(origin+'/auth/me',{method:'OPTIONS',headers:{Origin:frontend,'Access-Control-Request-Method':'GET'}}),branded,ctx);
       expect(preflight.status).toBe(204);
-      expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe(BRANDED_STAGE_FRONTEND);
+      expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe(frontend);
+      const callback=await stage.fetch(new Request(origin+'/auth/callback?code=synthetic&state=invalid'),branded,ctx);
+      expect(callback.status).toBe(302);
+      expect(callback.headers.get('Location')).toBe(frontend+'/?error=oauth_denied');
       const bad=await stage.fetch(new Request(origin+'/auth/me',{method:'OPTIONS',headers:{Origin:'https://mypkr.app'}}),branded,ctx);
       expect(bad.headers.get('Access-Control-Allow-Origin')).not.toBe('https://mypkr.app');
     }

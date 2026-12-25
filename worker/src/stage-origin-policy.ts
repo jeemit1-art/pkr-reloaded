@@ -14,3 +14,11 @@ export function acceptsStageRequest(url:string,origins:ReadonlySet<string>):bool
  try{const parsed=new URL(url);return parsed.protocol==='https:'&&!parsed.username&&!parsed.password&&origins.has(parsed.origin);}
  catch{return false;}
 }
+
+/** Preserve the initiating API host's paired frontend during OAuth migration. */
+export function frontendForStageRequest(url:string,frontend:string,flag:string|undefined):string|null{
+ const allowed=stageOriginPolicy(frontend,flag);
+ if(!allowed||!acceptsStageRequest(url,allowed))return null;
+ if(flag!=='1')return frontend;
+ return new URL(url).origin===BRANDED_STAGE_API?BRANDED_STAGE_FRONTEND:LEGACY_STAGE_FRONTEND;
+}

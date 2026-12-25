@@ -84,11 +84,18 @@ async function run(engine,width,height){
   assert.equal(await page.getByRole('button',{name:'Upgrade Now'}).count(),0);
   await visit('/support');
   await page.getByRole('heading',{name:'How can we help?'}).waitFor();
-  assert.equal(await page.getByText('Direct support contact details are not yet configured for this release.',{exact:false}).count(),1);
-  for(const [url,heading] of [['/terms','Subscription terms'],['/privacy','Privacy information'],['/responsible-use','Responsible use']]){
+  const supportLink=page.getByRole('link',{name:'Email PKR support',exact:true});
+  await supportLink.waitFor();
+  assert.equal(await supportLink.getAttribute('href'),'mailto:support@mypkr.app?subject=PKR%20support');
+  for(const [url,heading] of [['/terms','Terms of Service'],['/privacy','Privacy Policy'],['/responsible-use','Responsible use']]){
    await visit(url);
    await page.getByRole('heading',{name:heading,exact:true,level:1}).waitFor();
-   await page.getByText('Pre-launch information:',{exact:true}).waitFor();
+   if(url==='/responsible-use')await page.getByText('Pre-launch information:',{exact:true}).waitFor();
+   else{
+    await page.getByText('Indi4 Pty Ltd (ABN 81 144 078 053)',{exact:false}).first().waitFor();
+    assert.equal(await page.locator('a[href^="mailto:support@mypkr.app"]').count()>0,true);
+    if(url==='/privacy')await page.getByRole('heading',{name:'Information from Google sign-in',exact:true}).waitFor();
+   }
    await page.getByRole('link',{name:'Account deletion',exact:true}).last().waitFor();
    const d=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
    assert(d.scroll<=d.width+4,'Legal page overflows');

@@ -3,7 +3,7 @@
 // NEVER used as a fallback. A mismatched value fails closed before any route.
 import worker from './index';
 import type { Env } from './types';
-import {stageOriginPolicy,acceptsStageRequest} from './stage-origin-policy';
+import {stageOriginPolicy,frontendForStageRequest} from './stage-origin-policy';
 
 type LegacyKeys='GOOGLE_CLIENT_SECRET'|'JWT_SECRET'|'PKR_CONTACT_KEY';
 export type StageBindings=Omit<Env,LegacyKeys>&Partial<Pick<Env,LegacyKeys>>&{
@@ -35,10 +35,10 @@ export default {
     if(!env)return new Response(JSON.stringify({error:'Staging authentication configuration unavailable'}),{
       status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},
     });
-    const origins=stageOriginPolicy(raw.FRONTEND_URL,raw.PKR_STAGE_BRANDED_ORIGINS);
-    if(!origins||!acceptsStageRequest(request.url,origins))return new Response(JSON.stringify({error:'Unapproved staging API origin'}),{
+    const frontend=frontendForStageRequest(request.url,raw.FRONTEND_URL,raw.PKR_STAGE_BRANDED_ORIGINS);
+    if(!frontend)return new Response(JSON.stringify({error:'Unapproved staging API origin'}),{
       status:421,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},
     });
-    return worker.fetch(request,env,ctx);
+    return worker.fetch(request,{...env,FRONTEND_URL:frontend},ctx);
   },
 };

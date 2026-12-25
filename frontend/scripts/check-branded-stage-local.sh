@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 test "$GITHUB_REPOSITORY" = jeemit1-art/pkr-reloaded
-test "$GITHUB_REF" = refs/heads/development/pkr-branded-staging-20261225
+case "$GITHUB_REF" in refs/heads/development/pkr-branded-staging-20261225|refs/heads/release/pkr-store-beta-preflight-20261211) ;; *) exit 1 ;; esac
 test "$CI" = true
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${VERCEL_TOKEN:-}${STRIPE_SECRET_KEY:-}${JWT_SECRET:-}${GOOGLE_CLIENT_SECRET:-}"
@@ -39,6 +39,7 @@ for attempt in $(seq 1 90); do
 done
 if [ "$ready" != 1 ]; then tail -n 60 "$RUNNER_TEMP/pkr-branded-stage.log"; exit 1; fi
 node scripts/check-cloudflare-runtime.cjs
+node scripts/check-public-legal.cjs http://127.0.0.1:3000
 # Do not produce or retain a publishable package: existing deploy gate still
 # requires the old exact staging proof. No custom domains or remote deploy.
 echo 'PASS branded staging local runtime; no deployment or DNS change'

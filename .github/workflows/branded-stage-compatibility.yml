@@ -1,7 +1,7 @@
 name: PKR branded staging compatibility (no deployment)
 on:
   push:
-    branches: [development/pkr-branded-staging-20261225]
+    branches: [development/pkr-branded-staging-20261225, release/pkr-store-beta-preflight-20261211]
 permissions:
   contents: read
 jobs:
