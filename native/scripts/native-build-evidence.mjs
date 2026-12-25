@@ -1,0 +1,57 @@
+/** Evidence for private engineering artifacts only; never store acceptance. */
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync,readdirSync,statSync} from 'node:fs';
+import {resolve,relative,basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {verifyAt,sha256} from './verify-reviewed-lock.mjs';
+const STAGING='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const ID='app.mypkr.mobile.staging';
+const must=(v,m)=>{if(!v)throw Error(m);};
+const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+export function baseEvidence(env,lock,kind){
+ must(env.CI==='true'&&env.GITHUB_REPOSITORY==='jeemit1-art/pkr-reloaded'&&env.EXPO_PUBLIC_API_URL===STAGING,'Engineering build must use the isolated PKR staging environment');
+ must(/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'')&&/^\d+$/.test(env.GITHUB_RUN_ID||'')&&/^\d+$/.test(env.GITHUB_RUN_ATTEMPT||''),'Missing exact CI build provenance');
+ must(hash(lock.lockSha256),'Missing reviewed dependency evidence');
+ must(['unsigned_js_bundles','disposable_android_apk','unsigned_ios_simulator'].includes(kind),'Unrecognised private build kind');
+ return {schema:1,kind,repository:env.GITHUB_REPOSITORY,sourceSha:env.GITHUB_SHA,workflowRunId:env.GITHUB_RUN_ID,workflowAttempt:env.GITHUB_RUN_ATTEMPT,
+  environment:'staging',apiOrigin:STAGING,applicationId:ID,lockSha256:lock.lockSha256,storeSigned:false,physicalDeviceAccepted:false,commerciallyAccepted:false};
+}
+export function apkEvidence(badging,signature,bytes){
+ const match=badging.match(/^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'/m);
+ must(match&&match[1]===ID&&/^\d+$/.test(match[2])&&!!match[3],'APK package or version not verified');
+ const certs=[...signature.matchAll(/^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$/gm)];
+ must(certs.length===1,'Expected one verified disposable signing certificate');
+ must(Buffer.isBuffer(bytes)&&bytes.length>0,'APK artifact missing');
+ return {file:'PKR-Test-staging.apk',sha256:sha256(bytes),bytes:bytes.length,versionCode:match[2],versionName:match[3],signerCertificateSha256:certs[0][1].toLowerCase(),signing:'disposable_staging_only'};
+}
+function filesIn(root,current=root){
+ const out=[];
+ for(const entry of readdirSync(current,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+  const p=resolve(current,entry.name);
+  must(!entry.isSymbolicLink(),'Unexpected symlink in exported bundle');
+  if(entry.isDirectory())out.push(...filesIn(root,p));
+  else if(entry.isFile())out.push({path:relative(root,p).replaceAll('\\','/'),sha256:sha256(readFileSync(p)),bytes:statSync(p).size});
+  else throw Error('Unexpected export entry');
+ }
+ return out;
+}
+export function bundleEvidence(ios,android){
+ const result={};
+ for(const [platform,dir] of [['ios',ios],['android',android]]){
+  const rows=filesIn(resolve(dir));
+  must(rows.length>0&&rows.some(f=>f.bytes>0&&/\.(?:js|hbc|bundle)$/.test(f.path)),'Missing exported '+platform+' executable JavaScript bundle');
+  result[platform]=rows;
+ }
+ return result;
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ try{
+  const root=fileURLToPath(new URL('../',import.meta.url)),lock=verifyAt(root);
+  const [mode,out,a,b,c]=process.argv.slice(2);
+  const kind=mode==='apk'?'disposable_android_apk':mode==='bundles'?'unsigned_js_bundles':null;
+  const base=baseEvidence(process.env,lock,kind);
+  const proof=mode==='apk'?{artifact:apkEvidence(readFileSync(b,'utf8'),readFileSync(c,'utf8'),readFileSync(a))}:{bundles:bundleEvidence(a,b)};
+  writeFileSync(out,JSON.stringify({...base,...proof},null,2)+'\n',{flag:'wx'});
+  console.log('PASS private native artifact evidence; no physical device or commercial acceptance asserted');
+ }catch(e){console.error('Native build evidence failed: '+e.message);process.exitCode=1;}
+}
