@@ -39,7 +39,7 @@ export async function report(c,request){
   const balances=await collect(c,request,'/balance_transactions','txn_');
   const invoices=await collect(c,request,'/invoices','in_');
   const refunds=await collect(c,request,'/refunds','re_');
-  const disputes=await collect(c,request,'/disputes','dp_');
+  const disputes=await collect(c,request,'/disputes','du_');
   const categories=new Map(),review=[];
   const totals={amount_cents:0,fee_cents:0,net_cents:0};
   const addReview=(kind,row,status)=>review.push({kind,id:row.id,status});
@@ -70,14 +70,14 @@ export async function report(c,request){
       post_payment_credit_cents:credit,pre_payment_credit_cents:pre};
   });
   const refundReview=refunds.map(r=>{
-    require(r.livemode===live&&r.currency==='aud'&&int(r.amount)&&r.amount>0,'Invalid refund mode, currency or amount');
+    require((r.livemode===undefined||r.livemode===live)&&r.currency==='aud'&&int(r.amount)&&r.amount>0,'Invalid refund mode, currency or amount');
     addReview('refund',r,r.status||'unknown');
     return {id:r.id,created:r.created,charge:typeof r.charge==='string'?r.charge:null,amount_cents:r.amount,status:r.status};
   });
   const disputeReview=disputes.map(r=>{
     require(r.livemode===live&&r.currency==='aud'&&int(r.amount)&&r.amount>0,'Invalid dispute mode, currency or amount');
     addReview('dispute',r,r.status||'unknown');
-    return {id:r.id,created:r.created,charge:typeof r.charge==='string'?r.charge:null,amount_cents:r.amount,status:r.status};
+    return {id:r.id,created:r.created,charge:typeof r.charge==='string'?r.charge:null,amount_cents:r.amount,status:r.status,response_due_epoch:r.evidence_details?.due_by??null};
   });
   return {schema:1,mode:c.mode,currency:'AUD',period:{start_epoch_inclusive:c.start,end_epoch_exclusive:c.end},
     scope:'Dedicated PKR merchant account; not a BAS or accrual revenue report.',

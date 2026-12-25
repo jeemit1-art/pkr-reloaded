@@ -15,8 +15,8 @@ function response(path){
   return list([tx('txn_b','refund',-200,0),tx('txn_c','dispute',-300,250),tx('txn_d','payout',-100,0)]);
  }
  if(url.pathname==='/invoices')return list([{id:'in_a',created,livemode:false,currency:'aud',status:'paid',total:999,amount_paid:999,amount_remaining:0,total_taxes:[{amount:91}]}]);
- if(url.pathname==='/refunds')return list([{id:'re_a',created,livemode:false,currency:'aud',amount:200,status:'succeeded',charge:'ch_a'}]);
- if(url.pathname==='/disputes')return list([{id:'dp_a',created,livemode:false,currency:'aud',amount:300,status:'needs_response',charge:'ch_b'}]);
+ if(url.pathname==='/refunds')return list([{id:'re_a',created,currency:'aud',amount:200,status:'succeeded',charge:'ch_a'}]);
+ if(url.pathname==='/disputes')return list([{id:'du_a',created,livemode:false,currency:'aud',amount:300,status:'needs_response',charge:'ch_b'}]);
  throw Error('Unexpected request');
 }
 const r=await report(c,async p=>response(p));
