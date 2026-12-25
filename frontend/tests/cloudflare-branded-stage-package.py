@@ -21,7 +21,7 @@ class BrandedStagePackageTests(unittest.TestCase):
         self.env={"GITHUB_REPOSITORY":pack.REPOSITORY,"CI":"true","GITHUB_SHA":"a"*40,
                   "PKR_SOURCE_TREE":"b"*40,"PKR_PR_HEAD_SHA":"c"*40,"GITHUB_RUN_ID":"123"}
         self.evidence={"schema":1,"sourceSha":"a"*40,"prHeadSha":"c"*40,"runId":"123",
-                       "target":pack.TARGET,"lockSha256":pack.LOCK,"localRuntimeVerified":True,
+                       "target":pack.BRANDED_TARGET,"lockSha256":pack.LOCK,"localRuntimeVerified":True,
                        "syntheticBrowserSuites":pack.SUITES,"remoteDeployment":False,"commercialApproval":False,
                        "stageProfile":"branded","apiOrigin":pack.BRANDED_API}
         for name,value in {"config.json":"{}","workers/default/bundle/entry.js":"export default {};"}.items():
@@ -43,6 +43,7 @@ class BrandedStagePackageTests(unittest.TestCase):
         m=self.package()
         self.assertEqual(m["apiOrigin"],pack.BRANDED_API)
         self.assertEqual(m["stageProfile"],"branded")
+        self.assertEqual(m["targetRequested"],pack.BRANDED_TARGET)
         with self.assertRaises(ValueError):self.verify(m)
         result=self.verify(m,"branded")
         self.assertFalse(result["deploymentAuthorised"])
@@ -58,7 +59,7 @@ class BrandedStagePackageTests(unittest.TestCase):
             with self.assertRaises(ValueError):self.package()
         self.assertFalse(self.pkg.exists())
     def test_missing_or_mismatched_evidence(self):
-        for patch in [{"stageProfile":"legacy"},{"apiOrigin":pack.LEGACY_API},{"commercialApproval":True},{"remoteDeployment":True}]:
+        for patch in [{"stageProfile":"legacy"},{"target":pack.TARGET},{"apiOrigin":pack.LEGACY_API},{"commercialApproval":True},{"remoteDeployment":True}]:
             with self.assertRaises(ValueError):
                 pack.validate_evidence({**self.evidence,**patch},self.env,"branded")
         with self.assertRaises(ValueError):pack.validate_evidence(self.evidence,self.env,"production")

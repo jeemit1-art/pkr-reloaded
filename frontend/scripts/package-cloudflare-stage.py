@@ -16,9 +16,14 @@ import stat
 import tarfile
 
 TARGET = "pkr-reloaded-frontend-staging"
+BRANDED_TARGET = "pkr-reloaded-frontend-branded-staging"
 LEGACY_API = "https://pkr-reloaded-worker-staging.jeemit1.workers.dev"
 BRANDED_API = "https://api-staging.mypkr.app"
 PROFILES = {"legacy":LEGACY_API,"branded":BRANDED_API}
+
+def target_for(profile):
+    require(profile in PROFILES,"Unrecognised isolated staging package profile")
+    return BRANDED_TARGET if profile == "branded" else TARGET
 
 def profile_fields(profile):
     require(profile in PROFILES,"Unrecognised isolated staging package profile")
@@ -104,7 +109,7 @@ def validate_evidence(proof, env, profile="legacy"):
     run = env.get("GITHUB_RUN_ID", "")
     require(re.fullmatch(r"[1-9][0-9]*", run), "Exact GitHub run identity required")
     require(proof.get("schema") == 1 and proof.get("sourceSha") == source and proof.get("prHeadSha") == pr
-            and proof.get("runId") == run and proof.get("target") == TARGET and proof.get("lockSha256") == LOCK
+            and proof.get("runId") == run and proof.get("target") == target_for(profile) and proof.get("lockSha256") == LOCK
             and proof.get("localRuntimeVerified") is True and proof.get("syntheticBrowserSuites") == SUITES
             and proof.get("remoteDeployment") is False and proof.get("commercialApproval") is False,
             "Complete matching local runtime evidence required")
@@ -133,7 +138,7 @@ def package(root, snapshot, proof, output, env, profile="legacy"):
                         tar.addfile(info, data)
     require(inventory(root) == rows, "Output changed during packaging")
     manifest = {"schema":1,"repository":REPOSITORY,**identity,**profile_fields(profile),
-                "targetRequested":TARGET,"lockSha256":LOCK,
+                "targetRequested":target_for(profile),"lockSha256":LOCK,
                 "archive":archive.name,"archiveBytes":archive.stat().st_size,
                 "archiveSha256":sha256_file(archive),"files":rows,
                 "localRuntimeVerified":True,"prebuiltDryRunPassed":True,

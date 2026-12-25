@@ -34,7 +34,7 @@ def verify(package,output,source,head,tree,run,expected_digest,profile="legacy")
     pack.require(package.is_dir() and not package.is_symlink(),"Package directory required")
     manifest=checked_json(package/"manifest.json",8*1024*1024)
     proof=checked_json(package/"candidate-evidence.json",32768)
-    pack.require(isinstance(manifest,dict) and manifest.get("schema")==1 and manifest.get("repository")==pack.REPOSITORY and manifest.get("targetRequested")==pack.TARGET,"Wrong package repository/target")
+    pack.require(isinstance(manifest,dict) and manifest.get("schema")==1 and manifest.get("repository")==pack.REPOSITORY and manifest.get("targetRequested")==pack.target_for(profile),"Wrong package repository/target")
     pack.require(all(manifest.get(key)==value for key,value in fields.items()),"Wrong branded archive profile")
     pack.require(profile!="legacy" or not ({"stageProfile","apiOrigin"} & set(manifest)),"Legacy restore rejects branded stage packages")
     pack.require(manifest.get("sourceSha")==source and manifest.get("prHeadSha")==head and manifest.get("sourceTree")==tree and manifest.get("runId")==run,"Archive source/run differs from review")
@@ -84,7 +84,7 @@ def verify(package,output,source,head,tree,run,expected_digest,profile="legacy")
         pack.require(pack.inventory(root)==rows,"Restored output does not match reviewed inventory")
         pack.read_proof(root,rows,source,profile)
         root.rename(output)
-    return {"sourceSha":source,"prHeadSha":head,"sourceTree":tree,"runId":run,"archiveSha256":expected_digest,"files":len(rows),"restoredBytes":total,"targetRequested":pack.TARGET,**fields,"deploymentAuthorised":False}
+    return {"sourceSha":source,"prHeadSha":head,"sourceTree":tree,"runId":run,"archiveSha256":expected_digest,"files":len(rows),"restoredBytes":total,"targetRequested":pack.target_for(profile),**fields,"deploymentAuthorised":False}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

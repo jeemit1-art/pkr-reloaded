@@ -24,10 +24,12 @@ function stageEnvironment(config,env,branded=false){
  assert(!env.VERCEL_ENV&&!env.VERCEL_GIT_COMMIT_SHA,'Vercel metadata is not valid in this Cloudflare build');
  return {...variables,PKR_CLOUDFLARE_BUILD:'1',...(branded?{PKR_BRANDED_STAGE_BUILD:'1'}:{}),NEXT_TELEMETRY_DISABLED:'1'};
 }
-function renderWorker(template,config,target){
+const BRANDED_WORKER='pkr-reloaded-frontend-branded-staging';
+function renderWorker(template,config,target,branded=false){
+ assert(!branded||target==='staging','Branded Worker is staging-only');
  const entry=validated(config,target);
  assert.equal(template.split('__PKR_WORKER_NAME__').length,2,'Worker template name placeholder missing');
- const output=template.replace('__PKR_WORKER_NAME__',entry.worker);
+ const output=template.replace('__PKR_WORKER_NAME__',branded?BRANDED_WORKER:entry.worker);
  assert(!/bindings\.(?:secret|d1|kv|r2|service|queue|durableObject|images)\s*\(/i.test(output),'Unexpected private or additional paid resource');
  return output;
 }
@@ -42,8 +44,8 @@ if(require.main===module){
    assert(/^[A-Za-z0-9_:/.-]+$/.test(value));console.log('export '+key+'='+value);
   }
  }else if(mode==='stage-config'){
-  const content=renderWorker(fs.readFileSync(path.join(root,'cloudflare/worker-config.ts.template'),'utf8'),config,'staging');
+  const content=renderWorker(fs.readFileSync(path.join(root,'cloudflare/worker-config.ts.template'),'utf8'),config,'staging',process.env.PKR_BRANDED_STAGE_BUILD==='1');
   fs.writeFileSync(path.join(root,'cloudflare.config.ts'),content);
  }else throw Error('Only isolated staging environment and config generation are enabled');
 }
-module.exports={validated,stageEnvironment,renderWorker,targets};
+module.exports={validated,stageEnvironment,renderWorker,targets,BRANDED_WORKER};
