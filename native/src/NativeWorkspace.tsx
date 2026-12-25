@@ -185,35 +185,38 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;me
  </Panel>;
 }
 
-export function ClubWorkspace({room,refreshKey,viewer}:{viewer:string;room:Room;refreshKey:number}){
+export function ClubWorkspace({room,refreshKey,viewer,section='all'}:{viewer:string;room:Room;refreshKey:number;section?:'players'|'standings'|'all'}){
  const {s,palette}=useThemeStyles(styles);
 
  const [focus,setFocus]=useState('');
- const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]>([]),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const showPlayers=section!=='standings',showStandings=section!=='players';
  useEffect(()=>{
-  let active=true;setMembers(null);setLeaders([]);setError('');
-  Promise.all([getRoomDetail(room.id),getLeaders(room.id)]).then(([r,ls])=>{
+  let active=true;setMembers(null);setLeaders(null);setError('');
+  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null)]).then(([r,ls])=>{
    if(!active)return;
-   if(r.id!==room.id||!Array.isArray(r.members)||!Array.isArray(ls))throw Error('Club records could not be verified.');
-   setMembers(r.members);setLeaders(ls.filter(l=>!l.identity_review_required&&isCents(l.games_played)&&l.games_played>=0&&isCents(l.total_net)));
+   if(showPlayers&&(!r||r.id!==room.id||!Array.isArray(r.members)))throw Error('Club member records could not be verified.');
+   if(showStandings&&!Array.isArray(ls))throw Error('Club standings could not be verified.');
+   if(r)setMembers(r.members);
+   if(ls)setLeaders(ls.filter(l=>!l.identity_review_required&&isCents(l.games_played)&&l.games_played>=0&&isCents(l.total_net)));
   }).catch(e=>{if(active)setError(errorText(e))});
   return()=>{active=false};
- },[room.id,refreshKey,reload]);
+ },[room.id,refreshKey,reload,showPlayers,showStandings]);
  return <>
-  <Panel title={room.name} kicker="CLUB DIRECTORY">
-   <Small>Approved members and saved club standings.</Small>
+  {showPlayers&&<Panel title={room.name} kicker="CLUB DIRECTORY">
+   <Small>Approved members of your poker club. Open a profile to review its permitted details.</Small>
    {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:members.map(m=><View key={m.id}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.row}>
      <Text style={[s.rowTitle,s.grow]}>{m.name}</Text><Text style={s.status}>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Member'} {focus===m.id?'−':'›'}</Text>
     </Pressable>
     {focus===m.id&&<MemberCard member={m} room={room} viewer={viewer} refreshKey={refreshKey}/>}
    </View>)}
-  </Panel>
-  {members&&<Panel title="Club standings" kicker="RECORDED RESULTS">
-   {!leaders.length?<Small>No verified standings to show.</Small>:leaders.map((l,i)=><View style={s.row} key={l.user_id}><View style={s.rank}><Text style={s.rankText}>{i+1}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} recorded game(s)</Small></View><Amount value={l.total_net} sign/></View>)}
+  </Panel>}
+  {showStandings&&<Panel title="Club standings" kicker="RECORDED RESULTS">
+   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!leaders.length?<Small>No verified standings to show.</Small>:leaders.map((l,i)=><View style={s.row} key={l.user_id}><View style={s.rank}><Text style={s.rankText}>{i+1}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} recorded game(s)</Small></View><Amount value={l.total_net} sign/></View>)}
    <Small>Entries requiring identity review are excluded from this view. Historical results only.</Small>
   </Panel>}
-  {(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">
+  {showPlayers&&(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">
    <Small>Native host controls include planning, hand records, the tournament clock and reviewed cash-game finalisation. Remaining advanced settings and settlement reviews are available in the existing browser console.</Small>
    <Action label="Open PKR host console ↗" onPress={()=>void openWebWorkspace(room.id)}/>
   </Panel>}
