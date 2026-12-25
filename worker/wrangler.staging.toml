@@ -2,7 +2,7 @@
 # Every binding below points to a dedicated staging resource.
 account_id = "4b4794b983d6966f4207d2ff4fd8c991"
 name = "pkr-reloaded-worker-staging"
-main = "src/index.ts"
+main = "src/staging.ts"
 compatibility_date = "2024-05-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
@@ -26,7 +26,8 @@ PKR_NOTIFICATION_CENTRE_V1 = "1"
 # Pilot only; remains fail-closed until stack/revision/settlement gates are separately verified.
 PKR_OFFLINE_GUESTS_V1 = "1"
 PKR_TOURNAMENT_LATE_POLICY_V1 = "1"
-# Public OAuth client ID; keep the Google CLIENT SECRET and JWT SECRET in Cloudflare Secrets only.
+# Public OAuth client ID. Staging uses PKR_STAGE_GOOGLE_CLIENT_SECRET,
+# PKR_STAGE_JWT_SECRET and PKR_STAGE_CONTACT_KEY secret bindings; no plaintext fallback.
 GOOGLE_CLIENT_ID = "385656194684-ost4dd5uumdphq17v5ostvu2ohqrrfgf.apps.googleusercontent.com"
 # Stable PR #166 release-branch preview alias verified 25 Dec 2026; staging-only.
 # Must be deployed to the STAGING Worker by an authorised account operator.

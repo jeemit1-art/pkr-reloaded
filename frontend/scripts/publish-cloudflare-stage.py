@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Initial isolated frontend publish from an already reviewed build package.
+"""Isolated frontend publish from an already reviewed build package.
 
 Only a protected manual GitHub staging job or an explicit one-time
 release-branch request can call the publish phase. Environment review remains mandatory.
-No production domain, data binding, API Worker, credentials or trigger changes.
+No production domain, data binding, credentials or trigger changes.
+A separately scoped coordinated staging request can replace the exact reviewed
+staging frontend version, after the backend preflight, before backend handoff.
 """
 import argparse
 import importlib.util
@@ -96,17 +98,29 @@ def request_context(env,git_fn=git,read_json=read_request_json):
     expected={"schema":1,"operation":"initial_cloudflare_frontend_staging_only",
               "branch":BRANCH,"base_sha":parent,"target":WORKER,
               "requires_environment_review":True,"allow_production":False,"allow_api_handoff":False}
-    require(read_json(ROOT/REQUEST_FILE)==expected,"Unapproved request contents or previous source")
+    request=read_json(ROOT/REQUEST_FILE)
+    require(isinstance(request,dict),"Invalid staging request")
+    handoff=None
+    if request.get("operation")=="coordinated_cloudflare_staging_handoff":
+        handoff=request.get("previous_frontend")
+        require(isinstance(handoff,dict) and set(handoff)=={"sha","deploymentId","versionId"}
+                and isinstance(handoff["sha"],str) and SHA.fullmatch(handoff["sha"])
+                and all(isinstance(handoff[k],str) and re.fullmatch(r"[0-9a-f-]{36}",handoff[k])
+                        for k in ("deploymentId","versionId")),"Exact prior hosted frontend baseline required")
+        expected={**expected,"operation":"coordinated_cloudflare_staging_handoff",
+                  "allow_api_handoff":True,"previous_frontend":handoff}
+    require(request==expected,"Unapproved request contents or previous source")
     tree=git_fn("rev-parse","HEAD^{tree}")
     require(SHA.fullmatch(tree),"Exact request tree required")
-    return {"sha":sha,"tree":tree}
+    return {"sha":sha,"tree":tree,**({"handoff":handoff} if handoff else {})}
 
 def context(env,git_fn=git,read_json=read_request_json):
     require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REF")==REF
             and env.get("GITHUB_REF_PROTECTED")=="true",
             "Protected PKR staging context required")
+    request={}
     if env.get("GITHUB_EVENT_NAME")=="push":
-        request_context(env,git_fn,read_json)
+        request=request_context(env,git_fn,read_json)
     else:
         require(env.get("GITHUB_EVENT_NAME")=="workflow_dispatch","Manual dispatch or explicit protected request required")
     require(env.get("PKR_STAGE_FRONTEND_RELEASE_ENABLED")=="1","Administrator has not enabled the protected frontend staging publisher")
@@ -120,7 +134,8 @@ def context(env,git_fn=git,read_json=read_request_json):
     tree=git_fn("rev-parse","HEAD^{tree}")
     require(SHA.fullmatch(tree) and NUMBER.fullmatch(run) and NUMBER.fullmatch(artifact) and HASH.fullmatch(digest),
             "Exact reviewed run, artifact and archive hash required")
-    return {"sha":sha,"tree":tree,"run":run,"artifact":artifact,"digest":digest}
+    return {"sha":sha,"tree":tree,"run":run,"artifact":artifact,"digest":digest,
+            **({"handoff":request["handoff"]} if request.get("handoff") else {})}
 
 def github(path,token):
     require(path.startswith("/") and not path.startswith("//"),"Invalid GitHub read")
@@ -235,8 +250,8 @@ def initial_preflight(read):
 def verify_remote(read,before):
     settings=read(WORKERS_PATH+"/"+WORKER+"/settings")
     bindings=settings.get("bindings")
-    require(isinstance(bindings,list) and all(x.get("name")=="ASSETS" and x.get("type")=="assets" for x in bindings)
-            and len(bindings)<=1,"Published frontend has unexpected private/resource bindings")
+    require(isinstance(bindings,list) and len(bindings)==1 and all(x.get("name")=="ASSETS" and x.get("type")=="assets" for x in bindings),
+            "Published frontend must have exactly its public ASSETS binding")
     require(read("/workers/domains")==before,"Custom domain inventory changed during publish; inspect immediately")
     deployed=read(WORKERS_PATH+"/"+WORKER+"/deployments").get("deployments",[])
     require(bool(deployed),"Missing hosted frontend deployment")
@@ -246,6 +261,37 @@ def verify_remote(read,before):
     for value in (current.get("id"),versions[0].get("version_id")):
         require(isinstance(value,str) and re.fullmatch(r"[0-9a-f-]{36}",value),"Unexpected deployed version identity")
     return {"deploymentId":current["id"],"versionId":versions[0]["version_id"]}
+
+def verify_prior_frontend(sha):
+    request=urllib.request.Request("https://pkr-reloaded-frontend-staging.jeemit1.workers.dev/release-proof.json",
+                                  headers={"Cache-Control":"no-cache","Accept":"application/json"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request,timeout=25) as response:
+            require(response.status==200 and "no-store" in response.headers.get("Cache-Control","").lower(),
+                    "Prior hosted proof unavailable or cached")
+            data=response.read(4097)
+        require(len(data)<=4096 and json.loads(data)=={"schema":1,"commit":sha,"environment":"staging",
+                    "api_origin":"https://pkr-reloaded-worker-staging.jeemit1.workers.dev"},
+                "Prior hosted source does not match reviewed baseline")
+    except Exception:
+        raise ValueError("Prior hosted frontend proof does not match; stop before replacing it") from None
+
+def update_preflight(read,baseline,proof=verify_prior_frontend):
+    workers=read(WORKERS_PATH)
+    require(isinstance(workers,list) and len(workers)<100 and all(isinstance(x,dict) for x in workers),
+            "Complete Cloudflare script list required")
+    names=[x.get("id") for x in workers]
+    require(all(names.count(n)==1 for n in ("pkr-reloaded-worker","pkr-reloaded-worker-staging",WORKER)),
+            "Existing isolated frontend and API identities required")
+    require(read("/workers/subdomain").get("subdomain")=="jeemit1","Unexpected Workers subdomain")
+    domains=read("/workers/domains")
+    require(isinstance(domains,list) and not any(x.get("service")==WORKER for x in domains),
+            "Frontend staging must not have custom domains")
+    previous=verify_remote(read,domains)
+    require(previous=={"deploymentId":baseline["deploymentId"],"versionId":baseline["versionId"]},
+            "Staging frontend deployment changed; review before replacing")
+    proof(baseline["sha"])
+    return domains
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -270,7 +316,20 @@ def main():
     require(bool(cf_token) and os.environ.get("CLOUDFLARE_ACCOUNT_ID")==ACCOUNT,"Scoped staging Cloudflare credential and exact account required")
     project,output=restore_project(archive,work/"publish",identity,size,digest)
     read=lambda path:cf_read(path,cf_token)
-    before=initial_preflight(read)
+    handoff=identity.get("handoff")
+    if handoff:
+        # The existing protected workflow has checked the exact isolated backend,
+        # its schema, secret binding types and old frontend proof before this step.
+        # Re-run the read-only backend preflight here so direct invocation cannot
+        # bypass that requirement. Only the already approved environment has tokens.
+        preflight=subprocess.run(["python3",str(ROOT/"worker/scripts/deploy-offline-staging.py"),
+             "--expected-commit",identity["sha"],"--frontend","cloudflare","--preflight-only",
+             "--existing-frontend-commit",handoff["sha"]],cwd=ROOT,capture_output=True,timeout=300)
+        require(preflight.returncode==0,"Protected backend preflight failed; no frontend replacement")
+        before=update_preflight(read,handoff)
+        print("Verified previous isolated frontend version and backend readiness.",flush=True)
+    else:
+        before=initial_preflight(read)
     # Recheck current protected release head immediately before provider mutation.
     verify_ref(github("/git/ref/heads/"+BRANCH,token),identity["sha"])
     child=dict(os.environ)
@@ -279,12 +338,15 @@ def main():
     child.pop("GITHUB_TOKEN",None)
     command=[str(a.cli),"deploy","--prebuilt","--no-provision","--message","PKR isolated staging "+identity["sha"],"--tag",identity["sha"]]
     result=subprocess.run(command,cwd=project,env=child,capture_output=True,timeout=600)
-    require(result.returncode==0,"Initial frontend publish not confirmed; inspect Cloudflare before any retry")
+    require(result.returncode==0,"Frontend publish not confirmed; inspect Cloudflare before any retry")
     remote=verify_remote(read,before)
+    if handoff:
+        require(remote["versionId"]!=handoff["versionId"] and remote["deploymentId"]!=handoff["deploymentId"],
+                "Replacement frontend version not confirmed")
     evidence={"schema":1,"target":WORKER,**identity,**remote,"remoteFrontendPublished":True,
               "hostedRuntimeAccepted":False,"backendHandoffAccepted":False,"commercialApproval":False}
     (work/"publish-evidence.json").write_text(json.dumps(evidence,indent=2)+"\n")
-    print("Initial isolated Cloudflare frontend published; hosted verification still required.")
+    print("Isolated Cloudflare frontend published; hosted verification still required.")
 
 if __name__=="__main__":
     try:main()

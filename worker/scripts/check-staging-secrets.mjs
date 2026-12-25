@@ -2,7 +2,7 @@
 // Fail closed BEFORE changing the staging Worker if OAuth/session secrets are
 // missing. Never print secret values or touch the production Worker.
 import { execFileSync } from 'node:child_process';
-const required = ['GOOGLE_CLIENT_SECRET', 'JWT_SECRET'];
+const required = ['PKR_STAGE_GOOGLE_CLIENT_SECRET','PKR_STAGE_JWT_SECRET','PKR_STAGE_CONTACT_KEY'];
 let items;
 try {
   const raw = execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx',
@@ -19,8 +19,7 @@ if (!Array.isArray(items)) {
   console.error('STAGING DEPLOY BLOCKED: Invalid secret-list response.');
   process.exit(1);
 }
-const found = new Set(items.map(x=>x.name));
-const missing = required.filter(x=>!found.has(x));
+const missing = required.filter(name=>items.filter(item=>item.name===name&&item.type==='secret_text').length!==1||items.filter(item=>item.name===name).length!==1);
 if(missing.length) {
   console.error('STAGING DEPLOY BLOCKED: Missing required staging secrets: '+missing.join(', '));
   console.error('Set them on pkr-reloaded-worker-staging before triggering an isolated staging deployment.');

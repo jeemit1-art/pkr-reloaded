@@ -12,7 +12,7 @@ config=tomllib.loads(m.validate_config(raw,sha))
 assert all(config["vars"][k]=="1" for k in m.FLAGS)
 assert config["vars"]["PKR_RELEASE_COMMIT"]==sha
 assert config["previews"]==tomllib.loads(raw)["previews"]
-for invalid in (raw.replace(m.DB,"e21a4823-ef28-496a-9f49-fa3e04dc73bf"),raw.replace(m.WORKER,"pkr-reloaded-worker"),raw.replace('PKR_ENV = "staging"','PKR_ENV = "production"'),raw.replace('[vars]','[vars]\nJWT_SECRET = "synthetic"')):
+for invalid in (raw.replace(m.DB,"e21a4823-ef28-496a-9f49-fa3e04dc73bf"),raw.replace(m.WORKER,"pkr-reloaded-worker"),raw.replace('PKR_ENV = "staging"','PKR_ENV = "production"'),raw.replace('[vars]','[vars]\nJWT_SECRET = "synthetic"'),raw.replace('[vars]','[vars]\nPKR_STAGE_JWT_SECRET = "synthetic"'),raw.replace('main = "src/staging.ts"','main = "src/index.ts"')):
     try:m.validate_config(invalid,sha)
     except RuntimeError:pass
     else:raise AssertionError("Unsafe deployment config accepted")
@@ -21,10 +21,12 @@ except RuntimeError:pass
 else:raise AssertionError("Non-exact revision accepted")
 print("PASS: exact staging target, generated pilot flags, unchanged preview and rejection of production or secret configuration")
 
-safe=[{"name":name,"type":"secret_text"} for name in ("GOOGLE_CLIENT_SECRET","JWT_SECRET","PKR_CONTACT_KEY")]
+safe=[{"name":name,"type":"secret_text"} for name in ("PKR_STAGE_GOOGLE_CLIENT_SECRET","PKR_STAGE_JWT_SECRET","PKR_STAGE_CONTACT_KEY")]
 m.verify_secret_bindings(safe)
-for unsafe in (safe[:-1], [*safe,{"name":"JWT_SECRET","type":"plain_text"}],
-               [{"name":"JWT_SECRET","type":"plain_text"},*safe[::2]],
+# Existing legacy plaintext may coexist until the migrated Worker is accepted.
+m.verify_secret_bindings([*safe,*({"name":name,"type":"plain_text"} for name in ("GOOGLE_CLIENT_SECRET","JWT_SECRET","PKR_CONTACT_KEY"))])
+for unsafe in (safe[:-1], [*safe,{"name":"PKR_STAGE_JWT_SECRET","type":"plain_text"}],
+               [{"name":"PKR_STAGE_JWT_SECRET","type":"plain_text"},*safe[::2]],
                [*safe,{"name":"STRIPE_SECRET_KEY","type":"secret_text"}]):
     try: m.verify_secret_bindings(unsafe)
     except RuntimeError: pass
@@ -79,6 +81,6 @@ denied(m.verify_cloudflare_frontend,sha,lambda request,limit:({**proof_read(requ
 context={"GITHUB_REPOSITORY":m.REPO,"GITHUB_REF":m.RELEASE_REF,"GITHUB_REF_PROTECTED":"true","GITHUB_SHA":sha,
          "GITHUB_EVENT_NAME":"workflow_dispatch","PKR_STAGE_FRONTEND_TARGET":"cloudflare"}
 m.validate_deployment_context(context,sha,m.CLOUDFLARE_FRONTEND)
-for patch in ({"GITHUB_REF_PROTECTED":"false"},{"GITHUB_REF":"refs/heads/main"},{"GITHUB_EVENT_NAME":"push"},{"GITHUB_SHA":"b"*40},{"PKR_STAGE_FRONTEND_TARGET":"vercel"}):
+for patch in ({"GITHUB_REF_PROTECTED":"false"},{"GITHUB_REF":"refs/heads/main"},{"GITHUB_EVENT_NAME":"push","GITHUB_WORKFLOW_REF":"unapproved"},{"GITHUB_SHA":"b"*40},{"PKR_STAGE_FRONTEND_TARGET":"vercel"}):
     denied(m.validate_deployment_context,{**context,**patch},sha,m.CLOUDFLARE_FRONTEND)
 print("PASS explicit protected Cloudflare handoff, exact hosted proof, isolated bindings, disabled acquisition and no implicit rollback")

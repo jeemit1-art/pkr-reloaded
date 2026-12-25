@@ -2,7 +2,7 @@
 """Credential-free orchestration for a single protected staging request.
 
 This job does not publish. The existing publisher re-verifies everything
-after GitHub environment approval and refuses to replace an existing Worker.
+after GitHub environment approval and only replaces an explicitly reviewed staging baseline.
 """
 import importlib.util
 import json
@@ -82,12 +82,17 @@ def main():
     require(pub.trusted_artifact(identity,token)==(size,outer),"Package identity changed")
     with open(env["GITHUB_OUTPUT"],"a",encoding="utf-8") as out:
         for key in ("sha","run","artifact","digest"):out.write(key+"="+identity[key]+"\n")
+        out.write("handoff="+("true" if identity.get("handoff") else "false")+"\n")
     with open(env["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as out:
-        out.write("### Initial PKR Cloudflare staging frontend — review required\n\n")
+        out.write("### PKR Cloudflare staging "+("frontend and API handoff" if identity.get("handoff") else "initial frontend")+" — review required\n\n")
         out.write("Exact commit: `"+identity["sha"]+"`\n\n")
         out.write("Successful build: "+identity["run"]+"; artifact: "+identity["artifact"]+"\n\n")
         out.write("Verified inner SHA-256: `"+identity["digest"]+"`\n\n")
-        out.write("All ten required PR workflows passed. This is frontend staging only. No API handoff, production, domain, payment or data changes. The protected environment still requires owner approval.\n")
+        if identity.get("handoff"):
+            out.write("Previous hosted frontend: `"+identity["handoff"]["sha"]+"`; deployment: `"+identity["handoff"]["deploymentId"]+"`.\n\n")
+            out.write("After owner approval, require all three new secure stage bindings and verify the actual isolated API schema before changing the frontend. Deploy and verify both exact-source staging components. No production, DNS, secret values, billing or database changes.\n")
+        else:
+            out.write("All ten required PR workflows passed. This is frontend staging only. No API handoff, production, domain, payment or data changes. The protected environment still requires owner approval.\n")
     print("Exact package independently restored and verified; protected environment review is next.")
 
 if __name__=="__main__":

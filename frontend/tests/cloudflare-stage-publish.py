@@ -95,6 +95,40 @@ class PublishTests(unittest.TestCase):
         def unchanged(*args):return "" if args[0]=="diff" else git(*args)
         with self.assertRaises(ValueError):mod.context(env,unchanged,read)
 
+    def test_coordinated_handoff_requires_exact_prior_version(self):
+        parent="e"*40
+        env={**self.env,"GITHUB_EVENT_NAME":"push",
+             "GITHUB_WORKFLOW_REF":mod.REPO+"/"+mod.REQUEST_WORKFLOW+"@"+mod.REF,
+             "GITHUB_EVENT_PATH":"synthetic-event"}
+        event={"before":parent,"after":"a"*40,"ref":mod.REF,"forced":False,"deleted":False,"created":False,
+               "repository":{"id":mod.REPO_ID,"full_name":mod.REPO}}
+        baseline={"sha":"e"*40,"deploymentId":"11111111-1111-1111-1111-111111111111",
+                  "versionId":"22222222-2222-2222-2222-222222222222"}
+        request={"schema":1,"operation":"coordinated_cloudflare_staging_handoff","branch":mod.BRANCH,
+                 "base_sha":parent,"target":mod.WORKER,"requires_environment_review":True,
+                 "allow_production":False,"allow_api_handoff":True,"previous_frontend":baseline}
+        def git(*args):
+            if args==("rev-parse","HEAD^"):return parent
+            if args[0]=="diff":return mod.REQUEST_FILE
+            return self.git(*args)
+        def read(path):return event if path=="synthetic-event" else request
+        self.assertEqual(mod.context(env,git,read),{**self.identity,"handoff":baseline})
+        for patch in ({"allow_production":True},{"allow_api_handoff":False},
+                      {"previous_frontend":{**baseline,"versionId":"invalid"}},
+                      {"previous_frontend":{**baseline,"sha":"main"}}):
+            with self.assertRaises(ValueError):mod.context(env,git,lambda path:event if path=="synthetic-event" else {**request,**patch})
+        result={mod.WORKERS_PATH:[{"id":"pkr-reloaded-worker"},{"id":"pkr-reloaded-worker-staging"},{"id":mod.WORKER}],
+                "/workers/subdomain":{"subdomain":"jeemit1"},"/workers/domains":[],
+                mod.WORKERS_PATH+"/"+mod.WORKER+"/settings":{"bindings":[{"name":"ASSETS","type":"assets"}]},
+                mod.WORKERS_PATH+"/"+mod.WORKER+"/deployments":{"deployments":[{"id":baseline["deploymentId"],
+                "versions":[{"version_id":baseline["versionId"],"percentage":100}]}]}}
+        proofs=[]
+        self.assertEqual(mod.update_preflight(result.__getitem__,baseline,proofs.append),[])
+        self.assertEqual(proofs,[baseline["sha"]])
+        with self.assertRaises(ValueError):mod.update_preflight(result.__getitem__,{**baseline,"versionId":"33333333-3333-3333-3333-333333333333"},proofs.append)
+        result["/workers/domains"]=[{"service":mod.WORKER}]
+        with self.assertRaises(ValueError):mod.update_preflight(result.__getitem__,baseline,proofs.append)
+
     def test_automatic_preparation_waits_for_every_exact_check(self):
         spec2=importlib.util.spec_from_file_location("prepare",Path(__file__).resolve().parents[1]/"scripts/prepare-cloudflare-stage-request.py")
         prep=importlib.util.module_from_spec(spec2)

@@ -21,6 +21,7 @@ jobs:
       run: ${{ steps.review.outputs.run }}
       artifact: ${{ steps.review.outputs.artifact }}
       digest: ${{ steps.review.outputs.digest }}
+      handoff: ${{ steps.review.outputs.handoff }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -39,7 +40,7 @@ jobs:
     needs: [prepare-exact-stage-package]
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
       actions: read
@@ -84,17 +85,36 @@ jobs:
           node -e 'if(require("./node_modules/cf/package.json").version!=="1.4.0")throw Error("Unreviewed CLI")'
           cd "$RUNNER_TEMP/pkr-stage-publish/prepared/project"
           "$tools/frontend/node_modules/.bin/cf" deploy --prebuilt --dry-run --no-provision
-      - name: Publish exact initial isolated frontend using protected stage token
+      - name: Install reviewed API dependencies without credentials for coordinated handoff
+        if: needs.prepare-exact-stage-package.outputs.handoff == 'true'
+        working-directory: worker
+        run: npm ci --no-audit --no-fund
+      - name: Publish exact isolated frontend using protected stage token
         env:
           PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          PKR_STAGE_FRONTEND_TARGET: cloudflare
         run: |
           python3 frontend/scripts/publish-cloudflare-stage.py publish --workspace "$RUNNER_TEMP/pkr-stage-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.tools/frontend/node_modules/.bin/cf"
       - name: Verify the actual hosted frontend against restored exact bytes without credentials
         run: |
           node frontend/scripts/check-hosted-cloudflare-stage.cjs "$EXPECTED_COMMIT" "$RUNNER_TEMP/pkr-stage-publish/publish/project/.cloudflare/output/v1"
           node -e 'const fs=require("node:fs");const dir=process.env.RUNNER_TEMP+"/pkr-stage-publish";const p=dir+"/publish-evidence.json";const d=JSON.parse(fs.readFileSync(p));if(d.sha!==process.env.EXPECTED_COMMIT||d.remoteFrontendPublished!==true)throw Error("Wrong frontend");d.hostedRuntimeAccepted=true;fs.writeFileSync(p,JSON.stringify(d,null,2)+"\n")'
+      - name: Deploy exact isolated backend after hosted frontend verification
+        if: needs.prepare-exact-stage-package.outputs.handoff == 'true'
+        working-directory: worker
+        env:
+          PKR_STAGE_FRONTEND_TARGET: cloudflare
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+        run: python3 scripts/deploy-offline-staging.py --expected-commit "$EXPECTED_COMMIT" --frontend cloudflare --deploy
+      - name: Verify hosted frontend and backend identity and OAuth handoff
+        if: needs.prepare-exact-stage-package.outputs.handoff == 'true'
+        run: |
+          node frontend/scripts/check-hosted-cloudflare-stage.cjs "$EXPECTED_COMMIT" "$RUNNER_TEMP/pkr-stage-publish/publish/project/.cloudflare/output/v1" "$EXPECTED_COMMIT"
+          EXPECTED_COMMIT="$EXPECTED_COMMIT" node worker/scripts/smoke-staging.mjs --cloudflare-frontend
+          node -e 'const fs=require("node:fs");const p=process.env.RUNNER_TEMP+"/pkr-stage-publish/publish-evidence.json";const d=JSON.parse(fs.readFileSync(p));if(d.sha!==process.env.EXPECTED_COMMIT||d.hostedRuntimeAccepted!==true||!d.handoff)throw Error("Wrong stage evidence");d.backendHandoffAccepted=true;d.authenticatedAcceptance=false;fs.writeFileSync(p,JSON.stringify(d,null,2)+"\n")'
       - name: Retain non-secret frontend publish evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

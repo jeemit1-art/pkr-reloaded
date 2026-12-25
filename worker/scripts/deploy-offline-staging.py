@@ -5,6 +5,7 @@ Run after automated tests and explicit review. Never use production config.
 """
 import argparse
 import json
+import importlib.util
 import os
 import re
 import subprocess
@@ -51,13 +52,13 @@ def validate_config(raw,commit,frontend=FRONTEND):
     require(frontend in (FRONTEND,CLOUDFLARE_FRONTEND),"Unapproved staging frontend")
     d=tomllib.loads(raw)
     require(re.fullmatch(r"[a-f0-9]{40}",commit),"Expected exact commit SHA")
-    require(d.get("account_id")==ACCOUNT and d.get("name")==WORKER and d.get("main")=="src/index.ts","Unexpected staging worker identity")
+    require(d.get("account_id")==ACCOUNT and d.get("name")==WORKER and d.get("main")=="src/staging.ts","Unexpected staging worker identity")
     require(d.get("keep_vars") is True and d.get("workers_dev") is True and not any(k in d for k in ("routes","route","triggers","zone_id","env")),"Unsafe staging routes or config")
     require(d.get("d1_databases")==[{"binding":"DB","database_name":"pkr-reloaded-db-staging","database_id":DB}],"Unexpected staging database")
     require(d.get("kv_namespaces")==[{"binding":"KV","id":KV}],"Unexpected staging KV")
     v=d.get("vars",{})
     require(v.get("PKR_ENV")=="staging" and v.get("FRONTEND_URL")==FRONTEND,"Unexpected staging environment")
-    require(not any(k in v for k in ("JWT_SECRET","GOOGLE_CLIENT_SECRET","CLOUDFLARE_API_TOKEN","STRIPE_SECRET_KEY","PKR_CONTACT_KEY")),"Do not store secrets in config")
+    require(not any(k in v for k in ("JWT_SECRET","GOOGLE_CLIENT_SECRET","CLOUDFLARE_API_TOKEN","STRIPE_SECRET_KEY","PKR_CONTACT_KEY","PKR_STAGE_GOOGLE_CLIENT_SECRET","PKR_STAGE_JWT_SECRET","PKR_STAGE_CONTACT_KEY")),"Do not store secrets in config")
     start=raw.index("[vars]")+len("[vars]")
     end=raw.find("\n[",start)
     if end<0:end=len(raw)
@@ -95,7 +96,20 @@ def validate_deployment_context(env,commit,frontend):
     require(env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REF")==RELEASE_REF and env.get("GITHUB_REF_PROTECTED")=="true" and env.get("GITHUB_SHA")==commit,"Protected exact PKR staging branch required")
     require(frontend in (FRONTEND,CLOUDFLARE_FRONTEND),"Unapproved frontend")
     if frontend==CLOUDFLARE_FRONTEND:
-        require(env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("PKR_STAGE_FRONTEND_TARGET")=="cloudflare","Cloudflare frontend handoff requires explicit protected manual dispatch")
+        require(env.get("PKR_STAGE_FRONTEND_TARGET")=="cloudflare","Explicit Cloudflare staging target required")
+        if env.get("GITHUB_EVENT_NAME")=="push":
+            module=ROOT.parent/"frontend/scripts/publish-cloudflare-stage.py"
+            spec=importlib.util.spec_from_file_location("stage_publisher",module)
+            publisher=importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(publisher)
+            try:identity=publisher.request_context(env)
+            except (ValueError,KeyError,TypeError,AttributeError,OSError,subprocess.SubprocessError):
+                raise RuntimeError("Protected coordinated staging handoff request required") from None
+            require(identity["sha"]==commit and identity.get("handoff") is not None,
+                    "Protected coordinated staging handoff request required")
+            return identity["handoff"]
+        else:
+            require(env.get("GITHUB_EVENT_NAME")=="workflow_dispatch","Explicit protected manual staging dispatch required")
 
 def api(method,path,body=None):
     token=os.environ.get("CLOUDFLARE_API_TOKEN")
@@ -106,7 +120,7 @@ def api(method,path,body=None):
     require(data.get("success") is True,"Cloudflare rejected staging request")
     return data["result"]
 def verify_secret_bindings(bindings):
-    required={"GOOGLE_CLIENT_SECRET","JWT_SECRET","PKR_CONTACT_KEY"}
+    required={"PKR_STAGE_GOOGLE_CLIENT_SECRET","PKR_STAGE_JWT_SECRET","PKR_STAGE_CONTACT_KEY"}
     by_name={name:[x.get("type") for x in bindings if x.get("name")==name] for name in required}
     missing=sorted(name for name,types in by_name.items() if types!=["secret_text"])
     require(not missing,"Staging requires protected secret bindings: "+", ".join(missing))
@@ -170,9 +184,15 @@ def main():
     parser.add_argument("--expected-commit",required=True)
     parser.add_argument("--deploy",action="store_true",help="Explicitly deploy after exact-head validation")
     parser.add_argument("--frontend",choices=("vercel","cloudflare"),default="vercel")
+    parser.add_argument("--preflight-only",action="store_true",help="Check actual schema, credentials and existing frontend without mutation")
+    parser.add_argument("--existing-frontend-commit",help="Previously verified hosted frontend, for preflight only")
     a=parser.parse_args()
+    require(not (a.deploy and a.preflight_only),"Preflight and deployment are mutually exclusive")
+    require((a.existing_frontend_commit is None) or (a.preflight_only and a.frontend=="cloudflare"),"Previous frontend proof only allowed for read-only preflight")
     target=CLOUDFLARE_FRONTEND if a.frontend=="cloudflare" else FRONTEND
-    if a.deploy:validate_deployment_context(os.environ,a.expected_commit,target)
+    handoff=validate_deployment_context(os.environ,a.expected_commit,target) if a.deploy or a.preflight_only else None
+    if handoff and a.preflight_only:
+        require(a.existing_frontend_commit==handoff["sha"],"Previous frontend proof must match the approved request")
     require(command("git","rev-parse","HEAD")==a.expected_commit,"Checked-out commit differs from reviewed SHA")
     require(not command("git","status","--porcelain","--untracked-files=no"),"Tracked worktree has changes")
     command("node","scripts/check-staging-config.mjs")
@@ -180,8 +200,8 @@ def main():
     schema()
     before=settings()
     verify_origin_transition(before.get("FRONTEND_URL"),target)
-    if target==CLOUDFLARE_FRONTEND:verify_cloudflare_frontend(a.expected_commit)
-    baseline=active_stage_version() if a.deploy else None
+    if target==CLOUDFLARE_FRONTEND:verify_cloudflare_frontend(a.existing_frontend_commit or a.expected_commit)
+    baseline=active_stage_version() if a.deploy or a.preflight_only else None
     print("Verified isolated staging identity, required schema and player revisions.",flush=True)
     with tempfile.NamedTemporaryFile("w",suffix=".toml",prefix="pkr-staging-release-",dir=ROOT,delete=False) as tmp:
         tmp.write(cfg);path=Path(tmp.name)
@@ -190,6 +210,11 @@ def main():
             # Dry run and deploy use the same generated staging config.
             command("npx","--no-install","wrangler","deploy","--config",path.name,"--keep-vars","--dry-run","--outdir",out)
         print("Staging Worker packaging passed.",flush=True)
+        if a.preflight_only:
+            require_current_head(a.expected_commit)
+            require(settings()==before and active_stage_version()==baseline,"Staging changed during preflight")
+            print("PASS staging backend readiness; no provider mutation.",flush=True)
+            return
         if not a.deploy:return
         require_current_head(a.expected_commit)
         if target==CLOUDFLARE_FRONTEND:verify_cloudflare_frontend(a.expected_commit)
