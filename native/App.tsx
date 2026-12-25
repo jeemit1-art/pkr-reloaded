@@ -14,7 +14,7 @@ import {
  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
-import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action} from './src/NativeWorkspace';
+import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action,openWebWorkspace} from './src/NativeWorkspace';
 import {verifyGames,savedDate} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
@@ -342,7 +342,7 @@ function Workspace(){
       </Panel>
       <Panel title="Needs your attention" kicker="YOUR CLUB">
        {!!currentSnapshot.rsvpError?<Body>RSVP status could not be verified.</Body>:board&&<Action label={savedRsvp?'Review your RSVP':'Respond to your invitation'} secondary disabled={busy} onPress={()=>goGames('rsvps')}/>}
-       {isHost&&(currentSnapshot.requestError?<Body>Player approvals could not be verified.</Body>:<Action label={loading?'Check player approvals':currentSnapshot.requests.length+' pending player approval(s)'} secondary disabled={busy} onPress={()=>setScreen('players')}/>)}
+       {isHost&&((roomError||currentSnapshot.requestError)?<Body>Player approvals could not be verified.</Body>:<Action label={loading?'Check player approvals':currentSnapshot.requests.length+' pending player approval(s)'} secondary disabled={busy} onPress={()=>setScreen('players')}/>)}
        <Action label="Review payment records" secondary disabled={busy} onPress={()=>setScreen('payments')}/>
        <Action label="Open notification centre" secondary disabled={busy} onPress={()=>setScreen('account')}/>
       </Panel>
@@ -352,7 +352,7 @@ function Workspace(){
        <Action label={isHost?'Players and invitations':'Player directory'} secondary disabled={busy} onPress={()=>setScreen('players')}/>
       </Panel>
       <Panel title="Latest saved results" kicker="HISTORY">
-       {settled.length?settled.slice(0,3).map(g=><Row key={g.id} label={savedDate(g.scheduled_at)} value={g.historical_import?'Imported':'Settled'}/>):<Body>No saved results yet.</Body>}
+       {loading?<ActivityIndicator color={palette.accentOnSurface}/>:roomError?<Body>Saved results could not be verified.</Body>:settled.length?settled.slice(0,3).map(g=><Row key={g.id} label={savedDate(g.scheduled_at)} value={g.historical_import?'Imported':'Settled'}/>):<Body>No saved results yet.</Body>}
        <Action label="View results and performance" secondary onPress={()=>setScreen('results')}/>
        <Action label="My payment records" secondary onPress={()=>setScreen('payments')}/>
       </Panel>
@@ -367,7 +367,7 @@ function Workspace(){
           and live/offline controls are not reset by an RSVP/calendar tap. */}
       <View style={gameView==='sessions'?s.sectionBody:s.hiddenSection}>
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
-       {canManage?<HostWorkspace key={'host:'+scope} room={room} memberId={me.id} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/>:<>
+       {canManage?<><HostWorkspace key={'host:'+scope} room={room} memberId={me.id} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/><Panel title="Advanced host settings"><Body>Use the existing browser console for advanced settings and settlement reviews.</Body><Action label="Open PKR host console ↗" secondary onPress={()=>void openWebWorkspace(room.id)}/></Panel></>:<>
         <Panel title={game?game.status==='active'?'Game in progress':'Next poker night':'No upcoming game'} kicker="SESSIONS">
          {loading?<ActivityIndicator color={palette.accentOnSurface}/>:game?<><GamePass date={savedDate(game.scheduled_at)} venue={game.location||'Venue not recorded'} seats={game.seats} status={game.status} confirmed={board?.guests.filter(g=>g.status==='yes').length}/>{game.status!=='active'&&<Action label="Manage your RSVP" disabled={busy} onPress={()=>setGameView('rsvps')}/>}</>:!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
         </Panel>
@@ -402,10 +402,11 @@ function Workspace(){
      {screen==='players'&&<>
       {isHost&&<>
        <Panel title="Player approvals" kicker="HOST ACTIONS">
-        {!!currentSnapshot.requestError?<Text accessibilityRole="alert" style={s.message}>{currentSnapshot.requestError}</Text>:currentSnapshot.requests.length?currentSnapshot.requests.map(r=><View key={r.id} style={s.request}><Text style={s.rowName}>{r.name}</Text><Body>Expected: {r.expected_member}</Body><Body>Phone: {r.phone}</Body><View style={s.wrap}><Action label="Approve" disabled={busy} onPress={()=>Alert.alert('Approve this member?',r.name,[{text:'Cancel',style:'cancel'},{text:'Approve',onPress:()=>void decide(r,true)}])}/><Action label="Decline" secondary disabled={busy} onPress={()=>Alert.alert('Decline this request?',r.name,[{text:'Cancel',style:'cancel'},{text:'Decline',style:'destructive',onPress:()=>void decide(r,false)}])}/></View></View>):<Body>{loading?'Checking requests…':'No requests pending.'}</Body>}
+        {(roomError||currentSnapshot.requestError)?<Text accessibilityRole="alert" style={s.message}>{roomError||currentSnapshot.requestError}</Text>:currentSnapshot.requests.length?currentSnapshot.requests.map(r=><View key={r.id} style={s.request}><Text style={s.rowName}>{r.name}</Text><Body>Expected: {r.expected_member}</Body><Body>Phone: {r.phone}</Body><View style={s.wrap}><Action label="Approve" disabled={busy} onPress={()=>Alert.alert('Approve this member?',r.name,[{text:'Cancel',style:'cancel'},{text:'Approve',onPress:()=>void decide(r,true)}])}/><Action label="Decline" secondary disabled={busy} onPress={()=>Alert.alert('Decline this request?',r.name,[{text:'Cancel',style:'cancel'},{text:'Decline',style:'destructive',onPress:()=>void decide(r,false)}])}/></View></View>):<Body>{loading?'Checking requests…':'No requests pending.'}</Body>}
        </Panel>
        <Panel title="Invite a player"><Body>Create a personal, one-use link. Choose WhatsApp in the share sheet; nothing sends automatically.</Body><TextInput style={s.field} value={inviteName} onChangeText={setInviteName} placeholder="Player name" placeholderTextColor={palette.muted} accessibilityLabel="Player name"/><TextInput style={s.field} value={invitePhone} onChangeText={setInvitePhone} placeholder="Mobile number" placeholderTextColor={palette.muted} accessibilityLabel="Player mobile" keyboardType="phone-pad"/><Action label="Create WhatsApp invitation" disabled={busy||inviteName.trim().length<2||invitePhone.trim().length<8} onPress={()=>void invite()}/></Panel>
       </>}
+      {canManage&&<Action label="Game management and member requests" secondary disabled={busy} onPress={()=>goGames('sessions')}/>}
       <Panel title="Club access" kicker="INVITATIONS"><Body>Share this link only with already approved members. A new player needs a personal invitation from the host.</Body><Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/></Panel>
       <ClubWorkspace viewer={me.id} key={'club:'+scope} room={room} refreshKey={refreshKey} section="players"/>
      </>}
@@ -425,7 +426,7 @@ function Workspace(){
     <Text style={s.footer}>PKR · Private club management</Text>
    </ScrollView>}
   {!!account&&rooms.length>0&&<View style={s.bottomNav}>
-   {tabs.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:screen===t.id,disabled:busy}} disabled={busy} accessibilityLabel={t.label} onPress={()=>{if(t.id==='games'&&screen!=='games')goGames();else {setScreen(t.id);setMessage('')}}} style={[s.navItem,screen===t.id?s.navSelected:null]}><Text accessible={false} style={[s.navGlyph,screen===t.id?s.navTextSelected:null]}>{t.glyph}</Text><Text style={[s.navLabel,screen===t.id?s.navTextSelected:null]}>{t.label}{t.id==='players'&&isHost&&currentSnapshot.requests.length?' · '+currentSnapshot.requests.length:''}</Text></Pressable>)}
+   {tabs.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:screen===t.id,disabled:busy}} disabled={busy} accessibilityLabel={t.label} onPress={()=>{if(t.id==='games'&&screen!=='games')goGames();else {setScreen(t.id);setMessage('')}}} style={[s.navItem,screen===t.id?s.navSelected:null]}><Text accessible={false} style={[s.navGlyph,screen===t.id?s.navTextSelected:null]}>{t.glyph}</Text><Text style={[s.navLabel,screen===t.id?s.navTextSelected:null]}>{t.label}{t.id==='players'&&isHost&&!roomError&&!currentSnapshot.requestError&&currentSnapshot.requests.length?' · '+currentSnapshot.requests.length:''}</Text></Pressable>)}
   </View>}
  </SafeAreaView>;
 }
