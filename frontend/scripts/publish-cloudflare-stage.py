@@ -149,18 +149,18 @@ def verify_ref(doc,sha):
     require(doc.get("ref")==REF and (doc.get("object") or {}).get("type")=="commit" and doc["object"].get("sha")==sha,
             "Staging branch has moved; stop")
 
-def verify_run(doc,identity):
-    require(doc.get("id")==int(identity["run"]) and doc.get("path")==WORKFLOW and doc.get("event")=="push"
+def verify_run(doc,identity,workflow=WORKFLOW):
+    require(doc.get("id")==int(identity["run"]) and doc.get("path")==workflow and doc.get("event")=="push"
             and doc.get("head_sha")==identity["sha"] and doc.get("head_branch")==BRANCH
             and (doc.get("head_repository") or {}).get("full_name")==REPO
             and (doc.get("repository") or {}).get("full_name")==REPO
             and doc.get("status")=="completed" and doc.get("conclusion")=="success",
             "Use the successful exact release-branch PUSH build, not a PR merge build")
 
-def verify_artifact(doc,identity):
+def verify_artifact(doc,identity,artifact_name=ARTIFACT):
     rows=doc.get("artifacts")
     require(isinstance(rows,list) and doc.get("total_count")==len(rows) and len(rows)<=100,"Incomplete artifact inventory")
-    matches=[row for row in rows if row.get("name")==ARTIFACT]
+    matches=[row for row in rows if row.get("name")==artifact_name]
     require(len(matches)==1,"Expected one retained frontend stage package")
     row=matches[0]
     run=row.get("workflow_run") or {}
@@ -182,11 +182,11 @@ def trusted_artifact(identity,token):
     release.verify_ci(release.read_runs(identity["sha"],token),identity["sha"])
     return verify_artifact(github("/actions/runs/"+identity["run"]+"/artifacts?per_page=100",token),identity)
 
-def validate_config(root):
+def validate_config(root,profile="legacy"):
     root_config=restore.checked_json(root/"config.json",1024*1024)
     worker_config=restore.checked_json(root/"workers/default/worker.config.json",1024*1024)
     require(root_config==EXPECTED_ROOT,"Unexpected account, producer, mode or extra Build Output settings")
-    require(worker_config==EXPECTED_WORKER,"Unexpected Worker, binding, trigger, compatibility or manifest configuration")
+    require(worker_config=={**EXPECTED_WORKER,"name":pack.target_for(profile)},"Unexpected Worker, binding, trigger, compatibility or manifest configuration")
     require({x.name for x in (root/"workers").iterdir()}=={"default"},"Unexpected additional Worker")
     require((root/"workers/default/bundle/index.js").is_file(),"Worker entry module missing")
     # The exact observed artifact has only these top-level configuration items.
@@ -222,13 +222,13 @@ def extract_verified_zip(archive,package,size,digest):
                 shutil.copyfileobj(inp,out,1024*1024)
             require((package/row.filename).stat().st_size==row.file_size,"Artifact ZIP size mismatch")
 
-def restore_project(archive,workspace,identity,size,digest):
+def restore_project(archive,workspace,identity,size,digest,profile="legacy"):
     workspace.mkdir()
     package=workspace/"package"
     extract_verified_zip(archive,package,size,digest)
     output=workspace/"project/.cloudflare/output/v1"
-    restore.verify(package,output,identity["sha"],identity["sha"],identity["tree"],identity["run"],identity["digest"])
-    validate_config(output)
+    restore.verify(package,output,identity["sha"],identity["sha"],identity["tree"],identity["run"],identity["digest"],profile)
+    validate_config(output,profile)
     return workspace/"project",output
 
 def cf_read(path,token):
