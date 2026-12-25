@@ -5,7 +5,7 @@ const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const BASE='http://127.0.0.1:3000';
-const API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const API=process.env.PKR_CLOUDFLARE_PRODUCTION_REVIEW==='1'?'https://api.mypkr.app':process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const QR_LIBRARY='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
 const release=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../src/lib/app-version.generated.json'),'utf8'));
 const CURRENT=release.version;

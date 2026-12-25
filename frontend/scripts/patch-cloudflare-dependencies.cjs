@@ -58,11 +58,12 @@ function esmNextConfig(source){
  // inline staging-only invariant rather than importing a CommonJS script.
  // The existing full release-proof validator also runs in prebuild.
  return source.replace("require('./scripts/release-proof.cjs').validateTarget(process.env);",
-  "if(process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='staging'||process.env.VERCEL_ENV|| (process.env.PKR_BRANDED_STAGE_BUILD==='1'?process.env.NEXT_PUBLIC_API_URL!=='https://api-staging.mypkr.app':process.env.PKR_BRANDED_STAGE_BUILD!==undefined||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker-staging.jeemit1.workers.dev'))throw Error('Invalid isolated Cloudflare build configuration');").replace('module.exports = {','export default {');
+  "if(process.env.PKR_CLOUDFLARE_PRODUCTION_REVIEW!==undefined){if(process.env.PKR_CLOUDFLARE_PRODUCTION_REVIEW!=='1'||process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='production'||process.env.NEXT_PUBLIC_API_URL!=='https://api.mypkr.app'||process.env.PKR_BRANDED_STAGE_BUILD!==undefined||process.env.VERCEL_ENV)throw Error('Invalid local-only production review configuration');}else{if(process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='staging'||process.env.VERCEL_ENV|| (process.env.PKR_BRANDED_STAGE_BUILD==='1'?process.env.NEXT_PUBLIC_API_URL!=='https://api-staging.mypkr.app':process.env.PKR_BRANDED_STAGE_BUILD!==undefined||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker-staging.jeemit1.workers.dev'))throw Error('Invalid isolated Cloudflare build configuration');}").replace('module.exports = {','export default {');
 }
 if(require.main===module){
  assert.equal(process.env.PKR_CLOUDFLARE_BUILD,'1');
- assert.equal(process.env.NEXT_PUBLIC_PKR_ENV,'staging');
+ assert.equal(process.env.NEXT_PUBLIC_PKR_ENV,process.env.PKR_CLOUDFLARE_PRODUCTION_REVIEW==='1'?'production':'staging');
+ require('./release-proof.cjs').validateTarget(process.env);
  assert(process.cwd().includes('/pkr-cloudflare-candidate.'),'Must run in temporary compatibility checkout');
  const p=JSON.parse(fs.readFileSync('package.json','utf8'));
  if(process.argv[2]==='verify'){

@@ -28,3 +28,8 @@ assert.deepEqual(createProof(branded,()=>a),{schema:1,commit:a,environment:'stag
 for(const bad of [{PKR_BRANDED_STAGE_BUILD:undefined},{PKR_BRANDED_STAGE_BUILD:'0'},{PKR_CLOUDFLARE_BUILD:undefined},{VERCEL_ENV:'preview'},{NEXT_PUBLIC_PKR_ENV:'production'},{NEXT_PUBLIC_API_URL:'https://api.mypkr.app'},{NEXT_PUBLIC_API_URL:STAGING},{NEXT_PUBLIC_API_URL:'https://api-staging.mypkr.app.evil.test'}])
  assert.throws(()=>validateTarget({...branded,...bad}));
 console.log('PASS exact opt-in branded staging compatibility proof; existing production and publisher gates unchanged');
+
+const productionReview={PKR_CLOUDFLARE_BUILD:'1',PKR_CLOUDFLARE_PRODUCTION_REVIEW:'1',NEXT_PUBLIC_PKR_ENV:'production',NEXT_PUBLIC_API_URL:'https://api.mypkr.app',GITHUB_SHA:a};
+assert.deepEqual(createProof(productionReview,()=>a),{schema:1,commit:a,environment:'production',api_origin:'https://api.mypkr.app',review_only:true});
+for(const wrong of [{PKR_CLOUDFLARE_PRODUCTION_REVIEW:undefined},{PKR_CLOUDFLARE_PRODUCTION_REVIEW:'0'},{PKR_CLOUDFLARE_BUILD:undefined},{PKR_BRANDED_STAGE_BUILD:'1'},{NEXT_PUBLIC_PKR_ENV:'staging'},{NEXT_PUBLIC_API_URL:PRODUCTION},{NEXT_PUBLIC_API_URL:STAGING},{NEXT_PUBLIC_API_URL:'https://api.mypkr.app.evil.test'},{VERCEL_ENV:'production'}])assert.throws(()=>validateTarget({...productionReview,...wrong}));
+console.log('PASS explicit local-only production review proof; no production publisher acceptance');

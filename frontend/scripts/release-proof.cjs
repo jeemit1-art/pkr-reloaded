@@ -6,11 +6,19 @@ const {execFileSync}=require('node:child_process');
 const STAGING='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const PRODUCTION='https://pkr-reloaded-worker.jeemit1.workers.dev';
 const BRANDED_STAGING='https://api-staging.mypkr.app';
+const BRANDED_PRODUCTION='https://api.mypkr.app';
 const SHA=/^[a-f0-9]{40}$/;
 function validateTarget(env){
   const vercel=env.VERCEL_ENV||'';
   const label=env.NEXT_PUBLIC_PKR_ENV||'';
   const api=env.NEXT_PUBLIC_API_URL||'';
+  // Explicit local-only production compatibility. Its proof is deliberately
+  // different from any accepted production deployment proof.
+  if(env.PKR_CLOUDFLARE_PRODUCTION_REVIEW!==undefined){
+    if(env.PKR_CLOUDFLARE_PRODUCTION_REVIEW!=='1'||env.PKR_CLOUDFLARE_BUILD!=='1'||env.PKR_BRANDED_STAGE_BUILD!==undefined||vercel||label!=='production'||api!==BRANDED_PRODUCTION)
+      throw Error('Invalid local-only production review profile.');
+    return {environment:'production',api_origin:BRANDED_PRODUCTION,review_only:true};
+  }
   // A branded compatibility build is intentionally non-publishable by the
   // existing legacy staging package validators. No production enablement.
   if(env.PKR_BRANDED_STAGE_BUILD!==undefined&&env.PKR_BRANDED_STAGE_BUILD!=='1')throw Error('Invalid branded staging marker.');
@@ -61,4 +69,4 @@ function generate(root,env=process.env){
   return proof;
 }
 if(require.main===module)generate(path.resolve(__dirname,'..'));
-module.exports={validateTarget,createProof,generate,STAGING,PRODUCTION,BRANDED_STAGING};
+module.exports={validateTarget,createProof,generate,STAGING,PRODUCTION,BRANDED_STAGING,BRANDED_PRODUCTION};

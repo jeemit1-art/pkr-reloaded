@@ -61,3 +61,14 @@ for(const bad of [{PKR_BRANDED_STAGE_BUILD:undefined},{NEXT_PUBLIC_API_URL:targe
 assert.throws(()=>stageEnvironment(config,{PKR_BRANDED_STAGE_BUILD:'1'}));
 assert.throws(()=>stageEnvironment(config,{NEXT_PUBLIC_API_URL:targets.production.api},true));
 console.log('PASS opt-in branded staging build configuration; legacy profile and production remain isolated');
+
+const {productionReviewEnvironment,renderProductionReviewWorker,REVIEW_WORKER}=require('../scripts/cloudflare-build-config.cjs');
+const productionEnv=productionReviewEnvironment(config,{});
+assert.equal(productionEnv.NEXT_PUBLIC_PKR_ENV,'production');assert.equal(productionEnv.NEXT_PUBLIC_API_URL,'https://api.mypkr.app');assert.equal(productionEnv.PKR_CLOUDFLARE_PRODUCTION_REVIEW,'1');
+const productionWorker=renderProductionReviewWorker(template,config);
+assert(productionWorker.includes('name: "'+REVIEW_WORKER+'"'));assert(!productionWorker.includes('name: "pkr-reloaded-frontend"'));
+vm.runInNewContext(configCheck,{process:{env:productionEnv}});
+for(const wrong of [{PKR_CLOUDFLARE_PRODUCTION_REVIEW:undefined},{PKR_BRANDED_STAGE_BUILD:'1'},{NEXT_PUBLIC_PKR_ENV:'staging'},{NEXT_PUBLIC_API_URL:targets.production.api},{VERCEL_ENV:'production'}])assert.throws(()=>vm.runInNewContext(configCheck,{process:{env:{...productionEnv,...wrong}}}));
+for(const wrong of [{CLOUDFLARE_API_TOKEN:'fictional'},{STRIPE_SECRET_KEY:'fictional'},{VERCEL_ENV:'preview'},{PKR_BRANDED_STAGE_BUILD:'1'},{NEXT_PUBLIC_API_URL:targets.staging.api}])assert.throws(()=>productionReviewEnvironment(config,wrong));
+assert.throws(()=>stageEnvironment(config,{PKR_CLOUDFLARE_PRODUCTION_REVIEW:'1'}));
+console.log('PASS production compatibility profile cannot create an accepted staging or live production package');

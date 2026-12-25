@@ -1,0 +1,40 @@
+name: PKR Cloudflare production compatibility (local only)
+on:
+  push:
+    branches: [development/pkr-cloudflare-production-review-20261225]
+permissions:
+  contents: read
+jobs:
+  local-review:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/development/pkr-cloudflare-production-review-20261225'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Block real PKR hosts on this disposable runner
+        run: |
+          set -euo pipefail
+          printf '%s\n' '127.0.0.1 api.mypkr.app mypkr.app staging.mypkr.app api-staging.mypkr.app pkr-reloaded-worker.jeemit1.workers.dev pkr-reloaded-worker-staging.jeemit1.workers.dev' | sudo tee -a /etc/hosts >/dev/null
+          for host in api.mypkr.app mypkr.app staging.mypkr.app api-staging.mypkr.app pkr-reloaded-worker.jeemit1.workers.dev pkr-reloaded-worker-staging.jeemit1.workers.dev; do
+            test "$(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)" = 127.0.0.1
+          done
+      - name: Build and test production compatibility locally with fictional data
+        run: bash frontend/scripts/build-cloudflare-production-review.sh
+      - name: Retain non-executable review evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-production-review
+          path: |
+            ${{ runner.temp }}/pkr-cloudflare-production-review/*.json
+            ${{ runner.temp }}/pkr-cloudflare-production-review/*.txt
+          retention-days: 14
+          if-no-files-found: ignore

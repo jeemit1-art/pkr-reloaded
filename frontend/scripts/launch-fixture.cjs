@@ -2,7 +2,7 @@
 // Fictional, internally consistent records for public product screenshots.
 // This helper is used only by isolated CI browser fixtures, never by the app.
 const BASE='http://127.0.0.1:3000';
-const API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const API=process.env.PKR_CLOUDFLARE_PRODUCTION_REVIEW==='1'?'https://api.mypkr.app':process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const FIXED_TIME='2026-11-27T09:15:00.000Z';
 const now=Date.parse(FIXED_TIME)/1000;
 const user={id:'launch-host',name:'Alex Morgan',email:'alex@example.invalid',avatar_url:null,plan:'pro',is_active:true,trial_active:false,trial_days_left:0};
