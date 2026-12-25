@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "operation": "initial_branded_staging_pair",
+  "branch": "release/pkr-store-beta-preflight-20261211",
+  "base_sha": "67c33031741131a351b2ec99941309d20aec6852",
+  "target": "pkr-reloaded-frontend-branded-staging",
+  "requires_environment_review": true,
+  "allow_production": false,
+  "allow_billing": false,
+  "domains": {
+    "api-staging.mypkr.app": "pkr-reloaded-worker-staging",
+    "staging.mypkr.app": "pkr-reloaded-frontend-branded-staging"
+  },
+  "previous_frontend": {
+    "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
+    "deploymentId": "ee277a25-1a9e-4f37-a57a-8926c9446551",
+    "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f"
+  },
+  "previous_api": {
+    "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
+    "deploymentId": "7770f2e6-f0cd-4bef-a858-4c1d2a638569",
+    "versionId": "cd2f8a06-4751-4ea3-8d10-852b12c67ff5"
+  }
+}
