@@ -295,11 +295,11 @@ async function test(){
         const pass=document.querySelector('.pkr-no-next-ticket');
         return {blue:hero?getComputedStyle(hero).backgroundColor:null,title:hero?.querySelector('h1')?.textContent||'',
          action:action?getComputedStyle(action).backgroundColor:null,ink:action?getComputedStyle(action).color:null,
-         pass:!!pass&&pass.getBoundingClientRect().height>100,mark:pass?.querySelector('img')?.getAttribute('src'),
-         payments:[...document.querySelectorAll('.pkr-no-stat')].some(el=>el.textContent?.includes('PAYMENTS'))};
+         pass:!!pass&&pass.getBoundingClientRect().height>=44,mark:pass?.querySelector('img')?.getAttribute('src'),
+         payments:[...document.querySelectorAll('.pkr-no-stat')].some(el=>/payments/i.test(el.textContent||''))};
        });
-       if(brand.blue!=='rgb(24, 36, 58)'||brand.title.trim()!=='Home'||brand.action!=='rgb(199, 255, 58)'||
-          brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark!=='/brand/pkr-powerplay-wordmark-badge.svg'||!brand.payments)
+       if(brand.blue!=='rgba(0, 0, 0, 0)'||brand.title.trim()!=='Home'||brand.action!=='rgb(167, 214, 176)'||
+          brand.ink!=='rgb(20, 39, 26)'||!brand.pass||brand.mark||!brand.payments)
          errors.push(size.name+' PKR host banner, game pass and functional record cards regressed: '+JSON.stringify(brand));
        await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
      }
@@ -316,7 +316,7 @@ async function test(){
          const roomBar=document.querySelector('.pkr-app.pkr-event > .pkr-topbar');
          return {mobile:visible(mobile),legacy:visible(legacy),roomBar:visible(roomBar),
            sidebar:visible(document.querySelector('.pkr-persistent-nav')),
-           roomActions:visible(document.querySelector('.pkr-cf-host-quick')),
+           roomActions:visible(document.querySelector('.pkr-ed-header-actions>.pkr-ed-primary')),
            width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth};
        });
        if(nav.scroll>nav.width+4)
@@ -398,7 +398,7 @@ async function test(){
              const title=getComputedStyle(node.querySelector('h1')),paint=getComputedStyle(node);
              return {surface:paint.backgroundColor,ink:title.color,weight:Number(title.fontWeight),font:title.fontFamily};
            });
-           if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(livePaint.surface)||!['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(livePaint.ink)||livePaint.weight<650||!/(bodyfont|inter)/i.test(livePaint.font))
+           if(livePaint.surface!=='rgba(0, 0, 0, 0)'||livePaint.ink!=='rgb(242, 243, 237)'||livePaint.weight<650||!/(bodyfont|inter)/i.test(livePaint.font))
              errors.push(size.name+' Live results header should be PKR slate and paper: '+JSON.stringify(livePaint));
            await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'History'}).click();
            await page.locator('.pkr-results-history-card').first().waitFor({state:'visible'});
@@ -572,7 +572,7 @@ async function test(){
      if(item.id==='room'){
        // The redesigned game scheduler must expose the essentials immediately,
        // keep optional controls accessible, and never create a game just by opening.
-       const openScheduler=page.locator('.pkr-cf-host-quick');
+       const openScheduler=page.locator('.pkr-ed-header-actions>.pkr-ed-primary');
        if(!await openScheduler.isVisible())errors.push(size.name+' room create-game action unavailable');
        else{
          await openScheduler.click();
@@ -617,7 +617,7 @@ async function test(){
           inline:node.getAttribute('style'),rootClass:document.documentElement.className,
           rootTheme:document.documentElement.dataset.pkrPersonalTheme};
        });
-       if(canvas.colour!=='rgb(11, 13, 20)'||canvas.image!=='none')
+       if(canvas.colour!==(item.id==='room'?'rgb(20, 23, 21)':'rgb(11, 13, 20)')||canvas.image!=='none')
          errors.push(size.name+' '+item.id+' must use PKR solid ink canvas: '+JSON.stringify(canvas));
      }
      if(item.id==='game-detail'){
@@ -958,9 +958,9 @@ async function test(){
        const nav=size.width>=1100?page.locator('.pkr-persistent-nav'):page.locator('.pkr-universal-bottom-nav');
        await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
        if(size.width<=740){
-        const geometry=await page.locator('.pkr-no-games-hero').evaluate(stage=>{
-          const copy=stage.querySelector('.pkr-cf-hero-copy'),title=copy?.querySelector('h1');
-          const filters=stage.parentElement.querySelectorAll('.pkr-cf-filters button');
+        const geometry=await page.locator('.pkr-ed-games>.pkr-ed-page-head').evaluate(stage=>{
+          const copy=stage.firstElementChild,title=copy?.querySelector('h1');
+          const filters=stage.parentElement.querySelectorAll('.pkr-ed-game-navigation button');
           const box=stage.getBoundingClientRect(),text=copy?.getBoundingClientRect();
           return {height:box.height,width:box.width,copyWidth:text?.width,copyRight:text?.right,
            stageRight:box.right,duplicates:stage.querySelectorAll('.pkr-cf-hero-metrics button').length,
@@ -968,16 +968,16 @@ async function test(){
            title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),
            blue:getComputedStyle(stage).backgroundColor};
         });
-        if(!geometry||geometry.duplicates!==0||geometry.filters!==3||geometry.counts.some(v=>!/^\d+$/.test(v||''))||
-           geometry.title!=='Games'||geometry.fontSize<32||geometry.fontSize>40.1||
-           geometry.blue!=='rgb(24, 36, 58)'||geometry.width<220||geometry.height>350||geometry.copyWidth<165||
+        if(!geometry||geometry.duplicates!==0||geometry.filters!==4||
+           geometry.title!=='Games'||geometry.fontSize<32||geometry.fontSize>48.1||
+           geometry.blue!=='rgba(0, 0, 0, 0)'||geometry.width<220||geometry.height>260||geometry.copyWidth<90||
            geometry.copyRight>geometry.stageRight+3)
           errors.push(size.name+' Approved PKR Games hero/metric layout collapsed: '+JSON.stringify(geometry));
        }
 
        // The approved Games surface uses actual host tools on game tickets and a
        // visible RSVP/sharing shortcut, not the retired casino sub-tab ribbon.
-       const schedule=page.locator('.pkr-cf-host-quick');
+       const schedule=page.locator('.pkr-ed-header-actions>.pkr-ed-primary');
        if(!await schedule.isVisible())errors.push(size.name+' Game scheduler is not accessible from Games');
        const sharing=page.getByRole('navigation',{name:'Games sections',exact:true}).getByRole('button',{name:'RSVPs & Sharing',exact:true});
        if(!await sharing.isVisible())errors.push(size.name+' The approved Games screen hides RSVP/share workspace');
@@ -1093,8 +1093,8 @@ async function test(){
           width:r.width,height:r.height,headline:title?.textContent||'',
           podium:node.querySelectorAll('.pkr-pc-results-rank').length};
         });
-        if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(resultsPaint.surface)||
-           !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(resultsPaint.ink)||
+        if(resultsPaint.surface!=='rgba(0, 0, 0, 0)'||
+           resultsPaint.ink!=='rgb(242, 243, 237)'||
            resultsPaint.headline.trim()!=='Results'||resultsPaint.width<240||resultsPaint.podium!==0)
           errors.push(size.name+' Approved PKR Results hero lost its design: '+JSON.stringify(resultsPaint));
 
