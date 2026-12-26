@@ -610,6 +610,7 @@ export default function EventPage() {
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
         {tab==='games'&&isHost&&user?.id&&<details className="pkr-ed-host-disclosure" id="pkr-host-tools-disclosure">
           <summary><PkrGlyph name="settings" size={20}/><span>Hosting tools <small>Templates, chips, imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
+          <div className="pkr-ch-host-quick-links"><button type="button" className="pkr-ch-inline-link" onClick={()=>setShowInstall(true)}><PkrGlyph name="share" size={18}/>Share club</button></div>
           <HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>
         </details>}

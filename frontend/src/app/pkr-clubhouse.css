@@ -187,3 +187,45 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-games .pkr-ch-histo
 }
 @media(max-width:355px){html[data-pkr-personal-theme]:not(:has(#gameScreen)) body:has(.pkr-clubhouse-top)>.pkr-app.pkr-event>.pkr-content{padding-inline:12px!important}.pkr-ch-feature-metrics{gap:10px}.pkr-ch-seats{max-width:110px}}
 }
+
+@layer pkr-clubhouse{
+/* Match the approved notification icon; keep the real inbox and its actions. */
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel{position:relative!important;top:auto!important;right:auto!important;bottom:auto!important;max-height:100%!important;width:min(100%,440px)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-overlay{position:fixed!important;inset:0!important;z-index:1200!important;padding:calc(80px + env(safe-area-inset-top)) 14px 90px!important;background:#10141690!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel :is(header,nav,.pkr-alert-item){background:var(--pkr-personal-surface)!important;color:var(--ch-ink)!important;border-color:var(--ch-line)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel :is(h2,strong){color:var(--ch-ink)!important;-webkit-text-fill-color:var(--ch-ink)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel :is(p,span){color:var(--ch-muted)!important;-webkit-text-fill-color:var(--ch-muted)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel nav>button[aria-pressed="true"]{background:var(--ch-accent)!important;color:var(--ch-accent-ink)!important;-webkit-text-fill-color:var(--ch-accent-ink)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-count{background:var(--ch-accent)!important;color:var(--ch-accent-ink)!important;border-color:var(--ch-bar)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-bell-word{display:none!important}
+.pkr-ch-host-quick-links{display:flex;justify-content:flex-end;padding:8px 0}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-room-actions:empty{display:none!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) body:has(.pkr-clubhouse-top)>.pkr-app.pkr-event{min-height:calc(100dvh - 80px)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-workspace :is(.pkr-no-ticket-footer,.pkr-no-player-next-actions,.pkr-no-hero-actions){gap:9px!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-workspace .pkr-ed-home-section{gap:15px!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-workspace .pkr-ed-home-session{background:var(--pkr-personal-surface)!important;border:1px solid var(--ch-line)!important;border-radius:17px!important;padding:22px!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-members-panel,.pkr-results-page,.pkr-gn-payment-workspace,.pkr-account-page,.pkr-vnext-insights,.pkr-schedule-page,.pkr-role-surface,.pkr-guest,.pkr-install-vnext){color:var(--ch-ink)!important;font-family:var(--ch-sans)!important;background-color:var(--ch-bg)!important;background-image:none!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-members-panel,.pkr-results-page,.pkr-gn-payment-workspace,.pkr-account-page,.pkr-vnext-insights,.pkr-schedule-page) :is(.pkr-primary-panel,.pkr-payment-balance-panel,.pkr-payment-record-panel,.pkr-vnext-card,.pkr-settings-index,.pkr-results-live-player,.pkr-results-ledger-row,.pkr-member-roster>div){box-shadow:none!important;border-color:var(--ch-line)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-section-tabs):not(.pkr-ed-game-navigation)>:is(button,a):is(.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]){color:var(--ch-accent)!important;-webkit-text-fill-color:var(--ch-accent)!important;border-bottom:3px solid var(--ch-accent)!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-guest-logo,.pkr-role-brand) img[src*="pkr-app-wordmark"]{object-fit:contain!important}
+html[data-pkr-personal-theme="light"]:not(:has(#gameScreen)) img[src="/brand/pkr-app-wordmark.svg"]{content:url('/brand/pkr-app-wordmark-light.svg')}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-brand-identity .pkr-ch-brand{padding:12px 0}
+@media(min-width:1100px){html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top),html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top) body{background:var(--ch-bg)!important}}
+@media(min-width:641px) and (max-width:850px){.pkr-ch-top-right .pkr-alert-centre{display:none!important}}
+@media(max-width:640px){.pkr-ch-host-quick-links{justify-content:flex-start}.pkr-ch-feature-metrics{flex-wrap:wrap}.pkr-ch-side-section .pkr-ed-session{grid-template-columns:48px minmax(0,1fr)!important}}
+/* Tournament / live spectator / actual game canvas use fixed dark felt,
+ * as the approved live feature does in both appearance modes.
+ * Only paint; no action IDs, dimensions, clocks, seat rules or financial states. */
+html:has(#gameScreen),html #gameScreen{
+ --gold:#B9EBCE!important;--gold2:#D4EAD2!important;--gold-dim:#547D68!important;
+ --cream:#F5F7EE!important;--cream2:#C3D7CE!important;--muted:#ABB7B7!important;
+ --bg:#101416!important;--bg2:#1A2224!important;--bg3:#203D33!important;
+ --border:#303C3E!important;--border2:#547D68!important;
+ --pkr-chrome-cream:#F5F7EE!important;--pkr-chrome-muted:#C3D7CE!important;--pkr-chrome-gold:#B9EBCE!important;
+}
+html #gameScreen,html:has(#gameScreen) body,html #gameScreen :is(.pkr-approved-topbar,.table-area,#bankPanel,.game-tabs){background:#101416!important;color:#F5F7EE!important}
+html #gameScreen #bankBar{background:linear-gradient(116deg,#132d29,#14382f 52%,#1c4940)!important;border-color:#4a7663!important}
+html #gameScreen :is(button,[role="button"]):focus-visible{outline:2px solid #B9EBCE!important}
+html .pkr-role-surface.pkr-tournament-display{background:#101416!important;color:#F5F7EE!important}
+html .pkr-role-surface.pkr-tournament-display .pkr-role-card{background:#14382F!important;border-color:#4a7663!important}
+}

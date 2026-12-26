@@ -62,13 +62,13 @@ assert(logoModeCss.includes('html[data-pkr-personal-style="private-club"][data-p
  'Light appearance must switch to the approved high-contrast logo');
 for(const p of ['src/app/games/[id]/rsvp/page.tsx','src/app/phone-invite/[token]/page.tsx','src/app/mobile-login/page.tsx']){
  const src=read(p);
- assert(src.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'PKR entry/RSVP screen must show the official multicolour compact logo: '+p);
+ assert(src.includes('/brand/pkr-app-wordmark.svg'),'PKR entry/RSVP uses the Clubhouse identity: '+p);
 }
 assert(read('src/components/NotificationStyleTester.tsx').includes('POWER PLAY · THE NIGHT IS ON'),'Notification lab must not advertise superseded logo branding');
 assert(layout.includes("import './pkr-powerplay-identity.css'"),'Approved wordmark overrides must load after legacy navigation themes');
 assert(read('src/app/page.tsx').includes('THE NIGHT<br/><em>IS ON.</em>'),'Main landing headline must be approved');
 const share=read('src/lib/pkr-results-image.ts');
-assert(share.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'Result sharing must show the complete approved PKR wordmark');
+assert(share.includes('/brand/pkr-app-wordmark.svg'),'Result sharing uses the Clubhouse identity');
 assert(share.includes("'#2ACB91'")&&share.includes("'#FF7468'"),'Profit and loss colours must remain meaningful');
 for(const p of ['src/app/pricing/page.tsx','src/app/home-poker-settlement/page.tsx','src/app/home-poker-game-tracker/page.tsx','src/app/poker-tournament-manager/page.tsx']){
  assert(read(p).includes('<MarketingBrandHeader/>'),'Official logo not used on '+p);

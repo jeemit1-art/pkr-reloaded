@@ -306,8 +306,8 @@ function Workspace(){
  }
  function selectRoom(id:string){if(actionLock.current||id===selected)return;roomRequest.current++;setSelected(id);setScreen('home');setGameView('sessions');setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  return <SafeAreaView style={s.page}>
-  <StatusBar barStyle="light-content"/>
-  <View style={s.header}><Wordmark width={116} alwaysDark/><View style={s.headerActions}><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text>{!!account&&<Pressable accessibilityRole="button" accessibilityLabel="Account and notification settings" accessibilityState={{selected:screen==='account',disabled:busy}} disabled={busy} onPress={()=>{setScreen('account');setMessage('')}} style={[s.headerAccount,screen==='account'&&s.headerAccountSelected]}><Text style={s.headerAccountText}>Account</Text></Pressable>}</View></View>
+  <StatusBar barStyle={palette.chromeInk==='#1B2A27'?'dark-content':'light-content'}/>
+  <View style={s.header}><Wordmark width={116}/><View style={s.headerActions}><Text style={s.headerLabel}>{nativeEnvironment==='staging'?'STAGING · TEST ONLY':'PRIVATE CLUB'}</Text>{!!account&&<Pressable accessibilityRole="button" accessibilityLabel="Account and notification settings" accessibilityState={{selected:screen==='account',disabled:busy}} disabled={busy} onPress={()=>{setScreen('account');setMessage('')}} style={[s.headerAccount,screen==='account'&&s.headerAccountSelected]}><Text style={s.headerAccountText}>Account</Text></Pressable>}</View></View>
   <AppearanceControl/>
   {!ready?<View style={s.loading}><ActivityIndicator size="large" color={palette.accentOnSurface}/><Body>Opening PKR…</Body></View>:!account?
    <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
@@ -431,13 +431,13 @@ function Workspace(){
  </SafeAreaView>;
 }
 const styles=(palette:Palette)=>StyleSheet.create({
- page:{flex:1,backgroundColor:palette.navy,paddingTop:Platform.OS==='android'?StatusBar.currentHeight||0:0},
- header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,borderBottomWidth:1,borderBottomColor:'#415779',backgroundColor:palette.navy,paddingVertical:13,paddingHorizontal:18},
+ page:{flex:1,backgroundColor:palette.chrome,paddingTop:Platform.OS==='android'?StatusBar.currentHeight||0:0},
+ header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,borderBottomWidth:1,borderBottomColor:palette.line,backgroundColor:palette.chrome,paddingVertical:13,paddingHorizontal:18},
  brand:{fontSize:27,fontWeight:'900',color:'#FFFFFF',letterSpacing:1},spade:{color:palette.accentOnSurface},
  headerLabel:{color:'#C7FF3A',fontSize:10,fontWeight:'800',letterSpacing:.6,flexShrink:1,textAlign:'right'},
  headerActions:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8},
- headerAccount:{minHeight:44,minWidth:64,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:'#415779',borderRadius:10,paddingHorizontal:8},
- headerAccountSelected:{borderColor:palette.accent},headerAccountText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},
+ headerAccount:{minHeight:44,minWidth:64,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:palette.line,borderRadius:10,paddingHorizontal:8},
+ headerAccountSelected:{borderColor:palette.accent},headerAccountText:{color:palette.chromeInk,fontSize:12,fontWeight:'800'},
  sectionBody:{gap:14},hiddenSection:{display:'none'},
  body:{paddingHorizontal:16,paddingTop:22,paddingBottom:28,gap:14,backgroundColor:palette.bg,flexGrow:1},
  loading:{flex:1,alignItems:'center',justifyContent:'center',gap:16,backgroundColor:palette.bg},
@@ -457,9 +457,9 @@ const styles=(palette:Palette)=>StyleSheet.create({
  request:{paddingVertical:15,gap:8,borderBottomColor:palette.line,borderBottomWidth:1},
  signOut:{fontSize:15,color:palette.negative,textAlign:'center',padding:15},
  footer:{color:palette.muted,textAlign:'center',fontSize:12,marginTop:9},
- bottomNav:{backgroundColor:palette.navy,borderTopWidth:1,borderTopColor:'#415779',flexDirection:'row',gap:3,paddingHorizontal:5,paddingVertical:7},
+ bottomNav:{backgroundColor:palette.chrome,borderTopWidth:1,borderTopColor:palette.line,flexDirection:'row',gap:3,paddingHorizontal:5,paddingVertical:7},
  navItem:{flex:1,minWidth:0,minHeight:56,alignItems:'center',justifyContent:'center',paddingHorizontal:1,paddingVertical:5,gap:3,borderRadius:12},
- navSelected:{backgroundColor:'#263655',borderBottomWidth:2,borderBottomColor:palette.accent},
+ navSelected:{backgroundColor:palette.selected},
  navGlyph:{fontSize:20,fontWeight:'800',color:'#C4D2D8'},navLabel:{fontSize:11,fontWeight:'700',color:'#C4D2D8',textAlign:'center'},
- navTextSelected:{color:palette.accent}
+ navTextSelected:{color:palette.selectedInk}
 });

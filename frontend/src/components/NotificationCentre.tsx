@@ -3,6 +3,7 @@ import {useCallback,useEffect,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {api,getToken,type PkrNotification} from '@/lib/api';
 import './notification-centre.css';
+import PkrGlyph from '@/components/PkrGlyph';
 
 const labels:Record<string,string>={game:'Game night',rsvp:'RSVP',results:'Results',payment:'Payments',host:'Host alert'};
 function safePath(value:string){
@@ -64,12 +65,12 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  return <div className={"pkr-alert-centre"+(placement==="inline"?" pkr-alert-centre--inline":"")} data-testid="pkr-notification-centre">
    <button type="button" className="pkr-alert-bell" aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')}
      aria-expanded={open} onClick={()=>{setOpen(x=>!x);void refresh();}}>
-    <span aria-hidden="true">♠</span><span className="pkr-alert-bell-word">Alerts</span>
+    <PkrGlyph name="bell" size={20}/><span className="pkr-alert-bell-word">Alerts</span>
     {unread>0&&<b className="pkr-alert-count">{unread>99?'99+':unread}</b>}
    </button>
    {open&&<div className="pkr-alert-overlay">
     <section className="pkr-alert-panel" aria-label="Your PKR notifications">
-     <header><span className="pkr-alert-kicker">PKR · THE NIGHT IS ON</span>
+     <header><span className="pkr-alert-kicker">PKR CLUBHOUSE</span>
       <button type="button" aria-label="Close notifications" onClick={()=>setOpen(false)}>×</button>
       <h2>Notifications</h2><p>Game nights, RSVPs, payments and host actions. Archiving an alert does not complete a payment or approve a request.</p>
      </header>
