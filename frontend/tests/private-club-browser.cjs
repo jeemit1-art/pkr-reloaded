@@ -93,7 +93,7 @@ async function runHost(browser,device){
   assert.equal(await page.locator('.pkr-cf-hero-photo').count(),0,name+' Games cannot show casino stock photography');
   await validate(page,name+' Games');
   await page.screenshot({path:path.join(output,'games-'+name+'.png')});
-  assert.equal(await page.locator('.pkr-ed-session[data-live="true"]').count(),1,'Live game is directly visible');
+  assert.equal(await page.locator('.pkr-ch-feature[data-live="true"]').count(),1,'Live game is directly visible');
   assert.equal(await page.getByTestId('games-history-workspace').count(),0,'History stays off Current');
   await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();
   await page.getByTestId('games-history-workspace').locator('.pkr-ds-history-row').first().waitFor({state:'visible'});
