@@ -84,7 +84,7 @@ export function PersonalAppearanceSettings(){
    <img src="/brand/pkr-powerplay-logo-light.svg" className="pkr-powerplay-on-light" alt="PKR — Your Private Game Club" width={260} height={89}/>
    <span>THE NIGHT IS ON.</span>
   </div>
-  <p>Choose a light or dark appearance, or follow your device. The app uses a restrained ink, paper and citron palette; the full PKR artwork remains the public brand.</p>
+  <p>Choose a light or dark appearance, or follow your device. The redesigned workspaces use charcoal, ivory and muted green. The existing public brand is retained until the replacement identity is approved.</p>
   <div className="pkr-no-mode-choices" role="group" aria-label="PKR colour mode">
    {modes.map(mode=><button type="button" key={mode} disabled={!ready} aria-pressed={preference===mode}
     onClick={()=>choose(mode)} className={preference===mode?'is-active':''}>

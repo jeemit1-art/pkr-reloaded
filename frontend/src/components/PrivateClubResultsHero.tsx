@@ -1,14 +1,12 @@
 'use client';
 import PkrGlyph from '@/components/PkrGlyph';
 import RecordMetric from '@/components/RecordMetric';
-import PkrBrandMark from '@/components/PkrBrandMark';
 import type {RoomAvatarSources} from '@/lib/room-player-avatars';
 import type {LeaderboardEntry} from '@/lib/api';
 type Props={club:string;roomId:string;leaders:LeaderboardEntry[];completed:number;onHistory:()=>void;avatarSources:RoomAvatarSources};
 export default function PrivateClubResultsHero({club,roomId,leaders,completed}:Props){
- return <section className="pkr-pc-results-hero pkr-no-results" data-testid="private-club-results" aria-label="PKR club results">
-   <span className="pkr-no-results-chip" aria-hidden="true"><PkrBrandMark/></span>
-   <div className="pkr-pc-results-heading"><span className="pkr-pc-overline"><PkrGlyph name="trophy" size={15}/> Saved results</span>
+ return <section className="pkr-pc-results-hero pkr-no-results pkr-ed-workspace pkr-ed-page-head" data-testid="private-club-results" aria-label="PKR club results">
+   <div className="pkr-pc-results-heading">
      <h1>Results</h1><p>{club}</p>
    </div>
    <div className="pkr-pc-results-ribbon">

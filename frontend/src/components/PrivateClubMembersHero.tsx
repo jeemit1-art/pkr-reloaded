@@ -10,13 +10,12 @@ type Props={club:string;members:EventMember[]};
  * tabs immediately below are the single source of navigation actions.
  */
 export default function PrivateClubMembersHero({club,members}:Props){
- return <section className="pkr-pc-members-hero pkr-no-members" aria-label={'Players in '+club} data-testid="private-club-players">
+ return <section className="pkr-pc-members-hero pkr-no-members pkr-ed-workspace pkr-ed-page-head" aria-label={'Players in '+club} data-testid="private-club-players">
    <div className="pkr-pc-members-intro">
-    <span className="pkr-pc-overline">Club directory</span>
     <h1>Players</h1>
     <p>{club}</p>
-    <div className="pkr-pc-members-count"><PkrGlyph name="members" size={17}/><strong>{members.length}</strong> club members</div>
    </div>
+   <div className="pkr-pc-members-count"><PkrGlyph name="members" size={17}/><strong>{members.length}</strong> club members</div>
 
   </section>;
 }

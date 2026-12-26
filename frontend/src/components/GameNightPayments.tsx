@@ -234,17 +234,15 @@ export default function GameNightPayments(){
    query.group==='pay'?'No payments awaiting payment':'No payments awaiting receipt':query.filter==='outstanding'?
   partial?'No open payments in the loaded records':'All square':query.filter==='paid'?'No recorded payments yet':'No payment records yet';
 
- return <main className="pkr-gn-payments pkr-organised-payments" aria-label="Payments overview">
-  <section className="pkr-pc-cashier-hero pkr-no-payments-hero" data-testid="private-club-cashier" aria-label="Your private club cashier">
-    <PkrBrandMark className="pkr-brand-mark--hero pkr-brand-mark--payments"/>
+ return <main className="pkr-gn-payments pkr-organised-payments pkr-ed-workspace" aria-label="Payments overview">
+  <section className="pkr-pc-cashier-hero pkr-no-payments-hero pkr-ed-page-head" data-testid="private-club-cashier" aria-label="Your private club cashier">
     
     <div className="pkr-pc-cashier-copy">
-      <span className="pkr-pc-overline">Settlement records</span>
       <h1>Payments</h1>
       <p>{room?.name||'Your poker club'} · Review balances and confirm recorded payments.</p>
       <div className="pkr-pc-cashier-status">
-        <span>{loading?'CHECKING RECORDS':partial?'PARTIAL RECORDS':ready?'SAVED RECORDS READY':'PRIVATE CLUB ACCOUNTS'}</span>
-        <strong>{scope==='club'?'CLUB VIEW':'MY PAYMENTS'}</strong>
+        <span>{loading?'Checking records':partial?'Partial records':ready?'Records up to date':'Payment records'}</span>
+        <strong>{scope==='club'?'Club view':'My payments'}</strong>
       </div>
     </div>
     <button type="button" className="pkr-pc-cashier-refresh" disabled={loading||busy||(!selectedRoom&&!accountError)}

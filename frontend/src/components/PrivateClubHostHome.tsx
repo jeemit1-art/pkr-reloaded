@@ -1,7 +1,6 @@
 'use client';
 import type {ComponentProps} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
-import PkrBrandMark from '@/components/PkrBrandMark';
 import type GameNightHostHome from '@/components/GameNightHostHome';
 
 type Props=ComponentProps<typeof GameNightHostHome>;
@@ -18,43 +17,37 @@ export default function PrivateClubHostHome(p:Props){
  const confirmed=p.attendanceState==='ready'&&!done;
  const primary=live?'Open live table':game?'View game details':p.canManageGames?'Schedule your game':'Game calendar';
  const goPrimary=game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar;
- return <section className="pkr-privateclub-home pkr-no-host" data-testid="private-club-host-home" aria-label="PKR game night host home">
-  <header className="pkr-no-hero pkr-no-host-hero">
-   <span className="pkr-no-hero-cut" aria-hidden="true"/>
-   <div className="pkr-no-hero-meta"><span>Poker club</span><span className="pkr-no-role">HOST</span></div>
-   <span className="pkr-no-hero-kicker">{live?'Live table':game?'Upcoming game':'No game scheduled'}</span>
-   <h1>Home</h1>
-   <p>{p.room.name}</p>
-   <div className="pkr-no-hero-actions">
-    <button type="button" className="pkr-no-hero-cta" onClick={goPrimary}>{primary}<PkrGlyph name="chevron-right" size={21}/></button>
-
-   </div>
+ return <section className="pkr-privateclub-home pkr-no-host pkr-ed-workspace pkr-ed-home" data-testid="private-club-host-home" aria-label="PKR game night host home">
+  <header className="pkr-no-hero pkr-no-host-hero pkr-ed-page-head">
+   <div><h1>Home</h1><p>{p.room.name}</p></div>
+   <div className="pkr-no-hero-actions"><button type="button" className="pkr-no-hero-cta pkr-ed-primary" onClick={goPrimary}>{primary}<PkrGlyph name="chevron-right" size={18}/></button></div>
   </header>
-  <div className="pkr-no-section-heading"><h2>{live?'Current game':'Next game'}</h2></div>
-  <section className="pkr-no-next-ticket" aria-label={game?'Next game details':'Next game'}>
-   <div className="pkr-no-ticket-intro"><span>SESSION DETAILS</span><PkrBrandMark className="pkr-no-ticket-mark"/></div>
-   <div className="pkr-no-ticket-info">
-    <div className="pkr-no-ticket-date"><strong>{game?datePart(game.scheduled_at,{day:'2-digit'}):'--'}</strong><span>{game?datePart(game.scheduled_at,{month:'short'}).toUpperCase():'TBA'}</span></div>
-    <div className="pkr-no-ticket-copy"><h3>{live?'Game in progress':game?'Scheduled game':'No game scheduled'}</h3>
-     <p><PkrGlyph name="clock" size={16}/>{game?hour(game.scheduled_at)+' · '+date:'Schedule a game to invite your players.'}</p>
-     {game?.location&&<p><PkrGlyph name="map-pin" size={16}/>{game.location}</p>}
-     {game&&Number.isFinite(game.seats)&&game.seats>0&&<span className="pkr-no-confirmed">{game.seats} seats</span>}
+  <section className="pkr-ed-home-section" aria-label={live?'Current game':'Next game'}>
+   <div className="pkr-ed-group-heading"><h2>{live?'Live now':'Next game'}</h2>{game&&<span>{live?'In progress':date}</span>}</div>
+   <div className="pkr-no-next-ticket pkr-ed-home-session" aria-label={game?'Next game details':'Next game'}>
+    <div className="pkr-no-ticket-info">
+     {game&&<div className="pkr-no-ticket-date pkr-ed-home-date"><strong>{datePart(game.scheduled_at,{day:'2-digit'})}</strong><span>{datePart(game.scheduled_at,{month:'short'})}</span></div>}
+     <div className="pkr-no-ticket-copy"><h3>{game?.location||(live?'Game in progress':game?'Scheduled game':'No game scheduled')}</h3>
+      <p>{game?hour(game.scheduled_at)+' · '+date:'Schedule a game to invite your players.'}</p>
+      {game&&Number.isFinite(game.seats)&&game.seats>0&&<p>{game.seats} seats{confirmed?' · '+p.going.length+' confirmed':''}</p>}
+     </div>
+    </div>
+    <div className="pkr-no-ticket-footer">
+     <button type="button" className="pkr-ed-secondary" onClick={game?p.onRsvp:p.onCalendar}><PkrGlyph name="members" size={18}/>{game?'RSVPs & seats':'Calendar'}</button>
+     <button type="button" className="pkr-ed-secondary" onClick={game?p.onSharing:p.onInvite}><PkrGlyph name="share" size={18}/>Share</button>
     </div>
    </div>
-   <div className="pkr-no-ticket-footer">
-    <button type="button" onClick={game?p.onRsvp:p.onCalendar}><PkrGlyph name="members" size={18}/>{game?'RSVPs & seats':'Calendar'}</button>
-    <button type="button" onClick={game?p.onSharing:p.onInvite}><PkrGlyph name="share" size={18}/>Share</button>
-   </div>
   </section>
-  <div className="pkr-no-stats" aria-label="Club at a glance">
-   <button type="button" onClick={p.onRsvp} className="pkr-no-stat"><span>RSVPs</span><strong>{confirmed?p.going.length:'—'}</strong><small>{confirmed?'Confirmed players':'View attendance'}</small></button>
-   <button type="button" onClick={p.onPayments} className="pkr-no-stat"><span>PAYMENTS</span><strong>{p.paymentState==='ready'?p.payments.length:'—'}</strong><small>Review records</small></button>
-   <button type="button" onClick={p.onResults} className="pkr-no-stat"><span>RESULTS</span><strong><PkrGlyph name="trophy" size={28}/></strong><small>Club leaderboard</small></button>
-  </div>
-  <section className="pkr-no-tools" aria-label="Host shortcuts">
+  <section className="pkr-ed-home-section" aria-label="Club overview"><div className="pkr-ed-group-heading"><h2>Club overview</h2></div>
+  <div className="pkr-no-stats pkr-ed-stat-rail" aria-label="Club at a glance">
+   <button type="button" onClick={p.onRsvp} className="pkr-no-stat"><span>Attendance</span><strong>{confirmed?p.going.length:'—'}</strong><small>{confirmed?'Confirmed players':'View attendance'}</small></button>
+   <button type="button" onClick={p.onPayments} className="pkr-no-stat"><span>Payments</span><strong>{p.paymentState==='ready'?p.payments.length:'—'}</strong><small>Review records</small></button>
+   <button type="button" onClick={p.onResults} className="pkr-no-stat"><span>Results</span><strong><PkrGlyph name="trophy" size={28}/></strong><small>Club leaderboard</small></button>
+  </div></section>
+  <section className="pkr-no-tools pkr-ed-home-section" aria-label="Host shortcuts">
    <div className="pkr-no-section-heading pkr-no-section-heading-small"><h2>Host shortcuts</h2></div>
    <div className="pkr-no-tools-grid">
-    <button type="button" onClick={p.canManageGames?p.onSchedule:p.onCalendar}><PkrGlyph name="schedule" size={22}/><span>{p.canManageGames?'Host a game':'Calendar'}</span><PkrGlyph name="chevron-right" size={17}/></button>
+    {game&&<button type="button" onClick={p.canManageGames?p.onSchedule:p.onCalendar}><PkrGlyph name="schedule" size={22}/><span>{p.canManageGames?'Host a game':'Calendar'}</span><PkrGlyph name="chevron-right" size={17}/></button>}
     <button type="button" onClick={p.canInvite?p.onInvite:p.onSharing}><PkrGlyph name={p.canInvite?'user-add':'share'} size={22}/><span>{p.canInvite?'Invite players':'Share club'}</span><PkrGlyph name="chevron-right" size={17}/></button>
     <button type="button" onClick={p.onAppearance}><PkrGlyph name="grid" size={22}/><span>Detailed dashboard</span><PkrGlyph name="chevron-right" size={17}/></button>
    </div>
