@@ -245,3 +245,13 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-sessio
 html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-session-info{min-width:0;overflow-wrap:anywhere}
 html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-session-options .pkr-ed-rsvp{flex-wrap:wrap}
 }
+
+@layer pkr-clubhouse{
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-payment-sections,.pkr-gn-payment-scope,.pkr-gn-payment-filters)>button{
+  color:var(--ch-muted)!important;-webkit-text-fill-color:var(--ch-muted)!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-payment-sections,.pkr-gn-payment-scope,.pkr-gn-payment-filters)>button:is(.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]){
+  color:var(--ch-accent)!important;-webkit-text-fill-color:var(--ch-accent)!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-payment-sections,.pkr-gn-payment-scope,.pkr-gn-payment-filters)>button :is(span,svg){color:inherit!important;-webkit-text-fill-color:inherit!important}
+}

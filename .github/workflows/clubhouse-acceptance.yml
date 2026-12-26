@@ -58,7 +58,7 @@ jobs:
         if: always()
         with:
           name: clubhouse-rendered-screens
-          path: artifacts/
+          path: frontend/artifacts/
           if-no-files-found: ignore
           retention-days: 7
   native:

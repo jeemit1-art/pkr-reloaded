@@ -52,6 +52,9 @@ const output='artifacts/clubhouse-games';fs.mkdirSync(output,{recursive:true});
      for(const label of ['RSVP settings','Quick seat','Cancel game','Delete'])assert(await manage.getByRole('button',{name:label,exact:true}).isVisible());
      await manage.locator('summary').click();
     }
+    await page.locator('.pkr-clubhouse-top').waitFor({state:'visible'});
+    await root.locator('.pkr-ch-feature-figure').evaluate(img=>img.decode());
+    await page.evaluate(()=>document.fonts.ready);
     const geometry=await root.evaluate(el=>{
      const s=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect(),header=el.querySelector('.pkr-ed-page-head');
      const title=header.querySelector('h1'),nav=el.querySelector('.pkr-ed-game-navigation'),action=header.querySelector('.pkr-ed-header-actions>.pkr-ed-primary');
