@@ -49,10 +49,12 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    await page.waitForFunction(()=>document.querySelector('.v5-result-metrics>button:nth-child(2)>strong')?.textContent?.includes('$'));
    assert.equal(number(await page.locator('.v5-result-metrics>button:nth-child(2)>strong').innerText()),expectedBuyIns/100,'Saved buy-in total must reconcile');
    assert.equal(await page.locator('[data-pkr-results-player="true"]').count(),5);
+   await page.getByRole('button',{name:'View underlying records: Completed games',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'Close record details'}).click();
+   await page.locator('.v5-club-record-breakdown summary').click();await page.getByRole('button',{name:'View underlying records: Ranked players',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'Close record details'}).click();await page.locator('.v5-club-record-breakdown summary').click();
    await page.locator('.v5-performance-svg:visible').waitFor();await snap('results');
    await page.getByRole('button',{name:'Standings',exact:true}).click();await page.getByRole('searchbox',{name:'Search results by player'}).fill('Jordan Lee');await page.getByRole('button',{name:/Jordan Lee/}).first().waitFor();assert.equal(await page.locator('[data-pkr-results-player="true"]').count(),1);
    await page.getByRole('button',{name:/Jordan Lee/}).first().click();await page.locator('.v5-player-profile').waitFor();await page.getByRole('heading',{name:'Jordan Lee',exact:true}).waitFor();await snap('profile');
-   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.v5-balance-feature').waitFor();await page.getByRole('button',{name:'View ledger →',exact:true}).waitFor();await snap('payments');
+   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.v5-balance-feature').waitFor();await page.getByRole('button',{name:'View ledger →',exact:true}).waitFor();await snap('payments');await page.getByRole('button',{name:'View ledger →',exact:true}).click();await page.locator('[data-payment-section="ledger"]').waitFor();
    await page.goto(BASE+'/events/'+room.id+'?tab=members',{waitUntil:'domcontentloaded'});
    await page.locator('.v5-players').waitFor();
    if(role==='host'){
