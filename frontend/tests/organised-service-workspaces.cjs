@@ -100,8 +100,15 @@ const cases=[];
      await fits('#pkr-settlement');
      assert(await page.getByRole('group',{name:'Filter settlement payment schedule'}).isVisible());
      await save('ledger');await reports.locator('summary').click();
-     await reports.locator('.pkr-insights-players-grid').waitFor();await fits('.pkr-ledger-report-details');
+     await reports.locator('.pkr-insights-balance-summary').waitFor();await fits('.pkr-ledger-report-details');
+     assert.equal(await reports.locator('.pkr-insights-players-grid').count(),0,'Performance reports belong to Results, not the ledger');
      await reports.locator('summary').click();
+     await page.getByRole('button',{name:/Results & history/}).click();
+     await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'Insights',exact:true}).click();
+     await page.getByRole('button',{name:/Detailed club reports/}).click();
+     await page.getByRole('heading',{name:'Detailed club reports'}).waitFor();
+     const performance=page.locator('.pkr-insights-players-grid');await performance.waitFor();await fits('.pkr-ledger-report-details');
+     assert(await performance.getByRole('heading',{name:/Player performance/}).isVisible(),'Player performance must remain accessible');
     });
     if(errors.length){cases.push({label,name:'runtime',pass:false,error:errors.join('; ')});console.log('FAIL '+label+' runtime '+errors.join('; '))}
    }finally{await context.close()}

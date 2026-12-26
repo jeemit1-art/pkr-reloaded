@@ -310,7 +310,7 @@ async function checkPlayers(page,label){
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=members');
  const brand=page.getByTestId('private-club-players');await brand.waitFor({state:'visible'});
  assert.equal(await colour(brand,'backgroundColor'),'rgba(0, 0, 0, 0)','Players heading must flow directly on the approved PKR canvas');
- assert.match(await brand.locator('h1').innerText(),/THE CREW/);
+ assert.equal((await brand.locator('h1').innerText()).trim(),'Players');
  assert.equal((await brand.locator('.pkr-pc-members-count strong').innerText()).trim(),'4','Real member count from fixture is preserved');
  assert.match(await brand.locator('.pkr-pc-members-count').innerText(),/club members/);
  await readable(brand.locator('h1'),'PKR players heading');
@@ -361,12 +361,12 @@ async function checkRsvps(page,state,label){
  state.upcoming=false;
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=night');
  const empty=page.locator('.pkr-invite-empty-hero');await empty.waitFor();
- assert.match(await empty.innerText(),/Get the next game in motion/);
+ assert.match(await empty.innerText(),/Schedule your next game/);
  for(const selector of ['h2','p'])await readable(empty.locator(selector),'RSVP empty '+selector);
  for(const name of [/Schedule a game/,/Past game nights/]){
   const action=empty.getByRole('button',{name});assert(await action.isVisible());await readable(action,'RSVP empty action');
  }
- assert(await page.getByRole('heading',{name:'A better way to run game night'}).isVisible(),'Functional steps should be visible');
+ assert(await page.getByRole('heading',{name:'Invitation workflow'}).isVisible(),'Functional steps should be visible');
  const more=page.locator('details.pkr-invite-more');
  assert(await more.isVisible(),'Optional tools remain discoverable without cluttering the page');
  await more.locator('summary').click();
