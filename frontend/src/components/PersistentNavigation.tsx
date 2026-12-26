@@ -6,8 +6,6 @@ import {api,type Event,getToken} from '@/lib/api';
 import {scrollPageTo} from '@/lib/page-scroll';
 import {clubDestination} from '@/lib/workspace-route';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
-import ClubhouseBrand from '@/components/ClubhouseBrand';
-import NotificationCentre from '@/components/NotificationCentre';
 
 import './PrimaryNavigation.css';
 import {usePersonalAppearance} from '@/components/PersonalAppearance';
@@ -32,7 +30,6 @@ export default function PersistentNavigation(){
  const nextMode=resolvedMode==='dark'?'light':resolvedMode==='light'?'system':'dark';
  const [rooms,setRooms]=useState<Event[]>([]);
  const [hasSession,setHasSession]=useState(false);
- const [accountInitials,setAccountInitials]=useState('');
  const [gameRoomId,setGameRoomId]=useState<string|null>(null);
  const [preferredRoom,setPreferredRoom]=useState('');
  const [roomTab,setRoomTab]=useState('games');
@@ -71,7 +68,6 @@ export default function PersistentNavigation(){
   if(!allowed||!hasSession)return;
   let alive=true;
   api.events.list().then(list=>{if(alive)setRooms(list)}).catch(()=>{});
-  api.auth.me().then(person=>{if(alive)setAccountInitials((person.name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(n=>n.charAt(0).toUpperCase()).join(''));}).catch(()=>{});
   return()=>{alive=false};
  },[allowed,hasSession,pathname]);
  useEffect(()=>{
@@ -136,29 +132,76 @@ export default function PersistentNavigation(){
  const member=selectedRoom?.role==='member';
  const roomLabel=selectedRoom?.name||'Select your club';
  const areaLabel=member?'Player navigation':'PKR main navigation';
- const initials=roomLabel.split(/\s+/).filter(Boolean).slice(0,2).map(n=>n[0].toUpperCase()).join('');
- const today=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',timeZone:'Australia/Brisbane'});
  return <>
-  <header className="pkr-clubhouse-top pkr-primary-sidebar pkr-primary-mobile-utility" aria-label={areaLabel}>
-   <div className="pkr-ch-top-inner">
-    <ClubhouseBrand/>
-    <nav className="pkr-ch-global-nav" aria-label="Primary sections">
-     {destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)} className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}><PkrGlyph name={item.icon}/><span>{item.name}</span></button>)}
-    </nav>
-    <div className="pkr-ch-top-right">
-     <NotificationCentre placement="inline"/>
-     <button type="button" className="pkr-ch-iconbtn pkr-primary-colour-mode" onClick={()=>chooseAppearance(nextMode)} aria-label={'Display mode: '+modeLabel+'. Switch to '+(nextMode==='system'?'Follow device':nextMode)} title={'Colour mode: '+modeLabel}><PkrGlyph name={preference==='dark'?'sun':'moon'} size={20}/></button>
-     <button type="button" className="pkr-ch-account pkr-primary-account" onClick={()=>navigate('/account')} aria-label="Account and notification settings" aria-current={pathname==='/account'?'page':undefined}>{accountInitials||<PkrGlyph name="account" size={20}/>}</button>
-    </div>
+  <aside className="pkr-persistent-nav pkr-primary-sidebar" aria-label={areaLabel}>
+   <div className="pkr-persistent-brand pkr-no-desktop-brand pkr-powerplay-sidebar-brand">
+    <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar pkr-powerplay-on-dark"
+      alt="PKR — The Night Is On" decoding="async"/>
+    <img src="/brand/pkr-powerplay-logo-light.svg" width={1200} height={410}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar pkr-powerplay-on-light"
+      alt="PKR — The Night Is On" decoding="async"/>
    </div>
-  </header>
+   <div className="pkr-persistent-room">
+    <span>YOUR POKER CLUB</span><strong title={roomLabel}>{roomLabel}</strong>
+    {roomChoices.length>1&&<label htmlFor="pkr-desktop-club">Switch club</label>}
+    {roomChoices.length>1&&<select id="pkr-desktop-club" className="pkr-room-switcher"
+      aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>
+      {roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
+    </select>}
+    <button type="button" className="pkr-primary-view-clubs" onClick={()=>navigate('/dashboard#pkr-rooms')}>
+     View all clubs ↗
+    </button>
+   </div>
+   <nav aria-label="Primary sections">
+    {destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)}
+      className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}>
+      <PkrGlyph name={item.icon}/><span>{item.name}</span>
+     </button>)}
+   </nav>
+   <div className="pkr-primary-sidebar-footer">
+    <button type="button" className="pkr-primary-colour-mode" onClick={()=>chooseAppearance(nextMode)}
+     aria-label={'Display mode: '+modeLabel+'. Switch to '+(nextMode==='system'?'Follow device':nextMode)}
+     title={'Colour mode: '+modeLabel+'. Select '+(nextMode==='system'?'Follow device':nextMode)}>
+      <PkrGlyph name={preference==='dark'?'moon':'sun'} size={19}/>
+      <span>{modeLabel} appearance</span>
+    </button>
+    <button type="button" className={pathname==='/account'||pathname==='/install'?'active':''}
+      onClick={()=>navigate('/account')} aria-label="Account and notification settings">
+      <PkrGlyph name="account"/> Account & settings
+    </button>
+    <span>THE NIGHT IS ON.</span>
+   </div>
+  </aside>
+  <div className="pkr-primary-mobile-utility" aria-label="Poker club and account">
+   <span className="pkr-primary-mobile-mark pkr-no-mobile-brand pkr-powerplay-mobile-brand" aria-hidden="true">
+    <img src="/brand/pkr-powerplay-wordmark-compact.svg" width={1110} height={385}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile pkr-powerplay-on-dark" alt="" decoding="async"/>
+    <img src="/brand/pkr-powerplay-wordmark-compact-light.svg" width={1110} height={385}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile pkr-powerplay-on-light" alt="" decoding="async"/>
+   </span><span className="pkr-no-mobile-role">{member?'PLAYER':'HOST'}</span>
+   {roomChoices.length>1?
+     <select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>
+       {roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
+     </select>:
+     <button type="button" className="pkr-primary-club-name" onClick={()=>navigate('/dashboard#pkr-rooms')}
+       aria-label="View poker clubs">{roomLabel} <span aria-hidden="true">⌄</span></button>}
+   <button type="button" className="pkr-primary-colour-mode pkr-mobile-colour-mode"
+    onClick={()=>chooseAppearance(nextMode)} title={'Colour mode: '+modeLabel}
+    aria-label={'Display mode: '+modeLabel+'. Switch to '+(nextMode==='system'?'Follow device':nextMode)}>
+     <PkrGlyph name={preference==='dark'?'moon':'sun'} size={19}/>
+    </button>
+   <button type="button" className="pkr-primary-account" onClick={()=>navigate('/account')}
+     aria-label="Account, notifications and installation" aria-current={pathname==='/account'?'page':undefined}>
+     <PkrGlyph name="account"/> <span>Account</span>
+   </button>
+  </div>
   <div className="pkr-primary-header-space" aria-hidden="true"/>
-  <div className="pkr-ch-context"><div className="pkr-ch-club"><span className="pkr-ch-club-avatar" aria-hidden="true">{initials}</span><div className="pkr-ch-club-copy">
-    {roomChoices.length>1?<select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>{roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select>:<button type="button" onClick={()=>navigate('/dashboard#pkr-rooms')} aria-label="View poker clubs">{roomLabel}<PkrGlyph name="chevron-right" size={15}/></button>}
-    <button type="button" className="pkr-ch-all-clubs" onClick={()=>navigate('/dashboard#pkr-rooms')}>Private club · {selectedRoom?(member?'Player':selectedRoom.role==='cohost'?'Co-host':'Host'):'All clubs'}</button>
-   </div></div><time className="pkr-ch-date-stamp">{today}</time></div>
-  <nav className="pkr-universal-bottom-nav pkr-primary-bottom-nav pkr-ch-mobile-nav" aria-label={areaLabel}>
-   {destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)} className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}><PkrGlyph name={item.icon}/><small>{item.name}</small></button>)}
+  <nav className="pkr-universal-bottom-nav pkr-primary-bottom-nav" aria-label={areaLabel}>
+   {destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)}
+     className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}>
+     <PkrGlyph name={item.icon}/><small>{item.name}</small>
+    </button>)}
   </nav>
  </>;
 }
