@@ -346,7 +346,7 @@ async function run(){
     await page.locator('.pkr-standings-board').waitFor({state:'visible'});
     await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
-    await page.locator('.pkr-cf-host-quick').click();
+    await page.locator('.pkr-ed-header-actions>.pkr-ed-primary').click();
     await page.locator('.pkr-native-dialog').waitFor();
     assert(await page.locator('.pkr-native-dialog').evaluate(el=>el.matches(':modal')));
     await page.keyboard.press('Escape');
@@ -407,10 +407,10 @@ async function run(){
       await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
       const gamesView=page.getByTestId('private-club-games');
       await gamesView.waitFor({state:'visible',timeout:15000});
-      assert(await gamesView.locator('.pkr-cf-game-ticket').first().isVisible(),'Real upcoming game must be accessible');
-      assert(await gamesView.locator('.pkr-cf-host-quick').isVisible(),'Host scheduling must remain accessible');
+      assert(await gamesView.locator('.pkr-ed-session').first().isVisible(),'Real upcoming game must be accessible');
+      assert(await gamesView.locator('.pkr-ed-header-actions>.pkr-ed-primary').isVisible(),'Host scheduling must remain accessible');
       const extras=page.getByRole('navigation',{name:'Games sections',exact:true});
-      for(const name of ['Calendar','RSVPs & Sharing']){
+      for(const name of ['Sessions','History','Calendar','RSVPs & Sharing']){
         assert(await extras.getByRole('button',{name,exact:true}).isVisible(),'Canonical Games section unavailable: '+name);
       }
       assert.equal(await gamesView.locator('.pkr-pc-lobby-bottom-actions').count(),0,'Duplicate Games section links must be removed');

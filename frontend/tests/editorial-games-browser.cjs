@@ -62,7 +62,7 @@ const output='artifacts/editorial-games';fs.mkdirSync(output,{recursive:true});
     for(const row of geometry.rows){assert.equal(row.background,'rgba(0, 0, 0, 0)');assert.equal(row.radius,'0px');assert.equal(row.shadow,'none');assert(row.overflow<=3);}
     await page.evaluate(()=>document.fonts.ready);
     await page.screenshot({path:output+'/'+role+'-'+theme+'-'+width+'.png',fullPage:true,animations:'disabled'});
-    await root.getByRole('group',{name:'Session view'}).getByRole('button',{name:/History/}).click();
+    await root.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();
     const history=root.getByTestId('games-history-workspace');await history.waitFor();
     assert.equal(await history.getByRole('region',{name:'Club activity'}).count(),0);
     await history.getByRole('button',{name:'Show attendance insights'}).click();

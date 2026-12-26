@@ -299,3 +299,36 @@
   html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-home .pkr-ed-stat-rail>button strong{font-size:24px!important}
  }
 }
+
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) body:has(.pkr-ed-workspace,.pkr-ed-event){
+  background:var(--ed-canvas,#141715)!important;background-image:none!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-account-page.pkr-ed-workspace{
+  background:var(--ed-canvas,#141715)!important;background-image:none!important;
+ }
+ .pkr-ed-games>.pkr-ed-page-head{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+ .pkr-ed-games .pkr-ed-section-navigation{margin-bottom:32px}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation{
+  display:flex!important;justify-content:flex-start!important;gap:clamp(10px,2vw,26px)!important;
+  background:transparent!important;background-image:none!important;border:0!important;
+  border-bottom:1px solid var(--ed-line,#303932)!important;border-radius:0!important;box-shadow:none!important;padding:0!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation>button{
+  flex:0 1 auto!important;min-height:48px!important;min-width:0!important;padding:8px 0!important;
+  background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  color:var(--ed-muted,#A4B0A7)!important;-webkit-text-fill-color:var(--ed-muted,#A4B0A7)!important;
+  font:550 14px/1.35 var(--font-body),Inter,sans-serif!important;white-space:nowrap!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation>button[aria-current="page"]{
+  color:var(--ed-accent,#A7D6B0)!important;-webkit-text-fill-color:var(--ed-accent,#A7D6B0)!important;
+  border-bottom:2px solid var(--ed-accent,#A7D6B0)!important;font-weight:650!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation>button :is(span,svg){color:inherit!important;-webkit-text-fill-color:inherit!important;filter:none!important}
+ @media(max-width:700px){
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation{justify-content:space-between!important;gap:8px!important}
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation>button{font-size:13px!important;gap:4px!important}
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation>button>svg{display:none!important}
+  .pkr-ed-games .pkr-ed-section-navigation{margin-bottom:22px}
+ }
+}

@@ -23,7 +23,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
  try{
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
   assert.equal(await page.getByTestId('games-history-workspace').count(),0,'History must not dominate Current');
-  await page.getByRole('group',{name:'Session view'}).getByRole('button',{name:/History/}).click();
+  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();
   const root=page.getByTestId('games-history-workspace');await root.waitFor();
   const archive=root.getByRole('region',{name:'Historical games',exact:true});
   assert.equal(await root.getByRole('region',{name:'Club activity'}).count(),0,'Stats are secondary');

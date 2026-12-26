@@ -1,6 +1,6 @@
 'use client';
 
-import {useState,type ReactNode} from 'react';
+import type {ReactNode} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import GamesArchive from '@/components/GamesArchive';
 import StartGameButton from '@/components/StartGameButton';
@@ -8,7 +8,7 @@ import type {Game} from '@/lib/api';
 import {isLiveGame,isCurrentGame} from '@/lib/game-status';
 
 type Props={
- navigation:ReactNode;onHostingTools?:()=>void;
+ navigation:ReactNode;view:'current'|'history';onView:(view:'current'|'history')=>void;onHostingTools?:()=>void;
  roomId:string;userId?:string;club:string;games:Game[];upcoming:Game[];unfinished:Game[];settled:Game[];
  isHost:boolean;isOwner:boolean;
  onSchedule:()=>void;onGame:(id:string)=>void;onOpenTable:(id:string)=>void;
@@ -23,12 +23,11 @@ const time=(ts:number)=>new Date(ts*1000).toLocaleTimeString('en-AU',{timeZone:'
 /** One composition, independent of the old casino ticket and hero classes.
  * Only presentation and existing role-checked callbacks are used. */
 export default function PrivateClubGamesLobby(p:Props){
- const [view,setView]=useState<'current'|'history'>('current');
+ const {view,onView:setView}=p;
  const current=p.upcoming.filter(g=>isCurrentGame(g));
  const live=current.filter(g=>isLiveGame(g)).sort((a,b)=>a.scheduled_at-b.scheduled_at);
  const scheduled=current.filter(g=>!isLiveGame(g)).sort((a,b)=>a.scheduled_at-b.scheduled_at);
  const completed=p.settled.slice().sort((a,b)=>b.scheduled_at-a.scheduled_at);
- const historyCount=new Set([...completed,...p.unfinished].map(g=>g.id)).size;
  function session(g:Game,active:boolean){
   const details=()=>p.onGame(g.id);
   const venue=g.location?.trim()||'Venue not specified';
@@ -69,10 +68,6 @@ export default function PrivateClubGamesLobby(p:Props){
    </div>
   </header>
   <div className="pkr-ed-section-navigation">{p.navigation}</div>
-  <div className="pkr-ed-view" role="group" aria-label="Session view">
-   <button type="button" aria-pressed={view==='current'} onClick={()=>setView('current')}>Current <small>{current.length}</small></button>
-   <button type="button" aria-pressed={view==='history'} onClick={()=>setView('history')}>History <small>{historyCount}</small></button>
-  </div>
   {view==='current'?<>
    {live.length>0&&<section className="pkr-ed-group" aria-label="Live games"><div className="pkr-ed-group-heading"><h2>Live now</h2><span>{live.length} {live.length===1?'session':'sessions'}</span></div><div className="pkr-ed-session-list">{live.map(g=>session(g,true))}</div></section>}
    <section className="pkr-ed-group" aria-label="Upcoming games">

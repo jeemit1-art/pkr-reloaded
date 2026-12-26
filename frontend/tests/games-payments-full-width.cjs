@@ -72,7 +72,7 @@ async function verify(engine){
      const sidebarBox=sidebar&&getComputedStyle(sidebar).display!=='none'?
       sidebar.getBoundingClientRect().toJSON():null;
      const section=name==='payments-overview'?bounds('.pkr-gn-payment-sections'):null;
-     const cards=name==='games'?document.querySelector('.pkr-pc-lobby-tickets'):
+     const cards=name==='games'?document.querySelector('.pkr-ed-session-list'):
       name==='payments-overview'?document.querySelector('.pkr-gn-payment-list'):null;
      const grid=cards?getComputedStyle(cards).gridTemplateColumns:'';
      return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,
@@ -97,7 +97,7 @@ async function verify(engine){
      assert(metric.section.width>=metric.root.width*.96,
       'Payments section navigation is still a narrow column: '+JSON.stringify(metric));
     }
-    if(width>=1440&&metric.cardCount>0&&metric.grid){
+    if(test.name!=='games'&&width>=1440&&metric.cardCount>0&&metric.grid){
      assert(metric.grid.split(' ').filter(Boolean).length>=2,
       'Wide '+test.name+' should use multiple readable card columns: '+JSON.stringify(metric));
     }

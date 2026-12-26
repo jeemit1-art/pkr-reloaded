@@ -41,12 +41,14 @@ export default function EventPage() {
   const [history, setHistory] = useState([] as any[]);
   const [leaders, setLeaders] = useState([] as any[]);
   const [tab, setTab]         = useState<Tab>('games');
+  const [gamesView,setGamesView]=useState<'current'|'history'>('current');
   // Global navigation can switch tabs without a full page reload.
   useEffect(()=>{
     const open=(e:globalThis.Event)=>{
       const next=(e as CustomEvent<string>).detail;
       if(next==='games'||next==='night'||next==='leaderboard'||next==='history'||next==='members'){
         setTab(next);
+        if(next==='games')setGamesView(new URLSearchParams(window.location.search).get('gamesView')==='history'?'history':'current');
         scrollPageTo({top:0,left:0,behavior:'instant'});
       }
     };
@@ -139,6 +141,7 @@ export default function EventPage() {
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search);
     const requestedTab=query.get('tab');
+    setGamesView(query.get('gamesView')==='history'?'history':'current');
     if(requestedTab==='games'||requestedTab==='night'||requestedTab==='leaderboard'||requestedTab==='history'||requestedTab==='members')
       setTab(requestedTab);
     const section=query.get('view');
@@ -511,10 +514,12 @@ export default function EventPage() {
     settled:'var(--muted)', cancelled:'var(--red)',
   };
 
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: Tab,nextGamesView:'current'|'history'='current') => {
     setTab(next);
     const url=new URL(window.location.href);
     url.searchParams.set('tab',next);
+    if(next==='games'&&nextGamesView==='history')url.searchParams.set('gamesView','history');else url.searchParams.delete('gamesView');
+    if(next==='games')setGamesView(nextGamesView);
     if(next!=='night')url.searchParams.delete('game');
     if(next!=='members')url.searchParams.delete('view');
     window.history.replaceState(window.history.state,'',url.pathname+url.search);
@@ -565,7 +570,7 @@ export default function EventPage() {
         {pushError&&<div role="alert" className="pkr-unfinished-note" style={{marginBottom:12}}>{pushError}</div>}
         {tab==='night'&&<GamesSectionTabs roomId={id}
           active={tab==='night'?'rsvps':'sessions'}
-          onChoose={next=>selectTab(next==='rsvps'?'night':'games')}/>}
+          onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
         {/* The global mobile header owns the status-bar and club navigation.
             Keep all room actions inside the scrollable page instead of
             showing a second sticky room header. */}
@@ -582,7 +587,8 @@ export default function EventPage() {
 
         {tab==='games'&&<div className="pkr-editorial-games-shell">
           <PrivateClubGamesLobby
-            navigation={<GamesSectionTabs roomId={id} active="sessions" onChoose={next=>selectTab(next==='rsvps'?'night':'games')}/>}
+            view={gamesView} onView={view=>selectTab('games',view)}
+            navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
             onHostingTools={isHost&&user?.id?()=>{const panel=document.getElementById('pkr-host-tools');if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}}:undefined}
             roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
