@@ -72,15 +72,15 @@ async function verify(engine){
      const sidebarBox=sidebar&&getComputedStyle(sidebar).display!=='none'?
       sidebar.getBoundingClientRect().toJSON():null;
      const section=name==='payments-overview'?bounds('.pkr-gn-payment-sections'):null;
-     const cards=name==='games'?document.querySelector('.pkr-ed-session-list'):
+     const cards=name==='games'?document.querySelector('[data-pkr-scheduled-list]'):
       name==='payments-overview'?document.querySelector('.pkr-gn-payment-list'):null;
      const grid=cards?getComputedStyle(cards).gridTemplateColumns:'';
      return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,
-      bodyScroll:document.body.scrollWidth,root:rect,shell:inner,sidebar:sidebarBox,header:bounds('.pkr-clubhouse-top'),
+      bodyScroll:document.body.scrollWidth,root:rect,shell:inner,sidebar:sidebarBox,header:innerWidth<1100?bounds('.pkr-primary-mobile-utility'):null,
       section,grid,cardCount:cards?.children.length||0};
     },test);
     assert(metric.root&&metric.shell,'Missing '+test.name+' page structure at '+width);
-    assert(metric.header&&metric.header.top>=-1&&metric.header.right>=width-3&&metric.root.top>=metric.header.bottom-1,'Content overlaps top navigation '+JSON.stringify(metric));
+    if(width<1100)assert(metric.header&&metric.header.top>=-1&&metric.header.right>=width-3&&metric.root.top>=metric.header.bottom-1,'Content overlaps top navigation '+JSON.stringify(metric));else assert(metric.sidebar&&metric.root.left>=metric.sidebar.right-3,'Content overlaps desktop navigation '+JSON.stringify(metric));
     const available=metric.viewport-(metric.sidebar?.right||0);
     assert(metric.scrollWidth<=metric.viewport+4&&metric.bodyScroll<=metric.viewport+4,
      'Horizontal overflow in '+test.name+' '+engine.name()+' '+width+': '+JSON.stringify(metric));

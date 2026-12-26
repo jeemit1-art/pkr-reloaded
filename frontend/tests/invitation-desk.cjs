@@ -54,11 +54,11 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    return {root:r,lead:style(lead),gaps,steps,cards,primary,heading:style(el.querySelector('h1')),low,overflow:el.scrollWidth-el.clientWidth,pageOverflow:document.documentElement.scrollWidth-innerWidth};
   });
   assert(result.overflow<=4&&result.pageOverflow<=4,'Unexpected overflow '+JSON.stringify(result));
-  assert.equal(result.lead.bg,'rgb(20, 56, 47)');assert(result.lead.pad>=18);
+  assert.equal(result.lead.bg,'rgb(24, 36, 58)');assert(result.lead.pad>=18);
   assert(result.gaps.every(x=>x>=16),'Section gaps must remain visible '+JSON.stringify(result.gaps));
-  assert.equal(result.heading.fill,theme==='dark'?'rgb(243, 244, 237)':'rgb(27, 42, 39)','Main heading not an accent colour');
+  assert.equal(result.heading.fill,theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)','Main heading not an accent colour');
   for(const s of [...result.steps,...result.cards]){assert.equal(s.bg,'rgba(0, 0, 0, 0)','No nested cards');assert.equal(s.shadow,'none');assert.equal(s.radius,'0px')}
-  for(const b of result.primary){assert.equal(b.bg,theme==='light'&&!b.insideLead?'rgb(36, 95, 72)':'rgb(185, 235, 206)');assert.equal(b.fill,theme==='light'&&!b.insideLead?'rgb(255, 255, 255)':'rgb(20, 44, 35)');assert.equal(b.filter,'none');assert(b.rect.h>=44);}
+  for(const b of result.primary){assert.equal(b.bg,theme==='light'&&!b.insideLead?'rgb(51, 65, 85)':'rgb(199, 255, 58)');assert.equal(b.fill,theme==='light'&&!b.insideLead?'rgb(255, 255, 255)':'rgb(11, 13, 20)');assert.equal(b.filter,'none');assert(b.rect.h>=44);}
   assert.deepEqual(result.low,[],'Invitation contrast failures');
   if(state==='empty'){
    assert.equal(result.steps.length,3);

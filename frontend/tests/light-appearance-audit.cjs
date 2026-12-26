@@ -4,9 +4,9 @@ const fs=require('node:fs');
 const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const routes=[
  ['home','/dashboard?home=night',role=>role==='host'?'[data-testid="private-club-host-home"]':'[data-testid="private-club-player-home"]'],
- ['games','/events/'+room.id+'?tab=games','.pkr-ed-games>.pkr-ed-page-head'],
- ['players','/events/'+room.id+'?tab=members','.pkr-no-members'],
- ['results','/results?room='+room.id,'.pkr-no-results'],
+ ['games','/events/'+room.id+'?tab=games','[data-workspace="games"] [data-pkr-workspace-heading]'],
+ ['players','/events/'+room.id+'?tab=members','[data-testid="private-club-players"]'],
+ ['results','/results?room='+room.id,'[data-testid="private-club-results"]'],
  ['payments','/payments?room='+room.id,'.pkr-no-payments-hero'],
  ['ledger','/payments?room='+room.id+'&paymentsView=ledger','#pkr-settlement'],
  ['profile','/account#settings-profile','#settings-panel-profile'],

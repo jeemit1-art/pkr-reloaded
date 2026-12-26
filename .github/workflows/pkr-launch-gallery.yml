@@ -1,6 +1,8 @@
 name: PKR launch screenshots (fictional records only)
 
 on:
+  push:
+    branches: [fix/pkr-v5-staging-regressions-20261227]
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -118,8 +118,9 @@ async function run(engine,type){
 
   await page.goto(BASE+'/events/'+room.id+'?tab=leaderboard',{waitUntil:'domcontentloaded'});
   await page.locator('.pkr-standings-podium-card').first().click();
-  const history=page.locator('.pkr-player-history-overlay');await history.waitFor({state:'visible'});
-  await touchGesture(page,engine,history.locator('.pkr-swipe-handle'));await history.waitFor({state:'detached'});
+  const profile=page.locator('[data-workspace="player-profile"]');await profile.getByRole('heading',{level:1}).waitFor();
+  await profile.getByRole('button',{name:'Game history',exact:true}).click();await profile.getByRole('button',{name:/Open original underlying records/}).click();
+  const history=await recordsReady(page);await touchGesture(page,engine,history.locator('.pkr-swipe-handle'));await history.waitFor({state:'detached'});
   await assertInstalledShell(page,'After standings detail dismissal');
 
   await page.goto(BASE+'/games/'+liveGame.id+'/play',{waitUntil:'domcontentloaded'});
