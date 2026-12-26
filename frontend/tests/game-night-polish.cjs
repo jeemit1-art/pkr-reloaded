@@ -205,7 +205,7 @@ async function checkCompactHomeActions(page,label){
    });
    assert(!geometry.overflow,'Host Home overflow at '+width+': '+JSON.stringify(geometry));
    assert.equal(geometry.hero,'rgba(0, 0, 0, 0)','Host heading must not be boxed');
-   assert.equal(geometry.ticket,'rgba(0, 0, 0, 0)','Approved game pass must sit flush on the page');
+   assert.equal(geometry.ticket,'rgb(26, 34, 36)','Approved game pass must sit flush on the page');
    assert.equal(geometry.ticketBorder,'solid','Flush game pass must retain a clear section divider');
    assert(geometry.buttons.every(b=>b.width>90&&b.height>=44&&b.left>=-1&&b.right<=width+2&&!b.clip),
     'Host shortcuts must remain sharp and tappable '+width+' '+JSON.stringify(geometry));
@@ -223,18 +223,18 @@ async function checkFullDashboards(page,state,label){
   const name=mode==='command'?'Command Centre':'Live Poker';
   if(mode==='live')await selectRoomAppearance(page,mode);
   await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor();
-  assert.equal(await colour(page.locator('.pkr-app.pkr-dashboard'),'backgroundColor'),'rgb(11, 13, 20)','All command layouts must use PKR ink');
+  assert.equal(await colour(page.locator('.pkr-app.pkr-dashboard'),'backgroundColor'),'rgb(16, 20, 22)','All command layouts must use PKR ink');
   assert.equal(await dashboard.getAttribute('data-layout'),mode);
   await readable(dashboard.locator('.pkr-dual-heading h2'),name+' heading');
   const tools=dashboard.locator('.pkr-dual-secondary-tools .pkr-dual-utility-strip button');
   assert(await tools.count()>=3,'Club management shortcuts must survive both layouts');
   await readable(tools.first(),name+' shortcut');
   const cta=dashboard.locator('.pkr-dual-gold-button').first();
-  assert.equal(await colour(cta,'backgroundColor'),'rgb(199, 255, 58)','Primary action uses PKR citron');
+  assert.equal(await colour(cta,'backgroundColor'),'rgb(185, 235, 206)','Primary action uses PKR citron');
   assert.equal(await colour(cta,'backgroundImage'),'none','No button illustration/gradient');
   await readable(cta,name+' action');
   const hero=dashboard.locator('.pkr-dual-hero');
-  assert.equal(await colour(hero,'backgroundColor'),'rgb(21, 29, 46)','Dashboard must retain the current PKR dark slate hero');
+  assert.equal(await colour(hero,'backgroundColor'),'rgb(20, 56, 47)','Dashboard must retain the current PKR dark slate hero');
   assert.equal(await colour(hero,'backgroundImage'),'none','No abstract image in full dashboard');
   await readable(hero.locator('h3'),name+' hero');
   if(mode==='command'){
@@ -333,7 +333,7 @@ async function checkPlayers(page,label){
  await page.locator('.pkr-member-push-state').filter({hasText:'Registered on 2 devices'}).waitFor();
  assert(await page.locator('.pkr-members-panel svg[data-pkr-icon="bell"]').count()>0,'Notification registration remains');
  assert(await page.locator('.pkr-members-shortcuts svg[data-pkr-icon="members"]').count()>0,'Player actions remain');
- assert(await page.locator('.pkr-primary-mobile-utility svg[data-pkr-icon="account"], .pkr-persistent-nav svg[data-pkr-icon="account"]').count()>0,'Account access remains');
+ assert(await page.locator('.pkr-clubhouse-top button[aria-label="Account and notification settings"]').count()>0,'Account access remains');
  const stage=page.getByTestId('players-command-stage');
  if(await stage.isVisible()){
   await stage.getByRole('button',{name:'View underlying records: Awaiting approval',exact:true}).click();
@@ -347,7 +347,7 @@ async function checkPlayers(page,label){
  await roster.locator('.pkr-member-history-link').first().click();await loadedSheet(page);
  const sheet=page.locator('.pkr-record-dialog');
  assert(await sheet.evaluate(element=>element.matches(':modal')),'Record details must be native modal');
- assert.equal(await colour(sheet,'backgroundColor'),'rgb(21, 29, 46)','Record sheets must use PKR dark slate');
+ assert.equal(await colour(sheet,'backgroundColor'),'rgb(26, 34, 36)','Record sheets must use the canonical Clubhouse dark surface');
  assert.equal(await sheet.locator('.pkr-record-row').count(),2);
  for(const [tone,value] of [['positive','+$75'],['negative','-$25']]){
   const amount=sheet.locator('.pkr-record-row b[data-money-tone="'+tone+'"]');
@@ -573,7 +573,7 @@ async function checkReportedVisualIssues(page,state,label){
   const action=page.locator('.pkr-no-hero-cta');
   await readable(action,'New no-session PKR schedule action');
   assert.match(await action.innerText(),/SCHEDULE YOUR GAME|GAME CALENDAR/i);
-  assert.equal(await colour(action,'color'),'rgb(20, 39, 26)','Schedule action needs dark ink on sage');
+  assert.equal(await colour(action,'color'),'rgb(20, 44, 35)','Schedule action needs dark ink on sage');
   await screenshot(page,label+'-no-session-contrast');
   state.upcoming=true;state.noConfirmed=true;
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
@@ -582,11 +582,11 @@ async function checkReportedVisualIssues(page,state,label){
   await count.waitFor({state:'visible'});
   await readable(ticket.locator('.pkr-no-ticket-copy h3'),'PKR game pass title');
   const heading=await colour(ticket,'backgroundColor');
-  assert.equal(heading,'rgba(0, 0, 0, 0)','Upcoming game ticket should flow directly onto the approved PKR canvas');
+  assert.equal(heading,'rgb(26, 34, 36)','Upcoming game ticket should flow directly onto the approved PKR canvas');
   const confirmed=await count.locator('strong').innerText();
   assert.equal(confirmed,'0','Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-  assert.equal(await colour(nav,'backgroundColor'),'rgb(17, 20, 17)','App navigation should be quiet charcoal');
+  assert.equal(await colour(nav,'backgroundColor'),'rgb(19, 25, 27)','App navigation should be quiet charcoal');
   await readable(ticket.locator('.pkr-no-ticket-copy h3'),'Branded upcoming game summary');
   await screenshot(page,label+'-assigned-with-no-rsvps');
  }finally{
@@ -634,9 +634,18 @@ async function checkPersonalAppearance(page,state,label){
  const appearance=page.getByTestId('personal-appearance');
  await appearance.waitFor({state:'visible'});
  assert.match(await appearance.innerText(),/PKR identity/);
- assert.match(await appearance.innerText(),/THE NIGHT IS ON/);
+ assert.match(await appearance.innerText(),/Clubhouse uses obsidian, emerald, jade and ivory/);
  assert.equal(await appearance.locator('[data-style-option]').count(),0,'One approved PKR identity, no casino picker');
- assert.equal(await appearance.locator('img').first().getAttribute('src'),'/brand/pkr-night-logo.svg');
+ const identity=appearance.getByRole('img',{name:'PKR',exact:true});
+ await identity.waitFor({state:'visible'});
+ assert.equal(await identity.count(),1,'One approved Clubhouse wordmark in appearance settings');
+ const mark=await identity.evaluate(el=>{
+  const svg=el.querySelector('.pkr-ch-brand-symbol'),word=el.querySelector('.pkr-ch-brand-word');
+  const bounds=svg?.getBoundingClientRect();
+  return {diamond:svg?.querySelector('path')?.getAttribute('d'),word:word?.textContent,width:bounds?.width,height:bounds?.height};
+ });
+ assert.equal(mark.diamond,'M22 1.5 42.5 23 22 44.5 1.5 23Z','Approved Clubhouse symbol');
+ assert.equal(mark.word,'PKR');assert(mark.width>=28&&mark.height>=28,'Readable mark dimensions');
  await page.evaluate(()=>{
   localStorage.setItem('pkr_personal_appearance_v1','light');
   localStorage.setItem('pkr_personal_visual_style_v1','noir');
@@ -665,11 +674,11 @@ async function checkPersonalAppearance(page,state,label){
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',route+' official brand only');
    const canvas=await colour(page.locator(container).first(),'backgroundColor');
    const editorial=await page.locator('.pkr-ed-workspace:visible,.pkr-ed-event:visible').count();
-   assert.equal(canvas,editorial?'rgb(247, 248, 244)':'rgb(245, 243, 236)',route+' must use its expected paper canvas');
+   assert.equal(canvas,'rgb(245, 245, 239)',route+' must use its expected paper canvas');
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(17, 20, 17)',route+' must use quiet charcoal navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(252, 252, 247)',route+' must use Clubhouse light navigation');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);
@@ -708,9 +717,9 @@ async function checkPersonalAppearance(page,state,label){
     width:Math.round(node.getBoundingClientRect().width),
     viewport:window.innerWidth
    }));
-   const minUsableWidth=(sizes.viewport-218)*.88;
+   const minUsableWidth=Math.min(sizes.viewport,1420)*.90;
    assert(sizes.width>=minUsableWidth,
-    route+' should fill the desktop space beside navigation, not use legacy tablet width: '+JSON.stringify(sizes));
+    route+' should fill the approved desktop content area, not use legacy tablet width: '+JSON.stringify(sizes));
   }
  }
  await page.setViewportSize(original);
@@ -847,7 +856,7 @@ async function run(){
     await gotoFixturePage(page,BASE+'/payments?room='+room.id+'&paymentsScope=mine');
     await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
     const canvas=await page.locator('.pkr-gn-payment-workspace').evaluate(node=>({colour:getComputedStyle(node).backgroundColor,image:getComputedStyle(node).backgroundImage}));
-    assert.equal(canvas.colour,'rgb(20, 23, 21)','Payments shares editorial charcoal canvas');
+    assert.equal(canvas.colour,'rgb(16, 20, 22)','Payments shares editorial charcoal canvas');
     assert.equal(canvas.image,'none','Payments screen must not have scenic background images');
    });
    await stage('personal-appearance',()=>checkPersonalAppearance(page,state,label));

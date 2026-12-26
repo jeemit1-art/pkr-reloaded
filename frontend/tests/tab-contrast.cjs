@@ -19,11 +19,11 @@ try{
   const fixture=createFixture();fixture.state.role=role;
   await context.addInitScript(({stored,theme})=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme);},{stored:initialStorage,theme});
   await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};const send=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});if(req.method()==='OPTIONS')return send({});try{return send(fixture.resolve(url,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}});
-  const legacyExpected=theme==='light'?'rgb(51, 65, 85)':'rgb(199, 255, 58)';
-  const legacyMuted=theme==='light'?'rgb(70, 91, 119)':'rgb(198, 211, 231)';
+  const legacyExpected=theme==='light'?'rgb(36, 95, 72)':'rgb(185, 235, 206)';
+  const legacyMuted=theme==='light'?'rgb(82, 100, 94)':'rgb(171, 183, 183)';
   for(const c of cases.filter(c=>!process.env.PKR_ROUTE||process.env.PKR_ROUTE.split(',').includes(c.name.toLowerCase()))){
-   const expected=c.name==='Games'?(theme==='light'?'rgb(39, 93, 66)':'rgb(167, 214, 176)'):legacyExpected;
-   const muted=c.name==='Games'?(theme==='light'?'rgb(86, 101, 91)':'rgb(164, 176, 167)'):legacyMuted;
+   const expected=c.name==='Games'?(theme==='light'?'rgb(36, 95, 72)':'rgb(185, 235, 206)'):legacyExpected;
+   const muted=c.name==='Games'?(theme==='light'?'rgb(82, 100, 94)':'rgb(171, 183, 183)'):legacyMuted;
    const page=await context.newPage();page.setDefaultTimeout(8000);const label=[role,theme,width,c.name].join(' ');const errors=[];page.on('pageerror',e=>errors.push(e.message));
    try{
     await page.goto(BASE+c.path,{waitUntil:'domcontentloaded'});

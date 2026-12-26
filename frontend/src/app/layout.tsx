@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import AppExperience from '@/components/AppExperience';
 import Script from 'next/script';
 // Canonical workspace layer is declared first to isolate legacy important paint.
+import './pkr-clubhouse.css';
 import './pkr-editorial.css';
 import './pkr-smart-workflows.css';
 import './pkr-design-system.css';
@@ -78,7 +79,7 @@ import PersistentNavigation from '@/components/PersistentNavigation';
 const bodyFont = localFont({src:'./fonts/InterVariable.woff2',weight:'100 900',variable:'--font-body',display:'swap'});
 
 export const viewport: Viewport = {
-  width:'device-width', initialScale:1, viewportFit:'cover', themeColor:'#0B0D14', colorScheme:'dark',
+  width:'device-width', initialScale:1, viewportFit:'cover', themeColor:'#101416', colorScheme:'dark',
 };
 export const metadata: Metadata = {
   applicationName:'PKR — Your Private Game Club', manifest:'/manifest.json',

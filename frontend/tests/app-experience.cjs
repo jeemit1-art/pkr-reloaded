@@ -119,7 +119,7 @@ async function run(){
     await gotoFixturePage(page,BASE+'/insights',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="current-outstanding"]').filter({hasText:'$100'}).waitFor();
     const nav=page.locator('.pkr-universal-bottom-nav');
-    const primary=width<1100?page.locator('.pkr-universal-bottom-nav'):page.locator('.pkr-persistent-nav');
+    const primary=width<=640?page.locator('.pkr-ch-mobile-nav'):page.locator('.pkr-ch-global-nav');
     await primary.waitFor({state:'visible'});
     for(const label of ['Home','Games','Players','Results','Payments']){
       assert.equal(await primary.getByRole('button',{name:label,exact:true}).count(),1,
@@ -128,7 +128,7 @@ async function run(){
     assert.equal(await primary.getByRole('button',{name:'More'}).count(),0,
       'Primary features must not be hidden behind More');
 
-    if(width<1100){await nav.waitFor({state:'visible'});const b=await nav.boundingBox();assert(b.y>height/2&&b.y+b.height<=height+1,'Bottom navigation is at the top or outside viewport');}
+    if(width<=640){await nav.waitFor({state:'visible'});const b=await nav.boundingBox();assert(b.y>height/2&&b.y+b.height<=height+1,'Bottom navigation is at the top or outside viewport');}
     assert.equal(await page.locator('.pkr-insights-kpis .pkr-metric-trigger').count(),5);
     for(const [index,count] of [[0,3],[1,2],[2,2],[3,2],[4,2]]){
      await page.locator('.pkr-insights-kpis .pkr-metric-trigger').nth(index).click();await loaded(page);
@@ -308,7 +308,7 @@ async function run(){
     }
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('pkr:financial-update',{detail:{kind:'buyin',gameId:'test-game',at:Date.now()}})));
     await page.locator('.pkr-financial-notice').waitFor();await hitVisible(page.locator('.pkr-financial-notice').getByRole('button',{name:'Dismiss',exact:true}));
-    if(width<1100){const a=await page.locator('.pkr-financial-notice').boundingBox(),b=await nav.boundingBox();assert(a.y+a.height<=b.y,'Notice is behind the bottom navigation');}
+    if(width<=640){const a=await page.locator('.pkr-financial-notice').boundingBox(),b=await nav.boundingBox();assert(a.y+a.height<=b.y,'Notice is behind the bottom navigation');}
     await page.locator('.pkr-financial-notice').getByRole('button',{name:'Dismiss',exact:true}).click();
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Synthetic upgrade dialog test'}})));
     const upgrade=page.locator('.pkr-native-dialog');await upgrade.waitFor();assert(await upgrade.evaluate(el=>el.matches(':modal')));

@@ -4,8 +4,8 @@ import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
 
 type View='sessions'|'history'|'rsvps'|'calendar';
 export default function GamesSectionTabs({
- roomId,active,onChoose
-}:{roomId:string;active:View;onChoose?:(next:View)=>void}){
+ roomId,active,onChoose,counts
+}:{roomId:string;active:View;onChoose?:(next:View)=>void;counts?:Partial<Record<View,number>>}){
  const router=useRouter();
  function go(next:View){
   if(onChoose&&next!=='calendar'){onChoose(next);return;}
@@ -22,7 +22,7 @@ export default function GamesSectionTabs({
  return <nav className="pkr-section-tabs pkr-ed-game-navigation" aria-label="Games sections">
   {tabs.map(t=><button type="button" key={t.id} onClick={()=>go(t.id)}
     aria-current={active===t.id?'page':undefined} aria-label={t.label}>
-    <PkrGlyph name={t.icon} size={20}/><span>{t.id==='rsvps'?'RSVPs':t.label}</span>
+    <PkrGlyph name={t.icon} size={20}/><span>{t.id==='rsvps'?'RSVPs':t.label}</span>{counts?.[t.id]!==undefined&&<small className="pkr-ch-tab-count">{counts[t.id]}</small>}
    </button>)}
  </nav>;
 }

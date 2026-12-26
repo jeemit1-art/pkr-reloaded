@@ -42,7 +42,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    return {sections,rows,overflow:document.documentElement.scrollWidth-innerWidth,bodyOverflow:document.body.scrollWidth-innerWidth};
   });
   assert(data.overflow<=4&&data.bodyOverflow<=4,'Page overflow '+JSON.stringify([data.overflow,data.bodyOverflow]));
-  const ink=theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)',muted=theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)';
+  const ink=theme==='dark'?'rgb(243, 244, 237)':'rgb(27, 42, 39)',muted=theme==='dark'?'rgb(171, 183, 183)':'rgb(82, 100, 94)';
   for(const s of data.sections){assert.equal(s.bg,'rgba(0, 0, 0, 0)','No outer card');assert.equal(s.img,'none');assert.equal(s.border,'0px');assert.equal(s.shadow,'none');assert.equal(s.radius,'0px');}
   assert(data.rows.length>=9);
   for(const r of data.rows){

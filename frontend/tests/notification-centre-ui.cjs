@@ -21,5 +21,5 @@ assert(sw.includes('pkr:incoming-notification'));
 assert(sw.includes('clients.openWindow(url)'));
 assert(sw.includes('isLive(c)'));
 assert(sw.includes('payments|results|account'));
-assert(app.includes('appRoute&&!inGame&&<NotificationCentre/>'));
+assert(read('src/components/PersistentNavigation.tsx').includes('<NotificationCentre placement="inline"/>'));assert(!app.includes('<NotificationCentre/>'),'One notification centre in the actual header');
 console.log('PASS notification inbox, safe links, game-aware tap, visible-app banner, category preferences');

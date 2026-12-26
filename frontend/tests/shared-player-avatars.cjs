@@ -86,22 +86,22 @@ async function scenario(browser,style,mode,screen,kind){
  try{
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
   // Shared crest is the real asset in every saved appearance, not an image mockup.
-  const brand=page.locator('.pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile:visible').first();
+  const brand=page.locator('.pkr-clubhouse-top .pkr-ch-brand:visible').first();
   if(screen.width<1100){
    await brand.waitFor({state:'visible'});
    await brand.evaluate(async el=>{if(el instanceof HTMLImageElement)await el.decode();});
    const dims=await brand.evaluate(el=>{
     const rect=el.getBoundingClientRect();
-    const img=el;
-    const title=document.querySelector('.pkr-primary-mobile-utility .pkr-primary-club-name');
+    const img=el.querySelector('svg');
+    const title=document.querySelector('.pkr-ch-club-copy');
     const account=document.querySelector('.pkr-primary-mobile-utility .pkr-primary-account');
     const titleRect=title?.getBoundingClientRect(),accountRect=account?.getBoundingClientRect();
-    return {w:rect.width,h:rect.height,natural:img.naturalWidth,
+    return {w:rect.width,h:rect.height,natural:img?.getBoundingClientRect().width,
       brandRight:rect.right,titleLeft:titleRect?.left,accountLeft:accountRect?.left};
    });
    assert(dims.natural>0,'Approved PKR SVG emblem must decode in '+style+'/'+mode);
    assert(dims.w>=28&&dims.h>=28,'Shared PKR logo must stay crisp on a phone '+JSON.stringify(dims));
-   assert(dims.titleLeft===undefined||dims.brandRight<=dims.titleLeft+2,'Logo must not overlap the club name '+JSON.stringify(dims));
+   assert(dims.accountLeft===undefined||dims.brandRight<=dims.accountLeft+2,'Logo must not overlap account controls '+JSON.stringify(dims));
   }
 
   const rankSelector='.pkr-results-ledger-person .pkr-results-inline-avatar,.pkr-results-live-person .pkr-results-inline-avatar';

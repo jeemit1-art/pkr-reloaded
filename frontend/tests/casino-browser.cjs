@@ -79,13 +79,13 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
    const emptyBlock=games.locator('.pkr-ed-empty');
    await emptyBlock.waitFor({state:'visible'});
    assert.equal(await emptyBlock.locator('img').count(),0,'Empty state should not repeat navigation branding');
-   assert(await emptyBlock.locator(':scope > svg').isVisible(),'Functional empty-state icon must be visible');
+   assert(await emptyBlock.locator('.pkr-ch-date-tile > svg').isVisible(),'Functional empty-state icon must be visible');
    assert(await emptyBlock.getByRole('heading',{name:'No upcoming games',exact:true}).isVisible(),'Clear empty-state message');
    const action=role==='host'?games.locator('.pkr-ed-header-actions>.pkr-ed-primary'):emptyBlock.getByRole('button',{name:'View calendar',exact:true});
    await action.waitFor({state:'visible'});
    const button=await action.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,height:el.getBoundingClientRect().height}));
-   if(role==='host'){assert.equal(button.bg,mode==='light'?'rgb(39, 93, 66)':'rgb(167, 214, 176)','Primary action uses mode-aware sage');assert.equal(button.ink,mode==='light'?'rgb(255, 255, 255)':'rgb(20, 39, 26)','Primary action has readable ink');}
-   else{assert.equal(button.bg,'rgba(0, 0, 0, 0)','Member calendar is a quiet secondary action');assert.equal(button.ink,'rgb(28, 41, 33)','Member action has readable dark text');}
+   if(role==='host'){assert.equal(button.bg,mode==='light'?'rgb(36, 95, 72)':'rgb(185, 235, 206)','Primary action uses mode-aware sage');assert.equal(button.ink,mode==='light'?'rgb(255, 255, 255)':'rgb(20, 44, 35)','Primary action has readable ink');}
+   else{assert.equal(button.bg,'rgba(0, 0, 0, 0)','Member calendar is a quiet secondary action');assert.equal(button.ink,mode==='light'?'rgb(36, 95, 72)':'rgb(185, 235, 206)','Member action has readable dark text');}
    assert(button.height>=44,'Accessible action size');
    await action.click();
    if(role==='host')await page.getByRole('heading',{name:'Schedule a game',exact:true}).waitFor({state:'visible'});
