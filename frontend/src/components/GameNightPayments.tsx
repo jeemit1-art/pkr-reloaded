@@ -239,9 +239,9 @@ export default function GameNightPayments(){
     <PkrBrandMark className="pkr-brand-mark--hero pkr-brand-mark--payments"/>
     
     <div className="pkr-pc-cashier-copy">
-      <span className="pkr-pc-overline">PKR / CASHIER</span>
-      <h1>Payments <em>&amp; settlements</em></h1>
-      <p>{room?.name||'Your poker club'} · Track transfers and confirm receipts.</p>
+      <span className="pkr-pc-overline">Settlement records</span>
+      <h1>Payments</h1>
+      <p>{room?.name||'Your poker club'} · Review balances and confirm recorded payments.</p>
       <div className="pkr-pc-cashier-status">
         <span>{loading?'CHECKING RECORDS':partial?'PARTIAL RECORDS':ready?'SAVED RECORDS READY':'PRIVATE CLUB ACCOUNTS'}</span>
         <strong>{scope==='club'?'CLUB VIEW':'MY PAYMENTS'}</strong>
@@ -252,7 +252,7 @@ export default function GameNightPayments(){
   </section>
 
   <section className="pkr-payment-balance-panel" aria-label="Outstanding payment summary">
-   <div className="pkr-payment-section-head"><div><span>01 / BALANCES</span><h2>Outstanding payments</h2><p>Select an amount to see the records behind it.</p></div>
+   <div className="pkr-payment-section-head"><div><h2>Outstanding payments</h2><p>Select a balance to view its payment records.</p></div>
     <div className="pkr-payment-context">
   {rooms.length>1&&<label className="pkr-gn-payment-room-label">Poker club<select value={selectedRoom} disabled={busy} onChange={event=>chooseRoom(event.target.value)}>{rooms.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
   {canManage?<div className="pkr-gn-payment-scope" role="group" aria-label="Payment view">
@@ -282,7 +282,7 @@ export default function GameNightPayments(){
   </div>}
 
   <section className="pkr-payment-record-panel" aria-label="Payment records">
-   <div className="pkr-payment-section-head"><div><span>02 / TRANSACTIONS</span><h2>Payment records</h2><p>Find, review and update recorded transfers.</p></div></div>
+   <div className="pkr-payment-section-head"><div><h2>Payment records</h2><p>Search and filter saved transfers.</p></div></div>
    <div className="pkr-payment-record-controls">
   <div className="pkr-gn-payment-filters" role="group" aria-label="Payment records">
    {([['outstanding','Open',outstandingRoomTransfers(tabRecords).length],['paid','History',tabRecords.filter(row=>row.transfer.status==='paid').length],['all','All',tabRecords.length]] as const).map(([value,label,count])=>
@@ -348,9 +348,9 @@ export default function GameNightPayments(){
      })}
     </div>:<div className="pkr-gn-payment-empty"><span className="pkr-gn-payment-empty-icon"><PaymentIcon name={query.filter==='outstanding'&&!partial&&!hasSearchFilters?'check':'receipt'}/></span><h2>{emptyTitle}</h2><p>{hasSearchFilters?'Try another player, date range or payment status.':query.filter==='outstanding'?(partial?'Review the unavailable or historical records before treating these payments as settled.':selectedGroup?'There are no open payment records contributing to this total.':'There are no outstanding payments in these records.'):'Saved payment records will appear here after games are settled.'}</p></div>}
     {visible.length>visibleLimit&&<button type="button" className="pkr-gn-payment-secondary pkr-gn-payment-show-more" onClick={()=>setVisibleLimit(value=>value+20)}>Show more payments · {visible.length-visibleLimit} remaining</button>}
-    <p className="pkr-gn-payment-footnote">Pay outside PKR, then mark it sent. Your recipient confirms receipt. These actions update the payment record only.</p>
+    <p className="pkr-gn-payment-footnote">Pay outside PKR. Mark the payment as sent, then the recipient confirms receipt. PKR records the status only.</p>
     <section className="pkr-payment-support" aria-label="Related payment tools">
-     <div className="pkr-payment-section-head"><div><span>03 / SUPPORT</span><h2>Related tools</h2><p>Reports, club exports and financial record review.</p></div></div>
+     <div className="pkr-payment-section-head"><div><h2>Related tools</h2><p>Review the ledger, export records or check historical data.</p></div></div>
     <div className="pkr-gn-payment-tools">
      <button type="button" className="pkr-gn-payment-tools-link" onClick={paymentTools}><span><PaymentIcon name="receipt"/>Ledger &amp; tools</span><PaymentIcon name="arrow"/></button>
      <button type="button" className="pkr-gn-payment-tools-link" onClick={()=>router.push('/results?room='+encodeURIComponent(selectedRoom))}><span>Results &amp; history</span><PaymentIcon name="arrow"/></button>

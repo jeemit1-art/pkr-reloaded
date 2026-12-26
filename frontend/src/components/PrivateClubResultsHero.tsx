@@ -8,7 +8,7 @@ type Props={club:string;roomId:string;leaders:LeaderboardEntry[];completed:numbe
 export default function PrivateClubResultsHero({club,roomId,leaders,completed}:Props){
  return <section className="pkr-pc-results-hero pkr-no-results" data-testid="private-club-results" aria-label="PKR club results">
    <span className="pkr-no-results-chip" aria-hidden="true"><PkrBrandMark/></span>
-   <div className="pkr-pc-results-heading"><span className="pkr-pc-overline"><PkrGlyph name="trophy" size={15}/> SAVED GAME RESULTS</span>
+   <div className="pkr-pc-results-heading"><span className="pkr-pc-overline"><PkrGlyph name="trophy" size={15}/> Saved results</span>
      <h1>Results</h1><p>{club}</p>
    </div>
    <div className="pkr-pc-results-ribbon">
