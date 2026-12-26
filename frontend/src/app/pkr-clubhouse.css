@@ -255,3 +255,35 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-sessio
  }
  html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,.pkr-gn-payment-sections,.pkr-gn-payment-scope,.pkr-gn-payment-filters)>button :is(span,svg){color:inherit!important;-webkit-text-fill-color:inherit!important}
 }
+
+/* Clubhouse's single shared header must retain installed scrolling protections.
+ * The safe-area variables are also used by the existing WebKit test fixture. */
+@layer pkr-clubhouse{
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)){
+  --ch-header-height:80px;--ch-safe-top:var(--pkr-safe-area-top,env(safe-area-inset-top,0px));--ch-safe-bottom:var(--pkr-safe-area-bottom,env(safe-area-inset-bottom,0px));
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top{
+  position:fixed!important;inset:0 0 auto!important;height:calc(var(--ch-header-height) + var(--ch-safe-top) + 1px)!important;min-height:0!important;max-height:none!important;
+  padding:var(--ch-safe-top) 0 0!important;box-sizing:border-box!important;opacity:1!important;backdrop-filter:none!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-ch-top-inner{height:var(--ch-header-height)!important;min-height:var(--ch-header-height)!important;box-sizing:border-box!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) body:has(.pkr-clubhouse-top)>.pkr-primary-header-space{
+  display:block!important;height:calc(var(--ch-header-height) + var(--ch-safe-top) + 1px)!important;min-height:calc(var(--ch-header-height) + var(--ch-safe-top) + 1px)!important;flex:none!important;margin:0!important;padding:0!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-ch-account{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top){scroll-padding-top:calc(var(--ch-header-height) + var(--ch-safe-top) + 16px)!important}
+ html.pkr-contained-scroll[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top) body{scroll-padding-top:calc(var(--ch-header-height) + var(--ch-safe-top) + 16px)!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-no-brand-identity,.pkr-setup-hero,.pkr-invite-empty-hero,.pkr-invite-session,.pkr-dual-hero){--ch-ink:#F5F7EE;--ch-muted:#C3D7CE;--ch-accent:#B9EBCE;--ch-accent-ink:#142C23;background-color:#14382F!important;background-image:none!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-no-brand-identity,.pkr-setup-hero) .pkr-ch-brand-word{color:#F5F7EE!important;-webkit-text-fill-color:#F5F7EE!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-setup-hero,.pkr-invite-empty-hero,.pkr-invite-session,.pkr-dual-hero) :is(h2,h3,h4){color:#F5F7EE!important;-webkit-text-fill-color:#F5F7EE!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-setup-hero,.pkr-invite-empty-hero,.pkr-invite-session,.pkr-dual-hero) p{color:#C3D7CE!important;-webkit-text-fill-color:#C3D7CE!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-setup-panel,.pkr-dual-nextgame,.pkr-home-rsvp-board){background-color:var(--pkr-personal-surface)!important;background-image:none!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-setup-number{background-color:var(--pkr-personal-raised)!important;color:var(--pkr-personal-ink)!important;-webkit-text-fill-color:var(--pkr-personal-ink)!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-invite-primary,.pkr-dual-gold-button){background:var(--ch-accent)!important;color:var(--ch-accent-ink)!important;-webkit-text-fill-color:var(--ch-accent-ink)!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-invite-primary,.pkr-dual-gold-button) :is(span,svg,strong,small){color:inherit!important;-webkit-text-fill-color:inherit!important}
+ @media(max-width:850px){html[data-pkr-personal-theme]:not(:has(#gameScreen)){--ch-header-height:68px}}
+ @media(max-width:640px){
+  html[data-pkr-personal-theme]:not(:has(#gameScreen)){--ch-header-height:65px}
+  html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-mobile-nav{padding-bottom:max(7px,var(--ch-safe-bottom))!important}
+ }
+}

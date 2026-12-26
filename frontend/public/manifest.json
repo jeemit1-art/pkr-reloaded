@@ -4,8 +4,8 @@
   "description": "The night is on. Your private poker club for invites, RSVPs, game nights, results and settlement records.",
   "start_url": "/dashboard",
   "display": "standalone",
-  "background_color": "#0B0D14",
-  "theme_color": "#0B0D14",
+  "background_color": "#101416",
+  "theme_color": "#101416",
   "icons": [
     {
       "src": "/brand/pkr-powerplay-icon-v3-192.png",

@@ -56,7 +56,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
     rows:[...el.querySelectorAll('.pkr-ds-history-row,.pkr-ds-stat-strip>button')].map(e=>({bg:style(e).backgroundColor,shadow:style(e).boxShadow,radius:style(e).borderRadius,overflow:e.scrollWidth-e.clientWidth}))};
   });
   assert(layout.overflow<=4&&layout.pageOverflow<=4,'Archive overflow '+JSON.stringify(layout));
-  assert.equal(layout.ink,theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)');
+  assert.equal(layout.ink,theme==='dark'?'rgb(243, 244, 237)':'rgb(27, 42, 39)');
   for(const row of layout.rows){assert.equal(row.bg,'rgba(0, 0, 0, 0)');assert.equal(row.shadow,'none');assert.equal(row.radius,'0px');assert(row.overflow<=4,'History row clips');}
   assert.deepEqual(errors,[]);assert.equal(fixture.state.writes.length,0);
   if(role==='host'&&width!==768)await root.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'});
