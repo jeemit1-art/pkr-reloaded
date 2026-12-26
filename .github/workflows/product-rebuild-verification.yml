@@ -26,7 +26,7 @@ jobs:
       - name: Enforce staging-only source scope
         run: |
           git diff --name-only cf5fcffab393a191fedf253694063630d74ee417 HEAD > /tmp/pkr-changes
-          if grep -Ev '^(frontend/|docs/PKR_PRODUCT_REBUILD.md$|\.github/workflows/product-rebuild-verification.yml$)' /tmp/pkr-changes; then exit 1; fi
+          if grep -Ev '^(frontend/|native/src/(theme-tokens\.ts|theme\.tsx|NativeWorkspace\.tsx)$|native/tests/theme\.test\.mjs$|docs/PKR_PRODUCT_REBUILD.md$|\.github/workflows/product-rebuild-verification.yml$)' /tmp/pkr-changes; then exit 1; fi
           if grep -E '^frontend/src/lib/(api|billing-journey|use-game-host-role|workspace-route)\.ts$|^frontend/src/components/StartGameButton.tsx$|^frontend/src/app/games/\[id\]/play/' /tmp/pkr-changes; then exit 1; fi
           test ! -e frontend/src/app/pkr-clubhouse.css
       - run: npm ci --no-audit --no-fund
@@ -69,3 +69,67 @@ jobs:
             artifacts/member-profiles/
           if-no-files-found: ignore
           retention-days: 7
+
+  native-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Test native records with fictional data (no API or credentials)
+        working-directory: native
+        run: npm test
+      - name: Verify committed reviewed native dependency lock
+        working-directory: native
+        run: bash scripts/prepare-reviewed-lock.sh
+      - name: Clean install from reviewed lock
+        working-directory: native
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
+      - name: Verify installed Expo SDK dependencies
+        working-directory: native
+        run: npx --no-install expo install --check
+      - name: Type-check genuine React Native screens
+        working-directory: native
+        run: npm run typecheck
+      - name: Native dependency security check
+        working-directory: native
+        run: npm audit --omit=dev --audit-level=high
+      - name: Validate app config (no signing)
+        working-directory: native
+        run: npx --no-install expo config --type public --json > "${RUNNER_TEMP}/pkr-native-public-config.json"
+      - name: Build iOS JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform ios --output-dir "${RUNNER_TEMP}/pkr-native-ios" --clear
+      - name: Build Android JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform android --output-dir "${RUNNER_TEMP}/pkr-native-android" --clear
+      - name: Verify source and record unsigned bundle evidence
+        working-directory: native
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/native-build-evidence.mjs bundles "$RUNNER_TEMP/pkr-native-bundle-evidence.json" "$RUNNER_TEMP/pkr-native-ios" "$RUNNER_TEMP/pkr-native-android"
+      - name: Retain unsigned bundle evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-unsigned-bundle-evidence
+          path: ${{ runner.temp }}/pkr-native-bundle-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain committed dependency lock for build evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-reviewed-dependency-lock
+          path: native/package-lock.json
+          retention-days: 14
+          if-no-files-found: error

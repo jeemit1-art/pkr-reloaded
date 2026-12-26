@@ -95,6 +95,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player}:{player?:st
  },[roomId,detailId,reload,refreshKey]);
  function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const net=state?.personal.reduce((sum,r)=>sum+(r.player.net as number),0);
+ const verified=!!state&&!historyError&&!state.missing&&state.personal.length>0;
+ const financialTotal=(key:'buy_in_total'|'cashout')=>{if(!verified||!state||state.personal.some(r=>!isCents(r.player[key])))return '—';const amount=state.personal.reduce((n,r)=>n+(r.player[key] as number),0);return isCents(amount)?currency(amount):'—';};
  return <>
   <Panel title={player?player+' · results':'Saved game results'} kicker="RESULTS">
    <Small>Verified results from your club. Select a saved game to inspect the original amounts.</Small>
@@ -105,6 +107,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player}:{player?:st
      {!!historyError&&<Small>{historyError}</Small>}
      {state.missing>0&&<Text accessibilityRole="alert" style={s.errorText}>{state.missing} linked game(s) could not be verified. The combined result is withheld.</Text>}
      <View style={s.stats}><Stat label="Verified games" value={String(state.personal.length)}/><Stat label="Recorded net" value={!historyError&&!state.missing&&state.personal.length&&isCents(net)?currency(net,true):'—'}/></View>
+     <View style={s.stats}><Stat label="Recorded buy-ins" value={financialTotal('buy_in_total')}/><Stat label="Recorded cash-outs" value={financialTotal('cashout')}/><Stat label="Profitable games" value={verified?String(state.personal.filter(r=>(r.player.net as number)>0).length):'—'}/><Stat label="Average per game" value={verified&&isCents(net)?currency(Math.round(net/state.personal.length),true):'—'}/></View>
      {state.personal.map(r=><Pressable key={r.game.id} accessibilityRole="button" onPress={()=>setDetailId(r.game.id)} style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{savedDate(r.game.scheduled_at)}</Text><Small>{r.game.location||'Venue not recorded'}</Small></View><Amount value={r.player.net} sign/></Pressable>)}
      {!state.personal.length&&!historyError&&<Small>No verified results in this selection.</Small>}
      <Small>Only account-linked saved records are counted. No automatic name matching.</Small>
@@ -188,7 +191,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;me
 export function ClubWorkspace({room,refreshKey,viewer,section='all'}:{viewer:string;room:Room;refreshKey:number;section?:'players'|'standings'|'all'}){
  const {s,palette}=useThemeStyles(styles);
 
- const [focus,setFocus]=useState('');
+ const [focus,setFocus]=useState(''),[leaderFocus,setLeaderFocus]=useState('');
  const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const showPlayers=section!=='standings',showStandings=section!=='players';
  useEffect(()=>{
@@ -213,7 +216,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all'}:{viewer:str
    </View>)}
   </Panel>}
   {showStandings&&<Panel title="Club standings" kicker="RECORDED RESULTS">
-   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!leaders.length?<Small>No verified standings to show.</Small>:leaders.map((l,i)=><View style={s.row} key={l.user_id}><View style={s.rank}><Text style={s.rankText}>{i+1}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} recorded game(s)</Small></View><Amount value={l.total_net} sign/></View>)}
+   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!leaders.length?<Small>No verified standings to show.</Small>:leaders.map((l,i)=><View key={l.user_id}><Pressable style={s.row} accessibilityRole="button" accessibilityState={{expanded:leaderFocus===l.user_id}} onPress={()=>setLeaderFocus(leaderFocus===l.user_id?'':l.user_id)}><View style={s.rank}><Text style={s.rankText}>{i+1}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} recorded game(s) · View profile</Small></View><Amount value={l.total_net} sign/></Pressable>{leaderFocus===l.user_id&&<ResultsWorkspace key={room.id+':'+l.user_id} roomId={room.id} memberId={l.user_id} refreshKey={refreshKey} player={l.display_name}/>}</View>)}
    <Small>Entries requiring identity review are excluded from this view. Historical results only.</Small>
   </Panel>}
   {section==='all'&&(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">

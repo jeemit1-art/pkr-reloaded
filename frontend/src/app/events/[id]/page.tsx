@@ -624,7 +624,7 @@ export default function EventPage() {
         </details>}
 
         {/* All-time player standings — derived from settled game records. */}
-        {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} roomId={id}/>}
+        {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} onSelectProfile={playerId=>router.push(profileHref(id,playerId))} roomId={id}/>}
 
         {/* Host communications and live RSVP management have their own room tab. */}
         {tab==='night'&&<GameNightTools event={event} games={games} isHost={isHost}

@@ -23,7 +23,7 @@ export default function PlayerTrend({rows,complete,period,onChange,onMonth}:{row
    {buckets.map(g=>{const value=g.totals.net??0;return <button key={g.label} type="button" className={styles.chartColumn} disabled={!onMonth}
      aria-label={g.label+', '+fmtSign(value)+', '+g.items.length+' saved games'} onClick={()=>onMonth?.(g.label)}>
     <strong data-tone={value<0?'loss':value>0?'gain':'neutral'}>{fmtSign(value)}</strong>
-    <span className={styles.barTrack}><i className={value<0?styles.barLoss:styles.barGain} style={{height:Math.max(value===0?1:3,Math.abs(value)/max*100)+'%'}}/></span><small>{g.label.split(' ')[0]}<br/>{g.label.split(' ').slice(1).join(' ')}</small>
+    <span className={styles.barTrack} data-direction={value<0?'negative':'positive'}><i className={value<0?styles.barLoss:styles.barGain} style={{height:Math.abs(value)/max*50+'%'}}/></span><small>{g.label.split(' ')[0]}<br/>{g.label.split(' ').slice(1).join(' ')}</small>
    </button>})}
   </div><p className={styles.meta}>{groups.length>6?'Latest six months with activity in this selection. ':''}Historical results, not a prediction. Select a month to inspect the records.</p></>}
  </section>;

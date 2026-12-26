@@ -9,7 +9,7 @@ const luminance=(hex)=>{
 };
 const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
 test('official final palette and mode defaults match current web identity',()=>{
- assert.deepEqual(brand,{midnight:'#101416',citron:'#B9EBCE',paper:'#F5F5EF',slate:'#14382F',panel:'#1A2224',border:'#303C3E'});
+ assert.deepEqual(brand,{midnight:'#0B0D14',citron:'#C7FF3A',paper:'#F5F5EF',slate:'#18243A',panel:'#151D2E',border:'#415779'});
  assert.equal(resolveAppearance('dark','light'),'dark');assert.equal(resolveAppearance('light','dark'),'light');
  assert.equal(resolveAppearance('system','dark'),'dark');assert.equal(resolveAppearance('system','light'),'light');
  assert.equal(validAppearance('sepia'),false);
@@ -20,14 +20,13 @@ test('native text and money colours retain readable contrast in both modes',()=>
   assert.notEqual(p.accent,p.negative);
  }
 });
-test('native Clubhouse mark is rendered from the approved prototype in both modes',()=>{
+test('native and web Power Play wordmarks share the exact approved vectors',()=>{
  const src=read('../src/theme.tsx');
  for(const mode of ['dark','light']){
-  const png=fs.readFileSync(new URL('../assets/pkr-clubhouse-mark-'+mode+'.png',import.meta.url));
-  assert.equal(png.readUInt32BE(16),88);assert.equal(png.readUInt32BE(20),92);
-  assert(src.includes('pkr-clubhouse-mark-'+mode+'.png'));
+  const svg=read('../assets/pkr-wordmark-'+mode+'.svg');
+  assert.equal(svg,read('../../frontend/public/brand/pkr-powerplay-wordmark-compact'+(mode==='light'?'-light':'')+'.svg'));
+  assert(svg.includes('width="1110" height="385"'));
+  assert(src.includes('pkr-wordmark-'+mode+'.png'));
  }
- const web=read('../../frontend/src/components/ClubhouseBrand.tsx');
- assert(web.includes('M22 1.5 42.5 23 22 44.5 1.5 23Z'));
  assert(src.includes('accessibilityLabel="PKR"'));
 });
