@@ -47,35 +47,42 @@ const output='artifacts/clubhouse-games';fs.mkdirSync(output,{recursive:true});
     assert.equal(await start.count(),role==='host'?1:0);
     if(role==='host'){
      assert(await start.isVisible());
-     const manage=next.locator('.pkr-ed-manage');assert.equal(await manage.evaluate(e=>e.open),false);
+     const manage=next.locator('[data-pkr-manage-game]');assert.equal(await manage.evaluate(e=>e.open),false);
      await manage.locator('summary').click();
      for(const label of ['RSVP settings','Quick seat','Cancel game','Delete'])assert(await manage.getByRole('button',{name:label,exact:true}).isVisible());
      await manage.locator('summary').click();
     }
-    await page.locator('.pkr-clubhouse-top').waitFor({state:'visible'});
-    await root.locator('.pkr-ch-feature-figure').evaluate(img=>img.decode());
+    await page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').waitFor({state:'visible'});
+    await page.locator('.pkr-powerplay-lockup:visible').evaluate(img=>img.decode());
     await page.evaluate(()=>document.fonts.ready);
     const geometry=await root.evaluate(el=>{
-     const s=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect(),header=el.querySelector('.pkr-ed-page-head');
-     const title=header.querySelector('h1'),nav=el.querySelector('.pkr-ed-game-navigation'),action=header.querySelector('.pkr-ed-header-actions>.pkr-ed-primary');
-     const feature=el.querySelector('.pkr-ch-feature'),art=feature.querySelector('img'),top=document.querySelector('.pkr-clubhouse-top'),global=document.querySelector('.pkr-ch-global-nav'),mobile=document.querySelector('.pkr-ch-mobile-nav');
-     return {feature:s(feature).backgroundImage,featureRadius:s(feature).borderRadius,art:art.complete&&art.naturalWidth>0,featureHeight:box(feature).height,brand:!!top.querySelector('.pkr-ch-brand-symbol'),headerWidth:box(top).width,headerPosition:s(top).position,headerTop:box(top).top,globalNav:s(global).display,mobileNav:s(mobile).display,liveLeft:box(el.querySelector('[aria-label="Live games"]')).left,nextLeft:box(el.querySelector('[aria-label="Upcoming games"]')).left,canvas:s(el.closest('.pkr-ed-event')).backgroundColor,titleInk:s(title).webkitTextFillColor,
+     const s=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect(),header=el.querySelector('[data-pkr-workspace-heading]');
+     const title=header.querySelector('h1'),nav=el.querySelector('.pkr-ed-game-navigation'),action=header.querySelector('[data-pkr-workspace-action="primary"]');
+     const feature=el.querySelector('[data-pkr-session][data-live="true"]'),top=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(x=>box(x).width>0&&s(x).display!=='none'),global=document.querySelector('.pkr-primary-sidebar'),mobile=document.querySelector('.pkr-primary-bottom-nav'),brand=top.querySelector('img.pkr-powerplay-lockup'+(document.documentElement.dataset.pkrPersonalTheme==='dark'?'.pkr-powerplay-on-dark':'.pkr-powerplay-on-light'));
+     return {feature:s(feature).backgroundColor,featureImage:s(feature).backgroundImage,featureRadius:s(feature).borderRadius,featureHeight:box(feature).height,brand:!!brand&&brand.complete&&brand.naturalWidth>0,headerWidth:box(top).width,headerPosition:s(top).position,headerTop:box(top).top,globalNav:s(global).display,mobileNav:s(mobile).display,liveLeft:box(el.querySelector('[aria-label="Live games"]')).left,nextLeft:box(el.querySelector('[aria-label="Upcoming games"]')).left,canvas:s(el.closest('.pkr-app.pkr-event')).backgroundColor,titleInk:s(title).webkitTextFillColor,
       tab:s(nav.querySelector('[aria-current="page"]')).webkitTextFillColor,primary:action?{bg:s(action).backgroundColor,ink:s(action).webkitTextFillColor}:null,
       page:document.documentElement.scrollWidth-innerWidth,root:el.scrollWidth-el.clientWidth,headerBg:s(header).backgroundColor,
       headerShadow:s(header).boxShadow,headerBorder:s(header).borderTopWidth,
       live:box(el.querySelector('[aria-label="Live games"]')).top,upcoming:box(el.querySelector('[aria-label="Upcoming games"]')).top,
-      tapTargets:[...el.querySelectorAll('.pkr-ed-rsvp button')].map(e=>({width:box(e).width,height:box(e).height})),
-      rows:[...el.querySelectorAll('.pkr-ed-session')].map(e=>({background:s(e).backgroundColor,radius:s(e).borderRadius,shadow:s(e).boxShadow,overflow:e.scrollWidth-e.clientWidth}))};
+      tapTargets:[...el.querySelectorAll('[aria-label="Open RSVP response form"] button')].map(e=>({width:box(e).width,height:box(e).height})),
+      rows:[...el.querySelectorAll('[data-pkr-session]')].map(e=>({featured:e.hasAttribute('data-pkr-workspace-feature'),background:s(e).backgroundColor,radius:s(e).borderRadius,shadow:s(e).boxShadow,overflow:e.scrollWidth-e.clientWidth}))};
     });
-    assert.equal(geometry.canvas,theme==='dark'?'rgb(16, 20, 22)':'rgb(245, 245, 239)','Actual approved Clubhouse canvas');
-    assert.equal(geometry.titleInk,theme==='dark'?'rgb(243, 244, 237)':'rgb(27, 42, 39)','Actual compiled page heading');
-    assert.equal(geometry.tab,theme==='dark'?'rgb(185, 235, 206)':'rgb(36, 95, 72)','Actual compiled selected tab');
-    if(role==='host')assert.deepEqual(geometry.primary,theme==='dark'?{bg:'rgb(185, 235, 206)',ink:'rgb(20, 44, 35)'}:{bg:'rgb(36, 95, 72)',ink:'rgb(255, 255, 255)'});
+    assert.equal(geometry.canvas,theme==='dark'?'rgb(11, 13, 20)':'rgb(245, 243, 236)','Actual Power Play canvas');
+    assert.equal(geometry.titleInk,theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)','Actual compiled page heading');
+    assert.equal(geometry.tab,theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)','Actual compiled selected tab');
+    if(role==='host')assert.deepEqual(geometry.primary,{bg:'rgb(199, 255, 58)',ink:'rgb(11, 13, 20)'});
     for(const tap of geometry.tapTargets)assert(tap.width>=44&&tap.height>=44,'RSVP controls must have 44px tap targets');
-    assert(geometry.feature.includes('rgb(20, 56, 47)')&&geometry.feature.includes('rgb(28, 73, 64)'),'Approved emerald live feature');assert(geometry.art&&geometry.brand,'Exact approved vector assets must render');assert(geometry.featureHeight>=280,'Live feature must remain prominent');assert(Math.abs(geometry.headerWidth-width)<=3,'Header spans viewport');assert.equal(geometry.headerPosition,'fixed','Shared header stays fixed during real interactions');assert(geometry.headerTop>=-1&&geometry.headerTop<=2);assert(width>640?geometry.globalNav!=='none'&&geometry.mobileNav==='none':geometry.globalNav==='none'&&geometry.mobileNav!=='none','Correct responsive navigation');assert(width>1000?geometry.liveLeft<geometry.nextLeft:geometry.live<=geometry.upcoming,'Live sessions have visual precedence');
+    assert.equal(geometry.feature,'rgb(24, 36, 58)','Actual branded feature surface');
+    assert.equal(geometry.featureImage,'none','No abstract gradient in live feature');
+    assert(geometry.brand,'Original wordmark must load');
+    assert(geometry.featureHeight>=110,'Live game actions must fit');
+    assert(width<1100?Math.abs(geometry.headerWidth-width)<=3:geometry.headerWidth>=160&&geometry.headerWidth<=320,'Navigation geometry');
+    assert.equal(geometry.headerPosition,'fixed');assert(geometry.headerTop>=-1&&geometry.headerTop<=2);
+    assert(width>=1100?geometry.globalNav!=='none'&&geometry.mobileNav==='none':geometry.globalNav==='none'&&geometry.mobileNav!=='none','Correct responsive navigation');
+    assert(geometry.live<=geometry.upcoming,'Live sessions have visual precedence');
     assert(geometry.page<=3&&geometry.root<=3,'Horizontal overflow '+JSON.stringify(geometry));
     assert.equal(geometry.headerBg,'rgba(0, 0, 0, 0)');assert.equal(geometry.headerBorder,'0px');assert.equal(geometry.headerShadow,'none');
-    for(const row of geometry.rows){assert.equal(row.background,'rgba(0, 0, 0, 0)');assert.equal(row.radius,'0px');assert.equal(row.shadow,'none');assert(row.overflow<=3);}
+    for(const row of geometry.rows){if(row.featured){assert.equal(row.background,'rgb(24, 36, 58)');assert.equal(row.radius,'16px');}else{assert.equal(row.background,'rgba(0, 0, 0, 0)');assert.equal(row.radius,'0px');assert.equal(row.shadow,'none');}assert(row.overflow<=3);}
     await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))});
     await page.screenshot({path:output+'/'+role+'-'+theme+'-'+width+'.png',fullPage:true,animations:'disabled'});
     await root.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();
@@ -86,7 +93,7 @@ const output='artifacts/clubhouse-games';fs.mkdirSync(output,{recursive:true});
     await history.getByRole('button',{name:'Hide attendance insights'}).click();
     assert.equal(await history.getByRole('region',{name:'Club activity'}).count(),0);
     assert.deepEqual(errors,[]);assert.equal(fixture.state.writes.length,0);
-    console.log('PASS approved Clubhouse Games',role,theme,width,JSON.stringify(geometry));
+    console.log('PASS Power Play Games',role,theme,width,JSON.stringify(geometry));
    }finally{await context.close();}
   }
  }finally{await browser.close();}
