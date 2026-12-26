@@ -16,7 +16,8 @@ const games=read('src/components/PrivateClubGamesLobby.tsx'),home=read('src/comp
 assert(games.includes('<WorkspaceHeading title="Games"')&&games.includes('StartGameButton')&&games.includes("p.view==='current'")&&games.includes("p.onView('history')")&&read('src/components/GamesSectionTabs.tsx').includes("id:'history'")&&games.includes('Manage game')&&games.includes('compact completed={completed}'));
 assert(!games.includes('pkr-cf-hero-metrics')&&!games.includes('pkr-pc-lobby-bottom-actions'));
 assert(home.includes('data-workspace="host-home"')&&home.includes('p.room.name')&&home.includes('p.onPayments')&&home.includes('p.onResults')&&home.includes('p.onRsvp'));
-assert(!results.includes('pkr-pc-results-podium')&&results.includes('Completed games')&&results.includes('Ranked players'));
+const resultsPage=read('src/app/results/page.tsx');
+assert(!results.includes('pkr-pc-results-podium')&&resultsPage.includes("title:'Completed games'")&&resultsPage.includes("title:'Ranked players'")&&resultsPage.includes("title:'Player sessions'")&&resultsPage.includes('<RecordMetric'),'Preserve original real-record drilldowns');
 assert(read('src/app/events/[id]/page.tsx').includes('pkr-host-tools-disclosure'));
 assert(read('src/app/insights/page.tsx').includes('!paymentsFocus&&<section className="pkr-vnext-card pkr-insights-trend"'));
 assert(!read('src/app/pkr-privateclub.css').includes(':has(.pkr-pc-new-games) .pkr-app.pkr-event .pkr-section-tabs'),'Canonical Games tabs must not be hidden');

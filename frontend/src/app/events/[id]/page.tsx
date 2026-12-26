@@ -967,8 +967,8 @@ export default function EventPage() {
               </details>}
             {isGroupOwner && (
               <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-                <button className="btn btn-outline" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('member');focusMemberSection('invite');window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Invite Member by Mobile</button>
-                <button className="btn btn-ghost" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('cohost');focusMemberSection('invite');window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Co-host by Mobile</button>
+                <button className="btn btn-outline" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('member');focusMemberSection('invite');setV5InviteOpen(true);window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Invite Member by Mobile</button>
+                <button className="btn btn-ghost" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('cohost');focusMemberSection('invite');setV5InviteOpen(true);window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Co-host by Mobile</button>
                 {leaders.length>1&&<button className="btn btn-ghost" style={{width:'100%',fontSize:12,marginTop:4,color:'var(--amber)',borderColor:'var(--pkr-personal-warning-line)'}} onClick={()=>{
                     setMergeFrom('');setMergeTo('');setMergeConfirmed(false);setMergeMsg('');
                     setMergeLinks([]);setShowMerge(true);

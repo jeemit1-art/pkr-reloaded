@@ -31,9 +31,10 @@ function CumulativeGraph({rows,compact=false}:{rows:ProfileRecord[];compact?:boo
 }
 export default function PlayerTrend({rows,complete,period,onChange,onMonth,title='Performance over time',onOpenRecords}:{rows:ProfileRecord[];complete:boolean;period:Period;onChange:(p:Period)=>void;onMonth?:(month:string)=>void;title?:string;onOpenRecords?:()=>void}){
  const shown=filterPeriod(rows,period),groups=profileMonths(shown),net=shown.reduce((n,row)=>n+row.net,0);
+ let running=0;const safe=Number.isSafeInteger(net)&&[...shown].sort((a,b)=>a.game.scheduled_at-b.game.scheduled_at).every(row=>Number.isSafeInteger(running+=row.net));
  return <section className={styles.chartPanel+' v5-chart-panel'} aria-label="Player performance chart">
  <header className="v5-chart-head"><div><h2>{title}</h2><p>Cumulative net · settled games only</p></div><PeriodControl period={period} onChange={onChange}/></header>
- {!complete?<p className={styles.notice}>Verify linked game records before comparing overall results.</p>:!shown.length?<p className={styles.subtitle}>No settled games in this period.</p>:<>
+ {!complete||!safe?<p className={styles.notice}>Verify linked game records before comparing overall results.</p>:!shown.length?<p className={styles.subtitle}>No settled games in this period.</p>:<>
  <div className="v5-chart-total"><strong data-tone={net<0?'loss':net>0?'gain':'neutral'}>{fmtSign(net)}</strong><span>{shown.length} reconciled saved games</span></div>
  <div className="v5-chart-visual"><CumulativeGraph rows={shown}/><CumulativeGraph rows={shown} compact/></div>
  {onOpenRecords&&<WorkspaceAction kind="quiet" onClick={onOpenRecords}>View underlying game records →</WorkspaceAction>}

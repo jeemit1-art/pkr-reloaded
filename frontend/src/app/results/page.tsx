@@ -128,10 +128,11 @@ export default function ResultsPage(){
  const settled=useMemo(()=>games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at),[games]);
  const gameKey=settled.map(g=>g.id).join(',');
  const own=ordered.find(p=>p.user_id===viewer&&!p.identity_review_required);
- const ownNet=!loading&&own&&Number.isSafeInteger(own.total_net)?own.total_net:null;
- const verifiedBuyIns=!loading&&buyInSummary?.roomId===selected&&buyInSummary.gameKey===gameKey?buyInSummary.value:null;
+ const ownNet=!loading&&!error&&own&&Number.isSafeInteger(own.total_net)?own.total_net:null;
+ const verifiedBuyIns=!loading&&!error&&buyInSummary?.roomId===selected&&buyInSummary.gameKey===gameKey?buyInSummary.value:null;
  useEffect(()=>{
   if(!selected||loading||error)return;
+  setBuyInSummary(null);
   const controller=new AbortController();
   const verify=async()=>{
    let value=0;
@@ -141,9 +142,9 @@ export default function ResultsPage(){
     const part=await Promise.all(batch.map(g=>api.games.get(g.id,{signal:controller.signal,cache:'no-store'})));
     for(const [i,game] of part.entries()){
      if(game.id!==batch[i].id)throw Error('Saved game identity mismatch');
-     if(game.event_id!==selected||game.status!=='settled'||!Array.isArray(game.players)||!game.players.length)throw Error('Incomplete saved game');
+     if(game.event_id!==selected||game.status!=='settled'||game.variance!==0||!Array.isArray(game.players)||!game.players.length||typeof batch[i].player_count==='number'&&batch[i].player_count!==game.players.length)throw Error('Incomplete or unreconciled saved game');
      if(new Set(game.players.map(p=>p.user_id)).size!==game.players.length)throw Error('Duplicate saved identity');
-     for(const player of game.players){const record=profileRecord(game,player);if(!record||record.buyIn===null||!Number.isSafeInteger(value+record.buyIn))throw Error('Incomplete saved buy-ins');value+=record.buyIn}
+     for(const player of game.players){const record=profileRecord(game,player);if(!record||record.cashOut===null||record.buyIn===null||!Number.isSafeInteger(value+record.buyIn))throw Error('Incomplete saved buy-ins');value+=record.buyIn}
     }
    }
    if(!controller.signal.aborted)setBuyInSummary({roomId:selected,gameKey,value});
@@ -242,15 +243,20 @@ export default function ResultsPage(){
       {key==='history'&&settled.length>0&&<span className="pkr-section-count">{settled.length}</span>}</button>)}
   </nav>
   {error&&<p role="alert" className="pkr-primary-empty">{error}</p>}
-  {busy?<p role="status" className="pkr-primary-empty">Loading your poker clubs…</p>:
+  {error&&!busy&&!loading?<div className="pkr-primary-empty"><button type="button" className="pkr-primary-outline" onClick={()=>window.location.reload()}>Retry saved records</button></div>:busy?<p role="status" className="pkr-primary-empty">Loading your poker clubs…</p>:
    rooms.length===0?<div className="pkr-primary-empty">There are no poker clubs yet. <button className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:
    loading?<p role="status" className="pkr-primary-empty">Loading saved poker results…</p>:
   <>
   <section className="v5-result-metrics" aria-label="Saved result totals">
-   <button type="button" onClick={()=>setSection('history')}><small>Settled games</small><strong>{settled.length}</strong><span>Open saved sessions</span></button>
+   <RecordMetric bare request={{kind:'games',title:'Completed games',roomId:selected,filter:'settled'}} disabled={!selected||!!error}><small>Settled games</small><strong>{error?'—':settled.length}</strong><span>Open saved sessions</span></RecordMetric>
    <button type="button" onClick={()=>setSection('history')}><small>Recorded buy-ins</small><strong>{verifiedBuyIns===null?'—':fmt(verifiedBuyIns)}</strong><span>{verifiedBuyIns===null?'Verified total unavailable':'Open saved sessions'}</span></button>
    <button type="button" onClick={()=>router.push(profileHref(selected,'me'))}><small>Your net result</small><strong data-tone={ownNet===null?'neutral':ownNet<0?'loss':ownNet>0?'gain':'neutral'}>{ownNet===null?'—':fmtSign(ownNet)}</strong><span>Open your player profile</span></button>
   </section>
+  <details className="v5-club-record-breakdown"><summary>Club record breakdown</summary><div className="v5-result-metrics">
+   <RecordMetric bare request={{kind:'leaders',title:'Ranked players',roomId:selected}} disabled={!selected||!!error}><small>Ranked players</small><strong>{error?'—':ordered.length}</strong><span>With linked results</span></RecordMetric>
+   <RecordMetric bare request={{kind:'sessions',title:'Player sessions',roomId:selected}} disabled={!selected||!!error}><small>Player sessions</small><strong>{error?'—':ordered.reduce((n,p)=>n+p.games_played,0)}</strong><span>Across recorded games</span></RecordMetric>
+   <WorkspaceAction kind="quiet" onClick={()=>setSection('history')}>Full game history</WorkspaceAction>
+  </div></details>
   {(view==='standings'||view==='overview')&&<section className={styles.root} aria-label="Club player standings" data-workspace="results-standings">
    <div className={view==='overview'?styles.resultsColumns+' v5-results-columns':'v5-standings-only'}>
     {view==='overview'&&<MyPerformancePanel key={selected} roomId={selected}/>}
