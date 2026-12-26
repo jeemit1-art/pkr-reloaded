@@ -4,6 +4,8 @@ import AppDialog from '@/components/AppDialog';
 import GroupResultsShareDialog from '@/components/GroupResultsShareDialog';
 import GameRecap from '@/components/GameRecap';
 import PkrGlyph from '@/components/PkrGlyph';
+import StartGameButton from '@/components/StartGameButton';
+import {useGameHostRole} from '@/lib/use-game-host-role';
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -16,9 +18,8 @@ export default function GamePage() {
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) as string;
 
   const [game,    setGame]    = useState<any>(null);
-  const [isHost,  setIsHost]  = useState(false);
+  const {isHost,roleError,retryRole}=useGameHostRole(game?.event_id);
   const [loading, setLoading] = useState(true);
-  const [starting, setStarting] = useState(false);
   const [confirm, setConfirm] = useState<'cancel'|'delete'|'unsettle'|null>(null);
   const [acting,  setActing]  = useState(false);
   const [settlementControl,setSettlementControl]=useState<{enabled:boolean;reminders_enabled:boolean;last_broadcast_at:number|null}|null>(null);
@@ -30,14 +31,7 @@ export default function GamePage() {
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   useEffect(() => {
-    Promise.all([api.games.get(id), api.auth.me()])
-      .then(([g, u]: any) => {
-        setGame(g);
-        api.events.get(g.event_id).then((ev: any) => {
-          const me = (ev.members||[]).find((m: any) => m.id === u.id);
-          setIsHost(me?.role === 'host' || me?.role === 'cohost');
-        }).catch(() => {});
-      })
+    api.games.get(id).then(g=>setGame(g))
       .catch(() => router.push('/dashboard'))
       .finally(() => setLoading(false));
   }, [id]);
@@ -79,20 +73,6 @@ export default function GamePage() {
       setSettlementNotice(enabled?'24-hour reminders enabled for outstanding transfers.':'24-hour reminders paused.');
     }catch(e:any){setSettlementNotice(e?.message||'Could not change reminders')}
     finally{setSendingSettlement(false)}
-  }
-
-  async function doStartGame() {
-    setStarting(true);
-    try {
-      await api.games.start(id);
-    } catch(e: any) {
-      if (!e.message?.toLowerCase().includes('already')) {
-        alert(e.message);
-        setStarting(false);
-        return;
-      }
-    }
-    router.push(`/games/${id}/play`);
   }
 
   async function doCancel() {
@@ -223,16 +203,11 @@ export default function GamePage() {
 
         {/* ── Primary actions ── */}
 
+        {roleError&&<p role="alert">Host permissions could not be verified. <button type="button" className="btn btn-outline" onClick={retryRole}>Retry permissions</button></p>}
         {/* Host: scheduled or lobby — Start Game + RSVP lobby */}
         {(game.status==='scheduled'||game.status==='lobby') && isHost && (<>
-          <button className="btn btn-primary"
-            style={{width:'100%',fontSize:14,padding:'14px',marginBottom:8,
-              background:'var(--gold)',color:'#06271d',
-              opacity:starting?0.7:1}}
-            disabled={starting}
-            onClick={doStartGame}>
-            <PkrGlyph name="cards"/> {starting ? 'Starting…' : 'Start Game'}
-          </button>
+          <StartGameButton key={id} gameId={id} status={game.status} canManage={isHost}
+            style={{width:'100%',fontSize:14,padding:'14px',marginBottom:8,background:'var(--gold)',color:'#06271d'}}/>
           <div className="pkr-game-rsvp-actions">
             <button className="btn btn-ghost" type="button"
               onClick={()=>router.push('/games/'+id+'/rsvp')}><PkrGlyph name="users"/> Live RSVPs & seats</button>

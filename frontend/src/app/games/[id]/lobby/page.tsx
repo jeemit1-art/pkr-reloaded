@@ -2,7 +2,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import PkrGlyph from '@/components/PkrGlyph';
-import {api,type LobbyData,type GameDetail,fmt,fmtSign,fmtDate,waLink,getToken} from '@/lib/api';
+import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
+import {useGameHostRole} from '@/lib/use-game-host-role';
+import {api,type LobbyData,type GameDetail,fmt,fmtSign,fmtDate,waLink} from '@/lib/api';
 import {useSavedView} from '@/lib/use-saved-view';
 import {recordedPlayer,recordedBank} from '@/lib/saved-view-records';
 import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
@@ -30,17 +32,9 @@ export default function LobbyPage() {
   const [installState, setInstallState] = useState<InstallState>('checking');
   const [subscribing, setSubscribing]   = useState(false);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
-  const [isHost, setIsHost]     = useState(false);
-  const [starting, setStarting] = useState(false);
+  const {isHost,roleError,retryRole}=useGameHostRole(data?.event.id);
   const router = useRouter();
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-
-  useEffect(()=>{
-    let active=true;setIsHost(false);
-    if(data?.event.id&&getToken())Promise.all([api.auth.me(),api.events.get(data.event.id)])
-      .then(([u,ev])=>{if(active)setIsHost(ev.members.some(m=>m.id===u.id&&(m.role==='host'||m.role==='cohost')))}).catch(()=>{});
-    return()=>{active=false};
-  },[id,data?.event.id]);
 
   // Determine install + push state
   const checkState = useCallback(async () => {
@@ -149,22 +143,12 @@ export default function LobbyPage() {
         <SavedViewStatus status={status} checkedAt={checkedAt} refresh={()=>refresh()} label="game records"/>
 
         {/* ── HOST CONTROLS ── */}
-        {isHost && game.status === 'scheduled' && (
+        {roleError&&<p role="alert">Host permissions could not be verified. <button type="button" className="btn btn-outline" onClick={retryRole}>Retry permissions</button></p>}
+        {isHost && isStartableGame(game.status) && (
           <div style={{marginBottom:16}}>
-            <button
-              className="btn btn-primary"
+            <StartGameButton key={id} gameId={id} status={game.status} canManage={isHost} disabled={!fresh}
               style={{width:'100%',fontSize:14,padding:'14px',marginBottom:8,
-                background:'var(--pkr-personal-primary)',color:'var(--pkr-personal-on-dark)'}}
-              disabled={starting||!fresh}
-              onClick={async () => {
-                setStarting(true);
-                try {
-                  await api.games.start(id);
-                  router.push(`/games/${id}/play`);
-                } catch(e:any) { alert(e.message); setStarting(false); }
-              }}>
-              <PkrGlyph name="cards"/> {starting ? 'Starting…' : 'Start Game'}
-            </button>
+                background:'var(--pkr-personal-primary)',color:'var(--pkr-personal-on-dark)'}}/>
             <div style={{fontSize:11,color:'var(--faint)',textAlign:'center',
               fontFamily:'var(--font-body),sans-serif'}}>
               This opens the live table for seating and buy-ins

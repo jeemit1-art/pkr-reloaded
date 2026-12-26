@@ -4,6 +4,7 @@ import {useRouter} from 'next/navigation';
 import {api,fmtDate,type Event,type Game} from '@/lib/api';
 import {isCurrentGame,isLiveGame,isUnfinishedGame,gameStatusLabel} from '@/lib/game-status';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
+import StartGameButton from '@/components/StartGameButton';
 
 type Scheduled={room:Event;game:Game};
 type Filter='all'|'live'|'upcoming'|'unfinished';
@@ -100,6 +101,7 @@ export default function SchedulePage(){
          </p>
          <p>⌖ {game.location||'Location to be confirmed'} · {game.seats} seats</p>
          <div className="pkr-game-actions">
+           {!isUnfinishedGame(game)&&<StartGameButton key={game.id} gameId={game.id} status={game.status} canManage={room.role==='host'||room.role==='cohost'}/>}
            <button type="button" onClick={()=>router.push('/games/'+game.id)}>
              Game details →
            </button>
