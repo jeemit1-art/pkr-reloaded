@@ -574,7 +574,7 @@ export default function EventPage() {
         {/* The global mobile header owns the status-bar and club navigation.
             Keep all room actions inside the scrollable page instead of
             showing a second sticky room header. */}
-        <div className="pkr-room-mobile-actions pkr-ch-room-actions" aria-label="Room quick actions">
+        <div className="pkr-room-mobile-actions" aria-label="Room quick actions">
           {canUsePush()&&<button type="button" className="btn btn-outline"
             disabled={pushLoading} aria-label={pushEnabled?'Disable club notifications':'Enable club notifications'}
             onClick={()=>void togglePush()}>
@@ -610,7 +610,6 @@ export default function EventPage() {
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
         {tab==='games'&&isHost&&user?.id&&<details className="pkr-ed-host-disclosure" id="pkr-host-tools-disclosure">
           <summary><PkrGlyph name="settings" size={20}/><span>Hosting tools <small>Templates, chips, imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
-          <div className="pkr-ch-host-quick-links"><button type="button" className="pkr-ch-inline-link" onClick={()=>setShowInstall(true)}><PkrGlyph name="share" size={18}/>Share club</button></div>
           <HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>
         </details>}
