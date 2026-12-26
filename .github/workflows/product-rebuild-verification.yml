@@ -1,4 +1,4 @@
-name: PKR staging product rebuild — first workspace
+name: PKR staging Power Play V5 integration
 on:
   push:
     branches: [development/pkr-product-rebuild-20261226]
@@ -56,7 +56,7 @@ jobs:
         working-directory: frontend
         run: |
           failed=0
-          for suite in product-rebuild-browser scheduled-game-start-browser games-archive smart-host-browser players-workspace-browser room-member-profiles room-player-merge; do
+          for suite in product-rebuild-browser scheduled-game-start-browser games-archive smart-host-browser players-workspace-browser room-member-profiles room-player-merge powerplay-v5-browser; do
             node tests/$suite.cjs || failed=1
           done
           exit "$failed"

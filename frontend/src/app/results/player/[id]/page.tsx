@@ -26,7 +26,7 @@ function ProfileRoute(){
  const [payments,setPayments]=useState<ProfilePayments|null>(null),[paymentError,setPaymentError]=useState(''),[paymentRetry,setPaymentRetry]=useState(0);
  const avatarSources=useRoomPlayerAvatarSources(data?.roomId===roomId?roomId:'');
  useEffect(()=>{
-  const controller=new AbortController();setData(null);setError('');setPayments(null);setPaymentError('');setView('overview');setPeriod('all');setMonth('');setSearch('');setLimit(25);
+  const controller=new AbortController();setData(null);setError('');setPayments(null);setPaymentError('');setView(query.get('view')==='history'?'history':'overview');setPeriod(query.get('period')==='30'?'30':query.get('period')==='90'?'90':'all');setMonth(query.get('month')||'');setSearch('');setLimit(25);
   loadPlayerProfile(roomId,id,controller.signal).then(d=>{if(!controller.signal.aborted)setData(d)}).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Player records unavailable.')});
   return()=>controller.abort();
  },[roomId,id,retry]);

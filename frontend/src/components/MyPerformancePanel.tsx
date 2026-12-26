@@ -15,7 +15,7 @@ export default function MyPerformancePanel({roomId}:{roomId:string}){
   <div className={styles.sectionHead}><div><h2 className={styles.sectionTitle}>Your performance</h2><p className={styles.subtitle}>Your verified saved results</p></div>{data&&<WorkspaceAction kind="quiet" onClick={()=>router.push(profileHref(roomId,data.playerId))}>Open my profile</WorkspaceAction>}</div>
   {error?<p role="alert" className={styles.notice}>{error}<WorkspaceAction onClick={()=>setRetry(v=>v+1)}>Retry</WorkspaceAction></p>:!data?<p role="status">Checking your linked games…</p>:<>
    {data.warning&&<p className={styles.meta}>{data.warning}</p>}
-   <PlayerTrend rows={data.rows} complete={data.complete} period={period} onChange={setPeriod} onMonth={()=>router.push(profileHref(roomId,data.playerId))}/>
+   <PlayerTrend rows={data.rows} complete={data.complete} period={period} onChange={setPeriod} onMonth={month=>router.push(profileHref(roomId,data.playerId)+'&view=history&period='+period+'&month='+encodeURIComponent(month))}/>
   </>}
  </div>;
 }

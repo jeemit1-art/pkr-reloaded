@@ -38,8 +38,8 @@ export function profileTotals(rows:ProfileRecord[],complete:boolean){
  const losses=complete?rows.filter(r=>r.net<0).length:null;
  return {net,buyIn,cashOut,buyInCount,profitable,losses,even:complete?rows.filter(r=>r.net===0).length:null,
   average:net!==null&&rows.length?Math.round(net/rows.length):null,
-  best:complete&&rows.length?Math.max(0,...rows.map(r=>r.net)):null,
-  worst:complete&&rows.length?Math.min(0,...rows.map(r=>r.net)):null};
+  best:complete&&rows.some(r=>r.net>0)?Math.max(...rows.map(r=>r.net)):null,
+  worst:complete&&rows.some(r=>r.net<0)?Math.min(...rows.map(r=>r.net)):null};
 }
 export async function loadPlayerProfile(roomId:string,requestedId:string,signal?:AbortSignal):Promise<PlayerProfileData>{
  if(!roomId||!requestedId)throw Error('Select a poker club and player.');
@@ -105,9 +105,11 @@ export async function loadProfilePayments(profile:PlayerProfileData,signal?:Abor
  // Alias history is deliberately not treated as a payment obligation for the
  // current account. Missing legacy payment evidence is not a paid balance.
  const alias=!!profile.leader?.source_game_players?.some(x=>x.user_id!==profile.playerId);
- const complete=data.unavailable.length===0&&!alias&&!profile.leader?.identity_review_required;
+ const legacy=rows.some(({transfer})=>transfer.status==='legacy');
+ const complete=data.unavailable.length===0&&!alias&&!legacy&&!profile.leader?.identity_review_required;
  const warning=[data.unavailable.length?data.unavailable.length+' club game(s) have unavailable or historical payment evidence.':null,
   alias?'Historical aliases are not combined into this account’s payment balance.':null,
+  legacy?'Historical transfers without verified payment status are excluded from complete balances.':null,
   profile.leader?.identity_review_required?'Player identity requires host review.':null].filter(Boolean).join(' ');
  return {rows,complete,warning};
 }
