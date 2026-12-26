@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "operation": "update_existing_branded_frontend_only",
-  "base_sha": "d3e4259b935a1fb93f5aade3ab1dc343cc1cdee1",
+  "base_sha": "53b1d9e84227032fa9d9465b5cf858508bbe141b",
   "branch": "release/pkr-store-beta-preflight-20261211",
   "target": "pkr-reloaded-frontend-branded-staging",
   "requires_environment_review": true,
@@ -10,9 +10,9 @@
   "allow_billing": false,
   "allow_domain_changes": false,
   "previous_frontend": {
-    "sha": "7974940d9fa1be6da8fd42d08173e63e3ce6ba11",
-    "deploymentId": "9ba201e2-23c3-4826-8290-9d8a84c35e06",
-    "versionId": "647f21fe-68ff-426a-be16-d2a0a401405f"
+    "sha": "c92c72a621db3f5846aa4ff0c6554bb695abe4da",
+    "deploymentId": "63934f45-9171-49b7-8bf4-d5e81f50d8d8",
+    "versionId": "fa631863-4435-4670-a20c-0fc28c751149"
   },
   "previous_api": {
     "sha": "af69285b30697fdc3ed796d087d277914e616792",
