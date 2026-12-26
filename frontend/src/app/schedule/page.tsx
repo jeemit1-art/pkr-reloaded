@@ -5,6 +5,8 @@ import {api,fmtDate,type Event,type Game} from '@/lib/api';
 import {isCurrentGame,isLiveGame,isUnfinishedGame,gameStatusLabel} from '@/lib/game-status';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
 import StartGameButton from '@/components/StartGameButton';
+import workspace from '@/components/ProductWorkspace.module.css';
+import {WorkspaceHeading} from '@/components/ProductWorkspace';
 
 type Scheduled={room:Event;game:Game};
 type Filter='all'|'live'|'upcoming'|'unfinished';
@@ -48,12 +50,9 @@ export default function SchedulePage(){
      .toLocaleLowerCase().includes(search.toLocaleLowerCase().trim()))
  ).sort((a,b)=>(isLiveGame(b.game)?1:0)-(isLiveGame(a.game)?1:0)||a.game.scheduled_at-b.game.scheduled_at),[items,roomId,filter,search]);
 
- return <main className="pkr-schedule-page">
+ return <main className={'pkr-schedule-page '+workspace.root} data-workspace="calendar">
    <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
-   <header className="pkr-schedule-hero">
-     
-     <h1>Game calendar</h1>
-     <p>View upcoming and live games. Open a game to manage attendance or access the table.</p>
+   <header className={workspace.section}><WorkspaceHeading title="Game calendar" description="View upcoming and live games. Open a game to manage attendance or access the table."/>
      <div className="pkr-schedule-counts">
        <span><strong>{current.length}</strong> upcoming &amp; live</span>
        <span><strong>{live}</strong> live now</span>
@@ -107,8 +106,8 @@ export default function SchedulePage(){
            </button>
            <button type="button" onClick={()=>router.push(
              isUnfinishedGame(game)?'/games/'+game.id
-             :isLiveGame(game)?'/games/'+game.id+'/play':'/games/'+game.id+'/rsvp')}>
-             {isUnfinishedGame(game)?'Review unfinished game →':isLiveGame(game)?'Open live table →':'RSVP / seats →'}
+             :isLiveGame(game)?(room.role==='host'||room.role==='cohost'?'/games/'+game.id+'/play':game.live_token?'/games/live/'+encodeURIComponent(game.live_token):'/games/'+game.id):'/games/'+game.id+'/rsvp')}>
+             {isUnfinishedGame(game)?'Review unfinished game →':isLiveGame(game)?(room.role==='host'||room.role==='cohost'?'Open live table →':'Watch live →'):'RSVP / seats →'}
            </button>
          </div>
        </article>)}

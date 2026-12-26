@@ -111,7 +111,7 @@ async function runHost(browser,device){
   // Player directory must show one action pathway, not a second hero menu and podium.
   await page.goto(BASE+'/events/'+room.id+'?tab=members',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-players').waitFor({state:'visible'});
-  assert(await page.locator('.pkr-pc-members-count').isVisible(),name+' Players must show actual member count');
+  assert(await page.locator('[data-pkr-members-count]').isVisible(),name+' Players must show actual member count');
   assert.equal(await page.locator('.pkr-no-members-stamps').count(),0,'No decorative fake member numbers');
   assert.equal(await page.locator('.pkr-pc-members-hero .pkr-pc-podium').count(),0,
    'Player rankings belong in Results; do not duplicate podium in Directory');
@@ -120,7 +120,7 @@ async function runHost(browser,device){
   const directoryNav=page.getByRole('navigation',{name:'Members quick actions'});
   assert.equal(await directoryNav.locator('button').count(),3,'Keep exactly one Directory, Invite & QR, Approvals action bar for host');
   assert(await page.locator('#pkr-member-search').isVisible(),'The searchable member list must appear beneath the action bar');
-  const searchRect=await page.locator('.pkr-member-search-label').boundingBox();
+  const searchRect=await page.locator('[data-pkr-member-search]').boundingBox();
   assert(searchRect&&searchRect.height>=43&&searchRect.height<=62,
    'Member search must remain a compact single-line control, never a 250px desktop panel: '+JSON.stringify(searchRect));
   assert(await page.getByRole('group',{name:'Filter members by role'}).isVisible(),'All / Admins / Players filters remain available');
@@ -206,7 +206,7 @@ async function runSafariMembers(browser){
    'Safari directory must not show duplicate View/Invite actions');
   const nav=page.getByRole('navigation',{name:'Members quick actions'});
   assert.equal(await nav.locator('button').count(),3,'Safari must retain all member destinations');
-  const rect=await page.locator('.pkr-member-search-label').boundingBox();
+  const rect=await page.locator('[data-pkr-member-search]').boundingBox();
   assert(rect&&rect.height>=43&&rect.height<=62,'Safari member search must be a normal single-line field: '+JSON.stringify(rect));
   await validate(page,'safari directory');
   await page.screenshot({path:path.join(output,'players-safari-iphone.png')});
@@ -247,14 +247,14 @@ async function runCanonicalFromLegacyPreference(browser){
   assert.equal(colours.canvas,'rgb(245, 245, 239)','Editorial light canvas uses warm paper');
   assert.equal(colours.nav,'rgb(252, 252, 247)','Light mode retains quiet charcoal navigation');
   assert.equal(colours.hero,'rgba(0, 0, 0, 0)','Players content should sit directly on the warm canvas: '+JSON.stringify(colours));
-  const player=page.locator('.pkr-directory-player').first();
+  const player=page.locator('[data-pkr-member-row]').first();
   assert(await player.isVisible(),'At least one member card must render');
-  assert(await player.locator('.pkr-directory-history').isVisible(),'Game history is one tap away');
+  assert(await player.locator('[data-pkr-member-history]').isVisible(),'Game history is one tap away');
   const details=player.getByRole('button',{name:/Details/});
-  await details.click();assert(await player.locator('.pkr-directory-extra').isVisible(),'Member editing must expand when authorised');
+  await details.click();assert(await player.locator('[data-pkr-member-extra]').isVisible(),'Member editing must expand when authorised');
   assert(await player.getByRole('button',{name:/Edit player profile/}).isVisible(),'The host keeps edit actions');
   await player.getByRole('button',{name:/Less/}).click();
-  assert.equal(await player.locator('.pkr-directory-extra').count(),0,'Member details must collapse');
+  assert.equal(await player.locator('[data-pkr-member-extra]').count(),0,'Member details must collapse');
   await validate(page,'official brand members');
   await page.screenshot({path:path.join(output,'players-official-iphone.png')});
   await page.goto(BASE+'/dashboard?home=night',{waitUntil:'domcontentloaded'});

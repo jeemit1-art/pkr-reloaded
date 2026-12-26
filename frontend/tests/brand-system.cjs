@@ -32,7 +32,7 @@ assert(layout.includes("import './pkr-palette-unified.css'"),'Decorative blue/ci
 assert(layout.includes("'/brand/pkr-powerplay-icon-v3.svg'"),'Browser icon must reflect Power Play brand');
 const manifest=JSON.parse(read('public/manifest.json'));
 assert.equal(manifest.name,'PKR — Your Private Game Club');
-assert.equal(manifest.theme_color,'#101416');assert.equal(manifest.background_color,'#101416');assert.equal(manifest.id,'/dashboard','Existing installed application identity must not change');
+assert.equal(manifest.theme_color,'#0B0D14');assert.equal(manifest.background_color,'#0B0D14');assert.equal(manifest.id,'/dashboard','Existing installed application identity must not change');
 assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-icon-v3-512.png'));
 assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-maskable-v3-512.png'&&x.purpose==='maskable'));
 assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-icon-v3-512.png')).size>1000);
@@ -40,16 +40,14 @@ assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-maskable-v3-512.pn
 assert(read('src/app/opengraph-image.tsx').includes('pkr-night-cover.svg'),'Social image must follow the approved brand');
 assert(read('src/app/icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Android app icon must follow Power Play');
 assert(read('src/app/apple-icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Apple icon must follow Power Play');
-assert(read('src/components/PkrBrandMark.tsx').includes('<ClubhouseBrand'),'In-app brand uses Clubhouse component');
+assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-powerplay-wordmark-badge.svg'),'In-app uses complete production wordmark');
 assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-powerplay-logo.svg'),'Public wordmark must use the canonical full asset');
 const nav=read('src/components/PersistentNavigation.tsx');
 const empty=read('src/components/PrivateClubGamesLobby.tsx');
-assert(nav.includes('<ClubhouseBrand/>')&&nav.includes('pkr-ch-global-nav')&&nav.includes('pkr-ch-mobile-nav'),'Shared Clubhouse navigation');
-const appWordmark=read(brand+'pkr-app-wordmark.svg'),appLight=read(brand+'pkr-app-wordmark-light.svg'),mark=read('src/components/ClubhouseBrand.tsx');
-assert(mark.includes('M22 1.5 42.5 23 22 44.5 1.5 23Z')&&mark.includes('M22 9.5c-3.1 6.3-11 10.4-11 16.2a6.9 6.9 0 0 0 10 6.1c-.5 3-1.6 4.6-4 6.8h10c-2.4-2.2-3.5-3.8-4-6.8a6.9 6.9 0 0 0 10-6.1c0-5.8-7.9-9.9-11-16.2Z'),'Exact approved diamond and spade geometry');
-for(const svg of [appWordmark,appLight,read(brand+'pkr-clubhouse-icon.svg')])assert(svg.includes('M22 1.5 42.5 23 22 44.5 1.5 23Z')&&svg.includes('M22 9.5c-3.1 6.3-11 10.4-11 16.2a6.9 6.9 0 0 0 10 6.1c-.5 3-1.6 4.6-4 6.8h10c-2.4-2.2-3.5-3.8-4-6.8a6.9 6.9 0 0 0 10-6.1c0-5.8-7.9-9.9-11-16.2Z'),'Clubhouse identity artwork mismatch');
-assert(appWordmark.includes('#B9EBCE')&&appLight.includes('#245F48'),'Mode-specific wordmark contrast');
-assert(empty.includes('pkr-ed-empty')&&empty.includes('PkrGlyph name="schedule"')&&!empty.includes('pkr-powerplay-lockup--empty'),'Functional empty state');
+assert(nav.includes('/brand/pkr-powerplay-logo.svg')&&nav.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'Production desktop and mobile identity');
+assert(nav.includes('/brand/pkr-powerplay-logo-light.svg')&&nav.includes('/brand/pkr-powerplay-wordmark-compact-light.svg'),'Light mode original assets');
+assert(nav.includes('pkr-persistent-nav')&&nav.includes('pkr-universal-bottom-nav'),'Production shell restored');
+assert(empty.includes('WorkspaceEmpty')&&!empty.includes('pkr-powerplay-lockup--empty'),'Functional empty state without duplicate logo');
 const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');
 assert(compact.includes('url(#silver)')&&compact.includes('url(#blue)')&&compact.includes('url(#lime)'),'Mobile letters must keep the three approved colours');
 assert(!compact.includes('THE NIGHT IS ON'),'Compact header should not shrink the tagline to unreadable sizes');
@@ -62,13 +60,13 @@ assert(logoModeCss.includes('html[data-pkr-personal-style="private-club"][data-p
  'Light appearance must switch to the approved high-contrast logo');
 for(const p of ['src/app/games/[id]/rsvp/page.tsx','src/app/phone-invite/[token]/page.tsx','src/app/mobile-login/page.tsx']){
  const src=read(p);
- assert(src.includes('/brand/pkr-app-wordmark.svg'),'PKR entry/RSVP uses the Clubhouse identity: '+p);
+ assert(src.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'PKR entry/RSVP uses original complete compact identity: '+p);
 }
 assert(read('src/components/NotificationStyleTester.tsx').includes('POWER PLAY · THE NIGHT IS ON'),'Notification lab must not advertise superseded logo branding');
 assert(layout.includes("import './pkr-powerplay-identity.css'"),'Approved wordmark overrides must load after legacy navigation themes');
 assert(read('src/app/page.tsx').includes('THE NIGHT<br/><em>IS ON.</em>'),'Main landing headline must be approved');
 const share=read('src/lib/pkr-results-image.ts');
-assert(share.includes('/brand/pkr-app-wordmark.svg'),'Result sharing uses the Clubhouse identity');
+assert(share.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'Result sharing uses original identity');
 assert(share.includes("'#2ACB91'")&&share.includes("'#FF7468'"),'Profit and loss colours must remain meaningful');
 for(const p of ['src/app/pricing/page.tsx','src/app/home-poker-settlement/page.tsx','src/app/home-poker-game-tracker/page.tsx','src/app/poker-tournament-manager/page.tsx']){
  assert(read(p).includes('<MarketingBrandHeader/>'),'Official logo not used on '+p);
@@ -89,6 +87,6 @@ for(const anchor of ['.pkr-no-stats','.pkr-cf-game-ticket','.pkr-member-roster',
 for(const anchor of ['.no-demo-kpis','.no-demo-game','.no-demo-person','.no-demo-podium','.no-demo-payment-row','.no-demo-app.mode-light']){
  assert(reviewDesign.includes(anchor),'Missing preview treatment: '+anchor);
 }
-assert(read('src/app/pkr-personal.css').includes('--pkr-personal-canvas:#F5F5EF')&&flush.includes('--pkr-private-flat-20261129-canvas:var(--pkr-personal-canvas)'),'Warm light canvas must come from canonical palette');
+assert(read('src/app/pkr-personal.css').includes('--pkr-personal-canvas:#F5F3EC')&&flush.includes('--pkr-private-flat-20261129-canvas:var(--pkr-personal-canvas)'),'Warm light canvas must come from canonical palette');
 assert(flush.includes('PKR EXCLUSIVE PAINT COMPILED'),'Approved flat canvas must not be recoloured by the legacy PostCSS compiler');
 console.log('PASS complete approved PKR wordmark geometry, retired emblem exclusion, versioned device icons, finance-safe colours and responsive branding');

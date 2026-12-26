@@ -1,5 +1,6 @@
 "use client";
 import RecordMetric from '@/components/RecordMetric';
+import workspace from '@/components/ProductWorkspace.module.css';
 import AppDialog from '@/components/AppDialog';
 import GroupResultsShareDialog from '@/components/GroupResultsShareDialog';
 import GameRecap from '@/components/GameRecap';
@@ -113,6 +114,7 @@ export default function GamePage() {
   const yesRsvps   = (game.rsvps||[]).filter((r:any)=>r.status==='yes');
   const seated     = (game.players||[]).filter((p:any)=>p.buy_ins>0);
   const cashedOut  = (game.players||[]).filter((p:any)=>p.cashout!=null);
+  const recordedTotal=(field:'buy_in_total'|'cashout'|'net')=>{const rows=game.players||[];if(!rows.length||rows.some((p:any)=>!Number.isSafeInteger(p[field])))return null;const value=rows.reduce((n:number,p:any)=>n+p[field],0);return Number.isSafeInteger(value)?value:null;};
 
   return (
     <div className="pkr-app pkr-game-detail pkr-casino" style={{minHeight:'100vh',paddingBottom:80}}>
@@ -254,6 +256,7 @@ export default function GamePage() {
           </button>
         )}
 
+        {game.status==='settled'&&<section className={workspace.section} aria-label="Saved financial totals" style={{marginBottom:20}}><div className={workspace.sectionHead}><h2 className={workspace.sectionTitle}>Recorded game financials</h2><span className={workspace.meta}>Settled records</span></div><div className={workspace.profileMetrics}>{([{label:'Recorded buy-ins',field:'buy_in_total'},{label:'Cash-outs',field:'cashout'},{label:'Net across players',field:'net'}] as const).map(item=>{const amount=recordedTotal(item.field);return <div className={workspace.profileMetric} key={item.field}><small>{item.label}</small><strong>{amount===null?'—':item.field==='net'?fmtSign(amount):fmt(amount)}</strong></div>})}<div className={workspace.profileMetric}><small>Recorded bank variance</small><strong>{Number.isSafeInteger(game.variance)?fmtSign(game.variance):'—'}</strong></div></div><p className={workspace.meta}>Missing saved amounts are not estimated. Payment status is separate from game results.</p></section>}
         {game.status==='settled'&&<GameRecap key={game.id} game={game} isHost={isHost} onShare={()=>setShowResultsShare(true)}/>}
 
         {/* Payment collection is a separate step after final results and end game. */}

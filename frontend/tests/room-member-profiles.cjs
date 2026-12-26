@@ -53,15 +53,15 @@ async function runEngine(engine,browserType,width,height){
   });
   await page.goto(BASE+'/events/profile-room?tab=members&view=roster',{waitUntil:'domcontentloaded'});
   // The compact directory keeps profile editing behind a visible Details action.
-  const memberCard=page.locator('.pkr-directory-player').filter({hasText:'Pocket Rocket'});
+  const memberCard=page.locator('[data-pkr-member-row]').filter({hasText:'Pocket Rocket'});
   await memberCard.getByRole('button',{name:/Details/}).click();
   const btn=page.getByRole('button',{name:'Edit player profile for Dhronal Shah'});
   await btn.waitFor({state:'visible'});
-  const roomName=page.locator('.pkr-member-roster').getByText('Pocket Rocket',{exact:true});
+  const roomName=page.locator('[data-testid="member-roster"]').getByText('Pocket Rocket',{exact:true});
   try{await roomName.waitFor({state:'visible',timeout:6000});}
   catch(error){
     const debug=await page.evaluate(()=>({
-      title:document.title,room:document.querySelector('.pkr-member-roster')?.textContent||'',
+      title:document.title,room:document.querySelector('[data-testid="member-roster"]')?.textContent||'',
       notices:[...document.querySelectorAll('.pkr-member-profile-notice')].map(x=>x.textContent),
       preview:document.body.innerText.slice(0,1800),
     }));
@@ -69,8 +69,8 @@ async function runEngine(engine,browserType,width,height){
     await page.screenshot({path:path.join(out,engine+'-'+width+'-profile-debug.png')});
     throw error;
   }
-  assert.equal(await page.locator('.pkr-member-roster').getByText('Dhronal Shah',{exact:true}).count()>0,true);
-  assert.equal((await page.locator('.pkr-member-roster').innerText()).includes('+61412345678'),false,
+  assert.equal(await page.locator('[data-testid="member-roster"]').getByText('Dhronal Shah',{exact:true}).count()>0,true);
+  assert.equal((await page.locator('[data-testid="member-roster"]').innerText()).includes('+61412345678'),false,
    'Phone must never appear in public member roster');
   await btn.click();
   const dialog=page.locator('.pkr-player-profile-editor');await dialog.waitFor({state:'visible'});
@@ -100,9 +100,9 @@ async function runEngine(engine,browserType,width,height){
   assert.equal(updates[0].screen_name,'Ace of Spades');
   assert.equal(updates[0].avatar_emoji,'🃏');
   assert.equal(updates[0].phone,'+61 412 999 123');
-  await page.locator('.pkr-member-roster').getByText('Ace of Spades',{exact:true}).waitFor({state:'visible'});
+  await page.locator('[data-testid="member-roster"]').getByText('Ace of Spades',{exact:true}).waitFor({state:'visible'});
   await page.screenshot({path:path.join(out,engine+'-'+width+'-members.png')});
-  assert.equal((await page.locator('.pkr-member-roster').innerText()).includes('Private updated note'),false);
+  assert.equal((await page.locator('[data-testid="member-roster"]').innerText()).includes('Private updated note'),false);
   assert.deepEqual(unexpected,[]);
   await ctx.close();
  }finally{await browser.close();}

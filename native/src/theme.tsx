@@ -21,10 +21,7 @@ export function useThemeStyles<S>(factory:(p:Palette)=>S){const {palette}=useThe
 export function Wordmark({width=136,alwaysDark=false}:{width?:number;alwaysDark?:boolean}){
  const {mode}=useTheme();
  const light=mode==='light'&&!alwaysDark;
- return <View accessible accessibilityLabel="PKR" accessibilityRole="image" style={{width,flexDirection:'row',alignItems:'center',gap:7}}>
-  <Image accessibilityElementsHidden resizeMode="contain" source={light?require('../assets/pkr-clubhouse-mark-light.png'):require('../assets/pkr-clubhouse-mark-dark.png')} style={{width:width*.31,height:width*.325}}/>
-  <Text accessible={false} style={{fontSize:width*.26,fontWeight:'800',letterSpacing:-1.7,color:light?'#1B2A27':'#F3F4ED'}}>PKR</Text>
- </View>;
+ return <Image accessible accessibilityLabel="PKR" accessibilityRole="image" resizeMode="contain" source={light?require('../assets/pkr-wordmark-light.png'):require('../assets/pkr-wordmark-dark.png')} style={{width,height:width*385/1110}}/>;
 }
 export function AppearanceControl(){
  const {palette,preference,choose,ready,storageError}=useTheme(),[open,setOpen]=useState(false);
@@ -44,11 +41,11 @@ export function Hero({kicker,title,detail,role}:{kicker:string;title:string;deta
 const hero=StyleSheet.create({
  card:{backgroundColor:brand.slate,borderWidth:1,borderColor:brand.border,borderRadius:16,padding:18,gap:9,overflow:'hidden'},
  top:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:8},
- kicker:{color:'#C3D7CE',fontSize:12,fontWeight:'800',letterSpacing:1.2,flexShrink:1},
+ kicker:{color:'#C6D3E7',fontSize:12,fontWeight:'800',letterSpacing:1.2,flexShrink:1},
  role:{color:brand.midnight,backgroundColor:brand.citron,borderRadius:7,paddingHorizontal:9,paddingVertical:6,fontSize:11,fontWeight:'900',letterSpacing:.4},
  title:{fontSize:32,lineHeight:37,fontWeight:'900',color:brand.paper,letterSpacing:-.8},
  tagline:{fontSize:14,fontWeight:'900',letterSpacing:1.5,color:brand.citron},
- body:{color:'#C3D7CE',fontSize:15,lineHeight:22},
+ body:{color:'#C6D3E7',fontSize:15,lineHeight:22},
  decoration:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderTopWidth:1,borderTopColor:brand.border,paddingTop:12,marginTop:5},
  suits:{color:brand.citron,fontSize:23,fontWeight:'700',letterSpacing:3},
  chip:{width:42,height:42,borderRadius:21,borderWidth:4,borderColor:brand.citron,alignItems:'center',justifyContent:'center',backgroundColor:brand.midnight},
@@ -63,8 +60,8 @@ const pass=StyleSheet.create({
  top:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},
  status:{color:brand.midnight,backgroundColor:brand.citron,fontWeight:'900',fontSize:11,borderRadius:6,padding:7},
  date:{color:brand.paper,fontWeight:'900',fontSize:23,lineHeight:28},
- venue:{color:'#C3D7CE',fontSize:15,lineHeight:20},
+ venue:{color:'#C6D3E7',fontSize:15,lineHeight:20},
  rule:{borderTopColor:brand.border,borderTopWidth:1,borderStyle:'dashed'},
  stats:{flexDirection:'row',alignItems:'center',gap:20,flexWrap:'wrap'},
- metric:{gap:3},number:{color:brand.citron,fontSize:25,fontWeight:'900',fontVariant:['tabular-nums']},label:{color:'#C3D7CE',fontSize:11,fontWeight:'800',letterSpacing:.5},suit:{marginLeft:'auto',fontSize:38,color:brand.citron}
+ metric:{gap:3},number:{color:brand.citron,fontSize:25,fontWeight:'900',fontVariant:['tabular-nums']},label:{color:'#C6D3E7',fontSize:11,fontWeight:'800',letterSpacing:.5},suit:{marginLeft:'auto',fontSize:38,color:brand.citron}
 });

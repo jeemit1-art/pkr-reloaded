@@ -22,7 +22,7 @@ export default function GamesSectionTabs({
  return <nav className="pkr-section-tabs pkr-ed-game-navigation" aria-label="Games sections">
   {tabs.map(t=><button type="button" key={t.id} onClick={()=>go(t.id)}
     aria-current={active===t.id?'page':undefined} aria-label={t.label}>
-    <PkrGlyph name={t.icon} size={20}/><span>{t.id==='rsvps'?'RSVPs':t.label}</span>{counts?.[t.id]!==undefined&&<small className="pkr-ch-tab-count">{counts[t.id]}</small>}
+    <PkrGlyph name={t.icon} size={20}/><span>{t.id==='rsvps'?'RSVPs':t.label}</span>{counts?.[t.id]!==undefined&&<small className="pkr-game-tab-count">{counts[t.id]}</small>}
    </button>)}
  </nav>;
 }

@@ -6,6 +6,10 @@ import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
 import {useRoomExperience,CasinoStageArt} from '@/components/PokerClubStage';
 import PrivateClubResultsHero from '@/components/PrivateClubResultsHero';
+import MyPerformancePanel from '@/components/MyPerformancePanel';
+import {profileHref} from '@/lib/player-profile';
+import {WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
+import styles from '@/components/ProductWorkspace.module.css';
 import RoomPlayerAvatar,{useRoomPlayerAvatarSources} from '@/components/RoomPlayerAvatar';
 import {rankChipStyle} from '@/lib/rank-chip-palette';
 import {api,fmtDate,fmtSign,type Event,type Game,type LeaderboardEntry} from '@/lib/api';
@@ -203,50 +207,6 @@ export default function ResultsPage(){
    </div>
    <PrivateClubResultsHero club={room?.name||'Your private poker club'} roomId={selected}
      leaders={ordered} completed={settled.length} avatarSources={avatarSources} onHistory={()=>setSection('history')}/>
-   {experience==='command'?
-    <header className="pkr-results-command-hero" data-testid="command-results-stage"
-     aria-label="Command Centre results overview">
-     <div className="pkr-results-command-title">
-       <span className="pkr-results-hero-eyebrow"><PkrGlyph name="grid"/> COMMAND CENTRE · PERFORMANCE</span>
-       <h1>Results</h1>
-       <p>{room?.name||'Your private poker club'} · Player rankings, settled sessions and history.</p>
-     </div>
-     <div className="pkr-results-command-stats">
-       <div><RecordMetric bare className="pkr-results-stat-action" disabled={!selected||loading}
-         request={{kind:'leaders',title:'Ranked players',roomId:selected}}><small>Ranked players</small><strong>{ordered.length}</strong></RecordMetric></div>
-       <div><RecordMetric bare className="pkr-results-stat-action" disabled={!selected||loading}
-         request={{kind:'games',title:'Completed games',roomId:selected,filter:'settled'}}><small>Completed games</small><strong>{settled.length}</strong></RecordMetric></div>
-       <div><RecordMetric bare className="pkr-results-stat-action" disabled={!selected||loading}
-         request={ordered[0]?{kind:'player',title:ordered[0].display_name+' — game history',roomId:selected,playerId:ordered[0].user_id,playerName:ordered[0].display_name}:
-           {kind:'leaders',title:'Top performers',roomId:selected}}><small>Top performer</small><strong className="pkr-results-command-winner">{ordered[0]?.display_name||'—'}</strong></RecordMetric></div>
-     </div>
-     <CasinoStageArt kind="games"/>
-    </header>:
-    <header className="pkr-results-live-hero" data-testid="live-results-stage"
-     aria-label="Live Poker results table">
-     <div className="pkr-results-live-intro">
-       <span className="pkr-results-hero-eyebrow"><PkrGlyph name="table"/> LIVE POKER · {room?.name||'YOUR CLUB'}</span>
-       <h1>Results</h1>
-       <p>Standings and saved game results.</p>
-       <span className="pkr-results-live-count"><RecordMetric bare disabled={!selected||loading}
-         request={{kind:'games',title:'Completed games',roomId:selected,filter:'settled'}}>{settled.length} settled games</RecordMetric>
-         <span aria-hidden="true"> · </span><RecordMetric bare disabled={!selected||loading}
-         request={{kind:'leaders',title:'Ranked players',roomId:selected}}>{ordered.length} players</RecordMetric></span>
-     </div>
-     <div className="pkr-results-live-table" aria-label="Top three players at the felt">
-       <span className="pkr-results-table-brand">PKR <small>ALL TIME</small></span>
-       {ordered.slice(0,3).map((p,i)=><RecordMetric key={p.user_id||p.display_name}
-        className={'pkr-results-felt-seat pkr-results-felt-seat-'+i}
-        request={{kind:'player',title:p.display_name+' — game history',roomId:selected,
-         playerId:p.user_id,playerName:p.display_name}}>
-         <span className="pkr-results-seat-chip pkr-rank-chip" style={rankChipStyle(i+1)}>#{i+1}</span>
-         <RoomPlayerAvatar player={p} sources={avatarSources} className="pkr-results-seat-avatar"/>
-         <span className="pkr-results-seat-player">{p.display_name}</span>
-         <b className={p.total_net>=0?'pkr-vnext-positive':'pkr-vnext-negative'}>{fmtSign(p.total_net)}</b>
-       </RecordMetric>)}
-       {!ordered.length&&<span className="pkr-results-felt-empty">Results appear after your first settled game</span>}
-     </div>
-    </header>}
   <nav className="pkr-section-tabs" aria-label="Results sections">
    {([['standings','Standings'],['history','History'],['insights','Insights']] as const).map(([key,title])=>
     <button type="button" key={key} onClick={()=>setSection(key)}
@@ -258,95 +218,30 @@ export default function ResultsPage(){
    rooms.length===0?<div className="pkr-primary-empty">There are no poker clubs yet. <button className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:
    loading?<p role="status" className="pkr-primary-empty">Loading saved poker results…</p>:
   <>
-  {view==='standings'&&<>
-    <ResultsSectionHeading
-       eyebrow="Club standings"
-       title="All-time standings"
-       description="Lifetime results from settled games. Select a player to review their saved history."
-       aside={<RecordMetric bare className="pkr-results-board-counter"
-         request={{kind:'leaders',title:'Ranked players',roomId:selected}}>{ordered.length} ranked players</RecordMetric>}/>
-    <div className={'pkr-results-standings-layout pkr-standings-clean pkr-results-layout-'+experience}>
-      {experience==='command'&&ordered.length>0&&
-       <aside className="pkr-results-command-leaders" aria-label="Top three club performers">
-        <span className="pkr-results-board-eyebrow"><PkrGlyph name="insights"/> Top players</span>
-        <h3>Club leaders</h3>
-        <p>Lifetime net results from completed games.</p>
-        <div className="pkr-results-command-podium">
-          {ordered.slice(0,3).map((player,i)=><RecordMetric key={player.user_id||player.display_name}
-            bare className={'pkr-results-command-leader pkr-results-command-leader-'+i}
-            request={{kind:'player',title:player.display_name+' — game history',roomId:selected,
-              playerId:player.user_id,playerName:player.display_name}}>
-            <span className="pkr-results-command-place pkr-rank-chip" style={rankChipStyle(i+1)}>{i===0?<PkrGlyph name="trophy"/>:'0'+(i+1)}</span>
-            <span className="pkr-results-command-person"><RoomPlayerAvatar player={player} sources={avatarSources} className="pkr-results-inline-avatar"/><strong>{player.display_name}</strong>
-              <small>{player.games_played} games · {player.games_won} profitable</small></span>
-            <b className={player.total_net>=0?'pkr-vnext-positive':'pkr-vnext-negative'}>{fmtSign(player.total_net)}</b>
-          </RecordMetric>)}
-        </div>
-        <div className="pkr-results-command-foot"><PkrGlyph name="spade"/>
-         Select a player to view their game history.</div>
-       </aside>}
-      <section className={'pkr-results-board pkr-results-board-'+experience} aria-label="Club player standings">
-       <div className="pkr-results-board-heading">
-        <div><span className="pkr-results-board-eyebrow">{experience==='command'?'PLAYER RECORDS':<><PkrGlyph name="table"/> ON THE FELT</>}</span>
-          <h3>Player rankings</h3></div>
-        <small>Tap a name for game history</small>
-       </div>
-       <div className="pkr-results-filters">
-        <label>Find player
-         <input type="search" aria-label="Search results by player" placeholder="Search names…"
-          value={search} onChange={e=>setSearch(e.target.value)}/></label>
-        <label>Rank by
-         <select aria-label="Sort results standings" value={sort}
-           onChange={e=>setSort(e.target.value as 'net'|'average'|'profitable'|'games')}>
-          <option value="net">Total net</option>
-          <option value="average">Average per game</option>
-          <option value="profitable">Profitable games</option>
-          <option value="games">Games played</option>
-         </select></label>
-        <label className="pkr-results-min-games"><input type="checkbox" checked={minGames}
-          onChange={e=>setMinGames(e.target.checked)}/> 3+ games</label>
-       </div>
-       {visibleStandings.length?
-        experience==='command'?
-        <div className="pkr-results-command-ranking" aria-label="Ranked player ledger">
-          <div className="pkr-results-ledger-columns" aria-hidden="true">
-            <span>RANK</span><span>PLAYER</span><span>GAMES</span><span>RESULT</span><span/>
-          </div>
-          {visibleStandings.map((player,i)=><RecordMetric key={player.user_id||player.display_name}
-            bare className="pkr-results-ledger-row" request={{
-              kind:'player',title:player.display_name+' — game history',roomId:selected,
-              playerId:player.user_id,playerName:player.display_name}}>
-            <span className="pkr-results-ledger-position pkr-rank-chip" style={rankChipStyle(i+1)}>{String(i+1).padStart(2,'0')}</span>
-            <span className="pkr-results-ledger-person"><RoomPlayerAvatar player={player} sources={avatarSources} className="pkr-results-inline-avatar"/><strong>{player.display_name}</strong>
-             <small>{player.games_played} played · {player.games_won} profitable{player.identity_review_required?' · Identity review':''}</small></span>
-            <span className="pkr-results-ledger-games">{player.games_played}<small>played</small></span>
-            <span className="pkr-results-ledger-net"><b className={player.total_net>=0?'pkr-vnext-positive':'pkr-vnext-negative'}>
-             {sort==='average'?fmtSign(player.games_played?Math.round(player.total_net/player.games_played):0):fmtSign(player.total_net)}
-             </b><small>{sort==='average'?'AVG / GAME':'NET RESULT'}</small></span>
-            <span className="pkr-results-ledger-arrow" aria-hidden="true">›</span>
-           </RecordMetric>)}
-        </div>:
-        <div className="pkr-results-live-ranking" aria-label="Players ranked at the poker table">
-          {visibleStandings.map((player,i)=><RecordMetric key={player.user_id||player.display_name}
-            bare className="pkr-results-live-player" request={{
-             kind:'player',title:player.display_name+' — game history',roomId:selected,
-             playerId:player.user_id,playerName:player.display_name}}>
-            <span className="pkr-results-live-chip pkr-rank-chip" style={rankChipStyle(i+1)}>{i+1}</span>
-            <span className="pkr-results-live-person"><RoomPlayerAvatar player={player} sources={avatarSources} className="pkr-results-inline-avatar"/><strong>{player.display_name}</strong>
-             <small>{player.games_played} games · {player.games_won} profitable
-               {player.identity_review_required?' · Identity review':''}</small></span>
-            <span className="pkr-results-live-net"><b className={player.total_net>=0?'pkr-vnext-positive':'pkr-vnext-negative'}>
-             {sort==='average'?fmtSign(player.games_played?Math.round(player.total_net/player.games_played):0):fmtSign(player.total_net)}
-             </b><small>{sort==='average'?'AVG / GAME':'ALL-TIME NET'}</small></span>
-            <span className="pkr-results-live-arrow" aria-hidden="true">›</span>
-           </RecordMetric>)}
-        </div>:
-        <div className="pkr-primary-empty">
-         {ordered.length?'No players match your search or filters.':'Standings appear after the first settled game.'}
-        </div>}
-      </section>
-    </div>
-   </>}
+  {view==='standings'&&<section className={styles.root} aria-label="Club player standings" data-workspace="results-standings">
+   <div className={styles.resultsColumns}>
+    <MyPerformancePanel key={selected} roomId={selected}/>
+    <section className={styles.section} aria-label="Club leaderboard">
+     <div><h2 className={styles.sectionTitle}>Club leaderboard</h2><p className={styles.subtitle}>All-time saved standings</p></div>
+     <div className={styles.profileFilters}>
+      <label>Find player<input type="search" aria-label="Search results by player" placeholder="Search names…" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      <label>Rank by<select aria-label="Sort results standings" value={sort} onChange={e=>setSort(e.target.value as typeof sort)}>
+       <option value="net">Total net</option><option value="average">Average per game</option><option value="profitable">Profitable games</option><option value="games">Games played</option>
+      </select></label>
+      <label className={styles.checkLabel}><input type="checkbox" checked={minGames} onChange={e=>setMinGames(e.target.checked)}/>3+ games</label>
+     </div>
+     <div className={styles.leaderList} aria-label="Ranked player ledger">
+      {visibleStandings.map((p,i)=><button type="button" className={styles.leaderRow} key={p.user_id+':'+p.display_name} onClick={()=>router.push(profileHref(selected,p.user_id))}>
+       <span className={styles.rankChip}>{String(i+1).padStart(2,'0')}</span><RoomPlayerAvatar player={p} sources={avatarSources} className={styles.leaderAvatar}/>
+       <span className={styles.leaderName}><strong>{p.display_name}</strong><small>{p.games_played} games · {p.games_won} profitable{p.identity_review_required?' · identity review':''}</small></span>
+       <span className={styles.leaderAmount}><strong data-tone={p.total_net>0?'gain':p.total_net<0?'loss':'neutral'}>{sort==='average'?fmtSign(p.games_played?Math.round(p.total_net/p.games_played):0):sort==='games'?p.games_played:sort==='profitable'?p.games_won:fmtSign(p.total_net)}</strong><small>{sort==='average'?'Average / game':sort==='games'?'Games':sort==='profitable'?'Profitable':'Net result'}</small></span><PkrGlyph name="chevron-right" size={16}/>
+      </button>)}
+      {!visibleStandings.length&&<WorkspaceEmpty title={ordered.length?'No matching players':'No completed games'} description={ordered.length?'Clear your search or filters.':'Standings appear after your first settled game.'} icon="trophy"/>}
+     </div>
+    </section>
+   </div>
+   <p className={styles.meta}>Rankings use settled games. Net poker results are not payment transfers. Choose a player for their full saved history and financial records.</p>
+  </section>}
   {view==='history'&&<section className="pkr-results-history-view" aria-label="Completed game history">
    <ResultsSectionHeading
      eyebrow="Saved games"

@@ -82,7 +82,7 @@ export default function PhoneInvite(){
  },[claim,token]);
 
  return <main className="pkr-onboarding pkr-role-surface pkr-access-surface pkr-phone-access" style={{maxWidth:590,margin:'24px auto',padding:'24px 18px 85px'}}>
-   <PkrEntryBrand label="YOUR PRIVATE INVITATION" logo="/brand/pkr-app-wordmark.svg"/>
+   <PkrEntryBrand label="YOUR PRIVATE INVITATION" logo="/brand/pkr-powerplay-wordmark-compact.svg"/>
    <section className="pkr-onboard-pending" aria-label="Join your private poker room">
      <span className="pkr-eyebrow">YOUR PRIVATE POKER ROOM</span>
      <h1 style={{fontFamily:'var(--font-display),serif',fontSize:'clamp(26px,5vw,35px)',color:'var(--white)',margin:'7px 0'}}>

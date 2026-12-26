@@ -6,7 +6,6 @@ import {api,fmt,fmtDate,fmtSign,type Event,type EventMember,type Game,type GameD
   type LeaderboardEntry,type RoomDashboardLayout,type RoomPlayerProfile} from '@/lib/api';
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
 import GameNightAssistant from '@/components/GameNightAssistant';
-import GameNightHostHome from '@/components/GameNightHostHome';
 import PrivateClubHostHome from '@/components/PrivateClubHostHome';
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
@@ -84,18 +83,17 @@ export default function RoomDashboardDual({
   const [ledgerError,setLedgerError]=useState(false);
   const [profiles,setProfiles]=useState<RoomPlayerProfile[]>([]);
   const [clock,setClock]=useState(()=>Date.now());
-  const [homeView,setHomeView]=useState<'night'|'full'>('full');
+  const [homeView,setHomeView]=useState<'night'|'full'>('night');
   const [hostActionRequest,setHostActionRequest]=useState(0);
   const [refreshKey,setRefreshKey]=useState(0);
-  // Existing Game Night Focus remains available in Account settings, but the
-  // consolidated operational dashboard is the default on every device.
-  // A ?home=night/full link is supported for existing focused-view tests.
+  // Focused Home is the default for a new preference. Retain explicit saved full
+  // dashboard preferences and both existing direct URLs.
   useEffect(()=>{
     try{
       const requested=new URLSearchParams(window.location.search).get('home');
       const stored=localStorage.getItem('pkr_home_view:v2');
-      setHomeView(requested==='night'||requested==='full'?requested:stored==='night'?'night':'full');
-    }catch{setHomeView('full');}
+      setHomeView(requested==='night'||requested==='full'?requested:stored==='full'?'full':'night');
+    }catch{setHomeView('night');}
   },[]);
   const selectHomeView=(next:'night'|'full')=>{
     setHomeView(next);
@@ -252,7 +250,6 @@ export default function RoomDashboardDual({
     </div>
   </section>;
 
-  const focusGame=latestFeatured||settlements[0]||null;
   const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...history,...games]} onSchedule={goCreate} actionRequest={hostActionRequest}/>:null;
   return <>
     {canManageGames&&viewerId&&<nav className="pkr-smart-actions" aria-label="Host workspace shortcuts" style={{margin:'0 0 12px'}}>
@@ -267,6 +264,8 @@ export default function RoomDashboardDual({
     </nav>}
     {homeView==='night'&&<div className="pkr-privateclub-host-surface">
       <PrivateClubHostHome room={room} featured={featured} active={!!active}
+       upcoming={current.filter(g=>!isLiveGame(g)&&g.id!==featured?.id)} history={settlements}
+       onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))}
        going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}
        paymentState={ledgerError?'unavailable':!ledger?'loading':incomplete?'partial':'ready'}
        attendanceState={gameError?'unavailable':!featured||gameDetail?.id===featured.id?'ready':'loading'}
@@ -279,19 +278,8 @@ export default function RoomDashboardDual({
        onAccount={goNotificationSettings} onRoom={openRoom} refreshing={refreshing}
        refreshError={refreshError} onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/>
     </div>}
-    {homeView==='night'?<div className="pkr-privateclub-original-host"><GameNightHostHome room={room} featured={focusGame} active={!!active}
-      going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}
-      paymentState={ledgerError?'unavailable':!ledger?'loading':incomplete?'partial':'ready'}
-      attendanceState={gameError?'unavailable':!featured||gameDetail?.id===featured.id?'ready':'loading'}
-      canInvite={viewerIsHost} canManageGames={canManageGames}
-      onGame={()=>{if(active)openTable();else if(focusGame)router.push('/games/'+encodeURIComponent(focusGame.id));else goCreate();}}
-      onSchedule={goCreate} onInvite={goInvite} onRsvp={featured?goRsvp:goGameNight}
-      onSharing={goGameNight} onPayments={goPayments} onResults={goLeaders}
-      onCalendar={goSchedule} onMembers={goMembers} onScan={onScan||goMembers}
-      onAppearance={()=>selectHomeView('full')} onRsvpSettings={goRsvpSettings}
-      onAccount={goNotificationSettings} onRoom={openRoom} refreshing={refreshing} refreshError={refreshError}
-      onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/></div>:null}
     {homeView==='night'&&smartHost}
+    {homeView==='full'&&<div style={{display:'flex',justifyContent:'flex-end',margin:'0 0 12px'}}><button type="button" className="btn btn-ghost" onClick={()=>selectHomeView('night')}>Back to Home overview</button></div>}
     <section hidden={homeView!=='full'} className={'pkr-dual-root pkr-dual-'+layout} data-testid="dual-dashboard"
     data-layout={layout} data-room-id={room.id} aria-label="Poker room dashboard">
     <div className="pkr-dual-shell">

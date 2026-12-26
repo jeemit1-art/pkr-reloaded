@@ -12,5 +12,5 @@
  root.setAttribute('data-pkr-personal-style','private-club');
  root.style.colorScheme=resolved;
  const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.setAttribute('content',resolved==='light'?'#F5F5EF':'#101416');
+ if(meta)meta.setAttribute('content',resolved==='light'?'#F5F5EF':'#0B0D14');
 }catch{/* React provider restores display preferences if storage is unavailable. */}})();

@@ -2,8 +2,8 @@
 import type {ReactNode} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import './saved-role-surfaces.css';
-export function PkrEntryBrand({label='PRIVATE POKER CLUB',logo='/brand/pkr-app-wordmark.svg'}:{label?:string;logo?:string}){
- return <header className="pkr-entry-brand"><a href="/" aria-label="PKR home"><img src={logo} alt="PKR Clubhouse" width={168} height={52}/></a><span>{label}</span></header>;
+export function PkrEntryBrand({label='PRIVATE POKER CLUB',logo='/brand/pkr-powerplay-wordmark-compact.svg'}:{label?:string;logo?:string}){
+ return <header className="pkr-entry-brand"><a href="/" aria-label="PKR home"><img src={logo} alt="PKR Power Play" width={168} height={52}/></a><span>{label}</span></header>;
 }
 export function SavedViewStatus({status,checkedAt,refresh,label='saved records'}:{status:string;checkedAt:number;refresh:()=>void;label?:string}){
  const ready=status==='ready',stale=status==='stale';

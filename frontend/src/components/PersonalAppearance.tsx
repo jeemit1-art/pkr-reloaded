@@ -1,7 +1,6 @@
 'use client';
 import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {usePathname} from 'next/navigation';
-import ClubhouseBrand from '@/components/ClubhouseBrand';
 import {APPEARANCE_KEY,VISUAL_STYLE_KEY,DEFAULT_VISUAL_STYLE,isAppearance,isVisualStyle,isAppearanceRoute,resolvedAppearance,type AppearancePreference,type VisualStyle} from '@/lib/personal-appearance';
 
 type AppearanceContext={
@@ -34,7 +33,7 @@ export function PersonalAppearanceProvider({children}:{children:ReactNode}){
     root.setAttribute('data-pkr-personal-style','private-club');
     root.style.colorScheme=resolved;
     const meta=document.querySelector('meta[name="theme-color"]');
-    if(meta)meta.setAttribute('content',resolved==='light'?'#F5F5EF':'#101416');
+    if(meta)meta.setAttribute('content',resolved==='light'?'#F5F5EF':'#0B0D14');
    }else{
     root.removeAttribute('data-pkr-personal-theme');
     root.removeAttribute('data-pkr-personal-style');
@@ -81,9 +80,11 @@ export function PersonalAppearanceSettings(){
  return <section className="pkr-primary-panel pkr-personal-appearance pkr-no-appearance" data-testid="personal-appearance">
   <h2>PKR identity</h2>
   <div className="pkr-no-brand-identity">
-   <ClubhouseBrand/>
+   <img src="/brand/pkr-night-logo.svg" className="pkr-powerplay-on-dark" alt="PKR — Your Private Game Club" width={260} height={89}/>
+   <img src="/brand/pkr-powerplay-logo-light.svg" className="pkr-powerplay-on-light" alt="PKR — Your Private Game Club" width={260} height={89}/>
+   <span>THE NIGHT IS ON.</span>
   </div>
-  <p>Choose a light or dark appearance, or follow your device. Clubhouse uses obsidian, emerald, jade and ivory throughout the app. Your choice is applied to all personal workspaces.</p>
+  <p>Choose a light or dark appearance, or follow your device. PKR Power Play is the shared product identity. Choose dark, light or follow device; all app functionality stays available.</p>
   <div className="pkr-no-mode-choices" role="group" aria-label="PKR colour mode">
    {modes.map(mode=><button type="button" key={mode} disabled={!ready} aria-pressed={preference===mode}
     onClick={()=>choose(mode)} className={preference===mode?'is-active':''}>

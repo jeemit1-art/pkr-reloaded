@@ -65,7 +65,7 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
     }
     if(name==='players'&&role==='host'){
      await state('invitation',page.getByRole('button',{name:'Invite & QR',exact:true}));
-     await state('approvals',page.locator('.pkr-members-shortcuts button').filter({hasText:'Approvals'}).first());
+     await state('approvals',page.locator('nav[aria-label="Members quick actions"] button').filter({hasText:'Approvals'}).first());
     }
     if(name==='games'){
      await state('completed-games',page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}));

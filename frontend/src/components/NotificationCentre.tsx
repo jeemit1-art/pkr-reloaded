@@ -70,7 +70,7 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
    </button>
    {open&&<div className="pkr-alert-overlay">
     <section className="pkr-alert-panel" aria-label="Your PKR notifications">
-     <header><span className="pkr-alert-kicker">PKR CLUBHOUSE</span>
+     <header><span className="pkr-alert-kicker">PKR · THE NIGHT IS ON</span>
       <button type="button" aria-label="Close notifications" onClick={()=>setOpen(false)}>×</button>
       <h2>Notifications</h2><p>Game nights, RSVPs, payments and host actions. Archiving an alert does not complete a payment or approve a request.</p>
      </header>

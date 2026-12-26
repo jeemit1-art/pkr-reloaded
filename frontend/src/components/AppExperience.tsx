@@ -1,4 +1,5 @@
 'use client';
+import NotificationCentre from '@/components/NotificationCentre';
 
 import {useEffect,useState,type ReactNode} from 'react';
 import {usePathname} from 'next/navigation';
@@ -116,7 +117,7 @@ export default function AppExperience({children}:{children:ReactNode}){
     };
   },[pathname]);
 
-  return <AppUpdateContext.Provider value={updates}><RecordProvider><PersonalAppearanceProvider><InstalledPageScroll/><RoomExperienceTheme/><SetupReminder/>{children}{appRoute&&<LiveNotificationBanner inGame={inGame}/>}
+  return <AppUpdateContext.Provider value={updates}><RecordProvider><PersonalAppearanceProvider><InstalledPageScroll/><RoomExperienceTheme/><SetupReminder/>{children}{appRoute&&!inGame&&<NotificationCentre/>}{appRoute&&<LiveNotificationBanner inGame={inGame}/>}
     {appRoute&&!online&&<div className="pkr-connection-notice" role="status">You are offline. Changes are not confirmed until PKR reconnects.</div>}
     {appRoute&&online&&updates.updateReady&&!inGame&&<div className="pkr-update-notice" role="status">
       <span>{updates.notice||'An app update is ready.'}</span><button type="button" onClick={updates.refresh}>Refresh app</button>

@@ -7,6 +7,7 @@ import {api,fmt,type Event} from '@/lib/api';
 import {historyStateForQueryUpdate} from '@/lib/page-scroll';
 import FinancialIntegrityReview from '@/components/FinancialIntegrityReview';
 import PkrBrandMark from '@/components/PkrBrandMark';
+import workspace from './ProductWorkspace.module.css';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad,type RoomTransferRecord} from '@/lib/room-payment-schedule';
 import {canTakePaymentAction,filterPaymentOverview,paymentRowKey,paymentSummaryRecords,readPaymentOverviewQuery,
  type PaymentAction,type PaymentControlState,type PaymentFilter,type PaymentScope,type PaymentGroup} from '@/lib/payment-overview';
@@ -269,6 +270,7 @@ export default function GameNightPayments(){
    </button>)}
   </section>
   {ready&&<p className="pkr-gn-payment-totals-note">Totals cover all open payments in the selected view.</p>}
+  <div className={workspace.profileMetrics} aria-label="Recorded payment status summary">{[{title:'Confirmed paid',rows:records.filter(r=>r.transfer.status==='paid'),status:'paid',filter:'paid'},{title:'Awaiting confirmation',rows:records.filter(r=>r.transfer.status==='payer_claimed'),status:'payer_claimed',filter:'all'},{title:'Payment not received',rows:records.filter(r=>r.transfer.status==='not_received'),status:'not_received',filter:'all'}].map(item=><button type="button" key={item.status} disabled={!ready} className={workspace.profileMetric} onClick={()=>{updateQuery({payments:item.filter,paymentStatus:item.status,paymentGroup:null,paymentSearch:null,paymentFrom:null,paymentTo:null});recordsHeading.current?.scrollIntoView({block:'start'});}}><small>{item.title}</small><strong>{amount(item.rows)}</strong><span>{ready?item.rows.length+' saved records':'Checking records'}</span></button>)}</div>
   </section>
 
   {notice&&<p className="pkr-gn-payment-notice" role="status"><PaymentIcon name="check"/>{notice}</p>}
