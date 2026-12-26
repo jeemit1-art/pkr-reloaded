@@ -366,7 +366,14 @@ async function checkRsvps(page,state,label){
  for(const name of [/Schedule a game/,/Past game nights/]){
   const action=empty.getByRole('button',{name});assert(await action.isVisible());await readable(action,'RSVP empty action');
  }
- assert(await page.getByRole('heading',{name:'Invitation workflow'}).isVisible(),'Functional steps should be visible');
+ const guide=page.locator('details.pkr-workspace-disclosure').filter({has:page.locator('.pkr-invite-how')});
+ assert(await guide.locator('summary').isVisible(),'Invitation guide must be discoverable');
+ assert.equal(await guide.evaluate(el=>el.open),false,'Secondary invitation guide starts collapsed');
+ await guide.locator('summary').click();
+ await guide.getByRole('heading',{name:'Invitation workflow'}).waitFor({state:'visible'});
+ for(const step of ['Set the night','Invite the crew','Manage replies'])assert(await guide.getByText(step,{exact:true}).isVisible(),'Missing invitation instruction: '+step);
+ await guide.locator('summary').click();
+ assert.equal(await guide.evaluate(el=>el.open),false);
  const more=page.locator('details.pkr-invite-more');
  assert(await more.isVisible(),'Optional tools remain discoverable without cluttering the page');
  await more.locator('summary').click();
