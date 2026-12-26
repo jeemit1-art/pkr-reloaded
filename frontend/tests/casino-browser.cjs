@@ -36,7 +36,7 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
  try{
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
   const games=page.getByTestId('private-club-games');await games.waitFor({state:'visible'});
-  const hero=games.locator('.pkr-ed-games>.pkr-ed-page-head');await hero.waitFor({state:'visible'});
+  const hero=games.locator(':scope > .pkr-ed-page-head');await hero.waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Older casino preference must not change design');
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),mode==='light'?'light':'dark','Stored colour mode must be honoured without changing the official PKR brand');
@@ -72,14 +72,14 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   assert.equal(visual.issues.length,0,'All Game buttons remain readable: '+JSON.stringify(visual.issues));
   assert.equal(visual.metrics.length,0,'Duplicate header counts must not return');
   assert.deepEqual(await nav.evaluateAll(items=>items.map(el=>el.getAttribute('aria-label'))),['Sessions','History','RSVPs & Sharing','Calendar']);
-  assert.equal(await nav.locator('xpath=..').locator('button[aria-current="page"]').count(),1,'One selected destination');
+  assert.equal(await games.locator('.pkr-ed-game-navigation>button[aria-current="page"]').count(),1,'One selected destination');
   const image=engine+'-'+viewport.name+'-'+style+'-'+role+(empty?'-empty':'')+'.png';
   await page.screenshot({path:path.join(output,image),fullPage:false});
   if(empty){
    const emptyBlock=games.locator('.pkr-ed-empty');
    await emptyBlock.waitFor({state:'visible'});
    assert.equal(await emptyBlock.locator('img').count(),0,'Empty state should not repeat navigation branding');
-   assert(await emptyBlock.locator('svg').isVisible(),'Functional empty-state icon must be visible');
+   assert(await emptyBlock.locator(':scope > svg').isVisible(),'Functional empty-state icon must be visible');
    assert(await emptyBlock.getByRole('heading',{name:'No upcoming games',exact:true}).isVisible(),'Clear empty-state message');
    const action=role==='host'?games.locator('.pkr-ed-header-actions>.pkr-ed-primary'):emptyBlock.getByRole('button',{name:'View calendar',exact:true});
    await action.waitFor({state:'visible'});

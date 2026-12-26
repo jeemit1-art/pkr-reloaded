@@ -9,3 +9,8 @@ New isolated first cascade layer owns the new layout and signed-in chrome (muted
 ## Cross-workspace batch
 
 Host and player Home now use compact page headings, one game summary row, flat record links and a simple shortcut list without the repeated branded pass. Players and Results have functional unboxed headings and real counters. Payments and Account replace promotional banners and outer bordered panels with open sections and dividers while retaining every existing financial and settings operation. New original, upright vector PKR wordmark and matching proposed icon use sage and ivory. The icon is a candidate only; no manifest/store or externally verified brand has changed. All changes are source-level and require exact rendered and functional acceptance. Existing detailed dashboard and live game controls are retained.
+
+
+## Build-colour regression
+
+Run 51903153790: gameplay, smart-host and dashboard-overflow passed; five visual shards failed. Actual output proves the exclusive appearance compiler was converting `--ed-*` values into older blue/green semantic roles. Keep the editorial stylesheet on the existing explicit canonical paint path; declare its important-layer order, preserve the native root/body status-bar contract, pair dark shell colours with legible foregrounds, and set the directory count to mode-aware ink. Retain all safe-area, contrast, role, financial and gameplay tests. Add a compiler byte-preservation regression and actual rendered canvas/title/tab/CTA assertions. Fix the nested browser locator for the new header. No release or data change.

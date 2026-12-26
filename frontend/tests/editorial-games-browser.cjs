@@ -54,11 +54,18 @@ const output='artifacts/editorial-games';fs.mkdirSync(output,{recursive:true});
     }
     const geometry=await root.evaluate(el=>{
      const s=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect(),header=el.querySelector('.pkr-ed-page-head');
-     return {page:document.documentElement.scrollWidth-innerWidth,root:el.scrollWidth-el.clientWidth,headerBg:s(header).backgroundColor,
+     const title=header.querySelector('h1'),nav=el.querySelector('.pkr-ed-game-navigation'),action=header.querySelector('.pkr-ed-header-actions>.pkr-ed-primary');
+     return {canvas:s(el.closest('.pkr-ed-event')).backgroundColor,titleInk:s(title).webkitTextFillColor,
+      tab:s(nav.querySelector('[aria-current="page"]')).webkitTextFillColor,primary:action?{bg:s(action).backgroundColor,ink:s(action).webkitTextFillColor}:null,
+      page:document.documentElement.scrollWidth-innerWidth,root:el.scrollWidth-el.clientWidth,headerBg:s(header).backgroundColor,
       headerShadow:s(header).boxShadow,headerBorder:s(header).borderTopWidth,
       live:box(el.querySelector('[aria-label="Live games"]')).top,upcoming:box(el.querySelector('[aria-label="Upcoming games"]')).top,
       rows:[...el.querySelectorAll('.pkr-ed-session')].map(e=>({background:s(e).backgroundColor,radius:s(e).borderRadius,shadow:s(e).boxShadow,overflow:e.scrollWidth-e.clientWidth}))};
     });
+    assert.equal(geometry.canvas,theme==='dark'?'rgb(20, 23, 21)':'rgb(247, 248, 244)','Actual compiled editorial canvas');
+    assert.equal(geometry.titleInk,theme==='dark'?'rgb(242, 243, 237)':'rgb(28, 41, 33)','Actual compiled page heading');
+    assert.equal(geometry.tab,theme==='dark'?'rgb(167, 214, 176)':'rgb(39, 93, 66)','Actual compiled selected tab');
+    if(role==='host')assert.deepEqual(geometry.primary,theme==='dark'?{bg:'rgb(167, 214, 176)',ink:'rgb(20, 39, 26)'}:{bg:'rgb(39, 93, 66)',ink:'rgb(255, 255, 255)'});
     assert(geometry.live<geometry.upcoming,'Live sessions must appear first');
     assert(geometry.page<=3&&geometry.root<=3,'Horizontal overflow '+JSON.stringify(geometry));
     assert.equal(geometry.headerBg,'rgba(0, 0, 0, 0)');assert.equal(geometry.headerBorder,'0px');assert.equal(geometry.headerShadow,'none');

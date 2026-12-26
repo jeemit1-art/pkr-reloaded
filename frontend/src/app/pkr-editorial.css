@@ -1,5 +1,7 @@
-/* PKR Editorial workspace — a new composition, not another casino-ticket skin.
- * Scoped to signed-in navigation and the new Games layout. Never changes the live table. */
+/* PKR EXCLUSIVE PAINT COMPILED: canonical scoped editorial palette; do not translate explicit mode-aware tokens into legacy blue.
+ * PKR Editorial workspace — a new composition, not another casino-ticket skin.
+ * Scoped to signed-in navigation and editorial workspace classes. Never changes the live table. */
+@layer pkr-editorial, pkr-flush-final;
 @layer pkr-editorial {
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-primary-sidebar){
   --ed-canvas:#141715;--ed-ink:#F2F3ED;--ed-muted:#A4B0A7;--ed-line:#303932;
@@ -301,9 +303,6 @@
 }
 
 @layer pkr-editorial {
- html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) body:has(.pkr-ed-workspace,.pkr-ed-event){
-  background:var(--ed-canvas,#141715)!important;background-image:none!important;
- }
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-account-page.pkr-ed-workspace{
   background:var(--ed-canvas,#141715)!important;background-image:none!important;
  }
@@ -337,4 +336,32 @@
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-workspace .pkr-gn-payment-total :is(span,small){color:var(--ed-muted,#A4B0A7)!important;-webkit-text-fill-color:currentColor!important}
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-workspace .pkr-gn-payment-total.is-pay>strong{color:var(--pkr-personal-loss)!important;-webkit-text-fill-color:currentColor!important}
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-workspace .pkr-gn-payment-total.is-receive>strong{color:var(--pkr-personal-gain)!important;-webkit-text-fill-color:currentColor!important}
+}
+
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-primary-mobile-utility::before{
+  background:#111411!important;background-image:none!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-primary-sidebar nav,.pkr-primary-bottom-nav)>button{
+  color:#B4C0B5!important;-webkit-text-fill-color:#B4C0B5!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-primary-sidebar nav,.pkr-primary-bottom-nav)>button :is(span,small,svg){
+  color:#B4C0B5!important;-webkit-text-fill-color:#B4C0B5!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-primary-sidebar nav,.pkr-primary-bottom-nav)>button[aria-current="page"],
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-primary-sidebar nav,.pkr-primary-bottom-nav)>button[aria-current="page"] :is(span,small,svg){
+  color:#D4EAD2!important;-webkit-text-fill-color:#D4EAD2!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-primary-sidebar .pkr-persistent-room,.pkr-primary-sidebar .pkr-primary-sidebar-footer,.pkr-primary-mobile-utility) :is(button,label,span,strong,small,svg){
+  color:#EDF1E9!important;-webkit-text-fill-color:#EDF1E9!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility) select{
+  background:#202820!important;color:#EDF1E9!important;-webkit-text-fill-color:#EDF1E9!important;border-color:#57685A!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-workspace.pkr-no-members .pkr-pc-members-count strong{
+  color:var(--ed-ink,#F2F3ED)!important;-webkit-text-fill-color:var(--ed-ink,#F2F3ED)!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-games .pkr-ed-session-actions .pkr-ed-primary{
+  background:var(--ed-accent,#A7D6B0)!important;color:var(--ed-on-accent,#14271A)!important;-webkit-text-fill-color:var(--ed-on-accent,#14271A)!important;
+ }
 }

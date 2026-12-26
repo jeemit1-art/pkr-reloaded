@@ -47,3 +47,16 @@ assert.equal(modernCards,1);assert.equal(legacyCards,1);
 assert(sample.toString().includes('@keyframes pkr-personal-sampleGlow'));
 assert(sample.toString().includes('animation:pkr-personal-sampleGlow 1s linear'));
 console.log('PASS original paint is unreachable on personal routes; room layouts use one palette; shared geometry and legacy game paint preserved.');
+
+const fs=require('node:fs'),path=require('node:path');
+const editorialFile=path.resolve(__dirname,'../src/app/pkr-editorial.css');
+const editorialSource=fs.readFileSync(editorialFile,'utf8');
+const editorial=postcss.parse(editorialSource,{from:editorialFile});
+assert(editorialSource.includes('PKR EXCLUSIVE PAINT COMPILED'),'Editorial palette explicitly owns its paint');
+transform(editorial);
+assert.equal(editorial.toString(),editorialSource,'Build compiler must not recolour scoped editorial CSS');
+assert(editorialSource.includes('--ed-accent:#A7D6B0')&&editorialSource.includes('--ed-accent:#275D42'),'Both editorial accents must survive compilation');
+for(const [fg,bg] of [['#F2F3ED','#141715'],['#A4B0A7','#141715'],['#14271A','#A7D6B0'],['#1C2921','#F7F8F4'],['#56655B','#F7F8F4'],['#FFFFFF','#275D42'],['#B4C0B5','#111411'],['#D4EAD2','#27372B']]){
+ assert(contrast(fg,bg)>=4.5,'Editorial contrast '+fg+' / '+bg);
+}
+console.log('PASS editorial build palette, paired accessible colours and unchanged legacy compiler behaviour');
