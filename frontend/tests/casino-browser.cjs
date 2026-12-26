@@ -59,7 +59,7 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
     metrics:metrics.map(el=>el.innerText.trim()),
     art:art.length,
     issues:buttons.flatMap(el=>{const r=el.getBoundingClientRect();
-     return r.width<40||r.height<43||r.left< -2||r.right>innerWidth+2||el.scrollWidth>el.clientWidth+4||el.scrollHeight>el.clientHeight+4?
+     return r.width<44||r.height<43||r.left< -2||r.right>innerWidth+2||el.scrollWidth>el.clientWidth+4||el.scrollHeight>el.clientHeight+4?
       [{name:el.textContent?.trim().slice(0,45),width:r.width,height:r.height,left:r.left,right:r.right}]:[];
     })};
   });
@@ -84,7 +84,7 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
    const action=role==='host'?games.locator('.pkr-ed-header-actions>.pkr-ed-primary'):emptyBlock.getByRole('button',{name:'View calendar',exact:true});
    await action.waitFor({state:'visible'});
    const button=await action.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,height:el.getBoundingClientRect().height}));
-   if(role==='host'){assert.equal(button.bg,'rgb(167, 214, 176)','Primary action uses sage');assert.equal(button.ink,'rgb(20, 39, 26)','Sage action uses dark ink');}
+   if(role==='host'){assert.equal(button.bg,mode==='light'?'rgb(39, 93, 66)':'rgb(167, 214, 176)','Primary action uses mode-aware sage');assert.equal(button.ink,mode==='light'?'rgb(255, 255, 255)':'rgb(20, 39, 26)','Primary action has readable ink');}
    else{assert.equal(button.bg,'rgba(0, 0, 0, 0)','Member calendar is a quiet secondary action');assert.equal(button.ink,'rgb(28, 41, 33)','Member action has readable dark text');}
    assert(button.height>=44,'Accessible action size');
    await action.click();

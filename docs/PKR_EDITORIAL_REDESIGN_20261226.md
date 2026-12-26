@@ -14,3 +14,8 @@ Host and player Home now use compact page headings, one game summary row, flat r
 ## Build-colour regression
 
 Run 51903153790: gameplay, smart-host and dashboard-overflow passed; five visual shards failed. Actual output proves the exclusive appearance compiler was converting `--ed-*` values into older blue/green semantic roles. Keep the editorial stylesheet on the existing explicit canonical paint path; declare its important-layer order, preserve the native root/body status-bar contract, pair dark shell colours with legible foregrounds, and set the directory count to mode-aware ink. Retain all safe-area, contrast, role, financial and gameplay tests. Add a compiler byte-preservation regression and actual rendered canvas/title/tab/CTA assertions. Fix the nested browser locator for the new header. No release or data change.
+
+
+## Shared-style corrections
+
+Run 51904121190 verified the intended Games palette and all 12 new Games checks. Five of eight browser shards passed, including broad viewport, installed-header, gameplay and hosting checks. Remaining failures shared four causes: RSVP tap width, outdated 1600px Home cap, light-mode duplicate muted text override and the full-dashboard payment test requiring an opaque white box despite the flat surface. Consolidate canonical legacy muted colour for remaining sections, remove Home width cap, enforce 44px RSVP touch targets, make flat payment surface explicit and verify its actual painted light ancestor with the existing contrast and record assertions. No changes to game operations or financial calculations.

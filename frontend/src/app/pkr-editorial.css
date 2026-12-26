@@ -102,8 +102,8 @@
  .pkr-ed-session-actions{justify-content:flex-end;max-width:100%}
  .pkr-ed-session-actions>label,.pkr-ed-session-actions>p{flex-basis:100%}
  .pkr-ed-session-options{grid-column:2/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
- .pkr-ed-rsvp{display:flex;gap:14px}
- .pkr-ed-rsvp button{color:var(--ed-muted,#A4B0A7)!important}
+ .pkr-ed-rsvp{display:flex;flex-wrap:wrap;gap:8px}
+ .pkr-ed-rsvp button{min-width:44px!important;min-height:44px!important;padding-inline:8px!important;color:var(--ed-muted,#A4B0A7)!important}
  .pkr-ed-manage{min-width:0}
  .pkr-ed-manage>summary,.pkr-ed-host-disclosure>summary{display:flex!important;align-items:center;gap:6px;list-style:none;cursor:pointer;min-height:44px;color:var(--ed-muted,#A4B0A7)!important;-webkit-text-fill-color:currentColor!important;background:transparent!important;border:0!important;box-shadow:none!important;font-size:14px!important}
  .pkr-ed-manage>summary::-webkit-details-marker,.pkr-ed-host-disclosure>summary::-webkit-details-marker{display:none}
@@ -314,7 +314,7 @@
   border-bottom:1px solid var(--ed-line,#303932)!important;border-radius:0!important;box-shadow:none!important;padding:0!important;
  }
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-game-navigation>button{
-  flex:0 1 auto!important;min-height:48px!important;min-width:0!important;padding:8px 0!important;
+  flex:0 1 auto!important;min-height:48px!important;min-width:44px!important;padding:8px 0!important;
   background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;
   color:var(--ed-muted,#A4B0A7)!important;-webkit-text-fill-color:var(--ed-muted,#A4B0A7)!important;
   font:550 14px/1.35 var(--font-body),Inter,sans-serif!important;white-space:nowrap!important;
@@ -363,5 +363,15 @@
  }
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ed-games .pkr-ed-session-actions .pkr-ed-primary{
   background:var(--ed-accent,#A7D6B0)!important;color:var(--ed-on-accent,#14271A)!important;-webkit-text-fill-color:var(--ed-on-accent,#14271A)!important;
+ }
+}
+
+/* Keep the full-dashboard payment section on the page, not a white tile. */
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme="light"]:not(:has(#gameScreen))
+ .pkr-dual-root:not([hidden]) .pkr-room-outstanding{
+  background:transparent!important;background-image:none!important;border:0!important;
+  border-block:1px solid var(--ed-line,#D8DED5)!important;border-radius:0!important;box-shadow:none!important;
+  padding:18px 0!important;
  }
 }
