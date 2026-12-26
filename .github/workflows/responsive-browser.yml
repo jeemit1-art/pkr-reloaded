@@ -6,6 +6,7 @@ on:
       - codex/pkr-production-protection-20261024
       - development/pkr-redesign-final-regression-20261226
       - development/pkr-editorial-workspace-20261226
+      - development/pkr-clubhouse-approved-20261226
     paths:
       - 'frontend/**'
       - '.github/workflows/responsive-browser.yml'
@@ -34,7 +35,7 @@ jobs:
           - name: dashboard-overflow
             suites: dashboard-overflow
           - name: design-primary
-            suites: tab-contrast five-page-workspace flat-standings games-archive editorial-games-browser
+            suites: tab-contrast five-page-workspace flat-standings games-archive editorial-games-browser clubhouse-route-browser
           - name: smart-host
             suites: smart-host-browser
           - name: design-secondary

@@ -18,3 +18,11 @@ for(const mode of ['dark','light']){
  const art=new Resvg(fs.readFileSync(path.join(assets,name+'.svg'),'utf8'),{fitTo:{mode:'width',value:1110}}).render();
  fs.writeFileSync(path.join(assets,name+'.png'),art.asPng());
 }
+
+// Native Clubhouse marks are generated from the same vector geometry as the web wordmark.
+for(const mode of ['dark','light']){
+ const name='pkr-clubhouse-mark-'+mode;
+ const mark=new Resvg(fs.readFileSync(path.join(assets,name+'.svg'),'utf8'),{fitTo:{mode:'width',value:88}}).render();
+ if(mark.width!==88||mark.height!==92)throw Error('Clubhouse mark dimensions changed');
+ fs.writeFileSync(path.join(assets,name+'.png'),mark.asPng());
+}

@@ -211,7 +211,15 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-guest-logo,.pkr-ro
 html[data-pkr-personal-theme="light"]:not(:has(#gameScreen)) img[src="/brand/pkr-app-wordmark.svg"]{content:url('/brand/pkr-app-wordmark-light.svg')}
 html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-brand-identity .pkr-ch-brand{padding:12px 0}
 @media(min-width:1100px){html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top),html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top) body{background:var(--ch-bg)!important}}
-@media(min-width:641px) and (max-width:850px){.pkr-ch-top-right .pkr-alert-centre{display:none!important}}
+/* Notifications remain reachable even at intermediate tablet widths. */
+@media(min-width:641px) and (max-width:850px){
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-top-inner{gap:8px!important;padding-inline:15px!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-ch-global-nav>button{padding-inline:7px!important;font-size:12px!important}
+ .pkr-ch-top-right{gap:1px}
+}
+@media(max-width:1099px){html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top{padding-top:env(safe-area-inset-top)!important}}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-entry-brand img{object-fit:contain!important}
+
 @media(max-width:640px){.pkr-ch-host-quick-links{justify-content:flex-start}.pkr-ch-feature-metrics{flex-wrap:wrap}.pkr-ch-side-section .pkr-ed-session{grid-template-columns:48px minmax(0,1fr)!important}}
 /* Tournament / live spectator / actual game canvas use fixed dark felt,
  * as the approved live feature does in both appearance modes.
@@ -228,4 +236,12 @@ html #gameScreen #bankBar{background:linear-gradient(116deg,#132d29,#14382f 52%,
 html #gameScreen :is(button,[role="button"]):focus-visible{outline:2px solid #B9EBCE!important}
 html .pkr-role-surface.pkr-tournament-display{background:#101416!important;color:#F5F7EE!important}
 html .pkr-role-surface.pkr-tournament-display .pkr-role-card{background:#14382F!important;border-color:#4a7663!important}
+}
+
+@layer pkr-clubhouse{
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-session{grid-template-columns:48px minmax(0,1fr)!important;gap:10px!important}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-session-actions{grid-column:1/-1;display:flex!important;flex-wrap:wrap;justify-content:flex-start!important;gap:8px}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-session-options{grid-column:1/-1;min-width:0}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-session-info{min-width:0;overflow-wrap:anywhere}
+html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-session-options .pkr-ed-rsvp{flex-wrap:wrap}
 }
