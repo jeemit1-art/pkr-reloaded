@@ -634,9 +634,18 @@ async function checkPersonalAppearance(page,state,label){
  const appearance=page.getByTestId('personal-appearance');
  await appearance.waitFor({state:'visible'});
  assert.match(await appearance.innerText(),/PKR identity/);
- assert.match(await appearance.innerText(),/THE NIGHT IS ON/);
+ assert.match(await appearance.innerText(),/Clubhouse uses obsidian, emerald, jade and ivory/);
  assert.equal(await appearance.locator('[data-style-option]').count(),0,'One approved PKR identity, no casino picker');
- assert.equal(await appearance.locator('img').first().getAttribute('src'),'/brand/pkr-night-logo.svg');
+ const identity=appearance.getByRole('img',{name:'PKR',exact:true});
+ await identity.waitFor({state:'visible'});
+ assert.equal(await identity.count(),1,'One approved Clubhouse wordmark in appearance settings');
+ const mark=await identity.evaluate(el=>{
+  const svg=el.querySelector('.pkr-ch-brand-symbol'),word=el.querySelector('.pkr-ch-brand-word');
+  const bounds=svg?.getBoundingClientRect();
+  return {diamond:svg?.querySelector('path')?.getAttribute('d'),word:word?.textContent,width:bounds?.width,height:bounds?.height};
+ });
+ assert.equal(mark.diamond,'M22 1.5 42.5 23 22 44.5 1.5 23Z','Approved Clubhouse symbol');
+ assert.equal(mark.word,'PKR');assert(mark.width>=28&&mark.height>=28,'Readable mark dimensions');
  await page.evaluate(()=>{
   localStorage.setItem('pkr_personal_appearance_v1','light');
   localStorage.setItem('pkr_personal_visual_style_v1','noir');
@@ -669,7 +678,7 @@ async function checkPersonalAppearance(page,state,label){
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(252, 252, 247)',route+' must use quiet charcoal navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(252, 252, 247)',route+' must use Clubhouse light navigation');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);
@@ -708,9 +717,9 @@ async function checkPersonalAppearance(page,state,label){
     width:Math.round(node.getBoundingClientRect().width),
     viewport:window.innerWidth
    }));
-   const minUsableWidth=(sizes.viewport-218)*.88;
+   const minUsableWidth=Math.min(sizes.viewport,1420)*.90;
    assert(sizes.width>=minUsableWidth,
-    route+' should fill the desktop space beside navigation, not use legacy tablet width: '+JSON.stringify(sizes));
+    route+' should fill the approved desktop content area, not use legacy tablet width: '+JSON.stringify(sizes));
   }
  }
  await page.setViewportSize(original);
