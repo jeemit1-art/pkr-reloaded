@@ -606,9 +606,9 @@ async function test(){
            surface:s.getPropertyValue('--pkr-a-surface').trim(),
            font:heading.fontFamily};
        });
-       if(summary.height<245||summary.image!=='none'||summary.background!=='rgb(21, 29, 46)'||summary.colour!=='rgb(245, 245, 239)')
-         errors.push(size.name+' game detail must retain geometry and solid branded slate: '+JSON.stringify(summary));
-       if(summary.surface.toLowerCase()!=='#151d2e'||!/(bodyfont|inter)/i.test(summary.font))
+       if(summary.height<245||summary.image!=='none'||summary.background!=='rgb(20, 56, 47)'||summary.colour!=='rgb(245, 247, 238)')
+         errors.push(size.name+' game detail must retain geometry and solid Clubhouse emerald: '+JSON.stringify(summary));
+       if(summary.surface.toLowerCase()!=='#1a2224'||!/(bodyfont|inter)/i.test(summary.font))
          errors.push(size.name+' game detail must use official surface token and bundled Inter: '+JSON.stringify(summary));
      }
      if(item.id==='install'&&size.width>=1100){
@@ -627,8 +627,8 @@ async function test(){
            overlays:['::before','::after'].map(p=>{const a=getComputedStyle(node,p);return {content:a.content,display:a.display,background:a.backgroundImage};})};
        });
        if(item.id==='insights'){
-         if(visual.colour!=='rgb(21, 29, 46)'||visual.background!=='none')
-           errors.push(size.name+' Insights must use solid branded slate header: '+JSON.stringify(visual));
+         if(visual.colour!=='rgb(20, 56, 47)'||visual.background!=='none')
+           errors.push(size.name+' Insights must use solid Clubhouse emerald header: '+JSON.stringify(visual));
          const insightsTheme=await page.locator('.pkr-vnext-insights').evaluate(node=>{
            const card=node.querySelector('.pkr-insights-kpi');
            return {background:getComputedStyle(node).backgroundColor,card:card?getComputedStyle(card).backgroundColor:null};
