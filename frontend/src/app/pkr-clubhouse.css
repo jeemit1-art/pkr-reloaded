@@ -298,3 +298,30 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-sessio
  html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-games>.pkr-ed-page-head .pkr-ed-primary{min-width:116px!important}
  html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-global-nav>button{min-height:44px!important}
 }
+
+/* Record details belong to the same theme as their originating workspace.
+ * Preserve modal geometry, focus and signed money tones. */
+@layer pkr-clubhouse{
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-record-dialog{
+  background-color:var(--pkr-personal-surface)!important;background-image:none!important;
+  color:var(--pkr-personal-ink)!important;border-color:var(--pkr-personal-line)!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-record-dialog :is(.pkr-record-panel,.pkr-record-sheet){
+  background-color:var(--pkr-personal-surface)!important;background-image:none!important;
+  color:var(--pkr-personal-ink)!important;border-color:var(--pkr-personal-line)!important;
+ }
+ /* The enabled inbox is part of the new chrome in both modes. */
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel header{
+  background:var(--pkr-personal-surface)!important;background-image:none!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel :is(header>button,nav>button){
+  background:var(--pkr-personal-raised)!important;color:var(--ch-ink)!important;-webkit-text-fill-color:var(--ch-ink)!important;border-color:var(--ch-line)!important;min-height:44px!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel nav>button[aria-pressed="true"]{
+  background:var(--ch-accent)!important;color:var(--ch-accent-ink)!important;-webkit-text-fill-color:var(--ch-accent-ink)!important;border-color:var(--ch-accent)!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-panel :is(.pkr-alert-item-actions button,footer button){
+  color:var(--ch-accent)!important;-webkit-text-fill-color:var(--ch-accent)!important;min-height:44px!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-alert-item.unread{border-left-color:var(--ch-accent)!important}
+}

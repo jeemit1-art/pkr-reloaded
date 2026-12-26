@@ -347,7 +347,7 @@ async function checkPlayers(page,label){
  await roster.locator('.pkr-member-history-link').first().click();await loadedSheet(page);
  const sheet=page.locator('.pkr-record-dialog');
  assert(await sheet.evaluate(element=>element.matches(':modal')),'Record details must be native modal');
- assert.equal(await colour(sheet,'backgroundColor'),'rgb(26, 34, 36)','Record sheets must use PKR dark slate');
+ assert.equal(await colour(sheet,'backgroundColor'),'rgb(26, 34, 36)','Record sheets must use the canonical Clubhouse dark surface');
  assert.equal(await sheet.locator('.pkr-record-row').count(),2);
  for(const [tone,value] of [['positive','+$75'],['negative','-$25']]){
   const amount=sheet.locator('.pkr-record-row b[data-money-tone="'+tone+'"]');

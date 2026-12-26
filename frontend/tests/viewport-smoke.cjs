@@ -837,10 +837,10 @@ async function test(){
        if(!await page.locator('#gameScreen #backBtn').isVisible())
          errors.push(size.name+' gameplay back-to-room control unavailable');
        const liveCanvas=await page.evaluate(()=>({body:getComputedStyle(document.body).backgroundColor,image:getComputedStyle(document.body).backgroundImage}));
-       if(liveCanvas.body!=='rgb(8, 19, 36)'||liveCanvas.image!=='none')
+       if(liveCanvas.body!=='rgb(16, 20, 22)'||liveCanvas.image!=='none')
          errors.push(size.name+' live-game page canvas changed: '+JSON.stringify(liveCanvas));
        const chrome=await page.locator('#gameScreen .topbar').evaluate(node=>getComputedStyle(node).backgroundColor);
-       if(chrome!=='rgb(16, 20, 22)')errors.push(size.name+' live table header should use the Lounge navy surface: '+chrome);
+       if(chrome!=='rgb(16, 20, 22)')errors.push(size.name+' live table header should use the approved Clubhouse obsidian surface: '+chrome);
        const share=page.locator('#gameScreen #publishBtn');
        if(!await share.isVisible())errors.push(size.name+' live game Share action is hidden');
        const shareColour=await share.evaluate(el=>getComputedStyle(el).color);
