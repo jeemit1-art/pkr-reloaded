@@ -1,0 +1,24 @@
+name: PKR hosting parity review (no deployment)
+on:
+  push:
+    branches: [verification/pkr-hosting-parity-20261226]
+permissions:
+  contents: read
+jobs:
+  observed-schema-gameplay:
+    if: github.repository == 'jeemit1-art/pkr-reloaded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: python3 worker/scripts/check-live-schema-parity.py
+      - working-directory: worker
+        run: npm ci --no-audit --no-fund
+      - working-directory: worker
+        run: npx --no-install vitest run tests/hosting-parity.test.mjs
