@@ -20,7 +20,7 @@ for(const action of ['onQuickSeat','onRsvpSettings','onCancel','onDelete','onWat
 }
 const archive=read('src/components/GamesArchive.tsx');
 assert(games.includes('p.settled.slice()')&&games.includes('unfinished={p.unfinished}')&&archive.includes('[...completed,...unfinished]')&&archive.includes('gameIds:games.map(g=>g.id)'),'Game archive must use actual records');
-assert(games.includes("p.onRsvp(game.id,'yes')"),'RSVP must use the existing authorisation path');
+assert(games.includes("(['yes','maybe','no'] as const)")&&games.includes('p.onRsvp(g.id,choice)'),'RSVP must use the existing authorisation path');
 assert(!games.includes('/images/casino/'),'No casino stock art in the official Games composition');
 assert(!games.includes('pkr-cf-hero-photo'),'No scenic hero image in active Games');
 assert(!games.includes('pkr-no-ticket-index'),'Decorative numbered ticket must not return');

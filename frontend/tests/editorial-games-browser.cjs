@@ -1,0 +1,77 @@
+'use strict';
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {BASE,API,FIXED_TIME,room,upcoming,liveGame,settled,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
+const output='artifacts/editorial-games';fs.mkdirSync(output,{recursive:true});
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const role of ['host','member'])for(const theme of ['dark','light'])for(const width of [390,768,1440]){
+   const fixture=createFixture();fixture.state.role=role;
+   const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',timezoneId:'Australia/Brisbane'});
+   try{
+    await context.addInitScript(({storage,theme})=>{
+     for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);
+     localStorage.setItem('pkr_personal_visual_style_v1','private-club');
+     localStorage.setItem('pkr_personal_theme_v1',theme);
+    },{storage:initialStorage,theme});
+    const page=await context.newPage();await page.clock.setFixedTime(new Date(FIXED_TIME));page.setDefaultTimeout(18000);
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    const gameRows=[liveGame,upcoming,...settled];
+    await context.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url());
+     if(url.origin===BASE)return route.continue();
+     if(url.origin!==API)return route.abort();
+     let code=200,data;
+     try{if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'}});
+      if(req.method()!=='GET')throw Error('Unexpected write');
+      data=url.pathname==='/events/'+room.id+'/games'?gameRows:fixture.resolve(url,req.method(),req.postData());
+     }catch(e){code=404;data={error:String(e)};}
+     await route.fulfill({status:code,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization'},body:JSON.stringify(data)});
+    });
+    await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
+    const root=page.getByTestId('private-club-games');await root.waitFor();
+    const live=root.getByRole('region',{name:'Live games',exact:true});
+    const next=root.getByRole('region',{name:'Upcoming games',exact:true});
+    await live.waitFor();await next.waitFor();
+    assert(await live.getByRole('button',{name:role==='host'?'Open live table':liveGame.live_token?'Watch live':'View live game',exact:true}).isVisible());
+    assert.equal(await root.getByRole('heading',{name:'Games',exact:true}).count(),1);
+    assert.equal(await root.getByRole('button',{name:'Schedule game',exact:true}).count(),role==='host'?1:0);
+    assert.equal(await root.locator('.pkr-no-games-hero,.pkr-cf-game-ticket,.pkr-cf-hero-metrics').count(),0);
+    assert.equal(await root.getByTestId('games-history-workspace').count(),0,'No archive or statistics in Current view');
+    const start=root.getByTestId('start-game-'+upcoming.id);
+    assert.equal(await start.count(),role==='host'?1:0);
+    if(role==='host'){
+     assert(await start.isVisible());
+     const manage=next.locator('.pkr-ed-manage');assert.equal(await manage.evaluate(e=>e.open),false);
+     await manage.locator('summary').click();
+     for(const label of ['RSVP settings','Quick seat','Cancel game','Delete'])assert(await manage.getByRole('button',{name:label,exact:true}).isVisible());
+     await manage.locator('summary').click();
+    }
+    const geometry=await root.evaluate(el=>{
+     const s=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect(),header=el.querySelector('.pkr-ed-page-head');
+     return {page:document.documentElement.scrollWidth-innerWidth,root:el.scrollWidth-el.clientWidth,headerBg:s(header).backgroundColor,
+      headerShadow:s(header).boxShadow,headerBorder:s(header).borderTopWidth,
+      live:box(el.querySelector('[aria-label="Live games"]')).top,upcoming:box(el.querySelector('[aria-label="Upcoming games"]')).top,
+      rows:[...el.querySelectorAll('.pkr-ed-session')].map(e=>({background:s(e).backgroundColor,radius:s(e).borderRadius,shadow:s(e).boxShadow,overflow:e.scrollWidth-e.clientWidth}))};
+    });
+    assert(geometry.live<geometry.upcoming,'Live sessions must appear first');
+    assert(geometry.page<=3&&geometry.root<=3,'Horizontal overflow '+JSON.stringify(geometry));
+    assert.equal(geometry.headerBg,'rgba(0, 0, 0, 0)');assert.equal(geometry.headerBorder,'0px');assert.equal(geometry.headerShadow,'none');
+    for(const row of geometry.rows){assert.equal(row.background,'rgba(0, 0, 0, 0)');assert.equal(row.radius,'0px');assert.equal(row.shadow,'none');assert(row.overflow<=3);}
+    await page.evaluate(()=>document.fonts.ready);
+    await page.screenshot({path:output+'/'+role+'-'+theme+'-'+width+'.png',fullPage:true,animations:'disabled'});
+    await root.getByRole('group',{name:'Session view'}).getByRole('button',{name:/History/}).click();
+    const history=root.getByTestId('games-history-workspace');await history.waitFor();
+    assert.equal(await history.getByRole('region',{name:'Club activity'}).count(),0);
+    await history.getByRole('button',{name:'Show attendance insights'}).click();
+    assert(await history.getByRole('region',{name:'Club activity'}).isVisible());
+    await history.getByRole('button',{name:'Hide attendance insights'}).click();
+    assert.equal(await history.getByRole('region',{name:'Club activity'}).count(),0);
+    assert.deepEqual(errors,[]);assert.equal(fixture.state.writes.length,0);
+    console.log('PASS editorial Games',role,theme,width,JSON.stringify(geometry));
+   }finally{await context.close();}
+  }
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

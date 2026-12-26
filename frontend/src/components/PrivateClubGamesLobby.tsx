@@ -43,7 +43,7 @@ export default function PrivateClubGamesLobby(p:Props){
      {active?<button type="button" className="pkr-ed-primary" onClick={()=>p.isHost?p.onOpenTable(g.id):g.live_token?p.onWatch(g.id):details()}>{p.isHost?'Open live table':g.live_token?'Watch live':'View live game'}<PkrGlyph name="chevron-right" size={17}/></button>:
       p.isHost?<StartGameButton key={g.id} gameId={g.id} status={g.status} canManage={p.isHost} className="pkr-ed-primary"/>:
       <button type="button" className="pkr-ed-primary" onClick={()=>p.onRsvp(g.id)}>My RSVP<PkrGlyph name="chevron-right" size={17}/></button>}
-     <button type="button" className="pkr-ed-secondary" onClick={()=>p.onShare(g.id)}>{active?'Session details':p.isHost?'Manage RSVPs':'Invitations'}</button>
+     <button type="button" className="pkr-ed-secondary" onClick={()=>active?details():p.onShare(g.id)}>{active?'Session details':p.isHost?'Manage RSVPs':'Invitations'}</button>
     </div>
     {!active&&<div className="pkr-ed-session-options">
      <div className="pkr-ed-rsvp" aria-label="Open RSVP response form">
@@ -83,7 +83,6 @@ export default function PrivateClubGamesLobby(p:Props){
     </div>}
    </section>
    {p.unfinished.length>0&&<div className="pkr-ed-review"><PkrGlyph name="history" size={21}/><div><strong>{p.unfinished.length} past {p.unfinished.length===1?'game needs':'games need'} review</strong><p>Saved records are preserved. These games are not counted as live.</p></div><button type="button" className="pkr-ed-secondary" onClick={()=>setView('history')}>Review history <PkrGlyph name="chevron-right" size={16}/></button></div>}
-   <div className="pkr-ed-bottom-link"><button type="button" className="pkr-ed-link" onClick={()=>setView('history')}>View past games <PkrGlyph name="chevron-right" size={17}/></button></div>
   </>:<GamesArchive key={p.roomId+':history'} roomId={p.roomId} initialFilter="all" compact completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>}
  </section>
 }

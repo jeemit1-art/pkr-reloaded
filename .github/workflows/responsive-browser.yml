@@ -34,7 +34,7 @@ jobs:
           - name: dashboard-overflow
             suites: dashboard-overflow
           - name: design-primary
-            suites: five-page-workspace tab-contrast flat-standings games-archive
+            suites: five-page-workspace tab-contrast flat-standings games-archive editorial-games-browser
           - name: smart-host
             suites: smart-host-browser
           - name: design-secondary

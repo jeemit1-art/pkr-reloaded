@@ -50,7 +50,7 @@ const appWordmark=read(brand+'pkr-app-wordmark.svg');
 assert.deepEqual(pathsOf(appWordmark),pathsOf(approvedCompact).slice(1,5),'Flat app mark must retain all original P, spade, K and R geometry');
 assert(!appWordmark.includes('linearGradient')&&!appWordmark.includes('THE NIGHT IS ON'),'No decorative swooshes or tiny campaign tagline in app chrome');
 assert(!nav.includes('<strong>PKR</strong>')&&!nav.includes('pkr-no-mobile-wordmark'),'No hand-built white PKR substitutes in app shell');
-assert(empty.includes('pkr-workspace-empty-symbol')&&!empty.includes('pkr-powerplay-lockup--empty'),'Empty state must show a functional icon, not a repeated brand billboard');
+assert(empty.includes('pkr-ed-empty')&&empty.includes('PkrGlyph name="schedule"')&&!empty.includes('pkr-powerplay-lockup--empty'),'Empty state must show a functional icon, not a repeated brand billboard');
 const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');
 assert(compact.includes('url(#silver)')&&compact.includes('url(#blue)')&&compact.includes('url(#lime)'),'Mobile letters must keep the three approved colours');
 assert(!compact.includes('THE NIGHT IS ON'),'Compact header should not shrink the tagline to unreadable sizes');
