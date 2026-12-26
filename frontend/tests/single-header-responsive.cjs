@@ -442,7 +442,7 @@ async function check(engine,size){
         footerColour:f.backgroundColor,footerPadding:parseFloat(f.paddingBottom),footerPosition:f.position,
         footerTop:footer.getBoundingClientRect().top,footerBottom:footer.getBoundingClientRect().bottom};
     },{safeTop:size.safeTop||0,safeBottom:size.safeBottom||0});
-    assert(Math.abs(masks.height-(66+(size.safeTop||0)))<=1,'Safe area must be reserved once: '+JSON.stringify(masks));
+    assert(Math.abs(masks.height-(64+(size.safeTop||0)))<=1,'Safe area must be reserved once: '+JSON.stringify(masks));
     assert(masks.paddingTop>=(size.safeTop||0)&&masks.accountTop>=(size.safeTop||0)+8,'Header controls intrude into status bar');
     assert.equal(masks.colour,'rgb(13, 20, 36)','The fixed PKR header must be opaque charcoal');
     assert.equal(masks.cap,'rgb(13, 20, 36)','Native inset cap must match the PKR header');

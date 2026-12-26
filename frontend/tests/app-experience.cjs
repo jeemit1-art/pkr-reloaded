@@ -408,7 +408,7 @@ async function run(){
       const gamesView=page.getByTestId('private-club-games');
       await gamesView.waitFor({state:'visible',timeout:15000});
       assert(await gamesView.locator('[data-pkr-session]').first().isVisible(),'Real upcoming game must be accessible');
-      assert(await gamesView.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]').isVisible(),'Host scheduling must remain accessible');
+      await gamesView.getByRole('button',{name:'Schedule game',exact:true}).waitFor({state:'visible'});
       const extras=page.getByRole('navigation',{name:'Games sections',exact:true});
       for(const name of ['Sessions','History','Calendar','RSVPs & Sharing']){
         assert(await extras.getByRole('button',{name,exact:true}).isVisible(),'Canonical Games section unavailable: '+name);
