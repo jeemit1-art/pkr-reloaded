@@ -297,7 +297,7 @@ async function test(){
          pass:!!pass&&pass.getBoundingClientRect().height>=44,mark:pass?.querySelector('img')?.getAttribute('src'),
          payments:!!document.querySelector('[data-workspace="host-home"] button[aria-label="View underlying records: Outstanding payments"]')};
        });
-       if(brand.blue!=='rgba(0, 0, 0, 0)'||brand.title.trim()!=='Home'||brand.action!=='rgb(199, 255, 58)'||
+       if(brand.blue!=='rgba(0, 0, 0, 0)'||brand.title.trim()!=='Game night'||brand.action!=='rgb(199, 255, 58)'||
           brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark||!brand.payments)
          errors.push(size.name+' PKR host banner, game pass and functional record cards regressed: '+JSON.stringify(brand));
        await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
@@ -362,6 +362,8 @@ async function test(){
            await page.locator('[data-testid="private-club-results"]').waitFor({state:'visible'});
            await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
            await page.locator('[data-pkr-results-player]').first().waitFor({state:'visible',timeout:15000});
+           if(await page.locator('[data-pkr-results-player]').count()!==Math.min(5,leaders.length))errors.push(size.name+' Live Poker overview lost leading players');
+           await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'Standings',exact:true}).click();
            if(await page.locator('[data-pkr-results-player]').count()!==leaders.length)
              errors.push(size.name+' Live Poker lost ranked players');
            if(await page.getByRole('region',{name:'Club leaderboard',exact:true}).count()!==1)
@@ -987,7 +989,7 @@ async function test(){
          errors.push(size.name+' Players tab did not open the member roster');
        if(await page.getByLabel('Member notification registrations').count())
          errors.push(size.name+' settings are still in Players');
-       const inviteChoice=page.getByRole('button',{name:/Invite & QR/});
+       const inviteChoice=page.getByRole('button',{name:'Invitations',exact:true});
        await inviteChoice.click();
        if(!await page.locator('[data-testid="member-invite"]').isVisible())
          errors.push(size.name+' private invitations missing from Players');
@@ -998,6 +1000,7 @@ async function test(){
        if(size.width>=1100){
          await page.getByRole('button',{name:'+ Invite Member by Mobile'}).click();
          await page.getByLabel('WhatsApp mobile number').waitFor({state:'visible',timeout:5000});
+         await page.getByRole('button',{name:'Close invitation'}).click();
          await page.getByRole('button',{name:'Directory',exact:true}).click();
          await page.locator('[data-testid="member-roster"]').waitFor({state:'visible'});
        }
@@ -1062,6 +1065,10 @@ async function test(){
           await page.waitForFunction(()=>window.scrollY<=24,null,{timeout:3000});
         }
 
+        if(size.name!=='landscape-phone'){
+          if(await page.locator('[data-pkr-results-player]').count()!==Math.min(5,leaders.length))errors.push(size.name+' Command Centre overview lost leading players');
+          await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'Standings',exact:true}).click();
+        }
         if(await page.locator('[data-pkr-results-player]').count()!==leaders.length)
           errors.push(size.name+' Command Centre lost ledger players');
         const resultsPaint=await page.locator('[data-testid="private-club-results"]').evaluate(node=>{

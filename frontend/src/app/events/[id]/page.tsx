@@ -118,6 +118,9 @@ export default function EventPage() {
   const [phoneBusy,setPhoneBusy]=useState(false);
   const [phoneError,setPhoneError]=useState('');
   const [phoneShare,setPhoneShare]=useState<{whatsapp_url:string;url:string;name:string;purpose?:'invite'|'recovery'|'rejoin'}|null>(null);
+  const [v5InviteOpen,setV5InviteOpen]=useState(false);
+  const [v5InviteFilter,setV5InviteFilter]=useState<'all'|'active'|'closed'>('all');
+  useEffect(()=>{if(phoneShare)setV5InviteOpen(false)},[phoneShare]);
   const [selectedInviteGameId,setSelectedInviteGameId]=useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [form, setForm] = useState({scheduled_at:'',location:'',notes:'',seats:'9',game_password:'',repeat:'none',format:'cash',small_blind:'',big_blind:'',starting_chips:''});
@@ -638,12 +641,12 @@ export default function EventPage() {
           }}/>}
         {/* ── Members tab ── */}
         {tab==='members' && (
-          <div className={ms.root} data-workspace="players" data-section={activeMemberSection}>
+          <div className={ms.root+' v5-reference v5-players'} data-workspace="players" data-section={activeMemberSection}>
             <PrivateClubMembersHero club={event.name} members={event.members||[]}/>
             <nav className={ms.tabs} aria-label="Members quick actions">
               {([
                 {id:'roster',text:'Directory',icon:'members',visible:true},
-                {id:'invite',text:'Invite & QR',icon:'qr',visible:isGroupOwner},
+                {id:'invite',text:'Invitations',icon:'qr',visible:isGroupOwner},
                 {id:'requests',text:'Approvals'+(joinRequests.length?' ('+joinRequests.length+')':''),icon:'shield-check',visible:isGroupOwner},
               ] as const).filter(action=>action.visible).map(action=>
                 <button type="button" key={action.id} aria-current={activeMemberSection===action.id?'page':undefined}
@@ -662,16 +665,17 @@ export default function EventPage() {
             </div>}
            {isGroupOwner&&joinRequests.length>0&&<section className={ms.section} aria-label="Pending join requests" data-testid="member-approvals"><h2> Pending join requests ({joinRequests.length})</h2><p>Verify the person before approving. A WhatsApp link does not verify phone ownership.</p>{joinRequests.map(r=><div key={r.id} className={ms.approvalRow}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
            </div>
-           <div className={ms.subpage} data-member-section="invite" hidden={activeMemberSection!=='invite'}>
+           <div className={ms.subpage+' v5-invite-centre'} data-member-section="invite" hidden={activeMemberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
             {isGroupOwner&&<section data-testid="member-invite" className={ms.section}>
-              <div className={ms.sectionHead}><div><h2>Invite a player</h2><p className={ms.caption}>New membership · Personal invitation</p></div><span className={ms.caption}>Host approval required</span></div>
+              <div className="v5-invite-intro"><div><span className="v5-eyebrow">Private club access</span><h2>Invite a new player</h2><p>Send a private invitation by WhatsApp or QR, then review their request to join.</p><WorkspaceAction kind="primary" icon="user-add" onClick={()=>setV5InviteOpen(true)}>New player invitation</WorkspaceAction></div><span className="v5-invite-emblem"><PkrGlyph name="qr" size={32}/></span></div>
+              {v5InviteOpen&&!phoneShare&&<AppDialog className="modal-overlay" aria-label="New player invitation" onDismiss={()=>{if(!phoneBusy)setV5InviteOpen(false)}} onClick={e=>{if(e.target===e.currentTarget&&!phoneBusy)setV5InviteOpen(false)}}><div className="modal-sheet v5-invite-sheet"><div className="v5-section-heading"><h2>New player invitation</h2><button type="button" className="v5-icon-btn" aria-label="Close invitation" disabled={phoneBusy} onClick={()=>setV5InviteOpen(false)}><PkrGlyph name="close"/></button></div>
               <details className={ms.recovery}>
                 <summary style={{fontWeight:700,color:'var(--gold)',fontSize:13,cursor:'pointer'}}>
                   Existing player unable to log in?
                 </summary>
                 <p style={{fontSize:12,color:'var(--ivory)',lineHeight:1.65,marginTop:10}}>
-                  Find their existing entry in <strong>Your private contacts</strong> below and select <strong>Recover access</strong>.
+                  Find their existing entry in <strong>Invitation activity</strong> below and select <strong>Recover access</strong>.
                   Send their personal WhatsApp recovery link and approve their request in the Members requests area.
                   This restores their original PKR account, history and settlements.
                 </p>
@@ -701,8 +705,9 @@ export default function EventPage() {
               </WorkspaceAction></div>
               {phoneError&&<p role="alert" style={{fontSize:12,marginTop:12,color:'var(--amber)'}}>{phoneError}</p>}
               <p className={ms.caption}>WhatsApp opens on your device; PKR does not automatically send messages to contacts.</p>
+              </div></AppDialog>}
               </section>}
-              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><h2>Your private contacts</h2><span className={ms.caption}>{phoneContacts.length} saved</span></div>
+              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><div><h2>Invitation activity</h2><p className={ms.caption}>{phoneContacts.length} saved contacts · {joinRequests.length} awaiting approval</p></div><label className="v5-invite-filter">Show<select aria-label="Filter invitation activity" value={v5InviteFilter} onChange={e=>setV5InviteFilter(e.target.value as 'all'|'active'|'closed')}><option value="all">All</option><option value="active">Active</option><option value="closed">Closed</option></select></label></div>
               {phoneContacts.length>0?<div className={ms.contactList}>
                 {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Game invitations for existing members:
                   <select aria-label="Game to invite members to" value={selectedGameId||''}
@@ -727,21 +732,19 @@ export default function EventPage() {
                     // Roster membership, not a stale invite flag, determines Joined.
                     const joined=contact.returning===undefined&&!!contact.user_id&&(event.members||[]).some((member:any)=>member.id===contact.user_id);
                     return {...contact,status:joined?'joined':contact.status};
-                  }).filter(contact=>section==='joined'?contact.status==='joined':section==='former'?contact.status==='removed':contact.status!=='joined'&&contact.status!=='removed');
+                  }).filter(contact=>{const closed=['joined','removed','expired'].includes(contact.status);return v5InviteFilter==='all'||(v5InviteFilter==='closed'?closed:!closed);}).filter(contact=>section==='joined'?contact.status==='joined':section==='former'?contact.status==='removed'||contact.status==='expired':!['joined','removed','expired'].includes(contact.status));
                   if(!contacts.length)return null;
-                  return <section key={section} aria-label={section==='joined'?'Joined players':section==='former'?'Former members':'Outstanding invitations'} style={{marginTop:14}}>
-                  <h3 style={{fontSize:14,fontWeight:800,marginBottom:6,color:'var(--white)'}}>{section==='joined'?'Joined players':section==='former'?'Former members':'Outstanding invitations'} · {contacts.length}</h3>
-                  {contacts.map(contact=><div key={contact.id} style={{padding:'12px 0',borderTop:'1px solid var(--border-sub)',
-                  display:'flex',alignItems:'center',flexWrap:'wrap',gap:8}}>
-                  <div style={{flex:1,minWidth:140}}>
-                    <div style={{fontSize:14,fontWeight:750}}>{contact.display_name}</div>
+                  return <section key={section} aria-label={section==='joined'?'Joined players':section==='former'?'Closed invitations':'Outstanding invitations'} style={{marginTop:14}}>
+                  <h3 style={{fontSize:14,fontWeight:800,marginBottom:6,color:'var(--white)'}}>{section==='joined'?'Joined players':section==='former'?'Closed invitations':'Outstanding invitations'} · {contacts.length}</h3>
+                  {contacts.map(contact=><div key={contact.id} className="v5-invite-row">
+                  <div className="v5-invite-identity"><span className="v5-invite-avatar" aria-hidden="true">{contact.display_name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><div><strong>{contact.display_name}</strong>
                     <div style={{fontSize:11,color:'var(--muted)'}}>{contact.phone} · {contact.status==='joined'?'Joined'
                       :contact.status==='approved_awaiting_member'?'Approved — waiting for player to finish joining'
                       :contact.status==='awaiting_host_approval'?'Waiting for host approval'
                       :contact.status==='removed'?'Access removed — original account retained'
                       :contact.status==='expired'?'Invitation expired — send a fresh link'
-                      :'Invitation sent — not yet joined'}</div>
-                  </div>
+                       :'Personal link created — not yet joined'}</div>
+                  </div></div>
                   {contact.status!=='joined'&&!contact.user_id&&<button type="button" className="btn btn-outline"
                     style={{fontSize:10,padding:'7px 9px'}} disabled={phoneBusy}
                     onClick={()=>{setContactToLink({id:contact.id,name:contact.display_name});setLinkMemberId('');setLinkError('');}}>
@@ -964,8 +967,8 @@ export default function EventPage() {
               </details>}
             {isGroupOwner && (
               <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-                <button className="btn btn-outline" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('member');focusMemberSection('invite');window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Invite Member by Mobile</button>
-                <button className="btn btn-ghost" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('cohost');focusMemberSection('invite');window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Co-host by Mobile</button>
+                <button className="btn btn-outline" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('member');focusMemberSection('invite');setV5InviteOpen(true);window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Invite Member by Mobile</button>
+                <button className="btn btn-ghost" style={{flex:1,fontSize:12}} onClick={()=>{setPhoneRole('cohost');focusMemberSection('invite');setV5InviteOpen(true);window.setTimeout(()=>document.getElementById('pkr-mobile-name')?.focus(),120);}}>+ Co-host by Mobile</button>
                 {leaders.length>1&&<button className="btn btn-ghost" style={{width:'100%',fontSize:12,marginTop:4,color:'var(--amber)',borderColor:'var(--pkr-personal-warning-line)'}} onClick={()=>{
                     setMergeFrom('');setMergeTo('');setMergeConfirmed(false);setMergeMsg('');
                     setMergeLinks([]);setShowMerge(true);
