@@ -44,7 +44,6 @@ import './pkr-privateclub.css';
 // Distinct Vegas floor design and sharp, readable iOS typography; scoped to Private Casino Club.
 import './pkr-vegas-floor.css';
 // Keep compact member cards usable in all saved appearance themes.
-import './pkr-member-directory.css';
 // Private Casino Club: explicit light and dark variants; keep live table unchanged.
 import './pkr-privateclub-light.css';
 // Shared real player avatars and readable fallbacks across every saved appearance.
