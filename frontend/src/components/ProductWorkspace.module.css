@@ -136,3 +136,5 @@
 .barTrack{position:relative;display:block;background:linear-gradient(to bottom,var(--pkr-personal-raised) 0 49.7%,var(--pkr-personal-line) 49.7% 50.3%,var(--pkr-personal-raised) 50.3% 100%)}
 .barTrack i{position:absolute;bottom:50%;left:50%;transform:translateX(-50%);border-radius:5px 5px 0 0}
 .barTrack[data-direction=negative] i{bottom:auto;top:50%;border-radius:0 0 5px 5px}
+
+.rankChip{display:grid;place-items:center;min-width:19px;min-height:27px;border:1px solid;border-radius:6px}

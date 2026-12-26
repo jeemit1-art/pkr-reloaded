@@ -300,3 +300,10 @@
   border-bottom:3px solid var(--pkr-personal-accent)!important;
  }
 }
+
+/* Existing global light paint must not override the dark V5 feature surface.
+ * Use the canonical paired foreground tokens in the existing important layer. */
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-workspace-feature="true"] [data-pkr-feature-title]{color:var(--pkr-personal-on-dark)!important;-webkit-text-fill-color:var(--pkr-personal-on-dark)!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-workspace-feature="true"] [data-pkr-feature-caption]{color:var(--pkr-personal-on-dark-muted)!important;-webkit-text-fill-color:var(--pkr-personal-on-dark-muted)!important}
+}
