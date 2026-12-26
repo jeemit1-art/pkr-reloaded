@@ -190,3 +190,22 @@ html[data-pkr-personal-theme="light"]{--v5-bg:#f5f3ec;--v5-nav:#fff;--v5-panel:#
  html.pkr-game-night[data-pkr-personal-theme]:has(.v5-desktop-topbar) .pkr-alert-bell-word{display:none!important}
 }
 @media(max-width:700px){.v5-session-art{width:60%;opacity:.18}.v5-session-feature{min-height:0}.v5-account-page .pkr-settings-workspace{gap:14px}}
+
+/* Second-pass audit: preserve original record actions and exact compact artwork. */
+html[data-pkr-personal-theme="light"] :is(.v5-side,.v5-mobile-topbar) img.pkr-powerplay-on-dark{display:none!important}
+html[data-pkr-personal-theme="dark"] :is(.v5-side,.v5-mobile-topbar) img.pkr-powerplay-on-light{display:none!important}
+.v5-club-record-breakdown{min-width:0;color:var(--v5-muted);margin-top:-10px}
+.v5-club-record-breakdown summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:12px;font-weight:650}
+.v5-club-record-breakdown .v5-result-metrics{margin:0 0 18px}
+@layer pkr-flush-final{
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-side .pkr-powerplay-lockup--sidebar{width:105px!important;height:36px!important;aspect-ratio:1110/385!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-side .v5-brand-block{gap:0!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-side .v5-brandline{margin-top:8px}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.v5-side,.v5-mobile-topbar,.v5-desktop-topbar,.v5-bottomnav,.v5-reference) :is(button,a,select,summary):focus-visible{outline:2px solid var(--v5-active)!important;outline-offset:3px}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-side .v5-club-copy strong{font-size:12px!important;color:var(--v5-ink)!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-side .v5-club-copy small{font-size:10px!important;color:var(--v5-muted)!important}
+ @media(max-width:1099px){
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-mobile-topbar .v5-brand{flex:0 0 78px!important;width:78px!important;min-width:78px!important;max-width:78px!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-mobile-topbar .v5-icon-btn{flex:0 0 37px!important}
+ }
+}

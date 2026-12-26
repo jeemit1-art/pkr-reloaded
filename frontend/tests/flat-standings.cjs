@@ -24,7 +24,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
  });
  const page=await ctx.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
-  await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
+  await page.goto(BASE+'/results?view=standings&room='+room.id,{waitUntil:'domcontentloaded'});
   const list=page.getByRole('region',{name:'Club leaderboard',exact:true});
   await list.waitFor({state:'visible'});
   await list.locator('[data-pkr-results-player]').first().waitFor();
@@ -70,7 +70,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
   const dialog=page.locator('dialog.pkr-record-dialog[open]');await dialog.waitFor();assert(await dialog.locator('h2').isVisible());
   await dialog.getByRole('button',{name:'Close record details'}).click();await dialog.waitFor({state:'hidden'});
-  await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});await list.waitFor();
+  await page.goto(BASE+'/results?view=standings&room='+room.id,{waitUntil:'domcontentloaded'});await list.waitFor();
   const search=list.getByRole('searchbox',{name:'Search results by player'});await search.fill('Christopher Montgomery');
   const rows=list.locator('[data-pkr-results-player]');
   await rows.first().waitFor();assert.equal(await rows.count(),1,'Search must still work');

@@ -33,7 +33,7 @@ try{for(const role of ['host','cohost','member'])for(const theme of ['dark','lig
   }else assert.equal(await person.getByRole('button',{name:'Edit player profile for Jordan Lee'}).count(),0);
   await page.evaluate(()=>{window.scrollTo(0,0);document.body.scrollTop=0});await page.screenshot({path:out+'/'+label+'-directory.png',fullPage:true,animations:'disabled'});
   if(role==='host'){
-   await nav.getByRole('button',{name:'Invite & QR',exact:true}).click();const invite=root.getByTestId('member-invite');await invite.waitFor();assert(!await roster.isVisible());
+   await nav.getByRole('button',{name:'Invitations',exact:true}).click();const invite=root.getByTestId('member-invite');await invite.waitFor();assert(!await roster.isVisible());await invite.getByRole('button',{name:'New player invitation',exact:true}).click();
    assert(await invite.getByRole('button',{name:'Generate QR & WhatsApp invitation'}).isDisabled());await invite.getByLabel('Player name',{exact:true}).fill('Synthetic Guest');await invite.getByLabel('WhatsApp mobile number').fill('0491570156');assert(await invite.getByRole('button',{name:'Generate QR & WhatsApp invitation'}).isEnabled());
    assert(await root.getByRole('region',{name:'Private contacts'}).isVisible());await page.screenshot({path:out+'/'+label+'-invite.png',fullPage:true,animations:'disabled'});
    await nav.getByRole('button',{name:/Approvals/}).click();const pending=root.getByRole('region',{name:'Pending join requests'});await pending.waitFor();assert(await pending.getByText('Robin West',{exact:true}).isVisible());assert(await pending.getByRole('button',{name:'Approve',exact:true}).isVisible());assert(!await invite.isVisible());

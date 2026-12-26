@@ -47,8 +47,8 @@ export default function PrivateClubHostHome(p:Props){
    {p.canInvite&&<button type="button" className={styles.queueRow+' v5-queue-row'} onClick={p.onInvite}><span className="v5-queue-icon"><PkrGlyph name="user-add" size={20}/></span><span><strong>Player invitations</strong><small>Membership, approvals and recovery</small></span><PkrGlyph name="chevron-right" size={17}/></button>}
   </section></div>
   <section className="v5-summary-strip" aria-label="Club overview">
-   <button type="button" onClick={p.onMembers}><small>Club members</small><strong>{typeof p.room.member_count==='number'?p.room.member_count:'—'}</strong><span>Active roster</span></button>
-   <button type="button" onClick={p.onResults}><small>Games played</small><strong>{p.history?.length??'—'}</strong><span>Saved settled games</span></button>
+   <RecordMetric bare request={{kind:'members',title:'Club members',roomId:p.room.id}}><small>Club members</small><strong>{typeof p.room.member_count==='number'?p.room.member_count:'—'}</strong><span>Active roster</span></RecordMetric>
+   <RecordMetric bare request={{kind:'games',title:'Completed games',roomId:p.room.id,filter:'settled'}}><small>Games played</small><strong>{p.history?.filter(g=>g.status==='settled').length??'—'}</strong><span>Saved settled games</span></RecordMetric>
    <button type="button" onClick={p.onCalendar}><small>Next game</small><strong>{p.upcoming?.[0]?datePart(p.upcoming[0].scheduled_at,{day:'2-digit',month:'short'}):game&&!done&&!live?datePart(game.scheduled_at,{day:'2-digit',month:'short'}):'—'}</strong><span>View calendar</span></button>
    <button type="button" onClick={p.onPayments}><small>Outstanding</small><strong>{paymentReady||paymentPartial&&p.payments.length?p.paymentLabel:'—'}</strong><span>{paymentCaption}</span></button>
   </section>
