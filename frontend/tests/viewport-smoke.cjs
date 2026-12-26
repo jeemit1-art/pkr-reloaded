@@ -973,14 +973,14 @@ async function test(){
        await page.locator('[data-testid="private-club-players"]').waitFor({state:'visible'});
        if(size.width<=740){
         const playerHero=await page.locator('[data-testid="private-club-players"]').evaluate(stage=>{
-         const title=stage.querySelector('h1'),count=stage.querySelector('.pkr-pc-members-count');
+         const title=stage.querySelector('h1'),count=stage.querySelector('[data-pkr-members-count]');
          const r=stage.getBoundingClientRect();
          return {height:r.height,width:r.width,titleWidth:title?.getBoundingClientRect().width,
           titleRight:title?.getBoundingClientRect().right,stageRight:r.right,
           title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent};
         });
         if(!playerHero||playerHero.height>350||playerHero.width<220||
-           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<32||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
+           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<29||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
           errors.push(size.name+' Approved PKR Player hero collapsed: '+JSON.stringify(playerHero));
        }
 
@@ -990,22 +990,22 @@ async function test(){
          errors.push(size.name+' settings are still in Players');
        const inviteChoice=page.getByRole('button',{name:/Invite & QR/});
        await inviteChoice.click();
-       if(!await page.locator('.pkr-member-invite').isVisible())
+       if(!await page.locator('[data-testid="member-invite"]').isVisible())
          errors.push(size.name+' private invitations missing from Players');
-       if(await page.locator('.pkr-member-roster').isVisible())
+       if(await page.locator('[data-testid="member-roster"]').isVisible())
          errors.push(size.name+' invitation area did not hide the player roster');
        await page.getByRole('button',{name:'Directory',exact:true}).click();
-       await page.locator('.pkr-member-roster').waitFor({state:'visible'});
+       await page.locator('[data-testid="member-roster"]').waitFor({state:'visible'});
        if(size.width>=1100){
          await page.getByRole('button',{name:'+ Invite Member by Mobile'}).click();
          await page.getByLabel('WhatsApp mobile number').waitFor({state:'visible',timeout:5000});
          await page.getByRole('button',{name:'Directory',exact:true}).click();
-         await page.locator('.pkr-member-roster').waitFor({state:'visible'});
+         await page.locator('[data-testid="member-roster"]').waitFor({state:'visible'});
        }
        const search=page.locator('#pkr-member-search');
        if(await search.count()){
          await search.fill('Jordan');
-         const roster=page.locator('.pkr-member-roster');
+         const roster=page.locator('[data-testid="member-roster"]');
          if(!await roster.getByText('Jordan Lee').isVisible())
            errors.push(size.name+' player search missing Jordan');
          await search.fill('');

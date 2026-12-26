@@ -23,7 +23,7 @@ for(const [component,markers] of [
  for(const marker of markers)assert(component.includes(marker),'Data or action missing: '+marker);
 }
 for(const component of [host,player,games])assert(!component.includes('pkr-approved-hero-desktop.webp')&&!component.includes('/images/casino/'),'Active app must not show casino stock imagery');
-assert(room.includes('expandedMemberId')&&room.includes('pkr-directory-extra')&&room.includes('pkr-directory-history'),'Player history and details must remain');
+assert(room.includes('expandedMemberId')&&room.includes('data-pkr-member-extra')&&room.includes('data-pkr-member-history'),'Player history and details must remain');
 assert(rsvp.includes("new URLSearchParams(window.location.search).get('choice')"),'RSVP preselection still supported');
 assert(rsvp.includes('async function submit()'),'No new RSVP back-end logic');
 assert(css.includes(':not(:has(#gameScreen))'),'Poker table styling is excluded');

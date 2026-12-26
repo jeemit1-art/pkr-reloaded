@@ -56,7 +56,7 @@ jobs:
         working-directory: frontend
         run: |
           failed=0
-          for suite in product-rebuild-browser scheduled-game-start-browser games-archive smart-host-browser; do
+          for suite in product-rebuild-browser scheduled-game-start-browser games-archive smart-host-browser players-workspace-browser; do
             node tests/$suite.cjs || failed=1
           done
           exit "$failed"
