@@ -19,3 +19,8 @@ Run 51903153790: gameplay, smart-host and dashboard-overflow passed; five visual
 ## Shared-style corrections
 
 Run 51904121190 verified the intended Games palette and all 12 new Games checks. Five of eight browser shards passed, including broad viewport, installed-header, gameplay and hosting checks. Remaining failures shared four causes: RSVP tap width, outdated 1600px Home cap, light-mode duplicate muted text override and the full-dashboard payment test requiring an opaque white box despite the flat surface. Consolidate canonical legacy muted colour for remaining sections, remove Home width cap, enforce 44px RSVP touch targets, make flat payment surface explicit and verify its actual painted light ancestor with the existing contrast and record assertions. No changes to game operations or financial calculations.
+
+
+## Selected Players tab — last failed regression group
+
+Run 51906843300 completed with seven of eight shards green, 110/110 responsive layouts, 32/32 standings, 12/12 game archive and all 12 editorial Games scenarios. Only tab-contrast failed: four dark-mode Players cases rendered the correct selected text but a blue-grey underline (65,87,121) instead of the selected accent. The first editorial paint layer now owns the selected directory and role-filter underline, using the existing mode-aware accent. The actual browser test also requires a solid underline at least 2px thick. Run tab-contrast first in its shard for faster feedback, retaining every suite and the aggregate gate. No gameplay, data, API, production or billing changes.

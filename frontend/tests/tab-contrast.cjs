@@ -45,14 +45,14 @@ try{
        const l=getComputedStyle(label);
        let filters=[];for(let p=label;p&&p!==el.parentElement;p=p.parentElement){const f=getComputedStyle(p).filter;if(f!=='none')filters.push(f);}
        const counters=[...el.querySelectorAll('.pkr-section-count,small,span')].filter(e=>/^\s*\d+\s*$/.test(e.textContent)&&e.getBoundingClientRect().width>0).map(e=>({text:e.textContent,fill:getComputedStyle(e).webkitTextFillColor,filter:getComputedStyle(e).filter,bg:getComputedStyle(e).backgroundColor}));
-       return {text:el.textContent.trim(),selected:el.matches(active),fill:s.webkitTextFillColor,labelFill:l.webkitTextFillColor,underline:s.borderBottomColor,filters,counters};
+       return {text:el.textContent.trim(),selected:el.matches(active),fill:s.webkitTextFillColor,labelFill:l.webkitTextFillColor,underline:s.borderBottomColor,underlineWidth:parseFloat(s.borderBottomWidth),underlineStyle:s.borderBottomStyle,filters,counters};
       }),active);
       assert.equal(states.filter(x=>x.selected).length,1,'Exactly one active tab '+JSON.stringify(states));
       for(const s of states){
        assert.deepEqual(s.filters,[],'A tab still has a visual filter '+JSON.stringify(s));
        assert.equal(s.fill,s.selected?expected:muted,'Button text colour '+JSON.stringify(s));
        assert.equal(s.labelFill,s.selected?expected:muted,'Rendered label colour '+JSON.stringify(s));
-       if(s.selected)assert.equal(s.underline,expected,'Selected tab underline '+JSON.stringify(s));
+       if(s.selected){assert.equal(s.underline,expected,'Selected tab underline '+JSON.stringify(s));assert(s.underlineWidth>=2&&s.underlineStyle==='solid','Selected tab underline must actually be visible '+JSON.stringify(s));}
        for(const counter of s.counters)assert.equal(counter.filter,'none','Counter filter');
       }
      }

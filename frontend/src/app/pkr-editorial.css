@@ -375,3 +375,12 @@
   padding:18px 0!important;
  }
 }
+
+/* Directory selection belongs to the first paint layer. The old flat
+ * layer's border-color shorthand must not recolour the selected underline. */
+@layer pkr-editorial {
+ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ :is(.pkr-members-shortcuts,.pkr-member-role-filters)>:is(button,a):is(.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]){
+  border-bottom:3px solid var(--pkr-personal-accent)!important;
+ }
+}
