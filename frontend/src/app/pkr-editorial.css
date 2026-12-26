@@ -334,3 +334,48 @@
   font-size:11px!important;box-shadow:none!important;
  }
 }
+
+/* V5 final responsive geometry: the shared avatar and old dashboard grid
+ * must respect the new workspace's own column tracks. Scope to the actual
+ * record/overview controls; do not affect the play table or payment-only view. */
+@layer pkr-editorial {
+ @media(max-width:780px){
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-results-player]>.pkr-shared-player-avatar{
+   width:32px!important;height:32px!important;max-width:100%!important;flex:0 0 32px!important
+  }
+ }
+ @media(max-width:359px){
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-results-player]>.pkr-shared-player-avatar{
+   width:28px!important;height:28px!important;flex-basis:28px!important
+  }
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-historical-row] [data-pkr-historical-actions]>button{
+  box-sizing:border-box!important;position:static!important;min-width:0!important;max-width:100%!important;
+  min-height:44px!important;height:auto!important;max-height:none!important;margin:0!important;padding:8px 7px!important;
+  white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.35!important;
+  display:flex!important;align-items:center!important;justify-content:center!important
+ }
+ @media(max-width:780px){
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-historical-row]{
+   grid-template-columns:40px minmax(0,1fr)!important
+  }
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-historical-row]>[data-pkr-historical-actions]{
+   grid-column:1/-1!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+   gap:8px!important;width:100%!important;min-width:0!important
+  }
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-historical-row]>[data-pkr-historical-actions]>button{
+   width:100%!important;justify-self:stretch!important;align-self:stretch!important
+  }
+ }
+ @media(min-width:800px){
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-player-home.pkr-game-night-player:not(.payments-only):has(>[data-workspace="player-home"]){
+   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;align-items:start!important
+  }
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-player-home.pkr-game-night-player:not(.payments-only):has(>[data-workspace="player-home"])>*{
+   order:0!important;grid-column:1/-1!important;grid-row:auto!important;min-width:0!important
+  }
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-player-home.pkr-game-night-player:not(.payments-only):has(>[data-workspace="player-home"])>:is(.gn-player-payments,.gn-player-results){
+   grid-column:auto!important
+  }
+ }
+}

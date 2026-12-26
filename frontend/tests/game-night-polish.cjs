@@ -568,7 +568,7 @@ async function checkReportedVisualIssues(page,state,label){
    for(const button of await actions.all())await readable(button,'Former player action '+width);
    const geom=await historical.evaluate(node=>{
     const c=node.getBoundingClientRect(),buttons=[...node.querySelectorAll('[data-pkr-historical-actions]>button')];
-    return {within:buttons.every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.height>=43&&r.left>=c.left-1&&r.right<=c.right+1&&r.bottom<=c.bottom+1}),overflow:document.documentElement.scrollWidth>innerWidth+3};
+    return {within:buttons.every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.height>=43&&r.left>=c.left-1&&r.right<=c.right+1&&r.top>=c.top-1&&r.bottom<=c.bottom+1}),overflow:document.documentElement.scrollWidth>innerWidth+3,row:{left:c.left,right:c.right,top:c.top,bottom:c.bottom},buttons:buttons.map(b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);return {name:b.textContent.trim(),left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,minHeight:s.minHeight,position:s.position}})};
    });
    assert(geom.within&&!geom.overflow,'History action outside card at '+width+': '+JSON.stringify(geom));
   }
@@ -577,6 +577,15 @@ async function checkReportedVisualIssues(page,state,label){
   const record=page.locator('dialog.pkr-record-dialog[open]');await record.waitFor();
   assert.match(await record.locator('h2').innerText(),/Christopher Nguyen/);
   await record.getByRole('button',{name:'Close record details'}).click();await record.waitFor({state:'detached'});
+ }finally{
+  state.historical=false;
+  await page.setViewportSize(original);
+ }
+}
+
+async function checkCompactHomeEmptyAndUpcoming(page,state,label){
+ const original=page.viewportSize();
+ try{
   state.historical=false;state.upcoming=false;state.layout='command';
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
     await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
@@ -836,8 +845,6 @@ async function run(){
    await checkPlayers(page,label);
    await checkInviteDirectory(page,state,label);
    await checkRsvps(page,state,label);
-   await checkReportedVisualIssues(page,state,label);
-   await checkSettledResultShare(page,state,label);
    // These independent scenarios start from fresh fixture routes. Report
    // each one in the same CI run instead of hiding later failures behind
    // the first failed selector. Any failed stage still fails the suite.
@@ -850,6 +857,9 @@ async function run(){
      await screenshot(page,label+'-'+name+'-failure').catch(()=>{});
     }
    }
+   await stage('historical-player-actions',()=>checkReportedVisualIssues(page,state,label));
+   await stage('compact-home-empty-and-upcoming',()=>checkCompactHomeEmptyAndUpcoming(page,state,label));
+   await stage('settled-result-sharing',()=>checkSettledResultShare(page,state,label));
    await stage('payment-scope-and-records',()=>checkPayments(page,state,label));
    state.noOwnPay=false;state.integrityIssue=false;state.memberMode=false;
    await stage('financial-integrity-review',()=>checkFinancialIntegrityReview(page,state,label));
