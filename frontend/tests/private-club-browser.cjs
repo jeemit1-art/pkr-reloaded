@@ -130,7 +130,7 @@ async function runHost(browser,device){
   await page.screenshot({path:path.join(output,'players-'+name+'.png')});
   await directoryNav.getByRole('button',{name:'Invitations',exact:true}).click();
   await page.getByRole('button',{name:'New player invitation',exact:true}).click();
-  assert(await page.locator('#pkr-mobile-name').isVisible(),'Invitation and WhatsApp/QR flow remains accessible');
+  await page.locator('#pkr-mobile-name').waitFor();assert(await page.locator('#pkr-mobile-name').isVisible(),'Invitation and WhatsApp/QR flow remains accessible');await page.getByRole('button',{name:'Close invitation'}).click();
   await directoryNav.getByRole('button',{name:/Directory/}).click();
   assert(await page.locator('#pkr-member-search').isVisible(),'Directory must reopen without losing filters or records');
   }
@@ -213,7 +213,7 @@ async function runSafariMembers(browser){
   await page.screenshot({path:path.join(output,'players-safari-iphone.png')});
   await nav.getByRole('button',{name:'Invitations',exact:true}).click();
   await page.getByRole('button',{name:'New player invitation',exact:true}).click();
-  assert(await page.locator('#pkr-mobile-name').isVisible(),'Safari invitation must be accessible');
+  await page.locator('#pkr-mobile-name').waitFor();assert(await page.locator('#pkr-mobile-name').isVisible(),'Safari invitation must be accessible');await page.getByRole('button',{name:'Close invitation'}).click();
   await nav.getByRole('button',{name:'Directory',exact:true}).click();
   assert(await page.locator('#pkr-member-search').isVisible(),'Safari directory must return');
   assert.deepEqual(failures,[],'Standalone Safari directory browser/API errors');

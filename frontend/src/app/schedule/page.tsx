@@ -10,12 +10,33 @@ import {WorkspaceHeading} from '@/components/ProductWorkspace';
 
 type Scheduled={room:Event;game:Game};
 type Filter='all'|'live'|'upcoming'|'unfinished';
+const dayFormat=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Australia/Brisbane'});
+const localDay=(ms:number)=>{const parts=dayFormat.formatToParts(new Date(ms));return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value||'').join('-')};
+function nextMonth(month:string,delta:number){const [y,m]=month.split('-').map(Number),date=new Date(Date.UTC(y,m-1+delta,1));return date.toISOString().slice(0,7)}
+function MonthGrid({month,day,items,changeMonth,chooseDay}:{month:string;day:string;items:Scheduled[];changeMonth:(m:string)=>void;chooseDay:(day:string)=>void}){
+ const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(y,m,0)).getUTCDate();
+ const counts=new Map<string,number>();
+ for(const {game} of items){const key=localDay(game.scheduled_at*1000);counts.set(key,(counts.get(key)||0)+1)}
+ return <section className="v5-calendar" aria-label="Monthly game calendar">
+  <div className="v5-section-heading"><div><h2>{first.toLocaleDateString('en-AU',{month:'long',year:'numeric',timeZone:'UTC'})}</h2><p>Choose a day to inspect scheduled games.</p></div><div className="v5-calendar-actions">
+   <button type="button" onClick={()=>changeMonth(nextMonth(month,-1))} aria-label="Previous month">‹ Previous</button>
+   <button type="button" onClick={()=>changeMonth(nextMonth(month,1))} aria-label="Next month">Next ›</button>
+  </div></div>
+  <div className="v5-calendar-grid" role="group" aria-label="Calendar days">
+   {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><span key={d} className="v5-calendar-label">{d}</span>)}
+   {Array.from({length:offset},(_,i)=><span key={'empty-'+i} aria-hidden="true"/>)}
+   {Array.from({length:days},(_,i)=>{const key=month+'-'+String(i+1).padStart(2,'0'),count=counts.get(key)||0;return <button key={key} type="button" className={count?'v5-calendar-mark':''} aria-pressed={day===key} aria-label={key+', '+count+' '+(count===1?'game':'games')} onClick={()=>chooseDay(day===key?'':key)}><strong>{i+1}</strong>{count>0&&<small>{count} {count===1?'game':'games'}</small>}</button>})}
+  </div>
+  {day&&<button type="button" className="v5-clear-date" onClick={()=>chooseDay('')}>Clear selected date · show all matching games</button>}
+ </section>
+}
 
 export default function SchedulePage(){
  const router=useRouter();
  const [items,setItems]=useState<Scheduled[]>([]);
  const [loading,setLoading]=useState(true),[error,setError]=useState('');
  const [roomId,setRoomId]=useState('all'),[filter,setFilter]=useState<Filter>('all'),[search,setSearch]=useState('');
+ const [month,setMonth]=useState(()=>localDay(Date.now()).slice(0,7)),[selectedDay,setSelectedDay]=useState('');
  useEffect(()=>{
    const q=new URLSearchParams(window.location.search).get('room');
    if(q)setRoomId(q);
@@ -42,13 +63,14 @@ export default function SchedulePage(){
  const current=items.filter(({game})=>isCurrentGame(game));
  const unfinished=items.filter(({game})=>isUnfinishedGame(game));
  const live=current.filter(({game})=>isLiveGame(game)).length;
- const visible=useMemo(()=>items.filter(({room,game})=>
+ const matches=useMemo(()=>items.filter(({room,game})=>
    (roomId==='all'||room.id===roomId)&&
    (filter==='unfinished'?isUnfinishedGame(game)
      :isCurrentGame(game)&&(filter==='all'||(filter==='live'?isLiveGame(game):!isLiveGame(game))))&&
    (!search.trim()||(room.name+' '+(game.location||'')+' '+fmtDate(game.scheduled_at))
      .toLocaleLowerCase().includes(search.toLocaleLowerCase().trim()))
  ).sort((a,b)=>(isLiveGame(b.game)?1:0)-(isLiveGame(a.game)?1:0)||a.game.scheduled_at-b.game.scheduled_at),[items,roomId,filter,search]);
+ const visible=selectedDay?matches.filter(({game})=>localDay(game.scheduled_at*1000)===selectedDay):matches;
 
  return <main className={'pkr-schedule-page v5-reference v5-schedule '+workspace.root} data-workspace="calendar">
    <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
@@ -86,6 +108,7 @@ export default function SchedulePage(){
      <button type="button" onClick={()=>setFilter('unfinished')} style={{border:0,background:'transparent',color:'#ffe3a4',fontWeight:750,padding:'0 7px',textDecoration:'underline'}}>Review older games</button>
    </div>}
    {error&&<p role="alert" className="pkr-vnext-warning">{error}</p>}
+   {!loading&&<MonthGrid month={month} day={selectedDay} items={matches} changeMonth={m=>{setMonth(m);setSelectedDay('')}} chooseDay={setSelectedDay}/>}
    {loading?<div className="pkr-schedule-empty" role="status">Loading your poker nights…</div>:
      visible.length?<section className="pkr-schedule-cards" aria-label="Matching games">
        {visible.map(({room,game})=><article className="pkr-schedule-game" key={game.id}>
@@ -114,9 +137,9 @@ export default function SchedulePage(){
      </section>:
      <section className="pkr-schedule-empty" aria-label="No matching games">
        <h2 style={{fontFamily:'var(--font-display),serif',fontSize:22,color:'var(--white)'}}>No matching games</h2>
-       <p>{items.length?'Try clearing the room, search or status filters.':'Games appear here after a host schedules them.'}</p>
+       <p>{items.length?'Try clearing the selected day, room, search or status filters.':'Games appear here after a host schedules them.'}</p>
        <button className="btn btn-primary" type="button"
-         onClick={()=>items.length?(setFilter('all'),setRoomId('all'),setSearch('')):router.push('/dashboard')}>
+         onClick={()=>items.length?(setFilter('all'),setRoomId('all'),setSearch(''),setSelectedDay('')):router.push('/dashboard')}>
          {items.length?'Clear filters':'Open my rooms →'}
        </button>
      </section>}
