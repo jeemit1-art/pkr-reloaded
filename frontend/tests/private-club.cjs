@@ -19,7 +19,7 @@ assert(room.includes('<PrivateClubGamesLobby'),'Room Games tab must use new expe
 for(const [component,markers] of [
  [host,['pkr-no-host','pkr-no-hero','pkr-no-next-ticket','pkr-no-stats','pkr-no-tools','p.room.name','p.featured','p.going.length','p.onPayments','p.onResults','p.onRsvp','p.onSchedule','p.onInvite','p.onRefresh']],
  [player,['pkr-no-player','pkr-no-player-pass','pkr-no-player-next','p.room.name','p.next','p.onRsvp','p.onCalendar','p.onPayments','p.onMembers','p.onResults']],
- [games,['pkr-ed-games','pkr-ed-session','p.onQuickSeat','p.onCancel','p.onDelete','p.onRsvp','p.onShare']]]){
+ [games,['data-workspace="games"','styles.session','p.onQuickSeat','p.onCancel','p.onDelete','p.onRsvp','p.onShare']]]){
  for(const marker of markers)assert(component.includes(marker),'Data or action missing: '+marker);
 }
 for(const component of [host,player,games])assert(!component.includes('pkr-approved-hero-desktop.webp')&&!component.includes('/images/casino/'),'Active app must not show casino stock imagery');

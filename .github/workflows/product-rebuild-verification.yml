@@ -1,0 +1,69 @@
+name: PKR staging product rebuild — first workspace
+on:
+  push:
+    branches: [development/pkr-product-rebuild-20261226]
+permissions:
+  contents: read
+jobs:
+  first-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Enforce staging-only source scope
+        run: |
+          git diff --name-only cf5fcffab393a191fedf253694063630d74ee417 HEAD > /tmp/pkr-changes
+          if grep -Ev '^(frontend/|docs/PKR_PRODUCT_REBUILD.md$|\.github/workflows/product-rebuild-verification.yml$)' /tmp/pkr-changes; then exit 1; fi
+          if grep -E '^frontend/src/lib/(api|billing-journey|use-game-host-role|workspace-route)\.ts$|^frontend/src/components/StartGameButton.tsx$|^frontend/src/app/games/\[id\]/play/' /tmp/pkr-changes; then exit 1; fi
+          test ! -e frontend/src/app/pkr-clubhouse.css
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+        working-directory: frontend
+      - name: Prepare Chromium
+        working-directory: frontend
+        run: |
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then sudo mv "$source" "$source.disabled"; fi
+          done
+          npx playwright install --with-deps chromium
+      - name: Start isolated synthetic preview
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 >/tmp/pkr-product-rebuild.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-product-rebuild.log
+          exit 1
+      - name: First vertical-slice acceptance
+        working-directory: frontend
+        run: |
+          failed=0
+          for suite in product-rebuild-browser scheduled-game-start-browser games-archive smart-host-browser; do
+            node tests/$suite.cjs || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: product-rebuild-actual-screens
+          path: frontend/artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
