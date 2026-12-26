@@ -66,20 +66,22 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   assert(visual.documentWidth<=viewport.width+3,'Horizontal page overflow: '+JSON.stringify(visual));
   assert.equal(visual.banner,'rgb(24, 36, 58)','The approved PKR slate must be present: '+JSON.stringify(visual));
   assert.equal(visual.bannerImage,'none','No abstract hero image');
-  assert.match(visual.heading,/THE NIGHT IS ON/,'Official headline');
+  assert.equal(visual.heading.trim(),'Games','Functional Games heading');
   assert(/Inter|bodyFont/i.test(visual.headingFont),'Bundled sharp typography');
   assert.equal(visual.art,0,'No casino props or illustrated poker-table scenery');
   assert.equal(visual.issues.length,0,'All Game buttons remain readable: '+JSON.stringify(visual.issues));
-  assert.equal(visual.metrics.length,3,'All three actual game counts visible');
+  assert.equal(visual.metrics.length,0,'Duplicate header counts must not return');
+  for(const button of await nav.all()){
+   const count=button.locator('small');assert(await count.isVisible(),'Game filter count missing');assert.match((await count.innerText()).trim(),/^\d+$/,'Game count must be numeric');
+  }
   const image=engine+'-'+viewport.name+'-'+style+'-'+role+(empty?'-empty':'')+'.png';
   await page.screenshot({path:path.join(output,image),fullPage:false});
   if(empty){
    const emptyBlock=games.locator('.pkr-cf-empty');
    await emptyBlock.waitFor({state:'visible'});
-   // Power Play includes separate light/dark assets; exactly one may be visible.
-   const visibleLogo=emptyBlock.locator('.pkr-no-empty-icon img:visible');
-   assert.equal(await visibleLogo.count(),1,'Exactly one approved Power Play colourway must be visible');
-   assert(await visibleLogo.first().isVisible(),'Approved PKR wordmark replaces fake felt table');
+   assert.equal(await emptyBlock.locator('.pkr-no-empty-icon img').count(),0,'Empty state should not repeat navigation branding');
+   assert(await emptyBlock.locator('.pkr-workspace-empty-symbol').isVisible(),'Functional empty-state icon must be visible');
+   assert(await emptyBlock.getByRole('heading',{name:'No upcoming games',exact:true}).isVisible(),'Clear empty-state message');
    const action=emptyBlock.locator('.pkr-cf-schedule');
    await action.waitFor({state:'visible'});
    const button=await action.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,height:el.getBoundingClientRect().height}));
@@ -92,7 +94,13 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   }else{
    assert(await games.locator('.pkr-cf-game-ticket').count()>0,'Actual game record tickets must render');
    if(role==='host'){
-    assert(await games.locator('.pkr-pc-host-tools button').count()>=3,'Host tools must remain available');
+    const manage=games.locator('.pkr-game-manage').first();
+    assert(await manage.locator('summary').isVisible(),'Host tools must be discoverable');
+    assert.equal(await manage.evaluate(el=>el.open),false,'Secondary controls start collapsed');
+    await manage.locator('summary').click();
+    for(const name of ['RSVP settings','Quick seat','Cancel game'])assert(await manage.getByRole('button',{name,exact:true}).isVisible(),'Missing host action '+name);
+    await manage.locator('summary').click();
+    assert(await games.locator('[data-testid^="start-game-"]').first().isVisible(),'Start Game must remain primary');
     await games.locator('.pkr-cf-filters button[aria-pressed="true"]').waitFor();
     await games.locator('.pkr-cf-host-quick').click();
     await page.getByRole('heading',{name:'Schedule a game',exact:true}).waitFor({state:'visible'});

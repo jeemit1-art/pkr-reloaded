@@ -70,7 +70,7 @@ const matrix=[
     await page.locator('[data-testid="friendly-install-guide"][data-platform="'+c.platform+'"]').waitFor();
     const steps=guide.locator('.pkr-setup-step');
     assert.equal(await steps.count(),3,'Exactly three setup steps');
-    await page.getByRole('heading',{name:'Get PKR ready.'}).waitFor();
+    await page.getByRole('heading',{name:'Device setup',exact:true}).waitFor();
     if(c.signed&&!c.wrongClub&&!c.roomError)await page.locator('.pkr-setup-club-name').filter({hasText:room.name}).waitFor();
     if(!c.signed)assert(await guide.getByText('This setup link does not grant club membership.',{exact:false}).isVisible());
     if(c.wrongClub)await guide.getByText('This account does not have verified access to the club in this link.',{exact:false}).waitFor();

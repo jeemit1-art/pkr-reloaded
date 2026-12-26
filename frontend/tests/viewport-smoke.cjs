@@ -298,7 +298,7 @@ async function test(){
          pass:!!pass&&pass.getBoundingClientRect().height>100,mark:pass?.querySelector('img')?.getAttribute('src'),
          payments:[...document.querySelectorAll('.pkr-no-stat')].some(el=>el.textContent?.includes('PAYMENTS'))};
        });
-       if(brand.blue!=='rgb(24, 36, 58)'||!brand.title.includes('THE NIGHT')||brand.action!=='rgb(199, 255, 58)'||
+       if(brand.blue!=='rgb(24, 36, 58)'||brand.title.trim()!=='Home'||brand.action!=='rgb(199, 255, 58)'||
           brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark!=='/brand/pkr-powerplay-wordmark-badge.svg'||!brand.payments)
          errors.push(size.name+' PKR host banner, game pass and functional record cards regressed: '+JSON.stringify(brand));
        await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
@@ -330,7 +330,7 @@ async function test(){
            errors.push(size.name+' room renders a second top bar or lost quick actions '+JSON.stringify(nav));
          if(item.id==='room'){
            for(const buttonName of ['Share PKR']){
-             const action=page.locator('.pkr-pc-lobby-bottom-actions').getByRole('button',{name:/RSVPs & sharing/i});
+             const action=page.getByRole('navigation',{name:'Games sections',exact:true}).getByRole('button',{name:'RSVPs & Sharing',exact:true});
              if(!await action.isVisible())errors.push(size.name+' room missing accessible RSVP and sharing action');
            }
          }
@@ -389,14 +389,16 @@ async function test(){
              errors.push(size.name+' Live Poker lost ranked players');
            if(await page.locator('.pkr-results-ledger-row').count()!==0)
              errors.push(size.name+' Live Poker is still rendering the Command Centre ledger');
-           const podium=page.locator('[data-testid="private-club-results"] .pkr-pc-results-rank');
-           if(await podium.count()!==Math.min(leaders.length,3)||!await podium.first().isVisible())
-             errors.push(size.name+' Approved PKR ranked podium must show saved players; old abstract felt is intentionally removed');
+           const rankList=page.locator('.pkr-results-live-ranking .pkr-results-live-player');
+           if(await rankList.count()!==leaders.length||!await rankList.first().isVisible())
+             errors.push(size.name+' Results must show all saved ranked players');
+           if(await page.locator('[data-testid="private-club-results"] .pkr-pc-results-rank').count()!==0)
+             errors.push(size.name+' Duplicate results podium returned');
            const livePaint=await page.locator('[data-testid="private-club-results"]').evaluate(node=>{
              const title=getComputedStyle(node.querySelector('h1')),paint=getComputedStyle(node);
              return {surface:paint.backgroundColor,ink:title.color,weight:Number(title.fontWeight),font:title.fontFamily};
            });
-           if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(livePaint.surface)||!['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(livePaint.ink)||livePaint.weight<750||!/(bodyfont|inter)/i.test(livePaint.font))
+           if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(livePaint.surface)||!['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(livePaint.ink)||livePaint.weight<650||!/(bodyfont|inter)/i.test(livePaint.font))
              errors.push(size.name+' Live results header should be PKR slate and paper: '+JSON.stringify(livePaint));
            await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'History'}).click();
            await page.locator('.pkr-results-history-card').first().waitFor({state:'visible'});
@@ -957,15 +959,19 @@ async function test(){
        await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
        if(size.width<=740){
         const geometry=await page.locator('.pkr-no-games-hero').evaluate(stage=>{
-          const copy=stage.querySelector('.pkr-cf-hero-copy'),metrics=stage.querySelector('.pkr-cf-hero-metrics');
-          const box=stage.getBoundingClientRect(),text=copy?.getBoundingClientRect(),stats=metrics?.getBoundingClientRect();
-          return {height:box.height,width:box.width,copyWidth:text?.width,statsRight:stats?.right,
-           stageRight:box.right,metrics:metrics?.querySelectorAll('button').length,
+          const copy=stage.querySelector('.pkr-cf-hero-copy'),title=copy?.querySelector('h1');
+          const filters=stage.parentElement.querySelectorAll('.pkr-cf-filters button');
+          const box=stage.getBoundingClientRect(),text=copy?.getBoundingClientRect();
+          return {height:box.height,width:box.width,copyWidth:text?.width,copyRight:text?.right,
+           stageRight:box.right,duplicates:stage.querySelectorAll('.pkr-cf-hero-metrics button').length,
+           filters:filters.length,counts:[...filters].map(b=>b.querySelector('small')?.textContent),
+           title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),
            blue:getComputedStyle(stage).backgroundColor};
         });
-        if(!geometry||geometry.metrics!==3||geometry.blue!=='rgb(24, 36, 58)'||
-           geometry.width<220||geometry.height>550||geometry.copyWidth<165||
-           geometry.statsRight>geometry.stageRight+3)
+        if(!geometry||geometry.duplicates!==0||geometry.filters!==3||geometry.counts.some(v=>!/^\d+$/.test(v||''))||
+           geometry.title!=='Games'||geometry.fontSize<32||geometry.fontSize>40.1||
+           geometry.blue!=='rgb(24, 36, 58)'||geometry.width<220||geometry.height>350||geometry.copyWidth<165||
+           geometry.copyRight>geometry.stageRight+3)
           errors.push(size.name+' Approved PKR Games hero/metric layout collapsed: '+JSON.stringify(geometry));
        }
 
@@ -973,14 +979,14 @@ async function test(){
        // visible RSVP/sharing shortcut, not the retired casino sub-tab ribbon.
        const schedule=page.locator('.pkr-cf-host-quick');
        if(!await schedule.isVisible())errors.push(size.name+' Game scheduler is not accessible from Games');
-       const sharing=page.locator('.pkr-pc-lobby-bottom-actions').getByRole('button',{name:/RSVPs & sharing/i});
+       const sharing=page.getByRole('navigation',{name:'Games sections',exact:true}).getByRole('button',{name:'RSVPs & Sharing',exact:true});
        if(!await sharing.isVisible())errors.push(size.name+' The approved Games screen hides RSVP/share workspace');
        else{
         await sharing.click();
         await page.getByTestId('game-night-hub').waitFor({state:'visible',timeout:10000});
         if(new URL(page.url()).searchParams.get('tab')!=='night')
          errors.push(size.name+' RSVP sharing workspace did not open');
-        await page.getByRole('heading',{name:'One link. Everyone in.'})
+        await page.getByRole('heading',{name:'Game invitation',exact:true})
          .waitFor({state:'visible',timeout:12000}).catch(()=>
           errors.push(size.name+' Current RSVP/WhatsApp sharing workspace did not render'));
        }
@@ -991,10 +997,11 @@ async function test(){
          const title=stage.querySelector('h1'),count=stage.querySelector('.pkr-pc-members-count');
          const r=stage.getBoundingClientRect();
          return {height:r.height,width:r.width,titleWidth:title?.getBoundingClientRect().width,
-          memberCount:count?.textContent};
+          titleRight:title?.getBoundingClientRect().right,stageRight:r.right,
+          title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent};
         });
         if(!playerHero||playerHero.height>350||playerHero.width<220||
-           !playerHero.memberCount?.includes('club members')||playerHero.titleWidth<140)
+           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<32||playerHero.fontSize>40.1||playerHero.titleRight>playerHero.stageRight+3)
           errors.push(size.name+' Approved PKR Player hero collapsed: '+JSON.stringify(playerHero));
        }
 
@@ -1088,7 +1095,7 @@ async function test(){
         });
         if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(resultsPaint.surface)||
            !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(resultsPaint.ink)||
-           !resultsPaint.headline.includes('RESULTS')||resultsPaint.width<240)
+           resultsPaint.headline.trim()!=='Results'||resultsPaint.width<240||resultsPaint.podium!==0)
           errors.push(size.name+' Approved PKR Results hero lost its design: '+JSON.stringify(resultsPaint));
 
        if(await page.locator('.pkr-results-live-player').count()!==0)
