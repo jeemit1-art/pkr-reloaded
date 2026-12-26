@@ -94,21 +94,25 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
  // Verify the actual settled first Home route, not just a later appearance switch.
  if(/^(mobile|tablet|desktop)-home$/.test(id)){
   const paint=await page.evaluate(()=>{
-   const ticket=document.querySelector('.pkr-no-next-ticket'),nav=Array.from(document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')).find(n=>n.getBoundingClientRect().width&&getComputedStyle(n).display!=='none');
+   const ticket=document.querySelector('.pkr-no-next-ticket'),nav=document.querySelector('.pkr-clubhouse-top');
    const sample=document.createElement('span');
     sample.style.backgroundColor='var(--pkr-personal-nav)';
     document.body.appendChild(sample);
     const expectedNav=getComputedStyle(sample).backgroundColor;
     sample.remove();
-    return {ticket:ticket?getComputedStyle(ticket).backgroundColor:null,
-      ticketImage:ticket?getComputedStyle(ticket).backgroundImage:null,
-      nav:nav?getComputedStyle(nav).backgroundColor:null,expectedNav};
+    const t=ticket&&getComputedStyle(ticket),n=nav&&getComputedStyle(nav);
+    return {ticket:t?.backgroundColor,ticketImage:t?.backgroundImage,ticketBorder:t?.borderTopStyle,ticketRadius:t?.borderTopLeftRadius,
+      nav:n?.backgroundColor,navPosition:n?.position,navWidth:nav?.getBoundingClientRect().width,navCount:document.querySelectorAll('.pkr-clubhouse-top').length,expectedNav};
   });
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark',id+' first load must use approved dark ink by default');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',id+' should use the approved private club default style');
-   assert.equal(paint.ticket,'rgba(0, 0, 0, 0)',id+' next-game ticket must sit flush on the PKR canvas');
+   assert.equal(paint.ticket,'rgb(26, 34, 36)',id+' next-game card must use the approved Clubhouse surface');
+   assert.equal(paint.ticketBorder,'solid',id+' next-game card needs a clear border');
+   assert.equal(paint.ticketRadius,'17px',id+' next-game card must match Clubhouse geometry');
    assert.equal(paint.ticketImage,'none',id+' official ticket must not show abstract or gradient casino imagery');
-   assert(paint.nav&&paint.nav!=='rgba(0, 0, 0, 0)',id+' nav must remain fully opaque');
+   assert.equal(paint.nav,'rgb(19, 25, 27)',id+' Clubhouse navigation must remain opaque');
+   assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
+   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(Math.abs(paint.navWidth-size.width)<=3,id+' top navigation width');
  }
  if(/^(mobile|tablet|desktop)-(command-centre|live-dashboard)$/.test(id)){
   const layers=await page.locator('.pkr-dual-hero').evaluate(node=>['::before','::after'].map(p=>{
@@ -383,7 +387,7 @@ async function captureRoleSurfaces(browser){
     const result=page.getByTestId('pkr-shared-results');
     await result.waitFor();
     await result.getByText('Recorded buy-ins',{exact:true}).waitFor();
-    assert.equal(await result.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+    assert.equal(await result.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
     if(role==='member')assert.equal(await result.getByRole('button',{name:'Mark paid',exact:true}).count(),0);
     await snapshot(page,'role-'+role+'-'+label+'-results','Shared saved results','Role consistency',size,{fullPage:true});
     fixture.state.unavailablePath=resultPath;
@@ -402,11 +406,11 @@ async function captureRoleSurfaces(browser){
   try{
    await page.goto(BASE+'/invite/launch-invite',{waitUntil:'domcontentloaded'});
    await page.getByRole('link',{name:'Continue with Google'}).waitFor();
-   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
    await snapshot(page,'role-'+label+'-invite','Private invitation','Role consistency',size,{fullPage:true});
    await page.goto(BASE+'/phone-invite/launch-phone-invite',{waitUntil:'domcontentloaded'});
    await page.getByRole('heading',{name:room.name}).waitFor();
-   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
    await snapshot(page,'role-'+label+'-phone-invite','Host-approved invitation','Role consistency',size,{fullPage:true});
    assert.deepEqual(errors,[]);
   }catch(error){manifest.errors.push(label+' invitations: '+error.stack);}
