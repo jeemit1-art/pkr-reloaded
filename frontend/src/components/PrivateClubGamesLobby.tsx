@@ -55,8 +55,8 @@ export default function PrivateClubGamesLobby(p:Props){
     </div></details>}</div>}
   </article>;
  }
- return <section className={styles.root} data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
-  <WorkspaceHeading title="Games" description={p.club} actions={p.isHost&&<>
+ return <section className={styles.root+' v5-reference v5-games'} data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
+  <WorkspaceHeading title="Games" eyebrow={p.club} description="Live tables, upcoming nights and saved games." actions={p.isHost&&<>
    {p.onShareClub&&<WorkspaceAction icon="share" onClick={p.onShareClub}>Share club</WorkspaceAction>}
    <WorkspaceAction kind="primary" icon="schedule" onClick={p.onSchedule}>Schedule game</WorkspaceAction>
   </>}/>
