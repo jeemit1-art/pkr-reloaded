@@ -357,7 +357,7 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-sessio
  }
  html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top)
  :is(.pkr-ch-room-actions,.pkr-schedule-page,.pkr-game-detail,.pkr-members-panel,.pkr-gn-payment-workspace,.pkr-install-vnext,.pkr-app.pkr-dashboard)
- :is(.btn-outline,.btn-ghost,.pkr-setup-secondary,.pkr-setup-hero-secondary):not(.btn-danger):not(.btn-primary){
+ :is(.btn-outline,.btn-ghost,.pkr-setup-secondary):not(.btn-danger):not(.btn-primary){
   background:var(--ch-surface)!important;background-image:none!important;border-color:var(--ch-line)!important;
   color:var(--ch-ink)!important;-webkit-text-fill-color:var(--ch-ink)!important;box-shadow:none!important;
  }
@@ -471,5 +471,20 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-sessio
  @media(max-width:640px){
   html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-clubhouse-top .pkr-ch-top-inner{padding-inline:16px!important}
   html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-games>.pkr-ed-page-head .pkr-ed-primary{white-space:nowrap!important}
+ }
+}
+
+/* Keep the foreground paired with its actual surface, rather than the
+   surrounding light canvas. The ledger masthead and setup hero stay dark
+   in both appearances. The browser contrast audit must remain unchanged. */
+@layer pkr-clubhouse{
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-vnext-insights .pkr-vnext-insights-top.pkr-payments-controls :is(.pkr-payments-controls-links>span,.pkr-insights-selector>label){
+  color:var(--pkr-personal-on-dark-muted)!important;
+  -webkit-text-fill-color:var(--pkr-personal-on-dark-muted)!important;
+ }
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-install-vnext .pkr-setup-hero .pkr-setup-hero-secondary{
+  background:#1A2224!important;background-image:none!important;
+  color:var(--pkr-personal-on-dark)!important;-webkit-text-fill-color:var(--pkr-personal-on-dark)!important;
+  border-color:#547D68!important;box-shadow:none!important;
  }
 }
