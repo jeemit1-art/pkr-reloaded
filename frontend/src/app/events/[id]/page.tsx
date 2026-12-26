@@ -727,7 +727,7 @@ export default function EventPage() {
             <div role="status" style={{padding:'13px 15px',marginBottom:15,border:'1px solid var(--border-hi)',borderRadius:10,background:'var(--bg2)',fontSize:13,lineHeight:1.55}}>
               {joinDecisionNotice}
             </div>}
-           {isGroupOwner&&joinRequests.length>0&&<section className="pkr-member-request-card" style={{border:'2px solid var(--gold)',padding:18,borderRadius:12,marginBottom:18,background:'var(--bg2)'}}><h2><PkrGlyph name="user-add"/> Pending join requests ({joinRequests.length})</h2><p>Confirm the requester personally before approving. A WhatsApp link does not prove phone ownership.</p>{joinRequests.map(r=><div key={r.id} style={{padding:'12px 0',borderBottom:'1px solid var(--border-hi)'}}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
+           {isGroupOwner&&joinRequests.length>0&&<section className="pkr-member-request-card" style={{border:'2px solid var(--gold)',padding:18,borderRadius:12,marginBottom:18,background:'var(--bg2)'}}><h2><PkrGlyph name="user-add"/> Pending join requests ({joinRequests.length})</h2><p>Verify the person before approving. A WhatsApp link does not verify phone ownership.</p>{joinRequests.map(r=><div key={r.id} style={{padding:'12px 0',borderBottom:'1px solid var(--border-hi)'}}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
            </div>
            <div className="pkr-member-subpage" hidden={memberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
@@ -736,7 +736,7 @@ export default function EventPage() {
               <div style={{fontSize:11,color:'var(--gold)',letterSpacing:'0.12em',textTransform:'uppercase',marginBottom:7}}>
                 Private members · Mobile first
               </div>
-              <h2 style={{fontFamily:'var(--font-display),serif',fontSize:21,marginBottom:6}}>Invite a player by QR or WhatsApp</h2>
+              <h2 style={{fontFamily:'var(--font-display),serif',fontSize:21,marginBottom:6}}>Invite a player</h2>
               <details style={{marginBottom:14,padding:'12px 14px',borderRadius:9,background:'var(--bg3)',border:'1px solid var(--border-hi)'}}>
                 <summary style={{fontWeight:700,color:'var(--gold)',fontSize:13,cursor:'pointer'}}>
                   Existing player unable to log in?
@@ -879,7 +879,7 @@ export default function EventPage() {
                 <InviteQRCode url={phoneShare.url} />
                 <p style={{fontSize:12,color:'var(--muted)',marginTop:10,textAlign:'center',lineHeight:1.6}}>
                   Have {phoneShare.name} scan this code with their phone camera. The request will appear in
-                  this room under Members → Pending join requests. Approve or Reject it there.
+                  this club under Players → Approvals. Approve or reject the request there.
                   The player must then return to the same link and tap “Check approval now”.
                 </p>
               </div>
@@ -996,7 +996,7 @@ export default function EventPage() {
             {historicalVisibilityError&&<p role="alert" className="pkr-insights-alert">{historicalVisibilityError}</p>}
             {!historicalVisibilityLoaded&&<p role="status">Loading historical player directory…</p>}
             {historicalVisibilityLoaded&&historicalPlayers.length>0&&<section className="pkr-historical-player-roster">
-              <header><h3>Players from saved games</h3><p>Players recorded in game results who have not joined this room with a PKR account. Their display profile does not modify settled games.</p></header>
+              <header><h3>Players from saved games</h3><p>Past participants without a linked club membership. Editing a profile does not change settled games.</p></header>
               {historicalPlayers.map((p:any)=>{
                 const playerName=String(p.display_name||'').trim();
                 const key='history:'+playerName.toLowerCase();
@@ -1257,7 +1257,7 @@ export default function EventPage() {
         <AppDialog className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowCreate(false);}} aria-labelledby="pkr-create-game-title">
           <div className="modal-sheet pkr-classic-create-game-dialog"   >
             <div className="pkr-create-game-heading">
-              <span className="pkr-create-game-kicker">YOUR NEXT POKER NIGHT</span>
+              <span className="pkr-create-game-kicker">Game details</span>
               <div className="pkr-create-game-title-row">
                 <h2 id="pkr-create-game-title">Schedule a game</h2>
                 <button type="button" className="pkr-create-game-close" aria-label="Close game scheduler" onClick={()=>setShowCreate(false)}>×</button>

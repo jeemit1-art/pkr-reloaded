@@ -536,8 +536,8 @@ function DashboardInner() {
           <section className="pkr-player-setup-card" style={{marginBottom:17,border:'1px solid var(--pkr-personal-line)',
             borderRadius:12,background:'var(--pkr-personal-surface)',
             padding:'17px 19px',display:'flex',gap:15,justifyContent:'space-between',alignItems:'center',flexWrap:'wrap'}}>
-            <div><span className="pkr-eyebrow">YOUR PLAYER SETUP</span>
-              <h2 style={{margin:'4px 0',fontSize:20,fontFamily:'var(--font-display),serif',color:'var(--white)'}}>Ready for poker night?</h2>
+            <div>
+              <h2 style={{margin:'4px 0',fontSize:20,fontFamily:'var(--font-display),serif',color:'var(--white)'}}>Finish device setup</h2>
               <p style={{margin:0,fontSize:12,color:'var(--muted)',maxWidth:440}}>
                 Install PKR, enable game alerts and check your RSVP in one place.</p>
             </div>
@@ -578,8 +578,8 @@ function DashboardInner() {
           <button type="button" onClick={()=>router.push('/dashboard?room='+encodeURIComponent(featuredRoom!.id))}>Return to host view</button>
         </div>}
         {!featuredRoom&&<section className="pkr-dual-no-room" aria-label="Create your poker room">
-          <span className="pkr-eyebrow">WELCOME TO PKR</span>
-          <h2>Your poker nights start here.</h2>
+          
+          <h1>Home</h1><h2>Create or join a club</h2>
           <p>Hosting? Create a private room, invite your players and schedule your first game. Invited players join free using their host’s invitation.</p>
           <div><button type="button" className="btn btn-primary" onClick={openCreate}>+ Create a poker room</button>
             <button type="button" className="btn btn-ghost" onClick={startScan}>Scan an invitation</button><a className="btn btn-ghost" href="/support">How PKR works</a></div>
@@ -587,7 +587,7 @@ function DashboardInner() {
 
         <section className="pkr-list-head" id="pkr-rooms" aria-label="Your poker rooms">
           <div>
-            <span className="pkr-eyebrow">Your groups</span>
+            
             <h2>Poker rooms <span style={{fontSize:13,color:'var(--muted)',fontWeight:600}}>({activeRooms.length} active)</span></h2>
           </div>
           <div className="pkr-list-head-actions">

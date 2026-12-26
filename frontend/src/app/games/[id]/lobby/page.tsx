@@ -111,9 +111,9 @@ export default function LobbyPage() {
           <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12}}>
             <div>
               <div style={{fontSize:9,letterSpacing:'0.22em',textTransform:'uppercase',color:'var(--gold)',fontFamily:'var(--font-body),sans-serif',fontWeight:500,marginBottom:6}}>
-                {game.status==='active'?'LIVE GAME':game.status==='settled'?'SAVED GAME':'UPCOMING GAME'}
+                {game.status==='active'?'Live game':game.status==='settled'?'Saved game':'Upcoming game'}
               </div>
-              <div className="display" style={{fontSize:22,color:'var(--white)',fontWeight:500,lineHeight:1.1}}>{event.name}</div>
+              <h1 className="display" style={{fontSize:24,color:'var(--white)',fontWeight:650,lineHeight:1.2}}>{event.name}</h1>
             </div>
             <div style={{textAlign:'right',flexShrink:0}}>
               <div style={{fontSize:13,color:'var(--ivory)',fontFamily:'var(--font-display),serif'}}>
@@ -128,7 +128,7 @@ export default function LobbyPage() {
               {label:'Seats', value:game.seats, color:'var(--white)'},
               {label:'Attending', value:yesCount, color:'var(--green)'},
               {label:'Maybe', value:maybeCount, color:'var(--amber)'},
-              ...(gameWithToken.lobby_views ? [{label:'Link Opens', value:gameWithToken.lobby_views, color:'var(--faint)'}] : []),
+              ...(gameWithToken.lobby_views ? [{label:'Link views', value:gameWithToken.lobby_views, color:'var(--faint)'}] : []),
             ].map((s:any)=>(
               <div key={s.label}>
                 <div className="display" style={{fontSize:20,color:s.color,fontWeight:500,lineHeight:1}}>{s.value}</div>
@@ -433,7 +433,7 @@ function LiveScoreboard({game,fresh}:{game:GameDetail;fresh:boolean}){
  const rows=[...game.players].sort((a,b)=>(a.seat_number??999)-(b.seat_number??999));
  const bank=recordedBank(rows,game.buy_in),money=(n:number|null)=>n===null?'Not verified':fmt(n);
  return <section className="pkr-role-card pkr-lobby-scoreboard" data-testid="pkr-lobby-scoreboard">
-  <div className="pkr-role-heading"><div><span className="pkr-role-kicker">{game.status==='settled'?'SAVED RESULTS':fresh?'LIVE TABLE':'LAST CONFIRMED TABLE'}</span><h2>At the table</h2></div>
+  <div className="pkr-role-heading"><div><span className="pkr-role-kicker">{game.status==='settled'?'SAVED RESULTS':fresh?'LIVE TABLE':'LAST CONFIRMED TABLE'}</span><h2>Player records</h2></div>
    {game.status==='settled'&&game.results_token?<a className="btn btn-outline" href={'/games/results/'+encodeURIComponent(game.results_token)}>View results</a>:game.live_token?<a className="btn btn-outline" href={'/games/live/'+encodeURIComponent(game.live_token)}>Full table</a>:null}
   </div>
   <div className="pkr-role-metrics">{[{label:'Buy-ins',v:bank.invested},{label:'Cashed out',v:bank.cashed},{label:'Bank remaining',v:bank.bank}].map(x=><div key={x.label}><span>{x.label}</span><strong>{money(x.v)}</strong></div>)}</div>
