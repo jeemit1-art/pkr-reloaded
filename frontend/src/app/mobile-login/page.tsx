@@ -80,7 +80,7 @@ export default function MobileLogin(){
         background:'var(--bg2)',borderRadius:14,padding:'28px 22px'}}>
         <a href="/" style={{color:'var(--gold)',textDecoration:'none',fontWeight:700}} aria-label="PKR home"><img src="/brand/pkr-powerplay-wordmark-compact.svg" alt="PKR Power Play" width={120} height={42} style={{display:'inline-block',width:120,height:42,verticalAlign:'middle'}}/></a>
         <p style={{color:'var(--gold)',letterSpacing:'0.12em',fontSize:11,marginTop:18}}>PRIVATE POKER CLUB</p>
-        <h1 style={{fontFamily:'var(--font-display),serif',fontSize:30,margin:'10px 0'}}>Get back into PKR</h1>
+        <h1 style={{fontFamily:'var(--font-display),serif',fontSize:30,margin:'10px 0'}}>Sign in or restore access</h1>
         <p style={{fontSize:14,color:'var(--ivory)',lineHeight:1.7}}>
           Already a member? Your account, game history and payment records are linked to your original membership.
           You do not need to join as a new player.

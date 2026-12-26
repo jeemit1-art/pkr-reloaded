@@ -44,7 +44,7 @@ const failures=[];const metrics=[];
     let marker=ready,heroSel=hero;
     if(name==='home'&&role!=='host'){marker='[data-testid="private-club-player-home"]';heroSel='.pkr-no-player-pass'}
     await page.locator(marker).first().waitFor({state:'visible'});await page.evaluate(()=>document.fonts.ready);
-    await page.locator('img[src*="pkr-powerplay-"]').evaluateAll(async images=>{await Promise.all(images.map(img=>img.decode().catch(()=>{})))});
+    await page.locator('img[src*="pkr-powerplay-"],img[src*="pkr-app-wordmark"]').evaluateAll(async images=>{await Promise.all(images.map(img=>img.decode().catch(()=>{})))});
     const m=await page.evaluate(({heroSel,root,shell})=>{
      const el=s=>document.querySelector(s),rect=e=>e?.getBoundingClientRect().toJSON(),style=e=>e&&getComputedStyle(e);
      const h=heroSel&&el(heroSel),heading=h&&h.querySelector('h1'),s=el(shell),r=el(root),side=el('.pkr-primary-sidebar');
