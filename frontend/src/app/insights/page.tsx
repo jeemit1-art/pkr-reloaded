@@ -300,10 +300,10 @@ export default function InsightsPage(){
    {room?.role==='member' ? <PlayerRoomDashboard room={room} games={games} history={games}
       leaders={leaders} memberId={myUserId} showAllPayments paymentsOnly={paymentsFocus}/> : <>
    <section className="pkr-vnext-insights-stats pkr-insights-kpis" aria-label="Recorded poker room statistics">
-    <div className="pkr-insights-kpi"><RecordMetric request={{kind:'games',title:"Games recorded",roomId:selected}}><span className="pkr-insights-kpi-icon"><PkrGlyph name="games" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Games recorded</small><strong>{games.length}</strong><em>All game statuses</em></span></RecordMetric></div>
+    {!paymentsFocus&&<><div className="pkr-insights-kpi"><RecordMetric request={{kind:'games',title:"Games recorded",roomId:selected}}><span className="pkr-insights-kpi-icon"><PkrGlyph name="games" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Games recorded</small><strong>{games.length}</strong><em>All game statuses</em></span></RecordMetric></div>
     <div className="pkr-insights-kpi"><RecordMetric request={{kind:'games',title:"Settled games",roomId:selected,filter:'settled'}}><span className="pkr-insights-kpi-icon gold"><PkrGlyph name="check" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Settled games</small><strong>{played.length}</strong><em>Finalised results</em></span></RecordMetric></div>
     <div className="pkr-insights-kpi"><RecordMetric request={{kind:'members',title:"Room members",roomId:selected}}><span className="pkr-insights-kpi-icon"><PkrGlyph name="members" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Room members</small><strong>{room?.member_count||0}</strong><em>In selected poker room</em></span></RecordMetric></div>
-    <div className="pkr-insights-kpi"><RecordMetric request={best?{kind:'player',title:best.display_name+' — game history',roomId:selected,playerId:best.user_id,playerName:best.display_name}:{kind:'leaders',title:"Player results",roomId:selected}}><span className="pkr-insights-kpi-icon gold"><PkrGlyph name="trophy" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Top net winner</small><strong className="pkr-insights-kpi-winner">{best?best.display_name:'—'}</strong><em>{best?fmtSign(best.total_net):'No positive net result yet'}</em></span></RecordMetric></div>
+    <div className="pkr-insights-kpi"><RecordMetric request={best?{kind:'player',title:best.display_name+' — game history',roomId:selected,playerId:best.user_id,playerName:best.display_name}:{kind:'leaders',title:"Player results",roomId:selected}}><span className="pkr-insights-kpi-icon gold"><PkrGlyph name="trophy" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Top net winner</small><strong className="pkr-insights-kpi-winner">{best?best.display_name:'—'}</strong><em>{best?fmtSign(best.total_net):'No positive net result yet'}</em></span></RecordMetric></div></>}
     <div className="pkr-insights-kpi"><RecordMetric request={{kind:'transfers',title:"Outstanding payments",roomId:selected,filter:'outstanding',period}}><span className="pkr-insights-kpi-icon"><PkrGlyph name="settle" size={24}/></span><span className="pkr-insights-kpi-copy"><small>Recorded outstanding</small><strong data-testid="current-outstanding">{pendingTotalText}</strong><em>{amountsIncomplete?'Total unverified':period==='all'?'All settled games':'Last 90 days'}</em></span></RecordMetric></div>
    </section>
    {loadingDetails&&<p className="pkr-insights-loader" role="status">Updating the recorded results and settlement information…</p>}
@@ -433,7 +433,7 @@ export default function InsightsPage(){
     </section>
    </div>
    <details className="pkr-ledger-report-details" open={!paymentsFocus?true:undefined}>
-    <summary><span><strong>Club reports &amp; performance</strong><small>Balance summary, game trends, recent games and player results</small></span><PkrGlyph name="chevron-right" size={20}/></summary>
+    <summary><span><strong>{paymentsFocus?'Balance breakdown':'Club reports & performance'}</strong><small>{paymentsFocus?'Recorded payments and outstanding balances':'Balance summary, game trends, recent games and player results'}</small></span><PkrGlyph name="chevron-right" size={20}/></summary>
     <div className="pkr-ledger-report-content">
    <div className="pkr-insights-overview-grid">
     <section className="pkr-vnext-card pkr-insights-balance-summary">
@@ -447,14 +447,14 @@ export default function InsightsPage(){
       <div><RecordMetric request={{kind:'transfers',title:"Outstanding transfers",roomId:selected,filter:'outstanding',period}}><strong>{outstanding.length}</strong><span>Transfers pending</span><small>{outstanding.length?'To be followed up':amountsIncomplete?'Incomplete records':'No pending transfers'}</small></RecordMetric></div>
      </div>
     </section>
-    <section className="pkr-vnext-card pkr-insights-trend">
+    {!paymentsFocus&&<section className="pkr-vnext-card pkr-insights-trend">
      <div className="pkr-vnext-card-heading"><div><h2><PkrGlyph name="insights"/> Games Trend</h2><p>Settled games in the last six calendar months.</p></div><span>Last 6 months</span></div>
      <div className="pkr-vnext-bar-chart" role="group" aria-label="Settled games by month for the last six months">
       {months.map(month=><RecordMetric key={month.key} className="pkr-vnext-bar-column" bare request={{kind:'games',title:'Settled games - '+month.label,roomId:selected,filter:'settled',month:month.key}}><strong>{month.count}</strong><div><i style={{height:(month.count/maxMonth*100)+'%'}}/></div><span>{month.label}</span></RecordMetric>)}
      </div>
-    </section>
+    </section>}
    </div>
-   <div className="pkr-insights-activity-grid pkr-ledger-recent-grid">
+   {!paymentsFocus&&<><div className="pkr-insights-activity-grid pkr-ledger-recent-grid">
     <section className="pkr-vnext-card pkr-insights-recent">
      <div className="pkr-vnext-card-heading"><h2><PkrGlyph name="history"/> Recent Settled Games</h2><button type="button" onClick={()=>router.push(roomUrl('history'))}>View all →</button></div>
      {recent.length?recent.slice(0,6).map(g=><button className="pkr-vnext-game-row" key={g.id} onClick={()=>router.push('/games/'+g.id)}>
@@ -486,10 +486,10 @@ export default function InsightsPage(){
       <strong className={p.total_net>=0?'pkr-vnext-positive':'pkr-vnext-negative'}>{fmtSign(p.total_net)}</strong>
      </RecordMetric>)}</div>:<p className="pkr-vnext-empty">No settled player results recorded yet.</p>}
     </section>
-   </div>
+   </div></>}
     </div>
    </details>
-   {(upcoming.length>0||unfinished.length>0)&&<p className="pkr-insights-upcoming-note">
+   {!paymentsFocus&&(upcoming.length>0||unfinished.length>0)&&<p className="pkr-insights-upcoming-note">
      {upcoming.length} upcoming/live and {unfinished.length} unfinished game{unfinished.length===1?'':'s'} are excluded from settled results.
     </p>}
   </>}

@@ -1,0 +1,70 @@
+name: PKR workspace consolidation review (no deployment)
+on:
+  push:
+    branches: [development/pkr-workspace-consolidation-20261226]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - working-directory: native
+        run: npm ci --no-audit --no-fund
+      - working-directory: native
+        run: npm run typecheck && npm test
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - working-directory: frontend
+        run: npm run build
+      - working-directory: frontend
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - working-directory: frontend
+        run: |
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then sudo mv "$source" "$source.disabled"; fi
+          done
+          npx playwright install --with-deps chromium webkit
+      - working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-workspace-next.log 2>&1 &
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = 1
+          failed=0
+          for suite in scheduled-game-start-browser private-club-browser app-experience games-archive five-page-workspace organised-service-workspaces smart-host-browser; do
+            if ! node "tests/$suite.cjs"; then echo "::error::Browser suite failed: $suite"; failed=1; fi
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: workspace-review-fictional-data
+          path: |
+            artifacts/
+            /tmp/pkr-games-archive/
+          retention-days: 7

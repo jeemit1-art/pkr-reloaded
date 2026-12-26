@@ -16,3 +16,6 @@ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#
 html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-games .pkr-no-games-hero .pkr-no-hero-meta{margin-bottom:8px!important}
 html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-results .pkr-pc-results-ribbon{margin-bottom:0!important}
 @media(max-width:600px){.pkr-workspace-disclosure>summary{padding:11px 12px}.pkr-workspace-disclosure>:not(summary){padding:8px}.pkr-workspace-disclosure.pkr-game-manage{margin:8px}}
+
+.pkr-gn-payment-ledger .pkr-insights-kpis{grid-template-columns:minmax(0,1fr)!important}
+.pkr-gn-payment-ledger .pkr-insights-overview-grid{grid-template-columns:minmax(0,1fr)!important}

@@ -399,6 +399,7 @@ export default function ResultsPage(){
    </div>}
   </section>}
   {view==='insights'&&<section className="pkr-results-insights-view" aria-label="Recorded performance insights">
+    <div className="pkr-workspace-related"><button type="button" className="btn btn-outline" onClick={()=>router.push('/insights?room='+encodeURIComponent(selected))}>Detailed club reports →</button></div>
    <ResultsSectionHeading
     eyebrow={experience==='command'?'COMMAND CENTRE / PERFORMANCE ANALYSIS':'LIVE POKER / THE NUMBERS'}
     title="Club insights"
