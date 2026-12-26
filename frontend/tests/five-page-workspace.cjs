@@ -87,7 +87,7 @@ const failures=[];const metrics=[];
      if(Math.abs(image.width/image.height-2.5)>.08||image.width<80||image.height<32)issues.push('Distorted or undersized wordmark badge '+JSON.stringify(image));
      if(image.left< -2||image.right>width+2)issues.push('Wordmark badge overflow');
     }
-    if(!m.brandImages.some(x=>/pkr-powerplay-(logo|wordmark-compact)(-light)?\.svg$/.test(x.src)&&x.loaded))issues.push('Approved navigation logo missing');
+    if(!m.brandImages.some(x=>/pkr-app-wordmark\.svg$/.test(x.src)&&x.loaded))issues.push('Approved navigation logo missing');
     if(errors.length)issues.push('page error '+errors.slice(0,1).join());
     if(issues.length){failures.push({label,issues});console.log('FAIL '+label+': '+issues.join('; '));}else console.log('PASS '+label+' root '+Math.round(m.root.width)+'px'+(m.hero?' hero '+m.hero.heading+' '+m.hero.bg:'')+' tabs '+m.tabs.length);
     if(role==='host'&&[390,1440].includes(width)&&name!=='ledger')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'}).catch(()=>{});

@@ -36,17 +36,17 @@ export default function PrivateClubGamesLobby(p:Props){
  const completed=p.settled.slice().sort((a,b)=>b.scheduled_at-a.scheduled_at);
  const counts={upcoming:scheduled.length,live:live.length,completed:completed.length};
  const visible=filter==='upcoming'?scheduled:filter==='live'?live:[];
- const heroLabel=live.length?'LIVE SESSIONS AVAILABLE':'SESSION MANAGEMENT';
+ const heroLabel=live.length?'Live games available':'Game management';
  const emptyCopy=filter==='upcoming'
-   ?(p.isHost?'Pick a date, invite the crew and get the cards moving.':'Your host has not scheduled the next session yet.')
-   :filter==='live'?'Your next live game will appear right here.':'Your completed game nights will appear here when a host settles the results.';
+   ?(p.isHost?'Choose a date and invite your players.':'Your host has not scheduled the next session yet.')
+   :filter==='live'?'Active games appear here once the host starts them.':'Your completed game nights will appear here when a host settles the results.';
  const openGame=(game:Game)=>p.onGame(game.id);
  return <section className="pkr-privateclub-games pkr-casino-floor pkr-no-games" data-testid="private-club-games" aria-label="PKR Games">
   <header className="pkr-cf-hero pkr-no-games-hero">
    <span className="pkr-no-hero-cut" aria-hidden="true"/>
-   <div className="pkr-no-hero-meta"><span>PKR / PRIVATE GAME CLUB</span><span className="pkr-no-role">{p.isHost?'HOST':'PLAYER'}</span></div>
+   <div className="pkr-no-hero-meta"><span>Poker club</span><span className="pkr-no-role">{p.isHost?'HOST':'PLAYER'}</span></div>
    <div className="pkr-cf-hero-copy"><span className="pkr-cf-hero-kicker">{heroLabel}</span><h1>Games</h1><p>{p.club}</p></div>
-   <p className="pkr-workspace-intro">Schedule, start and review your sessions.</p>
+   <p className="pkr-workspace-intro">{p.isHost?'Schedule games, manage attendance and start the table.':'View games, respond to invitations and follow live sessions.'}</p>
   </header>
 
   <nav className="pkr-pc-lobby-filter pkr-cf-filters" aria-label="Game lobby filters">
@@ -68,7 +68,7 @@ export default function PrivateClubGamesLobby(p:Props){
    {visible.map((game,index)=>{
     const liveNow=isLiveGame(game);
     const done=game.status==='settled';
-    const label=liveNow?'LIVE NOW':done?'RECORDED SESSION':index===0?'NEXT DEAL':'ON THE CALENDAR';
+    const label=liveNow?'LIVE NOW':done?'Completed':index===0?'Next game':'Scheduled';
     return <article className={'pkr-pc-lobby-ticket pkr-cf-game-ticket'+(index===0?' is-featured':'')+(liveNow?' is-live':'')} key={game.id}>
      <div className="pkr-pc-lobby-ticket-top">
        <span><span className="pkr-cf-ticket-status-dot" aria-hidden="true"/>{label}</span>
@@ -113,17 +113,12 @@ export default function PrivateClubGamesLobby(p:Props){
    })}
   </div>:
   <section className="pkr-cf-empty" role="status" aria-label={filter==='upcoming'?'No upcoming games':'No live games'}>
-   <span className="pkr-no-empty-icon pkr-powerplay-empty-brand" aria-hidden="true">
-    <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-dark" alt="" decoding="async"/>
-    <img src="/brand/pkr-powerplay-logo-light.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-light" alt="" decoding="async"/>
-   </span>
+   <span className="pkr-no-empty-icon pkr-workspace-empty-symbol" aria-hidden="true"><PkrGlyph name="schedule" size={30}/></span>
    <div className="pkr-cf-empty-content">
-    <h2>{filter==='upcoming'?'Ready for the next deal?':'No live table right now'}</h2>
+    <h2>{filter==='upcoming'?'No upcoming games':'No live games'}</h2>
     <button type="button" className="pkr-cf-schedule" onClick={filter==='upcoming'&&p.isHost?p.onSchedule:p.onCalendar}>
      <PkrGlyph name={filter==='upcoming'&&p.isHost?'schedule':'clock'} size={21}/>
-     <span>{filter==='upcoming'&&p.isHost?'HOST YOUR NEXT GAME':'OPEN GAME CALENDAR'}</span>
+     <span>{filter==='upcoming'&&p.isHost?'Schedule a game':'Open calendar'}</span>
      <PkrGlyph name="chevron-right" size={19}/>
     </button>
     <p>{emptyCopy}</p>

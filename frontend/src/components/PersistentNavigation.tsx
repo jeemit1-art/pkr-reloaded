@@ -136,22 +136,19 @@ export default function PersistentNavigation(){
  return <>
   <aside className="pkr-persistent-nav pkr-primary-sidebar" aria-label={areaLabel}>
    <div className="pkr-persistent-brand pkr-no-desktop-brand pkr-powerplay-sidebar-brand">
-    <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar pkr-powerplay-on-dark"
-      alt="PKR — The Night Is On" decoding="async"/>
-    <img src="/brand/pkr-powerplay-logo-light.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar pkr-powerplay-on-light"
-      alt="PKR — The Night Is On" decoding="async"/>
+    <img src="/brand/pkr-app-wordmark.svg" width={1040} height={300}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--sidebar"
+      alt="PKR" decoding="async"/>
    </div>
    <div className="pkr-persistent-room">
-    <span>YOUR POKER CLUB</span><strong title={roomLabel}>{roomLabel}</strong>
+    <span>Poker club</span><strong title={roomLabel}>{roomLabel}</strong>
     {roomChoices.length>1&&<label htmlFor="pkr-desktop-club">Switch club</label>}
     {roomChoices.length>1&&<select id="pkr-desktop-club" className="pkr-room-switcher"
       aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>
       {roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
     </select>}
     <button type="button" className="pkr-primary-view-clubs" onClick={()=>navigate('/dashboard#pkr-rooms')}>
-     View all clubs ↗
+     All clubs
     </button>
    </div>
    <nav aria-label="Primary sections">
@@ -171,15 +168,12 @@ export default function PersistentNavigation(){
       onClick={()=>navigate('/account')} aria-label="Account and notification settings">
       <PkrGlyph name="account"/> Account & settings
     </button>
-    <span>THE NIGHT IS ON.</span>
    </div>
   </aside>
   <div className="pkr-primary-mobile-utility" aria-label="Poker club and account">
    <span className="pkr-primary-mobile-mark pkr-no-mobile-brand pkr-powerplay-mobile-brand" aria-hidden="true">
-    <img src="/brand/pkr-powerplay-wordmark-compact.svg" width={1110} height={385}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile pkr-powerplay-on-dark" alt="" decoding="async"/>
-    <img src="/brand/pkr-powerplay-wordmark-compact-light.svg" width={1110} height={385}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile pkr-powerplay-on-light" alt="" decoding="async"/>
+    <img src="/brand/pkr-app-wordmark.svg" width={1040} height={300}
+      className="pkr-powerplay-lockup pkr-powerplay-lockup--mobile" alt="" decoding="async"/>
    </span><span className="pkr-no-mobile-role">{roleLabel}</span>
    {roomChoices.length>1?
      <select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>

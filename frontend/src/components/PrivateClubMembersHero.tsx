@@ -12,13 +12,11 @@ type Props={club:string;members:EventMember[]};
 export default function PrivateClubMembersHero({club,members}:Props){
  return <section className="pkr-pc-members-hero pkr-no-members" aria-label={'Players in '+club} data-testid="private-club-players">
    <div className="pkr-pc-members-intro">
-    <span className="pkr-pc-overline">CLUB DIRECTORY</span>
+    <span className="pkr-pc-overline">Club directory</span>
     <h1>Players</h1>
     <p>{club}</p>
     <div className="pkr-pc-members-count"><PkrGlyph name="members" size={17}/><strong>{members.length}</strong> club members</div>
    </div>
-   <div className="pkr-no-members-stamps" aria-hidden="true">
-    {members.slice(0,3).map((member,index)=><span key={member.id||index} className={'pkr-no-stamp pkr-no-stamp-'+index}>{String(index+1).padStart(2,'0')}</span>)}
-   </div>
+
   </section>;
 }
