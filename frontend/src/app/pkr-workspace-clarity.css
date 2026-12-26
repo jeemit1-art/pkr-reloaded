@@ -19,3 +19,6 @@ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#
 
 .pkr-gn-payment-ledger .pkr-insights-kpis{grid-template-columns:minmax(0,1fr)!important}
 .pkr-gn-payment-ledger .pkr-insights-overview-grid{grid-template-columns:minmax(0,1fr)!important}
+
+/* The three compact actions share a single row on wide screens. */
+@media(min-width:900px){html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-host .pkr-no-tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}

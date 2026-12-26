@@ -19,4 +19,5 @@ assert(home.includes('<h1>Home</h1>')&&home.includes('p.onPayments')&&home.inclu
 assert(!results.includes('pkr-pc-results-podium')&&results.includes('Completed games')&&results.includes('Ranked players'));
 assert(read('src/app/events/[id]/page.tsx').includes('pkr-host-tools-disclosure'));
 assert(read('src/app/insights/page.tsx').includes('!paymentsFocus&&<section className="pkr-vnext-card pkr-insights-trend"'));
+assert(!read('src/app/pkr-privateclub.css').includes(':has(.pkr-pc-new-games) .pkr-app.pkr-event .pkr-section-tabs'),'Canonical Games tabs must not be hidden');
 console.log('PASS single workspace ownership, scoped club navigation and retained start/history/payment access');
