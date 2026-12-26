@@ -1,0 +1,18 @@
+/* Personal workspace information hierarchy. Preserve gameplay styles. */
+.pkr-workspace-disclosure{margin:16px 0;min-width:0;border:1px solid var(--pkr-personal-line,var(--border-sub));border-radius:10px;background:var(--pkr-personal-surface,var(--bg2));color:var(--pkr-personal-ink,var(--white))}
+.pkr-workspace-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 16px;cursor:pointer;list-style:none;font-size:14px;font-weight:700;line-height:1.4}
+.pkr-workspace-disclosure>summary::-webkit-details-marker{display:none}
+.pkr-workspace-disclosure>summary small{display:block;font-size:12px;font-weight:400;margin-top:2px;color:var(--pkr-personal-muted,var(--muted))}
+.pkr-workspace-disclosure>summary svg{flex:none}
+.pkr-workspace-disclosure[open]>summary svg:last-child{transform:rotate(90deg)}
+.pkr-workspace-disclosure[open]>summary{border-bottom:1px solid var(--pkr-personal-line,var(--border-sub))}
+.pkr-workspace-disclosure>:not(summary){min-width:0;margin:0;padding:12px}
+.pkr-workspace-disclosure.pkr-game-manage{margin:8px 12px 12px}
+.pkr-workspace-disclosure.pkr-game-manage>summary{min-height:44px;padding:9px 12px}
+.pkr-workspace-disclosure.pkr-game-manage .pkr-pc-host-tools{padding:10px!important}
+.pkr-workspace-intro{margin:8px 0 0!important;font-size:13px!important}
+.pkr-workspace-related{display:flex;justify-content:flex-end;flex-wrap:wrap;margin:12px 0}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-games .pkr-no-games-hero{min-height:0!important;gap:8px!important;padding-block:20px!important}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-games .pkr-no-games-hero .pkr-no-hero-meta{margin-bottom:8px!important}
+html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-no-results .pkr-pc-results-ribbon{margin-bottom:0!important}
+@media(max-width:600px){.pkr-workspace-disclosure>summary{padding:11px 12px}.pkr-workspace-disclosure>:not(summary){padding:8px}.pkr-workspace-disclosure.pkr-game-manage{margin:8px}}

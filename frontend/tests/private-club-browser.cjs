@@ -86,8 +86,8 @@ async function runHost(browser,device){
   await page.getByTestId('private-club-games').waitFor({state:'visible'});
   assert(await page.locator('.pkr-pc-old-games').isHidden(),'The old generic dashboard must not be visible beneath lobby');
   assert(await page.locator('.pkr-no-games-hero').isVisible(),'Games must use the approved PKR slate banner');
-  assert(await page.getByRole('heading',{name:/THE NIGHT IS ON/i}).isVisible(),'Approved PKR brand heading must be readable');
-  assert(await page.locator('.pkr-cf-hero-metrics button').count()===3,'Real game metrics must be in the hero');
+  assert(await page.getByRole('heading',{name:'Games',exact:true}).isVisible(),'Games must use a clear functional title');
+  assert.equal(await page.locator('.pkr-cf-hero-metrics button').count(),0,'Game filters must not be duplicated in the header');
   assert.equal(await page.locator('.pkr-pc-lobby-filter button').count(),3);
   assert.equal(await page.locator('.pkr-cf-hero-photo').count(),0,name+' Games cannot show casino stock photography');
   await validate(page,name+' Games');

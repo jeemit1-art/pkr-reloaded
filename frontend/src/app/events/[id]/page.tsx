@@ -515,6 +515,8 @@ export default function EventPage() {
     setTab(next);
     const url=new URL(window.location.href);
     url.searchParams.set('tab',next);
+    if(next!=='night')url.searchParams.delete('game');
+    if(next!=='members')url.searchParams.delete('view');
     window.history.replaceState(window.history.state,'',url.pathname+url.search);
     window.dispatchEvent(new CustomEvent('pkr:select-room-tab',{detail:next}));
     scrollPageTo({top:0,left:0,behavior:'instant'});
@@ -581,9 +583,8 @@ export default function EventPage() {
         {tab==='games'&&isHost&&user?.id&&<nav className="pkr-smart-actions" aria-label="Host game shortcuts" style={{margin:'0 0 12px'}}>
           <button type="button" className="pkr-smart-button" aria-controls="pkr-host-tools" onClick={()=>{
             const panel=document.getElementById('pkr-host-tools');
-            if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
+            if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
           }}><PkrGlyph name="table" size={18}/> Hosting tools <PkrGlyph name="chevron-right" size={16}/></button>
-          <button type="button" className="pkr-smart-button" onClick={()=>openGameNight()}><PkrGlyph name="members" size={18}/> Manage invitations &amp; RSVPs</button>
         </nav>}
         {/* The approved lounge is a true alternate composition. The old view stays functional for original styles. */}
         {tab==='games'&&<div className="pkr-pc-new-games">
@@ -670,8 +671,11 @@ export default function EventPage() {
         )}
 
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
-        {tab==='games'&&isHost&&user?.id&&<HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
-          onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>}
+        {tab==='games'&&isHost&&user?.id&&<details className="pkr-workspace-disclosure" id="pkr-host-tools-disclosure">
+          <summary><span>Hosting tools <small>Templates, chips, historical imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
+          <HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
+            onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>
+        </details>}
 
         {/* All-time player standings — derived from settled game records. */}
         {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} roomId={id}/>}
@@ -705,7 +709,7 @@ export default function EventPage() {
                 {id:'invite',text:'Invite & QR',icon:'qr',visible:isGroupOwner},
                 {id:'requests',text:'Approvals'+(joinRequests.length?' ('+joinRequests.length+')':''),icon:'shield-check',visible:isGroupOwner},
               ] as const).filter(action=>action.visible).map(action=>
-                <button type="button" key={action.id} className={memberSection===action.id?'active':''}
+                <button type="button" key={action.id} aria-current={memberSection===action.id?'page':undefined} className={memberSection===action.id?'active':''}
                   onClick={()=>focusMemberSection(action.id)}><PkrGlyph name={action.icon}/> {action.text}</button>)}
             </nav>
 
