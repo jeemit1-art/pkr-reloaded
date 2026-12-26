@@ -65,14 +65,14 @@ function fixture(){
         const compact=sql.trim();
         if(compact.startsWith('UPDATE hands SET voided=1')){
           const hand=records.find(h=>h.id===args[0]);
-          if(!hand||hand.voided)return {meta:{changes:0}};
+          if(!hand||hand.voided||records.some(r=>r.hand_no>hand.hand_no))return {meta:{changes:0}};
           hand.voided=1;return {meta:{changes:1}};
         }
         if(compact.startsWith('DELETE FROM hand_results')){
           const [handId,gameId,expected]=args;
           const hand=records.find(h=>h.id===handId);
           if(!finalResult||finalResult.id!==expected||
-            finalResult.hand_id!==handId||gameId!=='g'||hand?.voided)
+            finalResult.hand_id!==handId||gameId!=='g'||hand?.voided||!hand||records.some(r=>r.hand_no>hand.hand_no))
             return {meta:{changes:0}};
           finalResult=null;return {meta:{changes:1}};
         }
@@ -240,4 +240,18 @@ describe('replay-safe hands and history preserving void',()=>{
     expect(invalid.status).toBe(400);
     expect(f.getInserts()).toBe(0);
   });
+});
+
+it('does not undo or void an earlier result after the next hand starts',async()=>{
+ const f=fixture();
+ expect((await hands.request(base,post(newHand),f.env,exec)).status).toBe(201);
+ const earlier=f.records[0].id;
+ f.addResult(earlier,'winner-old');
+ expect((await hands.request(base,post(newHand),f.env,exec)).status).toBe(201);
+ const undo=await hands.request(base+'/'+earlier+'/result',del({expected_result_id:'winner-old'}),f.env,exec);
+ expect(undo.status).toBe(409);
+ const voided=await hands.request(base+'/'+earlier,del(),f.env,exec);
+ expect(voided.status).toBe(409);
+ expect(f.records[0].voided).toBe(0);
+ expect(f.getResult()?.id).toBe('winner-old');
 });

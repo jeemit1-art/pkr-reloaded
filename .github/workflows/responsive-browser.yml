@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - codex/pkr-production-protection-20261024
+      - development/pkr-redesign-final-regression-20261226
+      - development/pkr-editorial-workspace-20261226
+      - development/pkr-clubhouse-approved-20261226
+      - fix/pkr-v5-staging-regressions-20261227
     paths:
       - 'frontend/**'
       - '.github/workflows/responsive-browser.yml'
@@ -24,15 +28,15 @@ jobs:
           - name: gameplay
             suites: room-player-merge reference-seat-sizes seat-table-experience dense-seat-layout
           - name: access-and-layout
-            suites: app-experience member-access-guidance unified-player-access room-member-profiles single-header-responsive
+            suites: app-experience member-access-guidance unified-player-access room-member-profiles single-header-responsive commercial-journey-browser
           - name: appearance-and-updates
-            suites: private-club-browser game-night-polish app-release-updates swipe-data-windows casino-browser shared-player-avatars
+            suites: private-club-browser game-night-polish app-release-updates swipe-data-windows casino-browser shared-player-avatars scheduled-game-start-browser
           - name: all-viewports
             suites: viewport-smoke games-payments-full-width
           - name: dashboard-overflow
             suites: dashboard-overflow
           - name: design-primary
-            suites: five-page-workspace tab-contrast flat-standings games-archive
+            suites: tab-contrast five-page-workspace flat-standings games-archive editorial-games-browser clubhouse-route-browser
           - name: smart-host
             suites: smart-host-browser
           - name: design-secondary
@@ -115,7 +119,11 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pkr-viewport-smoke-${{ matrix.name }}
-          path: artifacts/
+          path: |
+            frontend/artifacts/
+            artifacts/
+            /tmp/pkr-five-pages/
+            /tmp/pkr-clean-standings/
           if-no-files-found: ignore
           retention-days: 5
 

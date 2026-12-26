@@ -136,3 +136,14 @@ provisioning profile. Public store publication is a separate decision. Do not sh
 signing credentials or device-registration links publicly. The production profile
 uses the production API and a different app identifier; never use it for the initial
 staging pilot. A successful JavaScript export is not a signed installable binary.
+
+## Store-distributed beta profiles
+
+The `testflight` (iOS) and `playtest` (Android) profiles use store distribution with the isolated staging environment and provisional staging application IDs. They are separate from the ad hoc preview APK and the live production profile. See [mobile store beta release gate](../docs/PKR_MOBILE_STORE_BETA_GATE.md) for owner setup, guarded signing preflight, store policy review and physical-device acceptance. No signing or submission is performed by these configuration changes.
+
+## Native approved-device recovery
+
+Native installations retain a server-issued rotating device credential in the same SecureStore record as the access JWT, upgrading older installs after a successful account load. The current Worker issues a 45-day device credential. Only an explicit authentication rejection may remove it; temporary service outages retain credentials. Financial writes are not automatically replayed. Sign-out removes the local credential and attempts server revocation, reporting if it could not be confirmed. Physical-device renewal, account switching, expiry and sign-out tests remain mandatory before distribution.
+
+## Owner-confirmed build direction (13 December 2026)
+Use GitHub/local Gradle and Xcode builds. EAS cloud builds and Floot are not required and must not be initiated without new owner approval. The earlier optional EAS steps are not prerequisites for the GitHub Android APK. The existing Expo SDK is part of the native application. Direct Google sign-in is implemented as a guarded native candidate: the existing Worker uses Google identity and device-session endpoints, and the system browser returns a proof-bound short-lived code. Enable PKR_NATIVE_GOOGLE only after isolated D1 migration and actual device tests. Transfer-code recovery is retained for approved phone-only accounts; explicitly link Google after recovering the original membership. See docs/PKR_NATIVE_COMPLETION_20261213.md.

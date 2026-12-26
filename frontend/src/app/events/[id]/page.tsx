@@ -3,6 +3,7 @@
 import {scrollPageTo} from '@/lib/page-scroll';
 import {lockPageScroll} from '@/lib/overlay-scroll';
 import RecordMetric from '@/components/RecordMetric';
+import {profileHref} from '@/lib/player-profile';
 import PkrGlyph from '@/components/PkrGlyph';
 import AppDialog from '@/components/AppDialog';
 import SwipeDismissHandle from '@/components/SwipeDismissHandle';
@@ -16,10 +17,12 @@ import GameNightTools from '@/components/GameNightTools';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
 import GamesEmptyArena from '@/components/GamesEmptyArena';
 import PrivateClubGamesLobby from '@/components/PrivateClubGamesLobby';
+import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
 import GameTemplates from '@/components/GameTemplates';
 import HostPlanningTools from '@/components/HostPlanningTools';
 import PrivateClubMembersHero from '@/components/PrivateClubMembersHero';
-import {PokerClubStage} from '@/components/PokerClubStage';
+import {WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
+import ms from '@/components/PlayersWorkspace.module.css';
 import { subscribePush, unsubscribePush, ensurePushForRoom, canUsePush, isPWAInstalled, isIOS, isSafari } from '@/lib/push';
 import PkrMobileNav from '@/components/PkrMobileNav';
 import './room-dashboard-polish.css';
@@ -40,12 +43,14 @@ export default function EventPage() {
   const [history, setHistory] = useState([] as any[]);
   const [leaders, setLeaders] = useState([] as any[]);
   const [tab, setTab]         = useState<Tab>('games');
+  const [gamesView,setGamesView]=useState<'current'|'history'>('current');
   // Global navigation can switch tabs without a full page reload.
   useEffect(()=>{
     const open=(e:globalThis.Event)=>{
       const next=(e as CustomEvent<string>).detail;
       if(next==='games'||next==='night'||next==='leaderboard'||next==='history'||next==='members'){
         setTab(next);
+        if(next==='games')setGamesView(new URLSearchParams(window.location.search).get('gamesView')==='history'?'history':'current');
         scrollPageTo({top:0,left:0,behavior:'instant'});
       }
     };
@@ -138,6 +143,7 @@ export default function EventPage() {
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search);
     const requestedTab=query.get('tab');
+    setGamesView(query.get('gamesView')==='history'?'history':'current');
     if(requestedTab==='games'||requestedTab==='night'||requestedTab==='leaderboard'||requestedTab==='history'||requestedTab==='members')
       setTab(requestedTab);
     const section=query.get('view');
@@ -244,10 +250,15 @@ export default function EventPage() {
     refresh();const timer=setInterval(refresh,15000);
     return()=>{active=false;clearInterval(timer);};
   },[isGroupOwner,id,joinRequestRefresh]);
-  function focusMemberSection(section:'invite'|'requests'|'roster'){
-    setTab('members');setMemberSection(section);
+  function focusMemberSection(section:'invite'|'requests'|'roster',scroll=true){
+    const allowed=isGroupOwner?section:'roster';
+    setTab('members');setMemberSection(allowed);
+    const url=new URL(window.location.href);
+    url.searchParams.set('tab','members');url.searchParams.set('view',allowed);
+    window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
+    if(!scroll)return;
     window.setTimeout(()=>{
-      document.getElementById('pkr-members-'+section)?.scrollIntoView({behavior:'smooth',block:'start'});
+      document.getElementById('pkr-members-'+allowed)?.scrollIntoView({behavior:'smooth',block:'start'});
     },40);
   }
   useEffect(()=>{
@@ -255,6 +266,7 @@ export default function EventPage() {
     const query=new URLSearchParams(window.location.search);
     const section=query.get('view')||(query.has('inviteGame')?'invite':null);
     if(section==='requests'||section==='roster'||section==='invite'){
+      if(!isGroupOwner&&section!=='roster')return;
       memberDeepLinkScroll.current=true;
       window.setTimeout(()=>document.getElementById('pkr-members-'+section)?.scrollIntoView({behavior:'smooth',block:'start'}),300);
     }
@@ -466,6 +478,7 @@ export default function EventPage() {
   const unfinished = games.filter(g=>isUnfinishedGame(g)).sort((a,b)=>b.scheduled_at-a.scheduled_at);
   const selectedGameId=upcoming.some(g=>g.id===selectedInviteGameId)?selectedInviteGameId:upcoming[0]?.id;
   const settled  = games.filter(g=>g.status==='settled');
+  const activeMemberSection=isGroupOwner?memberSection:'roster';
   const visibleMembers=(event.members||[]).filter((m:any)=>{
     const role=String(m.role||'member');
     const matchRole=memberFilter==='all'||(memberFilter==='admins'?role==='host'||role==='cohost':role==='member');
@@ -510,10 +523,14 @@ export default function EventPage() {
     settled:'var(--muted)', cancelled:'var(--red)',
   };
 
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: Tab,nextGamesView:'current'|'history'='current') => {
     setTab(next);
     const url=new URL(window.location.href);
     url.searchParams.set('tab',next);
+    if(next==='games'&&nextGamesView==='history')url.searchParams.set('gamesView','history');else url.searchParams.delete('gamesView');
+    if(next==='games')setGamesView(nextGamesView);
+    if(next!=='night')url.searchParams.delete('game');
+    if(next!=='members')url.searchParams.delete('view');
     window.history.replaceState(window.history.state,'',url.pathname+url.search);
     window.dispatchEvent(new CustomEvent('pkr:select-room-tab',{detail:next}));
     scrollPageTo({top:0,left:0,behavior:'instant'});
@@ -527,7 +544,7 @@ export default function EventPage() {
     selectTab('night');
   };
   return (
-    <div className="pkr-app pkr-event pkr-casino" style={{minHeight:'100vh',paddingBottom:80}}>
+    <div className={'pkr-app pkr-event pkr-casino'+(tab==='games'?' pkr-ed-event':'')} style={{minHeight:'100vh',paddingBottom:80}}>
       <div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>
 
       {/* Header */}
@@ -550,7 +567,7 @@ export default function EventPage() {
           )}
           {isHost && (
             <div className="pkr-header-game-actions" style={{display:'flex',gap:6}}>
-              <button className="btn btn-primary" style={{fontSize:11,padding:'7px 14px'}} onClick={()=>setShowCreate(true)}>+ Game</button>
+              {tab!=='games'&&<button className="btn btn-primary" style={{fontSize:11,padding:'7px 14px'}} onClick={()=>setShowCreate(true)}>+ Game</button>}
               <button className="btn btn-ghost" style={{fontSize:11,padding:'7px 12px'}} onClick={()=>setShowInstall(true)}>Share</button>
             </div>
           )}
@@ -560,9 +577,9 @@ export default function EventPage() {
       {/* The Games subtabs are secondary navigation; the five primary areas stay visible. */}
             <div className="pkr-content" style={{width:'100%',maxWidth:'none',minWidth:0,boxSizing:'border-box',margin:0,padding:'24px 16px',position:'relative',zIndex:1}}>
         {pushError&&<div role="alert" className="pkr-unfinished-note" style={{marginBottom:12}}>{pushError}</div>}
-        {(tab==='games'||tab==='night')&&<GamesSectionTabs roomId={id}
+        {tab==='night'&&<GamesSectionTabs roomId={id}
           active={tab==='night'?'rsvps':'sessions'}
-          onChoose={next=>selectTab(next==='rsvps'?'night':'games')}/>}
+          onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
         {/* The global mobile header owns the status-bar and club navigation.
             Keep all room actions inside the scrollable page instead of
             showing a second sticky room header. */}
@@ -572,21 +589,17 @@ export default function EventPage() {
             onClick={()=>void togglePush()}>
             <PkrGlyph name={pushEnabled?'bell':'bell-off'}/> {pushEnabled?'Alerts on':'Alerts off'}
           </button>}
-          {isHost&&<button type="button" className="btn btn-outline" onClick={()=>setShowInstall(true)}>
+          {isHost&&tab!=='games'&&<button type="button" className="btn btn-outline" onClick={()=>setShowInstall(true)}>
             Share PKR
           </button>}
         </div>
 
-        {tab==='games'&&isHost&&user?.id&&<nav className="pkr-smart-actions" aria-label="Host game shortcuts" style={{margin:'0 0 12px'}}>
-          <button type="button" className="pkr-smart-button" aria-controls="pkr-host-tools" onClick={()=>{
-            const panel=document.getElementById('pkr-host-tools');
-            if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
-          }}><PkrGlyph name="table" size={18}/> Hosting tools <PkrGlyph name="chevron-right" size={16}/></button>
-          <button type="button" className="pkr-smart-button" onClick={()=>openGameNight()}><PkrGlyph name="members" size={18}/> Manage invitations &amp; RSVPs</button>
-        </nav>}
-        {/* The approved lounge is a true alternate composition. The old view stays functional for original styles. */}
-        {tab==='games'&&<div className="pkr-pc-new-games">
-          <PrivateClubGamesLobby roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
+        {tab==='games'&&<div className="pkr-editorial-games-shell">
+          <PrivateClubGamesLobby
+            view={gamesView} onView={view=>selectTab('games',view)}
+            navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} counts={{sessions:upcoming.length,history:new Set([...settled,...unfinished].map(g=>g.id)).size}} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
+            onHostingTools={isHost&&user?.id?()=>{const panel=document.getElementById('pkr-host-tools');if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}}:undefined}
+            roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)}
             onGame={gameId=>router.push('/games/'+encodeURIComponent(gameId))}
@@ -600,80 +613,18 @@ export default function EventPage() {
             onDelete={gameId=>setConfirmDelete(gameId+':delete')}
             onResults={()=>router.push('/results?room='+encodeURIComponent(id)+'&view=history')}
             onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(id))}
-            onSharing={()=>openGameNight()}/>
+            onSharing={()=>openGameNight()} onShareClub={()=>setShowInstall(true)}/>
         </div>}
-        {/* Games, schedules and completed sessions */}
-        {tab==='games' && (
-          <div className="pkr-pc-old-games">
-            <div className="pkr-room-games-intro pkr-room-games-intro-experience">
-              <PokerClubStage kind="games" title="Games" subtitle="Your sessions, tables and live RSVPs."
-                club={event.name}
-                metrics={[
-                  {label:'Upcoming sessions',value:upcoming.length,request:{kind:'games',title:'Upcoming sessions',roomId:id,filter:'upcoming'}},
-                  {label:'Live games',value:upcoming.filter(g=>isLiveGame(g)).length,request:{kind:'games',title:'Live games',roomId:id,filter:'live'}},
-                  {label:'Historical unfinished',value:unfinished.length,request:{kind:'games',title:'Historical unfinished games',roomId:id,filter:'unfinished'}}
-                ]} players={event.members?.map((m:{name:string})=>m.name)||[]}>
-                <div className="pkr-room-games-links">
-                  {isHost&&<button type="button" className="btn btn-primary" onClick={()=>setShowCreate(true)}>+ Schedule game</button>}
-                  {upcoming[0]&&<button type="button" className="btn btn-outline" onClick={()=>openGameNight(upcoming[0].id)}>Manage RSVPs →</button>}
-                  {isHost&&upcoming.some(g=>['scheduled','lobby'].includes(g.status))&&
-                    <button type="button" className="btn btn-outline" onClick={()=>{
-                      const next=upcoming.find(g=>['scheduled','lobby'].includes(g.status));
-                      if(next)router.push('/games/'+encodeURIComponent(next.id)+'/rsvp?settings=1#pkr-rsvp-settings');
-                    }}><PkrGlyph name="settings"/> RSVP settings →</button>}
-                  <button type="button" className="btn btn-outline" onClick={()=>router.push('/results?room='+encodeURIComponent(id)+'&view=history')}>Completed games →</button>
-                </div>
-              </PokerClubStage>
-            </div>
-            {upcoming.length===0 && unfinished.length===0 && settled.length===0 && (
-              <>
-              <GamesEmptyArena isHost={isHost}
-                onSchedule={()=>setShowCreate(true)}
-                onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(id))}/>
-              <div className="empty-state pkr-casino-original-empty">
-                <div className="empty-state-icon"><PkrGlyph name="games" size={32}/></div>
-                <div className="empty-state-text">No games scheduled yet.</div>
-                {isHost&&<div style={{fontSize:12,color:'var(--faint)',marginTop:6}}>Click + Game to schedule one.</div>}
-              </div>
-              </>
-            )}
-            {upcoming.length>0 && (
-              <div className="pkr-games-heading">
-                <div><span className="pkr-eyebrow">Your schedule</span><h2>Upcoming &amp; live games</h2></div>
-                <span>{upcoming.filter(g=>isLiveGame(g)).length} live</span>
-              </div>
-            )}
-            {upcoming.map(g=>(
-              <GameCard key={g.id} game={g} appUrl={appUrl} eventName={event.name} isHost={isHost} canDelete={isGroupOwner}
-                onClick={()=>router.push(`/games/${g.id}`)}
-                onOpenTable={()=>router.push(`/games/${g.id}/play`)}
-                onWatchLive={()=>g.live_token && router.push(`/games/live/${g.live_token}`)}
-                onQuickSeat={()=>{setQuickSeatGameId(g.id);setShowQuickSeat(true);}}
-                onCancel={()=>setConfirmDelete(g.id)} onDelete={()=>setConfirmDelete(g.id+':delete')}
-                onShare={()=>openGameNight(g.id)}/>
-            ))}
-            {unfinished.length>0&&<section aria-label="Unfinished game sessions" style={{margin:'20px 0'}}>
-              <div className="pkr-unfinished-note" style={{marginBottom:10}}><strong>{unfinished.length} unfinished or past-due game{unfinished.length===1?'':'s'}</strong>
-                <p>These historical sessions have been preserved. They are not counted as live or upcoming; open a game to review its records.</p>
-              </div>
-              {unfinished.map(g=><GameCard key={g.id} game={g} appUrl={appUrl} eventName={event.name} isHost={isHost} canDelete={isGroupOwner}
-                onClick={()=>router.push('/games/'+g.id)}
-                onOpenTable={()=>router.push('/games/'+g.id+'/play')}
-                onWatchLive={()=>g.live_token&&router.push('/games/live/'+g.live_token)}
-                onQuickSeat={()=>{setQuickSeatGameId(g.id);setShowQuickSeat(true)}}
-                onCancel={()=>setConfirmDelete(g.id)} onDelete={()=>setConfirmDelete(g.id+':delete')}
-                onShare={()=>openGameNight(g.id)}/>)}
-            </section>}
-
-          </div>
-        )}
 
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
-        {tab==='games'&&isHost&&user?.id&&<HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
-          onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>}
+        {tab==='games'&&isHost&&user?.id&&<details className="pkr-ed-host-disclosure" id="pkr-host-tools-disclosure">
+          <summary><PkrGlyph name="settings" size={20}/><span>Hosting tools <small>Templates, chips, imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
+          <HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
+            onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>
+        </details>}
 
         {/* All-time player standings — derived from settled game records. */}
-        {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} roomId={id}/>}
+        {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} onSelectProfile={playerId=>router.push(profileHref(id,playerId))} roomId={id}/>}
 
         {/* Host communications and live RSVP management have their own room tab. */}
         {tab==='night'&&<GameNightTools event={event} games={games} isHost={isHost}
@@ -687,52 +638,35 @@ export default function EventPage() {
           }}/>}
         {/* ── Members tab ── */}
         {tab==='members' && (
-          <div className="pkr-members-panel" data-section={memberSection}>
+          <div className={ms.root} data-workspace="players" data-section={activeMemberSection}>
             <PrivateClubMembersHero club={event.name} members={event.members||[]}/>
-            <header className="pkr-member-summary pkr-member-summary-experience">
-              <PokerClubStage kind="players" title="Players" subtitle="Your private poker club."
-                club={event.name}
-                metrics={[
-                  {label:'Players in club',value:event.members?.length||0,onClick:()=>{setMemberQuery('');setMemberFilter('all');focusMemberSection('roster');}},
-                  ...(isGroupOwner?[{label:'Awaiting approval',value:joinRequestsLoading?'…':joinRequestsError?'—':joinRequests.length,onClick:()=>focusMemberSection('requests')}]:[]),
-                  {label:'Completed games',value:settled.length,request:{kind:'games',title:'Completed games',roomId:id,filter:'settled'}}
-                ]} players={event.members?.map((m:{name:string})=>m.name)||[]} />
-            </header>
-            <nav className="pkr-members-shortcuts" aria-label="Members quick actions">
+            <nav className={ms.tabs} aria-label="Members quick actions">
               {([
                 {id:'roster',text:'Directory',icon:'members',visible:true},
                 {id:'invite',text:'Invite & QR',icon:'qr',visible:isGroupOwner},
                 {id:'requests',text:'Approvals'+(joinRequests.length?' ('+joinRequests.length+')':''),icon:'shield-check',visible:isGroupOwner},
               ] as const).filter(action=>action.visible).map(action=>
-                <button type="button" key={action.id} className={memberSection===action.id?'active':''}
-                  onClick={()=>focusMemberSection(action.id)}><PkrGlyph name={action.icon}/> {action.text}</button>)}
+                <button type="button" key={action.id} aria-current={activeMemberSection===action.id?'page':undefined}
+                  onClick={()=>focusMemberSection(action.id,false)}><PkrGlyph name={action.icon}/> {action.text}</button>)}
             </nav>
 
-           <div className="pkr-member-subpage" hidden={memberSection!=='requests'}>
+           <div className={ms.subpage} data-member-section="requests" hidden={activeMemberSection!=='requests'}>
            <div id="pkr-members-requests" className="pkr-members-anchor" />
            {isGroupOwner&&joinRequestsLoading&&<p role="status" className="pkr-member-profile-notice">Checking approval requests…</p>}
            {isGroupOwner&&joinRequestsError&&<div role="alert" className="pkr-member-profile-notice"><p>{joinRequestsError}</p>
              <button type="button" className="btn btn-outline" onClick={()=>setJoinRequestRefresh(value=>value+1)}>Retry approval requests</button></div>}
-           {isGroupOwner&&!joinRequestsLoading&&!joinRequestsError&&joinRequests.length===0&&<section className="pkr-member-empty-approvals">
-             <strong><PkrGlyph name="check"/> No approvals waiting</strong>
-             <p>When a player scans their private invitation, their request will appear here.
-               If host push alerts are enabled, you will also receive a notification.</p>
-           </section>}
+           {isGroupOwner&&!joinRequestsLoading&&!joinRequestsError&&joinRequests.length===0&&<WorkspaceEmpty title="No approvals waiting" description="New requests appear after a player opens their private invitation. If enabled, host notifications will also be sent." icon="check"/>}
            {isGroupOwner&&joinDecisionNotice&&
             <div role="status" style={{padding:'13px 15px',marginBottom:15,border:'1px solid var(--border-hi)',borderRadius:10,background:'var(--bg2)',fontSize:13,lineHeight:1.55}}>
               {joinDecisionNotice}
             </div>}
-           {isGroupOwner&&joinRequests.length>0&&<section className="pkr-member-request-card" style={{border:'2px solid var(--gold)',padding:18,borderRadius:12,marginBottom:18,background:'var(--bg2)'}}><h2><PkrGlyph name="user-add"/> Pending join requests ({joinRequests.length})</h2><p>Confirm the requester personally before approving. A WhatsApp link does not prove phone ownership.</p>{joinRequests.map(r=><div key={r.id} style={{padding:'12px 0',borderBottom:'1px solid var(--border-hi)'}}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
+           {isGroupOwner&&joinRequests.length>0&&<section className={ms.section} aria-label="Pending join requests" data-testid="member-approvals"><h2> Pending join requests ({joinRequests.length})</h2><p>Verify the person before approving. A WhatsApp link does not verify phone ownership.</p>{joinRequests.map(r=><div key={r.id} className={ms.approvalRow}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
            </div>
-           <div className="pkr-member-subpage" hidden={memberSection!=='invite'}>
+           <div className={ms.subpage} data-member-section="invite" hidden={activeMemberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
-            {isGroupOwner&&<section className="pkr-member-invite" style={{padding:'20px',background:'var(--bg2)',border:'1px solid var(--border-hi)',
-              borderRadius:10,marginBottom:16}}>
-              <div style={{fontSize:11,color:'var(--gold)',letterSpacing:'0.12em',textTransform:'uppercase',marginBottom:7}}>
-                Private members · Mobile first
-              </div>
-              <h2 style={{fontFamily:'var(--font-display),serif',fontSize:21,marginBottom:6}}>Invite a player by QR or WhatsApp</h2>
-              <details style={{marginBottom:14,padding:'12px 14px',borderRadius:9,background:'var(--bg3)',border:'1px solid var(--border-hi)'}}>
+            {isGroupOwner&&<section data-testid="member-invite" className={ms.section}>
+              <div className={ms.sectionHead}><div><h2>Invite a player</h2><p className={ms.caption}>New membership · Personal invitation</p></div><span className={ms.caption}>Host approval required</span></div>
+              <details className={ms.recovery}>
                 <summary style={{fontWeight:700,color:'var(--gold)',fontSize:13,cursor:'pointer'}}>
                   Existing player unable to log in?
                 </summary>
@@ -748,28 +682,29 @@ export default function EventPage() {
                 </p>
               </details>
               <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,marginBottom:15}}>
-                Enter the player's name and mobile number to generate a personal QR code and WhatsApp link. The player scans the QR with their phone camera, requests to join, and waits for your approval. A personal QR cannot be reused to admit other players. Free invitations do not verify phone ownership.
-                Other groups cannot see your contacts.
+                Create one private link for each player. Share by WhatsApp or QR, review their request in Approvals, then let them finish joining. A personal link is single-use; it does not verify phone ownership. Existing members should use recovery.
               </p>
-              <div style={{display:'grid',gap:9,marginBottom:12}}>
-                <input id="pkr-mobile-name" aria-label="Player name" value={phoneName} maxLength={60}
+              <div className={ms.inviteFields}>
+                <label>Player name<input id="pkr-mobile-name" autoComplete="name" aria-label="Player name" value={phoneName} maxLength={60}
                   onChange={e=>setPhoneName(e.target.value)} placeholder="Player name"
-                  style={{width:'100%',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)',padding:'12px',borderRadius:5}}/>
-                <input type="tel" aria-label="WhatsApp mobile number" value={phoneNumber}
+                  className={ms.field}/></label>
+                <label>WhatsApp mobile number<input type="tel" inputMode="tel" autoComplete="tel" aria-label="WhatsApp mobile number" value={phoneNumber}
                   onChange={e=>setPhoneNumber(e.target.value)} placeholder="WhatsApp mobile · 04xx xxx xxx or +61…"
-                  style={{width:'100%',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)',padding:'12px',borderRadius:5}}/>
-                <select aria-label="Member role" value={phoneRole} onChange={e=>setPhoneRole(e.target.value as 'member'|'cohost')}
-                  style={{width:'100%',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)',padding:'12px',borderRadius:5}}>
+                  className={ms.field}/></label>
+                <label>Member role<select aria-label="Member role" value={phoneRole} onChange={e=>setPhoneRole(e.target.value as 'member'|'cohost')}
+                  className={ms.field}>
                   <option value="member">Player / member</option><option value="cohost">Co-host</option>
-                </select>
+                </select></label>
               </div>
-              <button className="btn btn-primary" disabled={phoneBusy||!phoneName.trim()||!phoneNumber.trim()}
-                style={{width:'100%',padding:'12px'}} onClick={()=>void inviteMobile()}>
+              <div className={ms.actions}><WorkspaceAction kind="primary" icon="qr" disabled={phoneBusy||!phoneName.trim()||!phoneNumber.trim()} onClick={()=>void inviteMobile()}>
                 {phoneBusy?'Creating invite…':'Generate QR & WhatsApp invitation'}
-              </button>
+              </WorkspaceAction></div>
               {phoneError&&<p role="alert" style={{fontSize:12,marginTop:12,color:'var(--amber)'}}>{phoneError}</p>}
-              {phoneContacts.length>0&&<div style={{marginTop:20}}>
-                {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Choose game for WhatsApp invitations:
+              <p className={ms.caption}>WhatsApp opens on your device; PKR does not automatically send messages to contacts.</p>
+              </section>}
+              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><h2>Your private contacts</h2><span className={ms.caption}>{phoneContacts.length} saved</span></div>
+              {phoneContacts.length>0?<div className={ms.contactList}>
+                {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Game invitations for existing members:
                   <select aria-label="Game to invite members to" value={selectedGameId||''}
                     onChange={e=>setSelectedInviteGameId(e.target.value)}
                     style={{width:'100%',marginTop:6,padding:'10px',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)'}}>
@@ -778,7 +713,7 @@ export default function EventPage() {
                 </label>}
                 <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:10}}>
                   <span style={{fontSize:11,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.1em'}}>
-                    Your private contacts · {phoneContacts.length}
+                    Invitation status
                   </span>
                   <button type="button" className="btn btn-outline" style={{fontSize:11,padding:'5px 9px'}} disabled={phoneBusy}
                     onClick={()=>{void api.events.phoneContacts(id).then(r=>setPhoneContacts(r.contacts)).catch(e=>setPhoneError(e.message||'Unable to refresh contacts.'));
@@ -827,10 +762,7 @@ export default function EventPage() {
                   {contact.status!=='removed'&&<button className="btn btn-ghost" style={{fontSize:10,padding:'7px 9px',color:'var(--red)'}} disabled={phoneBusy}
                     onClick={()=>void removeMobileContact(contact.id,contact.display_name)}>{contact.status==='joined'?'Remove access':'Revoke invitation'}</button>}
                 </div>)}</section>})}
-              </div>}
-              <p style={{fontSize:11,color:'var(--muted)',lineHeight:1.6,marginTop:12}}>
-                WhatsApp opens on your device; PKR does not automatically send messages to contacts.
-              </p>
+              </div>:<WorkspaceEmpty title="No saved contacts" description="Create a personal invitation to add a private contact." icon="users"/>}
             </section>}
             {contactToLink&&<AppDialog className="modal-overlay"
               onDismiss={()=>{if(!linkBusy)setContactToLink(null);}}
@@ -874,7 +806,7 @@ export default function EventPage() {
                 <InviteQRCode url={phoneShare.url} />
                 <p style={{fontSize:12,color:'var(--muted)',marginTop:10,textAlign:'center',lineHeight:1.6}}>
                   Have {phoneShare.name} scan this code with their phone camera. The request will appear in
-                  this room under Members → Pending join requests. Approve or Reject it there.
+                  this club under Players → Approvals. Approve or reject the request there.
                   The player must then return to the same link and tap “Check approval now”.
                 </p>
               </div>
@@ -891,8 +823,9 @@ export default function EventPage() {
                 <button className="btn btn-ghost" style={{width:'100%',marginTop:9}} onClick={()=>setPhoneShare(null)}>Done</button>
               </div>
             </AppDialog>}
+           </div>
             {/* Confirm remove modal */}
-            {confirmRemoveMember && (
+            {isGroupOwner&&confirmRemoveMember && (
               <AppDialog className="modal-overlay" onClick={()=>setConfirmRemoveMember(null)}>
                 <div className="modal animate-up" onClick={(e)=>e.stopPropagation()} style={{maxWidth:340}}>
                   <div style={{fontSize:16,color:'var(--white)',fontFamily:'var(--font-display),serif',fontWeight:500,marginBottom:8}}>Remove Member?</div>
@@ -910,15 +843,15 @@ export default function EventPage() {
                 </div>
               </AppDialog>
             )}
-           </div>
-           <div className="pkr-member-subpage" hidden={memberSection!=='roster'}>
+
+           <div className={ms.subpage} data-member-section="roster" hidden={activeMemberSection!=='roster'}>
             <div id="pkr-members-roster" className="pkr-members-anchor" />
             {roomProfileError&&<p role="status" className="pkr-member-profile-notice">Player profile editing is currently unavailable: {roomProfileError}. Existing members and game records remain available.</p>}
-            <div className="pkr-member-search-tools">
-              <label htmlFor="pkr-member-search" className="pkr-member-search-label"><span><PkrGlyph name="search"/></span>
+            <div className={ms.searchTools}>
+              <label htmlFor="pkr-member-search" className={ms.search} data-pkr-member-search="true"><span><PkrGlyph name="search"/></span>
                 <input id="pkr-member-search" type="search" aria-label="Search members" placeholder="Search members…" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)}/>
               </label>
-              <div className="pkr-member-role-filters" role="group" aria-label="Filter members by role">
+              <div className={ms.filters} role="group" aria-label="Filter members by role">
                 {([['all','All'],['admins','Admins'],['players','Players']] as const).map(([key,label])=>
                   <button key={key} type="button" aria-pressed={memberFilter===key} onClick={()=>setMemberFilter(key)}>{label}</button>)}
               </div>
@@ -929,43 +862,42 @@ export default function EventPage() {
                 <div className="empty-state-text">No members yet. Use the invite button to add co-hosts or members.</div>
               </div>
             ) : (
-              <div className="card pkr-member-roster pkr-directory-roster" style={{marginBottom:14}}>
-                {visibleMembers.length===0&&<p className="pkr-member-no-results">No members match this search or filter.</p>}
+              <section className={ms.roster} data-testid="member-roster" aria-label="Club member directory"><div className={ms.sectionHead}><h2>Club members</h2><span className={ms.caption}>{visibleMembers.length} shown</span></div>
+                {visibleMembers.length===0&&<WorkspaceEmpty title="No matching members" description="Try another search or role filter." icon="search"/>}
                 {visibleMembers.map((m:any, i:number) => {
                   const profile=roomProfiles['member:'+m.id];
                   const expanded=expandedMemberId===m.id;
                   const canEdit=isHost||user?.id===m.id;
                   const canRemove=isGroupOwner&&m.role!=='host';
                   const gamesPlayed=leaders.find((leader:any)=>leader.user_id===m.id)?.games_played;
-                  return <div key={m.id} className={'pkr-directory-player'+(expanded?' is-expanded':'')}>
-                    <div className="pkr-directory-avatar" aria-hidden="true">
+                  return <div key={m.id} className={ms.row} data-pkr-member-row="true">
+                    <div className={ms.avatar} data-pkr-member-avatar="true" aria-hidden="true">
                       {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:
                        profile?.avatar_emoji?<span>{profile.avatar_emoji}</span>:
                        m.avatar_url?<img src={m.avatar_url} alt=""/>:
                        <span>{(m.name||'?').trim().charAt(0).toUpperCase()}</span>}
                     </div>
-                    <div className="pkr-directory-identity">
-                      <RecordMetric request={{kind:'player',title:m.name+' — game history',roomId:id,playerId:m.id,playerName:m.name}}
-                        className="pkr-member-history-link pkr-directory-history" style={{minHeight:44,alignItems:'flex-start',justifyContent:'center',gap:3}}>
+                    <div className={ms.identity}>
+                      <button type="button" onClick={()=>router.push(profileHref(id,m.id,'players'))} className={ms.history} data-pkr-member-history="true" aria-label={'Open '+m.name+' player profile'}>
                         <strong>{profile?.screen_name||m.name}</strong>
                         {profile?.screen_name&&<small className="pkr-member-profile-identity">{m.name}</small>}
-                        <small className="pkr-directory-history-cta">Game history ›</small>
-                      </RecordMetric>
-                      <div className="pkr-directory-facts">
-                        <span className={'pkr-directory-role role-'+String(m.role||'member')}>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</span>
-                        {typeof gamesPlayed==='number'&&<span className="pkr-directory-games">{gamesPlayed} {gamesPlayed===1?'game':'games'}</span>}
+                        <small className={ms.historyLabel}>Profile &amp; game history ›</small>
+                      </button>
+                      <div className={ms.facts}>
+                        <span className={ms.role} data-role={m.role||'member'}>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</span>
+                        {typeof gamesPlayed==='number'&&<span className={ms.caption}>{gamesPlayed} {gamesPlayed===1?'game':'games'}</span>}
                       </div>
                     </div>
                     {(canEdit||canRemove||isGroupOwner||!!m.email)&&
-                      <button type="button" className="pkr-directory-more"
+                      <button type="button" className={ms.more}
                         aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i}
                         onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
                         {expanded?'Less':'Details'} <span aria-hidden="true">{expanded?'⌃':'⌄'}</span>
                       </button>}
-                    {expanded&&<div id={'pkr-member-extra-'+i} className="pkr-directory-extra">
-                      {m.email&&<p className="pkr-directory-email">{m.email}</p>}
-                      {isGroupOwner&&<div className="pkr-member-push-state pkr-directory-notifications" aria-label={'Notification registration for '+m.name}>
-                        <span className="pkr-member-push-on"><PkrGlyph name="shield-check" size={16}/> Approved member</span>
+                    {expanded&&<div id={'pkr-member-extra-'+i} className={ms.extra} data-pkr-member-extra="true">
+                      {m.email&&<p className={ms.caption}>{m.email}</p>}
+                      {isGroupOwner&&<div className={ms.notifications} aria-label={'Notification registration for '+m.name}>
+                        <span className={ms.approved}><PkrGlyph name="shield-check" size={16}/> Approved member</span>
                         <span>
                           {pushRegistrationLoading
                             ?'Checking notification setup…'
@@ -976,34 +908,34 @@ export default function EventPage() {
                               :'Notification setup not available'}
                         </span>
                       </div>}
-                      {(canEdit||canRemove)&&<div className="pkr-directory-actions">
+                      {(canEdit||canRemove)&&<div className={ms.actions}>
                         {canEdit&&<button type="button" className="pkr-member-profile-edit" disabled={!!roomProfileError}
                           aria-label={'Edit player profile for '+m.name} title={roomProfileError||'Edit this room profile'}
                           onClick={()=>setEditingRoomProfile({key:'member:'+m.id,name:m.name,avatarUrl:m.avatar_url||null})}>Edit profile</button>}
-                        {canRemove&&<button type="button" className="btn btn-ghost pkr-directory-remove"
+                        {canRemove&&<button type="button" className={ms.danger}
                           onClick={()=>setConfirmRemoveMember({id:m.id,name:m.name})}>Remove member</button>}
                       </div>}
                     </div>}
                   </div>;
                 })}
-              </div>
+              </section>
             )}
             {historicalVisibilityError&&<p role="alert" className="pkr-insights-alert">{historicalVisibilityError}</p>}
             {!historicalVisibilityLoaded&&<p role="status">Loading historical player directory…</p>}
-            {historicalVisibilityLoaded&&historicalPlayers.length>0&&<section className="pkr-historical-player-roster">
-              <header><h3>Players from saved games</h3><p>Players recorded in game results who have not joined this room with a PKR account. Their display profile does not modify settled games.</p></header>
+            {historicalVisibilityLoaded&&historicalPlayers.length>0&&<section className={ms.historical} data-testid="historical-player-roster">
+              <header><h3>Players from saved games</h3><p>Past participants without a linked club membership. Editing a profile does not change settled games.</p></header>
               {historicalPlayers.map((p:any)=>{
                 const playerName=String(p.display_name||'').trim();
                 const key='history:'+playerName.toLowerCase();
                 const profile=roomProfiles[key];
-                return <div key={key} className="pkr-historical-player-row pkr-history-player-card">
-                  <span className="pkr-historical-player-avatar">
+                return <div key={key} className={ms.historicalRow} data-pkr-historical-row="true">
+                  <span className={ms.avatar}>
                     {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:
                       <span aria-hidden="true">{profile?.avatar_emoji||playerName.charAt(0).toUpperCase()}</span>}
                   </span>
-                  <span className="pkr-historical-player-name"><strong>{profile?.screen_name||playerName}</strong>
+                  <span className={ms.identity} data-pkr-historical-identity="true"><strong>{profile?.screen_name||playerName}</strong>
                     <small>{profile?.screen_name?playerName+' · ':''}{p.games_played||0} recorded games</small></span>
-                  <div className="pkr-history-player-actions" role="group" aria-label={'Actions for '+playerName}>
+                  <div className={ms.actions} data-pkr-historical-actions="true" role="group" aria-label={'Actions for '+playerName}>
                   <RecordMetric request={{kind:'player',title:playerName+' — game history',roomId:id,playerId:p.user_id,playerName}}
                     className="pkr-member-history-mini">History</RecordMetric>
                   {isHost&&<button type="button" disabled={!!roomProfileError} className="pkr-member-profile-edit"
@@ -1019,10 +951,10 @@ export default function EventPage() {
               })}
             </section>}
             {isGroupOwner&&historicalVisibilityLoaded&&hiddenHistoricalNames.length>0&&
-              <details className="pkr-historical-player-archived" style={{marginTop:14}}>
+              <details className={ms.recovery} data-testid="archived-historical-players">
                 <summary>Archived historical players ({hiddenHistoricalNames.length})</summary>
                 <p>Hidden from Members only. Original game results and payments remain unchanged.</p>
-                {hiddenHistoricalNames.map(name=><div key={name} className="pkr-historical-player-row">
+                {hiddenHistoricalNames.map(name=><div key={name} className={ms.historicalRow}>
                   <strong>{name}</strong>
                   <button type="button" className="pkr-member-profile-edit"
                     disabled={archivePending!==null} onClick={()=>void setHistoricalArchive(name,false)}>
@@ -1252,7 +1184,7 @@ export default function EventPage() {
         <AppDialog className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowCreate(false);}} aria-labelledby="pkr-create-game-title">
           <div className="modal-sheet pkr-classic-create-game-dialog"   >
             <div className="pkr-create-game-heading">
-              <span className="pkr-create-game-kicker">YOUR NEXT POKER NIGHT</span>
+              <span className="pkr-create-game-kicker">Game details</span>
               <div className="pkr-create-game-title-row">
                 <h2 id="pkr-create-game-title">Schedule a game</h2>
                 <button type="button" className="pkr-create-game-close" aria-label="Close game scheduler" onClick={()=>setShowCreate(false)}>×</button>
@@ -1636,6 +1568,7 @@ function GameCard({game,appUrl,eventName,isHost,canDelete,onClick,onOpenTable,on
               Details
             </button>
           )}
+          {isHost&&isStartableGame(game.status)&&<StartGameButton key={game.id} gameId={game.id} status={game.status} canManage={isHost}/>}
           {isHost && (game.status==='scheduled'||game.status==='lobby') && (
             <button onClick={(e)=>{e.stopPropagation();onQuickSeat();}}
               className="btn btn-ghost" style={{fontSize:10,padding:'5px 10px',color:'var(--gold)',borderColor:'var(--pkr-personal-accent-line)'}}>

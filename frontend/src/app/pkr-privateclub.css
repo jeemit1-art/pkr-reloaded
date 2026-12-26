@@ -296,9 +296,7 @@ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-app.pkr-event :is(.pkr-pc-old-games,.pkr-room-mobile-actions){
   display:none!important;
  }
- html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-pc-new-games) .pkr-app.pkr-event .pkr-section-tabs{
-  display:none!important;
- }
+ /* Canonical Games tabs remain visible. The duplicated footer navigation is retired. */
  .pkr-privateclub-games{width:100%;min-width:0;display:grid;gap:12px;font-family:"PKR Casino Sans",Inter,sans-serif}
  .pkr-pc-lobby-hero{
   position:relative;isolation:isolate;box-sizing:border-box;width:100%;

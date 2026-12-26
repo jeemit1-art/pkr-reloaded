@@ -299,7 +299,7 @@
  .pkr-directory-player small,.pkr-member-roster small,
  .pkr-gn-payment-footnote,.pkr-no-player-next p,
  .pkr-results-page small,.pkr-rsvp-helper){
-  color:#52627A!important;-webkit-text-fill-color:#52627A!important;
+  color:var(--pkr-personal-muted)!important;-webkit-text-fill-color:var(--pkr-personal-muted)!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-no-hero,.pkr-no-games .pkr-no-games-hero,
@@ -316,7 +316,7 @@
  :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
  .pkr-gn-home-switch,.pkr-insights-settle-tabs,.pkr-pc-lobby-filter,
  .pkr-cf-filters,.pkr-gn-payment-filters) :is(button,a):not(.active):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-current="page"]){
-  color:#52627A!important;-webkit-text-fill-color:#52627A!important;
+  color:var(--pkr-personal-muted)!important;-webkit-text-fill-color:var(--pkr-personal-muted)!important;
  }
  html[data-pkr-personal-style="private-club"][data-pkr-personal-theme="light"]:not(:has(#gameScreen))
  :is(.pkr-section-tabs,.pkr-members-shortcuts,.pkr-member-role-filters,
@@ -505,10 +505,9 @@
    margin-left:auto!important;
    margin-right:auto!important;
   }
-  /* Home deliberately keeps its 1600px editorial cap. Games instead uses
-     the entire available workspace on ultrawide monitors. */
+  /* Home and club workspaces use the full available desktop content width. */
   html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
-  .pkr-app.pkr-event > .pkr-content {
+  :is(.pkr-app.pkr-dashboard,.pkr-app.pkr-event) > .pkr-content {
    max-width:none!important;
    margin-inline:0!important;
   }

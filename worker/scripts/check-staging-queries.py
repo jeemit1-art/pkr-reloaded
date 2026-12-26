@@ -64,6 +64,7 @@ def main():
     # This does NOT execute the migration on staging or production Cloudflare D1.
     migration = ROOT / "migrations/20261024_staging_integrity.sql"
     connection.executescript(migration.read_text(encoding="utf-8"))
+    connection.executescript((ROOT / 'migrations/20261213_tournament_registration_policy.sql').read_text(encoding='utf-8'))
     # Validate the optional RSVP schema on an in-memory copy too. Do NOT
     # interpret this as approval to migrate staging or production remotely.
     rsvp_migration = ROOT / "migrations/20261025_staging_rsvp_board.sql"
@@ -99,6 +100,13 @@ def main():
     connection.executescript(actor_migration.read_text(encoding="utf-8"))
     history_migration = ROOT / "migrations/20261130_reviewed_history.sql"
     connection.executescript(history_migration.read_text(encoding="utf-8"))
+    mobile_migration = ROOT / "migrations/20261211_mobile_release.sql"
+    connection.executescript(mobile_migration.read_text(encoding="utf-8"))
+    connection.executescript((ROOT / 'migrations/20261213_native_oauth.sql').read_text(encoding='utf-8'))
+    connection.executescript((ROOT / 'migrations/20261213_hand_blind_terms.sql').read_text(encoding='utf-8'))
+    connection.executescript((ROOT / 'migrations/20261213_hand_ante_terms.sql').read_text(encoding='utf-8'))
+    connection.executescript((ROOT / 'migrations/20261225_billing_checkout_attempts.sql').read_text(encoding='utf-8'))
+    connection.executescript((ROOT / 'migrations/20261225_billing_lifecycle.sql').read_text(encoding='utf-8'))
     checked = 0
     dynamic = []
     problems = []

@@ -82,6 +82,7 @@ async function performRememberApprovedDevice():Promise<boolean>{
 export function clearToken() {
   if (typeof window === 'undefined')return;
   localStorage.removeItem('pkr_token');
+  try{sessionStorage.removeItem('pkr_host_plan_intent');sessionStorage.removeItem('pkr_host_plan_intent_v2')}catch{}
   const credential=localStorage.getItem(deviceKey);
   localStorage.removeItem(deviceKey);
   if(credential)void fetch(API+'/auth/device-session/revoke',{
@@ -100,6 +101,12 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
       ...opts?.headers,
     },
   });
+
+  // A game-specific password challenge is not an expired account session.
+  if(res.status===401&&opts?.method==='POST'&&/^\/games\/[^/]+\/start$/.test(path)){
+    const failure=await res.clone().json().catch(()=>null);
+    if(failure?.error==='Wrong password')throw new Error('Wrong password');
+  }
 
   // If the access JWT has expired, use the approved device credential once.
   // Do not redirect while a valid device can still renew its session.
@@ -188,7 +195,9 @@ export const api = {
     preview: (token:string)=>pub<{event_name:string;masked_phone:string;role:string;expires_at:number;approval_required:true;delivery:'manual_whatsapp'}>(`/phone-invites/${encodeURIComponent(token)}`),
   },
   auth: {
-    me:       () => req<User>('/auth/me'),
+    deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion'),
+    requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})}),
+    me:       () => req<User>('/auth/me',{cache:'no-store'}),
     logout:   () => req('/auth/logout',{method:'POST'}),
     loginUrl: () => `${API}/auth/google`,
     transferStart:()=>req<{code:string;expires_in:number}>('/auth/transfer/start',{method:'POST'}),
@@ -271,7 +280,7 @@ export const api = {
     create:   (eventId:string,d:any) => req<Game>(`/events/${eventId}/games`,{method:'POST',body:JSON.stringify(d)}),
     update:   (id:string,d:any)   => req(`/games/${id}`,{method:'PUT',body:JSON.stringify(d)}),
     settle:   (id:string,d:any)   => req<SettlementResult>(`/games/${id}/settle`,{method:'POST',body:JSON.stringify(d)}),
-    start:    (id:string,password?:string) => req(`/games/${id}/start`,{method:'POST',body:JSON.stringify({password:password||''})}),
+    start:    (id:string,password?:string) => req<{ok:boolean}>(`/games/${encodeURIComponent(id)}/start`,{method:'POST',body:JSON.stringify({password:password||''})}),
     rsvp:     (id:string,d:any)   => pub<{ok:boolean;rsvps:Rsvp[]}>(`/games/${id}/rsvp`,{method:'POST',body:JSON.stringify(d)}),
     rsvpBoard:(id:string)=>req<RsvpBoardData>('/games/'+id+'/rsvp-board'),
     submitRsvpBoard:(id:string,body:{display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string})=>
@@ -376,9 +385,9 @@ export const api = {
       {method:'POST',body:JSON.stringify(config)}),
   },
   billing: {
-    plan:     () => req<PlanStatus>('/billing/plan'),
-    checkout: (plan: 'starter' | 'pro') =>
-      req<{url:string}>('/billing/checkout',{method:'POST',body:JSON.stringify({plan})}),
+    plan:     () => req<PlanStatus>('/billing/plan',{cache:'no-store'}),
+    checkout: (plan: 'starter' | 'pro',consent:{version:string;adult:boolean;lawfulUse:boolean;recurringPayment:boolean}) =>
+      req<{url:string}>('/billing/checkout',{method:'POST',body:JSON.stringify({plan,consent})}),
     portal:   () => req<{url:string}>('/billing/portal',{method:'POST'}),
   },
   vapidKey: () => req<{key:string}>('/vapid-public-key'),
@@ -395,6 +404,9 @@ export interface PlanStatus {
   plan_expires_at: number | null;
   is_active: boolean;
   has_payment: boolean;
+  billing_portal_available?:boolean;
+  new_checkout_available?:boolean;
+  legal_terms_version?:string|null;
   max_groups: number | null;
   max_seats: number;
 }
@@ -411,6 +423,9 @@ export interface User {
   is_active: boolean;
   free_game_available?:boolean;
   free_game_in_progress?:boolean;
+  has_payment?:boolean;
+  billing_portal_available?:boolean;
+  plan_expires_at?:number|null;
 }
 
 export interface Event {

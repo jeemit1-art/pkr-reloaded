@@ -17,13 +17,13 @@ assert(dashboard.includes('<PrivateClubHostHome'),'Host Home must render real ne
 assert(playerDashboard.includes('<PrivateClubPlayerHome'),'Player Home must render real new experience');
 assert(room.includes('<PrivateClubGamesLobby'),'Room Games tab must use new experience');
 for(const [component,markers] of [
- [host,['pkr-no-host','pkr-no-hero','pkr-no-next-ticket','pkr-no-stats','pkr-no-tools','p.room.name','p.featured','p.going.length','p.onPayments','p.onResults','p.onRsvp','p.onSchedule','p.onInvite','p.onRefresh']],
- [player,['pkr-no-player','pkr-no-player-pass','pkr-no-player-next','p.room.name','p.next','p.onRsvp','p.onCalendar','p.onPayments','p.onMembers','p.onResults']],
- [games,['pkr-no-games','pkr-cf-game-ticket','p.onQuickSeat','p.onCancel','p.onDelete','p.onRsvp','p.onShare']]]){
+ [host,['data-workspace="host-home"','WorkspaceHeading','WorkspaceSection','RecordMetric','styles.homeFeature','p.room.name','p.featured','p.going.length','p.onPayments','p.onResults','p.onRsvp','p.onSchedule','p.onInvite','p.onRefresh']],
+ [player,['data-workspace="player-home"','WorkspaceHeading','styles.homeFeature','p.room.name','p.next','p.onRsvp','p.onCalendar','p.onPayments','p.onMembers','p.onResults']],
+ [games,['data-workspace="games"','styles.session','p.onQuickSeat','p.onCancel','p.onDelete','p.onRsvp','p.onShare']]]){
  for(const marker of markers)assert(component.includes(marker),'Data or action missing: '+marker);
 }
 for(const component of [host,player,games])assert(!component.includes('pkr-approved-hero-desktop.webp')&&!component.includes('/images/casino/'),'Active app must not show casino stock imagery');
-assert(room.includes('expandedMemberId')&&room.includes('pkr-directory-extra')&&room.includes('pkr-directory-history'),'Player history and details must remain');
+assert(room.includes('expandedMemberId')&&room.includes('data-pkr-member-extra')&&room.includes('data-pkr-member-history'),'Player history and details must remain');
 assert(rsvp.includes("new URLSearchParams(window.location.search).get('choice')"),'RSVP preselection still supported');
 assert(rsvp.includes('async function submit()'),'No new RSVP back-end logic');
 assert(css.includes(':not(:has(#gameScreen))'),'Poker table styling is excluded');

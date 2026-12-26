@@ -68,8 +68,13 @@ def main():
   before=release.preflight_backup()
   if {t:release.aggregate(t) for t in before}!=before:
    raise release.Stop('Financial data changed during backup. No push migration applied.')
-  release.wrangler('d1','execute','DB','--config','wrangler.toml','--remote','--yes',
-                   '--file','migrations/20261026_push_rooms.sql')
+  existing=release.remote_query("SELECT name,type FROM sqlite_master WHERE name='push_room_subscriptions'")
+  if existing:
+   check_columns(release,'push_room_subscriptions',PUSH_COLUMNS)
+   print('Authenticated push schema already present; skipping migration.',flush=True)
+  else:
+   release.wrangler('d1','execute','DB','--config','wrangler.toml','--remote','--yes',
+                    '--file','migrations/20261026_push_rooms.sql')
   check_columns(release,'push_room_subscriptions',PUSH_COLUMNS)
   if {t:release.aggregate(t) for t in before}!=before:
    raise release.Stop('Financial data changed during push migration; review before continuing.')

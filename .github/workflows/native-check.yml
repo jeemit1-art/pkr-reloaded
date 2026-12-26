@@ -3,6 +3,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_ios_simulator:
+        description: 'Approved private macOS simulator build (runner time may incur cost)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -67,5 +72,37 @@ jobs:
         with:
           name: pkr-native-reviewed-dependency-lock
           path: native/package-lock.json
+          retention-days: 14
+          if-no-files-found: error
+  ios-simulator:
+    # No macOS minutes on PRs or routine dispatches. The owner must request
+    # this private test artifact explicitly; never submit it to a store.
+    if: github.event_name == 'workflow_dispatch' && inputs.build_ios_simulator
+    runs-on: macos-latest
+    timeout-minutes: 50
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_NATIVE_BUILD_PLATFORM: ios
+      PKR_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify committed reviewed native dependency lock
+        working-directory: native
+        run: bash scripts/prepare-reviewed-lock.sh
+      - name: Validate and build unsigned standalone simulator
+        working-directory: native
+        run: bash scripts/build-ios-simulator.sh
+      - name: Retain private simulator package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PKR-iOS-staging-simulator
+          path: ${{ runner.temp }}/pkr-ios-simulator/
           retention-days: 14
           if-no-files-found: error

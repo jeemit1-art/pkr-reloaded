@@ -2,7 +2,7 @@
 'use strict';
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const BASE='http://127.0.0.1:3000',API='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const BASE='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const output=path.resolve(__dirname,'../../artifacts/app-experience');fs.mkdirSync(output,{recursive:true});
 const now=Math.floor(Date.now()/1000);
 const room={id:'test-room',name:'Friday Night Poker',role:'host',host_id:'test-user',status:'active',member_count:2,game_count:3,buy_in:5000,created_at:now-86400,description:'Synthetic test room'};
@@ -108,9 +108,10 @@ async function run(){
    const page=await context.newPage();page.setDefaultTimeout(15000);
    const unexpected=[];
    page.on('pageerror',error=>unexpected.push('Client runtime error: '+(error.stack||error.message)));
-   await page.route('**/*.workers.dev/**',async route=>{
+   await context.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url());
-    if(url.origin!==API){unexpected.push('Unexpected API origin '+url.origin);return route.abort();}
+    if(url.origin===BASE)return route.continue();
+    if(url.origin!==API)return route.abort();
     try{const data=fixture(url,req.method(),req.postData());await route.fulfill({status:data.error?404:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify(data)});}
     catch(error){unexpected.push(error.message);await route.abort();}
    });
@@ -118,7 +119,7 @@ async function run(){
     await gotoFixturePage(page,BASE+'/insights',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="current-outstanding"]').filter({hasText:'$100'}).waitFor();
     const nav=page.locator('.pkr-universal-bottom-nav');
-    const primary=width<1100?page.locator('.pkr-universal-bottom-nav'):page.locator('.pkr-persistent-nav');
+    const primary=width<1100?nav:page.locator('.pkr-primary-sidebar nav');
     await primary.waitFor({state:'visible'});
     for(const label of ['Home','Games','Players','Results','Payments']){
       assert.equal(await primary.getByRole('button',{name:label,exact:true}).count(),1,
@@ -172,7 +173,7 @@ async function run(){
     await page.locator('.pkr-insights-kpis .pkr-metric-trigger').nth(0).click();await loaded(page);
     await page.setViewportSize({width,height:Math.min(height,380)});await page.waitForTimeout(100);
     await hitVisible(page.getByRole('button',{name:'Close record details'}));await closeSheet(page);await page.setViewportSize({width,height});
-    await gotoFixturePage(page,BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+    await gotoFixturePage(page,BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
     // Unified Home is the default; dashboard appearance lives in Account > Room settings.
     await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
     assert.equal(await page.locator('.pkr-dual-toolbar').count(),0,'Duplicate branding toolbar must be removed');
@@ -281,7 +282,7 @@ async function run(){
         assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark','With no saved mode, every route must consistently use official dark PKR canvas: '+route);
         assert(applied.border!=='rgba(0, 0, 0, 0)','Theme border missing from '+route);
       }
-      await gotoFixturePage(page,BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+      await gotoFixturePage(page,BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
       await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
     }
     await page.reload({waitUntil:'domcontentloaded'});
@@ -314,7 +315,7 @@ async function run(){
     await page.screenshot({path:path.join(output,engine+'-'+name+'-action-dialog.png')});await page.keyboard.press('Escape');await upgrade.waitFor({state:'detached'});
     // Full settlement preview stays on Home. Room pages now open directly
     // to Games, Members, Standings or History instead of repeating the hub.
-    await gotoFixturePage(page,BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+    await gotoFixturePage(page,BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
     await page.getByTestId('room-outstanding-amount').filter({hasText:'$100'}).waitFor();
     assert.equal(await page.locator('.pkr-dual-root .pkr-room-outstanding-row').count(),2);
@@ -345,7 +346,7 @@ async function run(){
     await page.locator('.pkr-standings-board').waitFor({state:'visible'});
     await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
-    await page.locator('.pkr-cf-host-quick').click();
+    await page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]').click();
     await page.locator('.pkr-native-dialog').waitFor();
     assert(await page.locator('.pkr-native-dialog').evaluate(el=>el.matches(':modal')));
     await page.keyboard.press('Escape');
@@ -358,20 +359,20 @@ async function run(){
       // WhatsApp message composer. No real WhatsApp/network calls are needed.
       await gotoFixturePage(page,BASE+'/events/test-room?tab=night&game=test-game',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();
-      await page.getByRole('heading',{name:'Run the night.',exact:true}).waitFor();
-      await page.getByRole('heading',{name:'One link. Everyone in.'}).waitFor();
+      await page.getByRole('heading',{name:'RSVPs & sharing',exact:true}).waitFor();
+      await page.getByRole('heading',{name:'Game invitation'}).waitFor();
       await page.getByRole('button',{name:/Open live RSVP board/}).waitFor();
       assert.equal(await page.locator('#pkr-share-text').count(),0,'Message composer must be removed');
       assert.equal(await page.getByRole('button',{name:/WhatsApp update/}).isEnabled(),true);
       assert.equal(await page.locator('.pkr-invite-stats strong').count(),4,'RSVP totals must come from PKR');
       await page.screenshot({path:path.join(output,'chromium-phone-game-night.png'),fullPage:false});
       await gotoFixturePage(page,BASE+'/results?room=test-room',{waitUntil:'domcontentloaded'});
-      await page.getByRole('heading',{name:'All-time standings'}).waitFor();
+      await page.getByRole('heading',{name:'Club leaderboard',exact:true}).waitFor();
       await page.getByLabel('Search results by player').fill('Jordan');
-      assert.equal(await page.locator('.pkr-results-ledger-row').count(),1,'Results search must filter recorded players');
+      assert.equal(await page.locator('[data-pkr-results-player]').count(),1,'Results search must filter recorded players');
       await page.getByLabel('Search results by player').fill('');
       await page.getByLabel('Sort results standings').selectOption('games');
-      assert.equal(await page.locator('.pkr-results-command-leader').count(),2,'Command Centre retains interactive club leaders');
+      assert.equal(await page.locator('[data-pkr-results-player]').count(),2,'Command Centre retains interactive club leaders');
       await gotoFixturePage(page,BASE+'/results?room=test-room&view=history',{waitUntil:'domcontentloaded'});
       await page.getByRole('heading',{name:'Completed games'}).waitFor();
       await page.locator('.pkr-results-history-card').first().waitFor({state:'visible'});
@@ -406,14 +407,13 @@ async function run(){
       await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
       const gamesView=page.getByTestId('private-club-games');
       await gamesView.waitFor({state:'visible',timeout:15000});
-      assert(await gamesView.locator('.pkr-cf-game-ticket').first().isVisible(),'Real upcoming game must be accessible');
-      assert(await gamesView.locator('.pkr-cf-host-quick').isVisible(),'Host scheduling must remain accessible');
-      const extras=gamesView.locator('.pkr-pc-lobby-bottom-actions');
-      for(const name of ['Game calendar','RSVPs & sharing']){
-       const control=extras.getByRole('button',{name:new RegExp(name,'i')});
-       await control.waitFor({state:'visible',timeout:10000});
-       assert.equal(await control.count(),1,'Approved Games shortcut '+name+' must be visible');
+      assert(await gamesView.locator('[data-pkr-session]').first().isVisible(),'Real upcoming game must be accessible');
+      await gamesView.getByRole('button',{name:'Schedule game',exact:true}).waitFor({state:'visible'});
+      const extras=page.getByRole('navigation',{name:'Games sections',exact:true});
+      for(const name of ['Sessions','History','Calendar','RSVPs & Sharing']){
+        assert(await extras.getByRole('button',{name,exact:true}).isVisible(),'Canonical Games section unavailable: '+name);
       }
+      assert.equal(await gamesView.locator('.pkr-pc-lobby-bottom-actions').count(),0,'Duplicate Games section links must be removed');
       await gotoFixturePage(page,BASE+'/games/test-game/share',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();
       assert.match(page.url(),/tab=night/,'Old sharing URLs must redirect to Game Night');

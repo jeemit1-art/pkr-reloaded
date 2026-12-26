@@ -248,9 +248,14 @@ async function test(){
         const map=await guestPage.request.get(BASE+'/sitemap.xml');
         if(!map.ok()||!(await map.text()).includes('/poker-tournament-manager'))
           errors.push('Public marketing sitemap missing tournament manager');
+        const proof=await guestPage.request.get(BASE+'/release-proof.json');
+        const release=await proof.json();
+        if(!proof.ok()||release.environment!=='staging'||release.api_origin!==API)
+          errors.push('Viewport smoke requires the exact isolated staging build');
         const robots=await guestPage.request.get(BASE+'/robots.txt');
-        if(!robots.ok()||!(await robots.text()).includes('Sitemap:'))
-          errors.push('robots.txt missing sitemap declaration');
+        const robotsText=await robots.text();
+        if(!robots.ok()||!/^User-agent:\s*\*\s*$/im.test(robotsText)||!/^Disallow:\s*\/\s*$/im.test(robotsText)||/^(?:Sitemap|Allow|Host):/im.test(robotsText))
+          errors.push('Staging robots.txt must disallow all indexing and not advertise a sitemap');
       }
     }catch(e){errors.push(size.name+' landing: '+(e?.message||e));}
     finally{await guestContext.close();}
@@ -286,51 +291,28 @@ async function test(){
      if(item.id==='dashboard'){
        await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
        const brand=await page.evaluate(()=>{
-        const hero=document.querySelector('.pkr-no-hero'),action=hero?.querySelector('.pkr-no-hero-cta');
-        const pass=document.querySelector('.pkr-no-next-ticket');
+        const hero=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-heading]'),pass=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-feature]'),action=pass?.querySelector('[data-pkr-workspace-action="primary"]');
         return {blue:hero?getComputedStyle(hero).backgroundColor:null,title:hero?.querySelector('h1')?.textContent||'',
          action:action?getComputedStyle(action).backgroundColor:null,ink:action?getComputedStyle(action).color:null,
-         pass:!!pass&&pass.getBoundingClientRect().height>100,mark:pass?.querySelector('img')?.getAttribute('src'),
-         payments:[...document.querySelectorAll('.pkr-no-stat')].some(el=>el.textContent?.includes('PAYMENTS'))};
+         pass:!!pass&&pass.getBoundingClientRect().height>=44,mark:pass?.querySelector('img')?.getAttribute('src'),
+         payments:!!document.querySelector('[data-workspace="host-home"] button[aria-label="View underlying records: Outstanding payments"]')};
        });
-       if(brand.blue!=='rgb(24, 36, 58)'||!brand.title.includes('THE NIGHT')||brand.action!=='rgb(199, 255, 58)'||
-          brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark!=='/brand/pkr-powerplay-wordmark-badge.svg'||!brand.payments)
+       if(brand.blue!=='rgba(0, 0, 0, 0)'||brand.title.trim()!=='Home'||brand.action!=='rgb(199, 255, 58)'||
+          brand.ink!=='rgb(11, 13, 20)'||!brand.pass||brand.mark||!brand.payments)
          errors.push(size.name+' PKR host banner, game pass and functional record cards regressed: '+JSON.stringify(brand));
        await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
      }
      await page.locator(item.ready).waitFor({state:'visible',timeout:25000});
      await page.waitForTimeout(350);
-     // One consistent primary navigation: no stacked sticky banners or lost
-     // room actions on mobile/tablet; the sidebar owns desktop navigation.
+     // One shared header; bottom navigation on phones, top navigation at larger widths.
      if(item.id==='dashboard'||item.id==='room'){
        const nav=await page.evaluate(()=>{
-         const visible=node=>!!node&&getComputedStyle(node).display!=='none'&&
-           node.getBoundingClientRect().height>0;
-         const mobile=document.querySelector('.pkr-primary-mobile-utility');
-         const legacy=document.querySelector('.pkr-app.pkr-dashboard > .nav.pkr-topbar');
-         const roomBar=document.querySelector('.pkr-app.pkr-event > .pkr-topbar');
-         return {mobile:visible(mobile),legacy:visible(legacy),roomBar:visible(roomBar),
-           sidebar:visible(document.querySelector('.pkr-persistent-nav')),
-           roomActions:visible(document.querySelector('.pkr-cf-host-quick')),
-           width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth};
+         const visible=node=>!!node&&getComputedStyle(node).display!=='none'&&node.getBoundingClientRect().height>0;
+         return {header:visible(document.querySelector('.pkr-primary-mobile-utility')),desktop:visible(document.querySelector('.pkr-primary-sidebar nav')),mobile:visible(document.querySelector('.pkr-primary-bottom-nav')),legacy:visible(document.querySelector('.pkr-app.pkr-dashboard > .nav.pkr-topbar')),roomBar:visible(document.querySelector('.pkr-app.pkr-event > .pkr-topbar')),roomActions:visible(document.querySelector('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]')),width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth};
        });
-       if(nav.scroll>nav.width+4)
-         errors.push(size.name+' '+item.id+' primary navigation overflow '+JSON.stringify(nav));
-       if(nav.legacy)
-         errors.push(size.name+' duplicate dashboard top banner is visible');
-       if(size.width<1100){
-         if(!nav.mobile||nav.sidebar)
-           errors.push(size.name+' '+item.id+' responsive header/sidebar mismatch '+JSON.stringify(nav));
-         if(item.id==='room'&&(nav.roomBar||!nav.roomActions))
-           errors.push(size.name+' room renders a second top bar or lost quick actions '+JSON.stringify(nav));
-         if(item.id==='room'){
-           for(const buttonName of ['Share PKR']){
-             const action=page.locator('.pkr-pc-lobby-bottom-actions').getByRole('button',{name:/RSVPs & sharing/i});
-             if(!await action.isVisible())errors.push(size.name+' room missing accessible RSVP and sharing action');
-           }
-         }
-       }else if(nav.mobile||!nav.sidebar)
-         errors.push(size.name+' '+item.id+' desktop navigation mismatch '+JSON.stringify(nav));
+       if(nav.scroll>nav.width+4||nav.legacy||(size.width<1100?(!nav.header||!nav.mobile||nav.desktop):(nav.header||!nav.desktop||nav.mobile)))errors.push(size.name+' '+item.id+' navigation mismatch '+JSON.stringify(nav));
+       if(item.id==='room'&&((size.width<1100&&nav.roomBar)||!nav.roomActions))errors.push(size.name+' room duplicate header or lost action '+JSON.stringify(nav));
+       if(item.id==='room'&&!await page.getByRole('navigation',{name:'Games sections',exact:true}).getByRole('button',{name:'RSVPs & Sharing',exact:true}).isVisible())errors.push(size.name+' room missing accessible RSVP and sharing action');
      }
      // The approved Host Home is checked for brand and data-bound controls above.
      // Publish dashboard before mutation tests (which reopen an archived room).
@@ -369,7 +351,7 @@ async function test(){
        if(visualContract.paymentBackground!=='rgba(0, 0, 0, 0)')
          errors.push(size.name+' Full dashboard records must sit flush on the app canvas: '+JSON.stringify(visualContract));
        if(visualContract.heroSurface!=='rgb(21, 29, 46)'||visualContract.heroGradient!=='none'||
-          !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visualContract.heroHeading)||visualContract.heroArtwork!=='none'||
+          visualContract.heroHeading!=='rgb(255, 255, 255)'||visualContract.heroArtwork!=='none'||
           !visualContract.heroOverlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
          errors.push(size.name+' Dashboard should use solid slate and no abstract imagery: '+JSON.stringify(visualContract));
        // Host layout remains changeable in Account > Room settings on every device.
@@ -379,19 +361,21 @@ async function test(){
            await page.goto(BASE+'/results?room=test-room',{waitUntil:'domcontentloaded'});
            await page.locator('[data-testid="private-club-results"]').waitFor({state:'visible'});
            await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
-           await page.locator('.pkr-results-live-player').first().waitFor({state:'visible',timeout:15000});
-           if(await page.locator('.pkr-results-live-player').count()!==leaders.length)
+           await page.locator('[data-pkr-results-player]').first().waitFor({state:'visible',timeout:15000});
+           if(await page.locator('[data-pkr-results-player]').count()!==leaders.length)
              errors.push(size.name+' Live Poker lost ranked players');
-           if(await page.locator('.pkr-results-ledger-row').count()!==0)
-             errors.push(size.name+' Live Poker is still rendering the Command Centre ledger');
-           const podium=page.locator('[data-testid="private-club-results"] .pkr-pc-results-rank');
-           if(await podium.count()!==Math.min(leaders.length,3)||!await podium.first().isVisible())
-             errors.push(size.name+' Approved PKR ranked podium must show saved players; old abstract felt is intentionally removed');
+           if(await page.getByRole('region',{name:'Club leaderboard',exact:true}).count()!==1)
+             errors.push(size.name+' Live Poker must render one unified player ledger');
+           const rankList=page.locator('[aria-label="Ranked player ledger"] [data-pkr-results-player]');
+           if(await rankList.count()!==leaders.length||!await rankList.first().isVisible())
+             errors.push(size.name+' Results must show all saved ranked players');
+           if(await page.locator('[data-testid="private-club-results"] .pkr-pc-results-rank').count()!==0)
+             errors.push(size.name+' Duplicate results podium returned');
            const livePaint=await page.locator('[data-testid="private-club-results"]').evaluate(node=>{
              const title=getComputedStyle(node.querySelector('h1')),paint=getComputedStyle(node);
              return {surface:paint.backgroundColor,ink:title.color,weight:Number(title.fontWeight),font:title.fontFamily};
            });
-           if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(livePaint.surface)||!['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(livePaint.ink)||livePaint.weight<750||!/(bodyfont|inter)/i.test(livePaint.font))
+           if(livePaint.surface!=='rgba(0, 0, 0, 0)'||livePaint.ink!=='rgb(245, 245, 239)'||livePaint.weight<650||!/(bodyfont|inter)/i.test(livePaint.font))
              errors.push(size.name+' Live results header should be PKR slate and paper: '+JSON.stringify(livePaint));
            await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'History'}).click();
            await page.locator('.pkr-results-history-card').first().waitFor({state:'visible'});
@@ -407,7 +391,7 @@ async function test(){
              errors.push(size.name+' Live Poker Insights is missing redesigned analytics cards');
            await page.screenshot({path:path.join(output,size.name+'-results-live-insights.png'),fullPage:false});
            await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'Standings'}).click();
-           await page.locator('.pkr-results-live-player').first().waitFor({state:'visible'});
+           await page.locator('[data-pkr-results-player]').first().waitFor({state:'visible'});
            const photo=await page.locator('[data-testid="private-club-results"]').evaluate(node=>
              getComputedStyle(node).backgroundImage);
            if(photo!=='none')errors.push(size.name+' Results should never include abstract image gradients: '+photo);
@@ -541,14 +525,14 @@ async function test(){
      if(size.width>=1100 && ['insights','schedule','room','install','game-detail'].includes(item.id)){
        const mainSelector=item.id==='room'?'.pkr-event':item.id==='install'?'.pkr-install-vnext':item.id==='game-detail'?'.pkr-game-detail':item.ready;
        const geometry=await page.evaluate(selector=>{
-         const sidebar=document.querySelector('.pkr-persistent-nav');
+         const sidebar=document.querySelector('.pkr-primary-sidebar');
          const content=document.querySelector(selector);
          if(!sidebar||!content)return null;
          const side=sidebar.getBoundingClientRect(),main=content.getBoundingClientRect();
-         return {sideRight:side.right,mainLeft:main.left,mainRight:main.right,windowWidth:innerWidth};
+         return {sidebarRight:side.right,mainTop:main.top,mainLeft:main.left,mainRight:main.right,windowWidth:innerWidth};
        },mainSelector);
        if(!geometry)errors.push(size.name+' '+item.id+' missing sidebar/content for overlap test');
-       else if(geometry.mainLeft<geometry.sideRight-1 || geometry.mainRight>geometry.windowWidth+1)
+       else if(geometry.mainLeft<geometry.sidebarRight-3 || geometry.mainRight>geometry.windowWidth+1)
          errors.push(size.name+' '+item.id+' content clipped/overlaps fixed sidebar: '+JSON.stringify(geometry));
      }
      if(item.id==='room'){
@@ -565,7 +549,7 @@ async function test(){
      if(item.id==='room'){
        // The redesigned game scheduler must expose the essentials immediately,
        // keep optional controls accessible, and never create a game just by opening.
-       const openScheduler=page.locator('.pkr-cf-host-quick');
+       const openScheduler=page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]');
        if(!await openScheduler.isVisible())errors.push(size.name+' room create-game action unavailable');
        else{
          await openScheduler.click();
@@ -622,13 +606,13 @@ async function test(){
            font:heading.fontFamily};
        });
        if(summary.height<245||summary.image!=='none'||summary.background!=='rgb(21, 29, 46)'||summary.colour!=='rgb(245, 245, 239)')
-         errors.push(size.name+' game detail must retain geometry and solid branded slate: '+JSON.stringify(summary));
+         errors.push(size.name+' game detail must retain geometry and solid Power Play navy: '+JSON.stringify(summary));
        if(summary.surface.toLowerCase()!=='#151d2e'||!/(bodyfont|inter)/i.test(summary.font))
          errors.push(size.name+' game detail must use official surface token and bundled Inter: '+JSON.stringify(summary));
      }
      if(item.id==='install'&&size.width>=1100){
        const card=await page.getByTestId('friendly-install-guide').locator('.pkr-setup-panel').first().boundingBox();
-       const sidebar=await page.locator('.pkr-persistent-nav').boundingBox();
+       const sidebar=await page.locator('.pkr-primary-sidebar').boundingBox();
        if(card&&sidebar&&card.x<sidebar.x+sidebar.width-1)errors.push(size.name+' install card hidden under sidebar');
      }
      if(['dashboard','insights'].includes(item.id)){
@@ -643,7 +627,7 @@ async function test(){
        });
        if(item.id==='insights'){
          if(visual.colour!=='rgb(21, 29, 46)'||visual.background!=='none')
-           errors.push(size.name+' Insights must use solid branded slate header: '+JSON.stringify(visual));
+           errors.push(size.name+' Insights must use solid Power Play navy header: '+JSON.stringify(visual));
          const insightsTheme=await page.locator('.pkr-vnext-insights').evaluate(node=>{
            const card=node.querySelector('.pkr-insights-kpi');
            return {background:getComputedStyle(node).backgroundColor,card:card?getComputedStyle(card).backgroundColor:null};
@@ -652,7 +636,7 @@ async function test(){
            errors.push(size.name+' Insights rows must flow on a solid PKR ink canvas: '+JSON.stringify(insightsTheme));
        }else{
          if(visual.colour!=='rgb(21, 29, 46)'||visual.background!=='none'||
-            !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(visual.heading)||visual.art!=='none'||
+            visual.heading!=='rgb(255, 255, 255)'||visual.art!=='none'||
             !visual.overlays.every(p=>p.content==='none'&&p.display==='none'&&p.background==='none'))
            errors.push(size.name+' '+item.id+' hero or no-abstract-image contract regressed: '+JSON.stringify(visual));
        }
@@ -721,11 +705,12 @@ async function test(){
        if(size.width<=700){
         const top=await page.locator('.pkr-vnext-insights-top').evaluate(el=>{
          const header=document.querySelector('.pkr-primary-mobile-utility');
-         return {top:el.getBoundingClientRect().top,headerBottom:header?.getBoundingClientRect().bottom??null,
+         const context=header;
+         return {top:el.getBoundingClientRect().top,headerBottom:header?.getBoundingClientRect().bottom??null,contextBottom:context?.getBoundingClientRect().bottom??null,
            padding:getComputedStyle(document.querySelector('.pkr-insights-refresh')).paddingTop};
         });
         // Keep content close to the single header, including its safe-area inset.
-        if(top.headerBottom===null||top.top<top.headerBottom-1||top.top>top.headerBottom+16)
+        if(top.headerBottom===null||top.contextBottom===null||top.contextBottom<top.headerBottom||top.top<top.contextBottom-1||top.top>top.contextBottom+32)
           errors.push(size.name+' Insights heading overlaps the header or leaves an unexpected gap: '+JSON.stringify(top));
        }
 
@@ -782,12 +767,12 @@ async function test(){
            errors.push(size.name+' payment status did not update to paid');
        }else errors.push(size.name+' host cannot select payment status in Insights');
        if(size.width>=1100){
-         const nav=page.locator('.pkr-persistent-nav button');
+         const nav=page.locator('.pkr-primary-sidebar nav button');
          const settle=nav.getByText('Settle',{exact:true});
          if(await settle.count()){
            await settle.click();
            await page.waitForTimeout(180);
-           const active=page.locator('.pkr-persistent-nav button.active');
+           const active=page.locator('.pkr-primary-sidebar nav button.active');
            if(await active.count()!==1||!(await active.first().textContent())?.includes('Settle'))
              errors.push(size.name+' Insights and Settle are highlighted together');
          }
@@ -839,7 +824,7 @@ async function test(){
      }
      if(item.id==='live-table'){
        // Gameplay uses the entire viewport, without the global desktop sidebar or mobile bottom navigation.
-       const navCount=await page.locator('.pkr-persistent-nav, .pkr-universal-bottom-nav').count();
+       const navCount=await page.locator('.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-primary-bottom-nav').count();
        if(navCount!==0)errors.push(size.name+' live table includes '+navCount+' global navigation elements');
        const geometry=await page.locator('#gameScreen').evaluate(node=>{
          const r=node.getBoundingClientRect();
@@ -854,7 +839,7 @@ async function test(){
        if(liveCanvas.body!=='rgb(8, 19, 36)'||liveCanvas.image!=='none')
          errors.push(size.name+' live-game page canvas changed: '+JSON.stringify(liveCanvas));
        const chrome=await page.locator('#gameScreen .topbar').evaluate(node=>getComputedStyle(node).backgroundColor);
-       if(chrome!=='rgb(8, 19, 36)')errors.push(size.name+' live table header should use the Lounge navy surface: '+chrome);
+       if(chrome!=='rgb(8, 19, 36)')errors.push(size.name+' live table header should use the approved Power Play navy surface: '+chrome);
        const share=page.locator('#gameScreen #publishBtn');
        if(!await share.isVisible())errors.push(size.name+' live game Share action is hidden');
        const shareColour=await share.evaluate(el=>getComputedStyle(el).color);
@@ -948,34 +933,38 @@ async function test(){
          errors.push(size.name+' core features remain hidden in More');
      }
      if(item.id==='room'){
-       const nav=size.width>=1100?page.locator('.pkr-persistent-nav'):page.locator('.pkr-universal-bottom-nav');
+       const nav=size.width>=1100?page.locator('.pkr-primary-sidebar nav'):page.locator('.pkr-primary-bottom-nav');
        await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
        if(size.width<=740){
-        const geometry=await page.locator('.pkr-no-games-hero').evaluate(stage=>{
-          const copy=stage.querySelector('.pkr-cf-hero-copy'),metrics=stage.querySelector('.pkr-cf-hero-metrics');
-          const box=stage.getBoundingClientRect(),text=copy?.getBoundingClientRect(),stats=metrics?.getBoundingClientRect();
-          return {height:box.height,width:box.width,copyWidth:text?.width,statsRight:stats?.right,
-           stageRight:box.right,metrics:metrics?.querySelectorAll('button').length,
+        const geometry=await page.locator('[data-workspace="games"] [data-pkr-workspace-heading]').evaluate(stage=>{
+          const copy=stage.firstElementChild,title=copy?.querySelector('h1');
+          const filters=stage.parentElement.querySelectorAll('.pkr-ed-game-navigation button');
+          const box=stage.getBoundingClientRect(),text=copy?.getBoundingClientRect();
+          return {height:box.height,width:box.width,copyWidth:text?.width,copyRight:text?.right,
+           stageRight:box.right,duplicates:stage.querySelectorAll('.pkr-cf-hero-metrics button').length,
+           filters:filters.length,counts:[...filters].map(b=>b.querySelector('small')?.textContent),
+           title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),
            blue:getComputedStyle(stage).backgroundColor};
         });
-        if(!geometry||geometry.metrics!==3||geometry.blue!=='rgb(24, 36, 58)'||
-           geometry.width<220||geometry.height>550||geometry.copyWidth<165||
-           geometry.statsRight>geometry.stageRight+3)
+        if(!geometry||geometry.duplicates!==0||geometry.filters!==4||
+           geometry.title!=='Games'||geometry.fontSize<29||geometry.fontSize>48.1||
+           geometry.blue!=='rgba(0, 0, 0, 0)'||geometry.width<220||geometry.height>260||geometry.copyWidth<90||
+           geometry.copyRight>geometry.stageRight+3)
           errors.push(size.name+' Approved PKR Games hero/metric layout collapsed: '+JSON.stringify(geometry));
        }
 
        // The approved Games surface uses actual host tools on game tickets and a
        // visible RSVP/sharing shortcut, not the retired casino sub-tab ribbon.
-       const schedule=page.locator('.pkr-cf-host-quick');
+       const schedule=page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]');
        if(!await schedule.isVisible())errors.push(size.name+' Game scheduler is not accessible from Games');
-       const sharing=page.locator('.pkr-pc-lobby-bottom-actions').getByRole('button',{name:/RSVPs & sharing/i});
+       const sharing=page.getByRole('navigation',{name:'Games sections',exact:true}).getByRole('button',{name:'RSVPs & Sharing',exact:true});
        if(!await sharing.isVisible())errors.push(size.name+' The approved Games screen hides RSVP/share workspace');
        else{
         await sharing.click();
         await page.getByTestId('game-night-hub').waitFor({state:'visible',timeout:10000});
         if(new URL(page.url()).searchParams.get('tab')!=='night')
          errors.push(size.name+' RSVP sharing workspace did not open');
-        await page.getByRole('heading',{name:'One link. Everyone in.'})
+        await page.getByRole('heading',{name:'Game invitation',exact:true})
          .waitFor({state:'visible',timeout:12000}).catch(()=>
           errors.push(size.name+' Current RSVP/WhatsApp sharing workspace did not render'));
        }
@@ -983,13 +972,14 @@ async function test(){
        await page.locator('[data-testid="private-club-players"]').waitFor({state:'visible'});
        if(size.width<=740){
         const playerHero=await page.locator('[data-testid="private-club-players"]').evaluate(stage=>{
-         const title=stage.querySelector('h1'),count=stage.querySelector('.pkr-pc-members-count');
+         const title=stage.querySelector('h1'),count=stage.querySelector('[data-pkr-members-count]');
          const r=stage.getBoundingClientRect();
          return {height:r.height,width:r.width,titleWidth:title?.getBoundingClientRect().width,
-          memberCount:count?.textContent};
+          titleRight:title?.getBoundingClientRect().right,stageRight:r.right,
+          title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent};
         });
         if(!playerHero||playerHero.height>350||playerHero.width<220||
-           !playerHero.memberCount?.includes('club members')||playerHero.titleWidth<140)
+           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<29||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
           errors.push(size.name+' Approved PKR Player hero collapsed: '+JSON.stringify(playerHero));
        }
 
@@ -999,22 +989,22 @@ async function test(){
          errors.push(size.name+' settings are still in Players');
        const inviteChoice=page.getByRole('button',{name:/Invite & QR/});
        await inviteChoice.click();
-       if(!await page.locator('.pkr-member-invite').isVisible())
+       if(!await page.locator('[data-testid="member-invite"]').isVisible())
          errors.push(size.name+' private invitations missing from Players');
-       if(await page.locator('.pkr-member-roster').isVisible())
+       if(await page.locator('[data-testid="member-roster"]').isVisible())
          errors.push(size.name+' invitation area did not hide the player roster');
        await page.getByRole('button',{name:'Directory',exact:true}).click();
-       await page.locator('.pkr-member-roster').waitFor({state:'visible'});
+       await page.locator('[data-testid="member-roster"]').waitFor({state:'visible'});
        if(size.width>=1100){
          await page.getByRole('button',{name:'+ Invite Member by Mobile'}).click();
          await page.getByLabel('WhatsApp mobile number').waitFor({state:'visible',timeout:5000});
          await page.getByRole('button',{name:'Directory',exact:true}).click();
-         await page.locator('.pkr-member-roster').waitFor({state:'visible'});
+         await page.locator('[data-testid="member-roster"]').waitFor({state:'visible'});
        }
        const search=page.locator('#pkr-member-search');
        if(await search.count()){
          await search.fill('Jordan');
-         const roster=page.locator('.pkr-member-roster');
+         const roster=page.locator('[data-testid="member-roster"]');
          if(!await roster.getByText('Jordan Lee').isVisible())
            errors.push(size.name+' player search missing Jordan');
          await search.fill('');
@@ -1035,7 +1025,7 @@ async function test(){
          }
        }finally{delayedInitialResults?.release();}
        await page.locator('.pkr-results-page[aria-busy="false"]').waitFor({state:'visible',timeout:15000});
-       await page.locator('.pkr-results-ledger-row').first().waitFor({state:'visible',timeout:15000});
+       await page.locator('[data-pkr-results-player]').first().waitFor({state:'visible',timeout:15000});
         await page.waitForTimeout(180);
         const resultsLanding=await page.evaluate(()=>{
           // Measure the visible heading: the legacy Results hero remains mounted but is hidden in the new theme.
@@ -1063,7 +1053,7 @@ async function test(){
             await page.waitForFunction(()=>window.scrollY>24,null,{timeout:3000});
           }finally{userScrolledResults.release();}
           await page.locator('.pkr-results-page[aria-busy="false"]').waitFor({state:'visible',timeout:15000});
-          await page.locator('.pkr-results-ledger-row').first().waitFor({state:'visible',timeout:15000});
+          await page.locator('[data-pkr-results-player]').first().waitFor({state:'visible',timeout:15000});
           await page.waitForTimeout(180);
           if(await page.evaluate(()=>window.scrollY)<=24)
             errors.push(size.name+' loaded Results overrode the user scroll');
@@ -1072,7 +1062,7 @@ async function test(){
           await page.waitForFunction(()=>window.scrollY<=24,null,{timeout:3000});
         }
 
-        if(await page.locator('.pkr-results-ledger-row').count()!==leaders.length)
+        if(await page.locator('[data-pkr-results-player]').count()!==leaders.length)
           errors.push(size.name+' Command Centre lost ledger players');
         const resultsPaint=await page.locator('[data-testid="private-club-results"]').evaluate(node=>{
          const title=node.querySelector('h1'),r=node.getBoundingClientRect();
@@ -1081,13 +1071,13 @@ async function test(){
           width:r.width,height:r.height,headline:title?.textContent||'',
           podium:node.querySelectorAll('.pkr-pc-results-rank').length};
         });
-        if(!['rgb(24, 42, 72)','rgb(24, 36, 58)'].includes(resultsPaint.surface)||
-           !['rgb(245, 245, 239)','rgb(255, 255, 255)'].includes(resultsPaint.ink)||
-           !resultsPaint.headline.includes('RESULTS')||resultsPaint.width<240)
+        if(resultsPaint.surface!=='rgba(0, 0, 0, 0)'||
+           resultsPaint.ink!=='rgb(245, 245, 239)'||
+           resultsPaint.headline.trim()!=='Results'||resultsPaint.width<240||resultsPaint.podium!==0)
           errors.push(size.name+' Approved PKR Results hero lost its design: '+JSON.stringify(resultsPaint));
 
-       if(await page.locator('.pkr-results-live-player').count()!==0)
-          errors.push(size.name+' Command Centre is still rendering the Live Poker board');
+       if(await page.getByRole('region',{name:'Club leaderboard',exact:true}).count()!==1)
+          errors.push(size.name+' Command Centre must render one unified player ledger');
          await page.screenshot({path:path.join(output,size.name+'-results-command-first-screen.png'),fullPage:false});
          await page.screenshot({path:path.join(output,size.name+'-results-command.png'),fullPage:true});
         if(size.width<1100){
@@ -1095,7 +1085,7 @@ async function test(){
           await page.waitForTimeout(120);
           const spacing=await page.evaluate(()=>{
             const nav=document.querySelector('.pkr-primary-bottom-nav');
-            const last=document.querySelector('.pkr-results-ledger-row:last-child');
+            const last=document.querySelector('[data-pkr-results-player]:last-child');
             if(!nav||!last)return null;
             const nr=nav.getBoundingClientRect(),rr=last.getBoundingClientRect();
             return {navTop:nr.top,rowBottom:rr.bottom,
@@ -1162,7 +1152,7 @@ async function test(){
          await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
          const lastGraph=await page.locator('.pkr-results-net-row').last().evaluate(row=>{
            const nav=document.querySelector('.pkr-primary-bottom-nav');
-           return {rowBottom:row.getBoundingClientRect().bottom,navTop:nav?.getBoundingClientRect().top};
+           return {rowBottom:row.getBoundingClientRect().bottom,navTop:nav&&getComputedStyle(nav).display!=='none'?nav.getBoundingClientRect().top:innerHeight};
          });
          if(lastGraph.rowBottom>lastGraph.navTop-5)
            errors.push(size.name+' last Insights graph row hidden by navigation: '+JSON.stringify(lastGraph));
@@ -1209,26 +1199,30 @@ async function test(){
       await page.getByLabel('Sort player standings').selectOption('average');
       // Regression: player buttons must OPEN the profile, not just set internal state.
       await page.locator('.pkr-standings-row').first().click();
-      const profile=page.getByRole('dialog',{name:/Player history for/});
-      await profile.waitFor({state:'visible',timeout:5000});
-      if(!await profile.getByText('Alex Morgan',{exact:true}).count())
+      const profile=page.locator('[data-workspace="player-profile"]');
+      await profile.getByRole('heading',{level:1}).waitFor({state:'visible',timeout:15000});
+      if(!await profile.getByRole('heading',{name:'Alex Morgan',exact:true}).count())
         errors.push(size.name+' Standings player profile shows the wrong player');
-      if(!await profile.getByText('Settled games',{exact:true}).count())
-        errors.push(size.name+' Standings player profile missing settled-game statistics');
+      await profile.getByRole('button',{name:'Game history',exact:true}).click();
+      await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
+      const dialog=page.locator('dialog.pkr-record-dialog[open]');await dialog.waitFor();
       await page.screenshot({path:path.join(output,size.name+'-player-history.png'),fullPage:false});
-      await profile.getByRole('button',{name:'Close player history'}).click();
-      await profile.waitFor({state:'hidden',timeout:5000});
+      await dialog.getByRole('button',{name:'Close record details'}).click();
+      await dialog.waitFor({state:'detached'});
+      await page.goto(BASE+'/events/test-room?tab=leaderboard',{waitUntil:'domcontentloaded'});
       await page.locator('.pkr-standings-podium-card').first().click();
-      await profile.waitFor({state:'visible',timeout:5000});
-      await page.keyboard.press('Escape');
-      await profile.waitFor({state:'hidden',timeout:5000});
+      await profile.getByRole('heading',{level:1}).waitFor();
+      await profile.getByRole('button',{name:'Game history',exact:true}).click();
+      await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
+      await dialog.waitFor();
+      await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
       await page.screenshot({path:path.join(output,size.name+'-standings.png'),fullPage:false});
      }
      // Interactions may scroll the page: capture consistently at its top.
      if(item.id!=='live-table')await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
      if(size.width>=1100&&['dashboard','insights','schedule','room','game-detail','install'].includes(item.id)){
-       const number=await page.locator('.pkr-persistent-nav button.active').count();
-       if(number!==1)errors.push(size.name+' '+item.id+' has '+number+' selected sidebar items');
+       const number=await page.locator('.pkr-primary-sidebar nav button.active').count();
+       if(number!==(item.id==='install'?0:1))errors.push(size.name+' '+item.id+' has '+number+' selected sidebar items');
      }
      if(item.id!=='dashboard') await page.screenshot({path:path.join(output,size.name+'-'+item.id+'.png'),fullPage:false});
     }catch(e){errors.push(size.name+' '+item.id+': '+(e?.message||e));}

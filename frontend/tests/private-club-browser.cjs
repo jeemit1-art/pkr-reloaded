@@ -35,7 +35,7 @@ async function boot(browser,w,h,role='host',appearance='dark'){
 async function validate(page,label,ignoreClipped=[]){
  await page.evaluate(()=>document.fonts.ready);
  const issues=await page.evaluate(ignore=>{
-  const all=[...document.querySelectorAll('.pkr-no-hero-cta,.pkr-no-tools-grid button,.pkr-no-ticket-footer button,.pkr-no-player-next-actions button,.pkr-pc-lobby-filter button,.pkr-pc-lobby-actions button,.pkr-pc-rsvp-quick button,.pkr-no-player-links button')];
+  const all=[...document.querySelectorAll('[data-workspace] [data-pkr-workspace-action],.pkr-ed-game-navigation button,[data-pkr-manage-game] summary')];
   const visible=all.filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(el).visibility!=='hidden'});
   return {width:innerWidth,scroll:document.documentElement.scrollWidth,
    clipped:visible.filter(el=>!ignore.some(t=>el.textContent?.includes(t))&&(el.scrollWidth>el.clientWidth+4||el.scrollHeight>el.clientHeight+4)).map(el=>({text:el.textContent,w:el.clientWidth,scroll:el.scrollWidth,h:el.clientHeight,sh:el.scrollHeight})),
@@ -57,9 +57,9 @@ async function verifyBrandMark(page,context,selector){
     intrinsic:image.naturalWidth,opacity:Number(style.opacity),
     left:rect.left,right:rect.right,top:rect.top};
  });
- assert.equal(result.src,'/brand/pkr-powerplay-wordmark-badge.svg',context+' must use the complete approved PKR wordmark badge');
+ assert(/pkr-powerplay-[\w-]+\.svg$/.test(result.src||''),context+' must use the original PKR wordmark');
  assert(result.intrinsic>0,context+' logo must load correctly: '+JSON.stringify(result));
- assert(result.width>=24&&result.height>=24,context+' mark is too small: '+JSON.stringify(result));
+ assert(result.width>=80&&result.height>=22,context+' mark is too small: '+JSON.stringify(result));
  assert(result.opacity>0&&result.opacity<=1,context+' logo must be visible and not obstruct copy');
  assert(result.left>=-1&&result.right<=await page.evaluate(()=>innerWidth)+1,
   context+' logo must not stick out of phone viewport '+JSON.stringify(result));
@@ -75,29 +75,30 @@ async function runHost(browser,device){
    await page.screenshot({path:path.join(output,'failed-host-'+name+'.png')}).catch(()=>{});throw error;
   }
   assert(await page.locator('.pkr-privateclub-original-host').isHidden(),'Old host dashboard should not overlay approved UI');
-  assert(await page.locator('.pkr-no-hero').isVisible(),'Approved blue game-night banner must be visible');
-  assert(await page.locator('.pkr-no-next-ticket').isVisible(),'Real branded game-night pass must be visible');
-  await verifyBrandMark(page,name+' Home','.pkr-no-ticket-mark');
-   const hero=await page.locator('.pkr-no-hero').evaluate(el=>getComputedStyle(el).backgroundColor);
-   assert.equal(hero,'rgb(24, 36, 58)',name+' Home must use approved PKR slate');
+  assert(await page.locator('[data-testid="private-club-host-home"] [data-pkr-workspace-heading]').isVisible(),'Approved blue game-night banner must be visible');
+  assert(await page.locator('[data-testid="private-club-host-home"] [data-pkr-workspace-feature]').isVisible(),'Real branded game-night pass must be visible');
+  await verifyBrandMark(page,name+' Home','.pkr-powerplay-lockup--mobile:visible,.pkr-powerplay-lockup--sidebar:visible');
+  assert.equal(await page.locator('.pkr-no-ticket-mark').count(),0,'No decorative logo in the session row');
+   const hero=await page.locator('[data-testid="private-club-host-home"] [data-pkr-workspace-heading]').evaluate(el=>getComputedStyle(el).backgroundColor);
+   assert.equal(hero,'rgba(0, 0, 0, 0)',name+' Home heading must be unboxed');
   await validate(page,name+' host');
   await page.screenshot({path:path.join(output,'host-'+name+'.png')});
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-games').waitFor({state:'visible'});
-  assert(await page.locator('.pkr-pc-old-games').isHidden(),'The old generic dashboard must not be visible beneath lobby');
-  assert(await page.locator('.pkr-no-games-hero').isVisible(),'Games must use the approved PKR slate banner');
-  assert(await page.getByRole('heading',{name:/THE NIGHT IS ON/i}).isVisible(),'Approved PKR brand heading must be readable');
-  assert(await page.locator('.pkr-cf-hero-metrics button').count()===3,'Real game metrics must be in the hero');
-  assert.equal(await page.locator('.pkr-pc-lobby-filter button').count(),3);
+  assert.equal(await page.locator('.pkr-pc-old-games').count(),0,'Do not render a second Games composition');
+  assert(await page.locator('[data-workspace="games"]>[data-pkr-workspace-heading]').isVisible(),'Games heading must be visible');
+  assert(await page.getByRole('heading',{name:'Games',exact:true}).isVisible(),'Games must use a clear functional title');
+  assert.equal(await page.locator('.pkr-cf-hero-metrics button').count(),0,'Game filters must not be duplicated in the header');
+  assert.equal(await page.locator('.pkr-ed-game-navigation button').count(),4,'One set of Games destinations');
   assert.equal(await page.locator('.pkr-cf-hero-photo').count(),0,name+' Games cannot show casino stock photography');
   await validate(page,name+' Games');
   await page.screenshot({path:path.join(output,'games-'+name+'.png')});
-  await page.getByRole('navigation',{name:'Game lobby filters'}).getByRole('button',{name:/Live/}).click();
-  assert.equal(await page.locator('.pkr-pc-lobby-ticket.is-live').count(),1,'Live tab must show the true active game');
-  await page.getByRole('navigation',{name:'Game lobby filters'}).getByRole('button',{name:/Completed/}).click();
+  assert.equal(await page.locator('[data-pkr-session][data-live="true"]').count(),1,'Live game is directly visible');
+  assert.equal(await page.getByTestId('games-history-workspace').count(),0,'History stays off Current');
+  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();
   await page.getByTestId('games-history-workspace').locator('.pkr-ds-history-row').first().waitFor({state:'visible'});
    assert((await page.getByTestId('games-history-workspace').locator('.pkr-ds-history-row').count())>=1,'Completed must display saved games');
-  await page.getByRole('navigation',{name:'Game lobby filters'}).getByRole('button',{name:/Upcoming/}).click();
+  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'Sessions',exact:true}).click();
   const going=page.getByRole('button',{name:/Going/}).first();
   await going.waitFor({state:'visible'});
   await going.click();
@@ -110,7 +111,8 @@ async function runHost(browser,device){
   // Player directory must show one action pathway, not a second hero menu and podium.
   await page.goto(BASE+'/events/'+room.id+'?tab=members',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-players').waitFor({state:'visible'});
-  assert(await page.locator('.pkr-no-members-stamps').isVisible(),name+' Players must show brand-numbered member badges');
+  assert(await page.locator('[data-pkr-members-count]').isVisible(),name+' Players must show actual member count');
+  assert.equal(await page.locator('.pkr-no-members-stamps').count(),0,'No decorative fake member numbers');
   assert.equal(await page.locator('.pkr-pc-members-hero .pkr-pc-podium').count(),0,
    'Player rankings belong in Results; do not duplicate podium in Directory');
   assert.equal(await page.locator('.pkr-pc-members-hero .pkr-pc-members-actions button').count(),0,
@@ -118,7 +120,7 @@ async function runHost(browser,device){
   const directoryNav=page.getByRole('navigation',{name:'Members quick actions'});
   assert.equal(await directoryNav.locator('button').count(),3,'Keep exactly one Directory, Invite & QR, Approvals action bar for host');
   assert(await page.locator('#pkr-member-search').isVisible(),'The searchable member list must appear beneath the action bar');
-  const searchRect=await page.locator('.pkr-member-search-label').boundingBox();
+  const searchRect=await page.locator('[data-pkr-member-search]').boundingBox();
   assert(searchRect&&searchRect.height>=43&&searchRect.height<=62,
    'Member search must remain a compact single-line control, never a 250px desktop panel: '+JSON.stringify(searchRect));
   assert(await page.getByRole('group',{name:'Filter members by role'}).isVisible(),'All / Admins / Players filters remain available');
@@ -153,24 +155,18 @@ async function runEmptyHost(browser,width=390,height=844){
    'access-control-allow-methods':'GET,POST,PUT,OPTIONS'}
   }));
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
-  const button=page.locator('.pkr-cf-schedule');
+  const button=page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]');
   await button.waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
-  assert(await page.locator('.pkr-no-empty-icon').isVisible(),'The official PKR mark must replace the old casino scenery');
-  assert.equal(await page.locator('.pkr-no-empty-icon img.pkr-powerplay-on-dark').getAttribute('src'),'/brand/pkr-powerplay-logo.svg','The real approved Power Play wordmark must replace a standalone badge in the empty state');
-  assert.equal(await page.locator('.pkr-primary-sidebar .pkr-powerplay-lockup--sidebar.pkr-powerplay-on-dark').getAttribute('src'),'/brand/pkr-powerplay-logo.svg','The sidebar must show the approved three-colour Power Play wordmark');
-  const emptyLogo=page.locator('.pkr-no-empty-icon img.pkr-powerplay-on-dark');
-  await emptyLogo.evaluate(async img=>{if('decode' in img)await img.decode();});
-  const emptyBounds=await emptyLogo.boundingBox();
-  assert(emptyBounds&&emptyBounds.width>=150&&emptyBounds.x+emptyBounds.width<=width+2,
-   'The approved empty-state wordmark must be legible and stay inside the phone viewport: '+JSON.stringify(emptyBounds));
-  const compactLogo=page.locator('.pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile.pkr-powerplay-on-dark');
-  assert.equal(await compactLogo.getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
+  assert(await page.locator('[aria-label="Upcoming games"] [data-pkr-workspace-empty]>svg').isVisible(),'The official PKR mark must replace the old casino scenery');
+  assert.equal(await page.locator('[aria-label="Upcoming games"] [data-pkr-workspace-empty] img').count(),0,'No duplicated logo in game empty state');
+  const compactLogo=page.locator('.pkr-powerplay-lockup--mobile:visible,.pkr-powerplay-lockup--sidebar:visible');
+  await verifyBrandMark(page,'Games','.pkr-powerplay-lockup--mobile:visible,.pkr-powerplay-lockup--sidebar:visible');
   const compactBounds=await compactLogo.boundingBox();
-  assert(compactBounds&&compactBounds.width>=80&&compactBounds.width<=130&&compactBounds.x+compactBounds.width<=width+2,
+  assert(compactBounds&&compactBounds.width>=80&&compactBounds.width<=142&&compactBounds.x+compactBounds.width<=width+2,
    'Mobile PKR letters must be readable without clipping the club selector: '+JSON.stringify(compactBounds));
   assert.equal(await page.locator('.pkr-cf-table-rim').count(),0,'No illustrated fake poker table in empty state');
-  assert(await page.getByText('Ready for the next deal?').isVisible(),'The new empty-state heading must be visible');
+  assert(await page.getByRole('heading',{name:'No upcoming games',exact:true}).isVisible(),'The new empty-state heading must be visible');
   const computed=await button.evaluate(el=>{
    const text=el.querySelector('span'),style=getComputedStyle(el),foreground=text?getComputedStyle(text):null;
    return {background:style.backgroundColor,image:style.backgroundImage,ink:style.color,
@@ -178,15 +174,15 @@ async function runEmptyHost(browser,width=390,height=844){
     font:style.fontFamily,height:el.getBoundingClientRect().height,
     width:el.getBoundingClientRect().width};
   });
-  assert.equal(computed.background,'rgb(199, 255, 58)','The primary host CTA must use approved PKR citron: '+JSON.stringify(computed));
+  assert.equal(computed.background,'rgb(199, 255, 58)','The primary host CTA must use editorial sage: '+JSON.stringify(computed));
   assert.equal(computed.image,'none','Do not use gradient imagery for buttons');
   assert.equal(computed.ink,'rgb(11, 13, 20)','Dark solid ink is required on a light CTA');
   assert(/Inter|bodyFont/i.test(computed.font),'Use crisp bundled UI typography: '+JSON.stringify(computed));
-  assert(computed.height>=44&&computed.width>=140,'Tap target must be accessible: '+JSON.stringify(computed));
+  assert(computed.height>=44&&computed.width>=116,'Tap target must be accessible: '+JSON.stringify(computed));
   await button.scrollIntoViewIfNeeded();
   const fold=await page.evaluate(()=>{
-   const btn=document.querySelector('.pkr-cf-schedule')?.getBoundingClientRect();
-   const nav=document.querySelector('.pkr-universal-bottom-nav')?.getBoundingClientRect();
+   const btn=document.querySelector('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]')?.getBoundingClientRect();
+   const footer=document.querySelector('.pkr-primary-bottom-nav');const nav=footer&&getComputedStyle(footer).display!=='none'?footer.getBoundingClientRect():{top:innerHeight,toJSON(){return {top:innerHeight}}};
    return {button:btn?.toJSON(),navigation:nav?.toJSON()};
   });
   assert(fold.button&&fold.navigation,'Host action and fixed bottom navigation must exist');
@@ -210,7 +206,7 @@ async function runSafariMembers(browser){
    'Safari directory must not show duplicate View/Invite actions');
   const nav=page.getByRole('navigation',{name:'Members quick actions'});
   assert.equal(await nav.locator('button').count(),3,'Safari must retain all member destinations');
-  const rect=await page.locator('.pkr-member-search-label').boundingBox();
+  const rect=await page.locator('[data-pkr-member-search]').boundingBox();
   assert(rect&&rect.height>=43&&rect.height<=62,'Safari member search must be a normal single-line field: '+JSON.stringify(rect));
   await validate(page,'safari directory');
   await page.screenshot({path:path.join(output,'players-safari-iphone.png')});
@@ -233,7 +229,7 @@ async function runCanonicalFromLegacyPreference(browser){
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','The approved brand is canonical');
   const colours=await page.evaluate(()=>{
    const app=document.querySelector('.pkr-app.pkr-event'),nav=document.querySelector('.pkr-primary-bottom-nav.pkr-universal-bottom-nav');
-   const hero=document.querySelector('.pkr-no-members');
+   const hero=document.querySelector('[data-testid="private-club-players"]');
    return {canvas:getComputedStyle(app).backgroundColor,nav:getComputedStyle(nav).backgroundColor,hero:getComputedStyle(hero).backgroundColor};
   });
   const flushDiagnostic=await page.evaluate(()=>{
@@ -248,30 +244,30 @@ async function runCanonicalFromLegacyPreference(browser){
     stylesheets:sheetNames};
   });
   console.log('FLUSH_ACTUAL_BROWSER_DIAGNOSTICS',JSON.stringify(flushDiagnostic));
-  assert.equal(colours.canvas,'rgb(245, 243, 236)','Approved light canvas must use warm paper');
-  assert.equal(colours.nav,'rgb(17, 33, 59)','Light mode retains solid navy navigation');
+  assert.equal(colours.canvas,'rgb(245, 243, 236)','Editorial light canvas uses warm paper');
+  assert.equal(colours.nav,'rgb(17, 33, 59)','Light mode retains quiet charcoal navigation');
   assert.equal(colours.hero,'rgba(0, 0, 0, 0)','Players content should sit directly on the warm canvas: '+JSON.stringify(colours));
-  const player=page.locator('.pkr-directory-player').first();
+  const player=page.locator('[data-pkr-member-row]').first();
   assert(await player.isVisible(),'At least one member card must render');
-  assert(await player.locator('.pkr-directory-history').isVisible(),'Game history is one tap away');
+  assert(await player.locator('[data-pkr-member-history]').isVisible(),'Game history is one tap away');
   const details=player.getByRole('button',{name:/Details/});
-  await details.click();assert(await player.locator('.pkr-directory-extra').isVisible(),'Member editing must expand when authorised');
+  await details.click();assert(await player.locator('[data-pkr-member-extra]').isVisible(),'Member editing must expand when authorised');
   assert(await player.getByRole('button',{name:/Edit player profile/}).isVisible(),'The host keeps edit actions');
   await player.getByRole('button',{name:/Less/}).click();
-  assert.equal(await player.locator('.pkr-directory-extra').count(),0,'Member details must collapse');
+  assert.equal(await player.locator('[data-pkr-member-extra]').count(),0,'Member details must collapse');
   await validate(page,'official brand members');
   await page.screenshot({path:path.join(output,'players-official-iphone.png')});
   await page.goto(BASE+'/dashboard?home=night',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
-  const host=await page.locator('.pkr-no-hero').evaluate(el=>getComputedStyle(el).backgroundColor);
-  assert.equal(host,'rgb(24, 36, 58)','Host hero must be approved slate');
+  const host=await page.locator('[data-testid="private-club-host-home"] [data-pkr-workspace-heading]').evaluate(el=>getComputedStyle(el).backgroundColor);
+  assert.equal(host,'rgba(0, 0, 0, 0)','Host heading must be unboxed');
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-games').waitFor({state:'visible'});
-  const games=await page.locator('.pkr-no-games-hero').evaluate(el=>getComputedStyle(el).backgroundColor);
-  assert.equal(games,'rgb(24, 36, 58)','Games hero must use exactly the same slate');
+  const games=await page.locator('[data-workspace="games"]>[data-pkr-workspace-heading]').evaluate(el=>getComputedStyle(el).backgroundColor);
+  assert.equal(games,'rgba(0, 0, 0, 0)','Games heading must also be unboxed');
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-results').waitFor({state:'visible'});
-  assert(await page.locator('.pkr-no-results').isVisible(),'Results must use official branded header');
+  assert(await page.locator('[data-testid="private-club-results"]').isVisible(),'Results must use official branded header');
   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});
   await page.locator('.pkr-no-payments-hero').waitFor({state:'visible'});
   assert(await page.locator('.pkr-gn-payment-workspace').isVisible(),'Payments remain interactive');
@@ -293,8 +289,8 @@ async function runPlayer(browser){
    console.error('PRIVATE CLUB PLAYER DIAGNOSTICS',JSON.stringify({url:page.url(),body:(await page.locator('body').innerText()).slice(0,1500),failures}));
    await page.screenshot({path:path.join(output,'failed-player.png')}).catch(()=>{});throw error;
   }
-  assert(await page.locator('.pkr-no-player-pass').isVisible(),'Player must see the club member pass');
-   assert(await page.locator('.pkr-no-player-next').isVisible(),'Player must see their real next game');
+  assert(await page.locator('[data-testid="private-club-player-home"] [data-pkr-workspace-heading]').isVisible(),'Player must see the club member pass');
+   assert(await page.locator('[data-testid="private-club-player-home"] [data-pkr-workspace-feature]').isVisible(),'Player must see their real next game');
   await validate(page,'player');
   await page.screenshot({path:path.join(output,'player-iphone.png')});
   assert.deepEqual(failures,[]);

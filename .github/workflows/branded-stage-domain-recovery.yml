@@ -1,0 +1,74 @@
+name: PKR protected domain-only staging recovery
+on:
+  push:
+    branches: [recovery/pkr-branded-stage-final-domain-20261226, release/pkr-store-beta-preflight-20261211]
+    paths: ['.github/pkr-branded-stage-recovery.json', 'frontend/scripts/recover-branded-stage-domains.py', 'frontend/tests/branded-stage-domain-recovery.py', '.github/workflows/branded-stage-domain-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'jeemit1-art/pkr-reloaded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 frontend/tests/branded-stage-domain-recovery.py
+          python3 frontend/tests/branded-stage-rollout.py
+          python3 worker/scripts/test-offline-staging-deploy.py
+  prepare:
+    needs: [regression]
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Independently restore already-deployed package and interrupted evidence
+        env:
+          CI: 'true'
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/recover-branded-stage-domains.py prepare --workspace "$RUNNER_TEMP/pkr-domain-review"
+  attach:
+    needs: [prepare]
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: pkr-offline-staging
+    concurrency:
+      group: pkr-offline-staging-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify existing deployments, attach only remaining frontend domain and run hosted checks
+        env:
+          CI: 'true'
+          PKR_STAGE_FRONTEND_RELEASE_ENABLED: ${{ vars.PKR_STAGE_FRONTEND_RELEASE_ENABLED }}
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/recover-branded-stage-domains.py attach --workspace "$RUNNER_TEMP/pkr-domain-recovery"
+      - name: Retain non-secret recovery evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-branded-stage-domain-recovery-evidence
+          path: ${{ runner.temp }}/pkr-domain-recovery/rollout-evidence.json
+          retention-days: 14
+          if-no-files-found: ignore

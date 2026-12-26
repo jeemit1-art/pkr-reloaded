@@ -25,31 +25,31 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
  const page=await ctx.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
-  const list=page.locator('.pkr-standings-clean.pkr-results-layout-'+layout);
+  const list=page.getByRole('region',{name:'Club leaderboard',exact:true});
   await list.waitFor({state:'visible'});
-  await list.locator(layout==='command'?'.pkr-results-ledger-row':'.pkr-results-live-player').first().waitFor();
+  await list.locator('[data-pkr-results-player]').first().waitFor();
   await page.evaluate(()=>document.fonts.ready);
   await page.mouse.move(0,0);
   const data=await list.evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width,h:r.height};};
-   const clean=e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,img:s.backgroundImage,border:s.borderTopWidth,shadow:s.boxShadow,radius:s.borderRadius};};
+   const clean=e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,img:s.backgroundImage,border:s.borderTopWidth,leftBorder:s.borderLeftWidth,rightBorder:s.borderRightWidth,bottomBorder:s.borderBottomWidth,shadow:s.boxShadow,radius:s.borderRadius};};
    const rgb=e=>getComputedStyle(e).webkitTextFillColor;
-   const sections=[...el.querySelectorAll('.pkr-results-command-leaders,.pkr-results-board')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>({name:e.className,...clean(e),rect:rect(e)}));
-   const rows=[...el.querySelectorAll('.pkr-results-command-leader,.pkr-results-ledger-row,.pkr-results-live-player')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>{
-    const rank=e.querySelector('.pkr-rank-chip'),person=e.querySelector('.pkr-results-command-person,.pkr-results-ledger-person,.pkr-results-live-person'),avatar=person.querySelector('.pkr-results-inline-avatar'),name=person.querySelector('strong'),meta=person.querySelector('small'),net=e.querySelector('.pkr-results-ledger-net b,.pkr-results-live-net b,:scope>b');
-    return {text:name.textContent,rect:rect(e),rank:rect(rank),person:rect(person),avatar:rect(avatar),name:rect(name),meta:rect(meta),net:rect(net),colour:rgb(name),metaColour:rgb(meta),netColour:rgb(net),negative:net.classList.contains('pkr-vnext-negative'),font:parseFloat(getComputedStyle(name).fontSize),...clean(e),bare:e.classList.contains('pkr-record-action'),aria:e.getAttribute('aria-haspopup')};
+   const sections=[...el.querySelectorAll('[aria-label="Ranked player ledger"]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>({name:e.className,...clean(e),rect:rect(e)}));
+   const rows=[...el.querySelectorAll('[data-pkr-results-player]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>{
+    const rank=e.querySelector('.pkr-rank-chip'),person=e.querySelector('[data-pkr-results-name]'),avatar=e.querySelector('[data-avatar-source]'),name=person.querySelector('strong'),meta=person.querySelector('small'),net=e.querySelector('[data-pkr-results-amount] strong');
+    return {text:name.textContent,rect:rect(e),rank:rect(rank),person:rect(person),avatar:rect(avatar),name:rect(name),meta:rect(meta),net:rect(net),colour:rgb(name),metaColour:rgb(meta),netColour:rgb(net),negative:net.dataset.tone==='loss',font:parseFloat(getComputedStyle(name).fontSize),...clean(e),bare:e.matches('button[data-pkr-results-player]')};
    });
    return {sections,rows,overflow:document.documentElement.scrollWidth-innerWidth,bodyOverflow:document.body.scrollWidth-innerWidth};
   });
   assert(data.overflow<=4&&data.bodyOverflow<=4,'Page overflow '+JSON.stringify([data.overflow,data.bodyOverflow]));
   const ink=theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)',muted=theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)';
-  for(const s of data.sections){assert.equal(s.bg,'rgba(0, 0, 0, 0)','No outer card');assert.equal(s.img,'none');assert.equal(s.border,'0px');assert.equal(s.shadow,'none');assert.equal(s.radius,'0px');}
+  for(const s of data.sections){assert.equal(s.bg,'rgba(0, 0, 0, 0)','No outer card');assert.equal(s.img,'none');assert.equal(s.border,'1px','One top list separator');assert.equal(s.leftBorder,'0px','No outer left border');assert.equal(s.rightBorder,'0px','No outer right border');assert.equal(s.bottomBorder,'0px','No outer bottom border');assert.equal(s.shadow,'none');assert.equal(s.radius,'0px');}
   assert(data.rows.length>=9);
   for(const r of data.rows){
    const fail=msg=>msg+' '+JSON.stringify(r);
-   assert(r.bare&&r.aria==='dialog',fail('Flat row must keep record click'));
+   assert(r.bare,fail('Flat row must keep record click'));
    assert.equal(r.bg,'rgba(0, 0, 0, 0)',fail('No nested box'));
-   assert.equal(r.img,'none');assert.equal(r.shadow,'none');assert.equal(r.radius,'0px');assert.equal(r.border,'0px');
+   assert.equal(r.img,'none');assert.equal(r.shadow,'none');assert.equal(r.radius,'0px');assert.equal(r.border,'0px');assert.equal(r.leftBorder,'0px');assert.equal(r.rightBorder,'0px');assert.equal(r.bottomBorder,'1px','One row separator');
    assert(r.rank.right<=r.avatar.x+1,fail('Rank overlaps avatar'));
    assert(r.avatar.right<=r.name.x+1,fail('Avatar overlaps name'));
    assert(r.name.right<=r.net.x+1,fail('Name overlaps amount'));
@@ -62,12 +62,17 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    assert(r.font>=14,fail('Name font too small'));
   }
   // Preserve the underlying record interaction for both layouts.
-  const first=list.locator(layout==='command'?'.pkr-results-ledger-row':'.pkr-results-live-player').first();
-  const name=await first.locator('strong').innerText();
-  await first.click();const dialog=page.locator('dialog.pkr-record-dialog[open]');await dialog.waitFor();assert((await dialog.locator('h2').innerText()).includes(name));
+  const first=list.locator('[data-pkr-results-player]').first();
+  await first.click();const profile=page.locator('[data-workspace="player-profile"]');
+  await profile.getByRole('heading',{level:1}).waitFor();
+  assert(new URL(page.url()).pathname.endsWith('/'+encodeURIComponent(standings[0].user_id)),'The ranked row must open its exact saved player identity');
+  await profile.getByRole('button',{name:'Game history',exact:true}).click();
+  await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
+  const dialog=page.locator('dialog.pkr-record-dialog[open]');await dialog.waitFor();assert(await dialog.locator('h2').isVisible());
   await dialog.getByRole('button',{name:'Close record details'}).click();await dialog.waitFor({state:'hidden'});
+  await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});await list.waitFor();
   const search=list.getByRole('searchbox',{name:'Search results by player'});await search.fill('Christopher Montgomery');
-  const rows=list.locator(layout==='command'?'.pkr-results-ledger-row':'.pkr-results-live-player');
+  const rows=list.locator('[data-pkr-results-player]');
   await rows.first().waitFor();assert.equal(await rows.count(),1,'Search must still work');
   await search.fill('');
   assert.deepEqual(errors,[],'Client runtime errors');
@@ -76,7 +81,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    await list.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'});
   }
   reports.push({label,pass:true,rows:data.rows.length});console.log('PASS '+label+' '+data.rows.length+' aligned rows');
- }catch(e){reports.push({label,pass:false,error:e.message});console.log('FAIL '+label+' '+e.message.slice(0,900))}
+ }catch(e){reports.push({label,pass:false,error:e.message});console.log('FAIL '+label+' '+(e.stack||e.message).slice(0,2000));await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'-failed.png',fullPage:true}).catch(()=>{})}
  finally{await ctx.close();}
 }
 }finally{await browser.close()}

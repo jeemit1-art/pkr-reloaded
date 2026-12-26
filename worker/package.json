@@ -4,14 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev --local",
-    "deploy": "wrangler deploy",
-    "db:migrate": "wrangler d1 execute pkr-reloaded-db --file=./schema.sql",
-    "db:migrate:local": "wrangler d1 execute pkr-reloaded-db --local --file=./schema.sql",
+    "deploy": "node scripts/guard-direct-deploy.cjs",
+    "db:migrate": "wrangler d1 execute DB --config wrangler.toml --local --file=./schema.sql",
+    "db:migrate:local": "wrangler d1 execute DB --config wrangler.toml --local --file=./schema.sql",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check:staging": "node scripts/check-staging-config.mjs",
     "dev:staging": "npm run check:staging && wrangler dev --config wrangler.staging.toml --local",
-    "deploy:staging": "npm run check:staging && wrangler deploy --config wrangler.staging.toml --keep-vars",
+    "deploy:staging": "node scripts/guard-direct-deploy.cjs",
     "diagnose:staging:secrets": "node scripts/check-staging-secrets.mjs",
     "build:staging": "npm run check:staging && wrangler deploy --config wrangler.staging.toml --dry-run --outdir ./dist-staging-check"
   },

@@ -15,7 +15,6 @@ import RecordMetric from './RecordMetric';
 
 type LedgerSnapshot={key:string;data:RoomTransferLoad|null;error:string;loading:boolean;updatedAt:Date|null};
 type GameSnapshot={roomId:string;data:Game[]|null;error:string;loading:boolean;updatedAt:Date|null};
-const dateOptions={timeZone:'Australia/Brisbane'};
 const emptyGames:Game[]=[];
 const emptyLeaders:LeaderboardEntry[]=[];
 const CLUB_TOOLS_AVAILABLE=process.env.NEXT_PUBLIC_PKR_CLUB_PLANNING_V1==='1'||
@@ -155,51 +154,12 @@ export default function PlayerRoomDashboard({
     ?'/games/live/'+encodeURIComponent(next.live_token)
     :'/games/'+encodeURIComponent(next.id));};
 
-  const date=next?new Date(next.scheduled_at*1000):null;
   return <section className={'pkr-player-home pkr-game-night-player'+(paymentsOnly?' payments-only':'')}
     data-testid="player-dashboard" aria-label={paymentsOnly?'My payments':'Player dashboard'}>
-    {!paymentsOnly&&<PrivateClubPlayerHome room={room} next={next} loading={loadingGames} error={gameError||''}
-      onGame={()=>next?openGame(next):goTab('games')} onRsvp={goRsvp}
-      onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))}
+    {!paymentsOnly&&<PrivateClubPlayerHome room={room} next={next} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
+      onGame={()=>next?openGame(next):goTab('games')} onLive={goLive} onRsvp={goRsvp}
+      onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))} onGames={()=>goTab('games')} onRefresh={()=>setGameRefresh(value=>value+1)}
       onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')}/>}
-    {!paymentsOnly&&<section className="gn-player-next" aria-label={live?'Your live game':'Your next game'} aria-busy={loadingGames}>
-      <div className="gn-player-next-top">
-        <span className="gn-player-label">{live?'Your game is live':next?'Your next game':'Your game night'}</span>
-        <div className="gn-player-next-controls">
-          {next&&<span className={'gn-player-state'+(live?' is-live':'')}>{live?'Live now':next.status==='lobby'?'Lobby open':'Scheduled'}</span>}
-          <button type="button" className="gn-player-text-button gn-player-refresh-game" disabled={loadingGames}
-            aria-label={loadingGames?'Refreshing game':'Refresh game'} aria-busy={loadingGames}
-            onClick={()=>setGameRefresh(value=>value+1)}>{loadingGames?'Updating…':'Refresh'}</button>
-        </div>
-      </div>
-      {next&&date?<>
-        <div className="gn-player-game-identity">
-          <div className="gn-player-date" aria-hidden="true">
-            <span>{date.toLocaleDateString('en-AU',{...dateOptions,month:'short'})}</span>
-            <strong>{date.toLocaleDateString('en-AU',{...dateOptions,day:'numeric'})}</strong>
-          </div>
-          <div><h2>{room.name}</h2>
-            <p><time dateTime={date.toISOString()}>{date.toLocaleDateString('en-AU',{...dateOptions,weekday:'short',day:'numeric',month:'short'})} · {date.toLocaleTimeString('en-AU',{...dateOptions,hour:'numeric',minute:date.getUTCMinutes()?'2-digit':undefined})}</time></p>
-          </div>
-        </div>
-        <div className="gn-player-game-footer">
-          <p className="gn-player-location">{next.location||room.name}<span> · {next.seats} seats</span></p>
-          <button type="button" className="gn-player-text-button" onClick={()=>openGame(next)}>Game details <span aria-hidden="true">›</span></button>
-        </div>
-        {live&&<div className="gn-player-live-actions">
-          <button type="button" className="gn-player-primary" onClick={goLive}>Watch live table</button>
-          <button type="button" className="gn-player-text-button" onClick={goRsvp}>My RSVP &amp; attendance</button>
-        </div>}
-        {upcoming.length>1&&<button type="button" className="gn-player-text-button gn-player-more-games" onClick={()=>goTab('games')}>View all {upcoming.length} upcoming and live games</button>}
-      </>:gameError?<div className="gn-player-game-empty">
-        <h2>Game details unavailable</h2><p className="gn-player-warning" role="alert">{gameError}</p>
-        <button type="button" className="gn-player-secondary" onClick={()=>setGameRefresh(value=>value+1)}>Try again</button>
-        <button type="button" className="gn-player-text-button" onClick={()=>goTab('games')}>View games</button>
-      </div>:loadingGames?<p className="gn-player-muted" role="status">Checking your club&apos;s games…</p>:<div className="gn-player-game-empty">
-        <h2>No game scheduled yet</h2><p>Your next poker night will appear here when your host adds it.</p>
-        <button type="button" className="gn-player-secondary" onClick={()=>goTab('games')}>View games</button>
-      </div>}
-    </section>}
 
     {!paymentsOnly&&next&&['scheduled','lobby'].includes(next.status)&&<div id="pkr-player-rsvp">
       <PlayerGameNightAccess key={room.id+':'+next.id+':'+(memberId||'')} game={next} memberName={memberName||''}/>

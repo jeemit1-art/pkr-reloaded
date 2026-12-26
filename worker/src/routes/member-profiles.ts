@@ -103,19 +103,23 @@ profiles.put('/:id/profiles',authMiddleware,async c=>{
   catch(error){return c.json({error:(error as Error).message},400);}
   try{
     const existing=await existingProfile(c.env.DB,eventId,key);
+    const expected=body.expected_updated_at;
+    if(expected!==undefined&&expected!==(existing?.updated_at??0))
+      return c.json({error:'Profile changed. Reload before editing.'},409);
     const finalNotes=manager?notes||null:existing?.private_notes||null;
     // Encrypt under the existing dedicated PKR_CONTACT_KEY before storage.
     // Never persist, index or log a raw mobile number in profile metadata.
     const phoneCipher=phone?await encryptPhone(c.env,phone):null;
-    await c.env.DB.prepare(
+    const result=await c.env.DB.prepare(
       `INSERT INTO room_player_profiles(event_id,profile_key,screen_name,avatar_data,avatar_emoji,phone_cipher,preferred_contact,private_notes,updated_by)
-       VALUES(?,?,?,?,?,?,?,?,?)
+       SELECT ?,?,?,?,?,?,?,?,? WHERE ? IS NULL OR COALESCE((SELECT updated_at FROM room_player_profiles WHERE event_id=? AND profile_key=?),0)=?
        ON CONFLICT(event_id,profile_key) DO UPDATE SET
         screen_name=excluded.screen_name,avatar_data=excluded.avatar_data,
         avatar_emoji=excluded.avatar_emoji,phone_cipher=excluded.phone_cipher,
         preferred_contact=excluded.preferred_contact,private_notes=excluded.private_notes,
-        updated_by=excluded.updated_by,updated_at=unixepoch()`
-    ).bind(eventId,key,screenName||null,avatar,emoji||null,phoneCipher,contact,finalNotes,userId).run();
+        updated_by=excluded.updated_by,updated_at=MAX(room_player_profiles.updated_at+1,unixepoch())`
+    ).bind(eventId,key,screenName||null,avatar,emoji||null,phoneCipher,contact,finalNotes,userId,expected??null,eventId,key,expected??null).run();
+    if(result.meta?.changes===0)return c.json({error:'Profile changed. Reload before editing.'},409);
     return c.json({ok:true,profile:{
       profile_key:key,screen_name:screenName||null,avatar_data:avatar,avatar_emoji:emoji||null,
       phone,preferred_contact:contact,private_notes:manager?finalNotes:null,updated_at:Math.floor(Date.now()/1000),

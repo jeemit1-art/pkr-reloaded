@@ -70,7 +70,7 @@ const matrix=[
     await page.locator('[data-testid="friendly-install-guide"][data-platform="'+c.platform+'"]').waitFor();
     const steps=guide.locator('.pkr-setup-step');
     assert.equal(await steps.count(),3,'Exactly three setup steps');
-    await page.getByRole('heading',{name:'Get PKR ready.'}).waitFor();
+    await page.getByRole('heading',{name:'Device setup',exact:true}).waitFor();
     if(c.signed&&!c.wrongClub&&!c.roomError)await page.locator('.pkr-setup-club-name').filter({hasText:room.name}).waitFor();
     if(!c.signed)assert(await guide.getByText('This setup link does not grant club membership.',{exact:false}).isVisible());
     if(c.wrongClub)await guide.getByText('This account does not have verified access to the club in this link.',{exact:false}).waitFor();
@@ -109,7 +109,7 @@ const matrix=[
      assert(new URL(page.url()).searchParams.get('group')===room.id);
     }
     const faq=guide.locator('.pkr-setup-help details').first();await faq.locator('summary').click();assert(await faq.evaluate(el=>el.open));
-    const g=await guide.evaluate(el=>{const r=el.getBoundingClientRect(),s=el.querySelector('.pkr-setup-shell').getBoundingClientRect(),side=document.querySelector('.pkr-primary-sidebar'),sr=side&&getComputedStyle(side).display!=='none'?side.getBoundingClientRect().right:0;return {x:r.left,right:r.right,w:r.width,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth,shellLeft:s.left,shellRight:s.right,side:sr}});
+    const g=await guide.evaluate(el=>{const r=el.getBoundingClientRect(),s=el.querySelector('.pkr-setup-shell').getBoundingClientRect(),side=document.querySelector('.pkr-primary-sidebar:not(.pkr-clubhouse-top)'),sr=side&&getComputedStyle(side).display!=='none'?side.getBoundingClientRect().right:0;return {x:r.left,right:r.right,w:r.width,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth,shellLeft:s.left,shellRight:s.right,side:sr}});
     assert(g.scroll<=c.width+4&&g.body<=c.width+4,'Page overflow '+JSON.stringify(g));
     assert(g.shellRight<=c.width+4&&g.shellLeft>=g.side-4&&g.w>0,'Content overlapped sidebar '+JSON.stringify(g));
     const appearance=await guide.evaluate(el=>{
@@ -123,7 +123,7 @@ const matrix=[
      }).map(node=>String(node.className));
      return {hero:hero.backgroundColor,heroPad:parseFloat(hero.paddingLeft),heroGap:parseFloat(hero.marginBottom),benefitPad:parseFloat(benefit.paddingLeft),stepBackground:number.backgroundColor,stepGap:parseFloat(title.marginBottom),panel:panel.backgroundColor,calloutPad:callout?parseFloat(getComputedStyle(callout).paddingLeft):null,brightSurfaces};
     });
-    assert.equal(appearance.hero,'rgb(24, 36, 58)','Hero must use Home slate');
+    assert.equal(appearance.hero,'rgb(24, 36, 58)','Hero must use Power Play navy');
     assert(appearance.heroPad>=18,'Hero padding must be retained '+JSON.stringify(appearance));
     assert(appearance.heroGap>=14&&appearance.benefitPad>=12&&appearance.stepGap>=16,'Section spacing must survive legacy resets '+JSON.stringify(appearance));
     assert(appearance.calloutPad===null||appearance.calloutPad>=16,'Callout padding must survive legacy resets');

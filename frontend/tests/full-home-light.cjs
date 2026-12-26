@@ -86,14 +86,19 @@ try{for(const c of cases.filter(c=>!process.env.PKR_CASES||process.env.PKR_CASES
   }
   await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(200);
   const result=await page.evaluate(audit);
-  const surfaces=full?await page.evaluate(()=>{const s=sel=>{const el=document.querySelector(sel),c=el&&getComputedStyle(el);return c?{bg:c.backgroundColor,img:c.backgroundImage,color:c.color,border:c.borderColor,pad:parseFloat(c.paddingLeft)}:null};return {hero:s('.pkr-dual-root:not([hidden]) .pkr-dual-hero'),next:s('.pkr-dual-root:not([hidden]) :is(.pkr-dual-nextgame,.pkr-home-rsvp-board)'),payments:s('.pkr-dual-root:not([hidden]) .pkr-room-outstanding')};}):null;
+  const surfaces=full?await page.evaluate(()=>{const s=sel=>{const el=document.querySelector(sel),c=el&&getComputedStyle(el);if(!c)return null;let paint=el,paintStyle=c;while(paint.parentElement&&paintStyle.backgroundColor==='rgba(0, 0, 0, 0)'){paint=paint.parentElement;paintStyle=getComputedStyle(paint);}return {bg:c.backgroundColor,img:c.backgroundImage,color:c.color,border:c.borderColor,pad:parseFloat(c.paddingLeft),paint:paintStyle.backgroundColor,paintImage:paintStyle.backgroundImage,padBlock:parseFloat(c.paddingTop)}};return {hero:s('.pkr-dual-root:not([hidden]) .pkr-dual-hero'),next:s('.pkr-dual-root:not([hidden]) :is(.pkr-dual-nextgame,.pkr-home-rsvp-board)'),payments:s('.pkr-dual-root:not([hidden]) .pkr-room-outstanding')};}):null;
   const issues=[];
   if(theme==='light'&&full&&process.env.PKR_BASELINE!=='1'){
    assert.equal(surfaces.hero.bg,'rgb(24, 36, 58)','Full dashboard hero must match approved slate');
-   for(const key of ['next','payments']){assert.equal(surfaces[key].bg,'rgb(255, 255, 255)',key+' panel must actually be light');assert.equal(surfaces[key].img,'none',key+' panel must not hide a dark gradient');assert(surfaces[key].pad>=16,key+' panel needs interior spacing');}
+   assert.equal(surfaces.next.bg,'rgb(255, 255, 255)','Next game panel must actually be light');assert.equal(surfaces.next.img,'none');assert(surfaces.next.pad>=16,'Next game panel needs interior spacing');
+   const payment=surfaces.payments;
+   assert.equal(payment.bg,'rgba(0, 0, 0, 0)','Payments must remain an unboxed record section');
+   assert.equal(payment.img,'none');assert.equal(payment.paintImage,'none','Underlying light canvas must not hide a gradient');
+   assert(['rgb(245, 243, 236)','rgb(255, 255, 255)'].includes(payment.paint),'Transparent payment section must actually sit on a light canvas: '+JSON.stringify(payment));
+   assert(payment.padBlock>=16,'Payment records need breathing space');
   }
   if(result.total)issues.push(result.total+' text contrast failures');if(result.overflow>4)issues.push('horizontal overflow');if(errors.length)issues.push(...errors);
-  reports.push({label,...result,surfaces,errors:issues});console.log((issues.length?'FAIL ':'PASS ')+label+' '+result.total+' contrast failures, overflow '+result.overflow);
+  reports.push({label,...result,surfaces,errors:issues});console.log((issues.length?'FAIL ':'PASS ')+label+' '+result.total+' contrast failures, overflow '+result.overflow);if(result.total)console.log('CONTRAST_DIAGNOSTICS '+JSON.stringify({label,issues:result.issues}));
    if(result.total)console.error('CONTRAST_DIAGNOSTICS '+JSON.stringify({label,issues:result.issues}));
   if(c.id==='command-empty'||process.env.PKR_SCREENSHOTS==='1')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',fullPage:false,animations:'disabled'});
  }catch(e){reports.push({label,error:e.message});console.log('FAIL '+label+' '+e.message.slice(0,350));}finally{await ctx.close();}

@@ -1,5 +1,5 @@
 'use client';
-
+import {savePlanIntent,clearPlanIntent,withoutQueryKeys} from '@/lib/billing-journey';
 import {useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {hasApprovedDeviceCredential,renewApprovedDevice} from '@/lib/api';
@@ -56,7 +56,7 @@ export default function HomePage() {
       const wanted=new URLSearchParams(window.location.search).get('subscribe');
       const desired=wanted==='starter'||wanted==='pro'?wanted:null;
       if(desired){
-        sessionStorage.setItem('pkr_host_plan_intent',desired);
+        savePlanIntent(sessionStorage,desired);
         setSelectedPlan(desired);
       }
       if (localStorage.getItem('pkr_token')) {
@@ -80,12 +80,16 @@ export default function HomePage() {
   useEffect(() => {
     if (!loginOpen) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setLoginOpen(false);
+      if (event.key === 'Escape') closeLogin();
     };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [loginOpen]);
 
+  function closeLogin(){
+    setLoginOpen(false);setSelectedPlan(null);
+    try{clearPlanIntent(sessionStorage);window.history.replaceState(window.history.state,'',withoutQueryKeys(window.location.href,['subscribe']))}catch{}
+  }
   function joinWithLink() {
     setInviteError('');
     try {
@@ -94,6 +98,7 @@ export default function HomePage() {
       if (!/^\/(phone-invite|invite)\/[a-zA-Z0-9_-]+\/?$/.test(parsed.pathname)) {
         throw new Error('Paste the personal invitation link your host sent you.');
       }
+      try{clearPlanIntent(sessionStorage)}catch{}
       router.push(parsed.pathname);
     } catch (error) {
       setInviteError(error instanceof Error ? error.message : 'Invalid invitation link.');
@@ -102,7 +107,7 @@ export default function HomePage() {
 
   function choosePlan(plan:'starter'|'pro') {
     setSelectedPlan(plan);
-    try { sessionStorage.setItem('pkr_host_plan_intent',plan); } catch {}
+    try { savePlanIntent(sessionStorage,plan); } catch {}
     try {
       if (localStorage.getItem('pkr_token')) {
         router.push('/dashboard?subscribe='+plan);
@@ -204,18 +209,18 @@ export default function HomePage() {
       </main>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structuredData).replace(/</g,'\\u003c')}}/>
-      <footer className="pkr-l2-footer"><a className="pkr-l2-brand" href="/" aria-label="PKR home"><img className="pkr-no-marketing-logo" src="/brand/pkr-night-logo.svg" alt="PKR — Your Private Game Club" width={225} height={77}/></a><p>THE NIGHT IS ON.<br/>Your people. Your table. Your game.</p><nav aria-label="More about PKR"><a href="/home-poker-game-tracker">Game tracker</a><a href="/poker-tournament-manager">Tournaments</a><a href="/home-poker-settlement">Settlement</a><a href="/pricing">Plans</a><a href="/install">Install</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/brand">Brand kit</a></nav></footer>
+      <footer className="pkr-l2-footer"><a className="pkr-l2-brand" href="/" aria-label="PKR home"><img className="pkr-no-marketing-logo" src="/brand/pkr-night-logo.svg" alt="PKR — Your Private Game Club" width={225} height={77}/></a><p>THE NIGHT IS ON.<br/>Your people. Your table. Your game.</p><nav aria-label="More about PKR"><a href="/home-poker-game-tracker">Game tracker</a><a href="/poker-tournament-manager">Tournaments</a><a href="/home-poker-settlement">Settlement</a><a href="/pricing">Plans</a><a href="/install">Install</a><a href="/support">Help &amp; support</a><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a><a href="/responsible-use">Responsible use</a><a href="/brand">Brand kit</a></nav></footer>
 
-      {loginOpen&&<AppDialog aria-label="Host sign in" onDismiss={()=>setLoginOpen(false)} onClick={event=>{if(event.target===event.currentTarget)setLoginOpen(false);}}>
+      {loginOpen&&<AppDialog aria-label="Host sign in" onDismiss={closeLogin} onClick={event=>{if(event.target===event.currentTarget)closeLogin();}}>
         <div className="pkr-launch-signin">
-          <button type="button" className="pkr-launch-dialog-close" aria-label="Close sign in" onClick={()=>setLoginOpen(false)}><PkrGlyph name="close" size={22}/></button>
+          <button type="button" className="pkr-launch-dialog-close" aria-label="Close sign in" onClick={closeLogin}><PkrGlyph name="close" size={22}/></button>
           <span className="pkr-launch-signin-mark"><PkrBrandMark/></span><h2>Host your poker night</h2>
           <p>{selectedPlan
   ? 'Sign in with Google to review and activate the '+(selectedPlan==='pro'?'Pro':'Starter')+' host plan. No charge is made until you confirm Stripe checkout.'
   : 'Sign in to create a room. Players join through their private invitation after host approval.'}</p>
           <p>Google sign-in lets PKR identify your account using your Google account ID, name, email address and profile picture. See our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.</p>
           <button type="button" className="pkr-launch-signin-primary" onClick={hostSignIn}>Continue with Google (host)</button>
-          <a href="/mobile-login">Already a player? Sign in here</a>
+          <a href="/mobile-login" onClick={()=>{try{clearPlanIntent(sessionStorage)}catch{}}}>Already a player? Sign in here</a>
            {reviewAvailable&&<a href="/design-review" style={{display:'block',marginTop:12,color:'#C7FF3A',fontWeight:800}}>Review the new app as host or player — no login needed</a>}
         </div>
       </AppDialog>}

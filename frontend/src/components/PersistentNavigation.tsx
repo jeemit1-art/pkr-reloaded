@@ -4,6 +4,7 @@ import {useEffect,useState} from 'react';
 import {usePathname,useRouter} from 'next/navigation';
 import {api,type Event,getToken} from '@/lib/api';
 import {scrollPageTo} from '@/lib/page-scroll';
+import {clubDestination} from '@/lib/workspace-route';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
 
 import './PrimaryNavigation.css';
@@ -115,7 +116,7 @@ export default function PersistentNavigation(){
   if(pathname===target){
    setRoomTab(tab);
    const u=new URL(window.location.href);u.searchParams.set('tab',tab);
-   u.searchParams.delete('view');
+   u.searchParams.delete('view');u.searchParams.delete('game');u.searchParams.delete('newGame');u.searchParams.delete('gamesView');
    window.history.replaceState(window.history.state,'',u.pathname+u.search+u.hash);
    window.dispatchEvent(new CustomEvent('pkr:select-room-tab',{detail:tab}));
    scrollPageTo({top:0,behavior:'instant'});
@@ -126,9 +127,7 @@ export default function PersistentNavigation(){
   setPreferredRoom(id);
   try{localStorage.setItem('pkr_preferred_room',id);}catch{}
   window.dispatchEvent(new CustomEvent('pkr:room-changed',{detail:id}));
-  if(pathname.startsWith('/results'))navigate('/results?room='+encodeURIComponent(id));
-  else if(pathname==='/payments'||pathname==='/insights')navigate('/payments?room='+encodeURIComponent(id));
-  else navigate('/events/'+encodeURIComponent(id)+'?tab=games');
+  navigate(clubDestination(currentArea,id,pathname,roomTab,window.location.search));
  }
  const member=selectedRoom?.role==='member';
  const roomLabel=selectedRoom?.name||'Select your club';

@@ -1,3 +1,5 @@
+import {effectiveHostAccess} from '../billing-entitlement';
+import {liveBillingConfigured} from '../billing-stripe';
 // worker/src/routes/auth.ts
 // FULL REPLACEMENT — adds plan fields to /me, initialises trial on signup
 import { Hono } from 'hono';
@@ -6,7 +8,11 @@ import { authMiddleware, generateId, freeFirstGameEligible } from '../middleware
 import { signJWT, verifyJWT } from '../jwt';
 import {issueDeviceSession,renewDeviceSession,revokeDeviceSession} from '../device-session';
 
+import {beginNativeGoogle,completeNativeGoogle,exchangeNativeGoogle,startNativeLink,nativeStatus,isNativeGoogleRequest,isNativeGoogleCallback} from '../native-auth';
 const auth = new Hono<{ Bindings: Env }>();
+auth.get('/native/status',c=>nativeStatus(c.req.raw,c.env));
+auth.post('/native/exchange',c=>exchangeNativeGoogle(c.req.raw,c.env));
+auth.post('/native/link/start',c=>startNativeLink(c.req.raw,c.env));
 
 // Bind OAuth state to the initiating browser. Lax allows Google's top-level redirect.
 const oauthCookieName = '__Host-pkr_oauth_state';
@@ -37,6 +43,7 @@ const safeGoogleTokenErrors = new Set([
 ]);
 
 auth.get('/google', async (c) => {
+  if(isNativeGoogleRequest(c.req.raw))return beginNativeGoogle(c.req.raw,c.env);
   const state = generateId();
   const params = new URLSearchParams({
     client_id:    c.env.GOOGLE_CLIENT_ID,
@@ -54,6 +61,7 @@ auth.get('/google', async (c) => {
 });
 
 auth.get('/callback', async (c) => {
+  if(isNativeGoogleCallback(c.req.raw))return completeNativeGoogle(c.req.raw,c.env);
   const { code, state, error } = c.req.query();
   const front = c.env.FRONTEND_URL;
   const stateCookie = (c.req.header('Cookie') || '').split(';').map(x => x.trim())
@@ -254,6 +262,7 @@ auth.post('/device-session/revoke',async c=>{
 
 // /me — returns user + plan status
 auth.get('/me', authMiddleware, async (c) => {
+  c.header('Cache-Control','private, no-store');
   const user = await c.env.DB.prepare(
     'SELECT id, email, name, avatar_url, plan, trial_started_at, plan_expires_at, stripe_customer_id, stripe_subscription_id FROM users WHERE id=?'
   ).bind(c.get('userId')).first<User>();
@@ -261,28 +270,11 @@ auth.get('/me', authMiddleware, async (c) => {
 
   const now = Math.floor(Date.now() / 1000);
 
-  // Initialise trial if missing (backfill)
-  if (!user.trial_started_at) {
-    await c.env.DB.prepare('UPDATE users SET trial_started_at=? WHERE id=?').bind(now, user.id).run();
-    user.trial_started_at = now;
-  }
-
-  const TRIAL_DAYS = 5;
-  const trialEnd = user.trial_started_at + TRIAL_DAYS * 86400;
-  const trialActive = false; // Unpaid trials cannot host games.
-  const trialDaysLeft = 0;
-
-  // Check expired paid plan
-  let effectivePlan = user.plan;
-  if ((user.plan === 'starter' || user.plan === 'pro') && user.plan_expires_at && user.plan_expires_at < now) {
-    effectivePlan = 'trial';
-    await c.env.DB.prepare("UPDATE users SET plan='trial' WHERE id=?").bind(user.id).run();
-  }
-
-  const paid=(effectivePlan==='starter'||effectivePlan==='pro')&&
-    !!user.stripe_subscription_id?.startsWith('sub_')&&
-    Number.isSafeInteger(user.plan_expires_at)&&Number(user.plan_expires_at)>now;
-  const isActive=effectivePlan==='lifetime'||paid;
+  // A read cannot race a successful renewal by overwriting the paid plan.
+  const trialEnd=(user.trial_started_at??now)+5*86400;
+  const trialActive=false,trialDaysLeft=0;
+  const access=effectiveHostAccess(user,now);
+  const effectivePlan=access.plan,isActive=access.is_active;
   const freeAvailable=!isActive&&await freeFirstGameEligible(c.env.DB,user.id,c.env.PKR_FREE_FIRST_GAME_V1==='1');
   const priorFree=!isActive&&c.env.PKR_FREE_FIRST_GAME_V1==='1'&&!freeAvailable
     ?await c.env.DB.prepare(
@@ -296,6 +288,7 @@ auth.get('/me', authMiddleware, async (c) => {
     name: user.name,
     avatar_url: user.avatar_url,
     plan: effectivePlan,
+    access_checked_at:now,
     trial_active: trialActive,
     trial_days_left: trialDaysLeft,
     trial_end: trialEnd,
@@ -304,9 +297,10 @@ auth.get('/me', authMiddleware, async (c) => {
     free_game_available:freeAvailable,
     free_game_in_progress:freeGameInProgress,
     has_payment: !!user.stripe_customer_id&&!!user.stripe_subscription_id,
+    billing_portal_available: liveBillingConfigured(c.env)&&!!user.stripe_customer_id?.startsWith('cus_'),
     // Computed limits
-    max_groups: effectivePlan === 'pro' || effectivePlan === 'lifetime' ? null : 1,
-    max_seats: effectivePlan === 'pro' || effectivePlan === 'lifetime' ? 15 : 9,
+    max_groups: access.max_groups,
+    max_seats: access.max_seats,
   });
 });
 

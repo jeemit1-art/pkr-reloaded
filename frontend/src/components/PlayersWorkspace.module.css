@@ -1,0 +1,55 @@
+/* PKR EXCLUSIVE PAINT COMPILED: Players owns its structure using canonical roles. */
+.root{display:grid;gap:22px;min-width:0;width:100%;color:var(--pkr-personal-ink);font:400 14px/1.5 var(--font-body),Inter,sans-serif}
+.count{display:flex;align-items:center;gap:7px;color:var(--pkr-personal-muted);font-size:13px}
+.count strong{font-size:20px;color:var(--pkr-personal-ink);font-variant-numeric:tabular-nums}
+.tabs{display:flex;flex-wrap:wrap;gap:14px;border-bottom:1px solid var(--pkr-personal-line)}
+.tabs button{display:flex;align-items:center;gap:7px;min-height:46px;padding:8px 4px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--pkr-personal-muted);font:650 14px/1.35 var(--font-body),Inter,sans-serif;cursor:pointer}
+.tabs button[aria-current=page]{color:var(--pkr-personal-accent);border-bottom-color:var(--pkr-personal-accent)}
+.root :is(button,a,input,select,summary):focus-visible{outline:2px solid var(--pkr-personal-accent);outline-offset:3px}
+.subpage{display:grid;gap:20px;min-width:0}
+.subpage[hidden]{display:none}
+.section,.roster,.historical{display:grid;gap:12px;min-width:0}
+.section h2,.sectionHead h2,.historical h3{font:650 19px/1.35 var(--font-body),Inter,sans-serif;letter-spacing:-.02em;margin:0;color:var(--pkr-personal-ink)}
+.section p,.caption,.historical header p{font-size:13px;line-height:1.55;color:var(--pkr-personal-muted);margin:0;overflow-wrap:anywhere}
+.sectionHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.searchTools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.search{display:flex;align-items:center;gap:9px;flex:1 1 240px;min-width:0;max-width:440px;background:var(--pkr-personal-surface);border:1px solid var(--pkr-personal-control);border-radius:9px;padding:0 10px;color:var(--pkr-personal-muted)}
+.search input{min-width:0;width:100%;min-height:46px;background:transparent;border:0;color:var(--pkr-personal-ink);font:400 14px/1.4 var(--font-body),Inter,sans-serif}
+.filters,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.filters button,.more,.danger{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:7px 11px;border:1px solid var(--pkr-personal-line);border-radius:8px;background:transparent;color:var(--pkr-personal-ink);font:550 13px/1.35 var(--font-body),Inter,sans-serif;cursor:pointer}
+.filters button[aria-pressed=true]{color:var(--pkr-personal-accent);border-color:var(--pkr-personal-accent-line);background:var(--pkr-personal-accent-surface)}
+.roster{gap:0}
+.roster>.sectionHead{padding-bottom:12px}
+.row,.historicalRow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:14px;min-width:0;padding:13px 0;border-top:1px solid var(--pkr-personal-line)}
+.avatar{display:grid;place-items:center;width:44px;height:44px;overflow:hidden;border-radius:50%;background:var(--pkr-personal-accent-surface);color:var(--pkr-personal-ink);font:650 17px/1 var(--font-body),Inter,sans-serif}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.identity{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.history{display:grid;justify-items:start;gap:3px;min-width:0;min-height:44px;padding:0;border:0;background:transparent;text-align:left;color:var(--pkr-personal-ink);cursor:pointer}
+.history strong,.identity strong{font:650 15px/1.35 var(--font-body),Inter,sans-serif;color:var(--pkr-personal-ink);overflow-wrap:anywhere}
+.history small,.identity small{font-size:12px;color:var(--pkr-personal-muted)}
+.history .historyLabel{color:var(--pkr-personal-accent)}
+.facts,.notifications{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.role{font-size:12px;color:var(--pkr-personal-muted);font-weight:600}
+.role[data-role=host]{color:var(--pkr-personal-warning)}
+.role[data-role=cohost],.approved{color:var(--pkr-personal-gain)}
+.extra{grid-column:2/-1;display:grid;gap:12px;min-width:0;padding:12px 0 3px;border-top:1px solid var(--pkr-personal-line);overflow-wrap:anywhere}
+.notifications{font-size:12px;color:var(--pkr-personal-muted)}
+.notifications span{display:flex;align-items:center;gap:6px}
+.actions button,.contactList :is(button,a),.approvalRow button{min-height:44px}
+.danger{color:var(--pkr-personal-loss);border-color:var(--pkr-personal-loss-line)}
+.historical{margin-top:14px}
+.historicalRow .actions{justify-content:flex-end;min-width:0}.historicalRow .actions>button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.recovery{border-block:1px solid var(--pkr-personal-line);padding:10px 0;min-width:0}
+.recovery summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650;color:var(--pkr-personal-accent)}
+.inviteFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(130px,.6fr);gap:14px}
+.inviteFields label{display:grid;gap:6px;color:var(--pkr-personal-muted);font-size:13px;min-width:0}
+.inviteFields :is(input,select){min-width:0;min-height:46px}
+.contactList{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.approvalRow{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--pkr-personal-line);min-width:0}
+.approvalRow strong{font-size:16px}
+@media(max-width:780px){.root{gap:18px}.tabs{gap:12px}.tabs button{font-size:13px}.search{max-width:none}.searchTools{gap:10px}.inviteFields{grid-template-columns:1fr}.row,.historicalRow{gap:10px;grid-template-columns:40px minmax(0,1fr) auto}.avatar{width:40px;height:40px}.extra{grid-column:1/-1}.historicalRow .actions{grid-column:2/-1;justify-content:flex-start}.more{padding:7px 9px}}
+@media(max-width:359px){.tabs{gap:8px}.tabs button{font-size:13px}.tabs svg{width:15px;flex:none}.row,.historicalRow{gap:7px;grid-template-columns:36px minmax(0,1fr) auto}.avatar{width:36px;height:36px}}
+
+/* Inputs in the invitation form own their paint and touch dimensions. */
+.field{box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:10px 12px;border:1px solid var(--pkr-personal-control);border-radius:8px;background:var(--pkr-personal-surface);color:var(--pkr-personal-ink);font:400 14px/1.4 var(--font-body),Inter,sans-serif}
+.field::placeholder{color:var(--pkr-personal-muted)}

@@ -1,0 +1,14 @@
+# Draft reviewer notes — private, fictional accounts only
+
+**Not approved for submission.** Fill in actual contact details, reviewer access and review references only in the authorised private review record, never in Git or this file.
+
+PKR administers private in-person poker groups: invitations and approvals, schedules, RSVPs, cash-game buy-ins/cash-outs and hand/chip records, tournament clock/levels/rebuys/eliminations, results and recorded settlement balances/status. No in-app poker play, wager processing, custody or transfer of player funds is intended. Existing browser workspace and invitation/WhatsApp navigation are part of the actual product and must be reviewed. The intended audience is adults; age and geographic controls require separate legal and platform acceptance.
+
+Business model: the candidate web software subscription uses Starter A$9.99 / Pro A$19.99 monthly subject to approval; invited players are free and existing lifetime memberships are preserved. The native candidate only displays server-verified saved membership. No native store purchase or restore operation is implemented. Review eligibility and payment classification before distribution.
+
+## Access and test sequence
+- Establish dedicated fictional host, cohost and invited-player accounts in the exact approved review environment. Verify sign-in/recovery works for a reviewer without access to a real person's email, phone or device. Current transfer codes are time-limited; do not provide one short-lived code as permanent demo credentials. Agree a supported non-expiring review-access arrangement with the platform and operator; no authentication bypass or privileged public demo endpoint.
+- Provide secure reviewer instructions and working credentials through the store's private review fields only. Confirm all roles and login paths, actual browser destinations, test records and availability for the review period. No production customer information, real payments or actual game transactions.
+- Demonstrate host schedule/invitations, cash and tournament record controls with fictional amounts, player restricted access, results and settlement record status, offline/reconnect behaviour only where verified, saved membership and privacy controls. Do not conceal features or present synthetic screenshots as actual acceptance.
+- Demonstrate in-app and web account deletion initiation and actual authorised deletion/retention process. The current request endpoint alone does not prove deletion; obtain actual evidence before submission.
+- Supply actual tested device models, OS versions, exact build identifiers, classification/permission details, support/privacy URLs and reviewer contact. No invented approvals or test credentials. If an accepted payment model requires native billing or different functionality, revise and review that implementation first.

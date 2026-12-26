@@ -92,3 +92,36 @@ describe('live hand tracking: one accurate side-pot model',()=>{
     }
   });
 });
+
+it('browser pot tiers include physically verified exhausted stacks',()=>{
+ const seated=[{name:'A',opening_chips:5},{name:'B',opening_chips:100},{name:'C',opening_chips:100}];
+ const actions=[act('A','post',5),act('B','post',20),act('C','call',20)];
+ expect(calc(actions,seated).map(p=>[p.chips,p.eligible])).toEqual([[15,['A','B','C']],[30,['B','C']]]);
+ expect(displayed(actions,seated)).toEqual(calc(actions,seated));
+});
+
+it('browser ante chips stay in the main pot and never become unmatched live wagers',()=>{
+ const seated=[{name:'A',opening_chips:15},{name:'B',opening_chips:100},{name:'C',opening_chips:100}];
+ const antes=seated.map(p=>act(p.name,'ante',5));
+ const actions=[...antes,act('B','post',5),act('C','post',10),act('A','allin',10),act('B','call',20),act('C','call',30)];
+ expect(calc(actions,seated).map(p=>[p.chips,p.eligible])).toEqual([[45,['A','B','C']],[30,['B','C']]]);
+ expect(refund(actions,seated)).toEqual({display_name:'C',chips:15});
+ expect(refund(antes.slice(0,1),seated)).toBeNull();
+ expect(displayed(actions,seated)).toEqual(calc(actions,seated));
+});
+
+it('browser BB-first ante is dead money, not a live bet or a refund',()=>{
+ const seated=[{name:'A',opening_chips:100},{name:'B',opening_chips:100},{name:'C',opening_chips:14}];
+ const moves=[act('C','bbante',4),act('B','post',5),act('C','post',10),act('A','call',10),act('B','call',5)];
+ expect(calc(moves,seated).map(p=>p.chips)).toEqual([34]);
+ expect(refund(moves,seated)).toBeNull();
+});
+
+
+it('browser individual ante-only tiers conserve chips and exclude the exhausted player from later tiers',()=>{
+ const seated=[{name:'A',opening_chips:3},{name:'B',opening_chips:100},{name:'C',opening_chips:100}];
+ const moves=[act('A','ante',3),act('B','ante',5),act('C','ante',5),act('B','post',5),act('C','post',10),act('B','call',5),act('C','check',0)];
+ expect(calc(moves,seated).map(p=>[p.chips,p.eligible])).toEqual([[9,['A','B','C']],[24,['B','C']]]);
+ expect(displayed(moves,seated)).toEqual(calc(moves,seated));
+ expect(refund(moves,seated)).toBeNull();
+});

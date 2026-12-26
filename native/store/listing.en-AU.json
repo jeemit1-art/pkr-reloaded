@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "status": "draft_not_approved",
+  "locale": "en-AU",
+  "appVersion": "0.3.0",
+  "productionId": "app.mypkr.mobile",
+  "stagingId": "app.mypkr.mobile.staging",
+  "apple": {
+    "name": "PKR",
+    "subtitle": "Private poker group records",
+    "promotionalText": "Manage group invitations, game schedules and saved cash-game and tournament records.",
+    "description": "PKR is an administration and record-keeping app for privately arranged, in-person poker groups. Hosts can manage group membership and invitations, schedule games, track RSVPs, and record cash-game buy-ins, cash-outs, hand and chip records. Tournament tools record levels, eliminations and results. Hosts and players can review saved records, including recorded settlement balances and status, subject to their permissions. Some workflows open a browser workspace. PKR does not host online poker, receive wagers, hold player funds or transfer settlements. Invited players can access their group without a paid host subscription. The app shows existing account membership; it does not currently provide native purchases or store transaction restoration. Access depends on account status, connectivity and permissions. Intended for adults and lawful use only.",
+    "keywords": "poker,club,records,schedule,table,tournament,results",
+    "releaseMethod": "manual"
+  },
+  "google": {
+    "name": "PKR",
+    "shortDescription": "Manage private poker groups, game schedules and recorded results.",
+    "fullDescription": "PKR is an administration and record-keeping app for privately arranged, in-person poker groups. Hosts can manage group membership and invitations, schedule games, track RSVPs, and record cash-game buy-ins, cash-outs, hand and chip records. Tournament tools record levels, eliminations and results. Hosts and players can review saved records, including recorded settlement balances and status, subject to their permissions. Some workflows open a browser workspace. PKR does not host online poker, receive wagers, hold player funds or transfer settlements. Invited players can access their group without a paid host subscription. The app shows existing account membership; it does not currently provide native purchases or store transaction restoration. Access depends on account status, connectivity and permissions. Intended for adults and lawful use only.",
+    "releaseMethod": "managed_publishing_review_required"
+  },
+  "urls": {
+    "support": "https://mypkr.app/support",
+    "privacy": "https://mypkr.app/privacy",
+    "deletion": "https://mypkr.app/account/deletion",
+    "terms": "https://mypkr.app/terms",
+    "responsibleUse": "https://mypkr.app/responsible-use"
+  },
+  "unresolved": [
+    "legal operator and support/privacy contacts",
+    "store classification and distribution territories",
+    "app category and age/content-rating answers",
+    "privacy and data safety answers",
+    "encryption/export and SDK manifests",
+    "actual native screenshots and signed build",
+    "reviewer accounts and device acceptance",
+    "merchant approval and native billing determination"
+  ]
+}

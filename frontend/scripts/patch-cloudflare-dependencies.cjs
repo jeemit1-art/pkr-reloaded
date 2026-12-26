@@ -58,7 +58,7 @@ function esmNextConfig(source){
  // inline staging-only invariant rather than importing a CommonJS script.
  // The existing full release-proof validator also runs in prebuild.
  return source.replace("require('./scripts/release-proof.cjs').validateTarget(process.env);",
-  "if(process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='staging'||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker-staging.jeemit1.workers.dev'||process.env.VERCEL_ENV)throw Error('Invalid isolated Cloudflare build configuration');").replace('module.exports = {','export default {');
+  "if(process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='staging'||process.env.VERCEL_ENV|| (process.env.PKR_BRANDED_STAGE_BUILD==='1'?process.env.NEXT_PUBLIC_API_URL!=='https://api-staging.mypkr.app':process.env.PKR_BRANDED_STAGE_BUILD!==undefined||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker-staging.jeemit1.workers.dev'))throw Error('Invalid isolated Cloudflare build configuration');").replace('module.exports = {','export default {');
 }
 if(require.main===module){
  assert.equal(process.env.PKR_CLOUDFLARE_BUILD,'1');

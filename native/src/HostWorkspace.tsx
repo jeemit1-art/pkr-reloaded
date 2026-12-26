@@ -1,6 +1,22 @@
+import {prepareOffline,forgetOfflineGame,OfflineTable} from './OfflineTable';
+import {OfflineClock,forgetOfflineClock} from './OfflineClock';
+import {OfflineHand} from './OfflineHand';
+import {useTheme,useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
+import LivePlay from './LivePlay';
+import {SettlementDesk} from './SettlementDesk';
+import {DraftTray} from './DraftTray';
+import {OfflineRead} from './api';
+import {liveRefresh} from './live-refresh';
+import {finaliseReviewed} from './settlement-review';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
-import {Action,Panel,openWebWorkspace,palette} from './NativeWorkspace';
+import {AppState,ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {Action,Panel,openWebWorkspace} from './NativeWorkspace';
+import GameTools from './GameTools';
+import TournamentWorkspace from './TournamentWorkspace';
+import {GamePlanningWorkspace} from './PlanningWorkspace';
+import {reviewedCashClose,requestId} from './game-tools-logic';
+import {closeSavedCash} from './api';
 import {getGames,getLiveGame,getRoomDetail,createGame,startGame,assignSeat,removeSeat,updateBuyin,updateCashout,getActorHistory,nativeWebOrigin} from './api';
 import type {Room,RoomMember} from './api';
 import {currency,savedDate,verifyGames,type SavedGame} from './records';
@@ -10,40 +26,65 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR request could not
 const open=(g:SavedGame)=>g.status==='scheduled'||g.status==='lobby'||g.status==='active';
 const dollars=(n:number|null|undefined)=>typeof n==='number'?(n/100).toFixed(2):'';
 function Field({label,value,onChange,placeholder='',numeric=false,secret=false,disabled=false}:{label:string;value:string;onChange:(s:string)=>void;placeholder?:string;numeric?:boolean;secret?:boolean;disabled?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+
  return <View style={s.fieldBox}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={palette.muted} keyboardType={numeric?'decimal-pad':'default'} autoCorrect={false} autoCapitalize="none" secureTextEntry={secret} editable={!disabled} style={s.field}/></View>;
 }
 function Choice({label,selected,onPress,disabled=false}:{label:string;selected:boolean;onPress:()=>void;disabled?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+
  return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected?s.selected:null,disabled?s.disabled:null]}><Text style={[s.choiceText,selected?s.selectedText:null]}>{label}</Text></Pressable>;
 }
-function Body({children}:React.PropsWithChildren){return <Text style={s.body}>{children}</Text>}
-function Stat({label,value}:{label:string;value:string}){return <View style={s.stat}><Text style={s.label}>{label}</Text><Text style={s.amount}>{value}</Text></View>}
-function Money({value,signed=false}:{value:number|null|undefined;signed?:boolean}){return <Text style={[s.money,signed&&typeof value==='number'&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,signed)}</Text>}
+function Body({children}:React.PropsWithChildren){
+ const {s,palette}=useThemeStyles(styles);
+ return <Text style={s.body}>{children}</Text>}
+function Stat({label,value}:{label:string;value:string}){
+ const {s,palette}=useThemeStyles(styles);
+ return <View style={s.stat}><Text style={s.label}>{label}</Text><Text style={s.amount}>{value}</Text></View>}
+function Money({value,signed=false}:{value:number|null|undefined;signed?:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+ return <Text style={[s.money,signed&&typeof value==='number'&&value!==0?{color:value>0?palette.positive:palette.negative}:null]}>{currency(value,signed)}</Text>}
 function confirm(title:string,message:string,action:()=>void){
  Alert.alert(title,message,[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:action}]);
 }
 function playerEqual(a:LivePlayer,b:LivePlayer){return a.user_id===b.user_id&&a.display_name===b.display_name&&a.seat_number===b.seat_number&&a.buy_ins===b.buy_ins&&a.buy_in_total===b.buy_in_total&&a.cashout===b.cashout&&a.revision===b.revision;}
 export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string;gameId:string;memberId:string;refreshKey:number}){
+ const {s,palette}=useThemeStyles(styles);
+
  const [game,setGame]=useState<LiveDetail|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const watcher=useRef<ReturnType<typeof liveRefresh<LiveDetail>>|null>(null);
+ const previousKey=useRef(refreshKey);
  useEffect(()=>{
-  let active=true,busy=false;
-  const refresh=async()=>{
-   if(busy||!active)return;busy=true;
-   try{const data=verifyLive(await getLiveGame(gameId),roomId,gameId);if(active){setGame(data);setError('')}}
-   catch(e){if(active){setGame(null);setError(errorText(e))}}finally{busy=false;if(active)setLoading(false)}
+  setGame(null);setLoading(true);setError('');
+  const poll=liveRefresh(async()=>verifyLive(await getLiveGame(gameId),roomId,gameId),
+   data=>{setGame(data);setError('');setLoading(false)},
+   (e,delay)=>{setGame(null);setError(errorText(e)+' Retrying in '+delay/1000+' seconds.');setLoading(false)});
+  watcher.current=poll;
+  const foreground=(state:string)=>{
+   if(state!=='active'){setGame(null);setLoading(true)}
+   poll.foreground(state==='active');
   };
-  void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>{active=false;clearInterval(timer)};
- },[roomId,gameId,refreshKey]);
+  const subscription=AppState.addEventListener('change',foreground);
+  foreground(AppState.currentState??'active');
+  return()=>{subscription.remove();poll.stop();watcher.current=null};
+ },[roomId,gameId,memberId]);
+ useEffect(()=>{
+  if(previousKey.current!==refreshKey){previousKey.current=refreshKey;void watcher.current?.refresh()}
+ },[refreshKey]);
  const self=game?.players.find(p=>p.user_id===memberId);
  return <Panel title="Live table" kicker="SAVED GAME RECORD">
-  {loading?<ActivityIndicator color={palette.navy}/>:error?<Text accessibilityRole="alert" style={s.notice}>{error}</Text>:game&&<>
+  {loading?<ActivityIndicator color={palette.accentOnSurface}/>:error?<><Text accessibilityRole="alert" style={s.notice}>{error}</Text><Action label="Retry now" secondary onPress={()=>{setLoading(true);void watcher.current?.refresh()}}/></>:game&&<>
    <Body>{savedDate(game.scheduled_at)} · {game.status}</Body>
    {self?<View style={s.ledger}><Stat label="Your recorded buy-ins" value={currency(self.buy_in_total)}/><Stat label="Your cash-out" value={currency(self.cashout)}/></View>:<Body>Your account is not linked to a seated player yet. Ask your host if your seat is missing.</Body>}
+   {game.status==='active'&&<LivePlay key={game.id} id={game.id} tournament={game.format==='tournament'}/>}
    <SeatMap game={game}/>
    <Body>Recorded amounts are refreshed from the server. They are not an inferred live chip stack or a payment confirmation.</Body>
   </>}
  </Panel>;
 }
 function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlayer)=>void;onEmpty?:(seat:number)=>void}){
+ const {s,palette}=useThemeStyles(styles);
+
  const {width}=useWindowDimensions(),wide=width>=720,t=totals(game);
  const occupied=new Map(game.players.filter(p=>p.seat_number!==null).map(p=>[p.seat_number,p]));
  return <View style={s.table}>
@@ -59,8 +100,11 @@ function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlaye
  </View>;
 }
 export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void}){
+ const {s,palette}=useThemeStyles(styles);
+
  const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(''),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
+ const [draftBlock,setDraftBlock]=useState(true),[handBlock,setHandBlock]=useState(true),[offline,setOffline]=useState(false);
  const [schedule,setSchedule]=useState(false),[date,setDate]=useState(''),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
  const [selected,setSelected]=useState<LivePlayer|null>(null),[count,setCount]=useState(''),[buyIn,setBuyIn]=useState(''),[cash,setCash]=useState(''),[destination,setDestination]=useState<number|null>(null);
  const [newSeat,setNewSeat]=useState<number|null>(null),[newMember,setNewMember]=useState('');
@@ -81,15 +125,36 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
    const list=verifyGames(gs,room.id);
    setMembers(r.members);setGames(list);
    setGameId(old=>list.some(g=>g.id===old)?old:[...list].sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at).find(open)?.id||'');
-  }).catch(e=>{if(active){setError(errorText(e));setGames([]);setMembers([]);setGameId('');setDetail(null)}}).finally(()=>{if(active)setLoading(false)});
+  }).catch(e=>{if(active){setError(errorText(e));if(e instanceof OfflineRead){setOffline(true);return}setGames([]);setMembers([]);setGameId('');setDetail(null)}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
  },[room.id,memberId,reload,refreshKey]);
  useEffect(()=>{
-  let active=true;auditRequest.current++;setAuditBusy(false);setDetail(null);setSelected(null);setNewSeat(null);setNewMember('');setAudit(false);setAuditRows([]);setOffset(0);setAuditError('');
+  auditRequest.current++;setAuditBusy(false);setDetail(null);setSelected(null);setNewSeat(null);setNewMember('');setAudit(false);setAuditRows([]);setOffset(0);setAuditError('');setDraftBlock(true);setHandBlock(true);
+ },[gameId,room.id,memberId,reload]);
+ const watch=useRef<ReturnType<typeof liveRefresh<LiveDetail>>|null>(null);
+ useEffect(()=>{
   if(!gameId)return;
-  getLiveGame(gameId).then(g=>verifyLive(g,room.id,gameId)).then(g=>{if(active)setDetail(g)}).catch(e=>{if(active)setError(errorText(e))});
-  return()=>{active=false};
- },[gameId,room.id,refreshKey,reload]);
+  const poll=liveRefresh(async()=>{
+   const [g,roster]=await Promise.all([getLiveGame(gameId),verifiedHost()]);
+   const data=verifyLive(g,room.id,gameId);
+   return {...data,roster};
+  },g=>{
+   if(lock.current)return;
+   setOffline(false);setError('');setMembers(g.roster);setDetail(g);
+   if(g.status==='settled'||g.status==='cancelled')void Promise.all([forgetOfflineGame(g.id),forgetOfflineClock(g.id)]).catch(()=>{});
+   setGames(list=>list.map(item=>item.id===g.id?{...item,status:g.status}:item));
+  },e=>{
+   if(lock.current)return;
+   if(e instanceof OfflineRead){setOffline(true);return}
+   void Promise.all([forgetOfflineGame(gameId),forgetOfflineClock(gameId)]).catch(()=>{});setDetail(null);setSelected(null);setAuditRows([]);setMembers([]);setError(errorText(e));
+  });
+  watch.current=poll;
+  const sub=AppState.addEventListener('change',state=>poll.foreground(state==='active'));
+  poll.foreground((AppState.currentState??'active')==='active');
+  return()=>{sub.remove();poll.stop();watch.current=null};
+ },[gameId,room.id,memberId,reload]);
+ const lastRefresh=useRef(refreshKey);
+ useEffect(()=>{if(lastRefresh.current!==refreshKey){lastRefresh.current=refreshKey;void watch.current?.refresh()}},[refreshKey]);
  async function run(work:()=>Promise<void>){
   if(lock.current||!alive.current)return;
   lock.current=true;setBusy(true);setNotice('');setError('');
@@ -99,7 +164,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
    if(!alive.current||scope.current!==key)return;
    await work();
    if(alive.current&&scope.current===key){setNotice('Change confirmed by PKR.');setReload(v=>v+1);onChanged()}
-  }catch(e){if(alive.current){setNotice(errorText(e)+' Refresh the saved record before trying again.');setReload(v=>v+1)}}
+  }catch(e){if(alive.current){setNotice(errorText(e)+' Refresh the saved record before trying again.');void watch.current?.refresh()}}
   finally{lock.current=false;if(alive.current)setBusy(false)}
  }
  async function fresh(id:string){const g=verifyLive(await getLiveGame(id),room.id,id);if(!alive.current)throw Error('Workspace closed.');return g;}
@@ -130,7 +195,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   try{const body=buyinBody(p,count,buyIn);
    confirm('Confirm recorded buy-ins',p.display_name+' · '+p.buy_ins+' / '+currency(p.buy_in_total)+' → '+body.count+' / '+currency(body.total),()=>void run(async()=>{
     reviewedPlayer(await fresh(id),p);if(!alive.current)return;
-    const r=await updateBuyin(id,p.user_id,body);if(!r.ok||r.buy_ins!==body.count||r.buy_in_total!==body.total)throw Error('Saved buy-in was not confirmed.');
+    const r=await updateBuyin(id,p.user_id,body);const saved=(await fresh(id)).players.find(x=>x.user_id===p.user_id);if(saved?.buy_ins!==body.count||saved.buy_in_total!==body.total||!r.ok||r.buy_ins!==body.count||r.buy_in_total!==body.total)throw Error('Saved buy-in was not confirmed.');
    }));
   }catch(e){setError(errorText(e))}
  }
@@ -139,7 +204,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   try{const body=cashoutBody(p,cash,clear);
    confirm(clear?'Clear cash-out record?':'Confirm recorded cash-out',p.display_name+' · '+currency(p.cashout)+' → '+currency(body.cashout)+'. This records an amount only.',()=>void run(async()=>{
     reviewedPlayer(await fresh(id),p);if(!alive.current)return;
-    const r=await updateCashout(id,p.user_id,body);if(!r.ok||r.cashout!==body.cashout)throw Error('Saved cash-out was not confirmed.');
+    const r=await updateCashout(id,p.user_id,body);const saved=(await fresh(id)).players.find(x=>x.user_id===p.user_id);if(saved?.cashout!==body.cashout||!r.ok||r.cashout!==body.cashout)throw Error('Saved cash-out was not confirmed.');
    }));
   }catch(e){setError(errorText(e))}
  }
@@ -175,11 +240,25 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   }catch(e){if(valid())setAuditError(errorText(e))}
   finally{if(valid())setAuditBusy(false)}
  }
+ function closeCash(){
+  if(!detail||draftBlock||handBlock||offline)return;
+  try{
+   const expected=reviewedCashClose(detail),id=detail.id,key=requestId('native-close-');
+   confirm('Finalise cash game?','Record final results and settlement obligations only. No money will be transferred.',()=>void run(async()=>{
+    const latest=await fresh(id);
+    if(JSON.stringify(reviewedCashClose(latest))!==JSON.stringify(expected))throw Error('Saved amounts or seats changed. Review them again.');
+    await finaliseReviewed(expected,()=>closeSavedCash(id,expected,key),()=>fresh(id));
+    await forgetOfflineGame(id).catch(()=>{});
+   }));
+  }catch(e){setNotice(errorText(e));}
+ }
  const t=detail?totals(detail):null,editable=!!detail&&canEdit(detail)&&!busy;
  return <>
   <Panel title="Game management" kicker="HOST CONTROL">
    <Body>Schedule games and manage recorded cash-game amounts on your phone. Every financial write uses the existing server safeguards and actor audit.</Body>
-   {loading&&<ActivityIndicator color={palette.navy}/>}
+   {offline&&<Text accessibilityRole="alert" style={s.notice}>Connection unavailable. Last checked table only. Save cash edits as device drafts and reconnect to review.</Text>}
+   {offline&&!detail&&<OfflineTable roomId={room.id} memberId={memberId} retry={()=>setReload(v=>v+1)}/>}
+   {loading&&<ActivityIndicator color={palette.accentOnSurface}/>}
    {!!error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}
    {!!notice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
    <View style={s.wrap}><Choice label="Open games" selected={!showCompleted} disabled={busy} onPress={()=>setShowCompleted(false)}/><Choice label="Completed" selected={showCompleted} disabled={busy} onPress={()=>setShowCompleted(true)}/></View>
@@ -203,10 +282,15 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     {(detail.status==='scheduled'||detail.status==='lobby')&&<><Field label="Game start password (if set)" value={startPassword} onChange={setStartPassword} secret disabled={busy}/><Action label="Start game" disabled={busy} onPress={start}/></>}
     {!!detail.historical_import&&<Text style={s.notice}>Reviewed historical import. Financial records are locked and payment evidence was not imported.</Text>}
     {t&&<><View style={s.ledger}><Stat label="Recorded in" value={t.missingIn?'Incomplete':currency(t.recordedIn)}/><Stat label="Recorded out" value={currency(t.recordedOut)}/></View><View style={s.ledger}><Stat label="Difference (in − out)" value={t.missingIn?'Incomplete':currency(t.difference,true)}/><Stat label="Cash-outs missing" value={String(t.missingOut)}/></View></>}
+    {detail.status==='active'&&<LivePlay key={detail.id} id={detail.id} tournament={detail.format==='tournament'}/>}
     <SeatMap game={detail} onSelect={editable?editPlayer:undefined} onEmpty={editable?chooseEmpty:undefined}/>
     <Body>{editable?'Select a seat to edit recorded amounts, move a player or assign an approved member.':'Seat details are read-only in this game state or format.'}</Body>
-    <Action label="Share game details" secondary onPress={()=>void Share.share({message:room.name+' · '+savedDate(detail.scheduled_at)+' · '+(detail.location||'Venue not recorded')+'\n'+nativeWebOrigin+'/events/'+encodeURIComponent(room.id)})}/>
+    {editable&&<Action label="Prepare 12-hour offline recovery" secondary disabled={offline||busy} onPress={()=>confirm('Save this table on the device?','Prepare or refresh this table independently of your other saved tables. Only seat references and recorded amounts are stored for up to 12 hours.',()=>{
+     void verifiedHost().then(()=>fresh(detail.id)).then(g=>prepareOffline(g,memberId)).then(()=>setNotice('This table is prepared for 12-hour offline recovery on this sign-in.')).catch(e=>setNotice(errorText(e)));
+    })}/>}
+    <Action label="Share game details"  secondary onPress={()=>void Share.share({message:room.name+' · '+savedDate(detail.scheduled_at)+' · '+(detail.location||'Venue not recorded')+'\n'+nativeWebOrigin+'/events/'+encodeURIComponent(room.id)})}/>
    </Panel>
+   {detail.status==='settled'&&!detail.historical_import&&<SettlementDesk key={'desk:'+detail.id+':'+detail.results_token} game={detail} host={room.role==='host'} changed={()=>{setShowCompleted(false);setReload(v=>v+1);onChanged()}} disabled={busy||offline}/>}
    {editable&&newSeat!==null&&<Panel title={'Assign seat '+newSeat}>
     <Body>Choose an approved member by account. No automatic name matching.</Body>
     {members.filter(m=>!detail.players.some(p=>p.user_id===m.id||p.display_name.toLowerCase()===m.name.toLowerCase())).map(m=><Choice key={m.id} label={m.name} selected={newMember===m.id} disabled={busy} onPress={()=>setNewMember(m.id)}/>)}
@@ -217,9 +301,9 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     {!detail.players.some(p=>playerEqual(p,selected))?<Text style={s.notice}>The selected record changed. Reopen the seat before saving.</Text>:<>
      <Field label="Recorded buy-in count" value={count} onChange={setCount} numeric disabled={busy}/>
      <Field label="Total recorded buy-ins ($)" value={buyIn} onChange={setBuyIn} numeric disabled={busy}/>
-     <Action label="Review buy-in change" disabled={busy||!buyIn||!count} onPress={saveBuy}/>
+     <Action label="Review buy-in change" disabled={busy||offline||!buyIn||!count} onPress={saveBuy}/>
      <Field label="Recorded cash-out ($)" value={cash} onChange={setCash} numeric disabled={busy}/>
-     <Action label="Review cash-out" disabled={busy||!cash} onPress={()=>saveCash()}/>
+     <Action label="Review cash-out" disabled={busy||offline||!cash} onPress={()=>saveCash()}/>
      {selected.cashout!==null&&<Action label="Clear recorded cash-out" secondary disabled={busy} onPress={()=>saveCash(true)}/>}
      <Body>Move to a vacant seat</Body><View style={s.wrap}><Choice label="Unassigned" selected={destination===null} onPress={()=>setDestination(null)} disabled={busy}/>{Array.from({length:detail.seats},(_,i)=>i+1).filter(n=>!detail.players.some(p=>p.user_id!==selected.user_id&&p.seat_number===n)).map(n=><Choice key={n} label={'Seat '+n} selected={destination===n} onPress={()=>setDestination(n)} disabled={busy}/>)}</View>
      {!members.some(m=>m.id===selected.user_id)&&<Body>Unlinked guest seats require identity review in the browser console before a move.</Body>}
@@ -228,15 +312,26 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
     </>}
     <Action label="Close player" secondary disabled={busy} onPress={()=>setSelected(null)}/>
    </Panel>}
+   {detail.format==='cash'&&!detail.historical_import&&<DraftTray key={'draft:'+detail.id} game={detail} owner={memberId} selected={selected} count={count} total={buyIn} cash={cash} disabled={busy} connected={!offline} onSynced={()=>{setSelected(null);void watch.current?.refresh();onChanged()}} blocked={setDraftBlock} restore={(d,p)=>{
+    editPlayer(p);setCount(String(d.after[0]));setBuyIn(dollars(d.after[1]));setCash(dollars(d.after[2]));
+   }}/>}
+   <GamePlanningWorkspace key={'planning:'+detail.id+':'+memberId} gameId={detail.id} status={detail.status} memberId={memberId} manager={room.role==='host'||room.role==='cohost'} refreshKey={refreshKey}/>
+   {detail.format!=='cash'&&!detail.historical_import&&open(detail)&&<TournamentWorkspace key={'tournament:'+detail.id+':'+memberId} game={detail} members={members} disabled={busy||offline||handBlock} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
+   {detail.status==='active'&&detail.format==='tournament'&&!detail.historical_import&&<OfflineClock key={'clock:'+detail.id+':'+memberId} gameId={detail.id} roomId={room.id} memberId={memberId} connected={!offline} onChanged={()=>{setReload(v=>v+1);onChanged()}}/>}
+   {!detail.historical_import&&<OfflineHand key={'hand:'+detail.id+':'+memberId} gameId={detail.id} roomId={room.id} memberId={memberId} connected={!offline} disabled={busy} onBlocked={setHandBlock} onChanged={()=>{void watch.current?.refresh();onChanged()}}/>}
+   {detail.status==='active'&&<GameTools key={detail.id+':'+memberId} game={detail} disabled={busy||offline||handBlock}/>}
    {detail.status==='active'&&<Panel title="Review final results" kicker="SETTLEMENT">
-    {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review final results in the existing settlement console.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
-    <Body>Final settlement, hand recording, tournament clock and live chip-stack management still use the established browser console. Native changes never calculate an unofficial live stack or write a settlement from a stale snapshot.</Body>
+    {t?.balanced?<Text style={s.notice}>Recorded totals balance. Review the saved results before finalising.</Text>:<Body>Cash-outs must be recorded and the saved amounts must balance before settlement.</Body>}
+    {detail.format==='cash'&&draftBlock&&<Body>Resolve local cash drafts on this device before closing.</Body>}
+    {handBlock&&<Body>Resolve local hand observations before closing or editing verified hands.</Body>}
+    {detail.format==='cash'&&<Action label="Review and finalise cash game" disabled={!editable||!t?.balanced||draftBlock||handBlock||offline} onPress={closeCash}/>}
+    <Body>Cash games close here. Use Tournament records for reviewed tournament finalisation. Reopened or imported records still require the established audited correction workflow.</Body>
     <Action label="Open full game console ↗" secondary onPress={()=>void openWebWorkspace(room.id,detail.id)}/>
    </Panel>}
    <Panel title="Financial change history" kicker="AUDIT">
     <Body>See who made recorded financial adjustments, including before and after values from the server audit.</Body>
     <Action label={audit?'Refresh audit':'View audit history'} secondary disabled={auditBusy||busy} onPress={()=>void loadAudit()}/>
-    {auditBusy&&<ActivityIndicator color={palette.navy}/>}
+    {auditBusy&&<ActivityIndicator color={palette.accentOnSurface}/>}
     {!!auditError&&<Text accessibilityRole="alert" style={s.notice}>{auditError}</Text>}
     {audit&&<>
      {!auditRows.length&&<Body>No recorded actor events for this game.</Body>}
@@ -248,19 +343,19 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room
   </>}
  </>;
 }
-const s=StyleSheet.create({
+const styles=(palette:Palette)=>StyleSheet.create({
  fieldBox:{gap:5},label:{fontSize:12,lineHeight:17,fontWeight:'600',color:palette.muted},
  body:{fontSize:14,lineHeight:21,color:palette.muted},field:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:12,backgroundColor:palette.bg,color:palette.ink,paddingHorizontal:12,fontSize:16},
  wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},choice:{minHeight:44,justifyContent:'center',padding:11,borderWidth:1,borderColor:palette.line,borderRadius:11},choiceText:{color:palette.ink,fontSize:14,fontWeight:'700'},
  selected:{backgroundColor:palette.navy,borderColor:palette.navy},selectedText:{color:'#fff'},disabled:{opacity:.5},
  row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,padding:12,borderWidth:1,borderColor:palette.line,borderRadius:12},
- current:{backgroundColor:'#E9F2F4',borderColor:'#7D9DAA'},grow:{flex:1,minWidth:0,gap:4},name:{fontSize:15,color:palette.ink,fontWeight:'800',flexShrink:1},link:{fontSize:14,color:palette.ink,fontWeight:'700'},
+ current:{backgroundColor:palette.soft,borderColor:'#7D9DAA'},grow:{flex:1,minWidth:0,gap:4},name:{fontSize:15,color:palette.ink,fontWeight:'800',flexShrink:1},link:{fontSize:14,color:palette.ink,fontWeight:'700'},
  ledger:{flexDirection:'row',flexWrap:'wrap',gap:8},stat:{flex:1,minWidth:110,padding:12,backgroundColor:palette.bg,borderRadius:11,gap:5},
  amount:{fontSize:19,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
  notice:{color:palette.ink,backgroundColor:palette.soft,borderRadius:10,padding:12,fontSize:14,lineHeight:20},
  table:{backgroundColor:'#102E35',borderRadius:18,padding:10,gap:10},felt:{backgroundColor:'#145646',borderWidth:3,borderColor:'#A5BEA9',borderRadius:60,alignItems:'center',padding:24,gap:7},
  feltKicker:{color:'#D6EAD9',fontWeight:'800',letterSpacing:2,fontSize:12},feltTotal:{fontSize:29,fontWeight:'900',color:'#FFFFFF',fontVariant:['tabular-nums']},feltLabel:{fontSize:11,fontWeight:'700',color:'#D6EAD9',textAlign:'center'},
- seats:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8},seat:{padding:11,borderRadius:12,backgroundColor:'#F9FBFC',gap:4,minHeight:92},emptySeat:{backgroundColor:'#D8E7E3'},
- seatHeading:{flexDirection:'row',alignItems:'center',gap:7},seatBadge:{backgroundColor:'#DDE7EB',color:palette.ink,borderRadius:6,padding:5,fontWeight:'900',fontSize:12},seatName:{flex:1,fontSize:14,fontWeight:'800',color:palette.ink},money:{fontSize:16,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
+ seats:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8},seat:{padding:11,borderRadius:12,backgroundColor:palette.paper,gap:4,minHeight:92},emptySeat:{backgroundColor:palette.soft},
+ seatHeading:{flexDirection:'row',alignItems:'center',gap:7},seatBadge:{backgroundColor:palette.raised,color:palette.ink,borderRadius:6,padding:5,fontWeight:'900',fontSize:12},seatName:{flex:1,fontSize:14,fontWeight:'800',color:palette.ink},money:{fontSize:16,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
  audit:{borderBottomWidth:1,borderBottomColor:palette.line,paddingVertical:10,gap:5}
 });

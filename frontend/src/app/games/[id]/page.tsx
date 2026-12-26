@@ -1,9 +1,12 @@
 "use client";
 import RecordMetric from '@/components/RecordMetric';
+import workspace from '@/components/ProductWorkspace.module.css';
 import AppDialog from '@/components/AppDialog';
 import GroupResultsShareDialog from '@/components/GroupResultsShareDialog';
 import GameRecap from '@/components/GameRecap';
 import PkrGlyph from '@/components/PkrGlyph';
+import StartGameButton from '@/components/StartGameButton';
+import {useGameHostRole} from '@/lib/use-game-host-role';
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -16,9 +19,8 @@ export default function GamePage() {
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) as string;
 
   const [game,    setGame]    = useState<any>(null);
-  const [isHost,  setIsHost]  = useState(false);
+  const {isHost,roleError,retryRole}=useGameHostRole(game?.event_id);
   const [loading, setLoading] = useState(true);
-  const [starting, setStarting] = useState(false);
   const [confirm, setConfirm] = useState<'cancel'|'delete'|'unsettle'|null>(null);
   const [acting,  setActing]  = useState(false);
   const [settlementControl,setSettlementControl]=useState<{enabled:boolean;reminders_enabled:boolean;last_broadcast_at:number|null}|null>(null);
@@ -30,14 +32,7 @@ export default function GamePage() {
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   useEffect(() => {
-    Promise.all([api.games.get(id), api.auth.me()])
-      .then(([g, u]: any) => {
-        setGame(g);
-        api.events.get(g.event_id).then((ev: any) => {
-          const me = (ev.members||[]).find((m: any) => m.id === u.id);
-          setIsHost(me?.role === 'host' || me?.role === 'cohost');
-        }).catch(() => {});
-      })
+    api.games.get(id).then(g=>setGame(g))
       .catch(() => router.push('/dashboard'))
       .finally(() => setLoading(false));
   }, [id]);
@@ -81,20 +76,6 @@ export default function GamePage() {
     finally{setSendingSettlement(false)}
   }
 
-  async function doStartGame() {
-    setStarting(true);
-    try {
-      await api.games.start(id);
-    } catch(e: any) {
-      if (!e.message?.toLowerCase().includes('already')) {
-        alert(e.message);
-        setStarting(false);
-        return;
-      }
-    }
-    router.push(`/games/${id}/play`);
-  }
-
   async function doCancel() {
     setActing(true);
     try { await api.games.cancel(id); setGame((g:any)=>({...g,status:'cancelled'})); }
@@ -133,6 +114,7 @@ export default function GamePage() {
   const yesRsvps   = (game.rsvps||[]).filter((r:any)=>r.status==='yes');
   const seated     = (game.players||[]).filter((p:any)=>p.buy_ins>0);
   const cashedOut  = (game.players||[]).filter((p:any)=>p.cashout!=null);
+  const recordedTotal=(field:'buy_in_total'|'cashout'|'net')=>{const rows=game.players||[];if(!rows.length||rows.some((p:any)=>!Number.isSafeInteger(p[field])))return null;const value=rows.reduce((n:number,p:any)=>n+p[field],0);return Number.isSafeInteger(value)?value:null;};
 
   return (
     <div className="pkr-app pkr-game-detail pkr-casino" style={{minHeight:'100vh',paddingBottom:80}}>
@@ -167,16 +149,16 @@ export default function GamePage() {
 
       <div className="pkr-content pkr-game-detail-shell" style={{maxWidth:960,margin:'0 auto',padding:'24px 16px',position:'relative',zIndex:1}}>
         {unfinished&&<div className="pkr-unfinished-note" role="status" style={{marginBottom:16}}>
-          <strong>Historical unfinished game</strong>
-          <p>This game is still saved as {game.status}, but its scheduled date has passed. It is not being advertised as live. All player and financial records remain unchanged.</p>
+          <strong>Past game requires review</strong>
+          <p>The scheduled date has passed, but the saved status is still {game.status}. Review this game before making changes. Existing player and financial records are preserved.</p>
         </div>}
 
         {/* Game info card */}
         <div className="card-gold pkr-game-summary pkr-casino-game-summary" style={{padding:'20px',marginBottom:16}}>
-          <div className="pkr-eyebrow" style={{marginBottom:8}}>Game night</div>
-          <div className="display" style={{fontSize:22,color:'var(--white)',fontWeight:500,marginBottom:4}}>
+          <div className="pkr-eyebrow" style={{marginBottom:8}}>Game details</div>
+          <h1 className="display" style={{fontSize:24,color:'var(--white)',fontWeight:650,marginBottom:4}}>
             {fmtDate(game.scheduled_at)}
-          </div>
+          </h1>
           {game.location && (
             <div style={{fontSize:13,color:'var(--muted)',marginBottom:8,fontFamily:'var(--font-body),sans-serif'}}>
               <PkrGlyph name="map-pin" size={16}/> {game.location}
@@ -223,16 +205,11 @@ export default function GamePage() {
 
         {/* ── Primary actions ── */}
 
+        {roleError&&<p role="alert">Host permissions could not be verified. <button type="button" className="btn btn-outline" onClick={retryRole}>Retry permissions</button></p>}
         {/* Host: scheduled or lobby — Start Game + RSVP lobby */}
         {(game.status==='scheduled'||game.status==='lobby') && isHost && (<>
-          <button className="btn btn-primary"
-            style={{width:'100%',fontSize:14,padding:'14px',marginBottom:8,
-              background:'var(--gold)',color:'#06271d',
-              opacity:starting?0.7:1}}
-            disabled={starting}
-            onClick={doStartGame}>
-            <PkrGlyph name="cards"/> {starting ? 'Starting…' : 'Start Game'}
-          </button>
+          <StartGameButton key={id} gameId={id} status={game.status} canManage={isHost}
+            style={{width:'100%',fontSize:14,padding:'14px',marginBottom:8,background:'var(--gold)',color:'#06271d'}}/>
           <div className="pkr-game-rsvp-actions">
             <button className="btn btn-ghost" type="button"
               onClick={()=>router.push('/games/'+id+'/rsvp')}><PkrGlyph name="users"/> Live RSVPs & seats</button>
@@ -279,6 +256,7 @@ export default function GamePage() {
           </button>
         )}
 
+        {game.status==='settled'&&<section className={workspace.section} aria-label="Saved financial totals" style={{marginBottom:20}}><div className={workspace.sectionHead}><h2 className={workspace.sectionTitle}>Recorded game financials</h2><span className={workspace.meta}>Settled records</span></div><div className={workspace.profileMetrics}>{([{label:'Recorded buy-ins',field:'buy_in_total'},{label:'Cash-outs',field:'cashout'},{label:'Net across players',field:'net'}] as const).map(item=>{const amount=recordedTotal(item.field);return <div className={workspace.profileMetric} key={item.field}><small>{item.label}</small><strong>{amount===null?'—':item.field==='net'?fmtSign(amount):fmt(amount)}</strong></div>})}<div className={workspace.profileMetric}><small>Recorded bank variance</small><strong>{Number.isSafeInteger(game.variance)?fmtSign(game.variance):'—'}</strong></div></div><p className={workspace.meta}>Missing saved amounts are not estimated. Payment status is separate from game results.</p></section>}
         {game.status==='settled'&&<GameRecap key={game.id} game={game} isHost={isHost} onShare={()=>setShowResultsShare(true)}/>}
 
         {/* Payment collection is a separate step after final results and end game. */}
@@ -311,7 +289,7 @@ export default function GamePage() {
         {game.status!=='cancelled'&&<section className="card" aria-label="Game Night tools"
           style={{padding:'16px 18px',marginBottom:16,border:'1px solid var(--gold-dim)'}}>
           <div style={{fontSize:12,color:'var(--gold)',letterSpacing:'0.08em'}}>GAME NIGHT</div>
-          <h3 style={{fontSize:18,margin:'6px 0'}}>RSVPs, seats & sharing</h3>
+          <h2 style={{fontSize:18,margin:'6px 0'}}>Attendance and invitations</h2>
           <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.55,marginBottom:12}}>
             Open live attendance, share the current game details, manage reminders and see results — without writing a WhatsApp message.
           </p>

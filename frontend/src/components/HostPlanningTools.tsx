@@ -120,7 +120,7 @@ export default function HostPlanningTools({userId,roomId,games,onOpenTable,onSch
   if(window.location.hash!=='#pkr-host-tools')return;
   const frame=requestAnimationFrame(()=>{
    const panel=document.getElementById('pkr-host-tools');
-   if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
+   if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
   });
   return()=>cancelAnimationFrame(frame);
  },[roomId]);

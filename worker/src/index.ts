@@ -10,6 +10,7 @@ import games   from './routes/games';
 import rsvpBoard from './routes/rsvp-board';
 import phoneMembers from './routes/phone-members';
 import billing from './routes/billing';
+import {newCheckoutConfigured} from './billing-stripe';
 import hands      from './routes/hands';
 import tournament from './routes/tournament';
 import analysis   from './routes/analysis';
@@ -19,6 +20,8 @@ import smartHost from './routes/smart-host';
 import historicalImport from './routes/historical-import';
 import payments   from './routes/payments';
 import notifications from './routes/notifications';
+import privacy from './routes/privacy';
+import {roomMergeMode} from './room-merge-store';
 import { sendPaymentReminders,sendGameReminders } from './reminders';
 import {reconcileNativeReceipts} from './native-push';
 import { advanceExpiredTournamentLevels } from './tournament-clock';
@@ -29,13 +32,15 @@ const app = new Hono<{ Bindings: Env }>();
 // CORS for every request
 app.use('*', async (c, next) => {
   const origin = c.req.header('Origin') || '';
-  const headers = corsHeaders(origin, c.env.FRONTEND_URL, c.env.PKR_ENV === 'staging');
+  const staging = c.env.PKR_ENV === 'staging';
+  const headers = corsHeaders(origin, c.env.FRONTEND_URL, staging, staging && c.env.PKR_STAGE_BRANDED_ORIGINS === '1');
   if (c.req.method === 'OPTIONS') return new Response(null, { status:204, headers });
   await next();
   Object.entries(headers).forEach(([k,v]) => c.res.headers.set(k,v));
 });
 
 app.route('/auth',    auth);
+app.route('/auth',    privacy);
 app.route('/events',  memberProfiles);
 app.route('/events',  historicalVisibility);
 app.route('/events',  events);
@@ -76,6 +81,8 @@ app.get('/health', async (c) => {
   ok:true, service:'pkr-reloaded-worker',
   environment:c.env.PKR_ENV === 'staging' ? 'staging' : 'production',
   release:'settlement-v2-github-20261028',
+  ...(/^[a-f0-9]{40}$/.test(c.env.PKR_RELEASE_COMMIT??'')?{release_commit:c.env.PKR_RELEASE_COMMIT}:{}),
+  ...(c.env.PKR_ENV==='staging'&&/^[a-f0-9]{40}$/.test(c.env.PKR_RELEASE_COMMIT??'')?{staging_commit:c.env.PKR_RELEASE_COMMIT,offline_pilot:{revisions:c.env.PKR_INTEGRITY_REVISIONS==='1',stacks:c.env.PKR_INTEGRITY_STACKS==='1',hand_terms:c.env.PKR_HAND_TERMS_V1==='1',ante_terms:c.env.PKR_HAND_ANTE_V1==='1',stages:c.env.PKR_HAND_STAGE_V1==='1',guests:c.env.PKR_OFFLINE_GUESTS_V1==='1',late_policy:c.env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'}}:{}),
   features:{
     settlement_v2:c.env.PKR_SETTLEMENT_V2==='1',
     financial_actor_audit:c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1',
@@ -87,13 +94,16 @@ app.get('/health', async (c) => {
     club_planning_v1:c.env.PKR_CLUB_PLANNING_V1==='1',
     club_extras_v1:c.env.PKR_CLUB_EXTRAS_V1==='1',
     free_first_game_v1:c.env.PKR_FREE_FIRST_GAME_V1==='1',
+    new_paid_checkout_configured:newCheckoutConfigured(c.env),
   },
+  room_merge_store:roomMergeMode(c.env),
   ts:Date.now(),
   maintenance:{historical_roster_cleanup_complete:historicalArchiveComplete},
   });
 });
 app.get('/vapid-public-key',(c) => c.json({ key: c.env.VAPID_PUBLIC_KEY }));
 app.notFound(               (c) => c.json({ error:'Not found' }, 404));
+app.onError((_error,c)=>{console.warn('PKR request failed at service boundary');return c.json({error:'PKR service temporarily unavailable. Refresh the saved status before retrying.',code:'SERVICE_UNAVAILABLE'},503);});
 
 export default {
   fetch: app.fetch,

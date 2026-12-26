@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import AppExperience from '@/components/AppExperience';
 import Script from 'next/script';
 // Canonical workspace layer is declared first to isolate legacy important paint.
+import './pkr-editorial.css';
 import './pkr-smart-workflows.css';
 import './pkr-design-system.css';
 import './pkr-invitation-desk.css';
@@ -43,7 +44,6 @@ import './pkr-privateclub.css';
 // Distinct Vegas floor design and sharp, readable iOS typography; scoped to Private Casino Club.
 import './pkr-vegas-floor.css';
 // Keep compact member cards usable in all saved appearance themes.
-import './pkr-member-directory.css';
 // Private Casino Club: explicit light and dark variants; keep live table unchanged.
 import './pkr-privateclub-light.css';
 // Shared real player avatars and readable fallbacks across every saved appearance.
@@ -69,6 +69,7 @@ import './pkr-flush-canvas.css';
 import './pkr-powerplay-identity.css';
 // Full-width Games and Payments must follow the approved Power Play skin.
 import './pkr-full-width-pages.css';
+import './pkr-workspace-clarity.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

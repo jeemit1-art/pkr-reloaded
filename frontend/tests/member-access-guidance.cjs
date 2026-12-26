@@ -45,7 +45,7 @@ async function run(engine){
         await page.waitForTimeout(200);
         assert(requests.includes('POST /auth/device-session/start'),'old valid member must receive a renewable session');
       }else if(variant==='expired'){
-        await page.getByRole('heading',{name:'Get back into PKR'}).waitFor();
+        await page.getByRole('heading',{name:'Sign in or restore access',exact:true}).waitFor();
         await page.getByRole('button',{name:/I cannot open PKR anywhere/}).waitFor();
         assert(new URL(page.url()).pathname==='/mobile-login','invalid JWT must not produce a login redirect loop');
         assert(!requests.some(x=>x.includes('/transfer/redeem')),'never auto-recover without claimant proof');

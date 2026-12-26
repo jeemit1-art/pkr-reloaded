@@ -68,18 +68,19 @@ async function verify(engine){
       const element=document.querySelector(selector);
       return element?.getBoundingClientRect().toJSON()||null;
      };
-     const rect=bounds(root),inner=bounds(shell),sidebar=document.querySelector('.pkr-primary-sidebar');
+     const rect=bounds(root),inner=bounds(shell),sidebar=document.querySelector('.pkr-primary-sidebar:not(.pkr-clubhouse-top)');
      const sidebarBox=sidebar&&getComputedStyle(sidebar).display!=='none'?
       sidebar.getBoundingClientRect().toJSON():null;
      const section=name==='payments-overview'?bounds('.pkr-gn-payment-sections'):null;
-     const cards=name==='games'?document.querySelector('.pkr-pc-lobby-tickets'):
+     const cards=name==='games'?document.querySelector('[data-pkr-scheduled-list]'):
       name==='payments-overview'?document.querySelector('.pkr-gn-payment-list'):null;
      const grid=cards?getComputedStyle(cards).gridTemplateColumns:'';
      return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,
-      bodyScroll:document.body.scrollWidth,root:rect,shell:inner,sidebar:sidebarBox,
+      bodyScroll:document.body.scrollWidth,root:rect,shell:inner,sidebar:sidebarBox,header:innerWidth<1100?bounds('.pkr-primary-mobile-utility'):null,
       section,grid,cardCount:cards?.children.length||0};
     },test);
     assert(metric.root&&metric.shell,'Missing '+test.name+' page structure at '+width);
+    if(width<1100)assert(metric.header&&metric.header.top>=-1&&metric.header.right>=width-3&&metric.root.top>=metric.header.bottom-1,'Content overlaps top navigation '+JSON.stringify(metric));else assert(metric.sidebar&&metric.root.left>=metric.sidebar.right-3,'Content overlaps desktop navigation '+JSON.stringify(metric));
     const available=metric.viewport-(metric.sidebar?.right||0);
     assert(metric.scrollWidth<=metric.viewport+4&&metric.bodyScroll<=metric.viewport+4,
      'Horizontal overflow in '+test.name+' '+engine.name()+' '+width+': '+JSON.stringify(metric));
@@ -89,15 +90,15 @@ async function verify(engine){
      'Page exceeds right edge in '+test.name+' '+width+': '+JSON.stringify(metric));
     assert(metric.root.width>=available*.96,
      'Page fails to fill available viewport in '+test.name+' '+width+': '+JSON.stringify(metric));
-    assert(metric.shell.width>=metric.root.width*.96,
+    assert(metric.shell.width>=Math.min(metric.root.width,1420)*.94,
      'Inner page is still capped in '+test.name+' '+width+': '+JSON.stringify(metric));
     assert(metric.shell.left>=metric.root.left-2&&metric.shell.right<=metric.root.right+2,
      'Inner page misaligned in '+test.name+' '+width+': '+JSON.stringify(metric));
     if(metric.section){
-     assert(metric.section.width>=metric.root.width*.96,
+     assert(metric.section.width>=Math.min(metric.root.width,1420)*.82,
       'Payments section navigation is still a narrow column: '+JSON.stringify(metric));
     }
-    if(width>=1440&&metric.cardCount>0&&metric.grid){
+    if(test.name!=='games'&&width>=1440&&metric.cardCount>0&&metric.grid){
      assert(metric.grid.split(' ').filter(Boolean).length>=2,
       'Wide '+test.name+' should use multiple readable card columns: '+JSON.stringify(metric));
     }

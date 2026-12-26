@@ -67,7 +67,7 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
  const payCount=payments?payments.owed+payments.claimed+payments.disputed:null;
  const jump=(name:string,to:string)=><button type="button" className="pkr-smart-button" onClick={()=>router.push(to)}>{name} ›</button>;
  return <div className="pkr-smart-review" aria-label="Host action centre">
-  <header className="pkr-smart-heading"><div><h3>Host action centre</h3><p>One place to find tasks that need your attention.</p></div><button type="button" className="pkr-smart-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Hide actions':'Review actions'}</button></header>
+  <header className="pkr-smart-heading"><div><h3>Host action centre</h3><p>Review pending tasks before, during and after your game.</p></div><button type="button" className="pkr-smart-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'Hide actions':'Review actions'}</button></header>
   {open&&<>
    <div className="pkr-smart-actions"><button type="button" className="pkr-smart-button" disabled={state.loading} onClick={()=>setRevision(v=>v+1)}>Refresh actions</button></div>
    {state.loading?<p role="status">Checking club records…</p>:<div className="pkr-smart-records">

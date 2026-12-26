@@ -1,4 +1,7 @@
+import {tournamentEntriesEvidence} from '../tournament-hand-evidence';
+import {reopenGuard,receiptsSQL,matchReceipts,type PaidRecord} from '../reopen-cash';
 import {financialBatch,financialWrite} from '../financial-audit';
+import {reviewedOfflineSeat,offlineSeatSQL,offlineSeatBindings} from '../offline-cash';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env, SettleRequest, Transfer } from '../types';
@@ -8,6 +11,9 @@ import { minimumTransfers, prepareSettlementPositions, SettlementValidationError
 import { clientSafeGame } from '../public-data';
 import {planStartSeating, type ExistingGameSeat, type ConfirmedRsvp} from '../game-start-seating';
 import {computeRoomLeaderboard} from '../player-leaderboard';
+import {reviewedCashPositions} from '../reviewed-cash-close';
+import {validatedTournamentPreset} from '../club-extras-utils';
+import {tournamentSnapshotSQL,readTournamentSnapshot,configOf,setupReady,entryReady,reviewedTournamentPositions,reviewReadiness} from '../reviewed-tournament';
 
 const games = new Hono<{ Bindings: Env }>();
 
@@ -217,7 +223,9 @@ games.get('/games/:id', authMiddleware, async (c) => {
     ? (await c.env.DB.prepare('SELECT * FROM settlement_transfers WHERE game_id=?').bind(gameId).all()).results
     : [];
   const historical=c.env.PKR_HISTORICAL_IMPORT_V1==='1'?await c.env.DB.prepare('SELECT local_date,imported_at FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first<{local_date:string;imported_at:number}>():null;
-  return c.json({...clientSafeGame(game), buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
+  const eliminated=game.format==='tournament'?(await c.env.DB.prepare('SELECT p.user_id FROM game_players p JOIN tournament_eliminations e ON e.game_id=p.game_id AND e.player_name=p.display_name WHERE p.game_id=? ORDER BY p.user_id').bind(gameId).all<{user_id:string}>()).results.map(p=>p.user_id):[];
+  const entryEvidence=game.format==='tournament'?await tournamentEntriesEvidence(c.env.DB,gameId):null;
+  return c.json({...clientSafeGame(game), ...(entryEvidence?{tournament_entries_revision:entryEvidence.revision}:{}), eliminated_player_ids:eliminated, offline_guests_enabled:c.env.PKR_OFFLINE_GUESTS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_INTEGRITY_REVISIONS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&c.env.PKR_SETTLEMENT_V2==='1', hand_terms_enabled:c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_ante_enabled:c.env.PKR_HAND_ANTE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_stage_enabled:c.env.PKR_HAND_STAGE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1', buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
 });
 
 /* ── Update game ── */
@@ -719,6 +727,33 @@ games.delete('/games/:id/seat/:userId', authMiddleware, async (c) => {
   return c.json({ok:true,players:players.results});
 });
 
+/* Native offline cash capture: one atomic, revision-bound reviewed write.
+   Keep the original per-field routes for older clients and legacy mode. */
+games.put('/games/:id/cash-seat-sync/:userId',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),userId=requiredRouteParam(c.req.param('userId'));
+ if(!revisionMode(c.env)||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1'||c.env.PKR_SETTLEMENT_V2!=='1')
+  return c.json({error:'Reviewed offline synchronisation is not enabled. Restore the fields for individual review.',code:'REVISION_UNAVAILABLE'},503);
+ const game=await c.env.DB.prepare('SELECT event_id,status FROM games WHERE id=?').bind(gameId).first<{event_id:string;status:string}>();
+ if(!game)return c.json({error:'Game not found'},404);
+ if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Forbidden'},403);
+ let body:ReturnType<typeof reviewedOfflineSeat>;
+ try{body=reviewedOfflineSeat(await c.req.json())}catch(e){return c.json({error:e instanceof Error?e.message:'Invalid reviewed seat.'},422);}
+ if(game.status!=='active')return c.json({error:'Game no longer active.',code:'GAME_CLOSED'},409);
+ const result=await financialWrite(c,gameId,'native_offline_cash_sync',c.env.DB.prepare(offlineSeatSQL).bind(...offlineSeatBindings(gameId,userId,body)));
+ if(result.meta.changes!==1)return c.json({error:'Seat, revision, game or settlement records changed. Review the latest server record.',code:'EDIT_CONFLICT'},409);
+ const current=await c.env.DB.prepare('SELECT gp.buy_ins,gp.buy_in_total,gp.cashout,gp.seat_number,r.revision,gp.display_name FROM game_players gp JOIN game_player_revisions r ON r.game_id=gp.game_id AND r.user_id=gp.user_id WHERE gp.game_id=? AND gp.user_id=?').bind(gameId,userId).first<{buy_ins:number;buy_in_total:number;cashout:number|null;seat_number:number;revision:number;display_name:string}>();
+ if(!current||current.revision!==body.expected_revision+1||current.seat_number!==body.seat_number||
+    JSON.stringify([current.buy_ins,current.buy_in_total,current.cashout])!==JSON.stringify(body.after))
+  return c.json({error:'The write may have succeeded, but a fresh read could not confirm it. Review the latest server record.',code:'EDIT_CONFLICT'},409);
+ // One notice for the combined recorded change, not two separate events.
+ c.executionCtx.waitUntil(sendPushToPlayer(c.env,game.event_id,current.display_name,{
+  title:'Cash records updated',body:'Your host synchronised reviewed cash records in PKR. This is not payment confirmation.',
+  data:{gameId,eventId:game.event_id,type:'cashout',notificationId:'offline-cash:'+gameId+':'+userId+':'+current.revision},
+ },userId).catch(error=>console.warn('Offline cash notification failed',String(error))));
+ c.header('Cache-Control','private, no-store');
+ return c.json({ok:true,revision:current.revision});
+});
+
 /* ── Exact buy-in update with an atomic expected-value guard ── */
 games.put('/games/:id/buyin/:userId', authMiddleware, async (c) => {
   const gameId = requiredRouteParam(c.req.param('id'));
@@ -1122,6 +1157,228 @@ games.post('/games/:id/settle', authMiddleware, async (c) => {
   })());
 
   return c.json(payload,201);
+});
+
+// Native close uses the complete saved cash-game roster, not inferred results.
+// All reviewed row and game-state checks run in the settlement transaction.
+games.post('/games/:id/reopen-reviewed',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(c.env.PKR_SETTLEMENT_V2!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1')
+  return c.json({error:'Audited corrections are unavailable.'},503);
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'host'))return c.json({error:'Only the club host can reopen cash results.'},403);
+ const body=await c.req.json().catch(()=>null) as {results_token?:unknown}|null;
+ if(typeof body?.results_token!=='string'||!body.results_token)return c.json({error:'Review the saved result first.'},400);
+ const db=c.env.DB;
+ try{
+  await financialBatch(c,id,'reopen_game',[
+   db.prepare(reopenGuard).bind(id,body.results_token,id),
+   db.prepare(`UPDATE event_players SET games_played=MAX(0,games_played-1)
+    WHERE event_id=? AND display_name IN(SELECT display_name FROM game_players WHERE game_id=? AND buy_ins>0)`).bind(game.event_id,id),
+   db.prepare('DELETE FROM settlement_transfers WHERE game_id=?').bind(id),
+   db.prepare('DELETE FROM settlements WHERE game_id=?').bind(id),
+   db.prepare('UPDATE game_players SET net=NULL,settled_at=NULL WHERE game_id=?').bind(id),
+   db.prepare("UPDATE games SET status='active',results_token=NULL,variance=NULL WHERE id=?").bind(id)
+  ],3);
+ }catch{return c.json({error:'Refresh results. Only unpaid cash games before collection can be reopened.'},409)}
+ try{await rebuildLeaderboard(db,game.event_id)}catch{console.warn('PKR leaderboard cache refresh deferred')}
+ return c.json({ok:true,game_id:id});
+});
+
+games.post('/games/:id/settle-saved',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id'));
+ if(c.env.PKR_SETTLEMENT_V2!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1')
+  return c.json({error:'Reviewed native settlement is not enabled on this server.'},503);
+ const game=await c.env.DB.prepare('SELECT id,event_id,status FROM games WHERE id=?').bind(gameId).first<{id:string;event_id:string;status:string}>();
+ if(!game)return c.json({error:'Game not found'},404);
+ if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Forbidden'},403);
+ const body=await c.req.json().catch(()=>null) as {idempotency_key?:unknown;expected?:unknown}|null;
+ const request=body?.idempotency_key;
+ if(typeof request!=='string'||!/^native-close-[A-Za-z0-9_-]{16,160}$/.test(request))return c.json({error:'Valid reviewed close request ID required.'},400);
+ const cached=await c.env.DB.prepare('SELECT game_id,payload_json FROM settlements WHERE idempotency_key=?').bind(request).first<{game_id:string;payload_json:string}>();
+ if(cached){
+  if(cached.game_id===gameId&&game.status==='settled')return c.json({...JSON.parse(cached.payload_json),cached:true});
+  return c.json({error:'This settlement request has already been used.'},409);
+ }
+ if(game.status!=='active')return c.json({error:'Only an active saved cash game can be closed.'},409);
+ let review:ReturnType<typeof reviewedCashPositions>;
+ try{review=reviewedCashPositions(body?.expected);}catch(e){return c.json({error:e instanceof Error?e.message:'Review all saved results.'},422);}
+ const positions=review.positions,transfers=minimumTransfers(positions),now=Math.floor(Date.now()/1000);
+ const sid=generateId(),token=generateId();
+ const evidence=await c.env.DB.prepare('SELECT ('+receiptsSQL+') AS evidence').bind(gameId).first<string>('evidence');
+ if(!evidence)return c.json({error:'Payment evidence unavailable.'},409);
+ let paid:(number|null)[];
+ try{paid=matchReceipts(JSON.parse(evidence) as PaidRecord[],transfers)}
+ catch{return c.json({error:'A previous payment no longer matches the reviewed amounts. Reconcile before closing.'},409)}
+ const payload={settlement_id:sid,game_id:gameId,results:positions,transfers,variance:0,settled_at:now,results_token:token};
+ // A NULL idempotency key violates the existing NOT NULL constraint, rolling
+ // back the entire D1 batch on stale rows, incomplete hands or changed state.
+ // Reopened paid carryovers require separate review, never discard them.
+ try{
+  await financialBatch(c,gameId,'native_settle_saved',[
+   c.env.DB.prepare(`
+    INSERT INTO settlements(id,game_id,idempotency_key,payload_json)
+    VALUES(?,?,CASE WHEN
+     EXISTS(SELECT 1 FROM games WHERE id=? AND status='active')
+     AND NOT EXISTS(SELECT 1 FROM tournament_state WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM pkr_historical_imports WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM settlements WHERE game_id=?)
+     AND (${receiptsSQL})=?
+     AND NOT EXISTS(SELECT 1 FROM settlement_transfers WHERE game_id=?)
+     AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+     AND (SELECT COUNT(*) FROM game_players WHERE game_id=?)=?
+     AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
+      SELECT 1 FROM game_players gp WHERE gp.game_id=?
+      AND gp.user_id=json_extract(j.value,'$.user_id')
+      AND gp.display_name=json_extract(j.value,'$.display_name')
+      AND gp.seat_number IS json_extract(j.value,'$.seat_number')
+      AND gp.buy_ins=json_extract(j.value,'$.buy_ins')
+      AND gp.buy_in_total=json_extract(j.value,'$.buy_in_total')
+      AND gp.cashout IS json_extract(j.value,'$.cashout')
+      AND gp.net IS NULL AND gp.settled_at IS NULL
+     )) THEN ? ELSE NULL END,?)
+   `).bind(sid,gameId,gameId,gameId,gameId,gameId,gameId,evidence,gameId,gameId,gameId,review.snapshot.length,JSON.stringify(review.snapshot),gameId,request,JSON.stringify(payload)),
+   c.env.DB.prepare("UPDATE games SET status='settled',results_token=?,variance=0 WHERE id=?").bind(token,gameId),
+   ...positions.map(p=>c.env.DB.prepare('UPDATE game_players SET net=?,settled_at=? WHERE game_id=? AND user_id=?').bind(p.net,now,gameId,p.user_id)),
+   ...transfers.map((t,i)=>c.env.DB.prepare("INSERT INTO settlement_transfers(id,game_id,from_user,to_user,amount,from_name,to_name,status,paid_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(generateId(),gameId,t.from,t.to,t.amount,t.from_name,t.to_name,paid[i]===null?'owed':'paid',paid[i])),
+   c.env.DB.prepare('DELETE FROM paid_carryover WHERE game_id=?').bind(gameId),
+   ...positions.map(p=>c.env.DB.prepare('INSERT INTO event_players(id,event_id,display_name,games_played) VALUES(?,?,?,1) ON CONFLICT(event_id,display_name) DO UPDATE SET games_played=games_played+1').bind(generateId(),game.event_id,p.display_name))
+  ]);
+ }catch{
+  console.warn('PKR reviewed close transaction not confirmed');
+  return c.json({error:'Settlement was not confirmed. Refresh the game. Check changed seats, incomplete hands, or a reopened paid settlement before retrying.',code:'REVIEWED_SETTLEMENT_CONFLICT'},409);
+ }
+ try{await rebuildLeaderboard(c.env.DB,game.event_id);}catch{console.warn('PKR leaderboard cache refresh deferred');}
+ c.header('Cache-Control','private, no-store');
+ return c.json(payload,201);
+});
+
+
+/* Reviewed native tournament administration. All writes record observed
+   events only, use existing membership/plan checks, and are snapshot-bound. */
+const nativeTournamentReady=(env:Env)=>env.PKR_SETTLEMENT_V2==='1'&&env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&env.PKR_HISTORICAL_IMPORT_V1==='1';
+games.get('/games/:id/tournament/native-review',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(!nativeTournamentReady(c.env))return c.json({error:'Reviewed tournament administration is not enabled.'},503);
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host access required.'},403);
+ try{
+  const review=await readTournamentSnapshot(c.env.DB,id);
+  if(!review||review.snapshot.event_id!==game.event_id)return c.json({error:'Saved tournament not found.'},404);
+  const s=review.snapshot;
+  c.header('Cache-Control','private, no-store');
+  return c.json({game_id:id,event_id:s.event_id,game_status:s.status,state_status:s.state!.status,seats:s.seats,review_id:review.review_id,config:configOf(s),players:s.players.map(({user_id,display_name,seat_number,buy_ins,buy_in_total,cashout})=>({user_id,display_name,seat_number,buy_ins,buy_in_total,cashout})),...reviewReadiness(s)});
+ }catch{return c.json({error:'Saved tournament records require review.'},409)}
+});
+games.post('/games/:id/tournament/native-setup',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(!nativeTournamentReady(c.env))return c.json({error:'Reviewed tournament administration is not enabled.'},503);
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host access required.'},403);
+ const owner=await c.env.DB.prepare('SELECT host_id FROM events WHERE id=?').bind(game.event_id).first<{host_id:string}>();
+ const plan=owner?await getPlanStatus(c.env.DB,owner.host_id):null;
+ if(!plan?.is_active||!['pro','lifetime'].includes(plan.plan))return c.json({error:'An active Pro subscription is required.',code:'UPGRADE_REQUIRED'},402);
+ const body=await c.req.json().catch(()=>null) as {review_id?:unknown;config?:unknown}|null;
+ const config=validatedTournamentPreset(body?.config);
+ if(!config||config.payout_structure.length>15||config.rebuy_allowed&&config.rebuy_levels>config.levels.length||
+ config.format==='freezeout'&&(config.rebuy_allowed||config.addon_allowed))return c.json({error:'Review the saved structure and entry settings.'},400);
+ try{
+  const r=await readTournamentSnapshot(c.env.DB,id);
+  if(!r||r.snapshot.event_id!==game.event_id||body?.review_id!==r.review_id||config.payout_structure.length>r.snapshot.seats)throw Error('Review changed.');
+  setupReady(r.snapshot);
+  // Starting chips is NOT NULL. A stale full snapshot therefore aborts
+  // the entire transaction, including the replacement blind levels.
+  await financialBatch(c,id,'native_tournament_setup',[
+   c.env.DB.prepare(`
+    INSERT INTO tournament_state(game_id,status,current_level,starting_chips,buy_in_amount,rebuy_allowed,rebuy_levels,addon_allowed,addon_chips,payout_structure,total_chips_in_play)
+    VALUES(?,'setup',1,CASE WHEN (${tournamentSnapshotSQL})=? THEN ? ELSE NULL END,?,?,?,?,?,?,0)
+    ON CONFLICT(game_id) DO UPDATE SET starting_chips=excluded.starting_chips,buy_in_amount=excluded.buy_in_amount,rebuy_allowed=excluded.rebuy_allowed,rebuy_levels=excluded.rebuy_levels,addon_allowed=excluded.addon_allowed,addon_chips=excluded.addon_chips,payout_structure=excluded.payout_structure
+   `).bind(id,id,r.raw,config.starting_chips,config.buy_in_amount,config.rebuy_allowed?1:0,config.rebuy_levels,config.addon_allowed?1:0,config.addon_chips,JSON.stringify(config.payout_structure)),
+   c.env.DB.prepare('DELETE FROM tournament_levels WHERE game_id=?').bind(id),
+   ...config.levels.map(l=>c.env.DB.prepare('INSERT INTO tournament_levels(id,game_id,level_num,small_blind,big_blind,ante,duration_secs,is_break) VALUES(?,?,?,?,?,?,?,?)').bind(generateId(),id,l.level_num,l.small_blind,l.big_blind,l.ante,l.duration_secs,l.is_break?1:0))
+  ]);
+  return c.json({ok:true});
+ }catch{return c.json({error:'Configuration was not confirmed. Refresh the complete saved review before retrying.',code:'TOURNAMENT_REVIEW_CONFLICT'},409)}
+});
+games.post('/games/:id/tournament/native-seat',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(!nativeTournamentReady(c.env))return c.json({error:'Reviewed tournament administration is not enabled.'},503);
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host access required.'},403);
+ const body=await c.req.json().catch(()=>null) as {review_id?:unknown;user_id?:unknown;seat_number?:unknown}|null;
+ if(typeof body?.user_id!=='string'||!body.user_id||body.user_id.length>256||typeof body.seat_number!=='number'||!Number.isSafeInteger(body.seat_number)||body.seat_number<1||body.seat_number>15)return c.json({error:'Choose an approved member and vacant seat.'},400);
+ try{
+  const r=await readTournamentSnapshot(c.env.DB,id);
+  if(!r||r.snapshot.event_id!==game.event_id||r.review_id!==body.review_id||body.seat_number>r.snapshot.seats)throw Error('Review changed.');
+  entryReady(r.snapshot);
+  const result=await financialWrite(c,id,'native_tournament_seat',c.env.DB.prepare(`
+   INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total)
+   SELECT ?,u.id,u.name,?,0,0 FROM users u JOIN event_members m ON m.user_id=u.id AND m.event_id=?
+   WHERE u.id=? AND length(trim(u.name)) BETWEEN 1 AND 120 AND u.name=trim(u.name)
+   AND NOT EXISTS(SELECT 1 FROM game_players p WHERE p.game_id=? AND (p.user_id=u.id OR p.display_name=u.name COLLATE NOCASE OR p.seat_number=?))
+   AND (${tournamentSnapshotSQL})=?
+  `).bind(id,body.seat_number,game.event_id,body.user_id,id,body.seat_number,id,r.raw));
+  if(result.meta.changes!==1)throw Error('Seat changed.');
+  return c.json({ok:true});
+ }catch{return c.json({error:'Seat assignment was not confirmed. Refresh before retrying.',code:'TOURNAMENT_REVIEW_CONFLICT'},409)}
+});
+games.post('/games/:id/tournament/native-entry',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(!nativeTournamentReady(c.env))return c.json({error:'Reviewed tournament administration is not enabled.'},503);
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host access required.'},403);
+ const body=await c.req.json().catch(()=>null) as {review_id?:unknown;user_id?:unknown;registered?:unknown}|null;
+ if(typeof body?.user_id!=='string'||!body.user_id||body.user_id.length>256||typeof body.registered!=='boolean')return c.json({error:'Choose a saved participant and confirm the entry record.'},400);
+ try{
+  const r=await readTournamentSnapshot(c.env.DB,id);
+  if(!r||r.snapshot.event_id!==game.event_id||r.review_id!==body.review_id)throw Error('Review changed.');
+  const config=entryReady(r.snapshot),p=r.snapshot.players.find(x=>x.user_id===body.user_id);
+  if(!p||body.registered&&(p.seat_number===null||p.buy_ins!==0)||!body.registered&&p.buy_ins!==1)throw Error('Entry changed.');
+  const result=await financialWrite(c,id,'native_tournament_entry',c.env.DB.prepare(`
+   UPDATE game_players SET buy_ins=?,buy_in_total=?
+   WHERE game_id=? AND user_id=? AND (${tournamentSnapshotSQL})=?
+  `).bind(body.registered?1:0,body.registered?config.buy_in_amount:0,id,p.user_id,id,r.raw));
+  if(result.meta.changes!==1)throw Error('Entry changed.');
+  return c.json({ok:true});
+ }catch{return c.json({error:'Entry record was not confirmed. Refresh before retrying.',code:'TOURNAMENT_REVIEW_CONFLICT'},409)}
+});
+games.post('/games/:id/tournament/native-close',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(!nativeTournamentReady(c.env))return c.json({error:'Reviewed tournament administration is not enabled.'},503);
+ const game=await c.env.DB.prepare('SELECT event_id,status FROM games WHERE id=?').bind(id).first<{event_id:string;status:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host access required.'},403);
+ const body=await c.req.json().catch(()=>null) as {review_id?:unknown;idempotency_key?:unknown}|null;
+ const key=body?.idempotency_key;
+ if(typeof key!=='string'||!/^native-tournament-[A-Za-z0-9_-]{16,160}$/.test(key)||typeof body?.review_id!=='string'||!(/^[a-f0-9]{64}$/).test(body.review_id))return c.json({error:'A reviewed request and confirmation ID are required.'},400);
+ const cached=await c.env.DB.prepare('SELECT game_id,payload_json FROM settlements WHERE idempotency_key=?').bind(key).first<{game_id:string;payload_json:string}>();
+ if(cached){
+  if(cached.game_id===id&&game.status==='settled'){
+   const saved=JSON.parse(cached.payload_json);if(saved.review_id===body.review_id)return c.json({...saved,cached:true});
+  }
+  return c.json({error:'This review request has already been used.'},409);
+ }
+ try{
+  const r=await readTournamentSnapshot(c.env.DB,id);
+  if(!r||r.snapshot.event_id!==game.event_id||r.review_id!==body.review_id)throw Error('Review changed.');
+  const review=reviewedTournamentPositions(r.snapshot),positions=review.positions,transfers=minimumTransfers(positions);
+  const sid=generateId(),token=generateId(),now=Math.floor(Date.now()/1000);
+  const payload={settlement_id:sid,game_id:id,review_id:r.review_id,results:positions,transfers,variance:0,settled_at:now,results_token:token};
+  // A NOT NULL constraint aborts the entire batch if a recorded row, hand,
+  // clock, carryover, finishing order, roster or prior closure changes.
+  await financialBatch(c,id,'native_tournament_close',[
+   c.env.DB.prepare(`
+    INSERT INTO settlements(id,game_id,idempotency_key,payload_json)
+    VALUES(?,?,CASE WHEN (${tournamentSnapshotSQL})=? THEN ? ELSE NULL END,?)
+   `).bind(sid,id,id,r.raw,key,JSON.stringify(payload)),
+   c.env.DB.prepare("UPDATE games SET status='settled',results_token=?,variance=0 WHERE id=?").bind(token,id),
+   ...positions.map(p=>c.env.DB.prepare('UPDATE game_players SET buy_ins=?,buy_in_total=?,cashout=?,net=?,settled_at=? WHERE game_id=? AND user_id=?').bind(p.buy_ins,p.buy_in_total,p.cashout,p.net,now,id,p.user_id)),
+   ...transfers.map(t=>c.env.DB.prepare("INSERT INTO settlement_transfers(id,game_id,from_user,to_user,amount,from_name,to_name,status,paid_at) VALUES(?,?,?,?,?,?,?,'owed',NULL)").bind(generateId(),id,t.from,t.to,t.amount,t.from_name,t.to_name)),
+   ...positions.map(p=>c.env.DB.prepare('INSERT INTO event_players(id,event_id,display_name,games_played) VALUES(?,?,?,1) ON CONFLICT(event_id,display_name) DO UPDATE SET games_played=games_played+1').bind(generateId(),game.event_id,p.display_name))
+  ]);
+  try{await rebuildLeaderboard(c.env.DB,game.event_id)}catch{console.warn('PKR leaderboard cache refresh deferred')}
+  c.header('Cache-Control','private, no-store');
+  return c.json(payload,201);
+ }catch{return c.json({error:'Final results were not confirmed. Refresh the saved review, including receipts, hands and finishing positions.',code:'TOURNAMENT_REVIEW_CONFLICT'},409)}
 });
 
 /* ── UNSETTLE ── */

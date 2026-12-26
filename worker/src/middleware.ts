@@ -3,6 +3,7 @@
 import { Context, Next } from 'hono';
 import { Env, User } from './types';
 import { verifyJWT, getTokenFromRequest } from './jwt';
+import {effectiveHostAccess} from './billing-entitlement';
 
 type AppContext = Context<{ Bindings: Env; Variables: { userId: string } }>;
 
@@ -73,47 +74,14 @@ export async function getPlanStatus(db: D1Database, userId: string, freeFirstEna
 
   if (!user) return { plan: 'trial', is_active: false, trial_active: false, max_groups: 1, max_seats: 9 };
 
-  const now = Math.floor(Date.now() / 1000);
-  const TRIAL_DAYS = 5;
-
-  // Initialise trial if never set
-  let trialStart = user.trial_started_at;
-  if (!trialStart) {
-    await db.prepare('UPDATE users SET trial_started_at=? WHERE id=?').bind(now, userId).run();
-    trialStart = now;
-  }
-
-  const trialEnd = trialStart + TRIAL_DAYS * 86400;
-  const trialActive = false; // Paid hosting only; historical trials remain recorded but grant no hosting access.
-
-  let plan = user.plan;
-  // Expire paid plan if period ended
-  if ((plan === 'starter' || plan === 'pro') && user.plan_expires_at && user.plan_expires_at < now) {
-    plan = 'trial';
-    await db.prepare("UPDATE users SET plan='trial' WHERE id=?").bind(userId).run();
-  }
-
-  const isPaid = (plan==='starter'||plan==='pro') &&
-    !!user.stripe_subscription_id?.startsWith('sub_') &&
-    Number.isSafeInteger(user.plan_expires_at) && Number(user.plan_expires_at)>now;
-  const isActive = plan === 'lifetime' || isPaid;
-  const isPro = plan === 'pro' || plan === 'lifetime';
-  const freeGameAvailable = !isActive && await freeFirstGameEligible(db,userId,freeFirstEnabled);
-
-  return {
-    plan,
-    is_active: isActive||freeGameAvailable,
-    free_game_available:freeGameAvailable,
-    trial_active: trialActive,
-    // Pro: unlimited groups; Trial/Starter while active: unlimited; expired trial: 1
-    max_groups: isPro ? null : 1,
-    max_seats: isPro ? 15 : 9,
-  };
+  const effective=effectiveHostAccess(user,Math.floor(Date.now()/1000));
+  const freeGameAvailable=!effective.is_active&&await freeFirstGameEligible(db,userId,freeFirstEnabled);
+  return {...effective,is_active:effective.is_active||freeGameAvailable,free_game_available:freeGameAvailable,trial_active:false};
 }
 
 export function generateId(): string { return crypto.randomUUID(); }
 
-export function corsHeaders(origin: string, frontendUrl?: string, staging=false): Record<string,string> {
+export function corsHeaders(origin: string, frontendUrl?: string, staging=false, exactStagePair=false): Record<string,string> {
   const allowed = [
     frontendUrl || '',
     'http://localhost:3000',
@@ -123,11 +91,19 @@ export function corsHeaders(origin: string, frontendUrl?: string, staging=false)
   // Only PKR's own Vercel project may call the isolated staging Worker.
   // Production keeps its original exact-origin allowlist.
   const isPkrPreview = staging && /^https:\/\/pkr-reloaded-[a-z0-9-]+-jeemit1-arts-projects\.vercel\.app$/.test(origin);
-  const ao = isPkrPreview ? origin : (allowed.find(a => a === origin) ?? allowed[0] ?? '*');
+  // Fixed Cloudflare frontend pilot only; no wildcard workers.dev origins.
+  const isCloudflarePilot=staging&&origin==='https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+  // Once the branded staging pair is explicitly enabled, the wrapper has
+  // selected the exact frontend for the request's validated API hostname.
+  // Do not retain the preview, localhost or other stage pair exceptions.
+  // A mismatched Origin receives the canonical paired value, not its own.
+  const ao = staging && exactStagePair ? (frontendUrl || 'null') :
+    (isPkrPreview || isCloudflarePilot ? origin : (allowed.find(a => a === origin) ?? allowed[0] ?? '*'));
   return {
     'Access-Control-Allow-Origin':      ao,
     'Access-Control-Allow-Methods':     'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers':     'Content-Type,Authorization',
     'Access-Control-Allow-Credentials': 'true',
+    ...(staging && exactStagePair ? { 'Vary': 'Origin' } : {}),
   };
 }

@@ -224,3 +224,12 @@
 .no-demo-app img[src="/brand/pkr-powerplay-wordmark-badge.svg"]{width:100px;height:40px;max-width:100%;object-fit:contain;flex-shrink:0}
 .no-demo-app .no-demo-pass-strip img{width:85px;height:34px}
 @media(max-width:700px){.no-demo-app .no-demo-record-head>img{display:none}}
+
+/* Match the compact signed-in product hierarchy. Fictional data remains isolated. */
+.no-demo-app :is(.no-demo-hero,.no-demo-people-hero,.no-demo-record-head,.no-demo-player-pass) h1{font-style:normal!important;text-transform:none!important;font-size:clamp(32px,4vw,40px)!important;letter-spacing:-.035em!important;line-height:1.14!important}
+.no-demo-app .no-demo-cut{display:none!important}
+.no-demo-app .no-demo-sidebrand img{max-width:132px}
+.no-demo-app .no-demo-mobile-logo img{width:90px}
+.no-demo-app :is(.no-demo-section-head p,.no-demo-hero-desc,.no-demo-pass-copy p,.no-demo-game-body p,.no-demo-record-head p){font-weight:400;line-height:1.5}
+.no-demo-app .no-demo-record-head>img{display:none}
+.no-demo-app .no-demo-game-actions{flex-wrap:wrap}

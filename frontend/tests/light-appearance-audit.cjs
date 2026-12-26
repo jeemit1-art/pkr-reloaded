@@ -4,9 +4,9 @@ const fs=require('node:fs');
 const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const routes=[
  ['home','/dashboard?home=night',role=>role==='host'?'[data-testid="private-club-host-home"]':'[data-testid="private-club-player-home"]'],
- ['games','/events/'+room.id+'?tab=games','.pkr-no-games-hero'],
- ['players','/events/'+room.id+'?tab=members','.pkr-no-members'],
- ['results','/results?room='+room.id,'.pkr-no-results'],
+ ['games','/events/'+room.id+'?tab=games','[data-workspace="games"] [data-pkr-workspace-heading]'],
+ ['players','/events/'+room.id+'?tab=members','[data-testid="private-club-players"]'],
+ ['results','/results?room='+room.id,'[data-testid="private-club-results"]'],
  ['payments','/payments?room='+room.id,'.pkr-no-payments-hero'],
  ['ledger','/payments?room='+room.id+'&paymentsView=ledger','#pkr-settlement'],
  ['profile','/account#settings-profile','#settings-panel-profile'],
@@ -65,10 +65,10 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
     }
     if(name==='players'&&role==='host'){
      await state('invitation',page.getByRole('button',{name:'Invite & QR',exact:true}));
-     await state('approvals',page.locator('.pkr-members-shortcuts button').filter({hasText:'Approvals'}).first());
+     await state('approvals',page.locator('nav[aria-label="Members quick actions"] button').filter({hasText:'Approvals'}).first());
     }
     if(name==='games'){
-     await state('completed-games',page.locator('.pkr-cf-filters button').filter({hasText:'Completed'}).first());
+     await state('completed-games',page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}));
     }
     if(name==='payments'){
      await state('payment-history',page.getByRole('group',{name:'Payment records'}).getByRole('button',{name:/History/}));

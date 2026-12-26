@@ -4,6 +4,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import PkrGlyph from '@/components/PkrGlyph';
 import RecordMetric from '@/components/RecordMetric';
+import StartGameButton from '@/components/StartGameButton';
 import {
   api,fmtDate,type EventDetail,type EventMember,type Game,type GameDetail,
   type RsvpBoardData,type ResultsData,type PrivateGroupContact,type Transfer
@@ -273,12 +274,12 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
 
 
   const moreClubTools=<details className="pkr-invite-more">
-    <summary><PkrGlyph name="settings" size={19}/><span>More club and member tools</span><PkrGlyph name="chevron-right" size={18}/></summary>
+    <summary><PkrGlyph name="settings" size={19}/><span>Club planning &amp; administration</span><PkrGlyph name="chevron-right" size={18}/></summary>
     <div className="pkr-invite-more-content">
       <section className="pkr-invite-card" aria-label="Approved player access">
         <span className="pkr-invite-eyebrow">MEMBER ACCESS</span>
-        <h3>One dashboard for every approved player</h3>
-        <p>Members use their normal PKR login for RSVPs, seats, games, results and payments. You don't need to install or maintain a separate player app.</p>
+        <h3>Approved member access</h3>
+        <p>Members sign in with their existing PKR account to view games, respond to invitations and review their records.</p>
         <div className="pkr-invite-buttons">
           <button type="button" onClick={()=>router.push('/dashboard?room='+encodeURIComponent(event.id))}><PkrGlyph name="users"/> Open player view</button>
           <button type="button" onClick={()=>void copied(
@@ -296,14 +297,14 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
   if(!availableGames.length)return <section className="pkr-invite-workflow" aria-label="RSVP and sharing" data-testid="game-night-hub">
     <header className="pkr-invite-title">
       <span className="pkr-invite-eyebrow">GAMES / RSVP &amp; SHARING</span>
-      <h1>Your invitation desk.</h1>
-      <p>Schedule games, share invitations and manage player responses in one place.</p>
+      <h1>RSVPs &amp; sharing</h1>
+      <p>Send invitations and review responses for a selected game.</p>
     </header>
     <section className="pkr-invite-empty-hero" aria-label="Schedule your next night">
       <div className="pkr-invite-empty-mark" aria-hidden="true"><PkrGlyph name="spade" size={29}/></div>
       <div className="pkr-invite-empty-content">
         <span className="pkr-invite-eyebrow">NO UPCOMING GAME</span>
-        <h2>{isHost?'Get the next game in motion.':'Your next poker night is coming.'}</h2>
+        <h2>{isHost?'Schedule your next game':'No game scheduled'}</h2>
         <p>{isHost?'Schedule a session to create a live RSVP link. Share it with your WhatsApp group and let PKR track replies.':'Your host has not scheduled a new game. Once they do, your RSVP and seat options will appear here.'}</p>
         <div className="pkr-invite-buttons">
           {isHost&&<button type="button" className="pkr-invite-primary" onClick={onSchedule}><PkrGlyph name="schedule" size={19}/> Schedule a game <PkrGlyph name="chevron-right" size={18}/></button>}
@@ -311,25 +312,27 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
         </div>
       </div>
     </section>
+    <details className="pkr-workspace-disclosure"><summary>How invitations work <PkrGlyph name="chevron-right" size={18}/></summary>
     <section className="pkr-invite-how" aria-label="How your game night works">
-      <h2>A better way to run game night</h2>
+      <h2>Invitation workflow</h2>
       <div className="pkr-invite-how-grid">
         <div><span className="pkr-invite-how-number">01</span><div><strong><PkrGlyph name="schedule" size={23}/> Set the night</strong><p>Confirm the date, location and player limit.</p></div></div>
         <div><span className="pkr-invite-how-number">02</span><div><strong><PkrGlyph name="share" size={23}/> Invite the crew</strong><p>Send a prefilled WhatsApp invitation with one live RSVP link.</p></div></div>
         <div><span className="pkr-invite-how-number">03</span><div><strong><PkrGlyph name="users" size={23}/> Manage replies</strong><p>Watch real responses, seat availability and private reminders.</p></div></div>
       </div>
     </section>
+    </details>
     {notice&&<p className="pkr-invite-message" role="status">{notice}</p>}
     {moreClubTools}
-    <footer className="pkr-invite-disclaimer">WhatsApp sharing is free and always initiated by you. PKR never reads your WhatsApp chats or automatically contacts players.</footer>
+    <footer className="pkr-invite-disclaimer">WhatsApp opens a draft for you to send. PKR does not read your chats or send messages automatically.</footer>
   </section>;
 
   return <section className="pkr-invite-workflow" aria-label="RSVP and sharing" data-testid="game-night-hub">
     <header className="pkr-invite-title pkr-invite-title--session">
       <div>
         <span className="pkr-invite-eyebrow">GAMES / RSVP &amp; SHARING</span>
-        <h1>Run the night.</h1>
-        <p>Everything your club needs to invite players, track replies and keep your WhatsApp group informed.</p>
+        <h1>RSVPs &amp; sharing</h1>
+        <p>Choose a game to manage invitations, attendance and WhatsApp updates.</p>
       </div>
       <label className="pkr-invite-game-select">GAME NIGHT
         <select aria-label="Choose game night" value={selectedId} onChange={e=>setGame(e.target.value)}>
@@ -351,6 +354,7 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
           <span className="pkr-invite-session-state">{current?.status==='active'?'● Table in play':'● RSVPs open'}</span>
         </div>
         <div className="pkr-invite-session-actions">
+          {current&&<StartGameButton key={current.id} gameId={current.id} status={current.status} canManage={isHost} className="pkr-invite-primary"/>}
           <button type="button" className="pkr-invite-primary" onClick={()=>current?.status==='active'?router.push('/games/'+encodeURIComponent(selectedId)):openRsvp()}>
             <PkrGlyph name={current?.status==='active'?'table':'users'} size={19}/>
             {current?.status==='active'?'Open the game':'Open live RSVP board'}
@@ -373,7 +377,7 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
           <section className="pkr-invite-card pkr-invite-invite" aria-label="Invitation and live link">
             <div className="pkr-invite-card-heading">
               <span className="pkr-invite-step">01</span>
-              <div><span className="pkr-invite-eyebrow">THE INVITATION</span><h3>One link. Everyone in.</h3></div>
+              <div><span className="pkr-invite-eyebrow">THE INVITATION</span><h3>Game invitation</h3></div>
               <PkrGlyph name="share" size={23}/>
             </div>
             <p>Share your game details with the group. Players RSVP on the live board, so you don't have to count replies in a WhatsApp chat.</p>
@@ -390,7 +394,7 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
           </section>
           <section className="pkr-invite-card pkr-invite-updates" aria-label="Attendance update">
             <div className="pkr-invite-card-heading"><span className="pkr-invite-step">02</span>
-              <div><span className="pkr-invite-eyebrow">ATTENDANCE</span><h3>Keep the crew updated.</h3></div>
+              <div><span className="pkr-invite-eyebrow">ATTENDANCE</span><h3>Attendance updates</h3></div>
               <PkrGlyph name="broadcast" size={23}/>
             </div>
             <p>The current attendance numbers are verified again before sharing. No phone numbers, financial details or member lists go to the group.</p>
@@ -412,7 +416,7 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
         <section className="pkr-invite-card pkr-invite-roster" aria-label="Current responses">
           <div className="pkr-invite-card-heading">
             <span className="pkr-invite-step">03</span>
-            <div><span className="pkr-invite-eyebrow">THE PLAYER LIST</span><h3>Who's on the list?</h3></div>
+            <div><span className="pkr-invite-eyebrow">THE PLAYER LIST</span><h3>Player responses</h3></div>
             <span className="pkr-invite-pulse">● Live · 15s refresh</span>
           </div>
           <p>Response and seat information comes from your saved game night, not a WhatsApp announcement.</p>

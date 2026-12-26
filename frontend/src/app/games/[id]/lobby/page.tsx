@@ -2,7 +2,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import PkrGlyph from '@/components/PkrGlyph';
-import {api,type LobbyData,type GameDetail,fmt,fmtSign,fmtDate,waLink,getToken} from '@/lib/api';
+import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
+import {useGameHostRole} from '@/lib/use-game-host-role';
+import {api,type LobbyData,type GameDetail,fmt,fmtSign,fmtDate,waLink} from '@/lib/api';
 import {useSavedView} from '@/lib/use-saved-view';
 import {recordedPlayer,recordedBank} from '@/lib/saved-view-records';
 import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
@@ -30,17 +32,9 @@ export default function LobbyPage() {
   const [installState, setInstallState] = useState<InstallState>('checking');
   const [subscribing, setSubscribing]   = useState(false);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
-  const [isHost, setIsHost]     = useState(false);
-  const [starting, setStarting] = useState(false);
+  const {isHost,roleError,retryRole}=useGameHostRole(data?.event.id);
   const router = useRouter();
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-
-  useEffect(()=>{
-    let active=true;setIsHost(false);
-    if(data?.event.id&&getToken())Promise.all([api.auth.me(),api.events.get(data.event.id)])
-      .then(([u,ev])=>{if(active)setIsHost(ev.members.some(m=>m.id===u.id&&(m.role==='host'||m.role==='cohost')))}).catch(()=>{});
-    return()=>{active=false};
-  },[id,data?.event.id]);
 
   // Determine install + push state
   const checkState = useCallback(async () => {
@@ -117,9 +111,9 @@ export default function LobbyPage() {
           <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12}}>
             <div>
               <div style={{fontSize:9,letterSpacing:'0.22em',textTransform:'uppercase',color:'var(--gold)',fontFamily:'var(--font-body),sans-serif',fontWeight:500,marginBottom:6}}>
-                {game.status==='active'?'LIVE GAME':game.status==='settled'?'SAVED GAME':'UPCOMING GAME'}
+                {game.status==='active'?'Live game':game.status==='settled'?'Saved game':'Upcoming game'}
               </div>
-              <div className="display" style={{fontSize:22,color:'var(--white)',fontWeight:500,lineHeight:1.1}}>{event.name}</div>
+              <h1 className="display" style={{fontSize:24,color:'var(--white)',fontWeight:650,lineHeight:1.2}}>{event.name}</h1>
             </div>
             <div style={{textAlign:'right',flexShrink:0}}>
               <div style={{fontSize:13,color:'var(--ivory)',fontFamily:'var(--font-display),serif'}}>
@@ -134,7 +128,7 @@ export default function LobbyPage() {
               {label:'Seats', value:game.seats, color:'var(--white)'},
               {label:'Attending', value:yesCount, color:'var(--green)'},
               {label:'Maybe', value:maybeCount, color:'var(--amber)'},
-              ...(gameWithToken.lobby_views ? [{label:'Link Opens', value:gameWithToken.lobby_views, color:'var(--faint)'}] : []),
+              ...(gameWithToken.lobby_views ? [{label:'Link views', value:gameWithToken.lobby_views, color:'var(--faint)'}] : []),
             ].map((s:any)=>(
               <div key={s.label}>
                 <div className="display" style={{fontSize:20,color:s.color,fontWeight:500,lineHeight:1}}>{s.value}</div>
@@ -149,22 +143,12 @@ export default function LobbyPage() {
         <SavedViewStatus status={status} checkedAt={checkedAt} refresh={()=>refresh()} label="game records"/>
 
         {/* ── HOST CONTROLS ── */}
-        {isHost && game.status === 'scheduled' && (
+        {roleError&&<p role="alert">Host permissions could not be verified. <button type="button" className="btn btn-outline" onClick={retryRole}>Retry permissions</button></p>}
+        {isHost && isStartableGame(game.status) && (
           <div style={{marginBottom:16}}>
-            <button
-              className="btn btn-primary"
+            <StartGameButton key={id} gameId={id} status={game.status} canManage={isHost} disabled={!fresh}
               style={{width:'100%',fontSize:14,padding:'14px',marginBottom:8,
-                background:'var(--pkr-personal-primary)',color:'var(--pkr-personal-on-dark)'}}
-              disabled={starting||!fresh}
-              onClick={async () => {
-                setStarting(true);
-                try {
-                  await api.games.start(id);
-                  router.push(`/games/${id}/play`);
-                } catch(e:any) { alert(e.message); setStarting(false); }
-              }}>
-              <PkrGlyph name="cards"/> {starting ? 'Starting…' : 'Start Game'}
-            </button>
+                background:'var(--pkr-personal-primary)',color:'var(--pkr-personal-on-dark)'}}/>
             <div style={{fontSize:11,color:'var(--faint)',textAlign:'center',
               fontFamily:'var(--font-body),sans-serif'}}>
               This opens the live table for seating and buy-ins
@@ -449,7 +433,7 @@ function LiveScoreboard({game,fresh}:{game:GameDetail;fresh:boolean}){
  const rows=[...game.players].sort((a,b)=>(a.seat_number??999)-(b.seat_number??999));
  const bank=recordedBank(rows,game.buy_in),money=(n:number|null)=>n===null?'Not verified':fmt(n);
  return <section className="pkr-role-card pkr-lobby-scoreboard" data-testid="pkr-lobby-scoreboard">
-  <div className="pkr-role-heading"><div><span className="pkr-role-kicker">{game.status==='settled'?'SAVED RESULTS':fresh?'LIVE TABLE':'LAST CONFIRMED TABLE'}</span><h2>At the table</h2></div>
+  <div className="pkr-role-heading"><div><span className="pkr-role-kicker">{game.status==='settled'?'SAVED RESULTS':fresh?'LIVE TABLE':'LAST CONFIRMED TABLE'}</span><h2>Player records</h2></div>
    {game.status==='settled'&&game.results_token?<a className="btn btn-outline" href={'/games/results/'+encodeURIComponent(game.results_token)}>View results</a>:game.live_token?<a className="btn btn-outline" href={'/games/live/'+encodeURIComponent(game.live_token)}>Full table</a>:null}
   </div>
   <div className="pkr-role-metrics">{[{label:'Buy-ins',v:bank.invested},{label:'Cashed out',v:bank.cashed},{label:'Bank remaining',v:bank.bank}].map(x=><div key={x.label}><span>{x.label}</span><strong>{money(x.v)}</strong></div>)}</div>

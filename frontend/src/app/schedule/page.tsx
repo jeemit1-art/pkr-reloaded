@@ -4,6 +4,9 @@ import {useRouter} from 'next/navigation';
 import {api,fmtDate,type Event,type Game} from '@/lib/api';
 import {isCurrentGame,isLiveGame,isUnfinishedGame,gameStatusLabel} from '@/lib/game-status';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
+import StartGameButton from '@/components/StartGameButton';
+import workspace from '@/components/ProductWorkspace.module.css';
+import {WorkspaceHeading} from '@/components/ProductWorkspace';
 
 type Scheduled={room:Event;game:Game};
 type Filter='all'|'live'|'upcoming'|'unfinished';
@@ -47,12 +50,9 @@ export default function SchedulePage(){
      .toLocaleLowerCase().includes(search.toLocaleLowerCase().trim()))
  ).sort((a,b)=>(isLiveGame(b.game)?1:0)-(isLiveGame(a.game)?1:0)||a.game.scheduled_at-b.game.scheduled_at),[items,roomId,filter,search]);
 
- return <main className="pkr-schedule-page">
+ return <main className={'pkr-schedule-page '+workspace.root} data-workspace="calendar">
    <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
-   <header className="pkr-schedule-hero">
-     <span className="pkr-eyebrow">♠ YOUR POKER CALENDAR</span>
-     <h1>Game Schedule</h1>
-     <p>All your upcoming and live games, with quick links to manage RSVPs and open the table.</p>
+   <header className={workspace.section}><WorkspaceHeading title="Game calendar" description="View upcoming and live games. Open a game to manage attendance or access the table."/>
      <div className="pkr-schedule-counts">
        <span><strong>{current.length}</strong> upcoming &amp; live</span>
        <span><strong>{live}</strong> live now</span>
@@ -100,20 +100,21 @@ export default function SchedulePage(){
          </p>
          <p>⌖ {game.location||'Location to be confirmed'} · {game.seats} seats</p>
          <div className="pkr-game-actions">
+           {!isUnfinishedGame(game)&&<StartGameButton key={game.id} gameId={game.id} status={game.status} canManage={room.role==='host'||room.role==='cohost'}/>}
            <button type="button" onClick={()=>router.push('/games/'+game.id)}>
              Game details →
            </button>
            <button type="button" onClick={()=>router.push(
              isUnfinishedGame(game)?'/games/'+game.id
-             :isLiveGame(game)?'/games/'+game.id+'/play':'/games/'+game.id+'/rsvp')}>
-             {isUnfinishedGame(game)?'Review unfinished game →':isLiveGame(game)?'Open live table →':'RSVP / seats →'}
+             :isLiveGame(game)?(room.role==='host'||room.role==='cohost'?'/games/'+game.id+'/play':game.live_token?'/games/live/'+encodeURIComponent(game.live_token):'/games/'+game.id):'/games/'+game.id+'/rsvp')}>
+             {isUnfinishedGame(game)?'Review unfinished game →':isLiveGame(game)?(room.role==='host'||room.role==='cohost'?'Open live table →':'Watch live →'):'RSVP / seats →'}
            </button>
          </div>
        </article>)}
      </section>:
      <section className="pkr-schedule-empty" aria-label="No matching games">
-       <h2 style={{fontFamily:'var(--font-display),serif',fontSize:22,color:'var(--white)'}}>No matching poker nights</h2>
-       <p>{items.length?'Try clearing the room, search or status filters.':'Your host can schedule a poker night from your room.'}</p>
+       <h2 style={{fontFamily:'var(--font-display),serif',fontSize:22,color:'var(--white)'}}>No matching games</h2>
+       <p>{items.length?'Try clearing the room, search or status filters.':'Games appear here after a host schedules them.'}</p>
        <button className="btn btn-primary" type="button"
          onClick={()=>items.length?(setFilter('all'),setRoomId('all'),setSearch('')):router.push('/dashboard')}>
          {items.length?'Clear filters':'Open my rooms →'}

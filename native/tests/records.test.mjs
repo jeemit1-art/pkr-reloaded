@@ -63,3 +63,14 @@ test('payment confirmation is restricted to actual payer or recipient and eligib
  for(const status of ['paid','legacy'])assert.deepEqual(paymentAction(transfer('t','member','other',status),'member',true),[]);
  assert.deepEqual(paymentAction(transfer('t','other','member','payer_claimed'),'unrelated',true),[]);
 });
+
+import {verifyPaymentUpdate} from '../src/records.ts';
+test('requires exact saved payment state, amount, recipient and receipt evidence',()=>{
+ for(const [prev,action,next,actor] of [['owed','sent','payer_claimed','a'],['payer_claimed','received','paid','b'],['payer_claimed','not_received','not_received','b']]){
+  const before=transfer('t','a','b',prev),saved={...before,status:next,paid_at:next==='paid'?123:null};
+  const check=(patch,response={ok:true,status:next})=>verifyPaymentUpdate(before,action,actor,response,{games:[game('game')],transfers:[{...saved,...patch}]},'club');
+  check({});check({},null);
+  for(const change of [{amount:1},{to:'c'},{status:prev},{paid_at:next==='paid'?null:42},{id:'x'}])assert.throws(()=>check(change));
+  assert.throws(()=>check({},{ok:true,status:prev}));
+ }
+});

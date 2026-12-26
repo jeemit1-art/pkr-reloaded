@@ -8,7 +8,11 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "release:check": "node scripts/check-release.mjs",
+    "eas-build-pre-install": "node scripts/check-release.mjs",
+    "brand:prepare": "node scripts/prepare-brand-assets.mjs",
+    "postinstall": "npm run brand:prepare"
   },
   "dependencies": {
     "expo": "~58.1.3",

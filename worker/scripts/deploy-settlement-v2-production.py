@@ -17,11 +17,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from hosting_parity_guard import (compile_candidate,original_columns,private_record_snapshot,require_records_preserved,
+    verify_production_config,verify_production_bindings,preservation_baseline,check_preservation)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "wrangler.toml"
 DB = "DB"
-EXPORT_DATABASE_NAME = "pkr-reloaded-db"
+EXPORT_DATABASE_NAME = "pkr-db"
 ACCOUNT = "4b4794b983d6966f4207d2ff4fd8c991"
 DATABASE_ID = "e21a4823-ef28-496a-9f49-fa3e04dc73bf"
 WORKER = "pkr-reloaded-worker"
@@ -32,6 +34,8 @@ RSVP_CUSTOM_MIGRATION = "migrations/20261031_rsvp_custom_choice.sql"
 HOST_PLANNING_MIGRATION = "migrations/20261129_host_planning_sync.sql"
 ACTOR_AUDIT_MIGRATION = "migrations/20261130_financial_actor_audit.sql"
 HISTORY_MIGRATION = "migrations/20261130_reviewed_history.sql"
+MOBILE_MIGRATION = "migrations/20261211_mobile_release.sql"
+BILLING_MIGRATIONS = ("migrations/20261225_billing_checkout_attempts.sql", "migrations/20261225_billing_lifecycle.sql")
 HISTORY_COLUMNS = {"game_id", "event_id", "source_key", "local_date", "preview_hash", "payload_json", "imported_by", "imported_at"}
 HISTORY_TRIGGERS = set(["trg_pkr_history_provenance_update","trg_pkr_history_provenance_delete","trg_pkr_history_games_update","trg_pkr_history_games_delete","trg_pkr_history_game_players_insert","trg_pkr_history_game_players_update","trg_pkr_history_game_players_delete","trg_pkr_history_settlement_transfers_insert","trg_pkr_history_settlement_transfers_update","trg_pkr_history_settlement_transfers_delete","trg_pkr_history_settlements_insert","trg_pkr_history_settlements_update","trg_pkr_history_settlements_delete","trg_pkr_history_settlement_notification_settings_insert","trg_pkr_history_settlement_notification_settings_update","trg_pkr_history_settlement_notification_settings_delete"])
 ACTOR_AUDIT_TABLES = {
@@ -136,6 +140,7 @@ def aggregate(table):
 
 def verify_target():
     config = CONFIG.read_text()
+    verify_production_config(config)
     for marker in ('account_id = "' + ACCOUNT + '"',
                    'database_id = "' + DATABASE_ID + '"',
                    'database_name = "' + EXPORT_DATABASE_NAME + '"',
@@ -155,8 +160,29 @@ def verify_target():
         raise Stop("Production Worker health response is not JSON.") from exc
     if result.get("service") != WORKER or result.get("environment") != "production":
         raise Stop("Wrong Worker environment. No changes made.")
-    print("Production Worker and D1 identity preflight: PASS", flush=True)
+    verify_live_storage()
+    print("Production Worker, original D1 and original KV identity preflight: PASS", flush=True)
 
+
+class NoProviderRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+def verify_live_storage():
+    token=os.environ.get("CLOUDFLARE_API_TOKEN")
+    if not token:raise Stop("Protected production credential required")
+    root="https://api.cloudflare.com/client/v4/accounts/"+ACCOUNT
+    def read(path):
+        req=urllib.request.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/json","Cache-Control":"no-cache"})
+        try:
+            with urllib.request.build_opener(NoProviderRedirect()).open(req,timeout=25) as response:
+                body=response.read(2*1024*1024+1)
+                if response.status!=200 or len(body)>2*1024*1024:raise Stop("Production storage read not accepted")
+                doc=json.loads(body)
+                if doc.get("success") is not True or not isinstance(doc.get("result"),dict):raise Stop("Production storage read not accepted")
+                return doc["result"]
+        except Exception:raise Stop("Could not verify original production storage bindings") from None
+    # Use values only for identity checks. Never print the settings body.
+    verify_production_bindings(read("/workers/scripts/"+WORKER+"/settings"),read("/d1/database/"+DATABASE_ID))
 
 def secret_names():
     raw = wrangler("secret", "list", "--config", "wrangler.toml")
@@ -318,6 +344,8 @@ def preflight_backup():
                 actual = tuple(int(x or 0) for x in rows)
                 if actual != expected:
                     raise Stop("Restored D1 financial totals differ from live totals.")
+            original=original_columns(conn)
+            original_records=private_record_snapshot(conn,original)
             # Rehearse this exact additive migration TWICE on the independently
             # restored production export, not only on synthetic staging rows.
             rehearse_profile_migration(conn)
@@ -325,6 +353,15 @@ def preflight_backup():
             rehearse_host_planning_migration(conn)
             rehearse_actor_audit_migration(conn)
             rehearse_history_migration(conn)
+            mobile=(ROOT / MOBILE_MIGRATION).read_text(encoding='utf-8')
+            conn.executescript(mobile)
+            conn.executescript(mobile)
+            for table in ('pkr_room_merges','pkr_room_merge_cutover','pkr_room_merge_audit','pkr_account_deletion_requests'):
+                if not conn.execute('SELECT name FROM sqlite_master WHERE type=\'table\' AND name=?',(table,)).fetchone():
+                    raise Stop('Mobile migration rehearsal failed.')
+            rehearse_billing_migrations(conn)
+            require_records_preserved(conn,original,original_records)
+            print("Full original-record preservation and candidate SQL:",compile_candidate(conn),flush=True)
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -585,10 +622,85 @@ def check_profile_route(*, attempts=12, delay_seconds=5):
     raise Stop("Production profile route did not activate; last HTTP " + status)
 
 
+def mobile_schema_state():
+    expected={
+        "pkr_room_merges":"table", "pkr_room_merge_cutover":"table",
+        "pkr_room_merge_audit":"table", "pkr_account_deletion_requests":"table",
+        "idx_pkr_room_merge_audit":"index", "idx_pkr_deletion_open":"index",
+        "idx_pkr_deletion_user":"index",
+    }
+    rows=remote_query("SELECT name,type FROM sqlite_master WHERE name IN ("+
+                      ",".join("'"+name+"'" for name in expected)+")")
+    actual={row["name"]:row["type"] for row in rows}
+    if any(expected.get(name)!=kind for name,kind in actual.items()):
+        raise Stop("Mobile migration contains incompatible schema objects.")
+    return actual==expected
+
+
+BILLING_COLUMNS = {
+    "pkr_billing_checkout_attempts": ("user_id","attempt_id","plan","price_id","customer_id","created_at","session_id"),
+    "pkr_billing_lifecycle_locks": ("user_id","token","lease_until"),
+    "pkr_billing_event_receipts": ("event_id","user_id","event_type","processed_at","lease_token"),
+}
+
+def billing_schema_state(query):
+    # Verify names, exact column shape, primary keys, and uniqueness before use.
+    # No destructive repairs if a partially applied schema is incompatible.
+    expected={name:"table" for name in BILLING_COLUMNS}
+    expected["idx_pkr_billing_receipts_user"]="index"
+    names=",".join("'"+name+"'" for name in expected)
+    actual={row["name"]:row["type"] for row in query("SELECT name,type FROM sqlite_master WHERE name IN ("+names+")")}
+    if any(expected.get(name)!=kind for name,kind in actual.items()):
+        raise Stop("Billing schema contains incompatible objects.")
+    unique={"pkr_billing_checkout_attempts":{("user_id",),("attempt_id",),("session_id",)},
+            "pkr_billing_lifecycle_locks":{("user_id",)},"pkr_billing_event_receipts":{("event_id",)}}
+    for table,columns in BILLING_COLUMNS.items():
+        if table not in actual: continue
+        info=query("PRAGMA table_info('"+table+"')")
+        if tuple(row["name"] for row in info)!=columns or not info or info[0]["pk"]!=1:
+            raise Stop("Billing table columns or primary key differ.")
+        found=set()
+        for idx in query("PRAGMA index_list('"+table+"')"):
+            if idx["unique"]!=1 or idx.get("partial",0)!=0: continue
+            name=idx["name"].replace("'","''")
+            found.add(tuple(row["name"] for row in query("PRAGMA index_info('"+name+"')")))
+        if not unique[table]<=found:
+            raise Stop("Billing table uniqueness constraints missing.")
+        foreign=query("PRAGMA foreign_key_list('"+table+"')")
+        if not any(row["table"]=="users" and row["from"]=="user_id" and row["to"]=="id" and row["on_delete"].upper()=="CASCADE" for row in foreign):
+            raise Stop("Billing table user foreign key missing.")
+    return actual==expected
+
+def rehearse_billing_migrations(conn):
+    query=lambda sql:[dict(zip([c[0] for c in cursor.description],row)) for cursor in [conn.execute(sql)] for row in cursor.fetchall()]
+    before=conn.execute("SELECT id,plan,stripe_customer_id,stripe_subscription_id,plan_expires_at FROM users ORDER BY id").fetchall()
+    billing_schema_state(query)
+    for name in BILLING_MIGRATIONS:
+        sql=(ROOT/name).read_text(encoding="utf-8")
+        conn.executescript(sql)
+        conn.executescript(sql)
+    if not billing_schema_state(query):
+        raise Stop("Billing migration rehearsal incomplete.")
+    if conn.execute("SELECT id,plan,stripe_customer_id,stripe_subscription_id,plan_expires_at FROM users ORDER BY id").fetchall()!=before:
+        raise Stop("Billing rehearsal changed existing entitlements.")
+
 def main():
+    expected_commit=os.environ.get("PKR_EXPECTED_RELEASE_COMMIT","")
+    if not re.fullmatch(r"[a-f0-9]{40}",expected_commit) or command("git","rev-parse","HEAD").strip()!=expected_commit:
+        raise Stop("Exact reviewed production commit is required.")
+    if command("git","status","--porcelain","--untracked-files=no").strip():
+        raise Stop("Production checkout contains unreviewed tracked changes.")
+    if (os.environ.get("GITHUB_REPOSITORY")!="jeemit1-art/pkr-reloaded" or
+        os.environ.get("GITHUB_REF")!="refs/heads/main" or
+        os.environ.get("GITHUB_REF_PROTECTED")!="true" or
+        os.environ.get("GITHUB_SHA")!=expected_commit or
+        command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]):
+        raise Stop("Protected current PKR main required before any production schema change.")
     verify_target()
     preflight_secrets()
+    existing=preservation_baseline(remote_query)
     before = preflight_backup()
+    check_preservation(remote_query,existing)
     applied = pre_migration_schema()
     # Recheck totals immediately before the additive D1 schema change.
     if {t: aggregate(t) for t in before} != before:
@@ -652,8 +764,33 @@ def main():
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during history migration; halted.")
     print("Historical import schema: PRESENT", flush=True)
+    # Additive privacy and indexed alias tables. Alias cutover is separate.
+    if not mobile_schema_state():
+        wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote", "--file", MOBILE_MIGRATION)
+    else:
+        print("Mobile schema already present; skipping migration.",flush=True)
+    if not mobile_schema_state():
+        raise Stop("Mobile migration schema incomplete; Worker not deployed.")
+    if {t: aggregate(t) for t in before} != before:
+        raise Stop("Financial aggregates changed during mobile schema upgrade; halted.")
+    # Both billing tables are required by the candidate webhook route, even
+    # when new checkout stays disabled. Never deploy against missing schema.
+    if not billing_schema_state(remote_query):
+        for name in BILLING_MIGRATIONS:
+            wrangler("d1", "execute", DB, "--config", "wrangler.toml", "--remote", "--file", name)
+    if not billing_schema_state(remote_query):
+        raise Stop("Billing schema incomplete; Worker not deployed.")
+    if {t: aggregate(t) for t in before} != before:
+        raise Stop("Financial aggregates changed during billing schema upgrade; halted.")
+    check_preservation(remote_query,existing)
+    verify_live_storage()
+    # Refuse an outdated queued release before touching Worker code.
+    if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
+        raise Stop("A newer main head exists; re-review before deployment.")
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
-    wrangler("deploy", "--config", "wrangler.toml", "--keep-vars")
+    wrangler("deploy", "--config", "wrangler.toml", "--keep-vars",
+             "--var", "PKR_RELEASE_COMMIT:"+expected_commit,
+             "--var", "PKR_STRIPE_NEW_CHECKOUT_V1:0")
     print("Production Worker deployed.", flush=True)
     # A prior disabled flag can exist; explicitly activate the reviewed release.
     wrangler("secret", "put", "PKR_SETTLEMENT_V2",
@@ -661,8 +798,12 @@ def main():
     print("Settlement V2 secret configured.", flush=True)
     check_api_route()
     check_profile_route()
+    command(sys.executable, "scripts/check-commercial-release.py", "--production-health")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial totals changed during deployment; investigate.")
+    check_preservation(remote_query,existing)
+    verify_live_storage()
+    print("Original production D1/KV and existing account/game/financial record counts preserved.",flush=True)
     print("PRODUCTION SETTLEMENT V2 ROLLOUT: PASS.", flush=True)
     print("No legacy payments were reclassified by this workflow.", flush=True)
     print("Remaining: signed-in payer/recipient notification UAT.", flush=True)
@@ -671,6 +812,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (Stop, OSError, subprocess.TimeoutExpired, sqlite3.Error) as exc:
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, sqlite3.Error) as exc:
         print("DEPLOYMENT STOPPED:", str(exc), file=sys.stderr, flush=True)
         sys.exit(1)

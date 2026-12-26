@@ -28,3 +28,6 @@ for(const name of ['pkr-workspace.css','pkr-tab-contrast.css','pkr-standings-cle
  assert(c.includes('var(--pkr-personal-'),name+' must consume canonical roles');
 }
 console.log('PASS design ownership: one active palette, canonical role consumers, no retired invitation layout');
+
+assert(!fs.existsSync(path.join(app,'pkr-clubhouse.css')),'Retired theme must not remain in the source tree');
+const layout=fs.readFileSync(path.join(app,'layout.tsx'),'utf8');assert(!layout.includes('pkr-clubhouse.css'));

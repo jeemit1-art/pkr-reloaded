@@ -1,5 +1,7 @@
 # PKR — WhatsApp RSVP Board v2 (staging-first)
 
+> Commercial release control (25 December 2026): historical setup/deploy commands below are not current release authority. Direct npm deployment commands now stop; developer DB migration shortcuts are local-only. Use protected exact-source workflows and `docs/PKR_COMMERCIAL_RELEASE.md`. Do not reinitialise existing D1 or connect automatic unguarded Worker deployments.
+
 **Implementation branch:** codex/pkr-production-protection-20261024 (draft PR #1).
 **Production:** NOT AUTHORISED. No production D1 migration, merge, OAuth change or release.
 

@@ -37,7 +37,7 @@ const cases=[];
    const save=async name=>{if([390,1440].includes(width)&&role==='host')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'-'+name+'.png',animations:'disabled'}).catch(()=>{});};
    async function check(name,fn){try{await fn();cases.push({label,name,pass:true});console.log('PASS '+label+' '+name)}catch(e){cases.push({label,name,pass:false,error:e.message});console.log('FAIL '+label+' '+name+': '+e.message.slice(0,700))}}
    async function fits(selector){
-    const g=await page.locator(selector).first().evaluate(e=>{const r=e.getBoundingClientRect(),sidebar=document.querySelector('.pkr-primary-sidebar'),side=sidebar&&getComputedStyle(sidebar).display!=='none'?sidebar.getBoundingClientRect().right:0;return {x:r.left,right:r.right,width:r.width,viewport:innerWidth,side,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth}});
+    const g=await page.locator(selector).first().evaluate(e=>{const r=e.getBoundingClientRect(),sidebar=document.querySelector('.pkr-primary-sidebar:not(.pkr-clubhouse-top)'),side=sidebar&&getComputedStyle(sidebar).display!=='none'?sidebar.getBoundingClientRect().right:0;return {x:r.left,right:r.right,width:r.width,viewport:innerWidth,side,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth}});
     assert(g.scroll<=width+4&&g.body<=width+4,'page overflow '+JSON.stringify(g));
     assert(g.x>=g.side-4&&g.right<=width+4&&g.width>0,'content clipped '+JSON.stringify(g));
    }
@@ -49,8 +49,8 @@ const cases=[];
     assert.equal(await page.locator('.pkr-settings-content').getAttribute('data-active-area'),id);
     await fits('.pkr-settings-workspace');await fits('#settings-panel-'+id);
     const palette=await page.locator('.pkr-organised-account .pkr-primary-page-head').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,pad:parseFloat(getComputedStyle(el).paddingLeft)}));
-    assert.equal(palette.bg,'rgb(24, 36, 58)','Account heading must match the installation slate palette');
-    assert(palette.pad>=16,'Account heading padding was reset');
+    assert.equal(palette.bg,'rgba(0, 0, 0, 0)','Account heading must sit directly on the page');
+    assert.equal(palette.pad,0,'Account heading should align with the settings content');
     const tab=nav.locator('button[aria-current="page"]');
     assert.equal(await tab.getAttribute('aria-controls'),'settings-panel-'+id);
     const rect=await tab.boundingBox();assert(rect&&rect.height>=44,'Settings target undersized');
@@ -81,7 +81,7 @@ const cases=[];
      await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});
      await page.locator('.pkr-payment-balance-panel').waitFor();await page.locator('.pkr-payment-record-panel').waitFor();
      await page.locator('.pkr-gn-payment-search-tools').waitFor();await fits('.pkr-payment-balance-panel');await fits('.pkr-payment-record-panel');
-     assert.equal(await page.locator('.pkr-no-payments-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 36, 58)','Payments hero must match slate');
+     assert.equal(await page.locator('.pkr-no-payments-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','Payments heading must sit directly on the page');
      const scope=page.getByRole('group',{name:'Payment view'});assert.equal(await scope.count(),role==='host'?1:0);
      if(role==='host'){await scope.getByRole('button',{name:'Club payments',exact:true}).click();await scope.locator('button[aria-pressed="true"]').filter({hasText:'Club payments'}).waitFor()}
      const filters=page.getByRole('group',{name:'Payment records'});
@@ -100,8 +100,15 @@ const cases=[];
      await fits('#pkr-settlement');
      assert(await page.getByRole('group',{name:'Filter settlement payment schedule'}).isVisible());
      await save('ledger');await reports.locator('summary').click();
-     await reports.locator('.pkr-insights-players-grid').waitFor();await fits('.pkr-ledger-report-details');
+     await reports.locator('.pkr-insights-balance-summary').waitFor();await fits('.pkr-ledger-report-details');
+     assert.equal(await reports.locator('.pkr-insights-players-grid').count(),0,'Performance reports belong to Results, not the ledger');
      await reports.locator('summary').click();
+     await page.getByRole('button',{name:/Results & history/}).click();
+     await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'Insights',exact:true}).click();
+     await page.getByRole('button',{name:/Detailed club reports/}).click();
+     await page.getByRole('heading',{name:'Detailed club reports'}).waitFor();
+     const performance=page.locator('.pkr-insights-players-grid');await performance.waitFor();await fits('.pkr-ledger-report-details');
+     assert(await performance.getByRole('heading',{name:/Player performance/}).isVisible(),'Player performance must remain accessible');
     });
     if(errors.length){cases.push({label,name:'runtime',pass:false,error:errors.join('; ')});console.log('FAIL '+label+' runtime '+errors.join('; '))}
    }finally{await context.close()}

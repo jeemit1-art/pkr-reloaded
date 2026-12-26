@@ -1,0 +1,63 @@
+name: PKR branded staging compatibility (no deployment)
+on:
+  push:
+    branches: [development/pkr-branded-staging-20261225, development/pkr-branded-stage-package-20261225, release/pkr-store-beta-preflight-20261211]
+permissions:
+  contents: read
+jobs:
+  stage-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Test protected branded rollout without provider credentials
+        run: |
+          python3 frontend/tests/branded-stage-rollout.py
+          python3 worker/scripts/test-offline-staging-deploy.py
+          node frontend/tests/cloudflare-hosted-stage.cjs
+      - name: Verify hosted origin policy, OAuth state and cross-environment isolation
+        working-directory: worker
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+      - name: Verify native application identity and record regressions
+        working-directory: native
+        run: npm test
+  branded-local-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build, exercise and independently restore branded isolated frontend
+        run: bash frontend/scripts/build-cloudflare-candidate.sh branded
+      - name: Retain branded review package only (not accepted by legacy publisher)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-branded-stage-package
+          path: ${{ runner.temp }}/pkr-cloudflare-stage-package-branded
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain non-secret branded local test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-branded-stage-review
+          path: ${{ runner.temp }}/pkr-cloudflare-review-branded
+          retention-days: 14
+          if-no-files-found: ignore

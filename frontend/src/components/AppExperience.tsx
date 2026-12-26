@@ -1,4 +1,5 @@
 'use client';
+import NotificationCentre from '@/components/NotificationCentre';
 
 import {useEffect,useState,type ReactNode} from 'react';
 import {usePathname} from 'next/navigation';
@@ -9,7 +10,6 @@ import RoomExperienceTheme from '@/components/RoomExperienceTheme';
 import {AppUpdateContext,useAppUpdateState} from '@/components/AppUpdateContext';
 import InstalledPageScroll from '@/components/InstalledPageScroll';
 import {PersonalAppearanceProvider} from '@/components/PersonalAppearance';
-import NotificationCentre from '@/components/NotificationCentre';
 import LiveNotificationBanner from '@/components/LiveNotificationBanner';
 
 export default function AppExperience({children}:{children:ReactNode}){

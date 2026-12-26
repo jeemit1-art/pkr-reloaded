@@ -49,7 +49,7 @@ async function main(){
     const assetRelease=generate(temporary);assert.notEqual(assetRelease,cssRelease);
     for(const file of ['.env.local','.git/HEAD','node_modules/example.js','.next/server/page.js',
       'tests/fixture.json','artifacts/test.png','src/.env.local','public/.env','src/lib/app-version.generated.json',
-      'public/app-version.json','public/design-version.json','src/app/pkr-theme-a.css'])write(file,'excluded synthetic content');
+      'public/app-version.json','public/design-version.json','public/release-proof.json','src/app/pkr-theme-a.css'])write(file,'excluded synthetic content');
     assert.equal(releaseVersion(temporary),assetRelease,'Secrets, build outputs and test fixtures are excluded');
     assert.equal(generate(temporary),assetRelease);
     assert.equal(generate(temporary),assetRelease,'Regeneration must remain stable after replacing generated files');
