@@ -675,7 +675,7 @@ export default function EventPage() {
                   Existing player unable to log in?
                 </summary>
                 <p style={{fontSize:12,color:'var(--ivory)',lineHeight:1.65,marginTop:10}}>
-                  Find their existing entry in <strong>Your private contacts</strong> below and select <strong>Recover access</strong>.
+                  Find their existing entry in <strong>Invitation activity</strong> below and select <strong>Recover access</strong>.
                   Send their personal WhatsApp recovery link and approve their request in the Members requests area.
                   This restores their original PKR account, history and settlements.
                 </p>
@@ -732,10 +732,10 @@ export default function EventPage() {
                     // Roster membership, not a stale invite flag, determines Joined.
                     const joined=contact.returning===undefined&&!!contact.user_id&&(event.members||[]).some((member:any)=>member.id===contact.user_id);
                     return {...contact,status:joined?'joined':contact.status};
-                  }).filter(contact=>section==='joined'?contact.status==='joined':section==='former'?contact.status==='removed':contact.status!=='joined'&&contact.status!=='removed');
-                  if(!contacts.length||v5InviteFilter==='active'&&section!=='outstanding'||v5InviteFilter==='closed'&&section==='outstanding')return null;
-                  return <section key={section} aria-label={section==='joined'?'Joined players':section==='former'?'Former members':'Outstanding invitations'} style={{marginTop:14}}>
-                  <h3 style={{fontSize:14,fontWeight:800,marginBottom:6,color:'var(--white)'}}>{section==='joined'?'Joined players':section==='former'?'Former members':'Outstanding invitations'} · {contacts.length}</h3>
+                  }).filter(contact=>{const closed=['joined','removed','expired'].includes(contact.status);return v5InviteFilter==='all'||(v5InviteFilter==='closed'?closed:!closed);}).filter(contact=>section==='joined'?contact.status==='joined':section==='former'?contact.status==='removed'||contact.status==='expired':!['joined','removed','expired'].includes(contact.status));
+                  if(!contacts.length)return null;
+                  return <section key={section} aria-label={section==='joined'?'Joined players':section==='former'?'Closed invitations':'Outstanding invitations'} style={{marginTop:14}}>
+                  <h3 style={{fontSize:14,fontWeight:800,marginBottom:6,color:'var(--white)'}}>{section==='joined'?'Joined players':section==='former'?'Closed invitations':'Outstanding invitations'} · {contacts.length}</h3>
                   {contacts.map(contact=><div key={contact.id} className="v5-invite-row">
                   <div className="v5-invite-identity"><span className="v5-invite-avatar" aria-hidden="true">{contact.display_name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><div><strong>{contact.display_name}</strong>
                     <div style={{fontSize:11,color:'var(--muted)'}}>{contact.phone} · {contact.status==='joined'?'Joined'
@@ -743,7 +743,7 @@ export default function EventPage() {
                       :contact.status==='awaiting_host_approval'?'Waiting for host approval'
                       :contact.status==='removed'?'Access removed — original account retained'
                       :contact.status==='expired'?'Invitation expired — send a fresh link'
-                       :'Invitation sent — not yet joined'}</div>
+                       :'Personal link created — not yet joined'}</div>
                   </div></div>
                   {contact.status!=='joined'&&!contact.user_id&&<button type="button" className="btn btn-outline"
                     style={{fontSize:10,padding:'7px 9px'}} disabled={phoneBusy}

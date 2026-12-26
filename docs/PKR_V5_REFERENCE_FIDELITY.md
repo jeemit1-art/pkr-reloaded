@@ -1,0 +1,9 @@
+# Approved V5 reference correction
+
+Exact reference: pkr-powerplay-experience-v5.html, SHA-256 470bd920268f20cb79681223c783eaccedc6d3366a79a377b2b6c0d263d981cf. Prior deployed release 7628cb0e8d0fb3607e8587f61073192b4197c63f was rejected for visual fidelity despite regression success.
+
+This candidate replaces the shell and Home composition using the reference dimensions, artwork and palette. It introduces the reference game feature, Results overview and cumulative graph, payment balance, invitation centre, desktop live console composition, account, calendar and profile treatment. Native semantic tokens are aligned with the approved palette. All existing real-record readers, underlying-record access, game engine action IDs, permission checks, entitlement checks and payment/settlement operations are retained. No fixture records are shipped as application data. No API, billing, database or production release changes.
+
+Differences that require validation: the existing native/desktop breakpoint is retained for safe shell offsets; real record completeness and permissions determine available cards and actions. The live table retains its engine and fixed screen; compact devices retain the existing dock. Existing account/device, calendar and saved-game controls are not replaced with simulated reference features. Native physical-device parity and actual hosted authenticated acceptance remain outstanding.
+
+Release gate: build, complete existing browser regressions, reference-specific screenshots and measurements, side-by-side review against the original HTML at matched viewports, native typecheck and bundle verification, then explicit owner visual acceptance. A green build alone is not visual parity. Never promote this draft or change production without those gates.

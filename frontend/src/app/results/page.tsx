@@ -137,8 +137,10 @@ export default function ResultsPage(){
    let value=0;
    for(let offset=0;offset<settled.length;offset+=4){
     if(controller.signal.aborted)return;
-    const part=await Promise.all(settled.slice(offset,offset+4).map(g=>api.games.get(g.id,{signal:controller.signal,cache:'no-store'})));
-    for(const game of part){
+    const batch=settled.slice(offset,offset+4);
+    const part=await Promise.all(batch.map(g=>api.games.get(g.id,{signal:controller.signal,cache:'no-store'})));
+    for(const [i,game] of part.entries()){
+     if(game.id!==batch[i].id)throw Error('Saved game identity mismatch');
      if(game.event_id!==selected||game.status!=='settled'||!Array.isArray(game.players)||!game.players.length)throw Error('Incomplete saved game');
      if(new Set(game.players.map(p=>p.user_id)).size!==game.players.length)throw Error('Duplicate saved identity');
      for(const player of game.players){const record=profileRecord(game,player);if(!record||record.buyIn===null||!Number.isSafeInteger(value+record.buyIn))throw Error('Incomplete saved buy-ins');value+=record.buyIn}

@@ -1,0 +1,135 @@
+name: PKR approved V5 reference fidelity and native verification
+on:
+  push:
+    branches: [development/pkr-v5-reference-fidelity-20261227]
+permissions:
+  contents: read
+jobs:
+  first-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Enforce staging-only source scope
+        run: |
+          git diff --name-only 7628cb0e8d0fb3607e8587f61073192b4197c63f HEAD > /tmp/pkr-changes
+          if grep -Ev '^(frontend/|native/src/(theme-tokens\.ts|theme\.tsx|NativeWorkspace\.tsx)$|native/tests/theme\.test\.mjs$|docs/PKR_V5_REFERENCE_FIDELITY.md$|\.github/workflows/(reference-v5-fidelity|responsive-browser)\.yml$)' /tmp/pkr-changes; then exit 1; fi
+          if grep -E '^frontend/src/lib/(api|billing-journey|use-game-host-role|workspace-route)\.ts$|^frontend/src/components/StartGameButton.tsx$' /tmp/pkr-changes; then exit 1; fi
+          test ! -e frontend/src/app/pkr-clubhouse.css
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+        working-directory: frontend
+      - name: Prepare Chromium and WebKit
+        working-directory: frontend
+        run: |
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then sudo mv "$source" "$source.disabled"; fi
+          done
+          npx playwright install --with-deps chromium webkit
+      - name: Start isolated synthetic preview
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 >/tmp/pkr-product-rebuild.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-product-rebuild.log
+          exit 1
+      - name: First vertical-slice acceptance
+        working-directory: frontend
+        run: |
+          failed=0
+          for suite in reference-v5-fidelity powerplay-v5-browser scheduled-game-start-browser games-archive smart-host-browser room-member-profiles room-player-merge; do
+            node tests/$suite.cjs || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: product-rebuild-actual-screens
+          path: |
+            frontend/artifacts/
+            artifacts/member-profiles/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  native-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Test native records with fictional data (no API or credentials)
+        working-directory: native
+        run: npm test
+      - name: Verify committed reviewed native dependency lock
+        working-directory: native
+        run: bash scripts/prepare-reviewed-lock.sh
+      - name: Clean install from reviewed lock
+        working-directory: native
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
+      - name: Verify installed Expo SDK dependencies
+        working-directory: native
+        run: npx --no-install expo install --check
+      - name: Type-check genuine React Native screens
+        working-directory: native
+        run: npm run typecheck
+      - name: Native dependency security check
+        working-directory: native
+        run: npm audit --omit=dev --audit-level=high
+      - name: Validate app config (no signing)
+        working-directory: native
+        run: npx --no-install expo config --type public --json > "${RUNNER_TEMP}/pkr-native-public-config.json"
+      - name: Build iOS JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform ios --output-dir "${RUNNER_TEMP}/pkr-native-ios" --clear
+      - name: Build Android JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform android --output-dir "${RUNNER_TEMP}/pkr-native-android" --clear
+      - name: Verify source and record unsigned bundle evidence
+        working-directory: native
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/native-build-evidence.mjs bundles "$RUNNER_TEMP/pkr-native-bundle-evidence.json" "$RUNNER_TEMP/pkr-native-ios" "$RUNNER_TEMP/pkr-native-android"
+      - name: Retain unsigned bundle evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-unsigned-bundle-evidence
+          path: ${{ runner.temp }}/pkr-native-bundle-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain committed dependency lock for build evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-reviewed-dependency-lock
+          path: native/package-lock.json
+          retention-days: 14
+          if-no-files-found: error

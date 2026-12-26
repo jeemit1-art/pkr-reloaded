@@ -297,7 +297,7 @@ export default function PlayPage() {
       <style>{getApprovedTableChromeCSS()}</style>
 
       {/* ── GAME SCREEN ── */}
-      <div id="gameScreen" className="screen pkr-casino-live-table">
+      <div id="gameScreen" className="screen pkr-casino-live-table v5-live-workspace">
         {quickBankHint!==null&&<div className="pkr-quick-buyin-hint" role="status"
           style={{padding:'12px 16px',margin:'9px 12px',border:'1px solid #8e7136',borderRadius:12,
             background:'#302819',color:'#f4db9b',display:'flex',gap:10,alignItems:'center',justifyContent:'space-between'}}>
@@ -364,7 +364,8 @@ export default function PlayPage() {
           </div>
         </AppDialog>}
 
-        {/* Bank Bar */}
+        {/* One canonical bank summary: the legacy engine still updates its existing IDs. */}
+        <div className="v5-live-bank-heading"><h2>Bank reconciliation</h2><p>Review recorded buy-ins, cash-outs and the bank.</p></div>
         <div className="bank-bar pkr-mockup-bank pkr-bank-quickbar" id="bankBar" role="button" tabIndex={0}
           aria-label="Toggle bank summary details" aria-expanded={false}
           onClick={() => (window as any).toggleBank?.()}
@@ -414,6 +415,7 @@ export default function PlayPage() {
           </div>
         </div>
 
+        <div className="v5-live-actions-heading"><h2>Host actions</h2><p>All game and settlement controls remain connected to this live table.</p></div>
         {/* Bottom Tab Bar */}
         <div className="game-tabs pkr-approved-game-dock" aria-label="Game actions">
           <button className="game-tab" id="publishBtn" onClick={() => (window as any).openPublish?.()}><span className="game-tab-icon" aria-hidden="true"><span className="pkr-game-night-classic-icon">⇧</span><svg className="pkr-game-night-icon" style={{display:'none'}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7"/></svg></span><span>Share</span></button>

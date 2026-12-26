@@ -50,7 +50,7 @@ export default function SchedulePage(){
      .toLocaleLowerCase().includes(search.toLocaleLowerCase().trim()))
  ).sort((a,b)=>(isLiveGame(b.game)?1:0)-(isLiveGame(a.game)?1:0)||a.game.scheduled_at-b.game.scheduled_at),[items,roomId,filter,search]);
 
- return <main className={'pkr-schedule-page '+workspace.root} data-workspace="calendar">
+ return <main className={'pkr-schedule-page v5-reference v5-schedule '+workspace.root} data-workspace="calendar">
    <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
    <header className={workspace.section}><WorkspaceHeading title="Game calendar" description="View upcoming and live games. Open a game to manage attendance or access the table."/>
      <div className="pkr-schedule-counts">

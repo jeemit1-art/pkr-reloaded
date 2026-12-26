@@ -138,7 +138,7 @@ export default function PersistentNavigation(){
  const accountInitials=(account?.name||'Account').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
  const themeLabel='Display mode: '+modeLabel+'. Switch to '+(nextMode==='system'?'Follow device':nextMode);
  const logo=(mobile=false)=><><img src="/brand/pkr-powerplay-wordmark-compact.svg" width={1110} height={385} className={'pkr-powerplay-lockup '+(mobile?'pkr-powerplay-lockup--mobile':'pkr-powerplay-lockup--sidebar')+' pkr-powerplay-on-dark'} alt="PKR Power Play"/><img src="/brand/pkr-powerplay-wordmark-compact-light.svg" width={1110} height={385} className={'pkr-powerplay-lockup '+(mobile?'pkr-powerplay-lockup--mobile':'pkr-powerplay-lockup--sidebar')+' pkr-powerplay-on-light'} alt="PKR Power Play"/></>;
- const accountButton=(mobile=false)=><button type="button" className={mobile?'pkr-primary-account v5-account':'v5-account'} aria-label={mobile?'Account, notifications and installation':'Account and notification settings'} onClick={()=>navigate('/account')}>
+ const accountButton=(mobile=false)=><button type="button" className={mobile?'pkr-primary-account v5-account':'v5-account'} aria-label={mobile?'Account, notifications and installation':'Open my account'} onClick={()=>navigate('/account')}>
   <span className="v5-account-avatar" aria-hidden="true">{account?.avatar_url?<img src={account.avatar_url} alt="" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display='none'}}/>:null}<span>{accountInitials}</span></span>
   {!mobile&&<span className="v5-account-copy"><strong>{account?.name||'Account'}</strong><small>{roleLabel} account</small></span>}
  </button>;
