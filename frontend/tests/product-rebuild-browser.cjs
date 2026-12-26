@@ -33,7 +33,10 @@ const out='artifacts/product-rebuild';fs.mkdirSync(out,{recursive:true});
   await page.screenshot({path:out+'/'+label+'-games.png',fullPage:true,animations:'disabled'});
   await root.getByRole('button',{name:'View game history',exact:true}).click();await root.getByTestId('games-history-workspace').waitFor();
   await page.screenshot({path:out+'/'+label+'-history.png',fullPage:true,animations:'disabled'});
-  await page.goto(BASE+'/dashboard?home=night',{waitUntil:'domcontentloaded'});await page.getByTestId(role==='host'?'private-club-host-home':'private-club-player-home').waitFor();
+  await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});const home=page.getByTestId(role==='host'?'private-club-host-home':'private-club-player-home');await home.waitFor();
+  assert.equal(await home.getByRole('heading',{name:'Home',exact:true}).count(),1);assert.equal(await page.locator('.pkr-privateclub-original-host,.gn-player-next').count(),0,'No duplicate schedule implementation');
+  if(role==='host'){await home.getByRole('button',{name:'Full dashboard',exact:true}).click();await page.getByTestId('dual-dashboard').waitFor();await page.getByRole('button',{name:'Back to Home overview',exact:true}).click();await home.waitFor();}else{await page.getByTestId('my-session-record').waitFor();assert(await page.getByRole('region',{name:'My settlement payments'}).isVisible());}
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+3),'Home overflow');
   await page.screenshot({path:out+'/'+label+'-home.png',fullPage:true,animations:'disabled'});
   assert.deepEqual(errors,[]);console.log('PASS '+label,JSON.stringify(geometry));
  }catch(e){failures.push(label+': '+e.message);await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{})}finally{await context.close()}

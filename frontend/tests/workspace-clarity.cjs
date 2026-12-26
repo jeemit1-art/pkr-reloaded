@@ -15,9 +15,14 @@ assert.equal(go('Games','x/y','/events/old','games','?tab=night'),'/events/x%2Fy
 const games=read('src/components/PrivateClubGamesLobby.tsx'),home=read('src/components/PrivateClubHostHome.tsx'),results=read('src/components/PrivateClubResultsHero.tsx');
 assert(games.includes('<WorkspaceHeading title="Games"')&&games.includes('StartGameButton')&&games.includes("p.view==='current'")&&games.includes("p.onView('history')")&&read('src/components/GamesSectionTabs.tsx').includes("id:'history'")&&games.includes('Manage game')&&games.includes('compact completed={completed}'));
 assert(!games.includes('pkr-cf-hero-metrics')&&!games.includes('pkr-pc-lobby-bottom-actions'));
-assert(home.includes('pkr-no-hero')&&home.includes('p.room.name')&&home.includes('p.onPayments')&&home.includes('p.onResults')&&home.includes('p.onRsvp'));
+assert(home.includes('data-workspace="host-home"')&&home.includes('p.room.name')&&home.includes('p.onPayments')&&home.includes('p.onResults')&&home.includes('p.onRsvp'));
 assert(!results.includes('pkr-pc-results-podium')&&results.includes('Completed games')&&results.includes('Ranked players'));
 assert(read('src/app/events/[id]/page.tsx').includes('pkr-host-tools-disclosure'));
 assert(read('src/app/insights/page.tsx').includes('!paymentsFocus&&<section className="pkr-vnext-card pkr-insights-trend"'));
 assert(!read('src/app/pkr-privateclub.css').includes(':has(.pkr-pc-new-games) .pkr-app.pkr-event .pkr-section-tabs'),'Canonical Games tabs must not be hidden');
 console.log('PASS single workspace ownership, scoped club navigation and retained start/history/payment access');
+
+const dual=read('src/components/RoomDashboardDual.tsx'),player=read('src/components/PlayerRoomDashboard.tsx');
+assert(!dual.includes('pkr-privateclub-original-host')&&!player.includes('className="gn-player-next"'),'No duplicate hidden Home session surfaces');
+assert(dual.includes('Back to Home overview')&&dual.includes("stored==='full'?'full':'night'"),'Explicit full dashboard preference preserved and reversible');
+assert(player.includes('<PlayerGameNightAccess')&&player.includes('<PlayerSessionCard')&&player.includes('My settlement payments'),'Player RSVP, underlying records and payment controls retained');

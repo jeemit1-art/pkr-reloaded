@@ -1,66 +1,59 @@
 'use client';
 import type {ComponentProps} from 'react';
-import PkrGlyph from '@/components/PkrGlyph';
-import PkrBrandMark from '@/components/PkrBrandMark';
 import type GameNightHostHome from '@/components/GameNightHostHome';
+import RecordMetric from '@/components/RecordMetric';
+import PkrGlyph from '@/components/PkrGlyph';
+import {WorkspaceHeading,WorkspaceSection,WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
+import styles from './ProductWorkspace.module.css';
 
 type Props=ComponentProps<typeof GameNightHostHome>;
 const zone='Australia/Brisbane';
-const datePart=(value:number,options:Intl.DateTimeFormatOptions)=>new Date(value*1000).toLocaleDateString('en-AU',{...options,timeZone:zone});
-const hour=(value:number)=>new Date(value*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:zone});
+const datePart=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:zone});
+const hour=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{timeZone:zone,hour:'numeric',minute:'2-digit'});
 
-/** PKR / The Night Is On. All game, RSVP and payment information comes from the live record. */
+/** One decision-focused host Home. Record details and permissions still come
+ * from the existing dashboard controller. A partial ledger is not a zero balance. */
 export default function PrivateClubHostHome(p:Props){
  const game=p.featured;
- const done=game?.status==='settled'||game?.status==='completed';
  const live=!!p.active;
- const date=game?datePart(game.scheduled_at,{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'Not scheduled';
- const confirmed=p.attendanceState==='ready'&&!done;
- const primary=live?'OPEN LIVE TABLE':game?'VIEW GAME NIGHT':p.canManageGames?'SCHEDULE YOUR GAME':'GAME CALENDAR';
- const goPrimary=game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar;
- return <section className="pkr-privateclub-home pkr-no-host" data-testid="private-club-host-home" aria-label="PKR game night host home">
-  <header className="pkr-no-hero pkr-no-host-hero">
-   <span className="pkr-no-hero-cut" aria-hidden="true"/>
-   <div className="pkr-no-hero-meta"><span>PKR / YOUR PRIVATE GAME CLUB</span><span className="pkr-no-role">HOST</span></div>
-   <span className="pkr-no-hero-kicker">{live?'LIVE TABLE':game?'UPCOMING GAME':'YOUR NEXT GAME NIGHT'}</span>
-   <h1>THE NIGHT <em>IS ON.</em></h1>
-   <p>{live?'Your table is in play.':game?'Prepare for your next session.':'Your crew. Your table. Your night.'}</p>
-   <div className="pkr-no-hero-actions">
-    <button type="button" className="pkr-no-hero-cta" onClick={goPrimary}>{primary}<PkrGlyph name="chevron-right" size={21}/></button>
-    {game&&<span className="pkr-no-hero-foot">{confirmed?p.going.length+' confirmed RSVPs':live?'Game in progress':'Session details ready'}</span>}
-   </div>
-  </header>
-  <div className="pkr-no-section-heading"><span>YOUR CLUB</span><h2>{p.room.name}</h2><p>Everything for the next game, in one place.</p></div>
-  <section className="pkr-no-next-ticket" aria-label={game?'Next game details':'Next game'}>
-   <div className="pkr-no-ticket-intro"><span>01 / GAME NIGHT PASS</span><PkrBrandMark className="pkr-no-ticket-mark"/></div>
-   <div className="pkr-no-ticket-info">
-    <div className="pkr-no-ticket-date"><strong>{game?datePart(game.scheduled_at,{day:'2-digit'}):'--'}</strong><span>{game?datePart(game.scheduled_at,{month:'short'}).toUpperCase():'TBA'}</span></div>
-    <div className="pkr-no-ticket-copy"><h3>{live?'Game in progress':game?'Next game night':'No game scheduled'}</h3>
-     <p><PkrGlyph name="clock" size={16}/>{game?hour(game.scheduled_at)+' · '+date:'Schedule a game to bring your crew together'}</p>
-     {game?.location&&<p><PkrGlyph name="map-pin" size={16}/>{game.location}</p>}
-     {confirmed&&<span className="pkr-no-confirmed">{p.going.length} confirmed{Number.isFinite(game?.seats)&&game!.seats>0?' / '+game!.seats+' seats':''}</span>}
+ const done=game?.status==='settled'||game?.status==='completed';
+ const attendanceReady=!!game&&p.attendanceState==='ready'&&!done;
+ const paymentReady=p.paymentState==='ready';
+ const paymentPartial=p.paymentState==='partial';
+ const paymentCaption=paymentReady?(p.payments.length?'Outstanding records':'No outstanding records'):paymentPartial?'Partial history — review records':p.paymentState==='loading'?'Checking records…':'Records unavailable';
+ return <section className={styles.root} data-testid="private-club-host-home" data-workspace="host-home" aria-label="PKR game night host home">
+  <WorkspaceHeading title="Home" description={p.room.name+' · '+(p.room.role==='cohost'?'Co-host':'Host')} actions={<WorkspaceAction kind="quiet" icon="refresh" onClick={p.onRefresh} disabled={p.refreshing}>{p.refreshing?'Refreshing…':'Refresh club information'}</WorkspaceAction>}/>
+  {p.refreshError&&<p className={styles.notice} role="alert">{p.refreshError}</p>}
+  <WorkspaceSection title={live?'Live game':done?'Saved game':'Next game'}>
+   <article className={styles.feature+' '+styles.homeFeature} aria-label={game?'Next game details':'Next game'} aria-busy={p.refreshing}>
+    <div className={styles.featureHead}><span className={styles.featureLabel}>{live?'LIVE NOW':done?'SAVED SESSION':game?'SCHEDULED':'YOUR NEXT POKER NIGHT'}</span><PkrGlyph name="spade" size={26}/></div>
+    {game?<div className={styles.sessionInfo}>
+      <div className={styles.date} aria-hidden="true"><strong>{datePart(game.scheduled_at,{day:'2-digit'})}</strong><small>{datePart(game.scheduled_at,{month:'short'})}</small></div>
+      <div><h3 className={styles.homeTitle}>{game.location?.trim()||p.room.name}</h3><div className={styles.details}>{datePart(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'})} · {hour(game.scheduled_at)}</div>
+       {!done&&game.seats>0&&<div className={styles.featureRecords}><RecordMetric bare request={{kind:'seats',title:'Table seats',gameId:game.id}}>{game.seats} seats</RecordMetric>{attendanceReady&&<><RecordMetric bare request={{kind:'rsvps',title:'Confirmed RSVPs',gameId:game.id,filter:'yes'}}>{p.going.length} confirmed</RecordMetric><RecordMetric bare request={{kind:'players',title:'Seated players',gameId:game.id,filter:'seated'}}>{p.seated} assigned</RecordMetric></>}</div>}
+       {!done&&!attendanceReady&&<p className={styles.featureCaption}>{p.attendanceState==='unavailable'?'Attendance unavailable. Review RSVPs to retry.':'Checking attendance…'}</p>}
+      </div>
+     </div>:<div><h3 className={styles.homeTitle}>{p.refreshing?'Checking your schedule…':p.refreshError?'Schedule unavailable':'No game scheduled'}</h3><p className={styles.featureCaption}>{p.refreshError?'Refresh to check the saved schedule.':p.refreshing?'Loading saved games.':'Schedule a game to invite your players.'}</p></div>}
+    <div className={styles.actions}>
+     <WorkspaceAction kind="primary" icon={live?'table':'schedule'} onClick={game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar} disabled={!game&&p.refreshing}>{live?'Open live table':done?'View game results':game?'View game details':p.canManageGames?'Schedule game':'View calendar'}</WorkspaceAction>
+     {game&&!done&&<WorkspaceAction onClick={p.onRsvp} icon="members">RSVPs &amp; seats</WorkspaceAction>}
+     {game&&!done&&<WorkspaceAction onClick={p.onSharing} icon="share">Share game</WorkspaceAction>}
     </div>
+   </article>
+  </WorkspaceSection>
+  <WorkspaceSection title="Payments to review">
+   <button type="button" className={styles.homeRecord} onClick={p.onPayments} aria-label="View underlying records: Outstanding payments"><span><small>Outstanding payments</small><strong>{paymentReady||paymentPartial&&p.payments.length>0?p.paymentLabel:'—'}</strong><small>{paymentCaption}</small></span><PkrGlyph name="chevron-right" size={20}/></button>
+  </WorkspaceSection>
+  <WorkspaceSection title="Club tools">
+   <div className={styles.homeLinks}>
+    {p.canManageGames&&game&&<WorkspaceAction icon="schedule" onClick={p.onSchedule}>Schedule game</WorkspaceAction>}
+    <WorkspaceAction icon="members" onClick={p.canInvite?p.onInvite:p.onMembers}>{p.canInvite?'Invite players':'Club players'}</WorkspaceAction>
+    <WorkspaceAction icon="trophy" onClick={p.onResults}>Club results</WorkspaceAction>
+    <WorkspaceAction icon="schedule" onClick={p.onCalendar}>Calendar</WorkspaceAction>
+    {p.canManageGames&&game&&!done&&<WorkspaceAction icon="settings" onClick={p.onRsvpSettings}>RSVP settings</WorkspaceAction>}
+    <WorkspaceAction icon="qr" onClick={p.onScan}>Scan invitation</WorkspaceAction>
+    <WorkspaceAction icon="grid" onClick={p.onAppearance}>Full dashboard</WorkspaceAction>
    </div>
-   <div className="pkr-no-ticket-footer">
-    <button type="button" onClick={game?p.onRsvp:p.onCalendar}><PkrGlyph name="members" size={18}/>{game?'RSVPs & seats':'Calendar'}</button>
-    <button type="button" onClick={game?p.onSharing:p.onInvite}><PkrGlyph name="share" size={18}/>Share</button>
-   </div>
-  </section>
-  <div className="pkr-no-stats" aria-label="Club at a glance">
-   <button type="button" onClick={p.onRsvp} className="pkr-no-stat"><span>RSVPs</span><strong>{confirmed?p.going.length:'—'}</strong><small>{confirmed?'Going to next game':'View attendance'}</small></button>
-   <button type="button" onClick={p.onPayments} className="pkr-no-stat"><span>PAYMENTS</span><strong>{p.paymentState==='ready'?p.payments.length:'—'}</strong><small>Review records</small></button>
-   <button type="button" onClick={p.onResults} className="pkr-no-stat"><span>RESULTS</span><strong><PkrGlyph name="trophy" size={28}/></strong><small>Club leaderboard</small></button>
-  </div>
-  <section className="pkr-no-tools" aria-label="Host shortcuts">
-   <div className="pkr-no-section-heading pkr-no-section-heading-small"><span>HOST CONTROLS</span><h2>Keep the night moving.</h2></div>
-   <div className="pkr-no-tools-grid">
-    <button type="button" onClick={p.canManageGames?p.onSchedule:p.onCalendar}><PkrGlyph name="schedule" size={22}/><span>{p.canManageGames?'Host a game':'Calendar'}</span><PkrGlyph name="chevron-right" size={17}/></button>
-    <button type="button" onClick={p.canInvite?p.onInvite:p.onSharing}><PkrGlyph name={p.canInvite?'user-add':'share'} size={22}/><span>{p.canInvite?'Invite players':'Share club'}</span><PkrGlyph name="chevron-right" size={17}/></button>
-    <button type="button" onClick={p.onPayments}><PkrGlyph name="settle" size={22}/><span>Settlement records</span><PkrGlyph name="chevron-right" size={17}/></button>
-    <button type="button" onClick={p.onAppearance}><PkrGlyph name="grid" size={22}/><span>Full dashboard</span><PkrGlyph name="chevron-right" size={17}/></button>
-   </div>
-   {p.refreshError&&<p className="pkr-no-error" role="alert">{p.refreshError}</p>}
-   <button type="button" className="pkr-no-refresh" onClick={p.onRefresh} disabled={p.refreshing}>{p.refreshing?'Refreshing club…':'Refresh club information'}</button>
-  </section>
+  </WorkspaceSection>
  </section>;
 }

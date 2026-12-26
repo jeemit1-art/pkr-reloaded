@@ -1,35 +1,37 @@
 'use client';
 import PkrGlyph from '@/components/PkrGlyph';
-import PkrBrandMark from '@/components/PkrBrandMark';
 import type {Event,Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
-type Props={room:Event;next:Game|null;loading:boolean;error:string;onGame:()=>void;onRsvp:()=>void;onCalendar:()=>void;onResults:()=>void;onPayments:()=>void;onMembers:()=>void};
-const datePart=(t:number,options:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...options,timeZone:'Australia/Brisbane'});
-const hour=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
-/** The approved club pass and upcoming-game design, driven by real records. */
+import {WorkspaceHeading,WorkspaceSection,WorkspaceAction} from '@/components/ProductWorkspace';
+import styles from './ProductWorkspace.module.css';
+
+type Props={room:Event;next:Game|null;loading:boolean;error:string;upcomingCount:number;onGame:()=>void;onLive:()=>void;onRsvp:()=>void;onCalendar:()=>void;onGames:()=>void;onRefresh:()=>void;onResults:()=>void;onPayments:()=>void;onMembers:()=>void};
+const datePart=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
+const hour=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{timeZone:'Australia/Brisbane',hour:'numeric',minute:'2-digit'});
+/** Single player session summary. Keep the existing RSVP and personal record
+ * components below this overview; never duplicate their controls or state. */
 export default function PrivateClubPlayerHome(p:Props){
- const game=p.next;const live=!!game&&isLiveGame(game);
- return <section className="pkr-privateclub-player pkr-no-player" data-testid="private-club-player-home" aria-label="PKR player home">
-  <header className="pkr-no-player-pass">
-   <span className="pkr-no-pass-cut" aria-hidden="true"/>
-   <div className="pkr-no-player-pass-top"><span>YOUR CLUB PASS</span><PkrBrandMark className="pkr-no-pass-mark"/></div>
-   <h1>{p.room.name}</h1><span className="pkr-no-pass-level">PKR / CLUB MEMBER</span>
-  </header>
-  <div className="pkr-no-section-heading pkr-no-section-heading-player"><span>THE NIGHT IS ON.</span><h2>Your next game</h2></div>
-  <section className="pkr-no-player-next" aria-label="Your next scheduled poker game">
-   <div className="pkr-no-player-next-top"><span>GAME NIGHT</span>{live&&<strong>LIVE NOW</strong>}</div>
-   <h3>{game?datePart(game.scheduled_at,{weekday:'long',day:'numeric',month:'long'}):p.loading?'Checking the schedule…':p.error?'Schedule unavailable':'Nothing on the calendar yet'}</h3>
-   {game&&<p><PkrGlyph name="clock" size={17}/>{hour(game.scheduled_at)}{game.location?' · '+game.location:''}</p>}
-   {!game&&<p>{p.error||'Your host will schedule the next session.'}</p>}
-   <div className="pkr-no-player-next-actions">
-    <button type="button" className="pkr-no-player-primary" onClick={game?(live?p.onGame:p.onRsvp):p.onCalendar}>{game?(live?'VIEW LIVE GAME':'MY RSVP'):'VIEW CALENDAR'}<PkrGlyph name="chevron-right" size={18}/></button>
-    <button type="button" className="pkr-no-player-secondary" onClick={game?p.onGame:p.onCalendar}>{live?'VIEW LIVE GAME':game?'GAME DETAILS':'ALL GAMES'}</button>
-   </div>
-  </section>
-  <div className="pkr-no-player-links" aria-label="Player shortcuts">
-   <button type="button" onClick={p.onResults}><PkrGlyph name="trophy" size={22}/><span>My club results</span><PkrGlyph name="chevron-right" size={18}/></button>
-   <button type="button" onClick={p.onPayments}><PkrGlyph name="settle" size={22}/><span>My payment records</span><PkrGlyph name="chevron-right" size={18}/></button>
-   <button type="button" onClick={p.onMembers}><PkrGlyph name="members" size={22}/><span>Club players</span><PkrGlyph name="chevron-right" size={18}/></button>
+ const game=p.next,live=!!game&&isLiveGame(game);
+ return <section className={styles.root} data-testid="private-club-player-home" data-workspace="player-home" aria-label="PKR player home">
+  <WorkspaceHeading title="Home" description={p.room.name+' · Player'} actions={<WorkspaceAction kind="quiet" icon="refresh" onClick={p.onRefresh} disabled={p.loading} aria-label={p.loading?'Refreshing game':'Refresh game'}>{p.loading?'Updating…':'Refresh'}</WorkspaceAction>}/>
+  <WorkspaceSection title={live?'Your live game':'Your next game'}>
+   <article className={styles.feature+' '+styles.homeFeature} aria-label="Your next scheduled poker game" aria-busy={p.loading}>
+    <div className={styles.featureHead}><span className={styles.featureLabel}>{live?'LIVE NOW':game?.status==='lobby'?'LOBBY OPEN':game?'SCHEDULED':'YOUR GAME NIGHT'}</span><PkrGlyph name="spade" size={26}/></div>
+    {game?<div className={styles.sessionInfo}><div className={styles.date} aria-hidden="true"><strong>{datePart(game.scheduled_at,{day:'2-digit'})}</strong><small>{datePart(game.scheduled_at,{month:'short'})}</small></div><div><h3 className={styles.homeTitle}>{game.location?.trim()||p.room.name}</h3><div className={styles.details}>{datePart(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'})} · {hour(game.scheduled_at)}{game.seats>0?' · '+game.seats+' seats':''}</div></div></div>:
+    <div><h3 className={styles.homeTitle}>{p.loading?'Checking your schedule…':p.error?'Game details unavailable':'No game scheduled yet'}</h3><p className={styles.featureCaption} role={p.error?'alert':'status'}>{p.error|| (p.loading?'Loading saved games.':'Your next game will appear when your host schedules it.')}</p></div>}
+    <div className={styles.actions}>
+     <WorkspaceAction kind="primary" icon={live?'table':'schedule'} onClick={game?(live?p.onLive:p.onRsvp):p.onCalendar} disabled={p.loading&&!game}>{game?(live?'Watch live table':'My RSVP'):'View calendar'}</WorkspaceAction>
+     {game&&<WorkspaceAction onClick={p.onGame}>Game details</WorkspaceAction>}
+     {live&&<WorkspaceAction onClick={p.onRsvp}>My RSVP &amp; attendance</WorkspaceAction>}
+     {p.error&&<WorkspaceAction onClick={p.onRefresh}>Try again</WorkspaceAction>}
+    </div>
+   </article>
+   {(p.upcomingCount>1||!game)&&<WorkspaceAction kind="quiet" onClick={p.onGames}>{p.upcomingCount>1?'View all '+p.upcomingCount+' upcoming and live games':'View games'}<PkrGlyph name="chevron-right" size={17}/></WorkspaceAction>}
+  </WorkspaceSection>
+  <div className={styles.homeLinks} aria-label="Player shortcuts">
+   <WorkspaceAction icon="trophy" onClick={p.onResults}>My club results</WorkspaceAction>
+   <WorkspaceAction icon="settle" onClick={p.onPayments}>My payment records</WorkspaceAction>
+   <WorkspaceAction icon="members" onClick={p.onMembers}>Club players</WorkspaceAction>
   </div>
  </section>;
 }

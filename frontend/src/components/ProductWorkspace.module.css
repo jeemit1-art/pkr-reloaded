@@ -51,3 +51,21 @@
 .historyRow small{display:block;font-size:12px;color:var(--pkr-personal-muted);line-height:1.5}
 .review{color:var(--pkr-personal-warning);font-size:12px}
 @media(max-width:780px){.root{gap:20px}.session{grid-template-columns:1fr;gap:12px}.feature{padding:18px}.sessionInfo{grid-template-columns:45px minmax(0,1fr);gap:10px}.date{padding-right:7px}.date strong{font-size:24px}.session>.actions{width:100%}.session>.actions>.action{flex:1}.feature .sessionTitle{font-size:20px}.historyRow{grid-template-columns:36px minmax(0,1fr) auto 16px;gap:7px}}
+
+/* Home is a composition of the same primitives as Games, not a global theme. */
+.homeFeature{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere}
+.featureHead{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--pkr-personal-on-dark-gold)}
+.featureLabel{font:650 12px/1.4 var(--font-body),Inter,sans-serif;letter-spacing:.09em}
+.homeTitle{font:700 clamp(21px,3vw,30px)/1.15 var(--font-body),Inter,sans-serif;letter-spacing:-.035em;margin:0 0 7px;color:var(--pkr-personal-on-dark)}
+.featureCaption{font-size:13px;line-height:1.5;color:var(--pkr-personal-on-dark-muted);margin:6px 0 0}
+.featureRecords{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}
+.featureRecords button{min-height:44px;padding:6px 8px;background:transparent;color:var(--pkr-personal-on-dark);border:1px solid var(--pkr-personal-line);border-radius:7px;font-size:13px;text-align:left}
+.homeRecord{width:100%;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border:0;border-block:1px solid var(--pkr-personal-line);background:transparent;text-align:left;color:var(--pkr-personal-ink);cursor:pointer}
+.homeRecord span{display:grid;gap:5px}
+.homeRecord strong{font:650 28px/1.15 var(--font-body),Inter,sans-serif;color:var(--pkr-personal-ink);font-variant-numeric:tabular-nums}
+.homeRecord small{font-size:13px;color:var(--pkr-personal-muted)}
+.homeLinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.homeLinks button{justify-content:flex-start;text-align:left;min-width:0;white-space:normal;background:transparent;border:0;border-bottom:1px solid var(--pkr-personal-line);border-radius:0;padding:12px 6px;font-weight:550}
+.homeLinks button svg{flex:none;color:var(--pkr-personal-accent)}
+@media(max-width:780px){.homeLinks{grid-template-columns:repeat(2,minmax(0,1fr))}.homeFeature>.actions>.action{flex:1 1 100%}.homeFeature>.actions>.secondary{flex:1 1 auto}.featureRecords{gap:6px}.homeTitle{font-size:23px}}
+@media(max-width:359px){.homeLinks{grid-template-columns:1fr}}
