@@ -1,0 +1,73 @@
+name: PKR read-only Clubhouse hosted verification
+on:
+  push:
+    branches: [verification/pkr-clubhouse-hosted-20261226]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: cf5fcffab393a191fedf253694063630d74ee417
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Independently restore exact already-published package
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import importlib.util, os
+          from pathlib import Path
+          p=Path('frontend/scripts/publish-branded-stage.py').resolve()
+          spec=importlib.util.spec_from_file_location('branded',p)
+          m=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(m)
+          ident={'sha':'cf5fcffab393a191fedf253694063630d74ee417','tree':'a7dd23be79dbbc7b401abfefdd996bf19082adf3','run':'51926590584','artifact':'17903857257'}
+          token=os.environ['GH_READ_TOKEN']
+          assert not any(os.environ.get(k) for k in ('CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_KEY'))
+          m.current(ident['sha'],token)
+          m.pub.verify_run(m.pub.github('/actions/runs/'+ident['run'],token),ident,m.BUILD)
+          size,digest=m.pub.verify_artifact(m.pub.github('/actions/runs/'+ident['run']+'/artifacts?per_page=100',token),ident,m.ARTIFACT)
+          assert (size,digest)==(11190155,'9b09c65c8f2ac4a68f3e1d8b30ab968d2f06bd25d9371a3bc204743432a30f48')
+          m.pub.release.verify_ci(m.pub.release.read_runs(ident['sha'],token),ident['sha'])
+          result,project,output=m.verified_package(ident,size,digest,token,Path(os.environ['RUNNER_TEMP'])/'pkr-readonly-package','472a54dd7f435ba25607c9e547b682b4af9a6c92bd3431eb044682803a688014')
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('PKR_VERIFIED_OUTPUT='+str(output)+'\n')
+          print('PASS exact source, required CI, artifact identity, outer and inner hashes, reviewed output')
+          PY
+      - name: Read-only hosted frontend and API acceptance with precise diagnostics
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+          const {verifyRuntime,BRANDED}=require('./frontend/scripts/check-cloudflare-runtime.cjs');
+          const {verifyBackend,findPublicAssets}=require('./frontend/scripts/check-hosted-cloudflare-stage.cjs');
+          const {BRANDED_STAGING}=require('./frontend/scripts/release-proof.cjs');
+          const sha='cf5fcffab393a191fedf253694063630d74ee417',apiSha='af69285b30697fdc3ed796d087d277914e616792';
+          let last='locate reviewed asset root';
+          async function read(url,options){
+            const u=new URL(url);
+            assert([BRANDED,BRANDED_STAGING,'https://pkr-reloaded-worker-staging.jeemit1.workers.dev'].includes(u.origin),'Unexpected probe origin');
+            last=u.origin+u.pathname;
+            const res=await fetch(url,options);
+            console.log(JSON.stringify({route:last,status:res.status,type:res.headers.get('content-type'),cache:res.headers.get('cache-control'),robots:res.headers.get('x-robots-tag')}));
+            return res;
+          }
+          (async()=>{
+            const publicRoot=findPublicAssets(process.env.PKR_VERIFIED_OUTPUT);
+            const proof=JSON.parse(fs.readFileSync(path.join(publicRoot,'release-proof.json'),'utf8'));
+            assert.deepEqual(proof,{schema:1,commit:sha,environment:'staging',api_origin:BRANDED_STAGING});
+            await verifyRuntime({origin:BRANDED,sha,publicRoot,expectedApi:BRANDED_STAGING,read});
+            await verifyBackend({sha:apiSha,origin:BRANDED,apiOrigin:BRANDED_STAGING,read});
+            await verifyBackend({sha:apiSha,read});
+            console.log('PASS read-only hosted frontend and both staging API pairs. No authenticated or commercial acceptance claimed.');
+          })().catch(e=>{
+            console.error('FAILED at '+last+'; '+e.name+'; assertion operator '+(e.operator||'none')+'; '+String(e.message||'').split('\n')[0].slice(0,240));
+            process.exitCode=1;
+          });
+          JS
