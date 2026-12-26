@@ -3,6 +3,7 @@
 import {scrollPageTo} from '@/lib/page-scroll';
 import {lockPageScroll} from '@/lib/overlay-scroll';
 import RecordMetric from '@/components/RecordMetric';
+import {profileHref} from '@/lib/player-profile';
 import PkrGlyph from '@/components/PkrGlyph';
 import AppDialog from '@/components/AppDialog';
 import SwipeDismissHandle from '@/components/SwipeDismissHandle';
@@ -664,7 +665,7 @@ export default function EventPage() {
            <div className={ms.subpage} data-member-section="invite" hidden={activeMemberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
             {isGroupOwner&&<section data-testid="member-invite" className={ms.section}>
-              <h2>Invite a player</h2>
+              <div className={ms.sectionHead}><div><h2>Invite a player</h2><p className={ms.caption}>New membership · Personal invitation</p></div><span className={ms.caption}>Host approval required</span></div>
               <details className={ms.recovery}>
                 <summary style={{fontWeight:700,color:'var(--gold)',fontSize:13,cursor:'pointer'}}>
                   Existing player unable to log in?
@@ -681,8 +682,7 @@ export default function EventPage() {
                 </p>
               </details>
               <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,marginBottom:15}}>
-                Enter the player's name and mobile number to generate a personal QR code and WhatsApp link. The player scans the QR with their phone camera, requests to join, and waits for your approval. A personal QR cannot be reused to admit other players. Free invitations do not verify phone ownership.
-                Other groups cannot see your contacts.
+                Create one private link for each player. Share by WhatsApp or QR, review their request in Approvals, then let them finish joining. A personal link is single-use; it does not verify phone ownership. Existing members should use recovery.
               </p>
               <div className={ms.inviteFields}>
                 <label>Player name<input id="pkr-mobile-name" autoComplete="name" aria-label="Player name" value={phoneName} maxLength={60}
@@ -704,7 +704,7 @@ export default function EventPage() {
               </section>}
               {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><h2>Your private contacts</h2><span className={ms.caption}>{phoneContacts.length} saved</span></div>
               {phoneContacts.length>0?<div className={ms.contactList}>
-                {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Choose game for WhatsApp invitations:
+                {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Game invitations for existing members:
                   <select aria-label="Game to invite members to" value={selectedGameId||''}
                     onChange={e=>setSelectedInviteGameId(e.target.value)}
                     style={{width:'100%',marginTop:6,padding:'10px',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)'}}>
@@ -878,12 +878,11 @@ export default function EventPage() {
                        <span>{(m.name||'?').trim().charAt(0).toUpperCase()}</span>}
                     </div>
                     <div className={ms.identity}>
-                      <RecordMetric request={{kind:'player',title:m.name+' — game history',roomId:id,playerId:m.id,playerName:m.name}}
-                        bare className={ms.history} data-pkr-member-history="true">
+                      <button type="button" onClick={()=>router.push(profileHref(id,m.id,'players'))} className={ms.history} data-pkr-member-history="true" aria-label={'Open '+m.name+' player profile'}>
                         <strong>{profile?.screen_name||m.name}</strong>
                         {profile?.screen_name&&<small className="pkr-member-profile-identity">{m.name}</small>}
-                        <small className={ms.historyLabel}>Game history ›</small>
-                      </RecordMetric>
+                        <small className={ms.historyLabel}>Profile &amp; game history ›</small>
+                      </button>
                       <div className={ms.facts}>
                         <span className={ms.role} data-role={m.role||'member'}>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</span>
                         {typeof gamesPlayed==='number'&&<span className={ms.caption}>{gamesPlayed} {gamesPlayed===1?'game':'games'}</span>}

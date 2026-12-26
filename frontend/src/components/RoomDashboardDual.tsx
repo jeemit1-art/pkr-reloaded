@@ -264,6 +264,8 @@ export default function RoomDashboardDual({
     </nav>}
     {homeView==='night'&&<div className="pkr-privateclub-host-surface">
       <PrivateClubHostHome room={room} featured={featured} active={!!active}
+       upcoming={current.filter(g=>!isLiveGame(g)&&g.id!==featured?.id)} history={settlements}
+       onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))}
        going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}
        paymentState={ledgerError?'unavailable':!ledger?'loading':incomplete?'partial':'ready'}
        attendanceState={gameError?'unavailable':!featured||gameDetail?.id===featured.id?'ready':'loading'}

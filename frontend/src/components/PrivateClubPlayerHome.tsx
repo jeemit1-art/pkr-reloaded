@@ -1,5 +1,6 @@
 'use client';
 import PkrGlyph from '@/components/PkrGlyph';
+import TableArtwork from '@/components/TableArtwork';
 import type {Event,Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
 import {WorkspaceHeading,WorkspaceSection,WorkspaceAction} from '@/components/ProductWorkspace';
@@ -15,7 +16,7 @@ export default function PrivateClubPlayerHome(p:Props){
  return <section className={styles.root} data-testid="private-club-player-home" data-workspace="player-home" aria-label="PKR player home">
   <WorkspaceHeading title="Home" description={p.room.name+' · Player'} actions={<WorkspaceAction kind="quiet" icon="refresh" onClick={p.onRefresh} disabled={p.loading} aria-label={p.loading?'Refreshing game':'Refresh game'}>{p.loading?'Updating…':'Refresh'}</WorkspaceAction>}/>
   <WorkspaceSection title={live?'Your live game':'Your next game'}>
-   <article className={styles.feature+' '+styles.homeFeature} aria-label="Your next scheduled poker game" aria-busy={p.loading}>
+   <article className={styles.feature+' '+styles.homeFeature+' '+styles.tableHero} aria-label="Your next scheduled poker game" aria-busy={p.loading}><TableArtwork/>
     <div className={styles.featureHead}><span className={styles.featureLabel}>{live?'LIVE NOW':game?.status==='lobby'?'LOBBY OPEN':game?'SCHEDULED':'YOUR GAME NIGHT'}</span><PkrGlyph name="spade" size={26}/></div>
     {game?<div className={styles.sessionInfo}><div className={styles.date} aria-hidden="true"><strong>{datePart(game.scheduled_at,{day:'2-digit'})}</strong><small>{datePart(game.scheduled_at,{month:'short'})}</small></div><div><h3 className={styles.homeTitle}>{game.location?.trim()||p.room.name}</h3><div className={styles.details}>{datePart(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'})} · {hour(game.scheduled_at)}{game.seats>0?' · '+game.seats+' seats':''}</div></div></div>:
     <div><h3 className={styles.homeTitle}>{p.loading?'Checking your schedule…':p.error?'Game details unavailable':'No game scheduled yet'}</h3><p className={styles.featureCaption} role={p.error?'alert':'status'}>{p.error|| (p.loading?'Loading saved games.':'Your next game will appear when your host schedules it.')}</p></div>}

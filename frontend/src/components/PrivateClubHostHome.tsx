@@ -1,12 +1,14 @@
 'use client';
 import type {ComponentProps} from 'react';
 import type GameNightHostHome from '@/components/GameNightHostHome';
+import type {Game} from '@/lib/api';
+import TableArtwork from '@/components/TableArtwork';
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
 import {WorkspaceHeading,WorkspaceSection,WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
 import styles from './ProductWorkspace.module.css';
 
-type Props=ComponentProps<typeof GameNightHostHome>;
+type Props=ComponentProps<typeof GameNightHostHome>&{upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void};
 const zone='Australia/Brisbane';
 const datePart=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:zone});
 const hour=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{timeZone:zone,hour:'numeric',minute:'2-digit'});
@@ -25,7 +27,8 @@ export default function PrivateClubHostHome(p:Props){
   <WorkspaceHeading title="Home" description={p.room.name+' · '+(p.room.role==='cohost'?'Co-host':'Host')} actions={<WorkspaceAction kind="quiet" icon="refresh" onClick={p.onRefresh} disabled={p.refreshing}>{p.refreshing?'Refreshing…':'Refresh club information'}</WorkspaceAction>}/>
   {p.refreshError&&<p className={styles.notice} role="alert">{p.refreshError}</p>}
   <WorkspaceSection title={live?'Live game':done?'Saved game':'Next game'}>
-   <article className={styles.feature+' '+styles.homeFeature} aria-label={game?'Next game details':'Next game'} aria-busy={p.refreshing}>
+   <article className={styles.feature+' '+styles.homeFeature+' '+styles.tableHero} aria-label={game?'Next game details':'Next game'} aria-busy={p.refreshing}>
+    <TableArtwork/>
     <div className={styles.featureHead}><span className={styles.featureLabel}>{live?'LIVE NOW':done?'SAVED SESSION':game?'SCHEDULED':'YOUR NEXT POKER NIGHT'}</span><PkrGlyph name="spade" size={26}/></div>
     {game?<div className={styles.sessionInfo}>
       <div className={styles.date} aria-hidden="true"><strong>{datePart(game.scheduled_at,{day:'2-digit'})}</strong><small>{datePart(game.scheduled_at,{month:'short'})}</small></div>
@@ -41,9 +44,21 @@ export default function PrivateClubHostHome(p:Props){
     </div>
    </article>
   </WorkspaceSection>
-  <WorkspaceSection title="Payments to review">
+  <WorkspaceSection title="Needs your attention">
    <button type="button" className={styles.homeRecord} onClick={p.onPayments} aria-label="View underlying records: Outstanding payments"><span><small>Outstanding payments</small><strong>{paymentReady||paymentPartial&&p.payments.length>0?p.paymentLabel:'—'}</strong><small>{paymentCaption}</small></span><PkrGlyph name="chevron-right" size={20}/></button>
+   {game&&!done&&<button type="button" className={styles.queueRow} onClick={p.onRsvp}><PkrGlyph name="members" size={20}/><span><strong>Attendance &amp; seats</strong><small>{attendanceReady?p.going.length+' confirmed · '+p.seated+' assigned':'Review attendance records'}</small></span><PkrGlyph name="chevron-right" size={17}/></button>}
+   {p.canInvite&&<button type="button" className={styles.queueRow} onClick={p.onInvite}><PkrGlyph name="user-add" size={20}/><span><strong>Player invitations</strong><small>Membership, approvals and recovery</small></span><PkrGlyph name="chevron-right" size={17}/></button>}
   </WorkspaceSection>
+  <div className={styles.homeRecordsGrid}>
+   <WorkspaceSection title="Coming up" actions={<WorkspaceAction kind="quiet" onClick={p.onCalendar}>Calendar</WorkspaceAction>}>
+    {(p.upcoming||[]).slice(0,3).map(g=><button key={g.id} type="button" className={styles.homeHistoryRow} onClick={()=>p.onOpenRecord?.(g.id)}><span className={styles.date}><strong>{datePart(g.scheduled_at,{day:'2-digit'})}</strong><small>{datePart(g.scheduled_at,{month:'short'})}</small></span><span><strong>{g.location||p.room.name}</strong><small>{datePart(g.scheduled_at,{weekday:'short',day:'numeric',month:'short'})} · {hour(g.scheduled_at)}</small></span><PkrGlyph name="chevron-right" size={17}/></button>)}
+    {!p.upcoming?.length&&<p className={styles.meta}>No further scheduled games.</p>}
+   </WorkspaceSection>
+   <WorkspaceSection title="Latest results" actions={<WorkspaceAction kind="quiet" onClick={p.onResults}>Results</WorkspaceAction>}>
+    {(p.history||[]).slice(0,3).map(g=><button key={g.id} type="button" className={styles.homeHistoryRow} onClick={()=>p.onOpenRecord?.(g.id)}><span className={styles.date}><strong>{datePart(g.scheduled_at,{day:'2-digit'})}</strong><small>{datePart(g.scheduled_at,{month:'short'})}</small></span><span><strong>{g.location||p.room.name}</strong><small>{typeof g.player_count==='number'?g.player_count+' players · ':''}Settled</small></span><PkrGlyph name="chevron-right" size={17}/></button>)}
+    {!p.history?.length&&<p className={styles.meta}>No saved settled games.</p>}
+   </WorkspaceSection>
+  </div>
   <WorkspaceSection title="Club tools">
    <div className={styles.homeLinks}>
     {p.canManageGames&&game&&<WorkspaceAction icon="schedule" onClick={p.onSchedule}>Schedule game</WorkspaceAction>}
