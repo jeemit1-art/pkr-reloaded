@@ -27,7 +27,9 @@ try{for(const role of ['host','cohost','member'])for(const theme of ['dark','lig
   assert.equal(await rows.count(),role==='member'?1:2);await filters.getByRole('button',{name:'All',exact:true}).click();
   const person=rows.filter({hasText:'Jordan Lee'});await person.locator('[data-pkr-member-history]').click();const dialog=page.locator('dialog.pkr-record-dialog[open]');await dialog.waitFor();await dialog.getByRole('button',{name:'Close record details'}).click();
   if(role!=='member'){
-   await person.getByRole('button',{name:/Details/}).click();const edit=person.getByRole('button',{name:'Edit player profile for Jordan Lee'});await edit.waitFor();await edit.click();await page.getByRole('button',{name:'Close player profile'}).click();await person.getByRole('button',{name:/Less/}).click();
+   await person.getByRole('button',{name:/Details/}).click();const edit=person.getByRole('button',{name:'Edit player profile for Jordan Lee'});await edit.waitFor();await edit.click();await page.getByRole('button',{name:'Close player profile'}).click();
+   if(role==='host'){await person.getByRole('button',{name:'Remove member',exact:true}).click();const confirmation=page.getByText('Remove Member?',{exact:true});await confirmation.waitFor();await page.getByRole('button',{name:'Cancel',exact:true}).click();await confirmation.waitFor({state:'hidden'});}
+   await person.getByRole('button',{name:/Less/}).click();
   }else assert.equal(await person.getByRole('button',{name:'Edit player profile for Jordan Lee'}).count(),0);
   await page.evaluate(()=>{window.scrollTo(0,0);document.body.scrollTop=0});await page.screenshot({path:out+'/'+label+'-directory.png',fullPage:true,animations:'disabled'});
   if(role==='host'){

@@ -35,13 +35,13 @@ jobs:
         working-directory: frontend
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
         working-directory: frontend
-      - name: Prepare Chromium
+      - name: Prepare Chromium and WebKit
         working-directory: frontend
         run: |
           for source in /etc/apt/sources.list.d/*; do
             if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then sudo mv "$source" "$source.disabled"; fi
           done
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Start isolated synthetic preview
         working-directory: frontend
         run: |
@@ -56,7 +56,7 @@ jobs:
         working-directory: frontend
         run: |
           failed=0
-          for suite in product-rebuild-browser scheduled-game-start-browser games-archive smart-host-browser players-workspace-browser; do
+          for suite in product-rebuild-browser scheduled-game-start-browser games-archive smart-host-browser players-workspace-browser room-member-profiles room-player-merge; do
             node tests/$suite.cjs || failed=1
           done
           exit "$failed"
@@ -64,6 +64,8 @@ jobs:
         if: always()
         with:
           name: product-rebuild-actual-screens
-          path: frontend/artifacts/
+          path: |
+            frontend/artifacts/
+            artifacts/member-profiles/
           if-no-files-found: ignore
           retention-days: 7

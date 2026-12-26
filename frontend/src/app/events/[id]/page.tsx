@@ -20,7 +20,7 @@ import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
 import GameTemplates from '@/components/GameTemplates';
 import HostPlanningTools from '@/components/HostPlanningTools';
 import PrivateClubMembersHero from '@/components/PrivateClubMembersHero';
-import {WorkspaceEmpty} from '@/components/ProductWorkspace';
+import {WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
 import ms from '@/components/PlayersWorkspace.module.css';
 import { subscribePush, unsubscribePush, ensurePushForRoom, canUsePush, isPWAInstalled, isIOS, isSafari } from '@/lib/push';
 import PkrMobileNav from '@/components/PkrMobileNav';
@@ -685,21 +685,20 @@ export default function EventPage() {
                 Other groups cannot see your contacts.
               </p>
               <div className={ms.inviteFields}>
-                <label>Player name<input id="pkr-mobile-name" aria-label="Player name" value={phoneName} maxLength={60}
+                <label>Player name<input id="pkr-mobile-name" autoComplete="name" aria-label="Player name" value={phoneName} maxLength={60}
                   onChange={e=>setPhoneName(e.target.value)} placeholder="Player name"
-                  style={{width:'100%',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)',padding:'12px',borderRadius:5}}/></label>
-                <label>WhatsApp mobile number<input type="tel" aria-label="WhatsApp mobile number" value={phoneNumber}
+                  className={ms.field}/></label>
+                <label>WhatsApp mobile number<input type="tel" inputMode="tel" autoComplete="tel" aria-label="WhatsApp mobile number" value={phoneNumber}
                   onChange={e=>setPhoneNumber(e.target.value)} placeholder="WhatsApp mobile · 04xx xxx xxx or +61…"
-                  style={{width:'100%',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)',padding:'12px',borderRadius:5}}/></label>
+                  className={ms.field}/></label>
                 <label>Member role<select aria-label="Member role" value={phoneRole} onChange={e=>setPhoneRole(e.target.value as 'member'|'cohost')}
-                  style={{width:'100%',background:'var(--bg3)',color:'var(--white)',border:'1px solid var(--border-hi)',padding:'12px',borderRadius:5}}>
+                  className={ms.field}>
                   <option value="member">Player / member</option><option value="cohost">Co-host</option>
                 </select></label>
               </div>
-              <button className="btn btn-primary" disabled={phoneBusy||!phoneName.trim()||!phoneNumber.trim()}
-                style={{width:'100%',padding:'12px'}} onClick={()=>void inviteMobile()}>
+              <div className={ms.actions}><WorkspaceAction kind="primary" icon="qr" disabled={phoneBusy||!phoneName.trim()||!phoneNumber.trim()} onClick={()=>void inviteMobile()}>
                 {phoneBusy?'Creating invite…':'Generate QR & WhatsApp invitation'}
-              </button>
+              </WorkspaceAction></div>
               {phoneError&&<p role="alert" style={{fontSize:12,marginTop:12,color:'var(--amber)'}}>{phoneError}</p>}
               <p className={ms.caption}>WhatsApp opens on your device; PKR does not automatically send messages to contacts.</p>
               </section>}
