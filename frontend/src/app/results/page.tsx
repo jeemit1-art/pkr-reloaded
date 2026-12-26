@@ -231,10 +231,10 @@ export default function ResultsPage(){
       <label className={styles.checkLabel}><input type="checkbox" checked={minGames} onChange={e=>setMinGames(e.target.checked)}/>3+ games</label>
      </div>
      <div className={styles.leaderList} aria-label="Ranked player ledger">
-      {visibleStandings.map((p,i)=><button type="button" className={styles.leaderRow} key={p.user_id+':'+p.display_name} onClick={()=>router.push(profileHref(selected,p.user_id))}>
-       <span className={styles.rankChip}>{String(i+1).padStart(2,'0')}</span><RoomPlayerAvatar player={p} sources={avatarSources} className={styles.leaderAvatar}/>
-       <span className={styles.leaderName}><strong>{p.display_name}</strong><small>{p.games_played} games · {p.games_won} profitable{p.identity_review_required?' · identity review':''}</small></span>
-       <span className={styles.leaderAmount}><strong data-tone={p.total_net>0?'gain':p.total_net<0?'loss':'neutral'}>{sort==='average'?fmtSign(p.games_played?Math.round(p.total_net/p.games_played):0):sort==='games'?p.games_played:sort==='profitable'?p.games_won:fmtSign(p.total_net)}</strong><small>{sort==='average'?'Average / game':sort==='games'?'Games':sort==='profitable'?'Profitable':'Net result'}</small></span><PkrGlyph name="chevron-right" size={16}/>
+      {visibleStandings.map((p,i)=><button type="button" className={styles.leaderRow} data-pkr-results-player="true" key={p.user_id+':'+p.display_name} onClick={()=>router.push(profileHref(selected,p.user_id))}>
+       <span className={styles.rankChip+' pkr-rank-chip'} style={rankChipStyle(i+1)} data-pkr-results-rank="true">{String(i+1).padStart(2,'0')}</span><RoomPlayerAvatar player={p} sources={avatarSources} className={styles.leaderAvatar}/>
+       <span className={styles.leaderName} data-pkr-results-name="true"><strong>{p.display_name}</strong><small>{p.games_played} games · {p.games_won} profitable{p.identity_review_required?' · identity review':''}</small></span>
+       <span className={styles.leaderAmount} data-pkr-results-amount="true"><strong data-tone={p.total_net>0?'gain':p.total_net<0?'loss':'neutral'}>{sort==='average'?fmtSign(p.games_played?Math.round(p.total_net/p.games_played):0):sort==='games'?p.games_played:sort==='profitable'?p.games_won:fmtSign(p.total_net)}</strong><small>{sort==='average'?'Average / game':sort==='games'?'Games':sort==='profitable'?'Profitable':'Net result'}</small></span><PkrGlyph name="chevron-right" size={16}/>
       </button>)}
       {!visibleStandings.length&&<WorkspaceEmpty title={ordered.length?'No matching players':'No completed games'} description={ordered.length?'Clear your search or filters.':'Standings appear after your first settled game.'} icon="trophy"/>}
      </div>

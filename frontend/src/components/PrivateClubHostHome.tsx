@@ -27,16 +27,16 @@ export default function PrivateClubHostHome(p:Props){
   <WorkspaceHeading title="Home" description={p.room.name+' · '+(p.room.role==='cohost'?'Co-host':'Host')} actions={<WorkspaceAction kind="quiet" icon="refresh" onClick={p.onRefresh} disabled={p.refreshing}>{p.refreshing?'Refreshing…':'Refresh club information'}</WorkspaceAction>}/>
   {p.refreshError&&<p className={styles.notice} role="alert">{p.refreshError}</p>}
   <WorkspaceSection title={live?'Live game':done?'Saved game':'Next game'}>
-   <article className={styles.feature+' '+styles.homeFeature+' '+styles.tableHero} aria-label={game?'Next game details':'Next game'} aria-busy={p.refreshing}>
+   <article className={styles.feature+' '+styles.homeFeature+' '+styles.tableHero} data-pkr-workspace-feature="true" aria-label={game?'Next game details':'Next game'} aria-busy={p.refreshing}>
     <TableArtwork/>
     <div className={styles.featureHead}><span className={styles.featureLabel}>{live?'LIVE NOW':done?'SAVED SESSION':game?'SCHEDULED':'YOUR NEXT POKER NIGHT'}</span><PkrGlyph name="spade" size={26}/></div>
     {game?<div className={styles.sessionInfo}>
       <div className={styles.date} aria-hidden="true"><strong>{datePart(game.scheduled_at,{day:'2-digit'})}</strong><small>{datePart(game.scheduled_at,{month:'short'})}</small></div>
-      <div><h3 className={styles.homeTitle}>{game.location?.trim()||p.room.name}</h3><div className={styles.details}>{datePart(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'})} · {hour(game.scheduled_at)}</div>
+      <div><h3 className={styles.homeTitle} data-pkr-feature-title="true">{game.location?.trim()||p.room.name}</h3><div className={styles.details}>{datePart(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'})} · {hour(game.scheduled_at)}</div>
        {!done&&game.seats>0&&<div className={styles.featureRecords}><RecordMetric bare request={{kind:'seats',title:'Table seats',gameId:game.id}}>{game.seats} seats</RecordMetric>{attendanceReady&&<><RecordMetric bare request={{kind:'rsvps',title:'Confirmed RSVPs',gameId:game.id,filter:'yes'}}>{p.going.length} confirmed</RecordMetric><RecordMetric bare request={{kind:'players',title:'Seated players',gameId:game.id,filter:'seated'}}>{p.seated} assigned</RecordMetric></>}</div>}
-       {!done&&!attendanceReady&&<p className={styles.featureCaption}>{p.attendanceState==='unavailable'?'Attendance unavailable. Review RSVPs to retry.':'Checking attendance…'}</p>}
+       {!done&&!attendanceReady&&<p className={styles.featureCaption} data-pkr-feature-caption="true">{p.attendanceState==='unavailable'?'Attendance unavailable. Review RSVPs to retry.':'Checking attendance…'}</p>}
       </div>
-     </div>:<div><h3 className={styles.homeTitle}>{p.refreshing?'Checking your schedule…':p.refreshError?'Schedule unavailable':'No game scheduled'}</h3><p className={styles.featureCaption}>{p.refreshError?'Refresh to check the saved schedule.':p.refreshing?'Loading saved games.':'Schedule a game to invite your players.'}</p></div>}
+     </div>:<div><h3 className={styles.homeTitle} data-pkr-feature-title="true">{p.refreshing?'Checking your schedule…':p.refreshError?'Schedule unavailable':'No game scheduled'}</h3><p className={styles.featureCaption} data-pkr-feature-caption="true">{p.refreshError?'Refresh to check the saved schedule.':p.refreshing?'Loading saved games.':'Schedule a game to invite your players.'}</p></div>}
     <div className={styles.actions}>
      <WorkspaceAction kind="primary" icon={live?'table':'schedule'} onClick={game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar} disabled={!game&&p.refreshing}>{live?'Open live table':done?'View game results':game?'View game details':p.canManageGames?'Schedule game':'View calendar'}</WorkspaceAction>
      {game&&!done&&<WorkspaceAction onClick={p.onRsvp} icon="members">RSVPs &amp; seats</WorkspaceAction>}
@@ -60,7 +60,7 @@ export default function PrivateClubHostHome(p:Props){
    </WorkspaceSection>
   </div>
   <WorkspaceSection title="Club tools">
-   <div className={styles.homeLinks}>
+   <div className={styles.homeLinks} data-pkr-home-tools="true">
     {p.canManageGames&&game&&<WorkspaceAction icon="schedule" onClick={p.onSchedule}>Schedule game</WorkspaceAction>}
     <WorkspaceAction icon="members" onClick={p.canInvite?p.onInvite:p.onMembers}>{p.canInvite?'Invite players':'Club players'}</WorkspaceAction>
     <WorkspaceAction icon="trophy" onClick={p.onResults}>Club results</WorkspaceAction>

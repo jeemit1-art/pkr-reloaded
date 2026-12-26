@@ -94,7 +94,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
  // Verify the actual settled first Home route, not just a later appearance switch.
  if(/^(mobile|tablet|desktop)-home$/.test(id)){
   const paint=await page.evaluate(()=>{
-   const ticket=document.querySelector('.pkr-no-next-ticket'),nav=document.querySelector('.pkr-clubhouse-top');
+   const ticket=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-feature]'),nav=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none');
    const sample=document.createElement('span');
     sample.style.backgroundColor='var(--pkr-personal-nav)';
     document.body.appendChild(sample);
@@ -102,17 +102,17 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
     sample.remove();
     const t=ticket&&getComputedStyle(ticket),n=nav&&getComputedStyle(nav);
     return {ticket:t?.backgroundColor,ticketImage:t?.backgroundImage,ticketBorder:t?.borderTopStyle,ticketRadius:t?.borderTopLeftRadius,
-      nav:n?.backgroundColor,navPosition:n?.position,navWidth:nav?.getBoundingClientRect().width,navCount:document.querySelectorAll('.pkr-clubhouse-top').length,expectedNav};
+      nav:n?.backgroundColor,navPosition:n?.position,navWidth:nav?.getBoundingClientRect().width,navCount:[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].filter(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none').length,expectedNav};
   });
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark',id+' first load must use approved dark ink by default');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',id+' should use the approved private club default style');
-   assert.equal(paint.ticket,'rgb(26, 34, 36)',id+' next-game card must use the approved Clubhouse surface');
+   assert.equal(paint.ticket,'rgb(24, 36, 58)',id+' next-game card must use the Power Play feature surface');
    assert.equal(paint.ticketBorder,'solid',id+' next-game card needs a clear border');
-   assert.equal(paint.ticketRadius,'17px',id+' next-game card must match Clubhouse geometry');
+   assert.equal(paint.ticketRadius,'16px',id+' next-game card must match V5 geometry');
    assert.equal(paint.ticketImage,'none',id+' official ticket must not show abstract or gradient casino imagery');
-   assert.equal(paint.nav,'rgb(19, 25, 27)',id+' Clubhouse navigation must remain opaque');
+   assert.equal(paint.nav,'rgb(13, 20, 36)',id+' Power Play navigation must remain opaque');
    assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
-   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(Math.abs(paint.navWidth-size.width)<=3,id+' top navigation width');
+   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<1100?Math.abs(paint.navWidth-size.width)<=3:paint.navWidth>=160&&paint.navWidth<=320,id+' responsive navigation width');
  }
  if(/^(mobile|tablet|desktop)-(command-centre|live-dashboard)$/.test(id)){
   const layers=await page.locator('.pkr-dual-hero').evaluate(node=>['::before','::after'].map(p=>{
@@ -186,14 +186,17 @@ async function captureApp(browser){
     {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'.pkr-game-summary'},
     {id:prefix+'rsvp',title:'RSVP board and seat selection',category:'Planning & club',route:'/games/'+upcoming.id+'/rsvp',ready:'.pkr-guest-options'},
     {id:prefix+'sharing',title:'Live RSVPs and WhatsApp sharing',category:'Planning & club',route:'/events/'+room.id+'?tab=night&game='+upcoming.id,ready:'[data-testid="game-night-hub"] [aria-label="Live RSVP totals"]'},
-    {id:prefix+'players',title:'Player profiles and membership',category:'Players & access',route:'/events/'+room.id+'?tab=members',ready:'.pkr-member-roster'},
-    {id:prefix+'invites',title:'Private invitations and QR tools',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=invite',ready:'.pkr-member-invite',focus:'.pkr-member-invite'},
-    {id:prefix+'approvals',title:'Host approval requests',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=requests',ready:'.pkr-member-request-card',focus:'.pkr-member-request-card'},
-    {id:prefix+'results',title:'Player standings',category:'Results & records',route:'/results?room='+room.id,ready:'.pkr-results-live-player, .pkr-results-ledger-row'},
+    {id:prefix+'players',title:'Player profiles and membership',category:'Players & access',route:'/events/'+room.id+'?tab=members',ready:'[data-testid="member-roster"]'},
+    {id:prefix+'invites',title:'Private invitations and QR tools',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=invite',ready:'[data-testid="member-invite"]',focus:'[data-testid="member-invite"]'},
+    {id:prefix+'approvals',title:'Host approval requests',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=requests',ready:'[data-testid="member-approvals"]',focus:'[data-testid="member-approvals"]'},
+    {id:prefix+'results',title:'Player standings',category:'Results & records',route:'/results?room='+room.id,ready:'[data-pkr-results-player]'},
     {id:prefix+'history',title:'Completed game history',category:'Results & records',route:'/results?room='+room.id+'&view=history',ready:'.pkr-results-history-card'},
     {id:prefix+'insights',title:'Club performance insights',category:'Results & records',route:'/results?room='+room.id+'&view=insights',ready:'.pkr-results-net-row'},
-    {id:prefix+'records',title:'Underlying player records',category:'Results & records',route:'/events/'+room.id+'?tab=members',ready:'.pkr-member-history-link',action:async page=>{
-     await page.locator('.pkr-member-history-link').first().click();
+    {id:prefix+'records',title:'Underlying player records',category:'Results & records',route:'/events/'+room.id+'?tab=members',ready:'[data-pkr-member-history]',action:async page=>{
+     await page.locator('[data-pkr-member-history]').first().click();
+     const profile=page.locator('[data-workspace="player-profile"]');await profile.getByRole('heading',{level:1}).waitFor();
+     await profile.getByRole('button',{name:'Game history',exact:true}).click();
+     await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
      await page.locator('.pkr-record-dialog .pkr-record-body[aria-busy="false"]').waitFor();
      assert.equal(await page.locator('.pkr-record-dialog .pkr-record-row').count(),12);
     },top:false},

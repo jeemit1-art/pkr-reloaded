@@ -38,7 +38,7 @@
 .actions button,.contactList :is(button,a),.approvalRow button{min-height:44px}
 .danger{color:var(--pkr-personal-loss);border-color:var(--pkr-personal-loss-line)}
 .historical{margin-top:14px}
-.historicalRow .actions{justify-content:flex-end}
+.historicalRow .actions{justify-content:flex-end;min-width:0}.historicalRow .actions>button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .recovery{border-block:1px solid var(--pkr-personal-line);padding:10px 0;min-width:0}
 .recovery summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650;color:var(--pkr-personal-accent)}
 .inviteFields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(130px,.6fr);gap:14px}
@@ -48,7 +48,7 @@
 .approvalRow{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--pkr-personal-line);min-width:0}
 .approvalRow strong{font-size:16px}
 @media(max-width:780px){.root{gap:18px}.tabs{gap:12px}.tabs button{font-size:13px}.search{max-width:none}.searchTools{gap:10px}.inviteFields{grid-template-columns:1fr}.row,.historicalRow{gap:10px;grid-template-columns:40px minmax(0,1fr) auto}.avatar{width:40px;height:40px}.extra{grid-column:1/-1}.historicalRow .actions{grid-column:2/-1;justify-content:flex-start}.more{padding:7px 9px}}
-@media(max-width:359px){.tabs{gap:8px}.tabs button{font-size:12px}.tabs svg{width:15px}.row,.historicalRow{gap:7px;grid-template-columns:36px minmax(0,1fr) auto}.avatar{width:36px;height:36px}}
+@media(max-width:359px){.tabs{gap:8px}.tabs button{font-size:13px}.tabs svg{width:15px;flex:none}.row,.historicalRow{gap:7px;grid-template-columns:36px minmax(0,1fr) auto}.avatar{width:36px;height:36px}}
 
 /* Inputs in the invitation form own their paint and touch dimensions. */
 .field{box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:10px 12px;border:1px solid var(--pkr-personal-control);border-radius:8px;background:var(--pkr-personal-surface);color:var(--pkr-personal-ink);font:400 14px/1.4 var(--font-body),Inter,sans-serif}

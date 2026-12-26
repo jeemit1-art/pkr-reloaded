@@ -32,7 +32,7 @@ export default function PrivateClubGamesLobby(p:Props){
  const recent=[...new Map([...completed,...p.unfinished].map(g=>[g.id,g])).values()].sort((a,b)=>b.scheduled_at-a.scheduled_at).slice(0,3);
  function session(g:Game,active:boolean,feature:boolean){
   const details=()=>p.onGame(g.id);
-  return <article key={g.id} className={styles.session+(feature?' '+styles.feature:'')} data-testid={'session-'+g.id} data-live={active?'true':'false'}>
+  return <article key={g.id} className={styles.session+(feature?' '+styles.feature:'')} data-testid={'session-'+g.id} data-pkr-session="true" data-pkr-workspace-feature={feature?'true':undefined} data-live={active?'true':'false'}>
    <div className={styles.sessionInfo}><div className={styles.date} aria-hidden="true"><strong>{date(g.scheduled_at,{day:'2-digit'})}</strong><small>{date(g.scheduled_at,{month:'short'})}</small></div>
     <div><span className={styles.state+' '+(active?styles.live:styles.scheduled)}>{active?'Live now':'Scheduled'}</span>
      <h3 className={styles.sessionTitle}><button type="button" onClick={details}>{g.location?.trim()||p.club}<PkrGlyph name="chevron-right" size={17}/></button></h3>
@@ -46,7 +46,7 @@ export default function PrivateClubGamesLobby(p:Props){
    </div>
    {!active&&<div className={styles.options}><div className={styles.rsvp} aria-label="Open RSVP response form">
     {(['yes','maybe','no'] as const).map((choice,i)=><WorkspaceAction key={choice} kind="quiet" onClick={()=>p.onRsvp(g.id,choice)}>{['Going','Maybe','Out'][i]}</WorkspaceAction>)}
-   </div>{p.isHost&&<details className={styles.manage}><summary>Manage game <PkrGlyph name="chevron-right" size={15}/></summary>
+   </div>{p.isHost&&<details className={styles.manage} data-pkr-manage-game="true"><summary>Manage game <PkrGlyph name="chevron-right" size={15}/></summary>
     <div className={styles.menu} aria-label="Host session controls">
      <button type="button" className={styles.option} onClick={()=>p.onRsvpSettings(g.id)}>RSVP settings</button>
      <button type="button" className={styles.option} onClick={()=>p.onQuickSeat(g.id)}>Quick seat</button>
@@ -64,8 +64,8 @@ export default function PrivateClubGamesLobby(p:Props){
   {p.view==='current'?<>
    {live.length>0&&<WorkspaceSection title="Live games" detail={live.length+' active'}><div className={styles.list}>{live.map(g=>session(g,true,true))}</div></WorkspaceSection>}
    <WorkspaceSection title="Upcoming games" detail={scheduled.length+' scheduled'}>
-    {scheduled.length?<div className={styles.list}>{scheduled.map((g,i)=>session(g,false,live.length===0&&i===0))}</div>:
-    <WorkspaceEmpty title="No upcoming games" description={p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}/>}
+    {scheduled.length?<div className={styles.list} data-pkr-scheduled-list="true">{scheduled.map((g,i)=>session(g,false,live.length===0&&i===0))}</div>:
+    <><WorkspaceEmpty title="No upcoming games" description={p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}/>{!p.isHost&&<WorkspaceAction kind="quiet" onClick={p.onCalendar}>View calendar</WorkspaceAction>}</>}
    </WorkspaceSection>
    {p.unfinished.length>0&&<div className={styles.notice} aria-label="Needs attention"><PkrGlyph name="history" size={20}/><span>{p.unfinished.length} unfinished {p.unfinished.length===1?'game needs':'games need'} review.</span><WorkspaceAction kind="quiet" onClick={()=>p.onView('history')}>Review history</WorkspaceAction></div>}
    <WorkspaceSection title="Recent games" actions={<WorkspaceAction kind="quiet" onClick={()=>p.onView('history')}>View game history</WorkspaceAction>}>

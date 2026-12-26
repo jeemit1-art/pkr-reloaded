@@ -89,12 +89,12 @@ try{for(const c of cases.filter(c=>!process.env.PKR_CASES||process.env.PKR_CASES
   const surfaces=full?await page.evaluate(()=>{const s=sel=>{const el=document.querySelector(sel),c=el&&getComputedStyle(el);if(!c)return null;let paint=el,paintStyle=c;while(paint.parentElement&&paintStyle.backgroundColor==='rgba(0, 0, 0, 0)'){paint=paint.parentElement;paintStyle=getComputedStyle(paint);}return {bg:c.backgroundColor,img:c.backgroundImage,color:c.color,border:c.borderColor,pad:parseFloat(c.paddingLeft),paint:paintStyle.backgroundColor,paintImage:paintStyle.backgroundImage,padBlock:parseFloat(c.paddingTop)}};return {hero:s('.pkr-dual-root:not([hidden]) .pkr-dual-hero'),next:s('.pkr-dual-root:not([hidden]) :is(.pkr-dual-nextgame,.pkr-home-rsvp-board)'),payments:s('.pkr-dual-root:not([hidden]) .pkr-room-outstanding')};}):null;
   const issues=[];
   if(theme==='light'&&full&&process.env.PKR_BASELINE!=='1'){
-   assert.equal(surfaces.hero.bg,'rgb(20, 56, 47)','Full dashboard hero must match approved slate');
-   assert.equal(surfaces.next.bg,'rgb(252, 252, 247)','Next game panel must actually be light');assert.equal(surfaces.next.img,'none');assert(surfaces.next.pad>=16,'Next game panel needs interior spacing');
+   assert.equal(surfaces.hero.bg,'rgb(24, 36, 58)','Full dashboard hero must match approved slate');
+   assert.equal(surfaces.next.bg,'rgb(255, 255, 255)','Next game panel must actually be light');assert.equal(surfaces.next.img,'none');assert(surfaces.next.pad>=16,'Next game panel needs interior spacing');
    const payment=surfaces.payments;
    assert.equal(payment.bg,'rgba(0, 0, 0, 0)','Payments must remain an unboxed record section');
    assert.equal(payment.img,'none');assert.equal(payment.paintImage,'none','Underlying light canvas must not hide a gradient');
-   assert(['rgb(245, 245, 239)','rgb(252, 252, 247)','rgb(255, 255, 255)'].includes(payment.paint),'Transparent payment section must actually sit on a light canvas: '+JSON.stringify(payment));
+   assert(['rgb(245, 243, 236)','rgb(255, 255, 255)'].includes(payment.paint),'Transparent payment section must actually sit on a light canvas: '+JSON.stringify(payment));
    assert(payment.padBlock>=16,'Payment records need breathing space');
   }
   if(result.total)issues.push(result.total+' text contrast failures');if(result.overflow>4)issues.push('horizontal overflow');if(errors.length)issues.push(...errors);

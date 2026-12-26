@@ -123,12 +123,12 @@ const matrix=[
      }).map(node=>String(node.className));
      return {hero:hero.backgroundColor,heroPad:parseFloat(hero.paddingLeft),heroGap:parseFloat(hero.marginBottom),benefitPad:parseFloat(benefit.paddingLeft),stepBackground:number.backgroundColor,stepGap:parseFloat(title.marginBottom),panel:panel.backgroundColor,calloutPad:callout?parseFloat(getComputedStyle(callout).paddingLeft):null,brightSurfaces};
     });
-    assert.equal(appearance.hero,'rgb(20, 56, 47)','Hero must use Clubhouse emerald');
+    assert.equal(appearance.hero,'rgb(24, 36, 58)','Hero must use Power Play navy');
     assert(appearance.heroPad>=18,'Hero padding must be retained '+JSON.stringify(appearance));
     assert(appearance.heroGap>=14&&appearance.benefitPad>=12&&appearance.stepGap>=16,'Section spacing must survive legacy resets '+JSON.stringify(appearance));
     assert(appearance.calloutPad===null||appearance.calloutPad>=16,'Callout padding must survive legacy resets');
-    assert.equal(appearance.stepBackground,c.theme==='light'?'rgb(233, 238, 232)':'rgb(28, 40, 42)','Step marker must use shared field surface');
-    assert.equal(appearance.panel,c.theme==='light'?'rgb(252, 252, 247)':'rgb(26, 34, 36)','Panel palette must match Home');
+    assert.equal(appearance.stepBackground,c.theme==='light'?'rgb(233, 237, 244)':'rgb(24, 36, 58)','Step marker must use shared field surface');
+    assert.equal(appearance.panel,c.theme==='light'?'rgb(255, 255, 255)':'rgb(21, 29, 46)','Panel palette must match Home');
     assert.deepEqual(appearance.brightSurfaces,[],'Electric-blue UI surfaces should not remain');
     assert.deepEqual(errors,[],'Client runtime errors');
     await page.evaluate(()=>{document.documentElement.scrollTop=0;document.body.scrollTop=0;window.scrollTo(0,0)});

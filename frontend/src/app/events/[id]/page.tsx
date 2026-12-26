@@ -660,7 +660,7 @@ export default function EventPage() {
             <div role="status" style={{padding:'13px 15px',marginBottom:15,border:'1px solid var(--border-hi)',borderRadius:10,background:'var(--bg2)',fontSize:13,lineHeight:1.55}}>
               {joinDecisionNotice}
             </div>}
-           {isGroupOwner&&joinRequests.length>0&&<section className={ms.section} aria-label="Pending join requests"><h2> Pending join requests ({joinRequests.length})</h2><p>Verify the person before approving. A WhatsApp link does not verify phone ownership.</p>{joinRequests.map(r=><div key={r.id} className={ms.approvalRow}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
+           {isGroupOwner&&joinRequests.length>0&&<section className={ms.section} aria-label="Pending join requests" data-testid="member-approvals"><h2> Pending join requests ({joinRequests.length})</h2><p>Verify the person before approving. A WhatsApp link does not verify phone ownership.</p>{joinRequests.map(r=><div key={r.id} className={ms.approvalRow}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
            </div>
            <div className={ms.subpage} data-member-section="invite" hidden={activeMemberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
@@ -928,14 +928,14 @@ export default function EventPage() {
                 const playerName=String(p.display_name||'').trim();
                 const key='history:'+playerName.toLowerCase();
                 const profile=roomProfiles[key];
-                return <div key={key} className={ms.historicalRow}>
+                return <div key={key} className={ms.historicalRow} data-pkr-historical-row="true">
                   <span className={ms.avatar}>
                     {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:
                       <span aria-hidden="true">{profile?.avatar_emoji||playerName.charAt(0).toUpperCase()}</span>}
                   </span>
-                  <span className={ms.identity}><strong>{profile?.screen_name||playerName}</strong>
+                  <span className={ms.identity} data-pkr-historical-identity="true"><strong>{profile?.screen_name||playerName}</strong>
                     <small>{profile?.screen_name?playerName+' · ':''}{p.games_played||0} recorded games</small></span>
-                  <div className={ms.actions} role="group" aria-label={'Actions for '+playerName}>
+                  <div className={ms.actions} data-pkr-historical-actions="true" role="group" aria-label={'Actions for '+playerName}>
                   <RecordMetric request={{kind:'player',title:playerName+' — game history',roomId:id,playerId:p.user_id,playerName}}
                     className="pkr-member-history-mini">History</RecordMetric>
                   {isHost&&<button type="button" disabled={!!roomProfileError} className="pkr-member-profile-edit"

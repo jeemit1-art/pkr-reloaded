@@ -41,3 +41,8 @@ html body .pkr-alert-centre.pkr-alert-centre--inline{position:relative!important
 html body .pkr-alert-centre--inline .pkr-alert-bell{min-height:42px;padding:7px 10px!important;border-radius:10px!important;background:#132840!important;box-shadow:none!important}
 html body .pkr-alert-centre--inline .pkr-alert-bell-word{display:none}
 html body .pkr-alert-centre--inline .pkr-alert-overlay{z-index:1200}
+
+/* AppExperience owns the sole floating inbox; preserve its gameplay guard.
+ * At tablet sizes keep the existing inbox above the fixed five-area navigation. */
+@media(max-width:1099px){html body .pkr-alert-centre:not(.pkr-alert-centre--inline){bottom:calc(90px + env(safe-area-inset-bottom))}}
+html[data-pkr-personal-theme] .pkr-alert-centre:not(.pkr-alert-centre--inline) .pkr-alert-bell{background:var(--pkr-personal-hero)!important;color:var(--pkr-personal-on-dark)!important;border-color:var(--pkr-personal-line)!important}
