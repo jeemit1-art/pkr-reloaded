@@ -5,6 +5,7 @@ on:
     branches:
       - codex/pkr-production-protection-20261024
       - development/pkr-redesign-final-regression-20261226
+      - development/pkr-editorial-workspace-20261226
     paths:
       - 'frontend/**'
       - '.github/workflows/responsive-browser.yml'

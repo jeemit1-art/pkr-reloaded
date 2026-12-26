@@ -1,0 +1,7 @@
+# PKR editorial redesign — screenshot-driven correction
+
+Owner screenshot after c92c72a shows boxed slate Games heading, duplicate actions, empty upcoming section above an available live session, expanded archival data, and outlined navigation. Prior review tested old design expectations and was not visual acceptance.
+
+This source batch replaces both old Games compositions with one actual layout: unboxed header, inline section tabs, one schedule action, live sessions listed first, compact upcoming rows and separate History view. Attendance metrics are mounted only on request; saved records and their detail dialogs remain available. Existing role checks, guarded StartGameButton, scheduling, sharing, seat management, cancel/delete confirmation, reporting and archive callbacks remain. No game state, API, database, payment, native, public logo or production mutation.
+
+New isolated first cascade layer owns the new layout and signed-in chrome (muted green, warm charcoal/paper, no bright bordered tiles). The main Games page no longer uses old casino-ticket or hero DOM. This is a meaningful first screen and shell redesign, not completion of every workspace. Existing historical/browser presentation contracts referring to old layout must be reconciled with real rendered testing; do not bypass gates. Need actual screenshots on desktop/phone, light/dark, host/player, plus full regression before staging. Remaining pages and live game presentation require their own deliberate layout work after proving this direction.

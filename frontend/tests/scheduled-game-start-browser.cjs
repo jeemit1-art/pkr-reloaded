@@ -39,7 +39,7 @@ async function scenario(browser,{surface,role='host',status='scheduled',action='
   const control=page.locator('[data-testid="start-game-'+upcoming.id+'"]:visible');
   if(role==='member'||!['scheduled','lobby'].includes(status)){
    if(surface.endsWith('/rsvp'))await page.getByRole('heading',{name:room.name,exact:true}).waitFor();
-   else await page.locator('.pkr-cf-game-ticket').first().waitFor();
+   else await page.getByTestId('session-'+upcoming.id).waitFor();
    await page.waitForResponse(r=>r.url().endsWith('/events/'+room.id)&&r.status()===200,{timeout:3000}).catch(()=>{});
    assert.equal(await control.count(),0,'Non-host or closed game exposes start');
    assert.equal(posts,0);
