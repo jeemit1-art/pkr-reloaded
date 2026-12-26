@@ -4,6 +4,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import PkrGlyph from '@/components/PkrGlyph';
 import RecordMetric from '@/components/RecordMetric';
+import StartGameButton from '@/components/StartGameButton';
 import {
   api,fmtDate,type EventDetail,type EventMember,type Game,type GameDetail,
   type RsvpBoardData,type ResultsData,type PrivateGroupContact,type Transfer
@@ -351,6 +352,7 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
           <span className="pkr-invite-session-state">{current?.status==='active'?'● Table in play':'● RSVPs open'}</span>
         </div>
         <div className="pkr-invite-session-actions">
+          {current&&<StartGameButton key={current.id} gameId={current.id} status={current.status} canManage={isHost} className="pkr-invite-primary"/>}
           <button type="button" className="pkr-invite-primary" onClick={()=>current?.status==='active'?router.push('/games/'+encodeURIComponent(selectedId)):openRsvp()}>
             <PkrGlyph name={current?.status==='active'?'table':'users'} size={19}/>
             {current?.status==='active'?'Open the game':'Open live RSVP board'}

@@ -2,7 +2,9 @@
 
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useParams,useRouter} from 'next/navigation';
-import {api,getToken,type RsvpBoardData,type RsvpReplyChoice} from '@/lib/api';
+import {api,type RsvpBoardData,type RsvpReplyChoice} from '@/lib/api';
+import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
+import {useGameHostRole} from '@/lib/use-game-host-role';
 import {canUsePush,isPWAInstalled,subscribePush} from '@/lib/push';
 import {playPkrSound} from '@/lib/sounds';
 import {defaultRsvpReplies,getRsvpReplies,rsvpChoices,rsvpChoiceLabel,rsvpChoiceStatus} from '@/lib/rsvp-choices';
@@ -19,7 +21,8 @@ export default function RsvpPage(){
   const [name,setName]=useState(''),[arrival,setArrival]=useState('');
   const [seat,setSeat]=useState<number|null>(null);
   const [saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const [isHost,setIsHost]=useState(false),[times,setTimes]=useState<string[]>([]);
+  const {isHost,roleError,retryRole}=useGameHostRole(board?.event.id);
+  const [times,setTimes]=useState<string[]>([]);
   const [timesDirty,setTimesDirty]=useState(false),[updatingTimes,setUpdatingTimes]=useState(false);
   const [replies,setReplies]=useState<RsvpReplyChoice[]>(defaultRsvpReplies());
   const [repliesDirty,setRepliesDirty]=useState(false);
@@ -76,9 +79,6 @@ export default function RsvpPage(){
         // Let the member pick an available time and confirm on the existing form.
         setArrival('');
       }
-      if(getToken())Promise.all([api.auth.me(),api.events.get(data.event.id)])
-        .then(([user,event])=>setIsHost(event.members.some(m=>m.id===user.id&&(m.role==='host'||m.role==='cohost'))))
-        .catch(()=>{});
     }catch(e:any){setError(e.message||'Could not load the RSVP board.');}
   },[id]);
 
@@ -225,6 +225,15 @@ export default function RsvpPage(){
           <div><strong>{Math.max(0,board.game.seats-unavailable.size-(guest?.id&&mySummary?.status==='yes'&&mySummary.seat_number&&!unavailable.has(mySummary.seat_number)?1:0))}</strong><span>Seats available</span></div>
         </div>
       </section>
+      {roleError&&<p role="alert" className="pkr-guest-message">Host permissions could not be verified. <button type="button" className="pkr-guest-outline" onClick={retryRole}>Retry permissions</button></p>}
+      {isHost&&(isStartableGame(board.game.status)||board.game.status==='active')&&
+        <section className="pkr-guest-card" aria-label="Host game controls" style={{marginBottom:16}}>
+          <div className="pkr-guest-card-head"><span className="pkr-guest-kicker">HOST CONTROLS</span><h2>{board.game.status==='active'?'Game in progress':'Ready to play?'}</h2>
+            <p>Start the session when you are ready. Confirmed RSVP seats carry into the live table.</p></div>
+          <StartGameButton key={id} gameId={id} status={board.game.status} canManage={isHost} className="pkr-guest-button"/>
+          {board.game.status==='active'&&<button className="pkr-guest-button" type="button" onClick={()=>router.push('/games/'+encodeURIComponent(id)+'/play')}>Open Table</button>}
+          <button className="pkr-guest-outline" type="button" onClick={()=>router.push('/games/'+encodeURIComponent(id))}>Game details</button>
+        </section>}
       <div className="pkr-guest-grid">
         <section className="pkr-guest-card">
           <div className="pkr-guest-card-head">

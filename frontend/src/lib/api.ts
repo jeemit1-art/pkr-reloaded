@@ -102,6 +102,12 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
     },
   });
 
+  // A game-specific password challenge is not an expired account session.
+  if(res.status===401&&opts?.method==='POST'&&/^\/games\/[^/]+\/start$/.test(path)){
+    const failure=await res.clone().json().catch(()=>null);
+    if(failure?.error==='Wrong password')throw new Error('Wrong password');
+  }
+
   // If the access JWT has expired, use the approved device credential once.
   // Do not redirect while a valid device can still renew its session.
   if(res.status===401&&!isRetry&&getToken()){
@@ -274,7 +280,7 @@ export const api = {
     create:   (eventId:string,d:any) => req<Game>(`/events/${eventId}/games`,{method:'POST',body:JSON.stringify(d)}),
     update:   (id:string,d:any)   => req(`/games/${id}`,{method:'PUT',body:JSON.stringify(d)}),
     settle:   (id:string,d:any)   => req<SettlementResult>(`/games/${id}/settle`,{method:'POST',body:JSON.stringify(d)}),
-    start:    (id:string,password?:string) => req(`/games/${id}/start`,{method:'POST',body:JSON.stringify({password:password||''})}),
+    start:    (id:string,password?:string) => req<{ok:boolean}>(`/games/${encodeURIComponent(id)}/start`,{method:'POST',body:JSON.stringify({password:password||''})}),
     rsvp:     (id:string,d:any)   => pub<{ok:boolean;rsvps:Rsvp[]}>(`/games/${id}/rsvp`,{method:'POST',body:JSON.stringify(d)}),
     rsvpBoard:(id:string)=>req<RsvpBoardData>('/games/'+id+'/rsvp-board'),
     submitRsvpBoard:(id:string,body:{display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string})=>

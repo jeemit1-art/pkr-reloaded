@@ -3,6 +3,7 @@
 import {useState} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import GamesArchive from '@/components/GamesArchive';
+import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
 
 import type {Game} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
@@ -97,13 +98,14 @@ export default function PrivateClubGamesLobby(p:Props){
       <button type="button" onClick={()=>p.onRsvp(game.id,'no')}><PkrGlyph name="close" size={18}/><span>Out</span></button>
      </div>}
      <div className="pkr-pc-lobby-actions">
-      {liveNow?<button type="button" className="pkr-pc-lobby-primary" onClick={()=>p.isHost?p.onOpenTable(game.id):game.live_token?p.onWatch(game.id):p.onGame(game.id)}>
+      {p.isHost&&isStartableGame(game.status)?<StartGameButton key={game.id} gameId={game.id} status={game.status} canManage={p.isHost} className="pkr-pc-lobby-primary"/>:
+       liveNow?<button type="button" className="pkr-pc-lobby-primary" onClick={()=>p.isHost?p.onOpenTable(game.id):game.live_token?p.onWatch(game.id):p.onGame(game.id)}>
        <PkrGlyph name="table" size={19}/><span>{p.isHost?'OPEN LIVE TABLE':game.live_token?'WATCH LIVE':'VIEW LIVE GAME'}</span></button>:
        <button type="button" className="pkr-pc-lobby-primary" onClick={()=>done?openGame(game):p.onShare(game.id)}>
         <PkrGlyph name={done?'trophy':'members'} size={19}/><span>{done?'VIEW RESULTS':p.isHost?'MANAGE RSVPs':'VIEW RSVPs'}</span>
        </button>}
       <button type="button" onClick={()=>done?p.onResults():p.onShare(game.id)}>
-        <PkrGlyph name={done?'history':'share'} size={18}/><span>{done?'GAME HISTORY':'SHARE & INVITE'}</span></button>
+        <PkrGlyph name={done?'history':'share'} size={18}/><span>{done?'GAME HISTORY':p.isHost&&isStartableGame(game.status)?'MANAGE RSVPs':'SHARE & INVITE'}</span></button>
      </div>
      {p.isHost&&!done&&<div className="pkr-pc-host-tools" aria-label="Host session controls">
        {!liveNow&&<button type="button" onClick={()=>p.onRsvpSettings(game.id)}><PkrGlyph name="settings" size={16}/> RSVP settings</button>}

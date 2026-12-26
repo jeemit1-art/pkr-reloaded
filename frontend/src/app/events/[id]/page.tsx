@@ -16,6 +16,7 @@ import GameNightTools from '@/components/GameNightTools';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
 import GamesEmptyArena from '@/components/GamesEmptyArena';
 import PrivateClubGamesLobby from '@/components/PrivateClubGamesLobby';
+import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
 import GameTemplates from '@/components/GameTemplates';
 import HostPlanningTools from '@/components/HostPlanningTools';
 import PrivateClubMembersHero from '@/components/PrivateClubMembersHero';
@@ -1636,6 +1637,7 @@ function GameCard({game,appUrl,eventName,isHost,canDelete,onClick,onOpenTable,on
               Details
             </button>
           )}
+          {isHost&&isStartableGame(game.status)&&<StartGameButton key={game.id} gameId={game.id} status={game.status} canManage={isHost}/>}
           {isHost && (game.status==='scheduled'||game.status==='lobby') && (
             <button onClick={(e)=>{e.stopPropagation();onQuickSeat();}}
               className="btn btn-ghost" style={{fontSize:10,padding:'5px 10px',color:'var(--gold)',borderColor:'var(--pkr-personal-accent-line)'}}>
