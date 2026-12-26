@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from hosting_parity_guard import compile_candidate,original_columns,private_record_snapshot,require_records_preserved
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "wrangler.toml"
@@ -320,6 +321,8 @@ def preflight_backup():
                 actual = tuple(int(x or 0) for x in rows)
                 if actual != expected:
                     raise Stop("Restored D1 financial totals differ from live totals.")
+            original=original_columns(conn)
+            original_records=private_record_snapshot(conn,original)
             # Rehearse this exact additive migration TWICE on the independently
             # restored production export, not only on synthetic staging rows.
             rehearse_profile_migration(conn)
@@ -334,6 +337,8 @@ def preflight_backup():
                 if not conn.execute('SELECT name FROM sqlite_master WHERE type=\'table\' AND name=?',(table,)).fetchone():
                     raise Stop('Mobile migration rehearsal failed.')
             rehearse_billing_migrations(conn)
+            require_records_preserved(conn,original,original_records)
+            print("Full original-record preservation and candidate SQL:",compile_candidate(conn),flush=True)
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -777,6 +782,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (Stop, OSError, subprocess.TimeoutExpired, sqlite3.Error) as exc:
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, sqlite3.Error) as exc:
         print("DEPLOYMENT STOPPED:", str(exc), file=sys.stderr, flush=True)
         sys.exit(1)

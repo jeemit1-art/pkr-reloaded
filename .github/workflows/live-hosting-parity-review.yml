@@ -17,7 +17,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - run: python3 worker/scripts/check-live-schema-parity.py
+      - run: |
+          python3 worker/scripts/test-hosting-parity-guard.py
+          python3 worker/scripts/check-live-schema-parity.py
+          python3 worker/scripts/test-offline-staging-deploy.py
       - working-directory: worker
         run: npm ci --no-audit --no-fund
       - working-directory: worker

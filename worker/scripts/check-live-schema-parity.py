@@ -1,37 +1,26 @@
 #!/usr/bin/env python3
-"""Compile actual deployed source SQL against observed schema-only metadata. No provider access."""
+"""Metadata-only rehearsals of current candidate, never any remote writes."""
 from pathlib import Path
-import importlib.util
 import sqlite3
-import subprocess
+from hosting_parity_guard import compile_candidate,original_columns,private_record_snapshot,require_records_preserved
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location("literal",ROOT/"scripts/check-staging-queries.py")
-a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-SHA="af69285b30697fdc3ed796d087d277914e616792"
-HELD={"pkr_billing_checkout_attempts","pkr_billing_lifecycle_locks","pkr_billing_event_receipts"}
-def git(*args):return subprocess.check_output(["git",*args],cwd=ROOT.parent,text=True)
-def audit(db,held):
-    count=0;errors=[];dynamic=[];deferred=[]
-    for path in git("ls-tree","-r","--name-only",SHA,"worker/src").splitlines():
-        if not path.endswith(".ts") or path.endswith((".test.ts",".bak.ts")):continue
-        s=git("show",SHA+":"+path)
-        for match in a.PREPARE_START.finditer(s):
-            q=a.extract_literal(s,match.end(),match.group(1))
-            if not a.SQL_START.match(q):continue
-            loc=f"{path}:{s.count(chr(10),0,match.start())+1}"
-            if "\u0024{" in q:dynamic.append(loc);continue
-            try:db.execute("EXPLAIN "+q,[None]*q.count("?"));count+=1
-            except sqlite3.Error as e:
-                if held and path in ("worker/src/billing-checkout.ts","worker/src/billing-lifecycle.ts") and str(e) in {"no such table: "+x for x in HELD}:deferred.append(loc+" "+str(e))
-                else:errors.append(loc+" "+str(e))
-    print(f"Actual schema: {count} literal SQL compiled, {len(dynamic)} dynamic SQL not covered, {len(deferred)} held billing statements")
-    for d in deferred:print("HELD",d)
-    for e in errors:print("FAIL",e)
-    assert count>=100
-    assert not errors,"Actual schema compatibility failure"
-db=sqlite3.connect(":memory:")
-db.execute("PRAGMA foreign_keys=ON")
-db.executescript((ROOT/"tests/fixtures/hosting-parity-staging-schema.sql").read_text())
-audit(db,True)
-for name in ("20261225_billing_checkout_attempts.sql","20261225_billing_lifecycle.sql"):db.executescript((ROOT/"migrations"/name).read_text())
-audit(db,False)
+for profile in ("staging","production"):
+    db=sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys=ON")
+    db.executescript((ROOT/"tests/fixtures"/("hosting-parity-"+profile+"-schema.sql")).read_text())
+    print(profile+" observed schema:",compile_candidate(db,True))
+    # Seed a representative existing user, game and financial record; the
+    # reviewed billing migrations may add tables but cannot alter old records.
+    db.execute("INSERT INTO users(id,google_sub,email,name,plan) VALUES(?,?,?,?,?)",("u","synthetic","u@example.invalid","Synthetic","lifetime"))
+    db.execute("INSERT INTO events(id,name,host_id,buy_in) VALUES(?,?,?,?)",("e","Synthetic","u",2000))
+    db.execute("INSERT INTO event_members(event_id,user_id,role) VALUES(?,?,?)",("e","u","host"))
+    db.execute("INSERT INTO games(id,event_id,scheduled_at) VALUES(?,?,?)",("g","e",1234567890))
+    db.execute("INSERT INTO game_players(game_id,user_id,display_name,buy_ins,buy_in_total,cashout) VALUES(?,?,?,?,?,?)",("g","u","Synthetic",1,2000,1900))
+    original=original_columns(db)
+    before=private_record_snapshot(db,original)
+    for _ in range(2):
+        for name in ("20261225_billing_checkout_attempts.sql","20261225_billing_lifecycle.sql"):
+            db.executescript((ROOT/"migrations"/name).read_text())
+        require_records_preserved(db,original,before)
+    print(profile+" disposable billing migration and original-record preservation:",compile_candidate(db))
+    db.close()

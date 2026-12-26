@@ -15,6 +15,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 from stage_diagnostics import phase,ReadFailure,read_public_json
+from hosting_parity_guard import check_stage_schema
 
 ROOT=Path(__file__).resolve().parents[1]
 ACCOUNT="4b4794b983d6966f4207d2ff4fd8c991"
@@ -165,6 +166,8 @@ def schema():
         result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT name,type FROM sqlite_master WHERE name IN ("+names+")"})
         rows={x["name"]:x["type"] for item in result for x in item.get("results",[])}
         require(rows==OBJECTS,"Missing staging schema objects")
+        # Real staging contract: not merely the offline pilot object list.
+        check_stage_schema(lambda sql:api("POST","/d1/database/"+DB+"/query",{"sql":sql}))
     def revisions():
         result=api("POST","/d1/database/"+DB+"/query",{"sql":"SELECT COUNT(*) AS missing FROM game_players gp LEFT JOIN game_player_revisions r ON r.game_id=gp.game_id AND r.user_id=gp.user_id WHERE r.revision IS NULL"})
         require(result[0]["results"][0]["missing"]==0,"Missing player revision rows; review staging before activation")
