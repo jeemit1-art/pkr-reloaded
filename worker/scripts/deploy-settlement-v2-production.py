@@ -17,6 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from hosting_parity_guard import (compile_candidate,original_columns,private_record_snapshot,require_records_preserved,
+    verify_production_config,verify_production_bindings,preservation_baseline,check_preservation)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "wrangler.toml"
@@ -138,6 +140,7 @@ def aggregate(table):
 
 def verify_target():
     config = CONFIG.read_text()
+    verify_production_config(config)
     for marker in ('account_id = "' + ACCOUNT + '"',
                    'database_id = "' + DATABASE_ID + '"',
                    'database_name = "' + EXPORT_DATABASE_NAME + '"',
@@ -157,8 +160,29 @@ def verify_target():
         raise Stop("Production Worker health response is not JSON.") from exc
     if result.get("service") != WORKER or result.get("environment") != "production":
         raise Stop("Wrong Worker environment. No changes made.")
-    print("Production Worker and D1 identity preflight: PASS", flush=True)
+    verify_live_storage()
+    print("Production Worker, original D1 and original KV identity preflight: PASS", flush=True)
 
+
+class NoProviderRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+def verify_live_storage():
+    token=os.environ.get("CLOUDFLARE_API_TOKEN")
+    if not token:raise Stop("Protected production credential required")
+    root="https://api.cloudflare.com/client/v4/accounts/"+ACCOUNT
+    def read(path):
+        req=urllib.request.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/json","Cache-Control":"no-cache"})
+        try:
+            with urllib.request.build_opener(NoProviderRedirect()).open(req,timeout=25) as response:
+                body=response.read(2*1024*1024+1)
+                if response.status!=200 or len(body)>2*1024*1024:raise Stop("Production storage read not accepted")
+                doc=json.loads(body)
+                if doc.get("success") is not True or not isinstance(doc.get("result"),dict):raise Stop("Production storage read not accepted")
+                return doc["result"]
+        except Exception:raise Stop("Could not verify original production storage bindings") from None
+    # Use values only for identity checks. Never print the settings body.
+    verify_production_bindings(read("/workers/scripts/"+WORKER+"/settings"),read("/d1/database/"+DATABASE_ID))
 
 def secret_names():
     raw = wrangler("secret", "list", "--config", "wrangler.toml")
@@ -320,6 +344,8 @@ def preflight_backup():
                 actual = tuple(int(x or 0) for x in rows)
                 if actual != expected:
                     raise Stop("Restored D1 financial totals differ from live totals.")
+            original=original_columns(conn)
+            original_records=private_record_snapshot(conn,original)
             # Rehearse this exact additive migration TWICE on the independently
             # restored production export, not only on synthetic staging rows.
             rehearse_profile_migration(conn)
@@ -334,6 +360,8 @@ def preflight_backup():
                 if not conn.execute('SELECT name FROM sqlite_master WHERE type=\'table\' AND name=?',(table,)).fetchone():
                     raise Stop('Mobile migration rehearsal failed.')
             rehearse_billing_migrations(conn)
+            require_records_preserved(conn,original,original_records)
+            print("Full original-record preservation and candidate SQL:",compile_candidate(conn),flush=True)
             for table, expected in before.items():
                 actual = tuple(int(x or 0) for x in conn.execute(aggregate_sql(table)).fetchone())
                 if actual != expected:
@@ -670,7 +698,9 @@ def main():
         raise Stop("Protected current PKR main required before any production schema change.")
     verify_target()
     preflight_secrets()
+    existing=preservation_baseline(remote_query)
     before = preflight_backup()
+    check_preservation(remote_query,existing)
     applied = pre_migration_schema()
     # Recheck totals immediately before the additive D1 schema change.
     if {t: aggregate(t) for t in before} != before:
@@ -752,6 +782,8 @@ def main():
         raise Stop("Billing schema incomplete; Worker not deployed.")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during billing schema upgrade; halted.")
+    check_preservation(remote_query,existing)
+    verify_live_storage()
     # Refuse an outdated queued release before touching Worker code.
     if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
         raise Stop("A newer main head exists; re-review before deployment.")
@@ -769,6 +801,9 @@ def main():
     command(sys.executable, "scripts/check-commercial-release.py", "--production-health")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial totals changed during deployment; investigate.")
+    check_preservation(remote_query,existing)
+    verify_live_storage()
+    print("Original production D1/KV and existing account/game/financial record counts preserved.",flush=True)
     print("PRODUCTION SETTLEMENT V2 ROLLOUT: PASS.", flush=True)
     print("No legacy payments were reclassified by this workflow.", flush=True)
     print("Remaining: signed-in payer/recipient notification UAT.", flush=True)
@@ -777,6 +812,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (Stop, OSError, subprocess.TimeoutExpired, sqlite3.Error) as exc:
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, sqlite3.Error) as exc:
         print("DEPLOYMENT STOPPED:", str(exc), file=sys.stderr, flush=True)
         sys.exit(1)
