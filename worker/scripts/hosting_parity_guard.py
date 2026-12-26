@@ -5,6 +5,7 @@ import importlib.util
 import json
 import re
 import sqlite3
+import tomllib
 
 ROOT=Path(__file__).resolve().parents[1]
 FIXTURE=ROOT/"tests/fixtures/hosting-parity-staging-schema.sql"
@@ -89,3 +90,59 @@ def require_records_preserved(db,columns,before):
     after=private_record_snapshot(db,columns)
     changed=[t for t in before if before[t]!=after.get(t)]
     require(not changed,"Private restore rehearsal changed original records: "+",".join(changed))
+
+PRODUCTION_DB="e21a4823-ef28-496a-9f49-fa3e04dc73bf"
+PRODUCTION_KV="35132989116243c6b9a79f7a8151e328"
+PRODUCTION_WORKER="pkr-reloaded-worker"
+ACCOUNT="4b4794b983d6966f4207d2ff4fd8c991"
+def verify_production_config(raw):
+    d=tomllib.loads(raw)
+    require(d.get("account_id")==ACCOUNT and d.get("name")==PRODUCTION_WORKER and d.get("main")=="src/index.ts","Production Worker config identity mismatch")
+    require(d.get("d1_databases")==[{"binding":"DB","database_name":"pkr-db","database_id":PRODUCTION_DB}],"Production D1 config must preserve original database")
+    require(d.get("kv_namespaces")==[{"binding":"KV","id":PRODUCTION_KV}],"Production KV config must preserve original storage")
+    v=d.get("vars",{})
+    require(v.get("PKR_ENV")=="production" and v.get("FRONTEND_URL")=="https://mypkr.app","Production origin/environment mismatch")
+    require(not any(k in d for k in ("env","route","routes")),"Unexpected production environment or routing override")
+    require(d.get("triggers",{}).get("crons")==["0 * * * *","* * * * *"],"Production scheduled jobs must be preserved")
+def verify_production_bindings(data,db):
+    b=data.get("bindings",[])
+    require(db.get("uuid")==PRODUCTION_DB and db.get("name")=="pkr-db","Actual production database identity mismatch")
+    require([x.get("id",x.get("database_id")) for x in b if x.get("type")=="d1" and x.get("name")=="DB"]==[PRODUCTION_DB],"Actual production D1 binding mismatch")
+    require([x.get("namespace_id",x.get("id")) for x in b if x.get("type")=="kv_namespace" and x.get("name")=="KV"]==[PRODUCTION_KV],"Actual production KV binding mismatch")
+    require([x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name")=="PKR_ENV"]==["production"],"Actual production environment mismatch")
+    require([x.get("text") for x in b if x.get("type")=="plain_text" and x.get("name")=="FRONTEND_URL"]==["https://mypkr.app"],"Actual production origin mismatch")
+def app_tables(query):
+    rows=query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name")
+    names=[r["name"] for r in rows]
+    require(len(names)==len(set(names)) and {"users","events","event_members","games","game_players","settlements","settlement_transfers","hands"}<=set(names),"Incomplete production application table inventory")
+    for name in names:identifier(name)
+    return tuple(sorted(names))
+def record_counts(query,names):
+    """Return aggregate counts only, in bounded queries; no customer rows leave D1."""
+    require(bool(names) and len(names)==len(set(names)),"Invalid original table inventory")
+    out={}
+    for start in range(0,len(names),12):
+        batch=names[start:start+12]
+        sql="SELECT "+",".join("(SELECT COUNT(*) FROM "+identifier(t)+") AS "+identifier(t) for t in batch)
+        rows=query(sql)
+        require(len(rows)==1 and set(rows[0])==set(batch),"Incomplete record count result")
+        for t in batch:
+            n=rows[0][t]
+            require(type(n) is int and n>=0,"Invalid record count")
+            out[t]=n
+    return out
+def entitlement_counts(query):
+    rows=query("SELECT COUNT(*) AS accounts, SUM(CASE WHEN plan='lifetime' THEN 1 ELSE 0 END) AS lifetime, SUM(CASE WHEN plan='starter' THEN 1 ELSE 0 END) AS starter, SUM(CASE WHEN plan='pro' THEN 1 ELSE 0 END) AS pro, SUM(CASE WHEN plan='trial' THEN 1 ELSE 0 END) AS trial, SUM(CASE WHEN stripe_subscription_id IS NOT NULL THEN 1 ELSE 0 END) AS linked FROM users")
+    require(len(rows)==1 and set(rows[0])=={"accounts","lifetime","starter","pro","trial","linked"},"Unexpected subscription summary")
+    result={k:0 if v is None else v for k,v in rows[0].items()}
+    require(all(type(v) is int and v>=0 for v in result.values()),"Invalid subscription summary")
+    require(sum(result[k] for k in ("lifetime","starter","pro","trial"))==result["accounts"],"Unreviewed existing subscription plan")
+    return result
+def preservation_baseline(query):
+    names=app_tables(query)
+    return {"tables":names,"counts":record_counts(query,names),"entitlements":entitlement_counts(query)}
+def check_preservation(query,baseline):
+    # New additive tables are allowed; no original table may disappear.
+    require(set(baseline["tables"])<=set(app_tables(query)),"Existing production tables missing")
+    require(record_counts(query,baseline["tables"])==baseline["counts"],"Existing production record counts changed; stop for review")
+    require(entitlement_counts(query)==baseline["entitlements"],"Existing production subscription summary changed; stop for review")

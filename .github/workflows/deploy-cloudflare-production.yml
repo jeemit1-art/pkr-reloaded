@@ -12,6 +12,9 @@ on:
       - 'worker/scripts/test-frontend-release.py'
       - 'worker/src/**'
       - 'worker/scripts/deploy-settlement-v2-production.py'
+      - 'worker/scripts/hosting_parity_guard.py'
+      - 'worker/scripts/check-live-schema-parity.py'
+      - 'worker/tests/fixtures/hosting-parity-*-schema.sql'
       - 'worker/scripts/settlement-push-dependencies-ci.py'
       - 'worker/scripts/reconcile-authorised-legacy-ci.py'
       - 'worker/scripts/test-reconcile-authorised-legacy-ci.py'
@@ -78,6 +81,8 @@ jobs:
           python3 worker/scripts/test-billing-checkout-migration.py
           python3 worker/scripts/test-billing-lifecycle-migration.py
           python3 worker/scripts/test-reconcile-authorised-legacy-ci.py
+          python3 worker/scripts/test-hosting-parity-guard.py
+          python3 worker/scripts/check-live-schema-parity.py
           python3 worker/scripts/test-d1-export-diagnostic-ci.py
           python3 worker/scripts/test-d1-api-export-fallback-ci.py
           python3 worker/scripts/test-live-route-retry-ci.py
