@@ -364,6 +364,7 @@ export default function PlayPage() {
           </div>
         </AppDialog>}
 
+        <aside className="v5-live-console" aria-label="Bank and host controls">
         {/* One canonical bank summary: the legacy engine still updates its existing IDs. */}
         <div className="v5-live-bank-heading"><h2>Bank reconciliation</h2><p>Review recorded buy-ins, cash-outs and the bank.</p></div>
         <div className="bank-bar pkr-mockup-bank pkr-bank-quickbar" id="bankBar" role="button" tabIndex={0}
@@ -392,6 +393,7 @@ export default function PlayPage() {
           </div>
         </div>
 
+        </aside>
         {/* Table + Side Panel */}
         <div className="pkr-game-table-stage" id="pkrGameTableStage"
           style={{display:'flex',flex:1,overflow:'hidden',minHeight:0}}>
@@ -415,6 +417,7 @@ export default function PlayPage() {
           </div>
         </div>
 
+        <aside className="v5-live-controls" aria-label="Host actions">
         <div className="v5-live-actions-heading"><h2>Host actions</h2><p>All game and settlement controls remain connected to this live table.</p></div>
         {/* Bottom Tab Bar */}
         <div className="game-tabs pkr-approved-game-dock" aria-label="Game actions">
@@ -425,6 +428,7 @@ export default function PlayPage() {
           <button className="game-tab" id="handTrackerBtn" onClick={() => (window as any).openHandTracker?.()} style={{display:'none'}}><span className="game-tab-icon" aria-hidden="true"><PkrGlyph name="cards"/></span><span>Hands</span></button>
           <button className="game-tab red" id="endGameBtn" onClick={() => (window as any).endGame?.()}><span className="game-tab-icon" aria-hidden="true"><span className="pkr-game-night-classic-icon">⚑</span><svg className="pkr-game-night-icon" style={{display:'none'}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M6 21V4m0 0c4-3 8 3 12 0v9c-4 3-8-3-12 0"/></svg></span><span>End Game</span></button>
         </div>
+        </aside>
       </div>
 
       {/* ── ASSIGN OVERLAY ── */}

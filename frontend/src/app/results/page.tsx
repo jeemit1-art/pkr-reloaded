@@ -128,8 +128,8 @@ export default function ResultsPage(){
  const settled=useMemo(()=>games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at),[games]);
  const gameKey=settled.map(g=>g.id).join(',');
  const own=ordered.find(p=>p.user_id===viewer&&!p.identity_review_required);
- const ownNet=own&&Number.isSafeInteger(own.total_net)?own.total_net:null;
- const verifiedBuyIns=buyInSummary?.roomId===selected&&buyInSummary.gameKey===gameKey?buyInSummary.value:null;
+ const ownNet=!loading&&own&&Number.isSafeInteger(own.total_net)?own.total_net:null;
+ const verifiedBuyIns=!loading&&buyInSummary?.roomId===selected&&buyInSummary.gameKey===gameKey?buyInSummary.value:null;
  useEffect(()=>{
   if(!selected||loading||error)return;
   const controller=new AbortController();

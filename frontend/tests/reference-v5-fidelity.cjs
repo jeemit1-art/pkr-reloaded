@@ -1,0 +1,69 @@
+'use strict';
+// Render real application routes with isolated fixture APIs. The reference
+// dimensions/colours are taken from the approved HTML, not the old staging UI.
+// This is geometry and behaviour evidence, not a claim of pixel equality.
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {BASE,API,FIXED_TIME,room,liveGame,upcoming,settled,playersFor,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
+const out='artifacts/reference-v5';fs.mkdirSync(out,{recursive:true});
+const expectedBuyIns=settled.flatMap(playersFor).reduce((a,p)=>a+p.buy_in_total,0);
+const number=s=>Number(s.replace(/[^0-9.-]/g,''));
+(async()=>{
+ const browser=await chromium.launch({headless:true}),failures=[],reports=[];
+ try{for(const role of ['host','member'])for(const theme of ['dark','light'])for(const width of [390,768,1440]){
+  const label=role+'-'+theme+'-'+width,fixture=createFixture();fixture.state.role=role;
+  const ctx=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',timezoneId:'Australia/Brisbane',reducedMotion:'reduce'});
+  await ctx.addInitScript(({storage,theme})=>{for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme)},{storage:initialStorage,theme});
+  const blocked=[];
+  await ctx.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url());if(u.origin===BASE)return route.continue();if(u.origin!==API)return route.abort();
+   const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'};
+   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+   if(req.method()!=='GET'){blocked.push(u.pathname);return route.fulfill({status:403,headers,body:'Read-only reference fixture'});}
+   try{return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(fixture.resolve(u,req.method(),req.postData()))})}
+   catch(e){return route.fulfill({status:404,headers,contentType:'application/json',body:JSON.stringify({error:String(e)})})}
+  });
+  const page=await ctx.newPage(),errors=[];page.setDefaultTimeout(18000);page.on('pageerror',e=>errors.push(e.message));await page.clock.setFixedTime(new Date(FIXED_TIME));
+  const geometry=async()=>{const value=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert(value.scroll<=value.width+4,JSON.stringify(value));};
+  const snap=async name=>{await page.evaluate(()=>document.fonts.ready);await geometry();await page.screenshot({path:out+'/'+label+'-'+name+'.png',fullPage:true,animations:'disabled'});};
+  const box=async s=>{const p=await page.locator(s).boundingBox();assert(p,s+' not rendered');return p};
+  const compare=async(a,b,sideBySide)=>{const x=await box(a),y=await box(b);assert(sideBySide?y.x>=x.x+x.width-2&&Math.abs(y.y-x.y)<4:y.y>=x.y+x.height-4,'Reference panel arrangement mismatch '+JSON.stringify({x,y,sideBySide}));return {left:x,right:y};};
+  try{
+   await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+   const home=page.getByTestId(role==='host'?'private-club-host-home':'private-club-player-home');await home.waitFor();
+   await home.getByRole('heading',{name:'Game night',exact:true}).waitFor();await home.locator('.v5-table-art').waitFor();
+   const nav=page.locator(width>=1100?'.v5-side nav':'.v5-bottomnav');await nav.waitFor();
+   for(const name of ['Home','Games','Players','Results','Payments'])assert(await nav.getByRole('button',{name,exact:true}).isVisible(),name+' missing');
+   const shell=await page.locator(width>=1100?'.v5-side':'.v5-mobile-topbar').evaluate(e=>({width:e.getBoundingClientRect().width,background:getComputedStyle(e).backgroundColor}));
+   assert.equal(shell.background,theme==='dark'?'rgb(14, 20, 32)':'rgb(255, 255, 255)','Reference shell colour');
+   if(width>=1100){assert(Math.abs(shell.width-218)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');}
+   const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>=1100);
+   if(role==='host')assert.equal(await home.locator('.v5-summary-strip>button').count(),4);
+   await snap('home');
+   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
+   const games=page.getByTestId('private-club-games');await games.waitFor();
+   const live=games.getByTestId('session-'+liveGame.id),next=games.getByTestId('session-'+upcoming.id);await live.waitFor();await next.waitFor();
+   assert(await live.locator('.v5-session-art svg').isVisible());assert(await live.getByRole('button',{name:role==='host'?'Open live table':'Watch live',exact:true}).isVisible());
+   assert.equal(await next.getByTestId('start-game-'+upcoming.id).count(),role==='host'?1:0);await snap('games');
+   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
+   await page.locator('.v5-result-metrics').waitFor();await page.getByRole('heading',{name:'Club leaderboard',exact:true}).waitFor();
+   await page.waitForFunction(()=>document.querySelector('.v5-result-metrics>button:nth-child(2)>strong')?.textContent?.includes('$'));
+   assert.equal(number(await page.locator('.v5-result-metrics>button:nth-child(2)>strong').innerText()),expectedBuyIns/100,'Saved buy-in total must reconcile');
+   assert.equal(await page.locator('[data-pkr-results-player="true"]').count(),5);
+   await page.locator('.v5-performance-svg:visible').waitFor();await snap('results');
+   await page.getByRole('button',{name:'Standings',exact:true}).click();await page.getByRole('searchbox',{name:'Search results by player'}).fill('Jordan Lee');await page.getByRole('button',{name:/Jordan Lee/}).first().waitFor();assert.equal(await page.locator('[data-pkr-results-player="true"]').count(),1);
+   await page.getByRole('button',{name:/Jordan Lee/}).first().click();await page.locator('.v5-player-profile').waitFor();await page.getByRole('heading',{name:'Jordan Lee',exact:true}).waitFor();await snap('profile');
+   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.v5-balance-feature').waitFor();await page.getByRole('button',{name:'View ledger →',exact:true}).waitFor();await snap('payments');
+   await page.goto(BASE+'/events/'+room.id+'?tab=members',{waitUntil:'domcontentloaded'});
+   await page.locator('.v5-players').waitFor();
+   if(role==='host'){
+    await page.getByRole('button',{name:'Invitations',exact:true}).click();await page.getByRole('button',{name:'New player invitation',exact:true}).click();
+    const form=page.getByRole('dialog',{name:'New player invitation'});await form.waitFor();assert(await form.getByLabel('Player name').isVisible());assert(await form.getByLabel('WhatsApp mobile number').isVisible());
+    await snap('invitation-form');await form.getByRole('button',{name:'Close invitation'}).click();await page.getByRole('heading',{name:'Invitation activity'}).waitFor();await snap('invitation-centre');
+   }else assert.equal(await page.getByRole('button',{name:'New player invitation',exact:true}).count(),0,'Players must not gain host invitation controls');
+   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);assert.equal(fixture.state.writes.length,0);
+   reports.push({label,shell,arrangement,pass:true});console.log('PASS '+label);
+  }catch(e){failures.push(label+': '+e.message);reports.push({label,error:e.message,pass:false});await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{})}
+  finally{await ctx.close()}
+ }}finally{await browser.close();fs.writeFileSync(out+'/measurements.json',JSON.stringify(reports,null,2))}
+ if(failures.length)throw Error(failures.join('\n'));console.log('PASS reference measurements and real-record journeys across 12 role/theme/viewport combinations');
+})().catch(e=>{console.error(e);process.exitCode=1});
