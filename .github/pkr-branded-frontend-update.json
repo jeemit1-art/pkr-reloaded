@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "operation": "update_existing_branded_frontend_only",
-  "base_sha": "5db4483118dd6b0bfbae476c6ccf56f381193c47",
+  "base_sha": "4c90346977102b14684801319a268d027c53e555",
   "branch": "release/pkr-store-beta-preflight-20261211",
   "target": "pkr-reloaded-frontend-branded-staging",
   "requires_environment_review": true,
