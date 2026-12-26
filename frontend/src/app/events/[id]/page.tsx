@@ -574,13 +574,13 @@ export default function EventPage() {
         {/* The global mobile header owns the status-bar and club navigation.
             Keep all room actions inside the scrollable page instead of
             showing a second sticky room header. */}
-        <div className="pkr-room-mobile-actions" aria-label="Room quick actions">
+        <div className="pkr-room-mobile-actions pkr-ch-room-actions" aria-label="Room quick actions">
           {canUsePush()&&<button type="button" className="btn btn-outline"
             disabled={pushLoading} aria-label={pushEnabled?'Disable club notifications':'Enable club notifications'}
             onClick={()=>void togglePush()}>
             <PkrGlyph name={pushEnabled?'bell':'bell-off'}/> {pushEnabled?'Alerts on':'Alerts off'}
           </button>}
-          {isHost&&<button type="button" className="btn btn-outline" onClick={()=>setShowInstall(true)}>
+          {isHost&&tab!=='games'&&<button type="button" className="btn btn-outline" onClick={()=>setShowInstall(true)}>
             Share PKR
           </button>}
         </div>
@@ -588,7 +588,7 @@ export default function EventPage() {
         {tab==='games'&&<div className="pkr-editorial-games-shell">
           <PrivateClubGamesLobby
             view={gamesView} onView={view=>selectTab('games',view)}
-            navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
+            navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} counts={{sessions:upcoming.length,history:new Set([...settled,...unfinished].map(g=>g.id)).size}} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
             onHostingTools={isHost&&user?.id?()=>{const panel=document.getElementById('pkr-host-tools');if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}}:undefined}
             roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
@@ -604,12 +604,12 @@ export default function EventPage() {
             onDelete={gameId=>setConfirmDelete(gameId+':delete')}
             onResults={()=>router.push('/results?room='+encodeURIComponent(id)+'&view=history')}
             onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(id))}
-            onSharing={()=>openGameNight()}/>
+            onSharing={()=>openGameNight()} onShareClub={()=>setShowInstall(true)}/>
         </div>}
 
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
         {tab==='games'&&isHost&&user?.id&&<details className="pkr-ed-host-disclosure" id="pkr-host-tools-disclosure">
-          <summary><span>Hosting tools <small>Templates, chips, historical imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
+          <summary><PkrGlyph name="settings" size={20}/><span>Hosting tools <small>Templates, chips, imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
           <HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>
         </details>}

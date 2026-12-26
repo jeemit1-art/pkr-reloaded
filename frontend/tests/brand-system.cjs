@@ -40,20 +40,16 @@ assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-maskable-v3-512.pn
 assert(read('src/app/opengraph-image.tsx').includes('pkr-night-cover.svg'),'Social image must follow the approved brand');
 assert(read('src/app/icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Android app icon must follow Power Play');
 assert(read('src/app/apple-icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Apple icon must follow Power Play');
-assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-powerplay-wordmark-badge.svg'),'Every compact in-app logo must use the full approved wordmark');
+assert(read('src/components/PkrBrandMark.tsx').includes('<ClubhouseBrand'),'In-app brand uses Clubhouse component');
 assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-powerplay-logo.svg'),'Public wordmark must use the canonical full asset');
 const nav=read('src/components/PersistentNavigation.tsx');
 const empty=read('src/components/PrivateClubGamesLobby.tsx');
-assert(nav.includes('pkr-powerplay-lockup--sidebar')&&nav.includes('/brand/pkr-app-wordmark.svg'),'Desktop shell must use the simplified complete PKR wordmark');
-assert(nav.includes('pkr-powerplay-lockup--mobile')&&nav.split('/brand/pkr-app-wordmark.svg').length===3,'Both app navigation surfaces must use one compact wordmark');
-const appWordmark=read(brand+'pkr-app-wordmark.svg');
-assert.equal(pathsOf(appWordmark).length,4,'App wordmark must contain one vector spade and all three letters');
-assert(!appWordmark.includes('#C7FF3A')&&appWordmark.includes('#A7D6B0')&&appWordmark.includes('#F2F3ED'),'Editorial wordmark uses the new restrained palette');
-assert(!appWordmark.includes('<text')&&!appWordmark.includes('<image'),'App identity is scalable vector geometry, not font dependent');
-assert(read(brand+'pkr-editorial-icon.svg').includes(pathsOf(appWordmark)[0]),'Icon candidate must share the new mark geometry');
-assert(!appWordmark.includes('linearGradient')&&!appWordmark.includes('THE NIGHT IS ON'),'No decorative swooshes or tiny campaign tagline in app chrome');
-assert(!nav.includes('<strong>PKR</strong>')&&!nav.includes('pkr-no-mobile-wordmark'),'No hand-built white PKR substitutes in app shell');
-assert(empty.includes('pkr-ed-empty')&&empty.includes('PkrGlyph name="schedule"')&&!empty.includes('pkr-powerplay-lockup--empty'),'Empty state must show a functional icon, not a repeated brand billboard');
+assert(nav.includes('<ClubhouseBrand/>')&&nav.includes('pkr-ch-global-nav')&&nav.includes('pkr-ch-mobile-nav'),'Shared Clubhouse navigation');
+const appWordmark=read(brand+'pkr-app-wordmark.svg'),appLight=read(brand+'pkr-app-wordmark-light.svg'),mark=read('src/components/ClubhouseBrand.tsx');
+assert(mark.includes('M22 1.5 42.5 23 22 44.5 1.5 23Z')&&mark.includes('M22 9.5c-3.1 6.3-11 10.4-11 16.2a6.9 6.9 0 0 0 10 6.1c-.5 3-1.6 4.6-4 6.8h10c-2.4-2.2-3.5-3.8-4-6.8a6.9 6.9 0 0 0 10-6.1c0-5.8-7.9-9.9-11-16.2Z'),'Exact approved diamond and spade geometry');
+for(const svg of [appWordmark,appLight,read(brand+'pkr-clubhouse-icon.svg')])assert(svg.includes('M22 1.5 42.5 23 22 44.5 1.5 23Z')&&svg.includes('M22 9.5c-3.1 6.3-11 10.4-11 16.2a6.9 6.9 0 0 0 10 6.1c-.5 3-1.6 4.6-4 6.8h10c-2.4-2.2-3.5-3.8-4-6.8a6.9 6.9 0 0 0 10-6.1c0-5.8-7.9-9.9-11-16.2Z'),'Clubhouse identity artwork mismatch');
+assert(appWordmark.includes('#B9EBCE')&&appLight.includes('#245F48'),'Mode-specific wordmark contrast');
+assert(empty.includes('pkr-ed-empty')&&empty.includes('PkrGlyph name="schedule"')&&!empty.includes('pkr-powerplay-lockup--empty'),'Functional empty state');
 const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');
 assert(compact.includes('url(#silver)')&&compact.includes('url(#blue)')&&compact.includes('url(#lime)'),'Mobile letters must keep the three approved colours');
 assert(!compact.includes('THE NIGHT IS ON'),'Compact header should not shrink the tagline to unreadable sizes');
@@ -93,6 +89,6 @@ for(const anchor of ['.pkr-no-stats','.pkr-cf-game-ticket','.pkr-member-roster',
 for(const anchor of ['.no-demo-kpis','.no-demo-game','.no-demo-person','.no-demo-podium','.no-demo-payment-row','.no-demo-app.mode-light']){
  assert(reviewDesign.includes(anchor),'Missing preview treatment: '+anchor);
 }
-assert(read('src/app/pkr-personal.css').includes('--pkr-personal-canvas:#F5F3EC')&&flush.includes('--pkr-private-flat-20261129-canvas:var(--pkr-personal-canvas)'),'Warm light canvas must come from canonical palette');
+assert(read('src/app/pkr-personal.css').includes('--pkr-personal-canvas:#F5F5EF')&&flush.includes('--pkr-private-flat-20261129-canvas:var(--pkr-personal-canvas)'),'Warm light canvas must come from canonical palette');
 assert(flush.includes('PKR EXCLUSIVE PAINT COMPILED'),'Approved flat canvas must not be recoloured by the legacy PostCSS compiler');
 console.log('PASS complete approved PKR wordmark geometry, retired emblem exclusion, versioned device icons, finance-safe colours and responsive branding');

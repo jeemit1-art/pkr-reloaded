@@ -55,8 +55,12 @@ const editorial=postcss.parse(editorialSource,{from:editorialFile});
 assert(editorialSource.includes('PKR EXCLUSIVE PAINT COMPILED'),'Editorial palette explicitly owns its paint');
 transform(editorial);
 assert.equal(editorial.toString(),editorialSource,'Build compiler must not recolour scoped editorial CSS');
-assert(editorialSource.includes('--ed-accent:#A7D6B0')&&editorialSource.includes('--ed-accent:#275D42'),'Both editorial accents must survive compilation');
+assert(editorialSource.includes('--ed-accent:var(--pkr-personal-accent)'),'All workspaces consume canonical roles');
 for(const [fg,bg] of [['#F2F3ED','#141715'],['#A4B0A7','#141715'],['#14271A','#A7D6B0'],['#1C2921','#F7F8F4'],['#56655B','#F7F8F4'],['#FFFFFF','#275D42'],['#B4C0B5','#111411'],['#D4EAD2','#27372B']]){
  assert(contrast(fg,bg)>=4.5,'Editorial contrast '+fg+' / '+bg);
 }
 console.log('PASS editorial build palette, paired accessible colours and unchanged legacy compiler behaviour');
+
+const clubhouseFile=path.resolve(__dirname,'../src/app/pkr-clubhouse.css');
+const clubhouseSource=fs.readFileSync(clubhouseFile,'utf8');const clubhouse=postcss.parse(clubhouseSource,{from:clubhouseFile});transform(clubhouse);assert.equal(clubhouse.toString(),clubhouseSource,'Approved Clubhouse geometry and paint must survive compilation');
+for(const [fg,bg] of [['#F3F4ED','#101416'],['#ABB7B7','#101416'],['#142C23','#B9EBCE'],['#1B2A27','#F5F5EF'],['#52645E','#F5F5EF'],['#FFFFFF','#245F48'],['#B9EBCE','#203D33'],['#F5F7EE','#14382F']])assert(contrast(fg,bg)>=4.5,fg+' / '+bg);

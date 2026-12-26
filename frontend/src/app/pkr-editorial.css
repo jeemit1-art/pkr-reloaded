@@ -1,17 +1,15 @@
 /* PKR EXCLUSIVE PAINT COMPILED: canonical scoped editorial palette; do not translate explicit mode-aware tokens into legacy blue.
  * PKR Editorial workspace — a new composition, not another casino-ticket skin.
  * Scoped to signed-in navigation and editorial workspace classes. Never changes the live table. */
-@layer pkr-editorial, pkr-flush-final;
+@layer pkr-clubhouse, pkr-editorial, pkr-flush-final;
 @layer pkr-editorial {
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-primary-sidebar){
-  --ed-canvas:#141715;--ed-ink:#F2F3ED;--ed-muted:#A4B0A7;--ed-line:#303932;
-  --ed-accent:#A7D6B0;--ed-on-accent:#14271A;--ed-hover:#202820;--ed-danger:#FFAAA6;
-  --ed-shell:#111411;--ed-field:#1D241E;--ed-focus:#D3E8B8;
+  --ed-canvas:var(--pkr-personal-canvas);--ed-ink:var(--pkr-personal-ink);--ed-muted:var(--pkr-personal-muted);--ed-line:var(--pkr-personal-line);
+  --ed-accent:var(--pkr-personal-accent);--ed-on-accent:var(--pkr-personal-on-gold);--ed-hover:var(--pkr-personal-raised);--ed-danger:var(--pkr-personal-loss);
+  --ed-shell:var(--pkr-personal-nav);--ed-field:var(--pkr-personal-surface);--ed-focus:var(--pkr-personal-accent);
  }
  html.pkr-game-night[data-pkr-personal-theme="light"]:not(:has(#gameScreen)):has(.pkr-primary-sidebar){
-  --ed-canvas:#F7F8F4;--ed-ink:#1C2921;--ed-muted:#56655B;--ed-line:#D8DED5;
-  --ed-accent:#275D42;--ed-on-accent:#FFFFFF;--ed-hover:#E9EEE7;--ed-danger:#9E302E;
-  --ed-field:#FFFFFF;--ed-focus:#275D42;
+  /* Mode is resolved by the single canonical palette. */
  }
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-primary-sidebar) :is(.pkr-primary-sidebar,.pkr-primary-mobile-utility,.pkr-primary-bottom-nav){
   background:#111411!important;background-image:none!important;box-shadow:none!important;border-color:#303932!important;color:#EDF1E9!important;
