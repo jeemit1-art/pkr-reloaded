@@ -165,7 +165,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(offset=>Math.abs(document.body.scrollTop-offset)<=3,returnOffset,{timeout:8000});
  await stationaryRoot(page,'Back restoration');
- await page.getByRole('button',{name:'Account and notification settings'}).click();
+ await page.locator('.pkr-primary-mobile-utility .pkr-primary-account').click();
  await page.getByRole('heading',{name:'Account & settings'}).waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(()=>document.body.scrollTop<=1);
@@ -321,8 +321,8 @@ async function check(engine,size){
   await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
   await page.getByTestId('player-dashboard').waitFor({state:'visible'});
   await setSafeArea(page,size);
-  await page.getByTestId('private-club-player-home').locator('.pkr-no-player-next').waitFor({state:'visible'});
-  await page.getByTestId('private-club-player-home').locator('.pkr-no-player-links').waitFor({state:'visible'});
+  await page.getByTestId('private-club-player-home').locator('[data-pkr-workspace-feature]').waitFor({state:'visible'});
+  await page.getByTestId('private-club-player-home').locator('[aria-label="Player shortcuts"]').waitFor({state:'visible'});
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await page.locator('meta[name=apple-mobile-web-app-status-bar-style]').getAttribute('content'),'black','Installed app must request a dark opaque native status bar');
   if(size.installed){
@@ -338,13 +338,13 @@ async function check(engine,size){
     });
     assert.equal(canvas.standalone,true,'The installed Safari code path must be exercised');
     assert.equal(canvas.dark,true,'The phone must request dark system appearance');
-    assert.equal(canvas.root,'rgb(16, 20, 22)','Approved PKR ink must extend behind native status chrome');
-    assert.equal(canvas.body,'rgb(16, 20, 22)','Approved PKR body canvas must be ink');
+    assert.equal(canvas.root,'rgb(11, 13, 20)','Approved PKR ink must extend behind native status chrome');
+    assert.equal(canvas.body,'rgb(11, 13, 20)','Approved PKR body canvas must be ink');
     assert.equal(canvas.rootImage,'none');assert.equal(canvas.bodyImage,'none');
     assert.equal(canvas.colourScheme,'dark');assert.equal(canvas.metaScheme,'dark');
-    assert(canvas.themeColours.length>0&&canvas.themeColours.every(value=>value==='#101416'),'Every native theme-colour hint must match the dark installed status bar');
-    assert.equal(canvas.manifest?.background_color?.toLowerCase(),'#101416');
-    assert.equal(canvas.manifest?.theme_color?.toLowerCase(),'#101416');
+    assert(canvas.themeColours.length>0&&canvas.themeColours.every(value=>value==='#0b0d14'),'Every native theme-colour hint must match the dark installed status bar');
+    assert.equal(canvas.manifest?.background_color?.toLowerCase(),'#0b0d14');
+    assert.equal(canvas.manifest?.theme_color?.toLowerCase(),'#0b0d14');
     assert.equal(canvas.manifest?.display,'standalone');
     await page.waitForFunction(()=>document.documentElement.classList.contains('pkr-contained-scroll'));
     await stationaryRoot(page,'Installed initial view');
@@ -367,7 +367,7 @@ async function check(engine,size){
     const visible=(element)=>!!element&&getComputedStyle(element).display!=='none'&&
       element.getBoundingClientRect().width>0&&element.getBoundingClientRect().height>0;
     const primary=document.querySelector('.pkr-primary-mobile-utility');
-    const sidebar=document.querySelector('.pkr-ch-global-nav');
+    const sidebar=document.querySelector('.pkr-primary-sidebar');
     const old=document.querySelector('.pkr-dashboard > .nav.pkr-topbar');
     const content=document.querySelector('.pkr-dashboard > .pkr-content');
     const acc=document.querySelector('.pkr-primary-account');
@@ -389,7 +389,7 @@ async function check(engine,size){
   assert(geometry.scrollWidth<=geometry.width+3,'Page overflows horizontally: '+JSON.stringify(geometry));
   await page.screenshot({path:path.join(output,engine.name()+'-'+size.name+'.png'),fullPage:false});
   let returnOffset=0;
-  if(size.width<=640){
+  if(size.width<1100){
     assert(geometry.primaryVisible,'Club/Account header not visible');
     assert(!geometry.sidebarVisible,'Desktop sidebar visible on phone/tablet');
     assert(geometry.bottomVisible,'Bottom primary navigation was removed');
@@ -444,14 +444,14 @@ async function check(engine,size){
     },{safeTop:size.safeTop||0,safeBottom:size.safeBottom||0});
     assert(Math.abs(masks.height-(66+(size.safeTop||0)))<=1,'Safe area must be reserved once: '+JSON.stringify(masks));
     assert(masks.paddingTop>=(size.safeTop||0)&&masks.accountTop>=(size.safeTop||0)+8,'Header controls intrude into status bar');
-    assert.equal(masks.colour,'rgb(19, 25, 27)','The fixed PKR header must be opaque charcoal');
-    assert.equal(masks.cap,'rgb(19, 25, 27)','Native inset cap must match the PKR header');
+    assert.equal(masks.colour,'rgb(13, 20, 36)','The fixed PKR header must be opaque charcoal');
+    assert.equal(masks.cap,'rgb(13, 20, 36)','Native inset cap must match the PKR header');
     assert.equal(masks.image,'none');assert.equal(masks.opacity,'1');assert.equal(masks.blur,'none');
     assert(masks.fullWidth,'Scrolled header must cover the entire app content width: '+JSON.stringify(masks));
     await page.screenshot({path:path.join(output,engine.name()+'-'+size.name+'-scrolled.png'),fullPage:false});
     assert(masks.topCovered,'Scrolled content is exposed in the status-bar inset: '+JSON.stringify(masks));
     assert(masks.bottomCovered,'Scrolled content is exposed beneath bottom navigation');
-    assert.equal(masks.footerColour,'rgb(19, 25, 27)','PKR bottom bar must have solid background');
+    assert.equal(masks.footerColour,'rgb(13, 20, 36)','PKR bottom bar must have solid background');
     assert(masks.footerPadding>=(size.safeBottom||0),'Footer lost home-indicator clearance: '+JSON.stringify(masks));
     if(size.installed){
       assert.equal(masks.footerPosition,'fixed','Installed footer must remain fixed while the body scrolls');
@@ -462,11 +462,13 @@ async function check(engine,size){
     if(size.installed)await page.waitForLoadState('networkidle',{timeout:10000});
     else await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
     returnOffset=size.installed?await page.evaluate(()=>document.body.scrollTop):0;
-    await page.getByRole('button',{name:'Account and notification settings'}).click();
+    await page.locator('.pkr-primary-mobile-utility .pkr-primary-account').click();
   }else{
-    assert(geometry.primaryVisible&&geometry.sidebarVisible&&!geometry.bottomVisible,'Exactly one desktop top navigation must be visible');
-    assert.equal(geometry.position,'fixed');assert(geometry.content.top>=geometry.primary.bottom-1,'Desktop content starts under header');
-    assert(geometry.account.width>=44&&geometry.account.height>=44,'Account action too small');
+    assert(!geometry.primaryVisible&&geometry.sidebarVisible&&!geometry.bottomVisible,'Exactly one desktop sidebar must be visible');
+    const side=await page.locator('.pkr-primary-sidebar').boundingBox();
+    assert(side&&geometry.content.left>=side.x+side.width-1,'Desktop content starts under sidebar');
+    const account=await page.locator('.pkr-primary-sidebar').getByRole('button',{name:'Account and notification settings',exact:true}).boundingBox();
+    assert(account&&account.width>=44&&account.height>=44,'Account action too small');
     await page.getByRole('button',{name:'Account and notification settings',exact:true}).click();
   }
   await page.getByRole('heading',{name:'Account & settings'}).waitFor({state:'visible'});

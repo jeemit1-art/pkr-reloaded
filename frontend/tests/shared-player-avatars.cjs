@@ -86,17 +86,17 @@ async function scenario(browser,style,mode,screen,kind){
  try{
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
   // Shared crest is the real asset in every saved appearance, not an image mockup.
-  const brand=page.locator('.pkr-clubhouse-top .pkr-ch-brand:visible').first();
+  const brand=page.locator('.pkr-powerplay-lockup--mobile:visible').first();
   if(screen.width<1100){
    await brand.waitFor({state:'visible'});
    await brand.evaluate(async el=>{if(el instanceof HTMLImageElement)await el.decode();});
    const dims=await brand.evaluate(el=>{
     const rect=el.getBoundingClientRect();
-    const img=el.querySelector('svg');
-    const title=document.querySelector('.pkr-ch-club-copy');
+    const img=el;
+    const title=document.querySelector('.pkr-primary-club-name');
     const account=document.querySelector('.pkr-primary-mobile-utility .pkr-primary-account');
     const titleRect=title?.getBoundingClientRect(),accountRect=account?.getBoundingClientRect();
-    return {w:rect.width,h:rect.height,natural:img?.getBoundingClientRect().width,
+    return {w:rect.width,h:rect.height,natural:img.naturalWidth,
       brandRight:rect.right,titleLeft:titleRect?.left,accountLeft:accountRect?.left};
    });
    assert(dims.natural>0,'Approved PKR SVG emblem must decode in '+style+'/'+mode);
@@ -104,7 +104,7 @@ async function scenario(browser,style,mode,screen,kind){
    assert(dims.accountLeft===undefined||dims.brandRight<=dims.accountLeft+2,'Logo must not overlap account controls '+JSON.stringify(dims));
   }
 
-  const rankSelector='.pkr-results-ledger-person .pkr-results-inline-avatar,.pkr-results-live-person .pkr-results-inline-avatar';
+  const rankSelector='[data-pkr-results-player] [data-avatar-source]';
   const rank=page.locator(rankSelector);
   await rank.first().waitFor({state:'visible'});
   await page.waitForFunction(selector=>{
@@ -118,7 +118,7 @@ async function scenario(browser,style,mode,screen,kind){
   assert.equal((await rank.nth(1).innerText()).trim(),'🃏','Saved emoji should render');
   assert(await rank.nth(2).locator('img').isVisible(),'Member account photo should render');
   assert.equal(await page.locator('.pkr-pc-results-podium').count(),0,'Duplicate header podium must not return');
-  const fallback=page.locator('.pkr-results-ledger-person [data-avatar-source="initials"],.pkr-results-live-person [data-avatar-source="initials"]');
+  const fallback=page.locator('[data-pkr-results-player] [data-avatar-source="initials"]');
   await fallback.first().waitFor({state:'attached'});
   const score=await fallback.first().evaluate(el=>{
    const avatar=getComputedStyle(el),letters=getComputedStyle(el.querySelector('.pkr-shared-player-initials'));
@@ -128,7 +128,7 @@ async function scenario(browser,style,mode,screen,kind){
   assert(contrast(score.background,score.foreground)>=4.5,'Default initials contrast should be accessible: '+JSON.stringify(score));
   assert(score.width>=29&&score.opacity==='1','Default initials must be clearly visible: '+JSON.stringify(score));
   const globalChips=await checkRankChips(page,
-   '.pkr-results-live-ranking .pkr-results-live-chip,.pkr-results-command-ranking .pkr-results-ledger-position',
+   '[data-pkr-results-rank]',
    ranked.length,'Results '+style+'/'+mode);
   if(style==='private-club'||style==='standard'){
    await page.goto(BASE+'/events/'+room.id+'?tab=leaderboard',{waitUntil:'domcontentloaded'});

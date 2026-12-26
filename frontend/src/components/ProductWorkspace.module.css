@@ -137,4 +137,4 @@
 .barTrack i{position:absolute;bottom:50%;left:50%;transform:translateX(-50%);border-radius:5px 5px 0 0}
 .barTrack[data-direction=negative] i{bottom:auto;top:50%;border-radius:0 0 5px 5px}
 
-.rankChip{display:grid;place-items:center;min-width:19px;min-height:27px;border:1px solid;border-radius:6px}
+.rankChip{display:grid;place-items:center;min-width:19px;min-height:27px;border:1px solid var(--pkr-rank-edge);border-radius:6px;background:var(--pkr-rank-fill);color:var(--pkr-rank-ink)}

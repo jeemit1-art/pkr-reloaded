@@ -36,16 +36,16 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
  try{
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
   const games=page.getByTestId('private-club-games');await games.waitFor({state:'visible'});
-  const hero=games.locator(':scope > .pkr-ed-page-head');await hero.waitFor({state:'visible'});
+  const hero=games.locator(':scope > [data-pkr-workspace-heading]');await hero.waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Older casino preference must not change design');
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),mode==='light'?'light':'dark','Stored colour mode must be honoured without changing the official PKR brand');
   const nav=games.locator('.pkr-ed-game-navigation button');
   assert.equal(await nav.count(),4,'One navigation for Sessions, History, RSVPs and Calendar');
   const visual=await page.evaluate(()=>{
-   const hero=document.querySelector('.pkr-ed-games>.pkr-ed-page-head'),title=hero?.querySelector('h1');
+   const hero=document.querySelector('[data-workspace="games"]>[data-pkr-workspace-heading]'),title=hero?.querySelector('h1');
    const metrics=[...document.querySelectorAll('.pkr-cf-hero-metrics button')];
-   const buttons=[...document.querySelectorAll('.pkr-ed-game-navigation button,.pkr-ed-session-actions button,.pkr-ed-rsvp button,.pkr-ed-header-actions>.pkr-ed-primary')].filter(el=>{
+   const buttons=[...document.querySelectorAll('.pkr-ed-game-navigation button,[data-workspace="games"] [data-pkr-workspace-action]')].filter(el=>{
     const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none';
    });
    const art=[...document.querySelectorAll('.pkr-cf-hero-photo,.pkr-cf-tabletop,.pkr-casino-stage-art')].filter(el=>{
@@ -76,24 +76,24 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   const image=engine+'-'+viewport.name+'-'+style+'-'+role+(empty?'-empty':'')+'.png';
   await page.screenshot({path:path.join(output,image),fullPage:false});
   if(empty){
-   const emptyBlock=games.locator('.pkr-ed-empty');
+   const emptyBlock=games.locator('[aria-label="Upcoming games"] [data-pkr-workspace-empty]');
    await emptyBlock.waitFor({state:'visible'});
    assert.equal(await emptyBlock.locator('img').count(),0,'Empty state should not repeat navigation branding');
-   assert(await emptyBlock.locator('.pkr-ch-date-tile > svg').isVisible(),'Functional empty-state icon must be visible');
+   assert(await emptyBlock.locator('svg').isVisible(),'Functional empty-state icon must be visible');
    assert(await emptyBlock.getByRole('heading',{name:'No upcoming games',exact:true}).isVisible(),'Clear empty-state message');
-   const action=role==='host'?games.locator('.pkr-ed-header-actions>.pkr-ed-primary'):emptyBlock.getByRole('button',{name:'View calendar',exact:true});
+   const action=role==='host'?games.locator('[data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]'):games.getByRole('button',{name:'View calendar',exact:true});
    await action.waitFor({state:'visible'});
    const button=await action.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,height:el.getBoundingClientRect().height}));
-   if(role==='host'){assert.equal(button.bg,mode==='light'?'rgb(36, 95, 72)':'rgb(185, 235, 206)','Primary action uses mode-aware sage');assert.equal(button.ink,mode==='light'?'rgb(255, 255, 255)':'rgb(20, 44, 35)','Primary action has readable ink');}
-   else{assert.equal(button.bg,'rgba(0, 0, 0, 0)','Member calendar is a quiet secondary action');assert.equal(button.ink,mode==='light'?'rgb(36, 95, 72)':'rgb(185, 235, 206)','Member action has readable dark text');}
+   if(role==='host'){assert.equal(button.bg,'rgb(199, 255, 58)','Primary action uses mode-aware sage');assert.equal(button.ink,'rgb(11, 13, 20)','Primary action has readable ink');}
+   else{assert.equal(button.bg,'rgba(0, 0, 0, 0)','Member calendar is a quiet secondary action');assert.equal(button.ink,mode==='light'?'rgb(51, 65, 85)':'rgb(199, 255, 58)','Member action has readable dark text');}
    assert(button.height>=44,'Accessible action size');
    await action.click();
    if(role==='host')await page.getByRole('heading',{name:'Schedule a game',exact:true}).waitFor({state:'visible'});
    else await page.waitForURL(url=>url.pathname==='/schedule',{timeout:12000});
   }else{
-   assert(await games.locator('.pkr-ed-session').count()>0,'Actual game record tickets must render');
+   assert(await games.locator('[data-pkr-session]').count()>0,'Actual game record tickets must render');
    if(role==='host'){
-    const manage=games.locator('.pkr-ed-manage').first();
+    const manage=games.locator('[data-pkr-manage-game]').first();
     assert(await manage.locator('summary').isVisible(),'Host tools must be discoverable');
     assert.equal(await manage.evaluate(el=>el.open),false,'Secondary controls start collapsed');
     await manage.locator('summary').click();
@@ -101,7 +101,7 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
     await manage.locator('summary').click();
     assert(await games.locator('[data-testid^="start-game-"]').first().isVisible(),'Start Game must remain primary');
     await games.locator('.pkr-ed-game-navigation button[aria-current="page"]').waitFor();
-    await games.locator('.pkr-ed-header-actions>.pkr-ed-primary').click();
+    await games.locator('[data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]').click();
     await page.getByRole('heading',{name:'Schedule a game',exact:true}).waitFor({state:'visible'});
    }
   }

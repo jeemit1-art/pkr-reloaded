@@ -119,7 +119,7 @@ async function run(engine,type){
   await page.goto(BASE+'/events/'+room.id+'?tab=leaderboard',{waitUntil:'domcontentloaded'});
   await page.locator('.pkr-standings-podium-card').first().click();
   const profile=page.locator('[data-workspace="player-profile"]');await profile.getByRole('heading',{level:1}).waitFor();
-  await profile.getByRole('button',{name:'Game history',exact:true}).click();await profile.getByRole('button',{name:/Open original underlying records/}).click();
+  await profile.getByRole('button',{name:'Game history',exact:true}).click();await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
   const history=await recordsReady(page);await touchGesture(page,engine,history.locator('.pkr-swipe-handle'));await history.waitFor({state:'detached'});
   await assertInstalledShell(page,'After standings detail dismissal');
 

@@ -196,7 +196,7 @@ async function captureApp(browser){
      await page.locator('[data-pkr-member-history]').first().click();
      const profile=page.locator('[data-workspace="player-profile"]');await profile.getByRole('heading',{level:1}).waitFor();
      await profile.getByRole('button',{name:'Game history',exact:true}).click();
-     await profile.getByRole('button',{name:/Open original underlying records/}).click();
+     await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
      await page.locator('.pkr-record-dialog .pkr-record-body[aria-busy="false"]').waitFor();
      assert.equal(await page.locator('.pkr-record-dialog .pkr-record-row').count(),12);
     },top:false},
