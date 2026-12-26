@@ -44,10 +44,13 @@ assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-powerplay-wo
 assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-powerplay-logo.svg'),'Public wordmark must use the canonical full asset');
 const nav=read('src/components/PersistentNavigation.tsx');
 const empty=read('src/components/PrivateClubGamesLobby.tsx');
-assert(nav.includes('pkr-powerplay-lockup--sidebar')&&nav.includes('/brand/pkr-powerplay-logo.svg'),'Desktop shell must use the official full Power Play wordmark, not a mark plus hand-typed PKR');
-assert(nav.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'Mobile shell must use official PKR multicolour lettering');
+assert(nav.includes('pkr-powerplay-lockup--sidebar')&&nav.includes('/brand/pkr-app-wordmark.svg'),'Desktop shell must use the simplified complete PKR wordmark');
+assert(nav.includes('pkr-powerplay-lockup--mobile')&&nav.split('/brand/pkr-app-wordmark.svg').length===3,'Both app navigation surfaces must use one compact wordmark');
+const appWordmark=read(brand+'pkr-app-wordmark.svg');
+assert.deepEqual(pathsOf(appWordmark),pathsOf(approvedCompact).slice(1,5),'Flat app mark must retain all original P, spade, K and R geometry');
+assert(!appWordmark.includes('linearGradient')&&!appWordmark.includes('THE NIGHT IS ON'),'No decorative swooshes or tiny campaign tagline in app chrome');
 assert(!nav.includes('<strong>PKR</strong>')&&!nav.includes('pkr-no-mobile-wordmark'),'No hand-built white PKR substitutes in app shell');
-assert(empty.includes('pkr-powerplay-lockup--empty')&&empty.includes('/brand/pkr-powerplay-logo.svg'),'Game empty state must use approved wordmark');
+assert(empty.includes('pkr-workspace-empty-symbol')&&!empty.includes('pkr-powerplay-lockup--empty'),'Empty state must show a functional icon, not a repeated brand billboard');
 const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');
 assert(compact.includes('url(#silver)')&&compact.includes('url(#blue)')&&compact.includes('url(#lime)'),'Mobile letters must keep the three approved colours');
 assert(!compact.includes('THE NIGHT IS ON'),'Compact header should not shrink the tagline to unreadable sizes');

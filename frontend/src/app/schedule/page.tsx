@@ -51,9 +51,9 @@ export default function SchedulePage(){
  return <main className="pkr-schedule-page">
    <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
    <header className="pkr-schedule-hero">
-     <span className="pkr-eyebrow">♠ YOUR POKER CALENDAR</span>
-     <h1>Game Schedule</h1>
-     <p>All your upcoming and live games, with quick links to manage RSVPs and open the table.</p>
+     
+     <h1>Game calendar</h1>
+     <p>View upcoming and live games. Open a game to manage attendance or access the table.</p>
      <div className="pkr-schedule-counts">
        <span><strong>{current.length}</strong> upcoming &amp; live</span>
        <span><strong>{live}</strong> live now</span>
@@ -114,8 +114,8 @@ export default function SchedulePage(){
        </article>)}
      </section>:
      <section className="pkr-schedule-empty" aria-label="No matching games">
-       <h2 style={{fontFamily:'var(--font-display),serif',fontSize:22,color:'var(--white)'}}>No matching poker nights</h2>
-       <p>{items.length?'Try clearing the room, search or status filters.':'Your host can schedule a poker night from your room.'}</p>
+       <h2 style={{fontFamily:'var(--font-display),serif',fontSize:22,color:'var(--white)'}}>No matching games</h2>
+       <p>{items.length?'Try clearing the room, search or status filters.':'Games appear here after a host schedules them.'}</p>
        <button className="btn btn-primary" type="button"
          onClick={()=>items.length?(setFilter('all'),setRoomId('all'),setSearch('')):router.push('/dashboard')}>
          {items.length?'Clear filters':'Open my rooms →'}

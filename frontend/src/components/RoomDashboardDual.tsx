@@ -242,7 +242,7 @@ export default function RoomDashboardDual({
   // All five primary destinations stay in the persistent navigation. These
   // small links expose host-only tasks without duplicating the navigation.
   const featureHub=<section className="pkr-dual-block pkr-dual-secondary-tools pkr-home-tools" aria-label="Useful host actions">
-    <div className="pkr-dual-secondary-heading"><h3>Quick actions</h3><small>Only the tools relevant to your club</small></div>
+    <div className="pkr-dual-secondary-heading"><h3>Quick actions</h3><small>Common host tasks</small></div>
     <div className="pkr-dual-utility-strip">
       {featured&&<button type="button" onClick={goGameNight}><DashIcon name="table"/> RSVPs & WhatsApp</button>}
       {canManageGames&&featured&&<button type="button" onClick={goRsvpSettings}><DashIcon name="table"/> RSVP settings</button>}
@@ -298,7 +298,7 @@ export default function RoomDashboardDual({
       {layoutError&&<p role="alert" className="pkr-dual-error">{layoutError}</p>}
       {!layoutReady?<div role="status" className="pkr-dual-wait">Loading the room's saved layout…</div>:layout==='command'?<>
         <div className="pkr-dual-heading pkr-home-heading-row">
-          <div><span className="pkr-dual-kicker">YOUR ROOM DASHBOARD</span><h2>Everything for <em>game night.</em></h2></div>
+          <div><span className="pkr-dual-kicker">YOUR ROOM DASHBOARD</span><h2>Club overview</h2></div>
           <button type="button" className="pkr-home-room-settings" onClick={()=>router.push('/account#pkr-account-room-appearance')}><PkrGlyph name="settings"/> Room settings</button>
         </div>
         <section className="pkr-dual-hero pkr-dual-hero-command">
@@ -369,7 +369,7 @@ export default function RoomDashboardDual({
           </section>
         </div>
       </>:<>
-        <div className="pkr-dual-heading pkr-home-heading-row"><div><span className="pkr-dual-kicker">YOUR LIVE POKER HUB</span><h2>The table is <em>calling.</em></h2></div>
+        <div className="pkr-dual-heading pkr-home-heading-row"><div><span className="pkr-dual-kicker">YOUR LIVE POKER HUB</span><h2>Live game overview</h2></div>
           <button type="button" className="pkr-home-room-settings" onClick={()=>router.push('/account#pkr-account-room-appearance')}><PkrGlyph name="settings"/> Room settings</button></div>
         <section className="pkr-dual-hero pkr-dual-hero-live">
           <div className="pkr-dual-hero-text">
@@ -409,7 +409,7 @@ export default function RoomDashboardDual({
           <RecordMetric bare disabled={!ledger} request={{kind:'games',title:'Games with unavailable payment records',roomId:room.id,gameIds:ledger?.unavailable.map(game=>game.id)||[]}}><span><PkrGlyph name="warning"/></span><strong>{ledger?ledger.unavailable.length:'—'}</strong><small>Games to verify</small></RecordMetric>
         </div>
         <section className="pkr-dual-table-panel">
-          <div className="pkr-dual-section-title"><h3><i className="pkr-dual-live-dot"/> Live Table Snapshot</h3>
+          <div className="pkr-dual-section-title"><h3><i className="pkr-dual-live-dot"/> Live table</h3>
             <div className="pkr-dual-panel-actions">{featured?<>
               <RecordMetric bare className="pkr-dual-table-count"
                 request={{kind:'seats',title:'Table seats',gameId:featured.id}}>{gameDetail?.id===featured.id?seated.length+' / '+featured.seats+' players':featured.seats+' seats'}</RecordMetric>
@@ -455,7 +455,7 @@ export default function RoomDashboardDual({
             </button>)}</div>}
         </section>
         <section className="pkr-dual-coming">
-          <div className="pkr-dual-section-title"><h3>Who's Coming?</h3>{featured&&<button type="button" onClick={goRsvp}>See all RSVPs ↗</button>}</div>
+          <div className="pkr-dual-section-title"><h3>Player attendance</h3>{featured&&<button type="button" onClick={goRsvp}>See all RSVPs ↗</button>}</div>
           {featured?<p className="pkr-dual-attendance-summary"><RecordMetric bare request={{kind:'rsvps',title:'Confirmed RSVPs',gameId:featured.id,filter:'yes'}}>{going.length} confirmed</RecordMetric>
             <RecordMetric bare request={{kind:'rsvps',title:'Interested RSVPs',gameId:featured.id,filter:'maybe'}}>{maybe.length} maybe</RecordMetric>
             <RecordMetric bare request={{kind:'rsvps',title:'All RSVP responses',gameId:featured.id}}>{rsvps.length} recorded responses</RecordMetric></p>:<p className="pkr-dual-no-rsvps">No game is scheduled. Attendance will appear once a game is created.</p>}

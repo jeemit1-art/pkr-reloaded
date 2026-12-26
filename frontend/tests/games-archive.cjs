@@ -22,6 +22,9 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
  const page=await ctx.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
+  const disclosure=page.getByTestId('games-archive-disclosure');await disclosure.waitFor();
+  assert.equal(await disclosure.evaluate(el=>el.open),false,'History should be collapsed by default');
+  await disclosure.locator('summary').click();
   const root=page.getByTestId('games-history-workspace');await root.waitFor();
   const archive=root.getByRole('region',{name:'Historical games',exact:true});
   const stats=root.locator('.pkr-ds-stat-strip>button strong');await stats.first().waitFor();

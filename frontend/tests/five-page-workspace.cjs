@@ -44,7 +44,7 @@ const failures=[];const metrics=[];
     let marker=ready,heroSel=hero;
     if(name==='home'&&role!=='host'){marker='[data-testid="private-club-player-home"]';heroSel='.pkr-no-player-pass'}
     await page.locator(marker).first().waitFor({state:'visible'});await page.evaluate(()=>document.fonts.ready);
-    await page.locator('img[src*="pkr-powerplay-"]').evaluateAll(async images=>{await Promise.all(images.map(img=>img.decode().catch(()=>{})))});
+    await page.locator('img[src*="pkr-powerplay-"],img[src*="pkr-app-wordmark"]').evaluateAll(async images=>{await Promise.all(images.map(img=>img.decode().catch(()=>{})))});
     const m=await page.evaluate(({heroSel,root,shell})=>{
      const el=s=>document.querySelector(s),rect=e=>e?.getBoundingClientRect().toJSON(),style=e=>e&&getComputedStyle(e);
      const h=heroSel&&el(heroSel),heading=h&&h.querySelector('h1'),s=el(shell),r=el(root),side=el('.pkr-primary-sidebar');
@@ -73,7 +73,7 @@ const failures=[];const metrics=[];
      const expectedSurface=name==='players'?'rgba(0, 0, 0, 0)':'rgb(24, 36, 58)';
      const expectedInk=name==='players'?(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)'):'rgb(255, 255, 255)';
      if(m.hero.bg!==expectedSurface)issues.push('hero paint '+m.hero.bg+' expected '+expectedSurface);
-     if(parseFloat(m.hero.heading)<32)issues.push('hero title tiny '+m.hero.heading);
+     if(parseFloat(m.hero.heading)<32||parseFloat(m.hero.heading)>40.1)issues.push('page heading outside 32–40px hierarchy '+m.hero.heading);
      if(m.hero.ink!==expectedInk)issues.push('hero title ink '+m.hero.ink+' expected '+expectedInk);
      if(m.hero.right>width+2)issues.push('hero overflow');
      if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');
@@ -81,13 +81,19 @@ const failures=[];const metrics=[];
     for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);if(tab.selected?tab.fill!==(theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)'):tab.fill!==(theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)'))issues.push('tab ink '+tab.label+' '+tab.fill);}
     if(m.retired)issues.push('Retired P emblem in DOM');
     const badge=m.brandImages.filter(x=>x.src.endsWith('pkr-powerplay-wordmark-badge.svg'));
-    if((name==='home'||((name==='results'||name==='payments')&&width>700))&&!badge.length)issues.push('Missing visible complete wordmark badge');
+    if(name==='home'&&!badge.length)issues.push('Missing Home session wordmark');
+    if((name==='results'||name==='payments')&&badge.length)issues.push('Decorative duplicate wordmark returned to Results/Payments');
     for(const image of badge){
      if(!image.loaded||Math.abs(image.ratio-2.5)>.01)issues.push('Invalid wordmark badge asset '+image.src);
      if(Math.abs(image.width/image.height-2.5)>.08||image.width<80||image.height<32)issues.push('Distorted or undersized wordmark badge '+JSON.stringify(image));
      if(image.left< -2||image.right>width+2)issues.push('Wordmark badge overflow');
     }
-    if(!m.brandImages.some(x=>/pkr-powerplay-(logo|wordmark-compact)(-light)?\.svg$/.test(x.src)&&x.loaded))issues.push('Approved navigation logo missing');
+    const navMark=m.brandImages.filter(x=>/pkr-app-wordmark\.svg$/.test(x.src));
+    if(navMark.length!==1)issues.push('Expected one visible compact navigation wordmark, got '+navMark.length);
+    for(const image of navMark){
+     if(!image.loaded||Math.abs(image.ratio-1040/300)>.01)issues.push('Invalid compact PKR wordmark asset');
+     if(image.width<80||image.height<22||image.left< -2||image.right>width+2)issues.push('Compact wordmark clipped or too small '+JSON.stringify(image));
+    }
     if(errors.length)issues.push('page error '+errors.slice(0,1).join());
     if(issues.length){failures.push({label,issues});console.log('FAIL '+label+': '+issues.join('; '));}else console.log('PASS '+label+' root '+Math.round(m.root.width)+'px'+(m.hero?' hero '+m.hero.heading+' '+m.hero.bg:'')+' tabs '+m.tabs.length);
     if(role==='host'&&[390,1440].includes(width)&&name!=='ledger')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'}).catch(()=>{});

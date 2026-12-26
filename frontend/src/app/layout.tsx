@@ -69,6 +69,7 @@ import './pkr-flush-canvas.css';
 import './pkr-powerplay-identity.css';
 // Full-width Games and Payments must follow the approved Power Play skin.
 import './pkr-full-width-pages.css';
+import './pkr-workspace-clarity.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

@@ -214,7 +214,7 @@ export default function RsvpPage(){
     </header>
     <main className="pkr-guest-shell">
       <section className="pkr-guest-hero">
-        <span className="pkr-guest-kicker">♠ YOUR NEXT GAME NIGHT</span>
+        <span className="pkr-guest-kicker">Game invitation</span>
         <h1>{board.event.name}</h1>
         <div className="pkr-guest-subtitle"><span>◷ {gameDate(board.game.scheduled_at)}</span>
           {board.game.location&&<span>⌖ {board.game.location}</span>}</div>
@@ -228,8 +228,8 @@ export default function RsvpPage(){
       {roleError&&<p role="alert" className="pkr-guest-message">Host permissions could not be verified. <button type="button" className="pkr-guest-outline" onClick={retryRole}>Retry permissions</button></p>}
       {isHost&&(isStartableGame(board.game.status)||board.game.status==='active')&&
         <section className="pkr-guest-card" aria-label="Host game controls" style={{marginBottom:16}}>
-          <div className="pkr-guest-card-head"><span className="pkr-guest-kicker">HOST CONTROLS</span><h2>{board.game.status==='active'?'Game in progress':'Ready to play?'}</h2>
-            <p>Start the session when you are ready. Confirmed RSVP seats carry into the live table.</p></div>
+          <div className="pkr-guest-card-head"><span className="pkr-guest-kicker">HOST CONTROLS</span><h2>{board.game.status==='active'?'Game in progress':'Start the game'}</h2>
+            <p>Confirmed RSVP seats carry into the live table when you start.</p></div>
           <StartGameButton key={id} gameId={id} status={board.game.status} canManage={isHost} className="pkr-guest-button"/>
           {board.game.status==='active'&&<button className="pkr-guest-button" type="button" onClick={()=>router.push('/games/'+encodeURIComponent(id)+'/play')}>Open Table</button>}
           <button className="pkr-guest-outline" type="button" onClick={()=>router.push('/games/'+encodeURIComponent(id))}>Game details</button>
@@ -237,8 +237,8 @@ export default function RsvpPage(){
       <div className="pkr-guest-grid">
         <section className="pkr-guest-card">
           <div className="pkr-guest-card-head">
-            <span className="pkr-guest-kicker">01 · YOUR PLAN</span>
-            <h2>{guest?'Update your RSVP':'Are you coming?'}</h2>
+            <span className="pkr-guest-kicker">Your response</span>
+            <h2>{guest?'Update your RSVP':'Respond to invitation'}</h2>
             <p>Only approved members of this group can respond. Choose your arrival time and a seat.</p>
           </div>
           <label className="pkr-guest-label" htmlFor="pkr-rsvp-name">Your name</label>
@@ -288,8 +288,8 @@ export default function RsvpPage(){
         </section>
         <aside className="pkr-guest-right">
           <section className="pkr-guest-card">
-            <div className="pkr-guest-card-head"><span className="pkr-guest-kicker">02 · THE GROUP</span>
-              <h2>Who's coming</h2><p>Updates automatically every five seconds while open.</p></div>
+            <div className="pkr-guest-card-head"><span className="pkr-guest-kicker">Attendance</span>
+              <h2>Player responses</h2><p>Refreshes automatically while this page is open.</p></div>
             {board.guests.length===0&&<p className="pkr-guest-none">No responses yet. Share the link only with members of this group.</p>}
             {board.guests.map(r=><div className="pkr-guest-person" key={r.id}>
               <span className={'pkr-guest-avatar '+(r.status==='no'?'out':'')}>{r.display_name.slice(0,1).toUpperCase()}</span>
@@ -311,7 +311,7 @@ export default function RsvpPage(){
           </section>
           {isHost&&<section className="pkr-guest-card pkr-rsvp-settings" id="pkr-rsvp-settings" aria-label="RSVP settings">
             <div className="pkr-guest-card-head"><span className="pkr-guest-kicker">HOST CONTROLS</span>
-              <h2>RSVP settings</h2><p>Configure arrival times and free-text replies. Only confirmed players can reserve a seat.</p></div>
+              <h2>RSVP settings</h2><p>Set arrival times and response options. Only confirmed players can reserve a seat.</p></div>
             <button className="pkr-guest-outline full" type="button"
               onClick={()=>router.push('/events/'+board.event.id+'?tab=members&inviteGame='+id)}>
               Invite approved group members via WhatsApp

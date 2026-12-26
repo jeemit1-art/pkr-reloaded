@@ -147,16 +147,16 @@ export default function GamePage() {
 
       <div className="pkr-content pkr-game-detail-shell" style={{maxWidth:960,margin:'0 auto',padding:'24px 16px',position:'relative',zIndex:1}}>
         {unfinished&&<div className="pkr-unfinished-note" role="status" style={{marginBottom:16}}>
-          <strong>Historical unfinished game</strong>
-          <p>This game is still saved as {game.status}, but its scheduled date has passed. It is not being advertised as live. All player and financial records remain unchanged.</p>
+          <strong>Past game requires review</strong>
+          <p>The scheduled date has passed, but the saved status is still {game.status}. Review this game before making changes. Existing player and financial records are preserved.</p>
         </div>}
 
         {/* Game info card */}
         <div className="card-gold pkr-game-summary pkr-casino-game-summary" style={{padding:'20px',marginBottom:16}}>
-          <div className="pkr-eyebrow" style={{marginBottom:8}}>Game night</div>
-          <div className="display" style={{fontSize:22,color:'var(--white)',fontWeight:500,marginBottom:4}}>
+          <div className="pkr-eyebrow" style={{marginBottom:8}}>Game details</div>
+          <h1 className="display" style={{fontSize:24,color:'var(--white)',fontWeight:650,marginBottom:4}}>
             {fmtDate(game.scheduled_at)}
-          </div>
+          </h1>
           {game.location && (
             <div style={{fontSize:13,color:'var(--muted)',marginBottom:8,fontFamily:'var(--font-body),sans-serif'}}>
               <PkrGlyph name="map-pin" size={16}/> {game.location}
@@ -286,7 +286,7 @@ export default function GamePage() {
         {game.status!=='cancelled'&&<section className="card" aria-label="Game Night tools"
           style={{padding:'16px 18px',marginBottom:16,border:'1px solid var(--gold-dim)'}}>
           <div style={{fontSize:12,color:'var(--gold)',letterSpacing:'0.08em'}}>GAME NIGHT</div>
-          <h3 style={{fontSize:18,margin:'6px 0'}}>RSVPs, seats & sharing</h3>
+          <h2 style={{fontSize:18,margin:'6px 0'}}>Attendance and invitations</h2>
           <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.55,marginBottom:12}}>
             Open live attendance, share the current game details, manage reminders and see results — without writing a WhatsApp message.
           </p>

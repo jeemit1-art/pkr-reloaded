@@ -44,9 +44,9 @@ function Status({busy,error,notice,refresh}:{busy:boolean;error:string;notice:st
 
  return <>{busy&&<ActivityIndicator color={palette.accentOnSurface}/>} {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Small>{notice}</Small>}<Action label="Refresh saved records" secondary disabled={busy} onPress={()=>void refresh()}/></>
 }
-export function ClubPlanningWorkspace({room,refreshKey}:{room:api.Room;refreshKey:number}){
+export function ClubPlanningWorkspace({room,refreshKey,section='all'}:{room:api.Room;refreshKey:number;section?:'games'|'results'|'all'}){
  const manager=room.role==='host'||room.role==='cohost';
- return <><DatePolls roomId={room.id} manager={manager} refreshKey={refreshKey}/><LeagueSeasons roomId={room.id} manager={manager} refreshKey={refreshKey}/></>
+ return <>{section!=='results'&&<DatePolls roomId={room.id} manager={manager} refreshKey={refreshKey}/>}{section!=='games'&&<LeagueSeasons roomId={room.id} manager={manager} refreshKey={refreshKey}/>}</>
 }
 function DatePolls({roomId,manager,refreshKey}:{roomId:string;manager:boolean;refreshKey:number}){
  const {s,palette}=useThemeStyles(styles);

@@ -208,7 +208,7 @@ export default function ResultsPage(){
      aria-label="Command Centre results overview">
      <div className="pkr-results-command-title">
        <span className="pkr-results-hero-eyebrow"><PkrGlyph name="grid"/> COMMAND CENTRE · PERFORMANCE</span>
-       <h1>Results</h1><span className="pkr-results-command-tagline">At a glance.</span>
+       <h1>Results</h1>
        <p>{room?.name||'Your private poker club'} · Player rankings, settled sessions and history.</p>
      </div>
      <div className="pkr-results-command-stats">
@@ -227,7 +227,7 @@ export default function ResultsPage(){
      <div className="pkr-results-live-intro">
        <span className="pkr-results-hero-eyebrow"><PkrGlyph name="table"/> LIVE POKER · {room?.name||'YOUR CLUB'}</span>
        <h1>Results</h1>
-       <p>Real results. Real rivalries.</p>
+       <p>Standings and saved game results.</p>
        <span className="pkr-results-live-count"><RecordMetric bare disabled={!selected||loading}
          request={{kind:'games',title:'Completed games',roomId:selected,filter:'settled'}}>{settled.length} settled games</RecordMetric>
          <span aria-hidden="true"> · </span><RecordMetric bare disabled={!selected||loading}
@@ -260,15 +260,15 @@ export default function ResultsPage(){
   <>
   {view==='standings'&&<>
     <ResultsSectionHeading
-       eyebrow={experience==='command'?'COMMAND CENTRE / CLUB PERFORMANCE':'LIVE POKER / FELT RANKINGS'}
-       title={experience==='command'?'All-time standings':'Players at the felt'}
+       eyebrow="Club standings"
+       title="All-time standings"
        description="Lifetime results from settled games. Select a player to review their saved history."
        aside={<RecordMetric bare className="pkr-results-board-counter"
          request={{kind:'leaders',title:'Ranked players',roomId:selected}}>{ordered.length} ranked players</RecordMetric>}/>
     <div className={'pkr-results-standings-layout pkr-standings-clean pkr-results-layout-'+experience}>
       {experience==='command'&&ordered.length>0&&
        <aside className="pkr-results-command-leaders" aria-label="Top three club performers">
-        <span className="pkr-results-board-eyebrow"><PkrGlyph name="insights"/> THE PERFORMANCE DESK</span>
+        <span className="pkr-results-board-eyebrow"><PkrGlyph name="insights"/> Top players</span>
         <h3>Club leaders</h3>
         <p>Lifetime net results from completed games.</p>
         <div className="pkr-results-command-podium">
@@ -288,7 +288,7 @@ export default function ResultsPage(){
       <section className={'pkr-results-board pkr-results-board-'+experience} aria-label="Club player standings">
        <div className="pkr-results-board-heading">
         <div><span className="pkr-results-board-eyebrow">{experience==='command'?'PLAYER RECORDS':<><PkrGlyph name="table"/> ON THE FELT</>}</span>
-          <h3>{experience==='command'?'Player ledger':'The player board'}</h3></div>
+          <h3>Player rankings</h3></div>
         <small>Tap a name for game history</small>
        </div>
        <div className="pkr-results-filters">
@@ -349,7 +349,7 @@ export default function ResultsPage(){
    </>}
   {view==='history'&&<section className="pkr-results-history-view" aria-label="Completed game history">
    <ResultsSectionHeading
-     eyebrow={experience==='command'?'COMMAND CENTRE / SESSION ARCHIVE':'LIVE POKER / FINISHED NIGHTS'}
+     eyebrow="Saved games"
      title="Completed games"
      description="Every settled session in this club, with its saved results and sharing options."
      aside={<RecordMetric bare className="pkr-results-board-counter"
@@ -399,10 +399,11 @@ export default function ResultsPage(){
    </div>}
   </section>}
   {view==='insights'&&<section className="pkr-results-insights-view" aria-label="Recorded performance insights">
+    <div className="pkr-workspace-related"><button type="button" className="btn btn-outline" onClick={()=>router.push('/insights?room='+encodeURIComponent(selected))}>Detailed club reports →</button></div>
    <ResultsSectionHeading
-    eyebrow={experience==='command'?'COMMAND CENTRE / PERFORMANCE ANALYSIS':'LIVE POKER / THE NUMBERS'}
+    eyebrow="Performance"
     title="Club insights"
-    description="Recorded performance from settled games. No estimates, just saved results."
+    description="Performance based on settled games only."
     aside={<span className="pkr-results-board-counter">All-time statistics</span>}/>
    <div className="pkr-primary-grid pkr-results-insights-kpis" aria-label="Club performance figures">
     <RecordMetric bare className="pkr-primary-metric pkr-results-insight-kpi"
@@ -425,7 +426,7 @@ export default function ResultsPage(){
     <section className="pkr-primary-panel pkr-results-insight-card pkr-results-net-panel" aria-label="Player net results graph">
      <header className="pkr-results-insight-card-head pkr-results-net-heading">
       <div><span className="pkr-results-board-eyebrow">PLAYER PERFORMANCE</span>
-       <h3>Who&apos;s ahead?</h3>
+       <h3>Player net results</h3>
        <p>All-time net results. Tap a player for their full game history.</p></div>
       <span className="pkr-results-net-legend"><i className="gain"/> Gain <i className="loss"/> Loss</span>
      </header>

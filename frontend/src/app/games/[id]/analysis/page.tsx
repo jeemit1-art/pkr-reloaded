@@ -59,13 +59,13 @@ export default function AnalysisPage() {
     <main className="pkr-analysis-page" style={{minHeight:'100vh',background:bg,paddingBottom:80,color:'var(--pkr-personal-ink)',fontFamily:bodyFont}}>
       <nav aria-label="Analysis navigation" style={{background:'var(--pkr-personal-surface)',borderBottom:`1px solid ${border}`,padding:'0 16px',display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',height:'auto',minHeight:52}}>
         <button type="button" aria-label="Back to game" onClick={()=>router.back()} style={{background:'none',border:'none',color:muted,cursor:'pointer',fontSize:20,minWidth:44,minHeight:44}}><PkrGlyph name="chevron-right" style={{transform:'rotate(180deg)'}}/></button>
-        <div style={{fontFamily:bodyFont,fontSize:16,color:accent,fontWeight:600}}>Analysis</div>
+        <h1 style={{fontFamily:bodyFont,fontSize:20,color:'var(--pkr-personal-ink)',fontWeight:650,margin:0}}>Game analysis</h1>
         {game&&<div style={{fontSize:12,color:muted}}>· {game.event_name||''}</div>}
       </nav>
       <div style={{maxWidth:640,margin:'0 auto',padding:'20px 16px'}}>
         <div style={{background:'var(--pkr-personal-surface)',border:`1px solid ${border}`,borderRadius:12,padding:'18px 16px',marginBottom:20}}>
-          <div style={{fontSize:16,fontWeight:700,color:'var(--pkr-personal-ink)',marginBottom:4}}><PkrGlyph name="insights"/> AI Hand Analysis</div>
-          <div style={{fontSize:12,color:muted,marginBottom:16,lineHeight:1.5}}>Claude analyses your hand history and gives actionable coaching feedback</div>
+          <div style={{fontSize:16,fontWeight:700,color:'var(--pkr-personal-ink)',marginBottom:4}}><PkrGlyph name="insights"/> Hand analysis</div>
+          <div style={{fontSize:12,color:muted,marginBottom:16,lineHeight:1.5}}>Generate an AI summary of recorded hands. Review suggestions against the saved hand history.</div>
           <div style={{display:'flex',gap:6,marginBottom:14}}>
             {(['game','player'] as const).map(t=>(
               <button type="button" aria-pressed={type===t} key={t} onClick={()=>setType(t)} style={{flex:1,padding:'10px',minHeight:44,borderRadius:10,cursor:'pointer',fontFamily:bodyFont,fontWeight:600,fontSize:13,background:type===t?'var(--pkr-personal-accent-surface)':'var(--pkr-personal-raised)',border:`1px solid ${type===t?'var(--pkr-personal-accent-line)':border}`,color:type===t?accent:muted}}>
@@ -86,7 +86,7 @@ export default function AnalysisPage() {
             </div>
           )}
           <button type="button" onClick={runAnalysis} disabled={loading||(type==='player'&&!selPlayer)} style={{width:'100%',padding:'13px',borderRadius:8,cursor:loading?'wait':'pointer',fontFamily:bodyFont,fontWeight:700,fontSize:14,background:loading?'var(--pkr-personal-raised)':'var(--pkr-personal-primary)',border:`1px solid ${loading?border:'var(--pkr-personal-primary)'}`,color:loading?muted:'var(--pkr-personal-on-dark)',opacity:(type==='player'&&!selPlayer)?0.4:1}}>
-            <PkrGlyph name={loading?'clock':'insights'}/> {loading?'Analysing…':'Analyse with Claude'}
+            <PkrGlyph name={loading?'clock':'insights'}/> {loading?'Analysing…':'Generate analysis'}
           </button>
           {result&&(
             <div style={{marginTop:16,background:'var(--pkr-personal-canvas)',borderRadius:8,padding:'14px',maxHeight:400,overflowY:'auto'}}>

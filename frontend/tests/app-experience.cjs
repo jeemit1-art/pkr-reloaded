@@ -359,8 +359,8 @@ async function run(){
       // WhatsApp message composer. No real WhatsApp/network calls are needed.
       await gotoFixturePage(page,BASE+'/events/test-room?tab=night&game=test-game',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();
-      await page.getByRole('heading',{name:'Run the night.',exact:true}).waitFor();
-      await page.getByRole('heading',{name:'One link. Everyone in.'}).waitFor();
+      await page.getByRole('heading',{name:'RSVPs & sharing',exact:true}).waitFor();
+      await page.getByRole('heading',{name:'Game invitation'}).waitFor();
       await page.getByRole('button',{name:/Open live RSVP board/}).waitFor();
       assert.equal(await page.locator('#pkr-share-text').count(),0,'Message composer must be removed');
       assert.equal(await page.getByRole('button',{name:/WhatsApp update/}).isEnabled(),true);
@@ -409,12 +409,11 @@ async function run(){
       await gamesView.waitFor({state:'visible',timeout:15000});
       assert(await gamesView.locator('.pkr-cf-game-ticket').first().isVisible(),'Real upcoming game must be accessible');
       assert(await gamesView.locator('.pkr-cf-host-quick').isVisible(),'Host scheduling must remain accessible');
-      const extras=gamesView.locator('.pkr-pc-lobby-bottom-actions');
-      for(const name of ['Game calendar','RSVPs & sharing']){
-       const control=extras.getByRole('button',{name:new RegExp(name,'i')});
-       await control.waitFor({state:'visible',timeout:10000});
-       assert.equal(await control.count(),1,'Approved Games shortcut '+name+' must be visible');
+      const extras=page.getByRole('navigation',{name:'Games sections',exact:true});
+      for(const name of ['Calendar','RSVPs & Sharing']){
+        assert(await extras.getByRole('button',{name,exact:true}).isVisible(),'Canonical Games section unavailable: '+name);
       }
+      assert.equal(await gamesView.locator('.pkr-pc-lobby-bottom-actions').count(),0,'Duplicate Games section links must be removed');
       await gotoFixturePage(page,BASE+'/games/test-game/share',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();
       assert.match(page.url(),/tab=night/,'Old sharing URLs must redirect to Game Night');

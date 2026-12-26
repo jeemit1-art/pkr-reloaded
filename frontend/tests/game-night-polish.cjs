@@ -187,7 +187,8 @@ async function checkCompactHomeActions(page,label){
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
     const hub=page.getByTestId('private-club-host-home');
   await hub.waitFor({state:'visible'});
-  assert.equal(await hub.locator('.pkr-no-tools-grid button').count(),4,'All four approved host shortcuts must work');
+  assert.equal(await hub.locator('.pkr-no-tools-grid button').count(),3,'The three non-duplicate host shortcuts must work');
+  assert(await hub.locator('.pkr-no-stats').getByRole('button',{name:/PAYMENTS/i}).isVisible(),'Settlement access remains available through the existing payments link');
   assert.equal(await hub.locator('.pkr-no-stats button').count(),3,'Three club record links required');
   assert(await hub.locator('.pkr-no-next-ticket').isVisible(),'Real next-game ticket must render');
   for(const width of [320,390,430,768,1440]){
@@ -309,7 +310,7 @@ async function checkPlayers(page,label){
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=members');
  const brand=page.getByTestId('private-club-players');await brand.waitFor({state:'visible'});
  assert.equal(await colour(brand,'backgroundColor'),'rgba(0, 0, 0, 0)','Players heading must flow directly on the approved PKR canvas');
- assert.match(await brand.locator('h1').innerText(),/THE CREW/);
+ assert.equal((await brand.locator('h1').innerText()).trim(),'Players');
  assert.equal((await brand.locator('.pkr-pc-members-count strong').innerText()).trim(),'4','Real member count from fixture is preserved');
  assert.match(await brand.locator('.pkr-pc-members-count').innerText(),/club members/);
  await readable(brand.locator('h1'),'PKR players heading');
@@ -360,12 +361,19 @@ async function checkRsvps(page,state,label){
  state.upcoming=false;
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=night');
  const empty=page.locator('.pkr-invite-empty-hero');await empty.waitFor();
- assert.match(await empty.innerText(),/Get the next game in motion/);
+ assert.match(await empty.innerText(),/Schedule your next game/);
  for(const selector of ['h2','p'])await readable(empty.locator(selector),'RSVP empty '+selector);
  for(const name of [/Schedule a game/,/Past game nights/]){
   const action=empty.getByRole('button',{name});assert(await action.isVisible());await readable(action,'RSVP empty action');
  }
- assert(await page.getByRole('heading',{name:'A better way to run game night'}).isVisible(),'Functional steps should be visible');
+ const guide=page.locator('details.pkr-workspace-disclosure').filter({has:page.locator('.pkr-invite-how')});
+ assert(await guide.locator('summary').isVisible(),'Invitation guide must be discoverable');
+ assert.equal(await guide.evaluate(el=>el.open),false,'Secondary invitation guide starts collapsed');
+ await guide.locator('summary').click();
+ await guide.getByRole('heading',{name:'Invitation workflow'}).waitFor({state:'visible'});
+ for(const step of ['Set the night','Invite the crew','Manage replies'])assert(await guide.getByText(step,{exact:true}).isVisible(),'Missing invitation instruction: '+step);
+ await guide.locator('summary').click();
+ assert.equal(await guide.evaluate(el=>el.open),false);
  const more=page.locator('details.pkr-invite-more');
  assert(await more.isVisible(),'Optional tools remain discoverable without cluttering the page');
  await more.locator('summary').click();
