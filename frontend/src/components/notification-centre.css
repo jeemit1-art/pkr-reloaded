@@ -42,7 +42,7 @@ html body .pkr-alert-centre--inline .pkr-alert-bell{min-height:42px;padding:7px 
 html body .pkr-alert-centre--inline .pkr-alert-bell-word{display:none}
 html body .pkr-alert-centre--inline .pkr-alert-overlay{z-index:1200}
 
-/* The five-area mobile/tablet bar is present up to the desktop breakpoint.
- * Keep the existing inbox accessible above it; never duplicate it per nav. */
-@media(max-width:1099px){.pkr-navigation-alerts .pkr-alert-centre{bottom:calc(90px + env(safe-area-inset-bottom))}}
-html[data-pkr-personal-theme] .pkr-navigation-alerts .pkr-alert-bell{background:var(--pkr-personal-hero)!important;color:var(--pkr-personal-on-dark)!important;border-color:var(--pkr-personal-line)!important}
+/* AppExperience owns the sole floating inbox; preserve its gameplay guard.
+ * At tablet sizes keep the existing inbox above the fixed five-area navigation. */
+@media(max-width:1099px){html body .pkr-alert-centre:not(.pkr-alert-centre--inline){bottom:calc(90px + env(safe-area-inset-bottom))}}
+html[data-pkr-personal-theme] .pkr-alert-centre:not(.pkr-alert-centre--inline) .pkr-alert-bell{background:var(--pkr-personal-hero)!important;color:var(--pkr-personal-on-dark)!important;border-color:var(--pkr-personal-line)!important}

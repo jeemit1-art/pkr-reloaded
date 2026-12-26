@@ -8,7 +8,6 @@ import {clubDestination} from '@/lib/workspace-route';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
 
 import './PrimaryNavigation.css';
-import NotificationCentre from '@/components/NotificationCentre';
 import {usePersonalAppearance} from '@/components/PersonalAppearance';
 
 type Area='Home'|'Games'|'Players'|'Results'|'Payments';
@@ -204,6 +203,5 @@ export default function PersistentNavigation(){
      <PkrGlyph name={item.icon}/><small>{item.name}</small>
     </button>)}
   </nav>
-  <div className="pkr-navigation-alerts"><NotificationCentre/></div>
  </>;
 }
