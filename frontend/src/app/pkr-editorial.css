@@ -307,3 +307,30 @@
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-workspace-feature="true"] [data-pkr-feature-title]{color:var(--pkr-personal-on-dark)!important;-webkit-text-fill-color:var(--pkr-personal-on-dark)!important}
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) [data-pkr-workspace-feature="true"] [data-pkr-feature-caption]{color:var(--pkr-personal-on-dark-muted)!important;-webkit-text-fill-color:var(--pkr-personal-on-dark-muted)!important}
 }
+
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen))
+ [data-pkr-results-player] [data-pkr-results-name]>strong{
+  color:var(--pkr-personal-ink)!important;-webkit-text-fill-color:var(--pkr-personal-ink)!important;font-size:14px!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen))
+ [data-pkr-results-player] :is([data-pkr-results-name],[data-pkr-results-amount])>small{
+  color:var(--pkr-personal-muted)!important;-webkit-text-fill-color:var(--pkr-personal-muted)!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen))
+ [data-pkr-results-player] [data-pkr-results-amount]>[data-tone="gain"]{
+  color:var(--pkr-personal-gain)!important;-webkit-text-fill-color:var(--pkr-personal-gain)!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen))
+ [data-pkr-results-player] [data-pkr-results-amount]>[data-tone="loss"]{
+  color:var(--pkr-personal-loss)!important;-webkit-text-fill-color:var(--pkr-personal-loss)!important;
+ }
+ /* Rank badge fits its 20–25px row track and preserves the contrast-tested
+    position palette, without importing podium-sized geometry. */
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen))
+ [data-pkr-results-player] [data-pkr-results-rank]{
+  min-width:0!important;width:100%!important;max-width:100%!important;
+  border-width:1px!important;border-style:solid!important;border-radius:6px!important;
+  font-size:11px!important;box-shadow:none!important;
+ }
+}

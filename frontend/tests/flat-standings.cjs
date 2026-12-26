@@ -32,7 +32,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   await page.mouse.move(0,0);
   const data=await list.evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width,h:r.height};};
-   const clean=e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,img:s.backgroundImage,border:s.borderTopWidth,shadow:s.boxShadow,radius:s.borderRadius};};
+   const clean=e=>{const s=getComputedStyle(e);return {bg:s.backgroundColor,img:s.backgroundImage,border:s.borderTopWidth,leftBorder:s.borderLeftWidth,rightBorder:s.borderRightWidth,bottomBorder:s.borderBottomWidth,shadow:s.boxShadow,radius:s.borderRadius};};
    const rgb=e=>getComputedStyle(e).webkitTextFillColor;
    const sections=[...el.querySelectorAll('[aria-label="Ranked player ledger"]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>({name:e.className,...clean(e),rect:rect(e)}));
    const rows=[...el.querySelectorAll('[data-pkr-results-player]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>{
@@ -43,13 +43,13 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   });
   assert(data.overflow<=4&&data.bodyOverflow<=4,'Page overflow '+JSON.stringify([data.overflow,data.bodyOverflow]));
   const ink=theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)',muted=theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)';
-  for(const s of data.sections){assert.equal(s.bg,'rgba(0, 0, 0, 0)','No outer card');assert.equal(s.img,'none');assert.equal(s.border,'0px');assert.equal(s.shadow,'none');assert.equal(s.radius,'0px');}
+  for(const s of data.sections){assert.equal(s.bg,'rgba(0, 0, 0, 0)','No outer card');assert.equal(s.img,'none');assert.equal(s.border,'1px','One top list separator');assert.equal(s.leftBorder,'0px','No outer left border');assert.equal(s.rightBorder,'0px','No outer right border');assert.equal(s.bottomBorder,'0px','No outer bottom border');assert.equal(s.shadow,'none');assert.equal(s.radius,'0px');}
   assert(data.rows.length>=9);
   for(const r of data.rows){
    const fail=msg=>msg+' '+JSON.stringify(r);
    assert(r.bare,fail('Flat row must keep record click'));
    assert.equal(r.bg,'rgba(0, 0, 0, 0)',fail('No nested box'));
-   assert.equal(r.img,'none');assert.equal(r.shadow,'none');assert.equal(r.radius,'0px');assert.equal(r.border,'0px');
+   assert.equal(r.img,'none');assert.equal(r.shadow,'none');assert.equal(r.radius,'0px');assert.equal(r.border,'0px');assert.equal(r.leftBorder,'0px');assert.equal(r.rightBorder,'0px');assert.equal(r.bottomBorder,'1px','One row separator');
    assert(r.rank.right<=r.avatar.x+1,fail('Rank overlaps avatar'));
    assert(r.avatar.right<=r.name.x+1,fail('Avatar overlaps name'));
    assert(r.name.right<=r.net.x+1,fail('Name overlaps amount'));
@@ -81,7 +81,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    await list.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'});
   }
   reports.push({label,pass:true,rows:data.rows.length});console.log('PASS '+label+' '+data.rows.length+' aligned rows');
- }catch(e){reports.push({label,pass:false,error:e.message});console.log('FAIL '+label+' '+e.message.slice(0,900))}
+ }catch(e){reports.push({label,pass:false,error:e.message});console.log('FAIL '+label+' '+(e.stack||e.message).slice(0,2000));await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'-failed.png',fullPage:true}).catch(()=>{})}
  finally{await ctx.close();}
 }
 }finally{await browser.close()}

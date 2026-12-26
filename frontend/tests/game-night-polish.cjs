@@ -552,24 +552,31 @@ async function checkReportedVisualIssues(page,state,label){
  state.historical=true;
  try{
   await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=members&view=roster');
-  const cards=page.locator('.pkr-history-player-card');
+  const cards=page.getByTestId('historical-player-roster').locator('[data-pkr-historical-row]');
   await cards.first().waitFor({state:'visible'});
   assert.equal(await cards.count(),2,'Actual former member history must be retained');
   const historical=cards.filter({hasText:'Christopher Nguyen'});
   for(const width of [320,360,390,430,768,1440]){
    await page.setViewportSize({width,height:844});
-   await readable(historical.locator('.pkr-historical-player-name strong'),'Saved player name '+width);
-   await readable(historical.locator('.pkr-historical-player-name small'),'Saved games '+width);
-   const actions=historical.locator('.pkr-history-player-actions>button');
+   await readable(historical.locator('[data-pkr-historical-identity] strong'),'Saved player name '+width);
+   await readable(historical.locator('[data-pkr-historical-identity] small'),'Saved games '+width);
+   const actions=historical.locator('[data-pkr-historical-actions]>button');
    assert.equal(await actions.count(),3);
+   assert(await historical.getByRole('button',{name:/View underlying records: Christopher Nguyen/}).isVisible(),'Saved history action retained');
+   assert(await historical.getByRole('button',{name:'Edit player profile for Christopher Nguyen',exact:true}).isVisible(),'Profile action retained');
+   assert(await historical.getByRole('button',{name:'Remove Christopher Nguyen from Members',exact:true}).isVisible(),'Host archive action retained');
    for(const button of await actions.all())await readable(button,'Former player action '+width);
    const geom=await historical.evaluate(node=>{
-    const c=node.getBoundingClientRect(),buttons=[...node.querySelectorAll('.pkr-history-player-actions>button')];
+    const c=node.getBoundingClientRect(),buttons=[...node.querySelectorAll('[data-pkr-historical-actions]>button')];
     return {within:buttons.every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.height>=43&&r.left>=c.left-1&&r.right<=c.right+1&&r.bottom<=c.bottom+1}),overflow:document.documentElement.scrollWidth>innerWidth+3};
    });
    assert(geom.within&&!geom.overflow,'History action outside card at '+width+': '+JSON.stringify(geom));
   }
   await page.setViewportSize(original);await screenshot(page,label+'-historical-player-polish');
+  await historical.getByRole('button',{name:/View underlying records: Christopher Nguyen/}).click();
+  const record=page.locator('dialog.pkr-record-dialog[open]');await record.waitFor();
+  assert.match(await record.locator('h2').innerText(),/Christopher Nguyen/);
+  await record.getByRole('button',{name:'Close record details'}).click();await record.waitFor({state:'detached'});
   state.historical=false;state.upcoming=false;state.layout='command';
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
     await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
@@ -660,7 +667,7 @@ async function checkPersonalAppearance(page,state,label){
   ['/events/'+room.id+'?tab=night','.pkr-app.pkr-event','.pkr-gn-page-head,.pkr-night-title,.pkr-club-header h3'],
   ['/results?room='+room.id,'.pkr-results-page','[data-testid="private-club-results"] h1'],
   ['/payments?room='+room.id+'&paymentsScope=mine','.pkr-gn-payment-workspace','.pkr-no-payments-hero h1'],
-  ['/schedule','.pkr-schedule-page','.pkr-schedule-hero h1'],
+  ['/schedule','.pkr-schedule-page','[data-workspace="calendar"] [data-pkr-workspace-heading] h1'],
   ['/games/'+finished.id,'.pkr-app.pkr-game-detail','.pkr-casino-game-summary h1,.pkr-casino-game-summary .display']
  ];
  for(const size of [{width:Math.min(original.width,390),height:original.height},original]){

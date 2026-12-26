@@ -54,7 +54,7 @@ const failures=[];const metrics=[];
      const navMarks=[...document.querySelectorAll('img.pkr-powerplay-lockup')].filter(e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=='hidden');
      const brand=navMarks[0];
      const retired=document.querySelectorAll('img[src*="pkr-night-mark.svg"]').length;
-     const tabs=tabEls.map(e=>({label:e.textContent.trim().slice(0,35),editorial:!!e.closest('.pkr-ed-game-navigation'),selected:e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),font:parseFloat(style(e).fontSize),color:style(e).color,fill:style(e).webkitTextFillColor,height:rect(e).height,scroll:e.scrollWidth,w:e.clientWidth}));
+     const tabs=tabEls.map(e=>({label:e.textContent.trim().slice(0,35),editorial:!!e.closest('.pkr-ed-game-navigation'),roleFilter:!!e.closest('[aria-label="Filter members by role"]'),selected:e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),font:parseFloat(style(e).fontSize),color:style(e).color,fill:style(e).webkitTextFillColor,height:rect(e).height,scroll:e.scrollWidth,w:e.clientWidth}));
      return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollWidth,side:sideRight,header:rect(top),brand:rect(brand),navMarks:navMarks.length,brandLoaded:!!brand&&brand.complete&&brand.naturalWidth>0,brandRatio:brand?brand.naturalWidth/brand.naturalHeight:0,root:rect(r),shell:rect(s),hero:h?{width:rect(h).width,left:rect(h).left,right:rect(h).right,bg:style(h).backgroundColor,heading:style(heading)?.fontSize,font:style(heading)?.fontFamily,ink:style(heading)?.webkitTextFillColor,padding:style(h).paddingLeft}:null,tabs,brandImages,retired,theme:document.documentElement.getAttribute('data-pkr-personal-theme'),layer:style(document.documentElement).getPropertyValue('--pkr-personal-canvas').trim()};
     },{heroSel,root,shell});
     metrics.push({label,...m});
@@ -67,7 +67,7 @@ const failures=[];const metrics=[];
     if(m.theme!==theme||!m.layer)issues.push('appearance/layer missing');
     if(m.scroll>width+4||m.bodyScroll>width+4)issues.push('document overflow '+m.scroll+'/'+m.bodyScroll);
     if(!m.root||!m.shell)issues.push('page shell missing');
-    else{const workspace=m.root;if(workspace.left<m.side-3||workspace.right>width+3)issues.push('sidebar/viewport overlap');const target=Math.min(width-m.side,1420);if(workspace.width<target*.95)issues.push('workspace too narrow '+Math.round(workspace.width));if(m.shell.width<target*.85)issues.push('shell too narrow '+Math.round(m.shell.width)+'/'+target);}
+    else{const workspace=m.root;const inset=name==='home'?m.shell:workspace;if(inset.left<m.side-3||inset.right>width+3)issues.push('sidebar/viewport overlap '+JSON.stringify({inset,sidebar:m.side}));const target=Math.min(width-m.side,1420);if(workspace.width<target*.95)issues.push('workspace too narrow '+Math.round(workspace.width));if(m.shell.width<target*.85)issues.push('shell too narrow '+Math.round(m.shell.width)+'/'+target);}
     // The Players directory is intentionally a flush editorial heading, not
     // a feature masthead. Assert its actual approved surface and matching
     // text in both modes, with unchanged size and width requirements.
@@ -77,10 +77,10 @@ const failures=[];const metrics=[];
      if(m.hero.bg!==expectedSurface)issues.push('hero paint '+m.hero.bg+' expected '+expectedSurface);
      if(parseFloat(m.hero.heading)<29||parseFloat(m.hero.heading)>48.1)issues.push('page heading outside 29–48px hierarchy '+m.hero.heading);
      if(m.hero.ink!==expectedInk)issues.push('hero title ink '+m.hero.ink+' expected '+expectedInk);
-     if(m.hero.right>width+2)issues.push('hero overflow');
-     if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');
+     if(m.hero.left<m.side-3||m.hero.right>width+2)issues.push('hero overlaps navigation or viewport '+JSON.stringify(m.hero));
+     if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow '+JSON.stringify({heading:m.hero.width,shell:m.shell.width}));
     }
-    for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);const expected=tab.selected?(theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)'):(theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)');if(tab.fill!==expected&&!(tab.selected&&tab.fill===(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)')))issues.push('tab ink '+tab.label+' '+tab.fill+' expected '+expected);}
+    for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);const expected=tab.selected?(theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)'):tab.roleFilter?(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)'):(theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)');if(tab.fill!==expected&&!(tab.selected&&tab.fill===(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)')))issues.push('tab ink '+tab.label+' '+tab.fill+' expected '+expected);}
     if(m.retired)issues.push('Retired P emblem in DOM');
     const badge=m.brandImages.filter(x=>x.src.endsWith('pkr-powerplay-wordmark-badge.svg'));
     if(['home','games','players','results','payments'].includes(name)&&badge.length)issues.push('Decorative duplicate wordmark returned');
@@ -92,7 +92,7 @@ const failures=[];const metrics=[];
     if(m.navMarks!==1)issues.push('Expected one visible Clubhouse navigation wordmark, got '+m.navMarks);
     if(!m.header||m.header.left< -2||(width<1100?Math.abs(m.header.width-width)>3:m.header.width<160||m.header.width>320))issues.push('Responsive navigation width mismatch');
     if(!m.brand||m.brand.width<80||m.brand.height<30||m.brand.left< -2||m.brand.right>width+2)issues.push('Clubhouse wordmark clipped or undersized');
-    if(!m.brandLoaded||!m.brandRatio||Math.abs(m.brand.width/m.brand.height-m.brandRatio)>.16)issues.push('Original wordmark missing or distorted');
+    if(!m.brandLoaded||!m.brandRatio||Math.abs(m.brand.width/m.brand.height-m.brandRatio)>.16)issues.push('Original wordmark missing or distorted '+JSON.stringify({box:m.brand,intrinsicRatio:m.brandRatio,loaded:m.brandLoaded}));
     if(errors.length)issues.push('page error '+errors.slice(0,1).join());
     if(issues.length){failures.push({label,issues});console.log('FAIL '+label+': '+issues.join('; '));}else console.log('PASS '+label+' root '+Math.round(m.root.width)+'px'+(m.hero?' hero '+m.hero.heading+' '+m.hero.bg:'')+' tabs '+m.tabs.length);
     if(role==='host'&&[390,1440].includes(width)&&name!=='ledger')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'}).catch(()=>{});

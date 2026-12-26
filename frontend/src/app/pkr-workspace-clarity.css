@@ -71,7 +71,7 @@ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#
  }
  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-primary-sidebar .pkr-powerplay-lockup--sidebar{
-  width:min(100%,132px)!important;height:auto!important;aspect-ratio:1040/300!important;
+  width:min(100%,132px)!important;height:auto!important;aspect-ratio:1200/410!important;
  }
  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-primary-mobile-utility .pkr-primary-mobile-mark.pkr-powerplay-mobile-brand{
@@ -91,4 +91,28 @@ html[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#
  :is(.pkr-workspace-disclosure,.pkr-guest-card,.pkr-primary-panel,.pkr-invite-card) :is(h2,h3,p,small){overflow-wrap:anywhere}
  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-workspace-disclosure>summary:focus-visible{outline:2px solid var(--pkr-personal-accent)!important;outline-offset:2px!important}
+}
+
+/* Repair observed V5 geometry, using the existing first important layer.
+ * The dashboard outer canvas intentionally extends behind the desktop sidebar;
+ * the actual content is inset by the existing shell. Do not inset it twice. */
+@layer pkr-flush-final {
+ @media(min-width:1200px){
+  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-app.pkr-dashboard .pkr-player-home{
+   box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;margin-inline:0!important;
+  }
+ }
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+ .pkr-results-page [data-pkr-workspace-heading] h1{
+  font:700 clamp(29px,3vw,42px)/1.1 var(--font-body),Inter,sans-serif!important;
+  margin:0!important;letter-spacing:-.04em!important;
+ }
+ @media(min-width:360px) and (max-width:1099px){
+  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
+  .pkr-primary-mobile-utility{
+   padding-left:max(13px,env(safe-area-inset-left,0px))!important;
+   padding-right:max(13px,env(safe-area-inset-right,0px))!important;
+  }
+ }
 }

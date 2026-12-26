@@ -119,7 +119,11 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pkr-viewport-smoke-${{ matrix.name }}
-          path: artifacts/
+          path: |
+            frontend/artifacts/
+            artifacts/
+            /tmp/pkr-five-pages/
+            /tmp/pkr-clean-standings/
           if-no-files-found: ignore
           retention-days: 5
 
