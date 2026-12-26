@@ -94,7 +94,7 @@ for source in /etc/apt/sources.list.d/*; do
 done
 node "$browser/node_modules/playwright/cli.js" install --with-deps chromium webkit
 export NODE_PATH="$browser/node_modules"
-for suite in commercial-journey-browser app-experience app-release-updates; do
+for suite in commercial-journey-browser app-experience app-release-updates scheduled-game-start-browser; do
   node "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"
 done
 node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const branded=process.env.PKR_PACKAGE_PROFILE==="branded";const dir=process.env.RUNNER_TEMP+"/pkr-cloudflare-review"+(branded?"-branded":"");const hash=name=>crypto.createHash("sha256").update(fs.readFileSync(dir+"/"+name)).digest("hex");const proof={schema:1,sourceSha:process.env.GITHUB_SHA,prHeadSha:process.env.PKR_PR_HEAD_SHA||process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,adapter:"vinext@1.4.9",target:branded?"pkr-reloaded-frontend-branded-staging":"pkr-reloaded-frontend-staging",lockSha256:hash("package-lock.json"),configSha256:hash("cloudflare.config.ts"),localRuntimeVerified:true,syntheticBrowserSuites:["commercial-journey-browser","app-experience","app-release-updates"],remoteDeployment:false,commercialApproval:false,...(branded?{stageProfile:"branded",apiOrigin:"https://api-staging.mypkr.app"}:{})};fs.writeFileSync(dir+"/candidate-evidence.json",JSON.stringify(proof,null,2)+"\n")'
