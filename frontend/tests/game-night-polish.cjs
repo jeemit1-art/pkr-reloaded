@@ -187,7 +187,8 @@ async function checkCompactHomeActions(page,label){
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
     const hub=page.getByTestId('private-club-host-home');
   await hub.waitFor({state:'visible'});
-  assert.equal(await hub.locator('.pkr-no-tools-grid button').count(),4,'All four approved host shortcuts must work');
+  assert.equal(await hub.locator('.pkr-no-tools-grid button').count(),3,'The three non-duplicate host shortcuts must work');
+  assert(await hub.locator('.pkr-no-stats').getByRole('button',{name:/PAYMENTS/i}).isVisible(),'Settlement access remains available through the existing payments link');
   assert.equal(await hub.locator('.pkr-no-stats button').count(),3,'Three club record links required');
   assert(await hub.locator('.pkr-no-next-ticket').isVisible(),'Real next-game ticket must render');
   for(const width of [320,390,430,768,1440]){

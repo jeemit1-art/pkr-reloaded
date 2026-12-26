@@ -9,10 +9,12 @@ const room=read('src/app/events/[id]/page.tsx');
 const css=read('src/app/pkr-night-is-on.css');
 assert.doesNotThrow(()=>postcss.parse(css));
 assert(room.includes('<PrivateClubGamesLobby'),'Main Games tab must render redesigned lobby');
-for(const name of ['pkr-no-games-hero','pkr-cf-hero-metrics','pkr-cf-filters','pkr-cf-game-ticket','pkr-cf-schedule','pkr-cf-explore']){
+for(const name of ['pkr-no-games-hero','pkr-cf-filters','pkr-cf-game-ticket','pkr-cf-schedule','games-archive-disclosure','pkr-game-manage']){
  assert(games.includes(name),'Missing interactive game-night component '+name);
 }
 assert(games.includes("useState<Filter>('upcoming')"),'Upcoming/live/completed filters must be stateful');
+assert(!games.includes('pkr-cf-hero-metrics')&&!games.includes('pkr-cf-explore'),'Duplicate game filters and footer navigation must not return');
+assert(games.includes('StartGameButton'),'Host start remains a primary action');
 for(const action of ['onQuickSeat','onRsvpSettings','onCancel','onDelete','onWatch','onRsvp','onShare','onOpenTable']){
  assert(games.includes(action),'Game-night callbacks unavailable: '+action);
 }

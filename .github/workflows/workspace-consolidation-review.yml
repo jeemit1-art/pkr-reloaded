@@ -56,7 +56,7 @@ jobs:
           done
           test "$ready" = 1
           failed=0
-          for suite in scheduled-game-start-browser private-club-browser app-experience games-archive five-page-workspace organised-service-workspaces smart-host-browser; do
+          for suite in scheduled-game-start-browser private-club-browser app-experience games-archive five-page-workspace organised-service-workspaces smart-host-browser game-night-polish; do
             if ! node "tests/$suite.cjs"; then echo "::error::Browser suite failed: $suite"; failed=1; fi
           done
           exit "$failed"
