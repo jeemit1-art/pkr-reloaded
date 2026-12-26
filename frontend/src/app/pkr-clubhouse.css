@@ -287,3 +287,9 @@ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-side .pkr-ed-sessio
   html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-mobile-nav{padding-bottom:max(7px,var(--ch-safe-bottom))!important}
  }
 }
+
+@layer pkr-clubhouse{
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top),
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)):has(.pkr-clubhouse-top) body{background:var(--ch-bg)!important;background-image:none!important}
+ html[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-ch-context{flex:none}
+}

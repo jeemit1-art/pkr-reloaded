@@ -37,7 +37,7 @@ const cases=[];
    const save=async name=>{if([390,1440].includes(width)&&role==='host')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'-'+name+'.png',animations:'disabled'}).catch(()=>{});};
    async function check(name,fn){try{await fn();cases.push({label,name,pass:true});console.log('PASS '+label+' '+name)}catch(e){cases.push({label,name,pass:false,error:e.message});console.log('FAIL '+label+' '+name+': '+e.message.slice(0,700))}}
    async function fits(selector){
-    const g=await page.locator(selector).first().evaluate(e=>{const r=e.getBoundingClientRect(),sidebar=document.querySelector('.pkr-primary-sidebar'),side=sidebar&&getComputedStyle(sidebar).display!=='none'?sidebar.getBoundingClientRect().right:0;return {x:r.left,right:r.right,width:r.width,viewport:innerWidth,side,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth}});
+    const g=await page.locator(selector).first().evaluate(e=>{const r=e.getBoundingClientRect(),sidebar=document.querySelector('.pkr-primary-sidebar:not(.pkr-clubhouse-top)'),side=sidebar&&getComputedStyle(sidebar).display!=='none'?sidebar.getBoundingClientRect().right:0;return {x:r.left,right:r.right,width:r.width,viewport:innerWidth,side,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth}});
     assert(g.scroll<=width+4&&g.body<=width+4,'page overflow '+JSON.stringify(g));
     assert(g.x>=g.side-4&&g.right<=width+4&&g.width>0,'content clipped '+JSON.stringify(g));
    }

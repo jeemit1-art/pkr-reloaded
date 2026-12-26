@@ -32,7 +32,7 @@ assert(layout.includes("import './pkr-palette-unified.css'"),'Decorative blue/ci
 assert(layout.includes("'/brand/pkr-powerplay-icon-v3.svg'"),'Browser icon must reflect Power Play brand');
 const manifest=JSON.parse(read('public/manifest.json'));
 assert.equal(manifest.name,'PKR — Your Private Game Club');
-assert.equal(manifest.theme_color,'#0B0D14');
+assert.equal(manifest.theme_color,'#101416');assert.equal(manifest.background_color,'#101416');assert.equal(manifest.id,'/dashboard','Existing installed application identity must not change');
 assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-icon-v3-512.png'));
 assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-maskable-v3-512.png'&&x.purpose==='maskable'));
 assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-icon-v3-512.png')).size>1000);
