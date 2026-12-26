@@ -98,8 +98,8 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
     await wait(page.getByTestId('private-club-games'));
     await wait(page.getByRole('navigation',{name:'Host game shortcuts'}));
     await page.evaluate(()=>document.documentElement.setAttribute('data-pkr-personal-style','standard'));
-    await wait(page.locator('.pkr-pc-old-games'));
-    assert.equal(await page.getByTestId('private-club-games').isVisible(),false);
+    await wait(page.getByTestId('private-club-games'));
+    assert.equal(await page.locator('.pkr-pc-old-games').count(),0,'Legacy preferences must not revive a second Games layout');
     await page.locator('#pkr-host-tools-disclosure summary').click();
     await wait(page.getByRole('region',{name:'Host planning tools'}));
     assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),1);

@@ -41,12 +41,14 @@ export default function EventPage() {
   const [history, setHistory] = useState([] as any[]);
   const [leaders, setLeaders] = useState([] as any[]);
   const [tab, setTab]         = useState<Tab>('games');
+  const [gamesView,setGamesView]=useState<'current'|'history'>('current');
   // Global navigation can switch tabs without a full page reload.
   useEffect(()=>{
     const open=(e:globalThis.Event)=>{
       const next=(e as CustomEvent<string>).detail;
       if(next==='games'||next==='night'||next==='leaderboard'||next==='history'||next==='members'){
         setTab(next);
+        if(next==='games')setGamesView(new URLSearchParams(window.location.search).get('gamesView')==='history'?'history':'current');
         scrollPageTo({top:0,left:0,behavior:'instant'});
       }
     };
@@ -139,6 +141,7 @@ export default function EventPage() {
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search);
     const requestedTab=query.get('tab');
+    setGamesView(query.get('gamesView')==='history'?'history':'current');
     if(requestedTab==='games'||requestedTab==='night'||requestedTab==='leaderboard'||requestedTab==='history'||requestedTab==='members')
       setTab(requestedTab);
     const section=query.get('view');
@@ -511,10 +514,12 @@ export default function EventPage() {
     settled:'var(--muted)', cancelled:'var(--red)',
   };
 
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: Tab,nextGamesView:'current'|'history'='current') => {
     setTab(next);
     const url=new URL(window.location.href);
     url.searchParams.set('tab',next);
+    if(next==='games'&&nextGamesView==='history')url.searchParams.set('gamesView','history');else url.searchParams.delete('gamesView');
+    if(next==='games')setGamesView(nextGamesView);
     if(next!=='night')url.searchParams.delete('game');
     if(next!=='members')url.searchParams.delete('view');
     window.history.replaceState(window.history.state,'',url.pathname+url.search);
@@ -530,7 +535,7 @@ export default function EventPage() {
     selectTab('night');
   };
   return (
-    <div className="pkr-app pkr-event pkr-casino" style={{minHeight:'100vh',paddingBottom:80}}>
+    <div className={'pkr-app pkr-event pkr-casino'+(tab==='games'?' pkr-ed-event':'')} style={{minHeight:'100vh',paddingBottom:80}}>
       <div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>
 
       {/* Header */}
@@ -553,7 +558,7 @@ export default function EventPage() {
           )}
           {isHost && (
             <div className="pkr-header-game-actions" style={{display:'flex',gap:6}}>
-              <button className="btn btn-primary" style={{fontSize:11,padding:'7px 14px'}} onClick={()=>setShowCreate(true)}>+ Game</button>
+              {tab!=='games'&&<button className="btn btn-primary" style={{fontSize:11,padding:'7px 14px'}} onClick={()=>setShowCreate(true)}>+ Game</button>}
               <button className="btn btn-ghost" style={{fontSize:11,padding:'7px 12px'}} onClick={()=>setShowInstall(true)}>Share</button>
             </div>
           )}
@@ -563,9 +568,9 @@ export default function EventPage() {
       {/* The Games subtabs are secondary navigation; the five primary areas stay visible. */}
             <div className="pkr-content" style={{width:'100%',maxWidth:'none',minWidth:0,boxSizing:'border-box',margin:0,padding:'24px 16px',position:'relative',zIndex:1}}>
         {pushError&&<div role="alert" className="pkr-unfinished-note" style={{marginBottom:12}}>{pushError}</div>}
-        {(tab==='games'||tab==='night')&&<GamesSectionTabs roomId={id}
+        {tab==='night'&&<GamesSectionTabs roomId={id}
           active={tab==='night'?'rsvps':'sessions'}
-          onChoose={next=>selectTab(next==='rsvps'?'night':'games')}/>}
+          onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
         {/* The global mobile header owns the status-bar and club navigation.
             Keep all room actions inside the scrollable page instead of
             showing a second sticky room header. */}
@@ -580,15 +585,12 @@ export default function EventPage() {
           </button>}
         </div>
 
-        {tab==='games'&&isHost&&user?.id&&<nav className="pkr-smart-actions" aria-label="Host game shortcuts" style={{margin:'0 0 12px'}}>
-          <button type="button" className="pkr-smart-button" aria-controls="pkr-host-tools" onClick={()=>{
-            const panel=document.getElementById('pkr-host-tools');
-            if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
-          }}><PkrGlyph name="table" size={18}/> Hosting tools <PkrGlyph name="chevron-right" size={16}/></button>
-        </nav>}
-        {/* The approved lounge is a true alternate composition. The old view stays functional for original styles. */}
-        {tab==='games'&&<div className="pkr-pc-new-games">
-          <PrivateClubGamesLobby roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
+        {tab==='games'&&<div className="pkr-editorial-games-shell">
+          <PrivateClubGamesLobby
+            view={gamesView} onView={view=>selectTab('games',view)}
+            navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
+            onHostingTools={isHost&&user?.id?()=>{const panel=document.getElementById('pkr-host-tools');if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}}:undefined}
+            roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)}
             onGame={gameId=>router.push('/games/'+encodeURIComponent(gameId))}
@@ -604,74 +606,9 @@ export default function EventPage() {
             onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(id))}
             onSharing={()=>openGameNight()}/>
         </div>}
-        {/* Games, schedules and completed sessions */}
-        {tab==='games' && (
-          <div className="pkr-pc-old-games">
-            <div className="pkr-room-games-intro pkr-room-games-intro-experience">
-              <PokerClubStage kind="games" title="Games" subtitle="Your sessions, tables and live RSVPs."
-                club={event.name}
-                metrics={[
-                  {label:'Upcoming sessions',value:upcoming.length,request:{kind:'games',title:'Upcoming sessions',roomId:id,filter:'upcoming'}},
-                  {label:'Live games',value:upcoming.filter(g=>isLiveGame(g)).length,request:{kind:'games',title:'Live games',roomId:id,filter:'live'}},
-                  {label:'Historical unfinished',value:unfinished.length,request:{kind:'games',title:'Historical unfinished games',roomId:id,filter:'unfinished'}}
-                ]} players={event.members?.map((m:{name:string})=>m.name)||[]}>
-                <div className="pkr-room-games-links">
-                  {isHost&&<button type="button" className="btn btn-primary" onClick={()=>setShowCreate(true)}>+ Schedule game</button>}
-                  {upcoming[0]&&<button type="button" className="btn btn-outline" onClick={()=>openGameNight(upcoming[0].id)}>Manage RSVPs →</button>}
-                  {isHost&&upcoming.some(g=>['scheduled','lobby'].includes(g.status))&&
-                    <button type="button" className="btn btn-outline" onClick={()=>{
-                      const next=upcoming.find(g=>['scheduled','lobby'].includes(g.status));
-                      if(next)router.push('/games/'+encodeURIComponent(next.id)+'/rsvp?settings=1#pkr-rsvp-settings');
-                    }}><PkrGlyph name="settings"/> RSVP settings →</button>}
-                  <button type="button" className="btn btn-outline" onClick={()=>router.push('/results?room='+encodeURIComponent(id)+'&view=history')}>Completed games →</button>
-                </div>
-              </PokerClubStage>
-            </div>
-            {upcoming.length===0 && unfinished.length===0 && settled.length===0 && (
-              <>
-              <GamesEmptyArena isHost={isHost}
-                onSchedule={()=>setShowCreate(true)}
-                onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(id))}/>
-              <div className="empty-state pkr-casino-original-empty">
-                <div className="empty-state-icon"><PkrGlyph name="games" size={32}/></div>
-                <div className="empty-state-text">No games scheduled yet.</div>
-                {isHost&&<div style={{fontSize:12,color:'var(--faint)',marginTop:6}}>Click + Game to schedule one.</div>}
-              </div>
-              </>
-            )}
-            {upcoming.length>0 && (
-              <div className="pkr-games-heading">
-                <div><span className="pkr-eyebrow">Your schedule</span><h2>Upcoming &amp; live games</h2></div>
-                <span>{upcoming.filter(g=>isLiveGame(g)).length} live</span>
-              </div>
-            )}
-            {upcoming.map(g=>(
-              <GameCard key={g.id} game={g} appUrl={appUrl} eventName={event.name} isHost={isHost} canDelete={isGroupOwner}
-                onClick={()=>router.push(`/games/${g.id}`)}
-                onOpenTable={()=>router.push(`/games/${g.id}/play`)}
-                onWatchLive={()=>g.live_token && router.push(`/games/live/${g.live_token}`)}
-                onQuickSeat={()=>{setQuickSeatGameId(g.id);setShowQuickSeat(true);}}
-                onCancel={()=>setConfirmDelete(g.id)} onDelete={()=>setConfirmDelete(g.id+':delete')}
-                onShare={()=>openGameNight(g.id)}/>
-            ))}
-            {unfinished.length>0&&<section aria-label="Unfinished game sessions" style={{margin:'20px 0'}}>
-              <div className="pkr-unfinished-note" style={{marginBottom:10}}><strong>{unfinished.length} unfinished or past-due game{unfinished.length===1?'':'s'}</strong>
-                <p>These historical sessions have been preserved. They are not counted as live or upcoming; open a game to review its records.</p>
-              </div>
-              {unfinished.map(g=><GameCard key={g.id} game={g} appUrl={appUrl} eventName={event.name} isHost={isHost} canDelete={isGroupOwner}
-                onClick={()=>router.push('/games/'+g.id)}
-                onOpenTable={()=>router.push('/games/'+g.id+'/play')}
-                onWatchLive={()=>g.live_token&&router.push('/games/live/'+g.live_token)}
-                onQuickSeat={()=>{setQuickSeatGameId(g.id);setShowQuickSeat(true)}}
-                onCancel={()=>setConfirmDelete(g.id)} onDelete={()=>setConfirmDelete(g.id+':delete')}
-                onShare={()=>openGameNight(g.id)}/>)}
-            </section>}
-
-          </div>
-        )}
 
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
-        {tab==='games'&&isHost&&user?.id&&<details className="pkr-workspace-disclosure" id="pkr-host-tools-disclosure">
+        {tab==='games'&&isHost&&user?.id&&<details className="pkr-ed-host-disclosure" id="pkr-host-tools-disclosure">
           <summary><span>Hosting tools <small>Templates, chips, historical imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
           <HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
             onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>

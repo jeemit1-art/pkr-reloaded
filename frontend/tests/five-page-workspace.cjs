@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const routes=[
  ['home','/dashboard?home=night','[data-testid="private-club-host-home"]','.pkr-no-host-hero','.pkr-app.pkr-dashboard','.pkr-app.pkr-dashboard>.pkr-content'],
- ['games','/events/'+room.id+'?tab=games','[data-testid="private-club-games"]','.pkr-no-games-hero','.pkr-app.pkr-event','.pkr-app.pkr-event>.pkr-content'],
+ ['games','/events/'+room.id+'?tab=games','[data-testid="private-club-games"]','.pkr-ed-games>.pkr-ed-page-head','.pkr-app.pkr-event','.pkr-app.pkr-event>.pkr-content'],
  ['players','/events/'+room.id+'?tab=members','.pkr-no-members','.pkr-no-members','.pkr-app.pkr-event','.pkr-app.pkr-event>.pkr-content'],
  ['results','/results?room='+room.id,'[data-testid="private-club-results"]','.pkr-no-results','.pkr-results-page','.pkr-primary-page-inner'],
  ['payments','/payments?room='+room.id,'[data-testid="private-club-cashier"]','.pkr-no-payments-hero','.pkr-gn-payment-workspace','.pkr-gn-payments'],
@@ -49,10 +49,10 @@ const failures=[];const metrics=[];
      const el=s=>document.querySelector(s),rect=e=>e?.getBoundingClientRect().toJSON(),style=e=>e&&getComputedStyle(e);
      const h=heroSel&&el(heroSel),heading=h&&h.querySelector('h1'),s=el(shell),r=el(root),side=el('.pkr-primary-sidebar');
      const sideRight=side&&style(side).display!=='none'?rect(side).right:0;
-     const tabEls=[...document.querySelectorAll('.pkr-section-tabs>button,.pkr-members-shortcuts>button,.pkr-member-role-filters>button,.pkr-cf-filters>button,.pkr-gn-payment-sections>button,.pkr-gn-payment-scope>button,.pkr-gn-payment-filters>button')].filter(e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=='hidden');
+     const tabEls=[...document.querySelectorAll('.pkr-section-tabs>button,.pkr-members-shortcuts>button,.pkr-member-role-filters>button,.pkr-gn-payment-sections>button,.pkr-gn-payment-scope>button,.pkr-gn-payment-filters>button')].filter(e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=='hidden');
      const brandImages=[...document.querySelectorAll('img[src*="/brand/pkr-"]')].filter(e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=='hidden').map(e=>({src:e.getAttribute('src'),width:rect(e).width,height:rect(e).height,left:rect(e).left,right:rect(e).right,loaded:e.complete&&e.naturalWidth>0,ratio:e.naturalWidth/e.naturalHeight}));
      const retired=document.querySelectorAll('img[src*="pkr-night-mark.svg"]').length;
-     const tabs=tabEls.map(e=>({label:e.textContent.trim().slice(0,35),selected:e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),font:parseFloat(style(e).fontSize),color:style(e).color,fill:style(e).webkitTextFillColor,height:rect(e).height,scroll:e.scrollWidth,w:e.clientWidth}));
+     const tabs=tabEls.map(e=>({label:e.textContent.trim().slice(0,35),editorial:!!e.closest('.pkr-ed-game-navigation'),selected:e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),font:parseFloat(style(e).fontSize),color:style(e).color,fill:style(e).webkitTextFillColor,height:rect(e).height,scroll:e.scrollWidth,w:e.clientWidth}));
      return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollWidth,side:sideRight,root:rect(r),shell:rect(s),hero:h?{width:rect(h).width,left:rect(h).left,right:rect(h).right,bg:style(h).backgroundColor,heading:style(heading)?.fontSize,font:style(heading)?.fontFamily,ink:style(heading)?.webkitTextFillColor,padding:style(h).paddingLeft}:null,tabs,brandImages,retired,theme:document.documentElement.getAttribute('data-pkr-personal-theme'),layer:style(document.documentElement).getPropertyValue('--pkr-ui-canvas').trim()};
     },{heroSel,root,shell});
     metrics.push({label,...m});
@@ -70,19 +70,18 @@ const failures=[];const metrics=[];
     // a feature masthead. Assert its actual approved surface and matching
     // text in both modes, with unchanged size and width requirements.
     if(m.hero){
-     const expectedSurface=name==='players'?'rgba(0, 0, 0, 0)':'rgb(24, 36, 58)';
-     const expectedInk=name==='players'?(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)'):'rgb(255, 255, 255)';
+     const expectedSurface='rgba(0, 0, 0, 0)';
+     const expectedInk=theme==='dark'?'rgb(242, 243, 237)':'rgb(28, 41, 33)';
      if(m.hero.bg!==expectedSurface)issues.push('hero paint '+m.hero.bg+' expected '+expectedSurface);
-     if(parseFloat(m.hero.heading)<32||parseFloat(m.hero.heading)>40.1)issues.push('page heading outside 32–40px hierarchy '+m.hero.heading);
+     if(parseFloat(m.hero.heading)<32||parseFloat(m.hero.heading)>48.1)issues.push('page heading outside 32–48px hierarchy '+m.hero.heading);
      if(m.hero.ink!==expectedInk)issues.push('hero title ink '+m.hero.ink+' expected '+expectedInk);
      if(m.hero.right>width+2)issues.push('hero overflow');
      if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow');
     }
-    for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);if(tab.selected?tab.fill!==(theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)'):tab.fill!==(theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)'))issues.push('tab ink '+tab.label+' '+tab.fill);}
+    for(const tab of m.tabs){if(tab.font<12.9)issues.push('small tab '+tab.label+' '+tab.font);if(tab.height<44)issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);if(tab.selected?tab.fill!==(tab.editorial?(theme==='dark'?'rgb(167, 214, 176)':'rgb(39, 93, 66)'):(theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)')):tab.fill!==(tab.editorial?(theme==='dark'?'rgb(164, 176, 167)':'rgb(86, 101, 91)'):(theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)')))issues.push('tab ink '+tab.label+' '+tab.fill);}
     if(m.retired)issues.push('Retired P emblem in DOM');
     const badge=m.brandImages.filter(x=>x.src.endsWith('pkr-powerplay-wordmark-badge.svg'));
-    if(name==='home'&&!badge.length)issues.push('Missing Home session wordmark');
-    if((name==='results'||name==='payments')&&badge.length)issues.push('Decorative duplicate wordmark returned to Results/Payments');
+    if(['home','games','players','results','payments'].includes(name)&&badge.length)issues.push('Decorative duplicate wordmark returned');
     for(const image of badge){
      if(!image.loaded||Math.abs(image.ratio-2.5)>.01)issues.push('Invalid wordmark badge asset '+image.src);
      if(Math.abs(image.width/image.height-2.5)>.08||image.width<80||image.height<32)issues.push('Distorted or undersized wordmark badge '+JSON.stringify(image));

@@ -8,7 +8,7 @@ const active='.active,.is-active,[aria-current="page"],[aria-pressed="true"],[ar
 const results=[];
 const cases=[
  {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Standings','History','Insights'],strict:3}]},
- {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-cf-filters'}]},
+ {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-ed-game-navigation',labels:['Sessions','History','RSVPs','Calendar'],strict:4}]},
  {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'.pkr-members-shortcuts',labels:['Directory','Invite & QR','Approvals']},{selector:'.pkr-member-role-filters',labels:['All','Admins','Players']}]},
  {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.pkr-gn-payment-sections',host:true,labels:['Overview','Ledger & tools'],back:'Overview'},{selector:'.pkr-gn-payment-scope',host:true},{selector:'.pkr-gn-payment-filters'}]},
 ];
@@ -19,9 +19,11 @@ try{
   const fixture=createFixture();fixture.state.role=role;
   await context.addInitScript(({stored,theme})=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme);},{stored:initialStorage,theme});
   await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};const send=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});if(req.method()==='OPTIONS')return send({});try{return send(fixture.resolve(url,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}});
-  const expected=theme==='light'?'rgb(51, 65, 85)':'rgb(199, 255, 58)';
-  const muted=theme==='light'?'rgb(70, 91, 119)':'rgb(198, 211, 231)';
+  const legacyExpected=theme==='light'?'rgb(51, 65, 85)':'rgb(199, 255, 58)';
+  const legacyMuted=theme==='light'?'rgb(70, 91, 119)':'rgb(198, 211, 231)';
   for(const c of cases.filter(c=>!process.env.PKR_ROUTE||process.env.PKR_ROUTE.split(',').includes(c.name.toLowerCase()))){
+   const expected=c.name==='Games'?(theme==='light'?'rgb(39, 93, 66)':'rgb(167, 214, 176)'):legacyExpected;
+   const muted=c.name==='Games'?(theme==='light'?'rgb(86, 101, 91)':'rgb(164, 176, 167)'):legacyMuted;
    const page=await context.newPage();page.setDefaultTimeout(8000);const label=[role,theme,width,c.name].join(' ');const errors=[];page.on('pageerror',e=>errors.push(e.message));
    try{
     await page.goto(BASE+c.path,{waitUntil:'domcontentloaded'});
@@ -43,14 +45,14 @@ try{
        const l=getComputedStyle(label);
        let filters=[];for(let p=label;p&&p!==el.parentElement;p=p.parentElement){const f=getComputedStyle(p).filter;if(f!=='none')filters.push(f);}
        const counters=[...el.querySelectorAll('.pkr-section-count,small,span')].filter(e=>/^\s*\d+\s*$/.test(e.textContent)&&e.getBoundingClientRect().width>0).map(e=>({text:e.textContent,fill:getComputedStyle(e).webkitTextFillColor,filter:getComputedStyle(e).filter,bg:getComputedStyle(e).backgroundColor}));
-       return {text:el.textContent.trim(),selected:el.matches(active),fill:s.webkitTextFillColor,labelFill:l.webkitTextFillColor,underline:s.borderBottomColor,filters,counters};
+       return {text:el.textContent.trim(),selected:el.matches(active),fill:s.webkitTextFillColor,labelFill:l.webkitTextFillColor,underline:s.borderBottomColor,underlineWidth:parseFloat(s.borderBottomWidth),underlineStyle:s.borderBottomStyle,filters,counters};
       }),active);
       assert.equal(states.filter(x=>x.selected).length,1,'Exactly one active tab '+JSON.stringify(states));
       for(const s of states){
        assert.deepEqual(s.filters,[],'A tab still has a visual filter '+JSON.stringify(s));
        assert.equal(s.fill,s.selected?expected:muted,'Button text colour '+JSON.stringify(s));
        assert.equal(s.labelFill,s.selected?expected:muted,'Rendered label colour '+JSON.stringify(s));
-       if(s.selected)assert.equal(s.underline,expected,'Selected tab underline '+JSON.stringify(s));
+       if(s.selected){assert.equal(s.underline,expected,'Selected tab underline '+JSON.stringify(s));assert(s.underlineWidth>=2&&s.underlineStyle==='solid','Selected tab underline must actually be visible '+JSON.stringify(s));}
        for(const counter of s.counters)assert.equal(counter.filter,'none','Counter filter');
       }
      }

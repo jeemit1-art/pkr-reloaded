@@ -13,7 +13,7 @@ assert.equal(go('Payments','other','/payments','games','?paymentsView=ledger&pay
 assert.equal(go('Payments','other','/payments','games','?paymentsView=wrong&checkout=secret'),'/payments?room=other');
 assert.equal(go('Games','x/y','/events/old','games','?tab=night'),'/events/x%2Fy?tab=games');
 const games=read('src/components/PrivateClubGamesLobby.tsx'),home=read('src/components/PrivateClubHostHome.tsx'),results=read('src/components/PrivateClubResultsHero.tsx');
-assert(games.includes('<h1>Games</h1>')&&games.includes('StartGameButton')&&games.includes('games-archive-disclosure')&&games.includes('Manage game'));
+assert(games.includes('<h1>Games</h1>')&&games.includes('StartGameButton')&&games.includes('view,onView:setView')&&read('src/components/GamesSectionTabs.tsx').includes("id:'history'")&&games.includes('Manage game')&&games.includes('compact completed={completed}'));
 assert(!games.includes('pkr-cf-hero-metrics')&&!games.includes('pkr-pc-lobby-bottom-actions'));
 assert(home.includes('<h1>Home</h1>')&&home.includes('p.onPayments')&&home.includes('p.onResults')&&home.includes('p.onRsvp'));
 assert(!results.includes('pkr-pc-results-podium')&&results.includes('Completed games')&&results.includes('Ranked players'));

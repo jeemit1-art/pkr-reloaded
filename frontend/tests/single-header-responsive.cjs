@@ -444,14 +444,14 @@ async function check(engine,size){
     },{safeTop:size.safeTop||0,safeBottom:size.safeBottom||0});
     assert(Math.abs(masks.height-(64+(size.safeTop||0)))<=1,'Safe area must be reserved once: '+JSON.stringify(masks));
     assert(masks.paddingTop>=(size.safeTop||0)+8,'Header controls intrude into status bar');
-    assert.equal(masks.colour,'rgb(13, 20, 36)','The fixed PKR header must be opaque ink/navy');
-    assert.equal(masks.cap,'rgb(13, 20, 36)','Native inset cap must match the PKR header');
+    assert.equal(masks.colour,'rgb(17, 20, 17)','The fixed PKR header must be opaque charcoal');
+    assert.equal(masks.cap,'rgb(17, 20, 17)','Native inset cap must match the PKR header');
     assert.equal(masks.image,'none');assert.equal(masks.opacity,'1');assert.equal(masks.blur,'none');
     assert(masks.fullWidth,'Scrolled header must cover the entire app content width: '+JSON.stringify(masks));
     await page.screenshot({path:path.join(output,engine.name()+'-'+size.name+'-scrolled.png'),fullPage:false});
     assert(masks.topCovered,'Scrolled content is exposed in the status-bar inset: '+JSON.stringify(masks));
     assert(masks.bottomCovered,'Scrolled content is exposed beneath bottom navigation');
-    assert.equal(masks.footerColour,'rgb(13, 20, 36)','PKR bottom bar must have solid background');
+    assert.equal(masks.footerColour,'rgb(17, 20, 17)','PKR bottom bar must have solid background');
     assert(masks.footerPadding>=(size.safeBottom||0),'Footer lost home-indicator clearance: '+JSON.stringify(masks));
     if(size.installed){
       assert.equal(masks.footerPosition,'fixed','Installed footer must remain fixed while the body scrolls');

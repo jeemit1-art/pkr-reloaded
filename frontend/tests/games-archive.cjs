@@ -22,11 +22,12 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
  const page=await ctx.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
-  const disclosure=page.getByTestId('games-archive-disclosure');await disclosure.waitFor();
-  assert.equal(await disclosure.evaluate(el=>el.open),false,'History should be collapsed by default');
-  await disclosure.locator('summary').click();
+  assert.equal(await page.getByTestId('games-history-workspace').count(),0,'History must not dominate Current');
+  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();
   const root=page.getByTestId('games-history-workspace');await root.waitFor();
   const archive=root.getByRole('region',{name:'Historical games',exact:true});
+  assert.equal(await root.getByRole('region',{name:'Club activity'}).count(),0,'Stats are secondary');
+  await root.getByRole('button',{name:'Show attendance insights'}).click();
   const stats=root.locator('.pkr-ds-stat-strip>button strong');await stats.first().waitFor();
   assert.deepEqual(await stats.allTextContents(),['12','99','9.0','1']);
   assert((await root.innerText()).includes('Attendance is incomplete for 1 saved session'));

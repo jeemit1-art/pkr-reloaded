@@ -18,8 +18,9 @@ const PAGE=8;
 
 /** Read-only summaries derived from the same authorised room game list as
  * Games. No inferred cash amounts, player identities or changed game status. */
-export default function GamesArchive({roomId,completed,unfinished,onGame,onResults,isHost,initialFilter='all'}:
- {roomId:string;completed:Game[];unfinished:Game[];onGame:(id:string)=>void;onResults:()=>void;isHost:boolean;initialFilter?:ArchiveFilter}){
+export default function GamesArchive({roomId,completed,unfinished,onGame,onResults,isHost,initialFilter='all',compact=false}:
+ {roomId:string;completed:Game[];unfinished:Game[];onGame:(id:string)=>void;onResults:()=>void;isHost:boolean;initialFilter?:ArchiveFilter;compact?:boolean}){
+ const [insights,setInsights]=useState(!compact);
  const [filter,setFilter]=useState<ArchiveFilter>(initialFilter);
  const [query,setQuery]=useState('');
  const [page,setPage]=useState(0);
@@ -44,8 +45,9 @@ export default function GamesArchive({roomId,completed,unfinished,onGame,onResul
  const shown=filtered.slice(current*PAGE,(current+1)*PAGE);
  const request=(title:string,games:Game[])=>({kind:'games' as const,title,roomId,gameIds:games.map(g=>g.id)});
  return <div className="pkr-ds-history" data-testid="games-history-workspace">
-  <section className="pkr-ds-section pkr-ds-activity" aria-label="Club activity">
-   <header className="pkr-ds-section-head"><div><span className="pkr-ds-kicker">YOUR CLUB AT A GLANCE</span><h2>Club activity</h2><p>Attendance and activity from saved sessions, not estimates.</p></div></header>
+  {compact&&<button type="button" className="pkr-ed-insights-toggle pkr-ed-link" aria-expanded={insights} onClick={()=>setInsights(v=>!v)}>{insights?'Hide attendance insights':'Show attendance insights'} <PkrGlyph name="chevron-right" size={17}/></button>}
+  {insights&&<section className="pkr-ds-section pkr-ds-activity" aria-label="Club activity">
+   <header className="pkr-ds-section-head"><div><h2>Club activity</h2><p>Attendance and activity from saved sessions, not estimates.</p></div></header>
    <div className="pkr-ds-stat-strip">
     <RecordMetric bare request={request('Completed sessions',settled)}><span>Completed nights</span><strong>{settled.length}</strong><small>View saved sessions</small></RecordMetric>
     <RecordMetric bare request={request('Sessions with recorded attendance',known)}><span>Player visits</span><strong>{known.length?attendance.toLocaleString('en-AU'):'—'}</strong><small>{missing?known.length+' of '+settled.length+' nights recorded':'Recorded attendance'}</small></RecordMetric>
@@ -57,9 +59,9 @@ export default function GamesArchive({roomId,completed,unfinished,onGame,onResul
     <div className="pkr-ds-trend-rows">{recent.map(m=><RecordMetric key={m.label} bare request={request('Completed sessions · '+m.label,m.games)}>
       <span>{m.label}</span><span className="pkr-ds-trend-track"><span style={{width:(m.games.length/max*100)+'%'}}/></span><strong>{m.games.length}</strong>
     </RecordMetric>)}</div></div>}
-  </section>
+  </section>}
   <section className="pkr-ds-section pkr-ds-archive" aria-label="Historical games" id="pkr-games-archive">
-   <header className="pkr-ds-section-head"><div><span className="pkr-ds-kicker">SAVED GAME RECORDS</span><h2>Historical games</h2><p>Open a session to review the game, or inspect its saved player results.</p></div>
+   <header className="pkr-ds-section-head"><div><h2>Historical games</h2><p>Open a session to review the game, or inspect its saved player results.</p></div>
     <button className="pkr-ds-button" type="button" onClick={onResults}><PkrGlyph name="trophy" size={18}/> All results <PkrGlyph name="chevron-right" size={17}/></button></header>
    <div className="pkr-ds-archive-tools">
     <div className="pkr-ds-tabs" role="group" aria-label="Historical session filter">

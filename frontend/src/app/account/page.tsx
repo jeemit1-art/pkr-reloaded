@@ -144,11 +144,10 @@ export default function AccountSettings(){
   }
  }
  if(loading)return <main className="pkr-primary-page pkr-account-page"><p role="status">Loading account settings…</p></main>;
- return <main className="pkr-primary-page pkr-account-page pkr-organised-account"><div className="pkr-primary-page-inner">
-  <header className="pkr-primary-page-head">
+ return <main className="pkr-primary-page pkr-account-page pkr-organised-account pkr-ed-workspace"><div className="pkr-primary-page-inner">
+  <header className="pkr-primary-page-head pkr-ed-page-head">
    <div><h1>Account &amp; settings</h1>
     <p>Manage your profile, club preferences and connected devices.</p></div>
-   <img className="pkr-settings-brand" src="/brand/pkr-powerplay-wordmark-badge.svg" alt="" width={125} height={50}/>
   </header>
   <div className="pkr-settings-workspace">
    <aside className="pkr-settings-index">

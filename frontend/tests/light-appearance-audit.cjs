@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const routes=[
  ['home','/dashboard?home=night',role=>role==='host'?'[data-testid="private-club-host-home"]':'[data-testid="private-club-player-home"]'],
- ['games','/events/'+room.id+'?tab=games','.pkr-no-games-hero'],
+ ['games','/events/'+room.id+'?tab=games','.pkr-ed-games>.pkr-ed-page-head'],
  ['players','/events/'+room.id+'?tab=members','.pkr-no-members'],
  ['results','/results?room='+room.id,'.pkr-no-results'],
  ['payments','/payments?room='+room.id,'.pkr-no-payments-hero'],
@@ -68,7 +68,7 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
      await state('approvals',page.locator('.pkr-members-shortcuts button').filter({hasText:'Approvals'}).first());
     }
     if(name==='games'){
-     await state('completed-games',page.locator('.pkr-cf-filters button').filter({hasText:'Completed'}).first());
+     await state('completed-games',page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}));
     }
     if(name==='payments'){
      await state('payment-history',page.getByRole('group',{name:'Payment records'}).getByRole('button',{name:/History/}));
