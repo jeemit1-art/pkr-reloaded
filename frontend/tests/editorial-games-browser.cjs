@@ -14,7 +14,7 @@ const output='artifacts/editorial-games';fs.mkdirSync(output,{recursive:true});
     await context.addInitScript(({storage,theme})=>{
      for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);
      localStorage.setItem('pkr_personal_visual_style_v1','private-club');
-     localStorage.setItem('pkr_personal_theme_v1',theme);
+     localStorage.setItem('pkr_personal_appearance_v1',theme);
     },{storage:initialStorage,theme});
     const page=await context.newPage();await page.clock.setFixedTime(new Date(FIXED_TIME));page.setDefaultTimeout(18000);
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
