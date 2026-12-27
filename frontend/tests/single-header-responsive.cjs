@@ -264,7 +264,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
  for(const label of ['Ledger & tools','Overview']){
   await page.evaluate(()=>document.body.scrollTo({top:0,behavior:'instant'}));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const section=page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:label,exact:true});
+  const section=label==='Ledger & tools'?page.getByRole('button',{name:'Reconciliation',exact:true}):page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:label,exact:true});
   const target=await section.evaluate(element=>Math.floor(Math.min(12,
    element.getBoundingClientRect().top-parseFloat(getComputedStyle(document.body).scrollPaddingTop)-2)));
   assert(target>=3,'The section link needs a measurable non-zero offset inside the padded scrollport');
