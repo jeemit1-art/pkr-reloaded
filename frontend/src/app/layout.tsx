@@ -73,6 +73,7 @@ import './pkr-workspace-clarity.css';
 import './pkr-v5-reference.css';
 import './pkr-v5-owned.css';
 import './pkr-v5-pre-game.css';
+import './account/account-redesign.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 
