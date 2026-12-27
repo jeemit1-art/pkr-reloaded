@@ -33,9 +33,9 @@ export default function PrivateClubGamesLobby(p:Props){
  const reviewIds=new Set(p.unfinished.map(g=>g.id));
  const recent=[...new Map([...completed,...p.unfinished].map(g=>[g.id,g])).values()].sort((a,b)=>b.scheduled_at-a.scheduled_at).slice(0,2);
  const featured=live[0]||scheduled[0];
- const btn=(label:string,run:()=>void,kind='' ,icon?:'calendar'|'chevron-right'|'cards'|'share')=><button type="button" className={'btn '+kind} data-pkr-workspace-action={kind==='primary'?'primary':kind==='link'?'quiet':'secondary'} onClick={run}>{icon&&<PkrGlyph name={icon} size={17}/>} {label}</button>;
- const tools=(g:Game)=><div className="game-tools">
-  {p.isHost?<StartGameButton gameId={g.id} status={g.status} canManage={p.isHost} className="btn primary"/>:btn('My RSVP',()=>p.onRsvp(g.id),'primary')}
+ const btn=(label:string,run:()=>void,kind='' ,icon?:'schedule'|'chevron-right'|'cards'|'share')=><button type="button" className={'btn '+kind} data-pkr-workspace-action={kind==='primary'?'primary':kind==='link'?'quiet':'secondary'} onClick={run}>{icon&&<PkrGlyph name={icon} size={17}/>} {label}</button>;
+ const tools=(g:Game,featured=false)=><div className="game-tools">
+  {!featured&&(p.isHost?<StartGameButton gameId={g.id} status={g.status} canManage={p.isHost} className="btn primary"/>:btn('My RSVP',()=>p.onRsvp(g.id),'primary'))}
   {btn(p.isHost?'Manage RSVPs':'Invitations',()=>p.onShare(g.id))}
   {(['yes','maybe','no'] as const).map((choice,i)=><button type="button" key={choice} className="btn link" onClick={()=>p.onRsvp(g.id,choice)}>{['Going','Maybe','Out'][i]}</button>)}
   {p.isHost&&<details data-pkr-manage-game="true"><summary>Manage game <PkrGlyph name="chevron-right" size={15}/></summary><div className="menu" aria-label="Host session controls">
@@ -63,13 +63,13 @@ export default function PrivateClubGamesLobby(p:Props){
  }
  return <section className={styles.root+' v5-reference v5-games'} data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
   <div className="v5-owned-games" data-pkr-v5-owned="games">
-   <header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{p.club}</div><h1>Games</h1><p>Live tables, upcoming nights and saved games.</p></div>{p.isHost&&<div className="head-actions">{btn('Schedule game',p.onSchedule,'primary','calendar')}</div>}</header>
+   <header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{p.club}</div><h1>Games</h1><p>Live tables, upcoming nights and saved games.</p></div>{p.isHost&&<div className="head-actions">{btn('Schedule game',p.onSchedule,'primary','schedule')}</div>}</header>
    {p.navigation}
    {p.view==='current'&&<>
     {featured?feature(featured):<section className="section"><h2>No upcoming games</h2><p className="empty">{p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}</p></section>}
-    {featured&&!isLiveGame(featured)&&tools(featured)}
+    {featured&&!isLiveGame(featured)&&tools(featured,true)}
     {live.slice(1).map(g=>row(g))}
-    <section className="section"><header className="section-heading"><div><h2>Upcoming sessions</h2><p>{scheduled.length} scheduled</p></div>{btn('Calendar',p.onCalendar,'link','calendar')}</header>
+    <section className="section"><header className="section-heading"><div><h2>Upcoming sessions</h2><p>{scheduled.length} scheduled</p></div>{btn('Calendar',p.onCalendar,'link','schedule')}</header>
      <div className="list" data-pkr-scheduled-list="true">{scheduled.filter(g=>g.id!==featured?.id).map(g=>row(g))}{!scheduled.length&&<p className="empty">No upcoming games.</p>}</div>
     </section>
     {p.unfinished.length>0&&<div className="notice" aria-label="Needs attention"><span>{p.unfinished.length} unfinished {p.unfinished.length===1?'game needs':'games need'} review.</span>{btn('Review history',()=>p.onView('history'),'link')}</div>}

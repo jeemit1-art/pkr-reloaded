@@ -60,7 +60,7 @@ function ProfileRoute(){
     <div><span className={styles.meta}>{current.roomName} · {current.member?.role==='host'?'Host':current.member?.role==='cohost'?'Co-host':current.member?'Player':'Historical player'}</span><h1 className={styles.title}>{current.name}</h1><p className={styles.subtitle}>{current.leader?.last_played?'Last played '+fmtDate(current.leader.last_played):'No linked recent game'}{current.member?.joined_at?' · Joined '+new Date(current.member.joined_at*1000).toLocaleDateString('en-AU',{month:'short',year:'numeric',timeZone:'Australia/Brisbane'}):''}</p></div>
     <div className={styles.profileRank}><small>Club rank · all time</small><strong>{current.rank===null?'—':'#'+current.rank}</strong></div>
    </header>
-   <nav className={styles.profileTabs} aria-label="Player profile sections">
+   <nav className={styles.profileTabs+' v5-owned-profile-tabs'} data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
     {(['overview','history','financials','settlements'] as View[]).filter(x=>x!=='settlements'||current.canReviewPayments).map(x=><button key={x} type="button" aria-current={view===x?'page':undefined} onClick={()=>changeView(x)}>{x==='overview'?'Overview':x==='history'?'Game history':x==='financials'?'Financials':'Settlements'}</button>)}
    </nav>
    {current.warning&&<p role="status" className={styles.notice}>{current.warning}</p>}

@@ -1,8 +1,8 @@
 /* Visual and interaction regressions for the completed Game night appearance.
-const {openCompleteOverview}=require('./v5-home-navigation.cjs');
  * Run in CI against the local staging build. Every API response is fictional;
  * unexpected external requests and all unapproved API writes are blocked. */
 'use strict';
+const {openCompleteOverview}=require('./v5-home-navigation.cjs');
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -737,7 +737,7 @@ async function checkPersonalAppearance(page,state,label){
   await page.setViewportSize({width:1668,height:900});
   for(const route of ['/dashboard','/events/'+room.id+'?tab=games']){
    await gotoFixturePage(page,BASE+route);
-   const content=page.locator('.pkr-app .pkr-content').first();
+   const content=page.locator('.pkr-app .v5-owned-home-frame, .pkr-app .pkr-content').first();
    await content.waitFor({state:'visible'});
    const sizes=await content.evaluate(node=>({
     width:Math.round(node.getBoundingClientRect().width),

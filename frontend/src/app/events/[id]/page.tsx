@@ -642,15 +642,15 @@ export default function EventPage() {
         {/* ── Members tab ── */}
         {tab==='members' && (
           <div className={ms.root+' v5-reference v5-players'} data-workspace="players" data-section={activeMemberSection}>
-            <PrivateClubMembersHero club={event.name} members={event.members||[]}/>
-            <nav className={ms.tabs} aria-label="Members quick actions">
+            <PrivateClubMembersHero club={event.name} members={event.members||[]} onInvite={isGroupOwner&&activeMemberSection==='roster'?()=>focusMemberSection('invite',false):undefined}/>
+            <nav className={ms.tabs+' v5-owned-tabs'} data-pkr-v5-owned="players-tabs" aria-label="Members quick actions">
               {([
                 {id:'roster',text:'Directory',icon:'members',visible:true},
                 {id:'invite',text:'Invitations',icon:'qr',visible:isGroupOwner},
                 {id:'requests',text:'Approvals'+(joinRequests.length?' ('+joinRequests.length+')':''),icon:'shield-check',visible:isGroupOwner},
               ] as const).filter(action=>action.visible).map(action=>
-                <button type="button" key={action.id} aria-current={activeMemberSection===action.id?'page':undefined}
-                  onClick={()=>focusMemberSection(action.id,false)}><PkrGlyph name={action.icon}/> {action.text}</button>)}
+                <button type="button" className="tab" key={action.id} aria-current={activeMemberSection===action.id?'page':undefined}
+                  onClick={()=>focusMemberSection(action.id,false)}>{action.text}</button>)}
             </nav>
 
            <div className={ms.subpage} data-member-section="requests" hidden={activeMemberSection!=='requests'}>

@@ -236,9 +236,9 @@ export default function ResultsPage(){
    </div>
    <PrivateClubResultsHero club={room?.name||'Your private poker club'} roomId={selected}
      leaders={ordered} completed={settled.length} avatarSources={avatarSources} onHistory={()=>setSection('history')} onProfile={()=>router.push(profileHref(selected,'me'))}/>
-  <nav className="pkr-section-tabs" aria-label="Results sections">
+  <nav className="pkr-section-tabs v5-owned-tabs" data-pkr-v5-owned="results-tabs" aria-label="Results sections">
    {([['overview','Overview'],['standings','Standings'],['history','History'],['insights','Insights']] as const).map(([key,title])=>
-    <button type="button" key={key} onClick={()=>setSection(key)}
+    <button type="button" className="tab" key={key} onClick={()=>setSection(key)}
       aria-current={view===key?'page':undefined}><span className="pkr-pc-results-tab-label">{title}</span>
       {key==='history'&&settled.length>0&&<span className="pkr-section-count">{settled.length}</span>}</button>)}
   </nav>
@@ -247,7 +247,7 @@ export default function ResultsPage(){
    rooms.length===0?<div className="pkr-primary-empty">There are no poker clubs yet. <button className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:
    loading?<p role="status" className="pkr-primary-empty">Loading saved poker results…</p>:
   <>
-  <section className="v5-result-metrics" aria-label="Saved result totals">
+  <section className="v5-result-metrics v5-owned-metrics" data-pkr-v5-owned="result-metrics" aria-label="Saved result totals">
    <RecordMetric bare request={{kind:'games',title:'Completed games',roomId:selected,filter:'settled'}} disabled={!selected||!!error}><small>Settled games</small><strong>{error?'—':settled.length}</strong><span>Open saved sessions</span></RecordMetric>
    <button type="button" onClick={()=>setSection('history')}><small>Recorded buy-ins</small><strong>{verifiedBuyIns===null?'—':fmt(verifiedBuyIns)}</strong><span>{verifiedBuyIns===null?'Verified total unavailable':'Open saved sessions'}</span></button>
    <button type="button" onClick={()=>router.push(profileHref(selected,'me'))}><small>Your net result</small><strong data-tone={ownNet===null?'neutral':ownNet<0?'loss':ownNet>0?'gain':'neutral'}>{ownNet===null?'—':fmtSign(ownNet)}</strong><span>Open your player profile</span></button>
@@ -269,11 +269,11 @@ export default function ResultsPage(){
       </select></label>
       <label className={styles.checkLabel}><input type="checkbox" checked={minGames} onChange={e=>setMinGames(e.target.checked)}/>3+ games</label>
      </div>}
-     <div className={styles.leaderList} aria-label="Ranked player ledger">
-      {(view==='overview'?ordered.slice(0,5):visibleStandings).map((p,i)=><button type="button" className={styles.leaderRow} data-pkr-results-player="true" key={p.user_id+':'+p.display_name} onClick={()=>router.push(profileHref(selected,p.user_id))}>
+     <div className={styles.leaderList+' v5-owned-leaders'} data-pkr-v5-owned="leader-rows" aria-label="Ranked player ledger">
+      {(view==='overview'?ordered.slice(0,5):visibleStandings).map((p,i)=><button type="button" className={styles.leaderRow+' leader-row'} data-pkr-results-player="true" key={p.user_id+':'+p.display_name} onClick={()=>router.push(profileHref(selected,p.user_id))}>
        <span className={styles.rankChip+' pkr-rank-chip'} style={rankChipStyle(i+1)} data-pkr-results-rank="true">{String(i+1).padStart(2,'0')}</span><RoomPlayerAvatar player={p} sources={avatarSources} className={styles.leaderAvatar}/>
-       <span className={styles.leaderName} data-pkr-results-name="true"><strong>{p.display_name}</strong><small>{p.games_played} games · {p.games_won} profitable{p.identity_review_required?' · identity review':''}</small></span>
-       <span className={styles.leaderAmount} data-pkr-results-amount="true"><strong data-tone={p.total_net>0?'gain':p.total_net<0?'loss':'neutral'}>{view==='overview'?fmtSign(p.total_net):sort==='average'?fmtSign(p.games_played?Math.round(p.total_net/p.games_played):0):sort==='games'?p.games_played:sort==='profitable'?p.games_won:fmtSign(p.total_net)}</strong><small>{view==='overview'?'Net result':sort==='average'?'Average / game':sort==='games'?'Games':sort==='profitable'?'Profitable':'Net result'}</small></span><PkrGlyph name="chevron-right" size={16}/>
+       <span className={styles.leaderName+' leader-name'} data-pkr-results-name="true"><strong>{p.display_name}</strong><small>{p.games_played} games · {p.games_won} profitable{p.identity_review_required?' · identity review':''}</small></span>
+       <span className={styles.leaderAmount+' leader-value'} data-pkr-results-amount="true"><strong data-tone={p.total_net>0?'gain':p.total_net<0?'loss':'neutral'}>{view==='overview'?fmtSign(p.total_net):sort==='average'?fmtSign(p.games_played?Math.round(p.total_net/p.games_played):0):sort==='games'?p.games_played:sort==='profitable'?p.games_won:fmtSign(p.total_net)}</strong><small>{view==='overview'?'Net result':sort==='average'?'Average / game':sort==='games'?'Games':sort==='profitable'?'Profitable':'Net result'}</small></span><PkrGlyph name="chevron-right" size={16}/>
       </button>)}
       {!(view==='overview'?ordered:visibleStandings).length&&<WorkspaceEmpty title={ordered.length?'No matching players':'No completed games'} description={ordered.length?'Clear your search or filters.':'Standings appear after your first settled game.'} icon="trophy"/>}
      </div>
