@@ -96,7 +96,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
   const paint=await page.evaluate(()=>{
    const ticket=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-feature]'),nav=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none');
    const sample=document.createElement('span');
-    sample.style.backgroundColor='var(--pkr-personal-nav)';
+    sample.style.backgroundColor='var(--v5-nav)';
     document.body.appendChild(sample);
     const expectedNav=getComputedStyle(sample).backgroundColor;
     sample.remove();
@@ -108,8 +108,9 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',id+' should use the approved private club default style');
    assert.equal(paint.ticket,'rgb(24, 36, 58)',id+' next-game card must use the Power Play feature surface');
    assert.equal(paint.ticketBorder,'solid',id+' next-game card needs a clear border');
-   assert.equal(paint.ticketRadius,'16px',id+' next-game card must match V5 geometry');
-   assert.equal(paint.ticketImage,'none',id+' official ticket must not show abstract or gradient casino imagery');
+   assert.equal(paint.ticketRadius,size.width<=800?'14px':'17px',id+' next-game card must match the approved responsive V5 geometry');
+   assert.match(paint.ticketImage,/radial-gradient\(ellipse at 88% 35%, rgb\(35, 66, 106\) 0%, rgb\(23, 43, 72\) 34%, rgb\(16, 27, 44\) 68%, rgb\(14, 23, 37\) 100%\)/,id+' approved V5 hero background');
+   assert(await page.locator('[data-workspace="host-home"] .v5-hero .v5-table-art').isVisible(),id+' approved original table illustration is required');
    assert.equal(paint.nav,'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
    assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
    assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<1100?Math.abs(paint.navWidth-size.width)<=3:paint.navWidth>=160&&paint.navWidth<=320,id+' responsive navigation width');

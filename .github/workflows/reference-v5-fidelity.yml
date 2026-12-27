@@ -60,6 +60,11 @@ jobs:
             node tests/$suite.cjs || failed=1
           done
           exit "$failed"
+      - name: Capture full actual application gallery for reference review
+        if: ${{ !cancelled() && success() }}
+        working-directory: frontend
+        timeout-minutes: 8
+        run: node scripts/capture-launch-gallery.cjs app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -67,6 +72,7 @@ jobs:
           path: |
             frontend/artifacts/
             artifacts/member-profiles/
+            artifacts/launch-gallery/
           if-no-files-found: ignore
           retention-days: 7
 

@@ -297,3 +297,12 @@ html[data-pkr-personal-theme="dark"] :is(.v5-side,.v5-mobile-topbar) img.pkr-pow
  .v5-desktop-topbar .v5-account-copy{min-width:0}
  .v5-desktop-topbar .v5-account-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* Mobile uses the reference's small active indicator, not a selected card.
+   The desktop sidebar alone uses a filled active row. */
+@layer pkr-flush-final{
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)):has(.v5-side)
+ .v5-bottomnav.pkr-primary-bottom-nav.pkr-universal-bottom-nav>button.active{
+  background:transparent!important;background-image:none!important;box-shadow:none!important;border-color:transparent!important
+ }
+}
