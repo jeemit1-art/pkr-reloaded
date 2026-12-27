@@ -28,20 +28,15 @@ const asRgb=hex=>'rgb('+hex.match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16)).join('
 for(const [bg,,ink] of palette){
  assert(contrast(asRgb(bg),asRgb(ink))>=4.5,'Rank number fails contrast: '+bg);
 }
-async function checkRankChips(page,selector,count,label){
- const chips=page.locator(selector);
- await chips.first().waitFor({state:'attached'});
- const data=await chips.evaluateAll(nodes=>nodes.map(el=>{
-  const paint=getComputedStyle(el);
-  return {bg:paint.backgroundColor,ink:paint.color,width:el.getBoundingClientRect().width};
- }));
- assert(data.length>=count,label+' expected '+count+' chip badges; found '+data.length);
- assert.equal(new Set(data.slice(0,count).map(x=>x.bg)).size,count,label+' colours repeat');
- for(const chip of data.slice(0,count)){
-  assert(chip.width>=19,label+' badge clipped: '+JSON.stringify(chip));
-  assert(contrast(chip.bg,chip.ink)>=4.5,label+' unreadable rank badge: '+JSON.stringify(chip));
- }
- return data.slice(0,count).map(x=>x.bg);
+async function checkReferenceRanks(page,selector,count,label,mode){
+ const ranks=page.locator(selector);await ranks.first().waitFor({state:'visible'});
+ const data=await ranks.evaluateAll(nodes=>nodes.map(el=>{const style=getComputedStyle(el);return {rank:el.textContent.trim(),bg:style.backgroundColor,ink:style.color,width:el.getBoundingClientRect().width,weight:style.fontWeight}}));
+ assert.equal(data.length,count,label+' must show every ranked player');
+ const expected=Array.from({length:count},(_,i)=>String(i+1).padStart(2,'0'));
+ assert.deepEqual(data.map(x=>x.rank),expected,label+' saved rank order');
+ const canvas=asRgb(mode==='light'?'#F5F3EC':'#0B0D14'),first=asRgb(mode==='light'?'#334155':'#C7FF3A'),others=asRgb(mode==='light'?'#596B85':'#8999B3');
+ for(let i=0;i<count;i++){const row=data[i];assert.equal(row.bg,'rgba(0, 0, 0, 0)',label+' original plain rank');assert.equal(row.ink,i===0?first:others,label+' approved rank colour');assert(row.width>=19,label+' rank clipped');assert(contrast(canvas,row.ink)>=4.5,label+' unreadable rank');if(i===0)assert(Number(row.weight)>=700,'First rank emphasis');}
+ return expected;
 }
 async function scenario(browser,style,mode,screen,kind){
  const fixture=createFixture();
@@ -131,20 +126,21 @@ async function scenario(browser,style,mode,screen,kind){
   });
   assert(contrast(score.background,score.foreground)>=4.5,'Default initials contrast should be accessible: '+JSON.stringify(score));
   assert(score.width>=29&&score.opacity==='1','Default initials must be clearly visible: '+JSON.stringify(score));
-  const globalChips=await checkRankChips(page,
-   '[data-pkr-results-rank]',
-   ranked.length,'Results '+style+'/'+mode);
+  const globalRanks=await checkReferenceRanks(page,'[data-pkr-results-rank]',ranked.length,'Results '+style+'/'+mode,mode);
   if(style==='private-club'||style==='standard'){
    await page.goto(BASE+'/events/'+room.id+'?tab=leaderboard',{waitUntil:'domcontentloaded'});
-   const secondary=page.locator('.pkr-standings-podium-card .pkr-standings-podium-avatar');
-   await page.waitForFunction(()=>document.querySelector('.pkr-standings-podium-card .pkr-standings-podium-avatar[data-avatar-source="profile-photo"]'));
-   assert(await secondary.first().isVisible(),'Room standings must show avatars as well as global Results');
-   const rows=page.locator('.pkr-standings-row .pkr-standings-avatar');
-   assert(await rows.first().isVisible(),'Room standings player rows must also display avatars');
-   const roomChips=await checkRankChips(page,'.pkr-standings-row .pkr-standings-row-rank',ranked.length,'Room standings');
-   assert.deepEqual(roomChips,globalChips,'Standings ranks should match global Results ranks');
-   const podiumChips=await checkRankChips(page,'.pkr-standings-podium-card .pkr-standings-medal',3,'Room podium');
-   assert.deepEqual(podiumChips,globalChips.slice(0,3),'Room podium colours should match Results');
+   const secondary=page.locator('[data-pkr-v5-owned="room-standings"] .leader-row [data-avatar-source]');
+   await secondary.first().waitFor({state:'visible'});
+   await page.waitForFunction(()=>{const avatars=[...document.querySelectorAll('[data-pkr-v5-owned="room-standings"] .leader-row [data-avatar-source]')];return avatars.length>=3&&avatars[0].getAttribute('data-avatar-source')==='profile-photo'&&avatars[1].getAttribute('data-avatar-source')==='profile-emoji'&&avatars[2].getAttribute('data-avatar-source')==='account-photo'});
+   assert.equal(await secondary.count(),ranked.length,'Room standings retain all actual player avatars');
+   assert(await secondary.nth(0).locator('img').isVisible());assert.equal((await secondary.nth(1).innerText()).trim(),'🃏');assert(await secondary.nth(2).locator('img').isVisible());
+   assert.equal(await page.locator('.pkr-standings-podium-card').count(),0,'Approved reference uses one ranked list, not a duplicate podium');
+   const roomRanks=await checkReferenceRanks(page,'[data-pkr-room-rank]',ranked.length,'Room standings',mode);
+   assert.deepEqual(roomRanks,globalRanks,'Room and Results rank order');
+   const search=page.getByRole('searchbox',{name:'Search standings by player name'});await search.fill(ranked[0].display_name);
+   assert.equal(await secondary.count(),1,'Room standings filter must preserve real identity');
+   await search.clear();assert.equal(await secondary.count(),ranked.length);
+
   }
   assert.deepEqual(failures,[],kind+' '+style+' '+mode+' browser/API failures');
   return kind+' '+style+' '+mode;
@@ -164,5 +160,5 @@ async function scenario(browser,style,mode,screen,kind){
   outputs.push(await scenario(safari,'private-club','light',{width:390,height:844},'webkit'));
   outputs.push(await scenario(safari,'private-club','dark',{width:390,height:844},'webkit'));
  }finally{await safari.close()}
- console.log('PASS universal player avatars and twenty unique high-contrast rank chips: '+outputs.join(', '));
+ console.log('PASS universal player avatars, approved V5 ranks and legacy palette contrast: '+outputs.join(', '));
 })().catch(error=>{console.error(error.stack||error);process.exitCode=1});
