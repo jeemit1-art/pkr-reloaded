@@ -31,3 +31,13 @@ test('native V5 polar table fits every real supported seat without intersections
  }
  assert(source.includes('testID="v5-native-seat-map"')&&source.includes('All saved player and seat records'));
 });
+
+test('native reference workspaces keep real controls, sections, and Brisbane calendar',()=>{
+ const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8'),src=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8');
+ for(const x of ['label="Games sections"','label="Players sections"','label="Results sections"','presentation="history"','presentation="overview"','<HostWorkspace','<V5Calendar','<ClubWorkspace','<PaymentsWorkspace','void decide(r,true)','void invite()','void saveResponse()'])assert(app.includes(x),x);
+ for(const x of ['testID="v5-native-calendar"','testID="v5-native-payments"','testID="v5-native-directory"','testID="v5-native-standings"','personalLedger(records,roomId,memberId)','verifyPaymentUpdate','<MemberCard','verifyDetail(d,roomId,detailId)'])assert(src.includes(x),x);
+ const code=src.slice(src.indexOf('export function v5CalendarDate('),src.indexOf('export function V5Calendar(')).replaceAll('export function','function').replace('epoch:number','epoch').replace('type:string','type').replace('year:number,month:number','year,month');
+ const cal=new Function(code+';return {v5CalendarDate,v5CalendarCells}')();
+ for(let year=2024;year<=2032;year++)for(let month=0;month<12;month++){const cells=cal.v5CalendarCells(year,month);assert.equal(cells.length%7,0);assert.equal(cells.filter(x=>x!==null).length,new Date(Date.UTC(year,month+1,0)).getUTCDate());assert.equal(cells.indexOf(1),(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7)}
+ assert.deepEqual(cal.v5CalendarDate(Date.parse('2026-12-31T14:00:00Z')/1000),{year:2027,month:0,day:1});
+});

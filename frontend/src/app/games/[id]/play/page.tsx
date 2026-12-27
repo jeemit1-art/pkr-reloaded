@@ -2164,6 +2164,7 @@ function renderTable() {
   // table canvas vertically and scroll it. Never overlap or silently hide seats.
   var minimumHeight=wideTable?(count>=10?520:460):Math.max(420,Math.max(1,maxSide)*(cardHeight+10)+40);
   var H=Math.max(availableHeight,minimumHeight);
+  if(tabletPortrait)H=Math.max(H,Math.ceil(Math.min(W*.47,380)*1.56/.72));
   var summary=document.getElementById('pkrSeatSummary');
   area.classList.remove('pkr-table-summary-on');
   if(summary){summary.hidden=true;summary.replaceChildren();}
@@ -2204,7 +2205,7 @@ function renderTable() {
   if(name)name.textContent=state.game.name;
   var caption=active+' active · '+players.length+' seated';
   if(stats)stats.textContent=players.length?caption:'';
-  if(meta)meta.textContent=caption;
+  if(meta&&!meta.closest('[data-pkr-v5-owned="host-title"]'))meta.textContent=caption;
   buildSeats(count,tW,tH,cx,cy,wideTable,displaySeatRows,{width:W,height:H,cardWidth:cardWidth,cardHeight:cardHeight,mode:mode,compact:compact,mobileRail:mobileRail,tightWide:tightWide,hasStacks:hasStacks,seatRadiusY:seatRadiusY,avatarSize:avatarSize,nameSize:nameSize,bankSize:bankSize,resultSize:resultSize});
   updateBank();updateSaveResultsBtn();
   publishV5TablePresentation(count,active,displaySeatRows);
@@ -2214,7 +2215,8 @@ function publishV5TablePresentation(count,active,chipRows){
   var ctx=getPkrCtx();if(!ctx||!ctx.gameId||!state.game)return;
   var verified=_pkrV5ServerGame&&_pkrV5ServerGame.id===ctx.gameId?_pkrV5ServerGame:null;
   var format=verified&&verified.format,formatLabel=format==='cash'?'Cash game':format==='tournament'||format==='rebuy'||format==='freezeout'?'Tournament':'Format not verified';
-  var status=window._pkrResultsSaved?'Settled':verified&&verified.status==='active'?'Live':verified&&verified.status?String(verified.status):'Saved table';
+  var sync=typeof window.pkrGetSyncStatus==='function'?window.pkrGetSyncStatus():null;
+  var status=window._pkrResultsSaved?'Settled':verified&&verified.status==='active'?(sync&&!sync.online?'Offline · saved table':'Live'):verified&&verified.status?String(verified.status):'Saved table';
   var rows=[];
   for(var i=1;i<=count;i++){
     var p=state.players['seat'+i];if(!p||!p.name)continue;
@@ -3689,7 +3691,7 @@ if (ctx && ctx.gameId) {
     }
     // Update topbar title
     var titleEl = document.getElementById('topbarTitle');
-    if (titleEl && state.game) titleEl.textContent = state.game.name;
+    if (titleEl && state.game && !titleEl.closest('[data-pkr-v5-owned="host-title"]')) titleEl.textContent = state.game.name;
     var htBtn2  = document.getElementById('handTrackerBtn');
     var trkBtn2 = document.getElementById('trackHandsBtn');
     if (htBtn2)  htBtn2.style.display  = (state.game && state.game.hand_tracking) ? '' : 'none';
