@@ -394,7 +394,7 @@ async function captureRoleSurfaces(browser){
     const result=page.getByTestId('pkr-shared-results');
     await result.waitFor();
     await result.getByText('Recorded buy-ins',{exact:true}).waitFor();
-    assert.equal(await result.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
+    assert.equal(await result.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
     if(role==='member')assert.equal(await result.getByRole('button',{name:'Mark paid',exact:true}).count(),0);
     await snapshot(page,'role-'+role+'-'+label+'-results','Shared saved results','Role consistency',size,{fullPage:true});
     fixture.state.unavailablePath=resultPath;
@@ -413,11 +413,11 @@ async function captureRoleSurfaces(browser){
   try{
    await page.goto(BASE+'/invite/launch-invite',{waitUntil:'domcontentloaded'});
    await page.getByRole('link',{name:'Continue with Google'}).waitFor();
-   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
    await snapshot(page,'role-'+label+'-invite','Private invitation','Role consistency',size,{fullPage:true});
    await page.goto(BASE+'/phone-invite/launch-phone-invite',{waitUntil:'domcontentloaded'});
    await page.getByRole('heading',{name:room.name}).waitFor();
-   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
    await snapshot(page,'role-'+label+'-phone-invite','Host-approved invitation','Role consistency',size,{fullPage:true});
    assert.deepEqual(errors,[]);
   }catch(error){manifest.errors.push(label+' invitations: '+error.stack);}
