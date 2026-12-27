@@ -61,7 +61,9 @@ export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateIn
   phone=normalizeMobile(b.phone)!;name=b.recipient_name!.trim();
   const lookup=await phoneLookup(env,'group:'+eventId,phone);
   const known=await env.DB.prepare('SELECT user_id,display_name FROM group_phone_contacts WHERE event_id=? AND phone_lookup=?').bind(eventId,lookup).first<{user_id:string|null;display_name:string}>();
-  if(known?.user_id){recipient=known.user_id;name=known.display_name}
+  const prior=await env.DB.prepare('SELECT a.user_id,u.name AS display_name FROM pkr_invitation_phone_accounts a JOIN users u ON u.id=a.user_id WHERE a.event_id=? AND a.phone_lookup=?').bind(eventId,lookup).first<{user_id:string;display_name:string}>();
+  if(known?.user_id&&prior&&known.user_id!==prior.user_id)throw Error('The phone contact has conflicting account links. Review the original identity.');
+  const target=prior||known;if(target?.user_id){recipient=target.user_id;name=target.display_name}
  }
  const role=b.role||'member',gameId=b.scope==='club'?null:b.game_id!,limit=b.audience==='group'?(b.max_uses||10):1;
  // Derived opaque token is reproducible only by the server for an identical
