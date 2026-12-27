@@ -3,6 +3,12 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+import ast
+import contextlib
+import io
+import os
+import tempfile
+from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[2]
 s=importlib.util.spec_from_file_location("release",ROOT/"frontend/scripts/update-branded-stage-invitations.py")
 r=importlib.util.module_from_spec(s);s.loader.exec_module(r)
@@ -60,4 +66,38 @@ class Guard(unittest.TestCase):
           lambda e,v,q,p:q.update(base_sha="f"*40),
           lambda e,v,q,p:p.add("worker/src/index.ts")):
             with self.assertRaises(ValueError):self.push_context(mutate)
+    def test_all_diagnostic_phases_registered(self):
+        from stage_diagnostics import LABELS,safe_lines
+        source=Path(r.__file__).read_text()
+        names={node.args[0].value for node in ast.walk(ast.parse(source))
+               if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=="phase"
+               and node.args and isinstance(node.args[0],ast.Constant)}
+        self.assertTrue({"invitation_context","invitation_exact_candidate","invitation_publish"}<=names)
+        self.assertTrue(names<=LABELS,names-LABELS)
+        output=io.StringIO()
+        with contextlib.redirect_stdout(output):
+            for name in names:
+                self.assertEqual(r.phase(name,lambda: "ok"),"ok")
+        self.assertEqual(len(safe_lines(output.getvalue())),2*len(names))
+    def test_prepare_entrypoint_uses_real_diagnostic_wrapper(self):
+        # Exercise main exactly as Actions does, using credential-free stubs
+        # for network/package operations. The actual fixed-label phase wrapper
+        # and argument parsing are not mocked.
+        identity={"sha":"c"*40,"tree":"d"*40}
+        ready={**identity,"run":"123","artifact":"456"}
+        restored={**ready,"digest":"a"*64}
+        with tempfile.TemporaryDirectory() as tmp:
+            output=Path(tmp)/"out"
+            env={"GITHUB_EVENT_NAME":"push","PKR_STAGE_GITHUB_READ_TOKEN":"synthetic-test-token","GITHUB_OUTPUT":str(output)}
+            with patch.dict(os.environ,env,clear=True),patch("sys.argv",[r.__file__,"prepare","--workspace",tmp]),patch.object(r,"context",return_value=(identity,self.request())),patch.object(r.m,"ready",return_value=(ready,1,"b"*64)) as read,patch.object(r.m,"verified_package",return_value=(restored,Path(tmp),Path(tmp))),contextlib.redirect_stdout(io.StringIO()) as log:
+                r.main()
+            read.assert_called_once_with(identity,"synthetic-test-token",True)
+            self.assertEqual(output.read_text(),"sha="+identity["sha"]+"\nrun=123\nartifact=456\ndigest="+"a"*64+"\n")
+            self.assertIn("PKR_STAGE_CHECK invitation_context PASS",log.getvalue())
+            self.assertIn("PKR_STAGE_CHECK invitation_restore_package PASS",log.getvalue())
+    def test_exact_diagnostic_repair_scope(self):
+        identity,_=self.push_context(lambda e,v,q,p:p.update(r.DIAGNOSTICS_REPAIR))
+        self.assertEqual(identity["sha"],"c"*40)
+        with self.assertRaises(ValueError):
+            self.push_context(lambda e,v,q,p:p.update(r.DIAGNOSTICS_REPAIR|{"worker/src/index.ts"}))
 if __name__=="__main__":unittest.main()

@@ -29,6 +29,7 @@ OPERATION="existing_branded_staging_invitation_pair"
 DB_NAME="pkr-reloaded-db-staging"
 FILE=".github/pkr-branded-invitation-update.json"
 BOOTSTRAP={FILE,WORKFLOW,"frontend/scripts/update-branded-stage-invitations.py","frontend/tests/branded-invitation-update.py"}
+DIAGNOSTICS_REPAIR=BOOTSTRAP|{"worker/scripts/stage_diagnostics.py"}
 
 def validate_request(q,sha,digest):
     require(isinstance(q,dict),"Invalid staging request")
@@ -59,7 +60,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
         parent=git("rev-parse","HEAD^")
         require(pub.SHA.fullmatch(parent),"Invalid protected request parent")
         paths=set(git("diff","--name-only",parent,sha).splitlines())
-        require(paths in ({FILE},BOOTSTRAP),"Only the reviewed request and exact bootstrap controls may change")
+        require(paths in ({FILE},BOOTSTRAP,DIAGNOSTICS_REPAIR),"Only the reviewed request and exact bootstrap or diagnostic repair controls may change")
         require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==pub.REF
                 and all(event.get(k) is False for k in ("forced","deleted","created")),
                 "Stale or unexpected protected push")
