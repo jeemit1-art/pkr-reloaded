@@ -1,0 +1,96 @@
+name: PKR three-workstream Games regression verification (no deployment)
+on:
+  push:
+    branches: [release-request/pkr-three-workstreams-staging-20261228]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pkr-three-workstreams-regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    name: Verify repaired ${{ matrix.suite }} on reviewed combined application
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [private-club-browser, casino-browser, smart-host-browser]
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+      REVIEWED_BASE: '10da49e5bd2268373c30bb7b15e46f5117ea2faa'
+      REVIEWED_BUILD: 'aa1c8dbd2b4861906b39ad90c33306ae657bb2de'
+      REVIEWED_TREE: '6a1e993baa64bfd3d07cd4abbea0bfde379221fc'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prove no application source or dependencies changed from verified build
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code "$REVIEWED_BASE" HEAD -- frontend worker native ':(exclude)frontend/tests/private-club-browser.cjs' ':(exclude)frontend/tests/casino-browser.cjs' ':(exclude)frontend/tests/smart-host-browser.cjs' ':(exclude)frontend/tests/branded-invitation-update.py' ':(exclude)frontend/scripts/update-branded-stage-invitations.py'
+          python3 frontend/tests/branded-invitation-update.py
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install exact unchanged application dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52136475810
+          repository: jeemit1-art/pkr-reloaded
+          name: pkr-shared-next-build-52136475810-1
+          path: ${{ runner.temp }}/pkr-reviewed-games-build
+      - name: Verify original reviewed build identity and restore exact application
+        working-directory: frontend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(cat "$RUNNER_TEMP/pkr-reviewed-games-build/source.sha")" = "$REVIEWED_BUILD"
+          test "$(git rev-parse "$REVIEWED_BASE^{tree}")" = "$REVIEWED_TREE"
+          # The previous PR check built its synthetic merge commit. Only reuse
+          # that build after independently checking the complete Git tree.
+          test "$(gh api "repos/jeemit1-art/pkr-reloaded/git/commits/$REVIEWED_BUILD" --jq '.tree.sha')" = "$REVIEWED_TREE"
+          (cd "$RUNNER_TEMP/pkr-reviewed-games-build" && sha256sum -c SHA256SUMS)
+          tar -xzf "$RUNNER_TEMP/pkr-reviewed-games-build/build.tar.gz"
+          node -e 'const p=require("./public/release-proof.json");if(p.commit!==process.env.REVIEWED_BUILD||p.environment!=="staging")throw Error("Wrong reviewed preview build")'
+      - name: Use version-matched browser test runner
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
+      - name: Start local reviewed application
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-reviewed-games.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-reviewed-games.log
+          exit 1
+      - name: Verify actual redesigned Games paths and original functionality
+        working-directory: frontend
+        run: bash scripts/ci-playwright.sh run "tests/${{ matrix.suite }}.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-three-workstreams-${{ matrix.suite }}
+          path: |
+            frontend/artifacts/
+            artifacts/
+            /tmp/pkr-smart-failure-*.png
+          retention-days: 5
+          if-no-files-found: ignore
