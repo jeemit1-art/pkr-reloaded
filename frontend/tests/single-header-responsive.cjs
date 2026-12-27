@@ -173,8 +173,8 @@ async function installedNavigation(page,size,returnOffset,engineName){
   assert.equal(next.origin,BASE,'Back must not skip the originating app');
   assert(['/account','/dashboard'].includes(next.pathname),'Unexpected back destination '+next.href);
   if(next.pathname==='/account'){
-   const area=next.hash.slice(1)||'settings-appearance';
-   await page.waitForFunction(id=>{const active=document.querySelector('nav[aria-label="Account sections"] [aria-current="page"],nav[aria-label="Account sections"] [aria-pressed="true"]');return !!active&&!!document.getElementById(id)},area);
+   const area=(next.hash.slice(1)||'settings-appearance').replace(/^settings-/,'settings-panel-');
+   await page.waitForFunction(id=>{const active=document.querySelector('nav[aria-label="Account sections"] [aria-current="page"]');const panel=document.getElementById(id);return active?.getAttribute('aria-controls')===id&&!!panel&&!panel.hidden},area);
   }
  }
  await page.waitForURL(url=>url.pathname==='/dashboard');
