@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
       - name: Test protected branded rollout without provider credentials
         run: |
           python3 frontend/tests/branded-stage-rollout.py
@@ -44,6 +46,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/cloudflare/package-lock.json
       - name: Build, exercise and independently restore branded isolated frontend
         run: bash frontend/scripts/build-cloudflare-candidate.sh branded
       - name: Retain branded review package only (not accepted by legacy publisher)
