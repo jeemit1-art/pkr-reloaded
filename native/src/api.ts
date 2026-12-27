@@ -453,3 +453,7 @@ export type AccountDashboardRecord={event_id:string;layout:AccountDashboardLayou
 export const getDashboardLayout=(roomId:string)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout');
 export const putDashboardLayout=(roomId:string,layout:AccountDashboardLayout)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout',{method:'PUT',body:{layout},retry:false});
 export const getPushRegistrations=(roomId:string)=>raw<{members:{user_id:string;device_count:number}[];definition:string}>('/events/'+encodeURIComponent(roomId)+'/push-registrations');
+
+export type HostPlanningRecord={event_id:string;kind:string;revision:number;updated_at:number|null;data:unknown};
+export const getHostPlanning=(roomId:string,kind:'templates'|'chips')=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind);
+export const saveHostPlanning=(roomId:string,kind:'templates'|'chips',expected_revision:number,data:unknown)=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind,{method:'PUT',body:{expected_revision,data},retry:false});
