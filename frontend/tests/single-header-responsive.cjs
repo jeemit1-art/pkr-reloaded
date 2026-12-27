@@ -270,10 +270,10 @@ async function installedNavigation(page,size,returnOffset,engineName){
 
  // These links explicitly opt out of route scroll resets. Keep the clicked
  // link inside the padded scrollport so native focus need not move it first.
- for(const label of ['Ledger & tools','Overview']){
+ for(const label of ['History','Outstanding']){
   await page.evaluate(()=>document.body.scrollTo({top:0,behavior:'instant'}));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const section=label==='Ledger & tools'?page.getByRole('button',{name:'Reconciliation',exact:true}):page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:label,exact:true});
+  const section=page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:label,exact:true});
   const target=await section.evaluate(element=>Math.floor(Math.min(12,
    element.getBoundingClientRect().top-parseFloat(getComputedStyle(document.body).scrollPaddingTop)-2)));
   assert(target>=3,'The section link needs a measurable non-zero offset inside the padded scrollport');
@@ -286,12 +286,11 @@ async function installedNavigation(page,size,returnOffset,engineName){
   assert(Math.abs((await stationaryRoot(page,'Before payment '+label+' navigation')).body-target)<=1,
    'The section-link test must begin at its measured non-zero offset');
   await section.click();
-  await page.waitForURL(url=>url.searchParams.get('paymentsView')===(label==='Overview'?'overview':'ledger'));
-  const sectionName=label==='Overview'?'overview':'ledger';
+  const sectionName=label==='History'?'history':'outstanding';
+  await page.waitForURL(url=>url.searchParams.get('paymentSection')===sectionName);
   await page.locator('.pkr-gn-payment-workspace[data-payment-section="'+sectionName+'"]').waitFor();
-  await page.locator(sectionName==='ledger'?
-   'main[aria-label="Payments and settlements"] [aria-label="My settlement payments"][aria-busy="false"]':
-   'main[aria-label="Payments overview"] .pkr-gn-payment-totals[aria-busy="false"]').waitFor();
+  await page.locator('.pkr-payment-hub .hub-records').waitFor();
+  await page.locator('.pkr-payment-hub .hub-metrics[aria-busy="false"]').waitFor();
   await page.waitForLoadState('networkidle',{timeout:10000});
   assert(Math.abs((await stationaryRoot(page,'Payment '+label+' navigation')).body-target)<=1,
    'Payment section links with scroll=false must preserve the current offset');

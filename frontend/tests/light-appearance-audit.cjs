@@ -8,7 +8,7 @@ const routes=[
  ['players','/events/'+room.id+'?tab=members','[data-testid="private-club-players"]'],
  ['results','/results?room='+room.id,'[data-testid="private-club-results"]'],
  ['payments','/payments?room='+room.id,'.pkr-no-payments-hero'],
- ['ledger','/payments?room='+room.id+'&paymentsView=ledger','#pkr-settlement'],
+ ['ledger','/payments?room='+room.id+'&paymentsView=ledger','.hub-reconciliation'],
  ['my-profile','/account#settings-my-profile','#settings-panel-my-profile'],
  ['profile','/account#settings-profile','#settings-panel-profile'],
  ['club-settings','/account#settings-club','#settings-panel-club'],
@@ -62,9 +62,9 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
     }
     if(name==='results'){await state('record-dialog',page.getByRole('button',{name:'View underlying records: Completed games',exact:true}),()=>page.locator('dialog.pkr-record-dialog[open]').waitFor({timeout:3000}));}
     if(name==='ledger'){
-     await state('player-balances',page.getByRole('tab',{name:'Player Balances',exact:true}));
-     await state('payment-status',page.getByRole('tab',{name:'Payment Status',exact:true}));
-     await state('expanded-reports','.pkr-ledger-report-details>summary');
+     await state('player-balances',page.getByRole('button',{name:'Player balances',exact:true}));
+     await state('payment-status',page.getByRole('button',{name:/Disputed payments/}));
+     await state('expanded-reports',page.getByRole('button',{name:'Saved game integrity review',exact:true}));
     }
     if(name==='players'&&role==='host'){
      await state('invitation',page.getByRole('button',{name:'Invitations',exact:true}));
@@ -74,8 +74,8 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
      await state('completed-games',page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}));
     }
     if(name==='payments'){
-     await state('payment-history',page.getByRole('group',{name:'Payment records'}).getByRole('button',{name:/History/}));
-     await state('advanced-filters','.pkr-gn-payment-advanced-filters>summary');
+     await state('payment-history',page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'History',exact:true}));
+     await state('advanced-filters','.hub-date-filters>summary');
     }
     if(name==='notifications')await state('advanced-notifications','.pkr-settings-advanced>summary');
    }

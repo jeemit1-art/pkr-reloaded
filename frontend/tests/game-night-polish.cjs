@@ -304,7 +304,7 @@ async function checkOutstandingDashboardRecords(page){
  await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
  assert.equal(new URL(page.url()).searchParams.get('paymentsScope'),'club');
  assert.equal(new URL(page.url()).searchParams.get('payments'),'outstanding');
- assert.deepEqual((await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents()).sort(),['$12','$23','$47']);
+ assert.deepEqual((await page.locator('.hub-record .hub-record-amount').allTextContents()).sort(),['$12','$23','$47']);
  for(const [label,status,amounts] of [
   ['pending payments','owed',['$12','$47']],
   ['payments awaiting receipt','payer_claimed',['$23']],
@@ -314,7 +314,7 @@ async function checkOutstandingDashboardRecords(page){
   await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('paymentsScope'),'club');
   assert.equal(new URL(page.url()).searchParams.get('paymentStatus'),status);
-  assert.deepEqual((await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents()).sort(),amounts);
+  assert.deepEqual((await page.locator('.hub-record .hub-record-amount').allTextContents()).sort(),amounts);
  }
 }
 
@@ -436,33 +436,34 @@ async function checkRsvps(page,state,label){
 async function checkPayments(page,state,label){
  await gotoFixturePage(page,BASE+'/payments?room='+room.id+'&paymentsScope=mine');
  const totals=page.locator('.pkr-gn-payment-totals');await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
- const toPay=totals.locator('.pkr-gn-payment-total.is-pay');
- const toReceive=totals.locator('.pkr-gn-payment-total.is-receive');
+ const toPay=totals.locator('.hub-metric.loss');
+ const toReceive=totals.locator('.hub-metric.gain');
  assert.equal(await colour(toPay,'backgroundColor'),'rgba(0, 0, 0, 0)','Payable amount sits on the canvas');
  assert.equal(await colour(toReceive,'backgroundColor'),'rgba(0, 0, 0, 0)','Receivable amount sits on the canvas');
  assert.equal(await colour(toPay.locator('strong'),'color'),'rgb(255, 131, 125)','Payable amount uses approved V5 loss colour');
  assert.equal(await colour(toReceive.locator('strong'),'color'),'rgb(71, 214, 161)','Receivable amount uses approved V5 gain colour');
  await readable(toPay.locator('strong'),'Payable total');
  await readable(toReceive.locator('strong'),'Receivable total');
- const assertAmounts=async expected=>assert.deepEqual(await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents(),expected);
+ const assertAmounts=async expected=>assert.deepEqual(await page.locator('.hub-record .hub-record-amount').allTextContents(),expected);
  assert.equal(await totals.getByRole('button',{name:'View underlying records: To pay',exact:true}).locator('strong').innerText(),'$12');
- assert.equal(await totals.getByRole('button',{name:'View underlying records: To receive',exact:true}).locator('strong').innerText(),'$23');
+ assert.equal(await totals.getByRole('button',{name:'View underlying records: To receive',exact:true}).locator('strong').innerText(),'$0','Sent-but-unconfirmed amounts belong to Confirmations');
+ assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).locator('strong').innerText(),'$23');
  // A summary deliberately clears narrower search/date/status filters so its rows reconcile to its amount.
- await page.getByRole('searchbox',{name:/Counterparty/}).fill('nobody');
+ await page.getByRole('searchbox',{name:'Search player'}).fill('nobody');
  await totals.getByRole('button',{name:'View underlying records: To pay',exact:true}).click();
- await page.getByRole('heading',{name:'To pay — underlying records',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Outstanding payments',exact:true}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('paymentGroup'),'pay');
- assert.equal(await page.getByRole('searchbox',{name:/Counterparty/}).inputValue(),'');
+ assert.equal(await page.getByRole('searchbox',{name:'Search player'}).inputValue(),'');
  await assertAmounts(['$12']);assert.doesNotMatch(await page.locator('.pkr-gn-payment-list').innerText(),/Taylor Reed/);
- await totals.getByRole('button',{name:'View underlying records: To receive',exact:true}).click();
- await page.getByRole('heading',{name:'To receive — underlying records',exact:true}).waitFor();
- assert.equal(new URL(page.url()).searchParams.get('paymentGroup'),'receive');
- await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/Casey Brooks\s*→/);
+ await totals.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();
+ await page.getByRole('heading',{name:'Awaiting confirmation',exact:true}).waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('paymentSection'),'confirmations');
+ await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/Casey Brooks/);
  await page.getByRole('button',{name:'Confirm received',exact:true}).waitFor();
  await screenshot(page,label+'-mine-receiving-records');
  // The reorganised payment workspace uses explicit, accessible scope
  // names. Keep the actual click, URL/selection check and every money assertion.
- const paymentView=page.getByRole('group',{name:'Payment view'});
+ const paymentView=page.getByRole('group',{name:'Payment scope'});
  const mine=paymentView.getByRole('button',{name:'My payments',exact:true});
  const club=paymentView.getByRole('button',{name:'Club payments',exact:true});
  assert.equal(await mine.getAttribute('aria-pressed'),'true','Personal scope must be selected before switching');
@@ -479,20 +480,20 @@ async function checkPayments(page,state,label){
  await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).waitFor({state:'visible',timeout:10000});
  assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).locator('strong').innerText(),'$59','Club amount must agree with saved records before drill-down');
  await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).click();
- await page.getByRole('heading',{name:'Awaiting payment — underlying records',exact:true}).waitFor();
- assert.deepEqual((await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents()).sort(),['$12','$47']);
+ await page.getByRole('heading',{name:'Outstanding payments',exact:true}).waitFor();
+ assert.deepEqual((await page.locator('.hub-record .hub-record-amount').allTextContents()).sort(),['$12','$47']);
  assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).locator('strong').innerText(),'$59');
- await totals.getByRole('button',{name:'View underlying records: Awaiting receipt',exact:true}).click();
- await page.getByRole('heading',{name:'Awaiting receipt — underlying records',exact:true}).waitFor();
+ await totals.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();
+ await page.getByRole('heading',{name:'Awaiting confirmation',exact:true}).waitFor();
  await assertAmounts(['$23']);
  state.noOwnPay=true;
  await gotoFixturePage(page,BASE+'/payments?room='+room.id+'&paymentsScope=mine');
  await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
  const zero=page.getByRole('button',{name:'View underlying records: To pay',exact:true});
  assert.equal(await zero.locator('strong').innerText(),'$0');await zero.click();
- await page.getByRole('heading',{name:'Nothing to pay',exact:true}).waitFor();
- assert.equal(await page.locator('.pkr-gn-payment-card').count(),0,'Zero total opens an honest empty record set');
- assert.equal(await totals.getByRole('button',{name:'View underlying records: To receive',exact:true}).locator('strong').innerText(),'$23');
+ await page.getByRole('heading',{name:'No matching payments',exact:true}).waitFor();
+ assert.equal(await page.locator('.hub-record').count(),0,'Zero total opens an honest empty record set');
+ assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).locator('strong').innerText(),'$23');
  await screenshot(page,label+'-zero-payment-records');
 }
 
@@ -500,9 +501,8 @@ async function checkFinancialIntegrityReview(page,state,label){
  state.integrityIssue=false;state.memberMode=false;
  await gotoFixturePage(page,BASE+'/payments?room='+room.id+'&paymentsScope=club');
  await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
- const tools=page.locator('.v5-payment-tools-disclosure');
- assert.equal(await tools.evaluate(el=>el.open),false,'Related payment tools start collapsed');
- await tools.locator('summary').click();
+ assert.equal(await page.getByTestId('pkr-finance-integrity').count(),0,'Financial review must not mount on the default screen');
+ await page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'Reconciliation',exact:true}).click();
  const toggle=page.getByRole('button',{name:/Saved game integrity review/});
  await toggle.waitFor({state:'visible'});
  assert.equal(await toggle.getAttribute('aria-expanded'),'false','Host audit is collapsed by default');
