@@ -442,3 +442,11 @@ export const putProfile=(room:string,p:Profile)=>raw<{ok:boolean;profile:Profile
 export const broadcast=(game:string,reminders_enabled:boolean)=>raw<{ok:boolean;push_accepted:number;recipients_without_accepted_push:number}>(gamePath(game)+'/settlement-control/broadcast',{method:'POST',body:{reminders_enabled},retry:false});
 export const reminders=(game:string,enabled:boolean)=>raw<{ok:boolean;reminders_enabled:boolean}>(gamePath(game)+'/settlement-control/reminders',{method:'PUT',body:{enabled},retry:false});
 export const reopenCash=(game:string,token:string)=>raw<{ok:boolean;game_id:string}>(gamePath(game)+'/reopen-reviewed',{method:'POST',body:{results_token:token},retry:false});
+
+
+// Reuse existing authorised payment routes; never automatically retry financial writes.
+export const recordManagerPaymentStatus=(gameId:string,transferId:string,status:'owed'|'paid'|'not_received')=>
+ raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status},retry:false});
+export const bulkManagerPaymentStatus=(gameId:string,ids:string[],status:'owed'|'paid')=>
+ raw<{ok:boolean;status:PaymentState;updated:number}>('/games/'+encodeURIComponent(gameId)+'/transfers/bulk-status',{method:'POST',body:{ids,status},retry:false});
+export const getPrivatePaymentContacts=(roomId:string)=>raw<{contacts:{user_id?:string|null;phone:string;status:string}[]}>('/events/'+encodeURIComponent(roomId)+'/phone-contacts');
