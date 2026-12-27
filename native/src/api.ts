@@ -16,6 +16,7 @@ export type RoomMember={id:string;name:string;role:string;avatar_url?:string|nul
 export type RoomDetail=Room&{members:RoomMember[]};
 export type SettlementControl={reminders_enabled:boolean;game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
 export type RsvpBoard={
+  account_bound?:boolean;my_rsvp_id?:string|null;my_name?:string;
   game:{id:string;status:string;seats:number;scheduled_at:number;location:string|null};
   event:{id:string;name:string};
   options:string[];
@@ -322,9 +323,13 @@ export const respondToPayment=(gameId:string,transferId:string,action:PaymentAct
 export const recordManagerPaid=(gameId:string,transferId:string)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid'},retry:false});
 export const getRsvp=(gameId:string)=>
   raw<RsvpBoard>('/games/'+encodeURIComponent(gameId)+'/rsvp-board');
+export function invitationRequest<T>(path:string,method:'GET'|'POST'='GET',body?:unknown,publicRead=false){
+  if(!path.startsWith('/invitations/v1/'))return Promise.reject(Error('Invalid invitation API path'));
+  return raw<T>(path,{method,body,...(publicRead?{token:'',retry:false}:{})});
+}
 export const saveRsvp=(gameId:string,body:{
   display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string
-})=>raw<{ok:boolean;edit_token?:string}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
+})=>raw<{ok:boolean;edit_token?:string;account_bound?:boolean}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
   method:'POST',body
 });
 export const getJoinRequests=(roomId:string)=>

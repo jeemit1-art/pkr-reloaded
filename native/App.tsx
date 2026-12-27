@@ -24,6 +24,8 @@ import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
 import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
+import {NativeInvitationCentre,NativeInvitationInbox} from './src/NativeInvitations';
+import {inviteApi,invitationToken} from './src/invitation-api';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
 type Screen='home'|'games'|'players'|'results'|'payments'|'account';
@@ -43,7 +45,7 @@ const emptyDraft:Draft={key:'',choice:'',seat:null,dirty:false};
 const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR could not complete this request.';
 const gameOrder=(a:Game,b:Game)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at;
 const nextGame=(games:Game[])=>[...games].sort(gameOrder).find(g=>['scheduled','lobby','active'].includes(g.status));
-const rsvpFor=(board:RsvpBoard|null,person:Player)=>board?.guests.find(g=>g.display_name.trim().toLocaleLowerCase()===person.name.trim().toLocaleLowerCase());
+const rsvpFor=(board:RsvpBoard|null,person:Player)=>board?.guests.find(g=>board.account_bound?g.id===board.my_rsvp_id:g.display_name.trim().toLocaleLowerCase()===person.name.trim().toLocaleLowerCase());
 const choicesFor=(board:RsvpBoard)=>board.responses?.length?board.responses:[...board.options.map(value=>({value,label:value,status:'yes' as const})),{value:'late',label:'Late',status:'yes' as const},{value:'not-coming',label:'Not coming',status:'no' as const}];
 Notifications.setNotificationHandler({
  handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:true})
@@ -84,6 +86,11 @@ function Workspace(){
  const [snapshot,setSnapshot]=useState<Snapshot>(emptySnapshot),[draft,setDraft]=useState<Draft>(emptyDraft);
  const [transfer,setTransfer]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
  const [recovery,setRecovery]=useState(false);
+ const [inviteEnabled,setInviteEnabled]=useState(false),[pendingInvite,setPendingInvite]=useState(''),[invitePaste,setInvitePaste]=useState('');
+ const pendingInviteKey='pkr_pending_invitation_'+nativeEnvironment;
+ function retainInvitation(t:string){setPendingInvite(t);void SecureStore.setItemAsync(pendingInviteKey,t).catch(()=>{});}
+ function closeInvitation(){setPendingInvite('');void SecureStore.deleteItemAsync(pendingInviteKey).catch(()=>{});}
+ useEffect(()=>{let active=true;void inviteApi.capabilities().then(()=>{if(active)setInviteEnabled(true)}).catch(()=>{});void SecureStore.getItemAsync(pendingInviteKey).then(t=>{if(active&&t&&invitationToken(t))setPendingInvite(t)}).catch(()=>{});const receive=(url:string)=>{const t=invitationToken(url);if(active&&t)retainInvitation(t)};const sub=Linking.addEventListener('url',e=>receive(e.url));void Linking.getInitialURL().then(url=>{if(url)receive(url)}).catch(()=>{});return()=>{active=false;sub.remove()}},[pendingInviteKey]);
  const [refreshing,setRefreshing]=useState(false),[refreshKey,setRefreshKey]=useState(0),[message,setMessage]=useState('');
  const [roomError,setRoomError]=useState(''),[inviteName,setInviteName]=useState(''),[invitePhone,setInvitePhone]=useState('');
  const [pushToken,setPushToken]=useState('');
@@ -185,7 +192,7 @@ function Workspace(){
    if(!Array.isArray(requests))throw Error('Invalid pending request records.');
    const edit=b&&next?await SecureStore.getItemAsync(nativeRsvpKey(next.id,a.person.id)):null;
    if(!valid())return;
-   setSnapshot({key,games,board:b,requests,rsvpError,requestError,alertsOn:opt==='on',hasRsvpKey:!!edit});
+   setSnapshot({key,games,board:b,requests,rsvpError,requestError,alertsOn:opt==='on',hasRsvpKey:!!edit||!!b?.account_bound});
    setRoomError('');
    const self=rsvpFor(b,a.person),dk=next?key+':'+next.id:'';
    if(!draftRef.current.dirty||draftRef.current.key!==dk)setDraft({key:dk,choice:self?.arrival_option||'',seat:self?.seat_number||null,dirty:false});
@@ -239,7 +246,7 @@ function Workspace(){
   await action(async()=>{
    requireScope(key);
    const edit=await SecureStore.getItemAsync(nativeRsvpKey(game.id,me.id));
-   if(savedRsvp&&!edit)throw Error('An RSVP under your name exists elsewhere. To avoid duplicates, edit it in the original browser or ask your host.');
+   if(savedRsvp&&!edit&&!board.account_bound)throw Error('An RSVP under your name exists elsewhere. To avoid duplicates, edit it in the original browser or ask your host.');
    requireScope(key);
    const r=await saveRsvp(game.id,{display_name:me.name,arrival_option:choice,seat_number:choiceStatus==='yes'?seat:null,...(edit?{edit_token:edit}:{})});
    if(!r.ok)throw Error('The RSVP update could not be confirmed.');
@@ -363,12 +370,13 @@ function Workspace(){
      {nativeEnvironment==='unconfigured'&&<Text style={s.message}>This build is not configured for an approved PKR API environment.</Text>}
      <Action label="Retry saved session" secondary disabled={busy} onPress={()=>void loadAccount()}/>
     </Panel>
-    <Panel title="New member?"><Body>Ask your host for a private WhatsApp invitation. You can join in your browser without installing the native app.</Body></Panel>
+    <Panel title="New member?"><Body>Ask your host for a private WhatsApp invitation. You can join in your browser without installing the native app.</Body>{(inviteEnabled||pendingInvite)&&<>{!!pendingInvite&&<Body>Your invitation is saved. Sign in to your original PKR account to continue.</Body>}<TextInput style={s.field} value={invitePaste} onChangeText={setInvitePaste} accessibilityLabel="Paste invitation link" placeholder="Paste invitation link" placeholderTextColor={palette.muted} autoCapitalize="none" autoCorrect={false}/><Action label="Save invitation" secondary disabled={!invitePaste.trim()} onPress={()=>{const t=invitationToken(invitePaste);if(t){retainInvitation(t);setInvitePaste('');setMessage('Invitation saved. Sign in to continue.')}else setMessage('Use a valid invitation from this PKR environment.')}}/>{!!pendingInvite&&<Action label="Forget invitation" secondary onPress={closeInvitation}/>}</>}</Panel>
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
    </ScrollView>:
    <ScrollView style={s.nativeScroll} contentContainerStyle={[s.body,wide&&{paddingHorizontal:windowWidth<=1100?24:35,paddingTop:windowWidth<=1100?28:34}]} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.accentOnSurface} refreshing={refreshing} onRefresh={refresh}/>}>
     {!showAccount&&screen!=='home'&&room&&<View style={s.v5PageHeading}><View style={s.accountIdentityCopy}><Text style={s.kicker}>{room.name.toUpperCase()}</Text><Text accessibilityRole="header" style={s.v5PageTitle}>{screen==='games'?'Games':screen==='players'?'Players':screen==='results'?'Results':'Payments'}</Text><Text style={s.accountCaption}>{screen==='games'?'Live tables, upcoming nights and saved games.':screen==='players'?'Your club members and their performance.':screen==='results'?'Club standings, performance and saved records.':'Balances, settlements and underlying records.'}</Text></View>{screen==='players'&&isHost&&peopleView==='directory'&&<Action label="Invite player" disabled={busy} onPress={()=>setPeopleView('invitations')}/>}</View>}
     {!wide&&rooms.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.roomTabs} contentContainerStyle={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy} onPress={()=>selectRoom(r.id)}/>)}</ScrollView>}
+    {!!me&&(inviteEnabled||pendingInvite)&&<NativeInvitationInbox key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{void loadAccount();selectRoom(id)}} onRefreshAccount={()=>void loadAccount()}/>}
     {!room||!me?<Panel title="No approved clubs"><Body>Ask your host to send a personal invitation and join in your browser. Pull to refresh after approval.</Body></Panel>:<>
      {screen==='home'&&<V5Home key={'v5-home:'+scope} room={room} memberId={me.id} games={currentSnapshot.games} board={board||null} loading={loading} error={roomError} requestError={currentSnapshot.requestError} approvalCount={loading||roomError||currentSnapshot.requestError?null:currentSnapshot.requests.length} refreshKey={refreshKey} busy={busy}
       onSchedule={()=>goGames('sessions','',true)} onGames={()=>goGames()} onSession={(id,section)=>goGames(section||'sessions',id)} onHistory={goResults} onCalendar={()=>goGames('calendar')} onResults={()=>goResults()} onPlayers={()=>goPeople(isHost&&currentSnapshot.requests.length?'approvals':'directory')} onPayments={()=>setScreen('payments')} onRetry={refresh}/>}
@@ -392,7 +400,7 @@ function Workspace(){
       {!!board&&!!game&&<Panel title="Your RSVP" kicker="ARRIVAL AND SEAT">
        <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body>
        {savedRsvp&&<Text style={s.message}>Saved: {savedRsvp.status==='no'?'Not coming':choices.find(c=>c.value===savedRsvp.arrival_option)?.label||savedRsvp.arrival_option}{savedRsvp.seat_number?' · Seat '+savedRsvp.seat_number:''}</Text>}
-       {savedRsvp&&!currentSnapshot.hasRsvpKey?<Body>An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.</Body>:<>
+       {savedRsvp&&!currentSnapshot.hasRsvpKey&&!board.account_bound?<Body>An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.</Body>:<>
         <View style={s.wrap}>{choices.map(c=><Choice key={c.value} text={c.label} selected={choice===c.value} disabled={busy} onPress={()=>setDraftChoice(c.value,c.status==='yes'?seat:null)}/>)}</View>
         {choiceStatus==='yes'&&<><Body>Choose an available seat (optional).</Body><View style={s.wrap}><Choice text="Any" selected={seat===null} disabled={busy} onPress={()=>setDraftChoice(choice,null)}/>{Array.from({length:board.game.seats},(_,i)=>i+1).filter(n=>!occupied.has(n)||n===savedRsvp?.seat_number).map(n=><Choice key={n} text={'Seat '+n} selected={seat===n} disabled={busy} onPress={()=>setDraftChoice(choice,n)}/>)}</View></>}
         <Action label={busy?'Saving…':'Save RSVP'} disabled={busy||!choice||!choiceStatus} onPress={()=>void saveResponse()}/>
@@ -417,10 +425,12 @@ function Workspace(){
       <V5SectionTabs<PeopleView> label="Players sections" value={isHost?peopleView:'directory'} options={isHost?[{id:'directory',label:'Directory'},{id:'invitations',label:'Invitations'},{id:'approvals',label:'Approvals'}]:[{id:'directory',label:'Directory'}]} disabled={busy} onChange={setPeopleView}/>
       {(!isHost||peopleView==='directory')&&<><ClubWorkspace viewer={me.id} key={'club:'+scope} room={room} refreshKey={refreshKey} section="players"/>{!isHost&&<Panel title="Club access" kicker="INVITATIONS"><Body>Share this link only with already approved members. A new player needs a personal invitation from the host.</Body><Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/></Panel>}{canManage&&<Action label="Game management and member requests" secondary disabled={busy} onPress={()=>goGames('sessions')}/>}</>}
       {isHost&&peopleView==='invitations'&&<>
+       {inviteEnabled&&<NativeInvitationCentre key={'invitations:'+scope} clubId={room.id}/>}
        <Panel title="Invite a player"><Body>Create a personal, one-use link. Choose WhatsApp in the share sheet; nothing sends automatically.</Body><TextInput style={s.field} value={inviteName} onChangeText={setInviteName} placeholder="Player name" placeholderTextColor={palette.muted} accessibilityLabel="Player name"/><TextInput style={s.field} value={invitePhone} onChangeText={setInvitePhone} placeholder="Mobile number" placeholderTextColor={palette.muted} accessibilityLabel="Player mobile" keyboardType="phone-pad"/><Action label="Create WhatsApp invitation" disabled={busy||inviteName.trim().length<2||invitePhone.trim().length<8} onPress={()=>void invite()}/></Panel>
       <Panel title="Club access" kicker="INVITATIONS"><Body>Share this link only with already approved members. A new player needs a personal invitation from the host.</Body><Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/></Panel>
       </>}
       {isHost&&peopleView==='approvals'&&<>
+       {inviteEnabled&&<NativeInvitationCentre key={'approvals:'+scope} clubId={room.id}/>}
        <Panel title="Player approvals" kicker="HOST ACTIONS">
         {(roomError||currentSnapshot.requestError)?<Text accessibilityRole="alert" style={s.message}>{roomError||currentSnapshot.requestError}</Text>:currentSnapshot.requests.length?currentSnapshot.requests.map(r=><View key={r.id} style={s.request}><Text style={s.rowName}>{r.name}</Text><Body>Expected: {r.expected_member}</Body><Body>Phone: {r.phone}</Body><View style={s.wrap}><Action label="Approve" disabled={busy} onPress={()=>Alert.alert('Approve this member?',r.name,[{text:'Cancel',style:'cancel'},{text:'Approve',onPress:()=>void decide(r,true)}])}/><Action label="Decline" secondary disabled={busy} onPress={()=>Alert.alert('Decline this request?',r.name,[{text:'Cancel',style:'cancel'},{text:'Decline',style:'destructive',onPress:()=>void decide(r,false)}])}/></View></View>):<Body>{loading?'Checking requests…':'No requests pending.'}</Body>}
        </Panel>
