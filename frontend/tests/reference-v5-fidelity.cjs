@@ -37,6 +37,15 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    assert.equal(shell.background,theme==='dark'?'rgb(14, 20, 32)':'rgb(255, 255, 255)','Reference shell colour');
    if(width>=1100){assert(Math.abs(shell.width-218)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');assert(Math.abs(top.x-218)<=2&&top.y>=-1&&top.y<=2&&Math.abs(top.x+top.width-width)<=3,'Reference top bar geometry');const h=await box('[data-workspace="'+(role==='host'?'host':'player')+'-home"] [data-pkr-workspace-heading]');assert(h.y>=top.y+top.height-2,'Reference desktop content must not sit behind header');}
    const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>=1100);
+   if(await home.getAttribute('data-pkr-v5-owned')==='home'){
+    const measure=await home.evaluate(e=>{const hero=e.querySelector('.hero'),heading=e.querySelector('.page-head');const box=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return {hero:box(hero),heading:box(heading),gap:parseFloat(getComputedStyle(e).rowGap),headActions:heading.querySelectorAll('button').length,sections:[...e.children].map(x=>x.className),owned:!!e.closest('[data-pkr-v5-owned]')};});
+    assert.equal(measure.headActions,1,'Approved Home has one primary heading action');
+    assert.equal(measure.gap,width<=1100?23:26,'Approved Home section gap');
+    assert(Math.abs(measure.hero.y-measure.heading.bottom-measure.gap)<=2,'No inserted banners or controls between the heading and hero in normal fixture state');
+    assert(measure.hero.y<=(width<=800?206:247),'Hero must remain in the approved first viewport, allowing up to 20px for different fixture text');
+    assert.equal(await home.locator('.v5-summary-strip>button').count(),4,'Both role summaries retain four real record actions');
+    assert.equal(await page.locator('nav[aria-label="Host workspace shortcuts"]:visible').count(),0,'Legacy host shortcuts belong in full overview');
+   }
    const heroPaint=await home.locator('.v5-hero').evaluate(el=>{const probe=document.createElement('span');probe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';document.body.appendChild(probe);const actual=getComputedStyle(el).backgroundImage,expected=getComputedStyle(probe).backgroundImage;probe.remove();return {actual,expected}});
    assert(heroPaint.expected.startsWith('radial-gradient('),'Approved reference gradient must parse');
    assert.equal(heroPaint.actual,heroPaint.expected,'Reference Home hero paint '+JSON.stringify(heroPaint));
