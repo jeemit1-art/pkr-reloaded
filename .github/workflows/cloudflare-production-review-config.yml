@@ -1,7 +1,7 @@
 name: PKR Cloudflare production review configuration (offline)
 on:
   push:
-    branches: [development/pkr-cloudflare-production-review-config-20261228]
+    branches: [development/pkr-cloudflare-production-review-config-20261228, release/pkr-store-beta-preflight-20261211]
 permissions:
   contents: read
 jobs:
@@ -32,6 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = jeemit1-art/pkr-reloaded
+          case "$GITHUB_REF" in refs/heads/development/pkr-cloudflare-production-review-config-20261228|refs/heads/release/pkr-store-beta-preflight-20261211) ;; *) exit 1 ;; esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${VERCEL_TOKEN:-}${STRIPE_SECRET_KEY:-}${JWT_SECRET:-}${GOOGLE_CLIENT_SECRET:-}"
           export PKR_SOURCE_TREE="$(git rev-parse HEAD^{tree})"
@@ -128,7 +129,7 @@ jobs:
               bash "$2"
             '\'' _ "$7" "$8"
           ' _ "$(id -u)" "$(id -g)" "$PATH" "$work/home" "$GITHUB_SHA" "$PKR_SOURCE_TREE" "$work/public.env" "$work/runtime-review.sh"
-          python3 scripts/verify-cloudflare-production-output.py .cloudflare/output/v1 "$GITHUB_SHA" "$PKR_SOURCE_TREE" > "$RUNNER_TEMP/pkr-production-output-review.json"
+          python3 scripts/verify-cloudflare-production-output.py .cloudflare/output/v1 "$GITHUB_SHA" "$PKR_SOURCE_TREE" --retain-review-archive "$RUNNER_TEMP/pkr-cloudflare-production-review-only.tar.gz" > "$RUNNER_TEMP/pkr-production-output-review.json"
           cmp "$work/pre-runtime-output.json" "$RUNNER_TEMP/pkr-production-output-review.json"
           cp "$work/runtime-review.json" "$RUNNER_TEMP/pkr-production-runtime-review.json"
       - name: Bind successful offline reviews to exact source and run
@@ -140,8 +141,10 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pkr-cloudflare-complete-offline-review-receipt
-          path: ${{ runner.temp }}/pkr-production-review-receipt.json
-          retention-days: 14
+          path: |
+            ${{ runner.temp }}/pkr-production-review-receipt.json
+            ${{ runner.temp }}/pkr-cloudflare-production-review-only.tar.gz
+          retention-days: 7
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

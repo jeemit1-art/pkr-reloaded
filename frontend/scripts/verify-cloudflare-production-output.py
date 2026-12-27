@@ -90,7 +90,7 @@ def restore_review_archive(archive, destination, rows):
     if pack.inventory(destination)!=rows:
         raise ValueError("Restored output inventory differs")
 
-def roundtrip(root, source, tree):
+def roundtrip(root, source, tree, retain=None):
     result=verify(root,source,tree)
     rows=result["files"]
     with tempfile.TemporaryDirectory(prefix="pkr-production-review-package.") as tmp:
@@ -109,6 +109,13 @@ def roundtrip(root, source, tree):
         result.update({"reviewArchiveSha256":digest,"reviewArchiveBytes":first.stat().st_size,
                        "reviewArchiveRoundtripVerified":True,"reviewArchiveDeterministic":True,
                        "publishableArchiveRetained":False,"rollbackVerified":False})
+        if retain is not None:
+            # Copy the exact restored and verified bytes, not a new build or a publisher package.
+            with first.open("rb") as src, retain.open("xb") as dst:
+                shutil.copyfileobj(src,dst,1024*1024)
+            if retain.stat().st_size!=result["reviewArchiveBytes"] or pack.sha256_file(retain)!=digest:
+                retain.unlink()
+                raise ValueError("Retained review archive differs")
     return result
 
 def self_test():
@@ -126,6 +133,15 @@ def self_test():
         assert evidence["reviewArchiveRoundtripVerified"] and evidence["reviewArchiveDeterministic"]
         assert not evidence["publishableArchiveRetained"] and not evidence["rollbackVerified"]
         rows=verify(root,"a"*40,"b"*40)["files"]
+        with tempfile.TemporaryDirectory() as retained_tmp:
+            retained=Path(retained_tmp)/"production-review-only.tar.gz"
+            copied=roundtrip(root,"a"*40,"b"*40,retained)
+            assert copied==evidence and pack.sha256_file(retained)==evidence["reviewArchiveSha256"]
+            restore_review_archive(retained,Path(retained_tmp)/"restored",rows)
+            assert verify(Path(retained_tmp)/"restored","a"*40,"b"*40)==verify(root,"a"*40,"b"*40)
+            try: roundtrip(root,"a"*40,"b"*40,retained)
+            except FileExistsError: pass
+            else: raise AssertionError("Existing retained archive overwritten")
         with tempfile.TemporaryDirectory() as bad_tmp:
             bad_tmp=Path(bad_tmp)
             for case,name,kind,data in [
@@ -164,4 +180,6 @@ def self_test():
 if __name__=="__main__":
     if sys.argv[1:]==["--self-test"]: self_test()
     elif len(sys.argv)==4: print(json.dumps(roundtrip(Path(sys.argv[1]),sys.argv[2],sys.argv[3]),indent=2))
-    else: raise SystemExit("Use --self-test or root source tree; no publication command")
+    elif len(sys.argv)==6 and sys.argv[4]=="--retain-review-archive":
+        print(json.dumps(roundtrip(Path(sys.argv[1]),sys.argv[2],sys.argv[3],Path(sys.argv[5])),indent=2))
+    else: raise SystemExit("Use --self-test or root source tree [--retain-review-archive path]; no publication command")
