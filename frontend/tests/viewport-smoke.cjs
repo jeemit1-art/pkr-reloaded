@@ -1193,17 +1193,17 @@ async function test(){
      // Preserve the legacy Standings link alongside the new Results area.
      if(item.id==='room'){
       await page.goto(BASE+'/events/test-room?tab=leaderboard',{waitUntil:'domcontentloaded'});
-      await page.locator('.pkr-standings-board').waitFor({state:'visible',timeout:5000});
-      if(await page.locator('.pkr-standings-row').count()!==leaders.length)
+      await page.locator('[data-pkr-v5-owned="room-standings"]').waitFor({state:'visible',timeout:5000});
+      if(await page.locator('[data-pkr-v5-owned="room-standings"] .leader-row').count()!==leaders.length)
         errors.push(size.name+' Standings did not show every synthetic player');
       const playerSearch=page.getByLabel('Search standings by player name');
       await playerSearch.fill('Jordan');
-      if(await page.locator('.pkr-standings-row').count()!==1)
+      if(await page.locator('[data-pkr-v5-owned="room-standings"] .leader-row').count()!==1)
         errors.push(size.name+' Standings search did not filter players');
       await playerSearch.fill('');
       await page.getByLabel('Sort player standings').selectOption('average');
       // Regression: player buttons must OPEN the profile, not just set internal state.
-      await page.locator('.pkr-standings-row').first().click();
+      await page.locator('[data-pkr-v5-owned="room-standings"] .leader-row').first().click();
       const profile=page.locator('[data-workspace="player-profile"]');
       await profile.getByRole('heading',{level:1}).waitFor({state:'visible',timeout:15000});
       if(!await profile.getByRole('heading',{name:'Alex Morgan',exact:true}).count())
@@ -1215,7 +1215,7 @@ async function test(){
       await dialog.getByRole('button',{name:'Close record details'}).click();
       await dialog.waitFor({state:'detached'});
       await page.goto(BASE+'/events/test-room?tab=leaderboard',{waitUntil:'domcontentloaded'});
-      await page.locator('.pkr-standings-podium-card').first().click();
+      await page.locator('[data-pkr-v5-owned="room-standings"] .leader-row').first().click();
       await profile.getByRole('heading',{level:1}).waitFor();
       await profile.getByRole('button',{name:'Game history',exact:true}).click();
       await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();

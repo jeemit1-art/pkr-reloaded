@@ -36,7 +36,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    const rgb=e=>getComputedStyle(e).webkitTextFillColor;
    const sections=[...el.querySelectorAll('[aria-label="Ranked player ledger"]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>({name:e.className,...clean(e),rect:rect(e)}));
    const rows=[...el.querySelectorAll('[data-pkr-results-player]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>{
-    const rank=e.querySelector('.pkr-rank-chip'),person=e.querySelector('[data-pkr-results-name]'),avatar=e.querySelector('[data-avatar-source]'),name=person.querySelector('strong'),meta=person.querySelector('small'),net=e.querySelector('[data-pkr-results-amount] strong');
+    const rank=e.querySelector('[data-pkr-results-rank]'),person=e.querySelector('[data-pkr-results-name]'),avatar=e.querySelector('[data-avatar-source]'),name=person.querySelector('strong'),meta=person.querySelector('small'),net=e.querySelector('[data-pkr-results-amount] strong');
     return {text:name.textContent,rect:rect(e),rank:rect(rank),person:rect(person),avatar:rect(avatar),name:rect(name),meta:rect(meta),net:rect(net),colour:rgb(name),metaColour:rgb(meta),netColour:rgb(net),negative:net.dataset.tone==='loss',font:parseFloat(getComputedStyle(name).fontSize),...clean(e),bare:e.matches('button[data-pkr-results-player]')};
    });
    return {sections,rows,referenceWidth:el.querySelector('.v5-owned-leaders')?.clientWidth||el.clientWidth,overflow:document.documentElement.scrollWidth-innerWidth,bodyOverflow:document.body.scrollWidth-innerWidth};

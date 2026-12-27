@@ -203,10 +203,10 @@ html[data-pkr-personal-theme="light"] :is(.v5-owned-tabs,.v5-owned-calendar,.v5-
 .v5-owned-games .hero .hero-inner{z-index:2}
 .v5-owned-games .hero .hero-state{color:#c6d3e7}
 .v5-owned-games .game-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;padding:0 0 12px;border-bottom:1px solid var(--line);min-width:0}
-.v5-owned-games .game-tools .btn{min-height:36px;padding:7px 11px;white-space:normal}
-.v5-owned-games .game-tools .btn.link{min-height:36px}
+.v5-owned-games .game-tools .btn{min-height:43px;padding:10px 15px;white-space:normal}
+.v5-owned-games .game-tools .btn.link{min-height:38px;padding:0}
 .v5-owned-games .game-tools details{min-width:0;max-width:100%}
-.v5-owned-games .game-tools summary{cursor:pointer;font-size:12px;font-weight:650;color:var(--muted);min-height:36px;display:flex;align-items:center;gap:6px;padding:6px 9px}
+.v5-owned-games .game-tools summary{cursor:pointer;font-size:12px;font-weight:650;color:var(--muted);min-height:43px;display:flex;align-items:center;gap:6px;padding:10px 9px}
 .v5-owned-games .game-tools summary:focus-visible{outline:2px solid var(--active)}
 .v5-owned-games .game-tools .menu{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0}
 .v5-owned-games .game-tools input{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit;max-width:100%}
@@ -742,7 +742,7 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
 .v5-owned-games{grid-template-columns:minmax(0,1fr)}
 .v5-owned-games>.page-head{width:100%;min-width:0}
 .v5-owned-games .featured-session{display:grid;gap:14px;min-width:0}
-.v5-owned-tabs .tab{flex:none;min-height:44px;white-space:nowrap}
+.v5-owned-tabs .tab{flex:none;white-space:nowrap}
 
 /* Direct V5 read-only live board and TV presentation. These routes do not
    depend on the legacy casino shell's paint or button overrides. The
@@ -926,7 +926,11 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
 #tournamentSheet.v5-host-tournament .v5-host-drawer-heading h2{font-size:21px;font-weight:650;letter-spacing:-.027em;margin:5px 0 0}
 #tournamentSheet.v5-host-tournament .v5-host-drawer-heading button{min-width:44px;min-height:44px;border:1px solid #29354a;border-radius:8px;background:#121b2b;color:#f5f5ef;font-size:19px}
 #tournamentSheet.v5-host-tournament #tournamentBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-@media(min-width:1200px) and (min-height:740px){#gameScreen.v5-live-workspace .v5-host-title{padding:16px 0 0}#gameScreen.v5-live-workspace .v5-host-tabs{margin:0}#gameScreen.v5-live-workspace .v5-host-board{border-radius:16px}}
+@media(min-width:1200px) and (min-height:740px){
+ #gameScreen.v5-live-workspace>.v5-host-title{grid-column:1/-1;grid-row:1;padding:16px 0 0;min-width:0;align-self:start}
+ #gameScreen.v5-live-workspace>.v5-host-tabs{grid-column:1/-1;grid-row:2;margin:0;align-self:stretch;min-height:44px}
+ #gameScreen.v5-live-workspace .v5-host-board{border-radius:16px}
+}
 @media(max-width:850px){#gameScreen.v5-live-workspace .v5-host-title{padding:9px 13px 3px;gap:3px}#gameScreen.v5-live-workspace .v5-host-title h1{font-size:29px}#gameScreen.v5-live-workspace .v5-host-title .head-actions{gap:6px}#gameScreen.v5-live-workspace .v5-host-title .btn{padding:7px 9px}#gameScreen.v5-live-workspace .v5-host-tabs{margin:0 13px;gap:19px}#gameScreen.v5-live-workspace :is(.v5-board-head,.v5-board-footer){font-size:10px;padding:8px 10px}#gameScreen.v5-live-workspace .v5-host-detail{padding:14px}}
 @media(max-width:390px){#gameScreen.v5-live-workspace .v5-host-title h1{font-size:28px}#gameScreen.v5-live-workspace .v5-host-title .head-actions{width:100%}#gameScreen.v5-live-workspace .v5-host-title .btn{min-height:40px}#gameScreen.v5-live-workspace .v5-host-felt-copy svg{width:25px;height:25px}#gameScreen.v5-live-workspace .v5-host-felt-copy small{font-size:10px}}
 @media(max-height:540px) and (orientation:landscape){#gameScreen.v5-live-workspace .v5-host-title{padding:4px 13px;gap:2px}#gameScreen.v5-live-workspace .v5-host-title h1{font-size:23px;margin:3px 0}#gameScreen.v5-live-workspace .v5-host-back{min-height:28px}#gameScreen.v5-live-workspace .v5-host-title .eyebrow{font-size:9px}#gameScreen.v5-live-workspace .v5-board-footer{display:none}}

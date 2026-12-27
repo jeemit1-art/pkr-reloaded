@@ -86,7 +86,7 @@ async function runHost(browser,device){
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-games').waitFor({state:'visible'});
   assert.equal(await page.locator('.pkr-pc-old-games').count(),0,'Do not render a second Games composition');
-  assert(await page.locator('[data-workspace="games"]>[data-pkr-workspace-heading]').isVisible(),'Games heading must be visible');
+  assert(await page.locator('[data-pkr-v5-owned="games"]>[data-pkr-workspace-heading]').isVisible(),'Games heading must be visible');
   assert(await page.getByRole('heading',{name:'Games',exact:true}).isVisible(),'Games must use a clear functional title');
   assert.equal(await page.locator('.pkr-cf-hero-metrics button').count(),0,'Game filters must not be duplicated in the header');
   assert.equal(await page.locator('.pkr-ed-game-navigation button').count(),4,'One set of Games destinations');
@@ -265,7 +265,7 @@ async function runCanonicalFromLegacyPreference(browser){
   assert.equal(host,'rgba(0, 0, 0, 0)','Host heading must be unboxed');
   await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-games').waitFor({state:'visible'});
-  const games=await page.locator('[data-workspace="games"]>[data-pkr-workspace-heading]').evaluate(el=>getComputedStyle(el).backgroundColor);
+  const games=await page.locator('[data-pkr-v5-owned="games"]>[data-pkr-workspace-heading]').evaluate(el=>getComputedStyle(el).backgroundColor);
   assert.equal(games,'rgba(0, 0, 0, 0)','Games heading must also be unboxed');
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
   await page.getByTestId('private-club-results').waitFor({state:'visible'});

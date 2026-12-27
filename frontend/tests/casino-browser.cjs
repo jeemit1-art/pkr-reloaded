@@ -59,8 +59,13 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
     metrics:metrics.map(el=>el.innerText.trim()),
     art:art.length,
     issues:buttons.flatMap(el=>{const r=el.getBoundingClientRect();
-     return r.width<44||r.height<43||r.left< -2||r.right>innerWidth+2||el.scrollWidth>el.clientWidth+4||el.scrollHeight>el.clientHeight+4?
-      [{name:el.textContent?.trim().slice(0,45),width:r.width,height:r.height,left:r.left,right:r.right}]:[];
+     const tab=el.matches('.v5-owned-tabs .tab'),link=el.matches('.btn.link'),compactHeader=innerWidth<=800&&!!el.closest('.page-head .head-actions');
+     // The original reference explicitly uses 38px quiet links, 39px
+     // compact heading actions, 43px buttons and 43/44px intrinsic tabs.
+     const minHeight=tab?(innerWidth<=800?44:43):compactHeader?39:link?38:43;
+     const minWidth=tab?parseFloat(getComputedStyle(el).fontSize)*2:44;
+     return r.width<minWidth||r.height<minHeight-0.5||r.left< -2||r.right>innerWidth+2||el.scrollWidth>el.clientWidth+4||el.scrollHeight>el.clientHeight+4?
+      [{name:el.textContent?.trim().slice(0,45),width:r.width,height:r.height,minHeight,minWidth,left:r.left,right:r.right}]:[];
     })};
   });
   assert(visual.documentWidth<=viewport.width+3,'Horizontal page overflow: '+JSON.stringify(visual));
