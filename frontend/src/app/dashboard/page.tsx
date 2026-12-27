@@ -458,7 +458,6 @@ function DashboardInner() {
       <div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,
         color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>
 
-      {user&&<InvitationInbox key={user.id} accountId={user.id}/>}
       {/* Install banner */}
       {showInstallBanner && (
         <div className="pkr-install-prompt" style={{background:'var(--bg3)',borderBottom:'1px solid var(--border)',
@@ -595,6 +594,8 @@ function DashboardInner() {
             <button type="button" className="btn btn-ghost" onClick={startScan}>Scan an invitation</button><a className="btn btn-ghost" href="/support">How PKR works</a></div>
         </section>}
 
+        {/* Invitations remain accessible without moving the approved V5 Home hero. */}
+        {user&&<div className="pkr-home-invitation-inbox" style={focused?{maxWidth:1440,margin:'0 auto',paddingInline:'clamp(16px,2.6vw,36px)'}:undefined}><InvitationInbox key={user.id} accountId={user.id}/></div>}
         {!focused&&<section className="pkr-list-head" id="pkr-rooms" aria-label="Your poker rooms">
           <div>
             

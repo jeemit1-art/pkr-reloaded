@@ -1,0 +1,80 @@
+name: Payments redesign verification
+on:
+  push:
+    branches: [development/pkr-payments-redesign-20261227]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Protect server and gameplay
+        working-directory: .
+        run: git diff --exit-code 3a51ab980be706153786d61e74f7a869b7ef2c4a HEAD -- worker 'frontend/src/app/games/[id]/play' native/src/LivePlay.tsx native/src/HostWorkspace.tsx native/src/TournamentWorkspace.tsx frontend/src/lib/room-payment-schedule.ts native/src/records.ts
+      - run: npm ci
+      - run: node tests/payment-overview.cjs && node tests/workspace-clarity.cjs
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx --no-install playwright install --with-deps chromium webkit
+      - name: Isolated browser verification
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-payments.log 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then break; fi
+            sleep 2
+          done
+          node tests/payments-redesign-browser.cjs
+          node tests/games-payments-full-width.cjs
+          node tests/reference-v5-fidelity.cjs
+          node tests/clubhouse-route-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: payments-redesign-browser-evidence
+          path: |
+            artifacts/
+            /tmp/pkr-payments.log
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: native
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: bash scripts/prepare-reviewed-lock.sh
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx --no-install expo install --check
+      - run: npx --no-install expo export --platform ios --output-dir /tmp/pkr-payments-ios
+      - run: npx --no-install expo export --platform android --output-dir /tmp/pkr-payments-android

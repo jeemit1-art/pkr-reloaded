@@ -38,7 +38,7 @@ export default function RoomExperienceChoice({roomId,canChange}:{roomId:string;c
  }
  return <div className="pkr-experience-choice" data-testid="pkr-room-appearance" data-room-id={roomId}
    data-layout={layout}>
-   <p>Changes the order of Home for everyone in this club. Command Centre puts club summaries first; Live Poker puts the current game and RSVP actions first. Your personal colour mode and Home detail preference remain unchanged.</p>
+   <p>Changes the order of Home for everyone in this club. Both layouts retain the current game at the top. Command Centre places club summaries before recent records; Live Poker prioritises game and RSVP actions and puts recent records before the summaries. Your personal colour mode and Home detail preference remain unchanged.</p>
    <div className="pkr-experience-choice-options" role="group" aria-label="Poker room appearance choices">
     <button type="button" onClick={()=>void choose('command')}
       disabled={!canChange||loading||!verified||saving}

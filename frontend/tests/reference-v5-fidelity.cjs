@@ -10,7 +10,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
 (async()=>{
  const browser=await chromium.launch({headless:true}),failures=[],reports=[];
  try{for(const role of ['host','member'])for(const theme of ['dark','light'])for(const width of [390,768,1440]){
-  const label=role+'-'+theme+'-'+width,fixture=createFixture();fixture.state.role=role;
+  const label=role+'-'+theme+'-'+width,fixture=createFixture();fixture.state.role=role;fixture.state.invitationsEnabled=true;
   const ctx=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',timezoneId:'Australia/Brisbane',reducedMotion:'reduce'});
   await ctx.addInitScript(({storage,theme})=>{for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme)},{storage:initialStorage,theme});
   const blocked=[];
@@ -52,6 +52,8 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    assert(heroPaint.expected.startsWith('radial-gradient('),'Approved reference gradient must parse');
    assert.equal(heroPaint.actual,heroPaint.expected,'Reference Home hero paint '+JSON.stringify(heroPaint));
    if(role==='host')assert.equal(await home.locator('.v5-summary-strip>button').count(),4);
+   await page.getByRole('region',{name:'My invitations and guest games'}).waitFor();
+   assert((await box('.pkr-home-invitation-inbox')).y>=(await box('.v5-home-grid')).y+(await box('.v5-home-grid')).height-2,'Invitation inbox must not displace the approved Home hero');
    await snap('home');
    await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
    const games=page.getByTestId('private-club-games');await games.waitFor();
@@ -78,15 +80,19 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    await page.locator('.v5-performance-svg:visible').waitFor();await snap('results');
    await page.getByRole('button',{name:'Standings',exact:true}).click();await page.getByRole('searchbox',{name:'Search results by player'}).fill('Jordan Lee');await page.getByRole('button',{name:/Jordan Lee/}).first().waitFor();assert.equal(await page.locator('[data-pkr-results-player="true"]').count(),1);
    await page.getByRole('button',{name:/Jordan Lee/}).first().click();await page.locator('.v5-player-profile').waitFor();await page.getByRole('heading',{name:'Jordan Lee',exact:true}).waitFor();await snap('profile');
-   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.v5-balance-feature').waitFor();await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
-   const paymentOrder=await page.locator('.v5-owned-payment-summary').evaluate(el=>{const r=e=>e.getBoundingClientRect(),head=el.querySelector('.page-head'),scope=el.querySelector('.v5-payment-scope-row'),balance=el.querySelector('.v5-owned-balance'),metrics=el.querySelector('.pkr-gn-payment-totals'),tabs=document.querySelector('[data-pkr-v5-owned="payment-tabs"]');return metrics.querySelectorAll('button').length===4&&r(head).bottom<=r(scope).top+2&&r(scope).bottom<=r(balance).top+2&&r(balance).bottom<=r(metrics).top+2&&r(metrics).bottom<=r(tabs).top+2});assert(paymentOrder,'Approved Payments order and four metrics');
-   await snap('payments');await page.getByRole('button',{name:'View ledger →',exact:true}).click();await page.getByRole('group',{name:'Payment records'}).getByRole('button',{name:'Ledger',exact:true,pressed:true}).waitFor();await page.getByRole('button',{name:'Reconciliation',exact:true}).click();await page.locator('[data-payment-section="ledger"]').waitFor();
+   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.hub-summary').waitFor();await page.locator('.hub-metrics[aria-busy="false"]').waitFor();await page.locator('.hub-records').waitFor();
+   const paymentOrder=await page.locator('.pkr-payment-hub').evaluate(el=>{const r=e=>e.getBoundingClientRect(),head=el.querySelector('.hub-heading'),scope=el.querySelector('.hub-context'),summary=el.querySelector('.hub-summary'),metrics=el.querySelector('.hub-metrics'),tabs=el.querySelector('.hub-tabs');return metrics.querySelectorAll('button').length===4&&r(head).bottom<=r(scope).top+2&&(innerWidth<=800?r(scope).bottom<=r(tabs).top+2&&r(tabs).bottom<=r(summary).top+2:r(scope).bottom<=r(summary).top+2&&r(summary).bottom<=r(tabs).top+2)});assert(paymentOrder,'Approved Payments order and four metrics, with mobile tabs above the balance summary');
+   await snap('payments');await page.getByRole('button',{name:'View ledger →',exact:true}).click();await page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'History',exact:true,pressed:true}).waitFor();assert.equal(await page.locator('.pkr-vnext-insights').count(),0,'Payments must not mount Insights');
+   if(role==='host'){await page.getByRole('button',{name:'Club payments',exact:true}).click();await page.getByRole('button',{name:'Reconciliation',exact:true}).click();await page.locator('[data-payment-section="reconciliation"] .hub-reconciliation').waitFor();}else{assert.equal(await page.getByRole('button',{name:'Reconciliation',exact:true}).count(),0);}
    await page.goto(BASE+'/events/'+room.id+'?tab=members',{waitUntil:'domcontentloaded'});
    await page.locator('.v5-players').waitFor();
    if(role==='host'){
-    await page.getByRole('button',{name:'Invitations',exact:true}).click();await page.getByRole('button',{name:'New player invitation',exact:true}).click();
-    const form=page.getByRole('dialog',{name:'New player invitation'});await form.waitFor();assert(await form.getByLabel('Player name').isVisible());assert(await form.getByLabel('WhatsApp mobile number').isVisible());
-    await snap('invitation-form');await form.getByRole('button',{name:'Close invitation'}).click();await page.getByRole('heading',{name:'Invitation activity'}).waitFor();await snap('invitation-centre');
+    await page.getByRole('button',{name:'Invitations',exact:true}).click();
+    const form=page.getByTestId('unified-invitation-centre');await form.waitFor();
+    await form.getByLabel('Recipient type').selectOption('phone');assert(await form.getByLabel('Player name').isVisible());assert(await form.getByLabel('WhatsApp mobile').isVisible());
+    assert(await form.getByRole('button',{name:'Create invitation',exact:true}).isDisabled(),'Empty invitation cannot be created');
+    await snap('invitation-form');await form.getByRole('heading',{name:'Invitation activity'}).waitFor();await snap('invitation-centre');
+    assert(await page.getByRole('button',{name:'Legacy phone access',exact:true}).isVisible(),'Original access recovery remains available');
    }else assert.equal(await page.getByRole('button',{name:'New player invitation',exact:true}).count(),0,'Players must not gain host invitation controls');
    assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);assert.equal(fixture.state.writes.length,0);
    reports.push({label,shell,arrangement,gamesGeometry,pass:true});console.log('PASS '+label);
