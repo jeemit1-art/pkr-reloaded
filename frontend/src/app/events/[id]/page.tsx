@@ -152,7 +152,7 @@ export default function EventPage() {
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search);
     const requestedTab=query.get('tab');
-    setGamesView(query.get('gamesView')==='history'?'history':query.get('gamesView')==='tools'?'tools':'current');
+    setGamesView(query.get('gamesView')==='history'?'history':(query.get('gamesView')==='tools'||window.location.hash==='#pkr-host-tools')?'tools':'current');
     if(requestedTab==='games'||requestedTab==='night'||requestedTab==='leaderboard'||requestedTab==='history'||requestedTab==='members')
       setTab(requestedTab);
     const section=query.get('view');
@@ -656,8 +656,7 @@ export default function EventPage() {
           isGroupOwner={isGroupOwner} userId={user?.id}
           onMembers={()=>selectTab('members')} onSchedule={()=>setShowCreate(true)}
           onScheduleDate={ts=>{
-            const date=new Date(ts*1000);
-            const local=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+            const local=new Date(ts*1000+36000000).toISOString().slice(0,16);
             setForm(f=>({...f,scheduled_at:local}));
             setShowCreate(true);
           }}/>}
