@@ -36,10 +36,10 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    const rgb=e=>getComputedStyle(e).webkitTextFillColor;
    const sections=[...el.querySelectorAll('[aria-label="Ranked player ledger"]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>({name:e.className,...clean(e),rect:rect(e)}));
    const rows=[...el.querySelectorAll('[data-pkr-results-player]')].filter(e=>rect(e).w>0&&rect(e).h>0).map(e=>{
-    const rank=e.querySelector('.pkr-rank-chip'),person=e.querySelector('[data-pkr-results-name]'),avatar=e.querySelector('[data-avatar-source]'),name=person.querySelector('strong'),meta=person.querySelector('small'),net=e.querySelector('[data-pkr-results-amount] strong');
+    const rank=e.querySelector('[data-pkr-results-rank]'),person=e.querySelector('[data-pkr-results-name]'),avatar=e.querySelector('[data-avatar-source]'),name=person.querySelector('strong'),meta=person.querySelector('small'),net=e.querySelector('[data-pkr-results-amount] strong');
     return {text:name.textContent,rect:rect(e),rank:rect(rank),person:rect(person),avatar:rect(avatar),name:rect(name),meta:rect(meta),net:rect(net),colour:rgb(name),metaColour:rgb(meta),netColour:rgb(net),negative:net.dataset.tone==='loss',font:parseFloat(getComputedStyle(name).fontSize),...clean(e),bare:e.matches('button[data-pkr-results-player]')};
    });
-   return {sections,rows,overflow:document.documentElement.scrollWidth-innerWidth,bodyOverflow:document.body.scrollWidth-innerWidth};
+   return {sections,rows,referenceWidth:el.querySelector('.v5-owned-leaders')?.clientWidth||el.clientWidth,overflow:document.documentElement.scrollWidth-innerWidth,bodyOverflow:document.body.scrollWidth-innerWidth};
   });
   assert(data.overflow<=4&&data.bodyOverflow<=4,'Page overflow '+JSON.stringify([data.overflow,data.bodyOverflow]));
   const ink=theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)',muted=theme==='dark'?'rgb(165, 178, 199)':'rgb(70, 91, 119)';
@@ -62,7 +62,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    assert.equal(r.colour,ink,fail('Name colour'));assert.equal(r.metaColour,muted,fail('Metadata colour'));
    assert.equal(r.netColour,theme==='dark'?(r.negative?'rgb(255, 131, 125)':'rgb(71, 214, 161)'):(r.negative?'rgb(185, 39, 64)':'rgb(9, 118, 71)'),fail('Financial sign colour'));
    assert([r.colour,r.metaColour,r.netColour].every(c=>contrast(c)>=4.5),fail('Reference ledger text must retain 4.5:1 contrast'));
-   assert(r.font>=14,fail('Name font too small'));
+   assert.equal(r.font,data.referenceWidth<=610?13:14,fail('Approved V5 container-based name typography'));
   }
   // Preserve the underlying record interaction for both layouts.
   const first=list.locator('[data-pkr-results-player]').first();

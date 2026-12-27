@@ -2,6 +2,7 @@
  * Run in CI against the local staging build. Every API response is fictional;
  * unexpected external requests and all unapproved API writes are blocked. */
 'use strict';
+const {openCompleteOverview}=require('./v5-home-navigation.cjs');
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -187,34 +188,42 @@ async function checkCompactHomeActions(page,label){
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
     const hub=page.getByTestId('private-club-host-home');
   await hub.waitFor({state:'visible'});
-  const tools=hub.locator('[data-pkr-home-tools]');
-  for(const name of ['Invite players','Club results','Calendar','Scan invitation','Full dashboard']){
-   assert(await tools.getByRole('button',{name,exact:true}).isVisible(),'Missing host shortcut '+name);
-  }
   assert(await hub.getByRole('button',{name:'View underlying records: Outstanding payments',exact:true}).isVisible(),'Settlement records must remain available');
-  const labels=await tools.getByRole('button').allTextContents();
-  assert.equal(new Set(labels.map(x=>x.trim())).size,labels.length,'Duplicate host shortcuts');
   assert(await hub.locator('[data-pkr-workspace-feature]').isVisible(),'Real next-game ticket must render');
+  assert.equal(await hub.locator('[data-pkr-workspace-heading] button').count(),1,'Approved Home must have exactly one heading action');
   for(const width of [320,390,430,768,1440]){
    await page.setViewportSize({width,height:844});
-   await hub.locator('[data-pkr-home-tools]').scrollIntoViewIfNeeded();
    const geometry=await hub.evaluate(node=>{
     const bounds=el=>el.getBoundingClientRect();
-    const buttons=[...node.querySelectorAll('[data-pkr-home-tools] button')],hero=node.querySelector('[data-workspace="host-home"] [data-pkr-workspace-heading]'),ticket=node.querySelector('[data-pkr-workspace-feature]');
+    const buttons=[...node.querySelectorAll('.v5-hero-actions button,.v5-queue-row')],hero=node.querySelector('[data-pkr-workspace-heading]'),ticket=node.querySelector('[data-pkr-workspace-feature]');
     return {screen:innerWidth,overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)>innerWidth+4,
       hero:hero?getComputedStyle(hero).backgroundColor:null,
       buttons:buttons.map(el=>({width:bounds(el).width,height:bounds(el).height,left:bounds(el).left,right:bounds(el).right,clip:el.scrollWidth>el.clientWidth+4})),
-      ticket:ticket?getComputedStyle(ticket).backgroundColor:null,
-      ticketBorder:ticket?getComputedStyle(ticket).borderTopStyle:null};
+      ticket:ticket?getComputedStyle(ticket).backgroundColor:null,ticketBorder:ticket?getComputedStyle(ticket).borderTopStyle:null};
    });
    assert(!geometry.overflow,'Host Home overflow at '+width+': '+JSON.stringify(geometry));
    assert.equal(geometry.hero,'rgba(0, 0, 0, 0)','Host heading must not be boxed');
    assert.equal(geometry.ticket,'rgb(24, 36, 58)','Approved game pass must sit flush on the page');
    assert.equal(geometry.ticketBorder,'solid','Flush game pass must retain a clear section divider');
-   assert(geometry.buttons.every(b=>b.width>90&&b.height>=44&&b.left>=-1&&b.right<=width+2&&!b.clip),
-    'Host shortcuts must remain sharp and tappable '+width+' '+JSON.stringify(geometry));
+   assert(geometry.buttons.every(b=>b.width>90&&b.height>=43&&b.left>=-1&&b.right<=width+2&&!b.clip),'Approved Home actions must remain tappable '+width+' '+JSON.stringify(geometry));
    if(width===430)await screenshot(page,label+'-night-is-on-home-430');
   }
+  // Exercise the existing routes for the former duplicate Home shortcuts.
+  await hub.getByRole('button',{name:'Calendar',exact:true}).click();
+  await page.waitForURL('**/schedule*');
+  await gotoFixturePage(page,BASE+'/dashboard?home=night');
+  await hub.getByRole('button',{name:'Results',exact:true}).click();
+  await page.waitForURL('**/results*');
+  await gotoFixturePage(page,BASE+'/dashboard?home=night');
+  await page.locator('.pkr-primary-sidebar:visible nav,.pkr-primary-bottom-nav:visible').getByRole('button',{name:'Players',exact:true}).click();
+  await page.getByRole('button',{name:'Invitations',exact:true}).click();
+  await page.getByRole('button',{name:'New player invitation',exact:true}).waitFor({state:'visible'});
+  await gotoFixturePage(page,BASE+'/dashboard?home=night');
+  await openCompleteOverview(page);
+  await page.getByTestId('dual-dashboard').waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Scan invite',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Back to Home overview',exact:true}).click();
+  await hub.waitFor({state:'visible'});
  }finally{await page.setViewportSize(original);}
 }
 
@@ -350,7 +359,7 @@ async function checkPlayers(page,label){
  await loadedSheet(page);
  const sheet=page.locator('.pkr-record-dialog');
  assert(await sheet.evaluate(element=>element.matches(':modal')),'Record details must be native modal');
- assert.equal(await colour(sheet,'backgroundColor'),'rgb(21, 29, 46)','Record sheets must use the canonical Clubhouse dark surface');
+ assert.equal(await colour(sheet,'backgroundColor'),'rgb(11, 13, 20)','Approved V5 record drawer uses the reference canvas colour');
  assert.equal(await sheet.locator('.pkr-record-row').count(),2);
  for(const [tone,value] of [['positive','+$75'],['negative','-$25']]){
   const amount=sheet.locator('.pkr-record-row b[data-money-tone="'+tone+'"]');
@@ -448,7 +457,7 @@ async function checkPayments(page,state,label){
  await totals.getByRole('button',{name:'View underlying records: To receive',exact:true}).click();
  await page.getByRole('heading',{name:'To receive — underlying records',exact:true}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('paymentGroup'),'receive');
- await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/From Casey Brooks/);
+ await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/Casey Brooks\s*→/);
  await page.getByRole('button',{name:'Confirm received',exact:true}).waitFor();
  await screenshot(page,label+'-mine-receiving-records');
  // The reorganised payment workspace uses explicit, accessible scope
@@ -605,10 +614,10 @@ async function checkCompactHomeEmptyAndUpcoming(page,state,label){
   await readable(ticket.locator('[data-pkr-feature-title]'),'PKR game pass title');
   const heading=await colour(ticket,'backgroundColor');
   assert.equal(heading,'rgb(24, 36, 58)','Upcoming game ticket should flow directly onto the approved PKR canvas');
-  const confirmed=(await count.innerText()).trim();
-  assert.equal(confirmed,'0 confirmed','Real RSVP count must show zero, never fictional players');
+  const confirmed=(await count.locator('strong').innerText()).trim();
+  assert.match(confirmed,/^0\s*\/\s*\d+$/,'Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-  assert.equal(await colour(nav,'backgroundColor'),'rgb(14, 20, 32)','Approved reference dark navigation');
+  assert.equal(await colour(nav,'backgroundColor'),page.viewportSize().width<=800?'rgb(11, 13, 20)':'rgb(14, 20, 32)','Approved reference dark navigation');
   await readable(ticket.locator('[data-pkr-feature-title]'),'Branded upcoming game summary');
   await screenshot(page,label+'-assigned-with-no-rsvps');
  }finally{
@@ -662,7 +671,7 @@ async function checkPersonalAppearance(page,state,label){
  await identity.waitFor({state:'visible'});
  assert.equal(await identity.count(),1,'One visible approved PKR identity');
  const mark=await identity.evaluate(async img=>{await img.decode();const r=img.getBoundingClientRect();return {src:img.getAttribute('src'),intrinsic:img.naturalWidth,width:r.width,height:r.height};});
- assert(/pkr-(?:night-logo|powerplay-logo(?:-light)?)\.svg$/.test(mark.src||'')&&mark.intrinsic>0&&mark.width>=80&&mark.height>=22,'Readable original PKR logo');
+ assert(/pkr-(?:night-logo|powerplay-logo(?:-light)?)\.svg$/.test(mark.src||'')&&mark.intrinsic>0&&mark.width>=76&&mark.height>=26,'Readable original PKR logo');
  await page.evaluate(()=>{
   localStorage.setItem('pkr_personal_appearance_v1','light');
   localStorage.setItem('pkr_personal_visual_style_v1','noir');
@@ -680,7 +689,7 @@ async function checkPersonalAppearance(page,state,label){
   ['/results?room='+room.id,'.pkr-results-page','[data-testid="private-club-results"] h1'],
   ['/payments?room='+room.id+'&paymentsScope=mine','.pkr-gn-payment-workspace','.pkr-no-payments-hero h1'],
   ['/schedule','.pkr-schedule-page','[data-workspace="calendar"] [data-pkr-workspace-heading] h1'],
-  ['/games/'+finished.id,'.pkr-app.pkr-game-detail','.pkr-casino-game-summary h1,.pkr-casino-game-summary .display']
+  ['/games/'+finished.id,'.pkr-app.pkr-game-detail','[data-pkr-v5-owned="game-detail"] .page-head h1']
  ];
  for(const size of [{width:Math.min(original.width,390),height:original.height},original]){
   await page.setViewportSize(size);
@@ -695,7 +704,7 @@ async function checkPersonalAppearance(page,state,label){
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(255, 255, 255)',route+' must use approved reference light navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),size.width<=800?'rgb(245, 243, 236)':'rgb(255, 255, 255)',route+' must use approved reference light header or sidebar');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);
@@ -728,7 +737,7 @@ async function checkPersonalAppearance(page,state,label){
   await page.setViewportSize({width:1668,height:900});
   for(const route of ['/dashboard','/events/'+room.id+'?tab=games']){
    await gotoFixturePage(page,BASE+route);
-   const content=page.locator('.pkr-app .pkr-content').first();
+   const content=page.locator('.pkr-app .v5-owned-home-frame, .pkr-app .v5-games-page-frame, .pkr-app .pkr-content').first();
    await content.waitFor({state:'visible'});
    const sizes=await content.evaluate(node=>({
     width:Math.round(node.getBoundingClientRect().width),

@@ -9,7 +9,9 @@ const app=read('src/components/AppExperience.tsx');
 for(const p of ['src/components/NotificationCentre.tsx','src/components/NotificationCategorySettings.tsx','src/components/LiveNotificationBanner.tsx']){
  assert(read(p).includes("'use client'"),p);
 }
-assert(inbox.includes('aria-expanded={open}'));
+assert(inbox.includes("router.push('/account/notifications')"));
+assert(inbox.includes('aria-pressed={filter===v}'));
+assert(inbox.includes('createPortal(<button')&&inbox.includes('getToken()===token'),'One actual header slot and no stale account response');
 assert(inbox.includes('notification-centre'));
 assert(inbox.includes('Archive alert'));
 assert(inbox.includes('60'));
@@ -21,5 +23,7 @@ assert(sw.includes('pkr:incoming-notification'));
 assert(sw.includes('clients.openWindow(url)'));
 assert(sw.includes('isLive(c)'));
 assert(sw.includes('payments|results|account'));
-assert(app.includes('appRoute&&!inGame&&<NotificationCentre/>'));assert(!read('src/components/PersistentNavigation.tsx').includes('<NotificationCentre'),'One notification centre in the shared shell, excluded during gameplay');
+const shell=read('src/components/PersistentNavigation.tsx');
+assert(!app.includes('<NotificationCentre'));assert(shell.includes("pathname!=='/account/notifications'")&&shell.includes('<NotificationCentre/>')&&shell.includes('!inGameplay'),'One notification controller in the non-gameplay shell, never duplicated on the full inbox route');
+assert(read('src/app/account/notifications/page.tsx').includes('<NotificationCentre placement="page"/>'));
 console.log('PASS notification inbox, safe links, game-aware tap, visible-app banner, category preferences');

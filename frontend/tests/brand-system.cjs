@@ -50,7 +50,7 @@ assert(nav.includes('/brand/pkr-powerplay-wordmark-compact-light.svg')&&nav.incl
 assert.deepEqual(pathsOf(read(brand+'pkr-powerplay-wordmark-compact-light.svg')),pathsOf(approvedCompact),'Light logo preserves original geometry');
 assert.doesNotThrow(()=>postcss.parse(read('src/app/pkr-v5-reference.css')),'Reference CSS parses');
 assert(nav.includes('pkr-persistent-nav')&&nav.includes('pkr-universal-bottom-nav'),'Production shell restored');
-assert(empty.includes('WorkspaceEmpty')&&!empty.includes('pkr-powerplay-lockup--empty'),'Functional empty state without duplicate logo');
+assert(empty.includes('data-pkr-empty-state="games"')&&empty.includes('No upcoming games')&&empty.includes('Schedule your next session and invite your players.')&&empty.includes('Your host has not scheduled another game yet.')&&!empty.includes('pkr-powerplay-lockup--empty'),'Functional role-specific V5 empty state without duplicate logo');
 const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');
 assert(compact.includes('url(#silver)')&&compact.includes('url(#blue)')&&compact.includes('url(#lime)'),'Mobile letters must keep the three approved colours');
 assert(!compact.includes('THE NIGHT IS ON'),'Compact header should not shrink the tagline to unreadable sizes');

@@ -1,6 +1,5 @@
 'use client';
 import {useRouter} from 'next/navigation';
-import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
 
 type View='sessions'|'history'|'rsvps'|'calendar';
 export default function GamesSectionTabs({
@@ -13,16 +12,16 @@ export default function GamesSectionTabs({
   if(roomId)router.push('/events/'+encodeURIComponent(roomId)+'?tab='+(next==='rsvps'?'night':'games')+(next==='history'?'&gamesView=history':''));
   else router.push('/dashboard');
  }
- const tabs:Array<{id:View;label:string;detail:string;icon:PkrGlyphName}>=[
-  {id:'sessions',label:'Sessions',detail:'Upcoming & live',icon:'cards'},
-  {id:'history',label:'History',detail:'Past sessions',icon:'history'},
-  {id:'rsvps',label:'RSVPs & Sharing',detail:'Seats & reminders',icon:'members'},
-  {id:'calendar',label:'Calendar',detail:'All scheduled games',icon:'schedule'}
+ const tabs:Array<{id:View;label:string}>=[
+  {id:'sessions',label:'Sessions'},
+  {id:'history',label:'History'},
+  {id:'rsvps',label:'RSVPs & Sharing'},
+  {id:'calendar',label:'Calendar'}
  ];
- return <nav className="pkr-section-tabs pkr-ed-game-navigation" aria-label="Games sections">
-  {tabs.map(t=><button type="button" key={t.id} onClick={()=>go(t.id)}
+ return <nav className="v5-owned-tabs pkr-section-tabs pkr-ed-game-navigation" data-pkr-v5-owned="games-tabs" aria-label="Games sections">
+  {tabs.map(t=><button type="button" className="tab" key={t.id} onClick={()=>go(t.id)}
     aria-current={active===t.id?'page':undefined} aria-label={t.label}>
-    <PkrGlyph name={t.icon} size={20}/><span>{t.id==='rsvps'?'RSVPs':t.label}</span>{counts?.[t.id]!==undefined&&<small className="pkr-game-tab-count">{counts[t.id]}</small>}
+    <span title={counts?.[t.id]!==undefined?String(counts[t.id])+' records':undefined}>{t.id==='rsvps'?'RSVPs':t.label}</span>
    </button>)}
  </nav>;
 }

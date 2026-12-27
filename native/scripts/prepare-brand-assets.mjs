@@ -26,3 +26,6 @@ for(const mode of ['dark','light']){
  if(mark.width!==88||mark.height!==92)throw Error('Clubhouse mark dimensions changed');
  fs.writeFileSync(path.join(assets,name+'.png'),mark.asPng());
 }
+
+// Render original V5 artwork with the existing reviewed asset tool.
+await import('./prepare-v5-assets.mjs');

@@ -31,6 +31,9 @@ function DashboardInner() {
   const [loading, setLoading] = useState(true);
   const [accessError, setAccessError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [savedHomeMode,setSavedHomeMode]=useState<'night'|'full'>('night');
+  const [legacyRoomsLink,setLegacyRoomsLink]=useState(false);
+  useEffect(()=>{const sync=()=>{try{setSavedHomeMode(localStorage.getItem('pkr_home_view:v2')==='full'?'full':'night');}catch{}setLegacyRoomsLink(window.location.hash==='#pkr-rooms');};sync();window.addEventListener('pkr:home-view-preference',sync);window.addEventListener('hashchange',sync);return()=>{window.removeEventListener('pkr:home-view-preference',sync);window.removeEventListener('hashchange',sync);};},[]);
   const [form, setForm]   = useState({name:'',description:'',buy_in:'',master_password:''});
   const [saving, setSaving] = useState(false);
   const creatingRoom=useRef(false);
@@ -350,6 +353,10 @@ function DashboardInner() {
   const requestedRoomId=searchParams.get('room')||'';
   const featuredRoom=activeRooms.find(room=>room.id===requestedRoomId)
     ||activeRooms.find(room=>room.id===preferredRoomId)||activeRooms[0]||null;
+  const requestedHome=searchParams.get('home');
+  const homeMode: 'night'|'full'=showCreate||legacyRoomsLink?'full':requestedHome==='full'?'full':requestedHome==='night'?'night':savedHomeMode;
+  const focused=!!featuredRoom&&homeMode==='night';
+  const changeHomeMode=(mode:'night'|'full')=>{setSavedHomeMode(mode);setLegacyRoomsLink(false);const url=new URL(window.location.href);url.hash='';url.searchParams.set('home',mode);router.push(url.pathname+url.search);};
   const previewPlayer=!!featuredRoom&&featuredRoom.role!=='member'&&searchParams.get('view')==='player';
   useEffect(()=>{
     if(!requestedRoomId||!events.some(room=>room.id===requestedRoomId&&room.status!=='ended'))return;
@@ -515,9 +522,9 @@ function DashboardInner() {
       {/* The global club/Account header is rendered once by PersistentNavigation.
           The desktop sidebar and accessible /account settings retain all controls. */}
 
-      <div className="pkr-content" style={{maxWidth:1600,margin:'0 auto',padding:'22px 22px 45px',position:'relative',zIndex:1}}>
+      <div className={focused?'v5-owned-home-frame':'pkr-content'} style={focused?{position:'relative',zIndex:1}:{maxWidth:1600,margin:'0 auto',padding:'22px 22px 45px',position:'relative',zIndex:1}}>
         {checkoutReturn&&user&&<BillingReturnNotice key={user.id+checkoutReturn} kind={checkoutReturn} user={user} onUpdate={setUser} onDismiss={dismissCheckoutReturn}/>}
-        {totalPending > 0 && (
+        {!focused&&totalPending > 0 && (
           <section className="pkr-approval-alert" aria-label="Pending membership approvals" role="status"
             style={{padding:'14px 17px',marginBottom:17,border:'1px solid var(--gold)',
               background:'var(--pkr-personal-accent-surface)',borderRadius:10,color:'var(--ivory)'}}>
@@ -532,7 +539,7 @@ function DashboardInner() {
             </div>
           </section>
         )}
-        {featuredRoom && activeRooms.every(room=>room.role!=='host') && !playerOnly && (
+        {!focused&&featuredRoom && activeRooms.every(room=>room.role!=='host') && !playerOnly && (
           <section className="pkr-player-setup-card" style={{marginBottom:17,border:'1px solid var(--pkr-personal-line)',
             borderRadius:12,background:'var(--pkr-personal-surface)',
             padding:'17px 19px',display:'flex',gap:15,justifyContent:'space-between',alignItems:'center',flexWrap:'wrap'}}>
@@ -547,13 +554,14 @@ function DashboardInner() {
             </button>
           </section>
         )}
-        {featuredRoom&&user&&!previewPlayer&&loadedFeaturedRoom.current===featuredRoom.id&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
+        {!focused&&featuredRoom&&user&&!previewPlayer&&loadedFeaturedRoom.current===featuredRoom.id&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
         {featuredRoom&&(featuredRoom.role==='member'||previewPlayer
-          ?<PlayerRoomDashboard room={featuredRoom} games={featuredGames} history={featuredHistory}
-            leaders={featuredLeaders} memberId={user?.id} memberName={user?.name}/>
-          :<RoomDashboardDual
-          room={featuredRoom} rooms={activeRooms} games={featuredGames}
-          history={featuredHistory} members={featuredMembers} leaders={featuredLeaders}
+          ?<PlayerRoomDashboard key={featuredRoom.id+':player'} focused={focused} room={featuredRoom} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)}
+            leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]} memberId={user?.id} memberName={user?.name}/>
+          :<RoomDashboardDual key={featuredRoom.id+':host'}
+          room={featuredRoom} rooms={activeRooms} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} homeMode={homeMode} onHomeModeChange={changeHomeMode}
+          pendingApprovals={pendingByRoom[featuredRoom.id]} onApprovals={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=requests')}
+          history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)} members={loadedFeaturedRoom.current===featuredRoom.id?featuredMembers:[]} leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]}
           viewerIsHost={featuredRoom.role==='host'}
           viewerCanManageGames={featuredRoom.role==='host'||featuredRoom.role==='cohost'}
           userName={user?.name} viewerId={user?.id}
@@ -585,7 +593,7 @@ function DashboardInner() {
             <button type="button" className="btn btn-ghost" onClick={startScan}>Scan an invitation</button><a className="btn btn-ghost" href="/support">How PKR works</a></div>
         </section>}
 
-        <section className="pkr-list-head" id="pkr-rooms" aria-label="Your poker rooms">
+        {!focused&&<section className="pkr-list-head" id="pkr-rooms" aria-label="Your poker rooms">
           <div>
             
             <h2>Poker rooms <span style={{fontSize:13,color:'var(--muted)',fontWeight:600}}>({activeRooms.length} active)</span></h2>
@@ -605,7 +613,7 @@ function DashboardInner() {
             <button type="button" className="btn btn-ghost" onClick={startScan}>Scan invite</button>
             {!playerOnly&&<button type="button" className="btn btn-primary" onClick={openCreate}>+ New room</button>}
           </div>
-        </section>
+        </section>}
 
         {/* QR Scanner Modal */}
         {showScanner && (
@@ -686,7 +694,7 @@ function DashboardInner() {
           </div>
         )}
 
-        <div className="pkr-room-grid" id="pkr-active-rooms">
+        {!focused&&<><div className="pkr-room-grid" id="pkr-active-rooms">
           {searchedRooms.map(renderRoomCard)}
         </div>
         {playerOnly&&featuredRoom&&<p className="pkr-player-install-link">
@@ -708,6 +716,8 @@ function DashboardInner() {
             </div>
             {searchedArchivedRooms.length===0&&<p className="pkr-pro-empty">No archived rooms match your search.</p>}
           </section>}
+
+        </>}
 
         {/* End event confirm modal */}
         {confirmEndEventId && (

@@ -160,6 +160,18 @@ async function check(browser,name,width,height){
    await page.locator('#bankBar').click();
    assert.equal(writes.length,beforeWrites,'Opening underlying bank records must not write transactions');
   }
+  const liveTabs=page.getByRole('navigation',{name:'Live table sections'});
+  await liveTabs.waitFor();
+  await liveTabs.getByRole('button',{name:'Players',exact:true}).click();
+  const savedPlayers=page.getByRole('region',{name:'Seated players',exact:true});
+  await savedPlayers.waitFor();
+  assert(await savedPlayers.locator('.v5-host-record-row').count()>=2,'Actual occupied seats are available in Players');
+  await liveTabs.getByRole('button',{name:'Activity',exact:true}).click();
+  await page.getByRole('region',{name:'Game activity',exact:true}).waitFor();
+  await liveTabs.getByRole('button',{name:'Devices',exact:true}).click();
+  await page.getByTestId('table-sync-status').waitFor();
+  await liveTabs.getByRole('button',{name:'Table',exact:true}).click();
+  await page.locator('#seat7 .pkr-game-seat-card').waitFor({state:'visible'});
   const tools=page.getByRole('button',{name:'Open table controls'});
   await tools.click();
   const sheet=page.locator('.pkr-table-tools-dialog');

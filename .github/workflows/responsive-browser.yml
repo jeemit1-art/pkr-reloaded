@@ -9,6 +9,7 @@ on:
       - development/pkr-clubhouse-approved-20261226
       - fix/pkr-v5-staging-regressions-20261227
       - development/pkr-v5-reference-fidelity-20261227
+      - development/pkr-v5-direct-rebuild-20261227
     paths:
       - 'frontend/**'
       - '.github/workflows/responsive-browser.yml'

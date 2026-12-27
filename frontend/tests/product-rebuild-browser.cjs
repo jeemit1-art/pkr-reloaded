@@ -1,4 +1,5 @@
 'use strict';
+const {openCompleteOverview}=require('./v5-home-navigation.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {BASE,API,FIXED_TIME,room,upcoming,liveGame,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const out='artifacts/product-rebuild';fs.mkdirSync(out,{recursive:true});
@@ -35,7 +36,8 @@ const out='artifacts/product-rebuild';fs.mkdirSync(out,{recursive:true});
   await page.screenshot({path:out+'/'+label+'-history.png',fullPage:true,animations:'disabled'});
   await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});const home=page.getByTestId(role==='host'?'private-club-host-home':'private-club-player-home');await home.waitFor();
   assert.equal(await home.getByRole('heading',{name:'Game night',exact:true}).count(),1);assert.equal(await page.locator('.pkr-privateclub-original-host,.gn-player-next').count(),0,'No duplicate schedule implementation');
-  if(role==='host'){await home.getByRole('button',{name:'Full dashboard',exact:true}).click();await page.getByTestId('dual-dashboard').waitFor();await page.getByRole('button',{name:'Back to Home overview',exact:true}).click();await home.waitFor();}else{await page.getByTestId('my-session-record').waitFor();assert(await page.getByRole('region',{name:'My settlement payments'}).isVisible());}
+  await openCompleteOverview(page);
+  if(role==='host'){await page.getByTestId('dual-dashboard').waitFor();await page.getByRole('button',{name:'Back to Home overview',exact:true}).click();await home.waitFor();}else{await page.getByTestId('my-session-record').waitFor();assert(await page.getByRole('region',{name:'My settlement payments'}).isVisible());await page.locator('.pkr-primary-sidebar:visible nav,.pkr-primary-bottom-nav:visible').getByRole('button',{name:'Home',exact:true}).click();await home.waitFor();}
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+3),'Home overflow');
   await page.screenshot({path:out+'/'+label+'-home.png',fullPage:true,animations:'disabled'});
   assert.deepEqual(errors,[]);console.log('PASS '+label,JSON.stringify(geometry));

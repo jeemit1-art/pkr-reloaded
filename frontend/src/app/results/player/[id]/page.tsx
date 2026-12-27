@@ -15,7 +15,7 @@ const money=(n:number|null,signed=false)=>n===null?'—':signed?fmtSign(n):fmt(n
 const tone=(n:number|null)=>n!==null&&n>0?'gain':n!==null&&n<0?'loss':'neutral';
 function Metric({label,value,detail,tone:colour='neutral',onClick}:{label:string;value:string|number;detail?:string;tone?:string;onClick?:()=>void}){
  const inner=<><small>{label}</small><strong data-tone={colour}>{value}</strong>{detail&&<span>{detail}</span>}</>;
- return onClick?<button type="button" className={styles.profileMetric} onClick={onClick}>{inner}</button>:<div className={styles.profileMetric}>{inner}</div>;
+ return onClick?<button type="button" className={styles.profileMetric+' v5-profile-metric'} onClick={onClick}>{inner}</button>:<div className={styles.profileMetric+' v5-profile-metric'}>{inner}</div>;
 }
 export default function Page(){return <Suspense fallback={<main className="pkr-primary-page"><p role="status">Loading player profile…</p></main>}><ProfileRoute/></Suspense>;}
 function ProfileRoute(){
@@ -56,33 +56,46 @@ function ProfileRoute(){
  return <main className="pkr-primary-page v5-reference v5-player-profile" aria-label="Player profile"><div className={'pkr-primary-page-inner '+styles.root} data-workspace="player-profile">
   <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>router.push(back)}>‹ Back to {query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
   {!current?<div>{error?<div role="alert" className={styles.notice}><span>{error}</span><WorkspaceAction onClick={()=>setRetry(v=>v+1)}>Try again</WorkspaceAction></div>:<p role="status">Checking player and saved records…</p>}</div>:<>
-   <header className={styles.profileHeader}><RoomPlayerAvatar player={{user_id:current.playerId,display_name:current.name,identity_review_required:current.leader?.identity_review_required}} sources={avatarSources} className={styles.profileAvatar}/>
-    <div><span className={styles.meta}>{current.roomName} · {current.member?.role==='host'?'Host':current.member?.role==='cohost'?'Co-host':current.member?'Player':'Historical player'}</span><h1 className={styles.title}>{current.name}</h1><p className={styles.subtitle}>{current.leader?.last_played?'Last played '+fmtDate(current.leader.last_played):'No linked recent game'}{current.member?.joined_at?' · Joined '+new Date(current.member.joined_at*1000).toLocaleDateString('en-AU',{month:'short',year:'numeric',timeZone:'Australia/Brisbane'}):''}</p></div>
-    <div className={styles.profileRank}><small>Club rank · all time</small><strong>{current.rank===null?'—':'#'+current.rank}</strong></div>
+   <header className="v5-owned-profile-banner profile-banner" data-pkr-v5-owned="profile-banner">
+    <div className="profile-head"><RoomPlayerAvatar player={{user_id:current.playerId,display_name:current.name,identity_review_required:current.leader?.identity_review_required}} sources={avatarSources} className="profile-avatar"/>
+     <div><span className="rank-pill"><PkrGlyph name="trophy" size={13}/> {current.rank===null?'Rank unavailable':'Rank #'+current.rank} · All time</span><h1>{current.name}</h1><p>{current.member?.role==='host'?'Host':current.member?.role==='cohost'?'Co-host':current.member?'Player':'Historical player'} · {current.roomName}</p></div>
+    </div>
+    <div className="profile-hero-net"><small>Recorded net result</small><strong data-tone={tone(totals.net)}>{money(totals.net,true)}</strong><span>{period==='all'?'All time':period+' days'} · {filtered.length} verified games</span></div>
    </header>
-   <nav className={styles.profileTabs} aria-label="Player profile sections">
+   <nav className={styles.profileTabs+' v5-owned-profile-tabs'} data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
     {(['overview','history','financials','settlements'] as View[]).filter(x=>x!=='settlements'||current.canReviewPayments).map(x=><button key={x} type="button" aria-current={view===x?'page':undefined} onClick={()=>changeView(x)}>{x==='overview'?'Overview':x==='history'?'Game history':x==='financials'?'Financials':'Settlements'}</button>)}
    </nav>
+   {view!=='settlements'&&<div className="v5-owned-period-row" data-pkr-v5-owned="profile-period"><span>{period==='all'?'All time':period+' days'} · Linked saved records</span><PeriodControl period={period} onChange={p=>{setPeriod(p);setMonth('');setLimit(25)}}/></div>}
    {current.warning&&<p role="status" className={styles.notice}>{current.warning}</p>}
    {view==='overview'&&<>
-    <div className={styles.profileMetrics}>
-     <Metric label="Net recorded result" value={money(totals.net,true)} tone={tone(totals.net)} onClick={()=>changeView('financials')}/>
-     <Metric label="Verified games" value={filtered.length} onClick={()=>changeView('history')}/>
-     <Metric label="Profitable games" value={totals.profitable===null?'—':totals.profitable+' / '+filtered.length} onClick={()=>changeView('history')}/>
-     <Metric label="Average per game" value={money(totals.average,true)} tone={tone(totals.average)} onClick={()=>changeView('financials')}/>
+    <div className="v5-owned-profile-metrics player-metric-grid" data-pkr-v5-owned="profile-metrics" aria-label="Saved player metrics">
+     <Metric label="Games played" value={current.complete?filtered.length:'—'} detail="All saved games" onClick={()=>changeView('history')}/>
+     <Metric label="Profitable games" value={totals.profitable===null||!filtered.length?'—':Math.round(totals.profitable/filtered.length*100)+'%'} detail={totals.profitable===null?'Unavailable':totals.profitable+' positive games'} onClick={()=>changeView('history')}/>
+     <Metric label="Total buy-ins" value={money(totals.buyIn)} detail={totals.buyInCount===null?'Entries unavailable':totals.buyInCount+' entries'} onClick={()=>changeView('financials')}/>
+     <Metric label="Total cash-outs" value={money(totals.cashOut)} detail="Saved cash-out records" onClick={()=>changeView('financials')}/>
+     <Metric label="Average net / game" value={money(totals.average,true)} tone={tone(totals.average)} detail="Open game breakdown" onClick={()=>changeView('history')}/>
+     <Metric label="Biggest win" value={money(totals.best,true)} tone={tone(totals.best)} detail="View saved games" onClick={()=>changeView('history')}/>
+     <Metric label="Biggest loss" value={money(totals.worst,true)} tone={tone(totals.worst)} detail="View saved games" onClick={()=>changeView('history')}/>
+     <Metric label="Break-even games" value={totals.even??'—'} detail="Open matching records" onClick={()=>changeView('history')}/>
     </div>
-    <PlayerTrend rows={current.rows} complete={current.complete} period={period} onChange={setPeriod} onMonth={openMonth}/>
-    <WorkspaceSection title="Performance breakdown">
-     <div className={styles.profileMetrics}>
-      <Metric label="Biggest positive result" value={money(totals.best,true)} tone={tone(totals.best)} onClick={()=>changeView('history')}/>
-      <Metric label="Biggest negative result" value={money(totals.worst,true)} tone={tone(totals.worst)} onClick={()=>changeView('history')}/>
-      <Metric label="Negative results" value={totals.losses??'—'}/><Metric label="Break-even games" value={totals.even??'—'}/>
-     </div>
-     <WorkspaceAction kind="quiet" onClick={()=>changeView('history')}>Explore all game records</WorkspaceAction>
-    </WorkspaceSection>
+    <div className="v5-profile-columns">
+     <PlayerTrend rows={current.rows} complete={current.complete} period={period} onChange={setPeriod} onMonth={openMonth} showPeriod={false}/>
+     <section className="v5-owned-profile-activity" data-pkr-v5-owned="profile-activity"><header><h2>Player activity</h2><p>Linked club records</p></header><div className="profile-activity-list">
+      <div><span>Club membership</span><strong>{current.member?.role==='host'?'Host':current.member?.role==='cohost'?'Co-host':current.member?'Player':'Historical player'}</strong></div>
+      <div><span>Last played</span><strong>{current.leader?.last_played?fmtDate(current.leader.last_played):'No linked game'}</strong></div>
+      <div><span>All-time games</span><strong>{current.complete?current.rows.length:'—'}</strong></div>
+      <div><span>Profitable games</span><strong data-tone="gain">{totals.profitable??'—'}</strong></div>
+      <div><span>Loss-making games</span><strong data-tone="loss">{totals.losses??'—'}</strong></div>
+      <button type="button" onClick={()=>changeView('financials')}><span>Financial breakdown</span><PkrGlyph name="chevron-right" size={16}/></button>
+      {current.canReviewPayments&&<button type="button" onClick={()=>changeView('settlements')}><span>Settlement records</span><PkrGlyph name="chevron-right" size={16}/></button>}
+     </div></section>
+    </div>
+    <section className="v5-owned-profile-recent" data-pkr-v5-owned="profile-recent"><header><div><h2>Recent game records</h2><p>Select a session to inspect its saved figures</p></div><button type="button" className="link-action" onClick={()=>changeView('history')}>All history <PkrGlyph name="chevron-right" size={16}/></button></header>
+     {filtered.slice().sort((a,b)=>b.game.scheduled_at-a.game.scheduled_at).slice(0,4).map(row=><button type="button" key={row.game.id} className="profile-record" onClick={()=>openGame(row)}><span><strong>{fmtDate(row.game.scheduled_at)}</strong><small>{row.game.location||'Venue not recorded'}</small></span><span><small>Buy-ins</small><strong>{money(row.buyIn)}</strong></span><span><small>Cash-out</small><strong>{money(row.cashOut)}</strong></span><span><small>Net</small><strong data-tone={tone(row.net)}>{money(row.net,true)}</strong></span><PkrGlyph name="chevron-right" size={16}/></button>)}{!filtered.length&&<p>No saved records in this period.</p>}
+    </section>
    </>}
    {view==='financials'&&<>
-    <div className={styles.sectionHead}><h2 className={styles.sectionTitle}>Recorded game financials</h2><PeriodControl period={period} onChange={setPeriod}/></div>
+    <div className={styles.sectionHead}><h2 className={styles.sectionTitle}>Recorded game financials</h2></div>
     <div className={styles.profileMetrics}>
      <Metric label="Total buy-ins" value={money(totals.buyIn)} onClick={()=>changeView('history')}/><Metric label="Cash-outs" value={money(totals.cashOut)} onClick={()=>changeView('history')}/>
      <Metric label="Net result" value={money(totals.net,true)} tone={tone(totals.net)} onClick={()=>changeView('history')}/><Metric label="Buy-in count" value={totals.buyInCount??'—'} onClick={()=>changeView('history')}/>
@@ -96,7 +109,7 @@ function ProfileRoute(){
      {!current.complete&&<p className={styles.meta}>Monthly rows reflect available verified records only; they are not complete period totals.</p>}
     </WorkspaceSection>
    </>}
-   {view==='history'&&<WorkspaceSection title="Individual game records" detail={history.length+' records'} actions={<PeriodControl period={period} onChange={p=>{setPeriod(p);setMonth('');setLimit(25)}}/>}>
+   {view==='history'&&<WorkspaceSection title="Individual game records" detail={history.length+' records'}>
     <div className={styles.profileFilters}><label>Find a saved game<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setLimit(25)}} placeholder="Date, venue or result"/></label>
      <label>Month<select value={month} onChange={e=>{setMonth(e.target.value);setLimit(25)}}><option value="">All months</option>{profileMonths(filtered).map(g=><option key={g.label}>{g.label}</option>)}</select></label>
      {current.canExport&&<WorkspaceAction disabled={!current.complete||!filtered.length} onClick={exportRecords}>Export selected period CSV</WorkspaceAction>}

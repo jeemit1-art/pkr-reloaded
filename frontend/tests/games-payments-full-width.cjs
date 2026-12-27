@@ -10,7 +10,7 @@ const {BASE,API,room,createFixture,initialStorage}=require('../scripts/launch-fi
 
 const sizes=[390,768,1024,1280,1440,1668,2200];
 const routes=[
- {name:'games',url:'/events/'+room.id+'?tab=games',root:'.pkr-app.pkr-event',shell:'.pkr-app.pkr-event > .pkr-content',ready:'[data-testid="private-club-games"]'},
+ {name:'games',url:'/events/'+room.id+'?tab=games',root:'.pkr-app.pkr-event',shell:'.pkr-app.pkr-event > .v5-games-page-frame',ready:'[data-testid="private-club-games"]'},
  {name:'payments-overview',url:'/payments?room='+room.id,root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-gn-payments',ready:'[data-testid="private-club-cashier"]'},
  {name:'payments-ledger',url:'/payments?room='+room.id+'&paymentsView=ledger',root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-gn-payment-ledger',ready:'.pkr-gn-payment-ledger .pkr-vnext-insights'},
 ];
@@ -76,12 +76,12 @@ async function verify(engine){
       name==='payments-overview'?document.querySelector('.pkr-gn-payment-list'):null;
      const grid=cards?getComputedStyle(cards).gridTemplateColumns:'';
      return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,
-      bodyScroll:document.body.scrollWidth,root:rect,shell:inner,sidebar:sidebarBox,header:innerWidth<1100?bounds('.pkr-primary-mobile-utility'):null,
+      bodyScroll:document.body.scrollWidth,root:rect,shell:inner,sidebar:sidebarBox,header:innerWidth<=800?bounds('.pkr-primary-mobile-utility'):null,
       section,grid,cardCount:cards?.children.length||0,cardListWidth:cards?.getBoundingClientRect().width||0,
       cardRows:cards?[...cards.children].map(card=>{const box=card.getBoundingClientRect();return {width:box.width,left:box.left,right:box.right,scroll:card.scrollWidth,client:card.clientWidth}}):[]};
     },test);
     assert(metric.root&&metric.shell,'Missing '+test.name+' page structure at '+width);
-    if(width<1100)assert(metric.header&&metric.header.top>=-1&&metric.header.right>=width-3&&metric.root.top>=metric.header.bottom-1,'Content overlaps top navigation '+JSON.stringify(metric));else assert(metric.sidebar&&metric.root.left>=metric.sidebar.right-3,'Content overlaps desktop navigation '+JSON.stringify(metric));
+    if(width<=800)assert(metric.header&&metric.header.top>=-1&&metric.header.right>=width-3&&metric.root.top>=metric.header.bottom-1,'Content overlaps top navigation '+JSON.stringify(metric));else assert(metric.sidebar&&metric.root.left>=metric.sidebar.right-3,'Content overlaps desktop navigation '+JSON.stringify(metric));
     const available=metric.viewport-(metric.sidebar?.right||0);
     assert(metric.scrollWidth<=metric.viewport+4&&metric.bodyScroll<=metric.viewport+4,
      'Horizontal overflow in '+test.name+' '+engine.name()+' '+width+': '+JSON.stringify(metric));

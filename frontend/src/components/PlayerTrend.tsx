@@ -29,11 +29,11 @@ function CumulativeGraph({rows,compact=false}:{rows:ProfileRecord[];compact?:boo
  <polyline className="trend" points={points}/>{values.map((v,i)=><circle key={i} className="point" cx={x(i)} cy={y(v)} r={i===values.length-1?4.5:2.8}><title>{i?date(i)+': '+fmtSign(v):'Start: $0'}</title></circle>)}
  {idx.map((i,j)=><text key={i} x={x(i)} y={H-5} textAnchor={j===0?'start':j===idx.length-1?'end':'middle'}>{date(i)}</text>)}</svg>;
 }
-export default function PlayerTrend({rows,complete,period,onChange,onMonth,title='Performance over time',onOpenRecords}:{rows:ProfileRecord[];complete:boolean;period:Period;onChange:(p:Period)=>void;onMonth?:(month:string)=>void;title?:string;onOpenRecords?:()=>void}){
+export default function PlayerTrend({rows,complete,period,onChange,onMonth,title='Performance over time',onOpenRecords,showPeriod=true}:{rows:ProfileRecord[];complete:boolean;period:Period;onChange:(p:Period)=>void;onMonth?:(month:string)=>void;title?:string;onOpenRecords?:()=>void;showPeriod?:boolean}){
  const shown=filterPeriod(rows,period),groups=profileMonths(shown),net=shown.reduce((n,row)=>n+row.net,0);
  let running=0;const safe=Number.isSafeInteger(net)&&[...shown].sort((a,b)=>a.game.scheduled_at-b.game.scheduled_at).every(row=>Number.isSafeInteger(running+=row.net));
  return <section className={styles.chartPanel+' v5-chart-panel'} aria-label="Player performance chart">
- <header className="v5-chart-head"><div><h2>{title}</h2><p>Cumulative net · settled games only</p></div><PeriodControl period={period} onChange={onChange}/></header>
+ <header className="v5-chart-head"><div><h2>{title}</h2><p>Cumulative net · settled games only</p></div>{showPeriod&&<PeriodControl period={period} onChange={onChange}/>}</header>
  {!complete||!safe?<p className={styles.notice}>Verify linked game records before comparing overall results.</p>:!shown.length?<p className={styles.subtitle}>No settled games in this period.</p>:<>
  <div className="v5-chart-total"><strong data-tone={net<0?'loss':net>0?'gain':'neutral'}>{fmtSign(net)}</strong><span>{shown.length} reconciled saved games</span></div>
  <div className="v5-chart-visual"><CumulativeGraph rows={shown}/><CumulativeGraph rows={shown} compact/></div>

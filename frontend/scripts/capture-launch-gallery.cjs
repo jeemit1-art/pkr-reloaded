@@ -96,7 +96,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
   const paint=await page.evaluate(()=>{
    const ticket=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-feature]'),nav=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none');
    const sample=document.createElement('span');
-    sample.style.backgroundColor='var(--v5-nav)';
+    sample.style.backgroundColor=innerWidth<=800?'var(--v5-bg)':'var(--v5-nav)';
     sample.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';
     document.body.appendChild(sample);
     const expectedNav=getComputedStyle(sample).backgroundColor;
@@ -114,9 +114,9 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
    assert(paint.expectedGradient.startsWith('radial-gradient('),id+' reference gradient probe must be valid');
    assert.equal(paint.ticketImage,paint.expectedGradient,id+' approved V5 hero background '+JSON.stringify(paint));
    assert(await page.locator('[data-workspace="host-home"] .v5-hero .v5-table-art').isVisible(),id+' approved original table illustration is required');
-   assert.equal(paint.nav,'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
+   assert.equal(paint.nav,size.width<=800?'rgb(11, 13, 20)':'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
    assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
-   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<1100?Math.abs(paint.navWidth-size.width)<=3:paint.navWidth>=160&&paint.navWidth<=320,id+' responsive navigation width');
+   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<=800?Math.abs(paint.navWidth-size.width)<=3:Math.abs(paint.navWidth-(size.width>=1600?238:size.width<=1100?190:218))<=2,id+' responsive navigation width');
  }
  if(/^(mobile|tablet|desktop)-(command-centre|live-dashboard)$/.test(id)){
   const layers=await page.locator('.pkr-dual-hero').evaluate(node=>['::before','::after'].map(p=>{
@@ -187,7 +187,7 @@ async function captureApp(browser){
    if(label==='mobile'||label==='desktop')items.push(
     {id:prefix+'games',title:'Game sessions',category:'Planning & club',route:'/events/'+room.id+'?tab=games',ready:'[data-testid="private-club-games"]'},
     {id:prefix+'calendar',title:'Calendar and schedule',category:'Planning & club',route:'/schedule?room='+room.id,ready:'.pkr-schedule-game'},
-    {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'.pkr-game-summary'},
+    {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'[data-pkr-v5-owned="game-detail"] .summary-strip'},
     {id:prefix+'rsvp',title:'RSVP board and seat selection',category:'Planning & club',route:'/games/'+upcoming.id+'/rsvp',ready:'.pkr-guest-options'},
     {id:prefix+'sharing',title:'Live RSVPs and WhatsApp sharing',category:'Planning & club',route:'/events/'+room.id+'?tab=night&game='+upcoming.id,ready:'[data-testid="game-night-hub"] [aria-label="Live RSVP totals"]'},
     {id:prefix+'players',title:'Player profiles and membership',category:'Players & access',route:'/events/'+room.id+'?tab=members',ready:'[data-testid="member-roster"]'},
@@ -330,7 +330,7 @@ async function captureMemberTable(browser){
       return {count:cards.length,overflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)>innerWidth+3,
        overlap:rects.some((a,i)=>rects.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)),
        clipped:cards.some(c=>c.scrollWidth>c.clientWidth+2),
-       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline)').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
+       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline),[data-pkr-inbox-slot] [data-pkr-v5-owned="inbox-button"]').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
      });
      assert.equal(checks.count,game.seats);assert.equal(checks.overflow,false,label+' '+mode+' overflow');assert.equal(checks.overlap,false,label+' '+mode+' seat overlap');assert.equal(checks.clipped,false,label+' '+mode+' card content clipped');assert.equal(checks.floating,0);assert.equal(checks.hostControls,false);
     }
@@ -394,7 +394,7 @@ async function captureRoleSurfaces(browser){
     const result=page.getByTestId('pkr-shared-results');
     await result.waitFor();
     await result.getByText('Recorded buy-ins',{exact:true}).waitFor();
-    assert.equal(await result.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
+    assert.equal(await result.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
     if(role==='member')assert.equal(await result.getByRole('button',{name:'Mark paid',exact:true}).count(),0);
     await snapshot(page,'role-'+role+'-'+label+'-results','Shared saved results','Role consistency',size,{fullPage:true});
     fixture.state.unavailablePath=resultPath;
@@ -413,11 +413,11 @@ async function captureRoleSurfaces(browser){
   try{
    await page.goto(BASE+'/invite/launch-invite',{waitUntil:'domcontentloaded'});
    await page.getByRole('link',{name:'Continue with Google'}).waitFor();
-   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
    await snapshot(page,'role-'+label+'-invite','Private invitation','Role consistency',size,{fullPage:true});
    await page.goto(BASE+'/phone-invite/launch-phone-invite',{waitUntil:'domcontentloaded'});
    await page.getByRole('heading',{name:room.name}).waitFor();
-   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-app-wordmark.svg');
+   assert.equal(await page.locator('.pkr-entry-brand img').getAttribute('src'),'/brand/pkr-powerplay-wordmark-compact.svg');
    await snapshot(page,'role-'+label+'-phone-invite','Host-approved invitation','Role consistency',size,{fullPage:true});
    assert.deepEqual(errors,[]);
   }catch(error){manifest.errors.push(label+' invitations: '+error.stack);}

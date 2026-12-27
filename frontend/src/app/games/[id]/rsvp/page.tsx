@@ -4,13 +4,14 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {useParams,useRouter} from 'next/navigation';
 import {api,type RsvpBoardData,type RsvpReplyChoice} from '@/lib/api';
 import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
+import PkrGlyph from '@/components/PkrGlyph';
 import {useGameHostRole} from '@/lib/use-game-host-role';
 import {canUsePush,isPWAInstalled,subscribePush} from '@/lib/push';
 import {playPkrSound} from '@/lib/sounds';
 import {defaultRsvpReplies,getRsvpReplies,rsvpChoices,rsvpChoiceLabel,rsvpChoiceStatus} from '@/lib/rsvp-choices';
 
 const guestKey=(id:string)=>'pkr:rsvp:v2:'+id;
-const gameDate=(t:number)=>new Date(t*1000).toLocaleString('en-AU',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
+const gameDate=(t:number)=>new Date(t*1000).toLocaleString('en-AU',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 type SavedGuest={id:string;token:string;name:string};
 
 export default function RsvpPage(){
@@ -213,16 +214,17 @@ export default function RsvpPage(){
       <span className="pkr-guest-top-right"><span className="pkr-guest-pulse"/> Live RSVP board</span>
     </header>
     <main className="pkr-guest-shell">
-      <section className="pkr-guest-hero">
-        <span className="pkr-guest-kicker">Game invitation</span>
+      <section className="pkr-guest-hero v5-owned-rsvp-head" data-pkr-v5-owned="rsvp-head">
+        <button className="v5-back" type="button" onClick={()=>router.push('/games/'+encodeURIComponent(id))}>‹ Back to game details</button>
+        <span className="pkr-guest-kicker">Scheduled session · Attendance</span>
         <h1>{board.event.name}</h1>
-        <div className="pkr-guest-subtitle"><span>◷ {gameDate(board.game.scheduled_at)}</span>
-          {board.game.location&&<span>⌖ {board.game.location}</span>}</div>
-        <div className="pkr-guest-stats">
-          <div><strong>{attending.length}</strong><span>Coming</span></div>
-          <div><strong>{board.guests.filter(r=>r.status==='maybe').length}</strong><span>Maybe</span></div>
-          <div><strong>{board.guests.filter(r=>r.status==='no').length}</strong><span>Not coming</span></div>
-          <div><strong>{Math.max(0,board.game.seats-unavailable.size-(guest?.id&&mySummary?.status==='yes'&&mySummary.seat_number&&!unavailable.has(mySummary.seat_number)?1:0))}</strong><span>Seats available</span></div>
+        <div className="pkr-guest-subtitle"><span><PkrGlyph name="schedule" size={16}/> {gameDate(board.game.scheduled_at)}</span>
+          {board.game.location&&<span><PkrGlyph name="map-pin" size={16}/> {board.game.location}</span>}</div>
+        <div className="pkr-guest-stats summary-strip">
+          <div><span>Confirmed</span><strong>{attending.length} / {board.game.seats}</strong><small>Attendance</small></div>
+          <div><span>Maybe</span><strong>{board.guests.filter(r=>r.status==='maybe').length}</strong><small>Unconfirmed</small></div>
+          <div><span>Not coming</span><strong>{board.guests.filter(r=>r.status==='no').length}</strong><small>Out</small></div>
+          <div><span>Seats available</span><strong>{Math.max(0,board.game.seats-unavailable.size-(guest?.id&&mySummary?.status==='yes'&&mySummary.seat_number&&!unavailable.has(mySummary.seat_number)?1:0))}</strong><small>Unreserved seats</small></div>
         </div>
       </section>
       {roleError&&<p role="alert" className="pkr-guest-message">Host permissions could not be verified. <button type="button" className="pkr-guest-outline" onClick={retryRole}>Retry permissions</button></p>}
@@ -234,8 +236,8 @@ export default function RsvpPage(){
           {board.game.status==='active'&&<button className="pkr-guest-button" type="button" onClick={()=>router.push('/games/'+encodeURIComponent(id)+'/play')}>Open Table</button>}
           <button className="pkr-guest-outline" type="button" onClick={()=>router.push('/games/'+encodeURIComponent(id))}>Game details</button>
         </section>}
-      <div className="pkr-guest-grid">
-        <section className="pkr-guest-card">
+      <div className="pkr-guest-grid v5-rsvp-layout">
+        <section className="pkr-guest-card v5-owned-rsvp-response" data-pkr-v5-owned="rsvp-response">
           <div className="pkr-guest-card-head">
             <span className="pkr-guest-kicker">Your response</span>
             <h2>{guest?'Update your RSVP':'Respond to invitation'}</h2>
@@ -259,20 +261,16 @@ export default function RsvpPage(){
               <div><div className="pkr-guest-label">Pick a seat</div><p>Optional — decide on the night if you prefer.</p></div>
               <button className="pkr-guest-clear" disabled={closed} type="button" onClick={()=>setSeat(null)}>No preference</button>
             </div>
-            <div className={'pkr-guest-seats '+(board.game.seats<=12?'pkr-guest-seat-map':'pkr-guest-seat-grid')} aria-label="Available seating">
-              {board.game.seats<=12&&<div className="pkr-guest-felt" aria-hidden="true"><span>♠</span><strong>PKR</strong></div>}
+            <div className="pkr-guest-seats pkr-guest-seat-grid v5-seatplan" aria-label="Available seating">
               {Array.from({length:board.game.seats},(_,i)=>{
                 const n=i+1,taken=unavailable.get(n),selected=seat===n;
-                const a=(i/board.game.seats)*Math.PI*2-Math.PI/2;
-                const position=board.game.seats<=12?{left:(50+39*Math.cos(a))+'%',top:(50+40*Math.sin(a))+'%'}:undefined;
                 return <button key={n} type="button" disabled={closed||Boolean(taken)} aria-pressed={selected}
-                  className={'pkr-guest-seat '+(taken?'taken':selected?'selected':'')}
-                  style={position}
+                  className={'pkr-guest-seat v5-plan-seat '+(taken?'taken occupied':selected?'selected':'')}
                   title={taken?'Reserved by '+taken:'Select seat '+n}
                   aria-label={'Seat '+n+(taken?', reserved by '+taken:selected?', selected':', available')}
                   onClick={()=>setSeat(selected?null:n)}>
-                  <strong>{n}</strong>
-                  <span>{taken?(taken.length>9?taken.slice(0,8)+'…':taken):selected?'Yours':'Open'}</span>
+                  <span className="seat-avatar" aria-hidden="true">{taken?taken.charAt(0).toUpperCase():selected?<PkrGlyph name="check" size={15}/>:<PkrGlyph name="user-add" size={15}/>}</span>
+                  <span><small>Seat {n}</small><strong>{taken|| (selected?'Yours':'Available')}</strong></span>
                 </button>;
               })}
             </div>
@@ -287,7 +285,7 @@ export default function RsvpPage(){
           {guest&&<p className="pkr-guest-footnote">A private edit key is stored on this device. Keep this browser data to change your response later.</p>}
         </section>
         <aside className="pkr-guest-right">
-          <section className="pkr-guest-card">
+          <section className="pkr-guest-card v5-owned-rsvp-people" data-pkr-v5-owned="rsvp-people">
             <div className="pkr-guest-card-head"><span className="pkr-guest-kicker">Attendance</span>
               <h2>Player responses</h2><p>Refreshes automatically while this page is open.</p></div>
             {board.guests.length===0&&<p className="pkr-guest-none">No responses yet. Share the link only with members of this group.</p>}

@@ -9,7 +9,7 @@ const room=read('src/app/events/[id]/page.tsx');
 const css=read('src/app/pkr-night-is-on.css');
 assert.doesNotThrow(()=>postcss.parse(css));
 assert(room.includes('<PrivateClubGamesLobby'),'Main Games tab must render redesigned lobby');
-for(const name of ['WorkspaceHeading','p.navigation','styles.session','StartGameButton','styles.manage',"p.view==='current'"]){
+for(const name of ['data-pkr-workspace-heading','p.navigation','data-pkr-session','StartGameButton','data-pkr-manage-game',"p.view==='current'"]){
  assert(games.includes(name),'Missing interactive game-night component '+name);
 }
 assert(room.includes("useState<'current'|'history'>('current')")&&room.includes("url.searchParams.set('gamesView','history')"),'Current and history views must be stateful');

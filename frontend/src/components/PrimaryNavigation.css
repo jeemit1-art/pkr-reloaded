@@ -13,9 +13,9 @@
 .pkr-primary-sidebar-footer button.active{border-color:#c9a84c;background:#173d2b}
 .pkr-primary-sidebar-footer span{font-size:10px;color:#a1b2a7;letter-spacing:.08em;text-align:center}
 .pkr-primary-mobile-utility{display:none}
-@media(min-width:1100px){
- body:has(.pkr-primary-sidebar)>.pkr-primary-page,body:has(.pkr-primary-sidebar)>.pkr-vnext-insights{margin-left:218px}
- body:has(.pkr-primary-sidebar)>.pkr-account-page{margin-left:218px}
+@media(min-width:801px){
+ body:has(.pkr-primary-sidebar)>.pkr-primary-page,body:has(.pkr-primary-sidebar)>.pkr-vnext-insights{margin-left:var(--pkr-v5-side-width)}
+ body:has(.pkr-primary-sidebar)>.pkr-account-page{margin-left:var(--pkr-v5-side-width)}
  .pkr-primary-sidebar .pkr-persistent-room{margin-inline:3px}
 }
 @media(max-width:1099px){

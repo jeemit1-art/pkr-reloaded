@@ -13,7 +13,8 @@ type ScrollTarget={href:string;position:PageScrollPosition;hash:string;expires:n
  * It preserves native APIs and stores only per-tab scroll offsets by entry ID. */
 export function installPageScrollController(initialPathname:string){
   const root=document.documentElement,body=document.body;
-  const mobile=window.matchMedia('(max-width: 1099px)');
+  const mobile=window.matchMedia('(max-width: 800px)');
+  let resumedHref:string|null=null;
   const positions=loadPageScrollPositions();
   let entry:PageScrollEntry|null=null;
   let active=false;
@@ -120,16 +121,33 @@ export function installPageScrollController(initialPathname:string){
     syncEntry();
     if(enabled&&!active){
       // Capture before changing the CSS scroll surface. Do not infer a device inset.
+      const restoreFocus=resumedHref===href()&&!pending;
+      resumedHref=null;
       const position=pending?.href===href()?pending.position:nativePosition();
       previousRestoration=window.history.scrollRestoration;
       window.history.scrollRestoration='manual';
       active=true;root.classList.add(CONTAINED_SCROLL_CLASS);
       window.scrollTo({left:0,top:0,behavior:'instant'});
       body.scrollTo({...position,behavior:'instant'});lastPosition=bodyPosition();
+      // Restore focus visibility only when returning to the same installed route.
+      // A deliberate navigation, hash target, history traversal or modal wins.
+      if(restoreFocus){
+        const focused=document.activeElement;
+        if(typeof HTMLElement!=='undefined'&&focused instanceof HTMLElement&&focused.matches('button,a,input,select,textarea,[tabindex]')&&!focused.closest('dialog,.pkr-primary-mobile-utility,.pkr-universal-bottom-nav')&&!document.querySelector('dialog[open]')){
+          const r=focused.getBoundingClientRect(),top=(header?.getBoundingClientRect().bottom||0)+12;
+          const footer=document.querySelector<HTMLElement>('.pkr-universal-bottom-nav');
+          const bottom=(footer?.getBoundingClientRect().top||window.innerHeight)-12;
+          if(r.height>0&&r.height<=bottom-top&&(r.top<top||r.bottom>bottom)){
+            body.scrollBy({top:r.top<top?r.top-top:r.bottom-bottom,behavior:'instant'});
+            window.scrollTo({left:0,top:0,behavior:'instant'});lastPosition=bodyPosition();saveMemory();
+          }
+        }
+      }
     }else if(!enabled&&active){
       // A media-query change may already have reset body.scrollTop. Its last
       // scroll event gives us the offset from before CSS switched surfaces.
       const position=pending?.href===href()?pending.position:lastPosition;
+      resumedHref=entry?.href===href()?href():null;
       active=false;root.classList.remove(CONTAINED_SCROLL_CLASS);
       window.history.scrollRestoration=previousRestoration;
       window.scrollTo({...position,behavior:'instant'});lastPosition=nativePosition();

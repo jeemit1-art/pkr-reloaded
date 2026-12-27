@@ -1,4 +1,5 @@
 'use strict';
+const {openCompleteOverview}=require('./v5-home-navigation.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const {BASE,API,FIXED_TIME,room,user,initialStorage,createFixture,upcoming,settled,liveGame,transfersFor}=require('../scripts/launch-fixture.cjs');
 const wait=(p,ms=10000)=>p.waitFor({state:'visible',timeout:ms});
@@ -41,7 +42,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
   const page=await ctx.newPage();page.setDefaultTimeout(10000);await page.clock.setFixedTime(new Date(FIXED_TIME));
   async function geometry(){const metrics=await page.evaluate(()=>Array.from(document.querySelectorAll('.pkr-smart')).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({w:e.clientWidth,scroll:e.scrollWidth})));assert(metrics.length);for(const m of metrics)assert(m.scroll<=m.w+5,JSON.stringify(m));}
   try{
-   await page.goto(BASE+'/dashboard?home=night');const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
+   await page.goto(BASE+'/dashboard?home=night');await wait(page.getByTestId('private-club-host-home'));await openCompleteOverview(page);const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
    const shortcut=page.getByRole('navigation',{name:'Host workspace shortcuts'});
    await wait(shortcut);await shortcut.getByRole('button',{name:'Host action centre',exact:true}).click();
    await wait(assistant.getByRole('button',{name:'Hide actions'}));await assistant.getByRole('button',{name:'Hide actions'}).click();
@@ -77,7 +78,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    await dialog.locator('details').filter({hasText:'Game templates'}).locator('summary').click();
    const templates=dialog.getByRole('region',{name:'Reusable game templates'});await wait(templates);
    const venue=dialog.getByPlaceholder("e.g. Mike's place");await venue.fill('Example venue');await templates.getByPlaceholder('e.g. Friday cash game').fill('Friday template');await templates.getByRole('button',{name:'Save template'}).click();await visibleText(templates,/Template saved/);await venue.fill('Changed venue');await templates.getByRole('button',{name:'Apply',exact:true}).click();assert.equal(await venue.inputValue(),'Example venue');
-   await page.goto(BASE+'/games/'+settled[0].id);const recap=page.getByTestId('game-night-recap');await wait(recap);await visibleText(recap,/Saved results are reconciled/);await recap.getByRole('button',{name:/Hand records/}).click();await wait(recap.getByText('1 non-voided hand records · 1 voided. Only recorded hands are counted.'));await recap.getByRole('button',{name:'Recorded activity',exact:true}).click();await visibleText(recap,/Session created|Player result saved|RSVP record/);await geometry();
+   await page.goto(BASE+'/games/'+settled[0].id);await page.getByRole('navigation',{name:'Game record sections'}).getByRole('button',{name:'Activity',exact:true}).click();const recap=page.getByTestId('game-night-recap');await wait(recap);await visibleText(recap,/Saved results are reconciled/);await recap.getByRole('button',{name:/Hand records/}).click();await wait(recap.getByText('1 non-voided hand records · 1 voided. Only recorded hands are counted.'));await recap.getByRole('button',{name:'Recorded activity',exact:true}).click();await visibleText(recap,/Session created|Player result saved|RSVP record/);await geometry();
    const changes=recap.getByLabel('Host change history');await changes.getByRole('button',{name:'View changes'}).click();await wait(changes.getByText('Example A · revision 1'));await changes.getByRole('button',{name:'Payment events'}).click();await wait(changes.getByText(/payer_claimed → paid · Example Host/));await changes.getByRole('button',{name:'Who changed what'}).click();await wait(changes.getByText(/Example Host · game players · update/));await visibleText(changes,/Recorded in: \$50 → \$75/);await changes.getByRole('button',{name:'Hide history'}).click();
    await recap.getByRole('button',{name:/Saved game transfers/}).click();const records=page.locator('dialog.pkr-record-dialog[open]');await wait(records);await wait(records.locator('.pkr-record-row').first());assert.equal(await records.locator('.pkr-record-row').count(),transfersFor(settled[0]).length);
    if(theme==='dark'&&width===390){
@@ -85,7 +86,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
     await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await wait(sync.getByText('Recovery needed',{exact:true}));
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));await wait(sync.getByText('No queued changes',{exact:true}));live=false;
    }
-   fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
+   fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');await wait(page.getByTestId('private-club-player-home'));await openCompleteOverview(page);const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
    const performance=page.getByRole('region',{name:'My game performance'});await performance.getByRole('button',{name:'Explore results'}).click();await wait(performance.getByText('Verified games'));assert.equal(await performance.locator('.pkr-smart-record-row').count(),5);await performance.getByRole('button',{name:'Last 10 games'}).click();await wait(performance.locator('.pkr-smart-record-row').nth(9));assert.equal(await performance.locator('.pkr-smart-record-row').count(),10);await geometry();
    await page.goto(BASE+'/events/'+room.id+'?tab=games');await wait(page.getByTestId('private-club-games'));assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0);
    assert.equal(await page.locator('#pkr-host-tools-disclosure').count(),0,'Member must not receive host-only controls');

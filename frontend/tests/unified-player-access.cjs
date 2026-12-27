@@ -1,4 +1,5 @@
 'use strict';
+const {openCompleteOverview}=require('./v5-home-navigation.cjs');
 // Synthetic browser-only regression. Never calls a production Worker, stores
 // personal information or grants private-group membership from a room URL.
 const assert=require('node:assert/strict');
@@ -32,6 +33,8 @@ async function run(engine){
         let data={},status=200;
         if(method==='POST'&&p==='/auth/device-session/start')data={refresh_token:'b'.repeat(64),expires_in:45*86400};
         else if(method==='GET'&&p==='/notifications')data={available:false,items:[],unread:0};
+        else if(method==='GET'&&p==='/notifications/preferences')data={available:false,preferences:[]};
+        else if(method==='GET'&&p==='/notifications/quiet-hours')data={available:false,quiet:null};
         else if(method==='GET'&&p==='/auth/me')data=member;
         else if(method==='GET'&&p==='/events')data=authorised?[firstRoom,secondRoom]:[firstRoom];
         else if(method==='GET'&&p==='/events/room-one')data={...firstRoom,members:[]};
@@ -81,6 +84,7 @@ async function run(engine){
       if(authorised){
         // Target the actual player dashboard; the mobile-hidden desktop sidebar also has this text.
         await page.locator('[data-testid="player-dashboard"]').getByText('Second Test Club',{exact:false}).first().waitFor({state:'visible'});
+        await openCompleteOverview(page);
         await page.locator('[data-testid="unified-player-rsvp"]').waitFor();
         await page.getByText('My payments',{exact:true}).first().waitFor();
         await page.getByRole('button',{name:'Results',exact:true}).first().waitFor();
@@ -102,6 +106,7 @@ async function run(engine){
         assert.equal(await page.evaluate(()=>Boolean(localStorage.getItem('pkr:instant:rsvp:upcoming-two'))),true);
         await page.goto(BASE+'/instant?room=room-two',{waitUntil:'domcontentloaded'});
         await page.waitForURL('**/dashboard*');
+        await page.getByTestId('private-club-player-home').waitFor();await openCompleteOverview(page);
         await page.locator('[data-testid="player-rsvp-open"]').click();
         await page.getByRole('button',{name:'Update my RSVP'}).waitFor();
         await page.getByRole('button',{name:'Not coming'}).click();

@@ -31,12 +31,23 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
    const home=page.getByTestId(role==='host'?'private-club-host-home':'private-club-player-home');await home.waitFor();
    await home.getByRole('heading',{name:'Game night',exact:true}).waitFor();await home.locator('.v5-table-art').waitFor();
-   const nav=page.locator(width>=1100?'.v5-side nav':'.v5-bottomnav');await nav.waitFor();
+   const nav=page.locator(width>800?'.v5-side nav':'.v5-bottomnav');await nav.waitFor();
    for(const name of ['Home','Games','Players','Results','Payments'])assert(await nav.getByRole('button',{name,exact:true}).isVisible(),name+' missing');
-   const shell=await page.locator(width>=1100?'.v5-side':'.v5-mobile-topbar').evaluate(e=>({width:e.getBoundingClientRect().width,background:getComputedStyle(e).backgroundColor}));
-   assert.equal(shell.background,theme==='dark'?'rgb(14, 20, 32)':'rgb(255, 255, 255)','Reference shell colour');
-   if(width>=1100){assert(Math.abs(shell.width-218)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');assert(Math.abs(top.x-218)<=2&&top.y>=-1&&top.y<=2&&Math.abs(top.x+top.width-width)<=3,'Reference top bar geometry');const h=await box('[data-workspace="'+(role==='host'?'host':'player')+'-home"] [data-pkr-workspace-heading]');assert(h.y>=top.y+top.height-2,'Reference desktop content must not sit behind header');}
-   const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>=1100);
+   const shell=await page.locator(width>800?'.v5-side':'.v5-mobile-topbar').evaluate(e=>({width:e.getBoundingClientRect().width,background:getComputedStyle(e).backgroundColor}));
+   assert.equal(shell.background,width<=800?(theme==='dark'?'rgb(11, 13, 20)':'rgb(245, 243, 236)'):(theme==='dark'?'rgb(14, 20, 32)':'rgb(255, 255, 255)'),'Reference shell colour');
+   if(width>800){const sideWidth=width>=1600?238:width<=1100?190:218;assert(Math.abs(shell.width-sideWidth)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');assert(Math.abs(top.x-sideWidth)<=2&&top.y>=-1&&top.y<=2&&Math.abs(top.x+top.width-width)<=3,'Reference top bar geometry');const h=await box('[data-workspace="'+(role==='host'?'host':'player')+'-home"] [data-pkr-workspace-heading]');assert(h.y>=top.y+top.height-2,'Reference desktop content must not sit behind header');}
+   const controls=await page.locator(width>800?'.v5-desktop-topbar':'.v5-mobile-topbar').evaluate(header=>{const bounds=header.getBoundingClientRect();return [...header.querySelectorAll('button,select')].filter(el=>el.getBoundingClientRect().width>0).map(el=>{const r=el.getBoundingClientRect();return {name:el.getAttribute('aria-label'),inside:r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1}})});
+   assert(controls.every(c=>c.inside),'Every actual header action must be inside its frame: '+JSON.stringify(controls));
+   const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>1100);
+   if(await home.getAttribute('data-pkr-v5-owned')==='home'){
+    const measure=await home.evaluate(e=>{const hero=e.querySelector('.hero'),heading=e.querySelector('.page-head');const box=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return {hero:box(hero),heading:box(heading),gap:parseFloat(getComputedStyle(e).rowGap),headActions:heading.querySelectorAll('button').length,sections:[...e.children].map(x=>x.className),owned:!!e.closest('[data-pkr-v5-owned]')};});
+    assert.equal(measure.headActions,1,'Approved Home has one primary heading action');
+    assert.equal(measure.gap,width<=1100?23:26,'Approved Home section gap');
+    assert(Math.abs(measure.hero.y-measure.heading.bottom-measure.gap)<=2,'No inserted banners or controls between the heading and hero in normal fixture state');
+    assert(measure.hero.y<=(width<=800?206:247),'Hero must remain in the approved first viewport, allowing up to 20px for different fixture text');
+    assert.equal(await home.locator('.v5-summary-strip>button').count(),4,'Both role summaries retain four real record actions');
+    assert.equal(await page.locator('nav[aria-label="Host workspace shortcuts"]:visible').count(),0,'Legacy host shortcuts belong in full overview');
+   }
    const heroPaint=await home.locator('.v5-hero').evaluate(el=>{const probe=document.createElement('span');probe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';document.body.appendChild(probe);const actual=getComputedStyle(el).backgroundImage,expected=getComputedStyle(probe).backgroundImage;probe.remove();return {actual,expected}});
    assert(heroPaint.expected.startsWith('radial-gradient('),'Approved reference gradient must parse');
    assert.equal(heroPaint.actual,heroPaint.expected,'Reference Home hero paint '+JSON.stringify(heroPaint));
@@ -46,8 +57,17 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    const games=page.getByTestId('private-club-games');await games.waitFor();
    const live=games.getByTestId('session-'+liveGame.id),next=games.getByTestId('session-'+upcoming.id);await live.waitFor();await next.waitFor();
    assert(await live.locator('.v5-session-art svg').isVisible());assert(await live.getByRole('button',{name:role==='host'?'Open live table':'Watch live',exact:true}).isVisible());
-   assert.equal(await next.getByTestId('start-game-'+upcoming.id).count(),role==='host'?1:0);await snap('games');
-   await page.goto(BASE+'/schedule?room='+room.id,{waitUntil:'domcontentloaded'});const cal=page.getByRole('region',{name:'Monthly game calendar'});await cal.waitFor();assert.equal(await cal.locator('.v5-calendar-label').count(),7);const days=await cal.locator('.v5-calendar-grid>button').count();assert(days>=28&&days<=31);await cal.getByRole('button',{name:'Next month',exact:true}).click();await cal.getByRole('button',{name:'Previous month',exact:true}).click();await cal.locator('.v5-calendar-grid>button').first().click();await cal.getByRole('button',{name:/Clear selected date/}).click();await snap('calendar');
+   assert.equal(await next.getByTestId('start-game-'+upcoming.id).count(),role==='host'?1:0);
+   const gamesGeometry=await games.evaluate(root=>{const frame=root.closest('.v5-games-page-frame'),owned=root.querySelector('.v5-owned-games'),head=owned.querySelector('.page-head'),feature=owned.querySelector('.hero');const rect=e=>e.getBoundingClientRect();const fr=rect(frame),r=rect(owned),h=rect(head),a=rect(feature),style=getComputedStyle(frame);return {frame:{x:fr.x,width:fr.width},content:{x:r.x,width:r.width},heading:h.width,feature:a.width,padding:parseFloat(style.paddingLeft),headerCount:document.querySelectorAll('.pkr-app.pkr-event>.pkr-topbar').length,font:getComputedStyle(owned).fontFamily,overflow:document.documentElement.scrollWidth-innerWidth}});
+   const expectedFrame=Math.min(width-(width<=800?0:width>=1600?238:width<=1100?190:218),1440),expectedContent=expectedFrame-2*(width<=360?14:width<=800?19:width<=1100?24:width>=1600?45:35);
+   assert(Math.abs(gamesGeometry.frame.width-expectedFrame)<=3,'Approved Games frame width '+JSON.stringify(gamesGeometry));
+   assert(Math.abs(gamesGeometry.content.width-expectedContent)<=3,'Approved Games content width '+JSON.stringify(gamesGeometry));
+   assert(Math.abs(gamesGeometry.heading-gamesGeometry.content.width)<=2&&Math.abs(gamesGeometry.feature-gamesGeometry.content.width)<=2,'Heading and feature occupy the approved full width');
+   assert.equal(gamesGeometry.headerCount,0,'No duplicate club header');
+   assert(gamesGeometry.overflow<=3);
+   await snap('games');
+   await page.goto(BASE+'/schedule?room='+room.id,{waitUntil:'domcontentloaded'});const cal=page.getByRole('region',{name:'Monthly game calendar'});await cal.waitFor();
+   const calendarOrder=await cal.evaluate(el=>{const r=e=>e.getBoundingClientRect(),head=document.querySelector('.v5-schedule-frame .page-head'),tabs=document.querySelector('.v5-schedule-frame .v5-owned-tabs'),filters=document.querySelector('.pkr-schedule-toolbar');return r(head).bottom<=r(tabs).top+2&&r(tabs).bottom<=r(el).top+2&&r(el).bottom<=r(filters).top+2});assert(calendarOrder,'Approved Calendar order');assert.equal(await cal.locator('.v5-calendar-label').count(),7);const days=await cal.locator('.v5-calendar-grid>button').count();assert(days>=28&&days<=31);await cal.getByRole('button',{name:'Next month',exact:true}).click();await cal.getByRole('button',{name:'Previous month',exact:true}).click();await cal.locator('.v5-calendar-grid>button').first().click();await cal.getByRole('button',{name:/Clear selected date/}).click();await snap('calendar');
    await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
    await page.locator('[aria-label="Saved result totals"]').waitFor();await page.getByRole('heading',{name:'Club leaderboard',exact:true}).waitFor();
    await page.waitForFunction(()=>document.querySelector('[aria-label="Saved result totals"]>button:nth-child(2)>strong')?.textContent?.includes('$'));
@@ -58,7 +78,9 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    await page.locator('.v5-performance-svg:visible').waitFor();await snap('results');
    await page.getByRole('button',{name:'Standings',exact:true}).click();await page.getByRole('searchbox',{name:'Search results by player'}).fill('Jordan Lee');await page.getByRole('button',{name:/Jordan Lee/}).first().waitFor();assert.equal(await page.locator('[data-pkr-results-player="true"]').count(),1);
    await page.getByRole('button',{name:/Jordan Lee/}).first().click();await page.locator('.v5-player-profile').waitFor();await page.getByRole('heading',{name:'Jordan Lee',exact:true}).waitFor();await snap('profile');
-   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.v5-balance-feature').waitFor();await page.getByRole('button',{name:'View ledger →',exact:true}).waitFor();await snap('payments');await page.getByRole('button',{name:'View ledger →',exact:true}).click();await page.locator('[data-payment-section="ledger"]').waitFor();
+   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.v5-balance-feature').waitFor();await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
+   const paymentOrder=await page.locator('.v5-owned-payment-summary').evaluate(el=>{const r=e=>e.getBoundingClientRect(),head=el.querySelector('.page-head'),scope=el.querySelector('.v5-payment-scope-row'),balance=el.querySelector('.v5-owned-balance'),metrics=el.querySelector('.pkr-gn-payment-totals'),tabs=document.querySelector('[data-pkr-v5-owned="payment-tabs"]');return metrics.querySelectorAll('button').length===4&&r(head).bottom<=r(scope).top+2&&r(scope).bottom<=r(balance).top+2&&r(balance).bottom<=r(metrics).top+2&&r(metrics).bottom<=r(tabs).top+2});assert(paymentOrder,'Approved Payments order and four metrics');
+   await snap('payments');await page.getByRole('button',{name:'View ledger →',exact:true}).click();await page.getByRole('group',{name:'Payment records'}).getByRole('button',{name:'Ledger',exact:true,pressed:true}).waitFor();await page.getByRole('button',{name:'Reconciliation',exact:true}).click();await page.locator('[data-payment-section="ledger"]').waitFor();
    await page.goto(BASE+'/events/'+room.id+'?tab=members',{waitUntil:'domcontentloaded'});
    await page.locator('.v5-players').waitFor();
    if(role==='host'){
@@ -67,7 +89,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
     await snap('invitation-form');await form.getByRole('button',{name:'Close invitation'}).click();await page.getByRole('heading',{name:'Invitation activity'}).waitFor();await snap('invitation-centre');
    }else assert.equal(await page.getByRole('button',{name:'New player invitation',exact:true}).count(),0,'Players must not gain host invitation controls');
    assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);assert.equal(fixture.state.writes.length,0);
-   reports.push({label,shell,arrangement,pass:true});console.log('PASS '+label);
+   reports.push({label,shell,arrangement,gamesGeometry,pass:true});console.log('PASS '+label);
   }catch(e){failures.push(label+': '+e.message);reports.push({label,error:e.message,pass:false});await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{})}
   finally{await ctx.close()}
  }}finally{await browser.close();fs.writeFileSync(out+'/measurements.json',JSON.stringify(reports,null,2))}

@@ -11,7 +11,7 @@ export function MemberCard({room,member,viewer,refreshKey}:{room:Room;member:Roo
 
  const manager=room.role==='host'||room.role==='cohost',editable=manager||viewer===member.id;
  const [saved,setSaved]=useState<Profile>(),[draft,setDraft]=useState<Profile>(),[note,setNote]=useState(''),[busy,setBusy]=useState(false);
- const [history,setHistory]=useState(false),[editing,setEditing]=useState(false);
+ const [editing,setEditing]=useState(false);
  const live=useRef(false),lock=useRef(false);
  async function read(){return unpackProfile((await profiles(room.id)).profiles,member.id)}
  async function update(save:boolean){
@@ -42,10 +42,7 @@ export function MemberCard({room,member,viewer,refreshKey}:{room:Room;member:Roo
   {busy&&<ActivityIndicator/>}
   {!!note&&<Text accessibilityRole="alert" style={{color:palette.ink}}>{note}</Text>}
   {!saved&&!busy&&<Action label="Reload profile" secondary onPress={()=>void update(false)}/>}
-  {saved&&<View style={{flexDirection:'row',alignItems:'center',gap:10}}>
-   {saved.avatar_data?<Image source={{uri:saved.avatar_data}} style={{width:52,height:52,borderRadius:26}}/>:<Text style={{fontSize:30,color:palette.ink}}>{saved.avatar_emoji||'♠'}</Text>}
-   <Text style={{fontSize:18,fontWeight:'800',color:palette.ink,flexShrink:1}}>{saved.screen_name||member.name}</Text>
-  </View>}
+  {!editing&&<ResultsWorkspace key={room.id+':'+member.id} roomId={room.id} memberId={member.id} refreshKey={refreshKey} player={saved?.screen_name||member.name} identity={{viewerId:viewer,club:room.name,role:member.role==='host'?'Host':member.role==='cohost'?'Co-host':'Player',avatarUrl:saved?.avatar_data||(!saved?.avatar_emoji?member.avatar_url:null),avatarEmoji:saved?.avatar_emoji}}/>}
   {editable&&saved&&draft&&(editing?<View style={{gap:10}}>
    {field('screen_name','Club screen name',40)}
    <Text style={{color:palette.muted}}>Select a preset to replace your current avatar.</Text>
@@ -57,7 +54,5 @@ export function MemberCard({room,member,viewer,refreshKey}:{room:Room;member:Roo
    <Action label="Save club profile" disabled={busy} onPress={()=>void update(true)}/>
    <Action label="Cancel" secondary disabled={busy} onPress={()=>{setDraft(saved);setEditing(false)}}/>
   </View>:<Action label="Edit club profile" secondary disabled={busy} onPress={()=>setEditing(true)}/>)}
-  <Action label={history?'Hide game history':'View game history'} secondary onPress={()=>setHistory(!history)}/>
-  {history&&<ResultsWorkspace roomId={room.id} memberId={member.id} refreshKey={refreshKey} player={member.name}/>}
  </View>
 }

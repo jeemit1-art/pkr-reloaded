@@ -1,7 +1,7 @@
 name: PKR approved V5 reference fidelity and native verification
 on:
   push:
-    branches: [development/pkr-v5-reference-fidelity-20261227]
+    branches: [development/pkr-v5-reference-fidelity-20261227, development/pkr-v5-direct-rebuild-20261227]
 permissions:
   contents: read
 jobs:
@@ -25,11 +25,15 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Enforce staging-only source scope
         run: |
-          git diff --name-only 7628cb0e8d0fb3607e8587f61073192b4197c63f HEAD > /tmp/pkr-changes
-          if grep -Ev '^(frontend/|native/src/(theme-tokens\.ts|theme\.tsx|NativeWorkspace\.tsx)$|native/tests/theme\.test\.mjs$|docs/PKR_V5_REFERENCE_FIDELITY.md$|\.github/workflows/(reference-v5-fidelity|responsive-browser)\.yml$)' /tmp/pkr-changes; then exit 1; fi
+          baseline=7628cb0e8d0fb3607e8587f61073192b4197c63f
+          if test "$GITHUB_REF_NAME" = 'development/pkr-v5-direct-rebuild-20261227'; then baseline=1994516bb9fdfe0c55b5a455be92e5ccdb3a2f79; fi
+          git diff --name-only "$baseline" HEAD > /tmp/pkr-changes
+          if grep -Ev '^(frontend/|native/App\.tsx$|native/src/(theme-tokens\.ts|theme\.tsx|NativeWorkspace\.tsx|HostWorkspace\.tsx|V5Home\.tsx|MemberCard\.tsx|TournamentWorkspace\.tsx|OfflineClock\.tsx|records\.ts|api\.ts|v5-performance\.ts)$|native/scripts/(prepare-brand-assets|prepare-v5-assets)\.mjs$|native/tests/(theme|v5-home|navigation-contract|records)\.test\.mjs$|docs/PKR_V5_REFERENCE_FIDELITY.md$|docs/PKR_V5_IMPLEMENTATION_REGISTER.md$|\.github/workflows/(reference-v5-fidelity|responsive-browser)\.yml$)' /tmp/pkr-changes; then exit 1; fi
           if grep -E '^frontend/src/lib/(api|billing-journey|use-game-host-role|workspace-route)\.ts$|^frontend/src/components/StartGameButton.tsx$' /tmp/pkr-changes; then exit 1; fi
           test ! -e frontend/src/app/pkr-clubhouse.css
       - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: node tests/v5-owned-isolation.cjs
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
@@ -43,6 +47,7 @@ jobs:
           done
           npx playwright install --with-deps chromium webkit
       - name: Start isolated synthetic preview
+        id: preview
         working-directory: frontend
         run: |
           npm run start -- --hostname 127.0.0.1 >/tmp/pkr-product-rebuild.log 2>&1 &
@@ -56,12 +61,12 @@ jobs:
         working-directory: frontend
         run: |
           failed=0
-          for suite in reference-v5-fidelity powerplay-v5-browser product-rebuild-browser players-workspace-browser scheduled-game-start-browser games-archive smart-host-browser room-member-profiles room-player-merge; do
+          for suite in v5-account-and-notifications v5-game-details reference-v5-fidelity powerplay-v5-browser product-rebuild-browser players-workspace-browser scheduled-game-start-browser games-archive smart-host-browser room-member-profiles room-player-merge; do
             node tests/$suite.cjs || failed=1
           done
           exit "$failed"
       - name: Capture full actual application gallery for reference review
-        if: ${{ !cancelled() && success() }}
+        if: ${{ !cancelled() && steps.preview.outcome == 'success' }}
         working-directory: frontend
         timeout-minutes: 8
         run: node scripts/capture-launch-gallery.cjs app

@@ -1,10 +1,11 @@
 'use client';
 
-import {useEffect,useState} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import {usePathname,useRouter} from 'next/navigation';
 import {api,type Event,type User,getToken} from '@/lib/api';
 import {scrollPageTo} from '@/lib/page-scroll';
 import {clubDestination} from '@/lib/workspace-route';
+import NotificationCentre from '@/components/NotificationCentre';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
 
 import './PrimaryNavigation.css';
@@ -18,6 +19,22 @@ const destinations:Array<{name:Area;icon:PkrGlyphName}>=[
  {name:'Results',icon:'insights'},
  {name:'Payments',icon:'settle'},
 ];
+
+
+function V5ShellGlyph({name,size=19}:{name:PkrGlyphName;size?:number}){
+ const shapes:Partial<Record<PkrGlyphName,ReactNode>>={
+  home:<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>,
+  games:<><rect x="6" y="3" width="13" height="18" rx="2"/><path d="M3 6v13a2 2 0 0 0 2 2m7-13 3 4-3 4-3-4z"/></>,
+  members:<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M15 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></>,
+  insights:<path d="M3 3v18h18M8 16v-4m5 4V7m5 9v-7"/>,
+  settle:<><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-5 4h5v4h-5a2 2 0 0 1 0-4z"/></>,
+  sun:<><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></>,
+  moon:<path d="M20.9 13.35A9 9 0 1 1 10.65 3.1a7 7 0 0 0 10.25 10.25z"/>,
+  spade:<path d="M12 2c-2.5 4-8 7.2-8 11a4 4 0 0 0 7 2.5L9 21h6l-2-5.5a4 4 0 0 0 7-2.5C20 9.2 14.5 6 12 2z"/>,
+  'chevron-right':<path d="m9 18 6-6-6-6"/>
+ };
+ return shapes[name]?<svg className="ico" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shapes[name]}</svg>:<PkrGlyph name={name} size={size}/>;
+}
 
 /** Single navigation architecture for hosts and players.
  * Existing room and result URLs remain supported; this only changes discovery. */
@@ -91,7 +108,7 @@ export default function PersistentNavigation(){
  const roomId=selectedRoom?.id||'';
  const roomChoices=rooms.filter(r=>r.status!=='ended'||r.id===roomId);
  const paymentLegacy=pathname==='/insights'&&legacyHash==='#pkr-settlement';
- const currentArea:Area|''=pathname==='/account'||pathname==='/install'?'':(pathname==='/dashboard'||pathname==='/instant')?'Home':
+ const currentArea:Area|''=pathname.startsWith('/account')||pathname==='/install'?'':(pathname==='/dashboard'||pathname==='/instant')?'Home':
   pathname==='/payments'||paymentLegacy?'Payments':
   pathname==='/results'||pathname.startsWith('/results/')||pathname==='/insights'||
     (pathname.startsWith('/events/')&&['leaderboard','history'].includes(roomTab))||
@@ -143,23 +160,24 @@ export default function PersistentNavigation(){
   {!mobile&&<span className="v5-account-copy"><strong>{account?.name||'Account'}</strong><small>{roleLabel} account</small></span>}
  </button>;
  return <>
-  <aside className="pkr-persistent-nav pkr-primary-sidebar v5-side" data-pkr-reference-shell="true" aria-label={areaLabel}>
+  <aside className="pkr-persistent-nav pkr-primary-sidebar v5-side" data-pkr-reference-shell="true" data-pkr-v5-owned="shell-sidebar" aria-label={areaLabel}>
    <div className="v5-brand-block"><button type="button" className="v5-brand pkr-persistent-brand" onClick={()=>choose('Home')} aria-label="PKR Home">{logo()}</button><span className="v5-brandline">THE NIGHT IS ON</span></div>
    <div className="pkr-persistent-room v5-club">
-    <span className="v5-club-icon"><PkrGlyph name="spade" size={19}/></span>
+    <span className="v5-club-icon"><V5ShellGlyph name="spade" size={19}/></span>
     <div className="v5-club-copy"><strong title={roomLabel}>{roomLabel}</strong><small>Private club · {roleLabel}</small>
      {roomChoices.length>1&&<select id="pkr-desktop-club" className="pkr-room-switcher" aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>{roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select>}
-    </div><button type="button" className="pkr-primary-view-clubs v5-club-open" aria-label="View all clubs" onClick={()=>navigate('/dashboard#pkr-rooms')}><PkrGlyph name="chevron-right" size={15}/></button>
+    </div><button type="button" className="pkr-primary-view-clubs v5-club-open" aria-label="View all clubs" onClick={()=>navigate('/dashboard?home=full#pkr-rooms')}><V5ShellGlyph name="chevron-right" size={15}/></button>
    </div>
-   <nav aria-label="Primary sections"><span className="v5-navlabel">WORKSPACE</span>{destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)} className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}><PkrGlyph name={item.icon}/><span>{item.name}</span></button>)}</nav>
-   <div className="pkr-primary-sidebar-footer v5-side-foot"><button type="button" className={pathname==='/account'||pathname==='/install'?'active':''} onClick={()=>navigate('/account')} aria-label="Account and notification settings"><PkrGlyph name="settings"/> Account &amp; settings</button><span className="v5-side-note">Private poker club<br/>Your saved PKR records.</span></div>
+   <nav aria-label="Primary sections"><span className="v5-navlabel">WORKSPACE</span><div className="v5-navgroup">{destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)} className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}><V5ShellGlyph name={item.icon}/><span>{item.name}</span></button>)}</div></nav>
+   <div className="pkr-primary-sidebar-footer v5-side-foot"><button type="button" className={pathname==='/account'||pathname==='/install'?'active':''} onClick={()=>navigate('/account')} aria-label="Account and notification settings">Account &amp; settings</button><span className="v5-side-note">Private poker club<br/>Your saved PKR records.</span></div>
   </aside>
-  <header className="v5-desktop-topbar" aria-label="Workspace header"><div className="v5-crumb"><span>{roomLabel}</span><PkrGlyph name="chevron-right" size={14}/><strong>{currentArea||'Account'}</strong></div><div className="v5-top-actions"><button type="button" className="pkr-primary-colour-mode v5-icon-btn" title={'Colour mode: '+modeLabel} onClick={()=>chooseAppearance(nextMode)} aria-label={themeLabel}><PkrGlyph name={preference==='dark'?'sun':'moon'} size={19}/></button>{accountButton()}</div></header>
-  <div className="pkr-primary-mobile-utility v5-mobile-topbar" aria-label="Poker club and account"><button type="button" className="pkr-primary-mobile-mark v5-brand" aria-label="PKR Home" onClick={()=>choose('Home')}>{logo(true)}</button>
-   {roomChoices.length>1?<select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>{roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select>:<button type="button" className="pkr-primary-club-name" onClick={()=>navigate('/dashboard#pkr-rooms')} aria-label="View poker clubs">{roomLabel} <span aria-hidden="true">⌄</span></button>}
-   <button type="button" className="pkr-primary-colour-mode pkr-mobile-colour-mode v5-icon-btn" onClick={()=>chooseAppearance(nextMode)} aria-label={themeLabel}><PkrGlyph name={preference==='dark'?'sun':'moon'} size={19}/></button>{accountButton(true)}
+  <header className="v5-desktop-topbar" data-pkr-v5-owned="shell-header" aria-label="Workspace header"><div className="v5-crumb"><span>{roomLabel}</span><V5ShellGlyph name="chevron-right" size={14}/><strong>{pathname==='/account/notifications'?'Notifications':currentArea||'Account'}</strong></div><div className="v5-top-actions"><button type="button" className="pkr-primary-colour-mode v5-icon-btn" title={'Colour mode: '+modeLabel} onClick={()=>chooseAppearance(nextMode)} aria-label={themeLabel}><V5ShellGlyph name={preference==='dark'?'sun':'moon'} size={19}/></button><span className="v5-shell-inbox-slot" data-pkr-inbox-slot="desktop"/>{accountButton()}</div></header>
+  <div className="pkr-primary-mobile-utility v5-mobile-topbar" data-pkr-v5-owned="shell-mobile" aria-label="Poker club and account"><div className="v5-mobile-brand"><button type="button" className="pkr-primary-mobile-mark v5-brand" aria-label="PKR Home" onClick={()=>choose('Home')}>{logo(true)}</button>
+   {roomChoices.length>1?<select aria-label="Switch poker club" value={roomId} onChange={e=>chooseRoom(e.target.value)}>{roomChoices.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select>:<button type="button" className="pkr-primary-club-name" onClick={()=>navigate('/dashboard?home=full#pkr-rooms')} aria-label="View poker clubs">{roomLabel} <span aria-hidden="true">⌄</span></button>}
+   </div><div className="v5-top-actions"><button type="button" className="pkr-primary-colour-mode pkr-mobile-colour-mode v5-icon-btn" onClick={()=>chooseAppearance(nextMode)} aria-label={themeLabel}><V5ShellGlyph name={preference==='dark'?'sun':'moon'} size={19}/></button><span className="v5-shell-inbox-slot" data-pkr-inbox-slot="mobile"/>{accountButton(true)}</div>
   </div>
-  <div className="pkr-primary-header-space v5-header-space" aria-hidden="true"/>
-  <nav className="pkr-universal-bottom-nav pkr-primary-bottom-nav v5-bottomnav" aria-label={areaLabel}>{destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)} className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}><PkrGlyph name={item.icon}/><small>{item.name}</small></button>)}</nav>
+  {pathname!=='/account/notifications'&&<NotificationCentre/>}
+  <div className="pkr-primary-header-space v5-header-space" data-pkr-v5-owned="shell-spacer" aria-hidden="true"/>
+  <nav className="pkr-universal-bottom-nav pkr-primary-bottom-nav v5-bottomnav" data-pkr-v5-owned="shell-bottom" aria-label={areaLabel}>{destinations.map(item=><button key={item.name} type="button" onClick={()=>choose(item.name)} className={currentArea===item.name?'active':''} aria-current={currentArea===item.name?'page':undefined}><V5ShellGlyph name={item.icon}/><small>{item.name}</small></button>)}</nav>
  </>;
 }

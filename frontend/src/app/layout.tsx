@@ -71,6 +71,7 @@ import './pkr-powerplay-identity.css';
 import './pkr-full-width-pages.css';
 import './pkr-workspace-clarity.css';
 import './pkr-v5-reference.css';
+import './pkr-v5-owned.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 
