@@ -15,7 +15,7 @@ import {
  saveRsvp,getJoinRequests,decideJoin,inviteMember,registerNative,unregisterNative,testNative,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
-import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action,openWebWorkspace,openGamePlanning,V5SectionTabs,V5SessionFeature,V5SavedGameList,V5Calendar,V5ClubPayments} from './src/NativeWorkspace';
+import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action,openWebWorkspace,V5SectionTabs,V5SessionFeature,V5SavedGameList,V5Calendar,V5ClubPayments} from './src/NativeWorkspace';
 import {NativeMemberGameHub} from './src/NativeGameHub';
 import {verifyGames,savedDate,upcomingGames} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
@@ -25,6 +25,7 @@ import MembershipWorkspace from './src/MembershipWorkspace';
 import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation} from './src/NativeInvitations';
+import {NativePlanningTools} from './src/NativePlanningTools';
 import {inviteApi,invitationToken} from './src/invitation-api';
 import {AccountLayout,AccountHeading,AccountRow,AccountPortrait,AccountText,AccountChoice,AccountRecordSummary,type AccountView} from './src/NativeAccount';
 import {MemberCard} from './src/MemberCard';
@@ -441,14 +442,14 @@ function Workspace(){
        </>}
        {!loading&&!roomError&&(!game||game.status!=='active')&&<><V5SavedGameList title="Recent games" games={settled.slice(0,3)} disabled={busy} onSelect={goResults} empty="Completed games will appear here."/><Action label="View game history" secondary onPress={()=>setGameView('history')}/></>}
       </View>
-      {gameView==='tools'&&canManage&&<Panel title="Hosting tools" kicker="GAME PREPARATION">
+      {gameView==='tools'&&canManage&&<><Panel title="Hosting tools" kicker="GAME PREPARATION">
        <Body>Organise the next session, review attendance and plan future dates.</Body>
        <Action label="Schedule a game" onPress={()=>goGames('sessions','',true)}/>
        <Action label="Attendance & invitations" secondary onPress={()=>setGameView('rsvps')}/>
        <Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/>
-       <Body>Reusable templates, chip inventory and practice tools open in the authenticated PKR website.</Body>
-       <Action label="Advanced planning tools (web)" secondary onPress={()=>void openGamePlanning(room.id,'tools')}/>
-      </Panel>}
+       <Body>Use the scheduler to save or apply a game template. Chip inventory and practice are built into PKR.</Body>
+       <Action label="Game templates" secondary onPress={()=>goGames('sessions','',true)}/>
+      </Panel><NativePlanningTools key={scope} roomId={room.id}/></>}
       {gameView==='history'&&<ResultsWorkspace key={'games-history:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history"/>}
       {gameView==='rsvps'&&<>
        {!board&&!currentSnapshot.rsvpError&&<Panel title="RSVPs & Sharing"><Body>{loading?'Checking the next session…':roomError?'Game records are unavailable.':game?.status==='active'?'The current session is already in progress.':'No RSVP board is available for the next session.'}</Body><Action label="Return to sessions" secondary onPress={()=>setGameView('sessions')}/></Panel>}

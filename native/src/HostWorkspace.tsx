@@ -16,6 +16,8 @@ import GameTools from './GameTools';
 import NativeGameHub from './NativeGameHub';
 import TournamentWorkspace from './TournamentWorkspace';
 import {GamePlanningWorkspace} from './PlanningWorkspace';
+import {NativeTemplates} from './NativePlanningTools';
+import type {GameTemplate} from './host-planning';
 import {reviewedCashClose,requestId} from './game-tools-logic';
 import {closeSavedCash} from './api';
 import {getGames,getLiveGame,getRoomDetail,createGame,startGame,assignSeat,removeSeat,updateBuyin,updateCashout,getActorHistory,nativeWebOrigin} from './api';
@@ -155,6 +157,8 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
  const [draftBlock,setDraftBlock]=useState(true),[handBlock,setHandBlock]=useState(true),[offline,setOffline]=useState(false);
  const [schedule,setSchedule]=useState(initialSchedule),[date,setDate]=useState(initialDate),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
+ const [arrivalTimes,setArrivalTimes]=useState('19:00, 20:00, 21:00'),[startingChips,setStartingChips]=useState('10000'),[repeat,setRepeat]=useState<ScheduleInput['repeat']>('none'),[seriesCount,setSeriesCount]=useState('4');
+ const [deadlineHours,setDeadlineHours]=useState('0'),[dayReminder,setDayReminder]=useState(true),[soonReminder,setSoonReminder]=useState(true),[deadlineReminder,setDeadlineReminder]=useState(false);
  const [selected,setSelected]=useState<LivePlayer|null>(null),[count,setCount]=useState(''),[buyIn,setBuyIn]=useState(''),[cash,setCash]=useState(''),[destination,setDestination]=useState<number|null>(null);
  const [newSeat,setNewSeat]=useState<number|null>(null),[newMember,setNewMember]=useState('');
  const [audit,setAudit]=useState(false),[auditRows,setAuditRows]=useState<AuditRow[]>([]),[offset,setOffset]=useState<number|null>(0),[auditError,setAuditError]=useState(''),[auditBusy,setAuditBusy]=useState(false),[showCompleted,setShowCompleted]=useState(false);
@@ -224,14 +228,26 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
  function repeatPrevious(){
   const previous=games.filter(g=>g.status==='settled'&&!g.historical_import&&Number.isInteger(g.seats)&&g.seats>=2&&g.seats<=15&&['cash','tournament'].includes(g.format||'')).sort((a,b)=>b.scheduled_at-a.scheduled_at)[0];
   if(!previous){setNotice('No previous game has a verified reusable format and seat count. Choose a new setup.');return;}
-  setDate('');setLocation(previous.location||'');setNotes('');setSeats(String(previous.seats));setFormat(previous.format==='tournament'?'tournament':'cash');setPassword('');setSchedule(true);
+  setDate('');setLocation(previous.location||'');setNotes('');setSeats(String(previous.seats));setFormat(previous.format==='tournament'?'tournament':'cash');setPassword('');setRepeat('none');setStartingChips('10000');setArrivalTimes('19:00, 20:00, 21:00');setDeadlineHours('0');setDayReminder(true);setSoonReminder(true);setDeadlineReminder(false);setSchedule(true);
   setNotice('Venue, seats and format copied. Review the setup and select a new date. Players, passwords and financial records were not copied.');
  }
+ function applyTemplate(t:GameTemplate){
+  setDate('');setLocation(t.setup.location);setNotes(t.setup.notes);setSeats(t.setup.seats);setFormat(t.setup.format as ScheduleInput['format']);setStartingChips(t.setup.starting_chips||'10000');setArrivalTimes(t.arrivalTimes.join(', '));setRepeat('none');setPassword('');setNotice('Template applied. Choose a new date and review the setup.');
+ }
  function prepareSchedule(){
-  try{const input=scheduleInput(date,time,location,notes,seats,format,password);
-   confirm('Schedule this game?',savedDate(input.scheduled_at)+' · '+input.seats+' seats · '+(input.location||'Venue not recorded')+'. Existing players may be notified.',()=>void run(async()=>{
+  try{const base=scheduleInput(date,time,location,notes,seats,format,password);
+   const arrivals=arrivalTimes.split(',').map(t=>t.trim());
+   if(arrivals.length<1||arrivals.length>8||new Set(arrivals).size!==arrivals.length||arrivals.some(t=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))throw Error('Set 1–8 distinct arrival times in HH:MM format.');
+   const count=repeat==='none'?1:Number(seriesCount);
+   if(!Number.isInteger(count)||count<1||count>4||repeat!=='none'&&count<2)throw Error('Choose 2–4 sessions for a repeat.');
+   const chips=Number(startingChips);if(format!=='cash'&&(!Number.isSafeInteger(chips)||chips<100||chips>1000000000))throw Error('Enter a starting stack from 100 to 1,000,000,000 chips.');
+   const deadline=Number(deadlineHours);
+   if(!Number.isInteger(deadline)||deadline<0||deadline>168||deadline>0&&base.scheduled_at-deadline*3600<=Date.now()/1000)throw Error('Choose a future RSVP deadline up to 168 hours before the game.');
+   const input:ScheduleInput={...base,repeat,repeat_count:count,rsvp_arrival_times:arrivals,...(format==='cash'?{}:{starting_chips:chips}),rsvp_deadline_hours:deadline,reminder_day:dayReminder,reminder_soon:soonReminder,reminder_deadline:deadline>0&&deadlineReminder};
+   const dates=Array.from({length:count},(_,i)=>input.scheduled_at+i*(repeat==='weekly'?7:repeat==='fortnightly'?14:0)*86400);
+   confirm(count===1?'Schedule this game?':'Schedule '+count+' separate games?',dates.map(savedDate).join('\n')+' · '+input.seats+' seats · '+(input.location||'Venue not recorded')+'. Existing players may be notified.',()=>void run(async()=>{
     const latest=verifyGames(await getGames(room.id),room.id);
-    if(latest.some(g=>g.status!=='cancelled'&&g.scheduled_at===input.scheduled_at))throw Error('A saved game already exists at this date and time.');
+    if(latest.some(g=>g.status!=='cancelled'&&dates.includes(g.scheduled_at)))throw Error('A saved game already exists at this date and time.');
     if(!alive.current)return;
     const created=await createGame(room.id,input);
     if(!created||created.event_id!==room.id||created.scheduled_at!==input.scheduled_at||!created.id)throw Error('New game response was not verified.');
@@ -330,6 +346,14 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
     <Field label="Notes" value={notes} onChange={setNotes} disabled={busy}/>
     <Field label="Seats (2–15)" value={seats} onChange={setSeats} numeric disabled={busy}/>
     <View style={s.wrap}>{(['cash','tournament','rebuy','freezeout'] as const).map(f=><Choice key={f} label={f} selected={format===f} onPress={()=>setFormat(f)} disabled={busy}/>)}</View>
+    {format!=='cash'&&<Field label="Tournament starting chips" value={startingChips} onChange={setStartingChips} numeric disabled={busy}/>}
+    <Field label="RSVP arrival times (comma separated, Brisbane)" value={arrivalTimes} onChange={setArrivalTimes} disabled={busy}/>
+    <Body>Recurring games create separate saved sessions, each with its own attendance, tournament state and results.</Body>
+    <View style={s.wrap}>{(['none','weekly','fortnightly'] as const).map(r=><Choice key={r} label={r==='none'?'Once':r==='weekly'?'Weekly':'Fortnightly'} selected={repeat===r} onPress={()=>setRepeat(r)} disabled={busy}/>)}</View>
+    {repeat!=='none'&&<View style={s.wrap}>{['2','3','4'].map(n=><Choice key={n} label={n+' games'} selected={seriesCount===n} onPress={()=>setSeriesCount(n)} disabled={busy}/>)}</View>}
+    <Field label="RSVP deadline: hours before start (0 = no deadline)" value={deadlineHours} onChange={setDeadlineHours} numeric disabled={busy}/>
+    <View style={s.wrap}><Choice label="One-day reminder" selected={dayReminder} onPress={()=>setDayReminder(v=>!v)} disabled={busy}/><Choice label="Two-hour reminder" selected={soonReminder} onPress={()=>setSoonReminder(v=>!v)} disabled={busy}/><Choice label="Deadline reminder" selected={deadlineReminder} onPress={()=>setDeadlineReminder(v=>!v)} disabled={busy||Number(deadlineHours)===0}/></View>
+    <NativeTemplates key={room.id+':'+memberId} roomId={room.id} setup={{location,notes,seats,format,small_blind:'',big_blind:'',starting_chips:format==='cash'?'':startingChips}} arrivalTimes={arrivalTimes.split(',').map(t=>t.trim())} onApply={applyTemplate} disabled={busy||offline}/>
     <Field label="Optional start password" value={password} onChange={setPassword} secret disabled={busy}/>
     <Action label="Review and schedule" disabled={busy} onPress={prepareSchedule}/>
    </>}
