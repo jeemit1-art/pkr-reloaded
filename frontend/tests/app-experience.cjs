@@ -210,7 +210,22 @@ async function checkMobileSessionRecovery(engine,type){
    await hitVisible(top.getByRole('button',{name:'Account, notifications and installation',exact:true}));
   };
   await assertShell();
+  const paint=await home.locator('.v5-hero').evaluate(el=>{
+   const art=el.querySelector('.v5-table-art'),b=el.getBoundingClientRect(),a=art?.getBoundingClientRect();
+   return {image:getComputedStyle(el).backgroundImage,stripe:getComputedStyle(el,'::before').backgroundImage,
+    contained:!!a&&a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1,
+    overflow:document.documentElement.scrollWidth>innerWidth+4};
+  });
+  assert(paint.image.startsWith('radial-gradient(')&&!paint.image.includes('repeating-linear-gradient'),JSON.stringify(paint));
+  assert.equal(paint.stripe,'none','Legacy hero stripe must not reach the refined workspace');
+  assert(paint.contained&&!paint.overflow,'The feature artwork and workspace must fit the mobile viewport '+JSON.stringify(paint));
   await page.screenshot({path:path.join(output,label+'-recovered-home.png'),fullPage:false});
+  const inbox=page.getByTestId('home-invitation-toggle');
+  await inbox.waitFor({state:'visible'});
+  assert.equal(await inbox.getAttribute('aria-expanded'),'false');
+  assert(!await page.getByLabel('Paste invitation link',{exact:true}).isVisible(),'Invitation composer remains collapsed on Home');
+  await inbox.tap();await page.getByLabel('Paste invitation link',{exact:true}).waitFor({state:'visible'});
+  await inbox.tap();assert.equal(await inbox.getAttribute('aria-expanded'),'false');
   for(const [name,route,marker] of [
    ['Games','/events/'+room.id,'[data-testid="private-club-games"]'],
    ['Players','/events/'+room.id,'[data-testid="private-club-players"]'],
