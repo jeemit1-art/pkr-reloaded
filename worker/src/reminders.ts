@@ -1,5 +1,6 @@
 import { Env } from './types';
 import { sendPushToEvent,sendPushToAccount } from './push';
+import {publicGamePolicy} from './game-planning-policy';
 
 const GRACE   = 6 * 3600;   // don't nag within 6h of settling
 const MIN_GAP = 24 * 3600;  // hourly cron must never exceed one reminder per day
@@ -49,21 +50,25 @@ export async function sendPaymentReminders(env: Env): Promise<void> {
 export async function sendGameReminders(env:Env):Promise<void> {
   if(env.PKR_ENV==='staging')return;
   const now=Math.floor(Date.now()/1000);
+  const usePolicy=env.PKR_RSVP_V2==='1';
   const slots=[
     {key:'day',seconds:24*3600,text:'about a day'},
     {key:'soon',seconds:2*3600,text:'about 2 hours'},
   ];
   for(const slot of slots){
     const games=await env.DB.prepare(`
-      SELECT g.id,g.event_id,g.scheduled_at,g.location,e.name AS event_name
-      FROM games g JOIN events e ON e.id=g.event_id
+      SELECT g.id,g.event_id,g.scheduled_at,g.location,e.name AS event_name,${usePolicy?'a.options_json':'NULL'} AS options_json
+      FROM games g JOIN events e ON e.id=g.event_id ${usePolicy?'LEFT JOIN game_rsvp_arrivals a ON a.game_id=g.id':''}
       WHERE g.status IN ('scheduled','lobby') AND e.status!='ended'
         AND g.scheduled_at>=? AND g.scheduled_at<?
       ORDER BY g.scheduled_at LIMIT 100
     `).bind(now+slot.seconds,now+slot.seconds+3600).all<{
-      id:string;event_id:string;scheduled_at:number;location:string|null;event_name:string
+      id:string;event_id:string;scheduled_at:number;location:string|null;event_name:string;options_json:string|null
     }>();
     for(const g of games.results){
+      const policy=publicGamePolicy(g.options_json,g.scheduled_at,now);
+      if(slot.key==='day'&&!policy.reminder_day||slot.key==='soon'&&!policy.reminder_soon)continue;
+      if(policy.reminder_deadline&&policy.rsvp_deadline_hours===(slot.key==='day'?23:1))continue;
       const key='game-reminder:'+g.id+':'+slot.key+':'+g.scheduled_at;
       if(await env.KV.get(key))continue;
       const datetime=new Date(g.scheduled_at*1000).toLocaleString('en-AU',{
@@ -72,11 +77,27 @@ export async function sendGameReminders(env:Env):Promise<void> {
       });
       const accepted=await sendPushToEvent(env,g.event_id,{
         title:slot.key==='soon'?'Poker starts soon — '+g.event_name:'Poker night tomorrow — '+g.event_name,
-        body:datetime+(g.location?' · '+g.location:'')+'. Check your RSVP.',
+        body:datetime+(g.location?' · '+g.location:'')+(policy.deadline_closed?'. RSVP deadline has passed.':'. Check your RSVP.'),
         data:{eventId:g.event_id,gameId:g.id,type:'game_reminder',
           url:'/games/'+encodeURIComponent(g.id)+'/rsvp',notificationId:key}
       });
       if(accepted>0)await env.KV.put(key,'1',{expirationTtl:48*3600});
     }
+  }
+
+  if(!usePolicy)return;
+  // Deadline reminders run about one hour before the cutoff, using the same
+  // opt-in/quiet-hours aware delivery and deduplication as standard alerts.
+  const deadlines=await env.DB.prepare(
+    "SELECT g.id,g.event_id,g.scheduled_at,e.name AS event_name,a.options_json FROM games g JOIN events e ON e.id=g.event_id JOIN game_rsvp_arrivals a ON a.game_id=g.id WHERE g.status IN ('scheduled','lobby') AND e.status!='ended' AND CASE WHEN json_valid(a.options_json) THEN json_extract(a.options_json,'$.reminder_deadline')=1 AND json_type(a.options_json,'$.rsvp_deadline_hours')='integer' AND json_extract(a.options_json,'$.rsvp_deadline_hours') BETWEEN 1 AND 168 AND g.scheduled_at-json_extract(a.options_json,'$.rsvp_deadline_hours')*3600>=? AND g.scheduled_at-json_extract(a.options_json,'$.rsvp_deadline_hours')*3600<? ELSE 0 END ORDER BY g.scheduled_at LIMIT 100"
+  ).bind(now+3600,now+7200).all<{id:string;event_id:string;scheduled_at:number;event_name:string;options_json:string}>();
+  for(const g of deadlines.results){
+    const policy=publicGamePolicy(g.options_json,g.scheduled_at,now);
+    if(!policy.reminder_deadline||policy.deadline_at===null||policy.deadline_closed)continue;
+    const key='game-reminder:'+g.id+':deadline:'+policy.deadline_at;
+    if(await env.KV.get(key))continue;
+    const date=new Date(policy.deadline_at*1000).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
+    const accepted=await sendPushToEvent(env,g.event_id,{title:'RSVP closes soon — '+g.event_name,body:'Please confirm your attendance before '+date+' (Brisbane).',data:{eventId:g.event_id,gameId:g.id,type:'game_reminder',url:'/games/'+encodeURIComponent(g.id)+'/rsvp',notificationId:key}});
+    if(accepted>0)await env.KV.put(key,'1',{expirationTtl:48*3600});
   }
 }

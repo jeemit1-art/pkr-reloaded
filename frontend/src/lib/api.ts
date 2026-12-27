@@ -283,6 +283,7 @@ export const api = {
     start:    (id:string,password?:string) => req<{ok:boolean}>(`/games/${encodeURIComponent(id)}/start`,{method:'POST',body:JSON.stringify({password:password||''})}),
     rsvp:     (id:string,d:any)   => pub<{ok:boolean;rsvps:Rsvp[]}>(`/games/${id}/rsvp`,{method:'POST',body:JSON.stringify(d)}),
     rsvpBoard:(id:string)=>req<RsvpBoardData>('/games/'+id+'/rsvp-board'),
+    setRsvpPolicy:(id:string,policy:RsvpPlanningPolicy)=>req<{ok:boolean;planning:RsvpPlanning}>('/games/'+encodeURIComponent(id)+'/rsvp-policy',{method:'PUT',body:JSON.stringify(policy)}),
     submitRsvpBoard:(id:string,body:{display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string})=>
       req<RsvpBoardReceipt>('/games/'+id+'/rsvp-board',{method:'POST',body:JSON.stringify(body)}),
     setRsvpTimes:(id:string,options:string[],responses?:RsvpReplyChoice[])=>
@@ -504,7 +505,10 @@ export interface RsvpReplyChoice {
   label:string;
   status:'yes'|'maybe'|'no';
 }
+export type RsvpPlanningPolicy={rsvp_deadline_hours:number;reminder_day:boolean;reminder_soon:boolean;reminder_deadline:boolean};
+export type RsvpPlanning=RsvpPlanningPolicy&{deadline_at:number|null;deadline_closed:boolean};
 export interface RsvpBoardData {
+  planning?:RsvpPlanning;
   account_bound?:boolean;my_rsvp_id?:string|null;my_name?:string;
   game:{id:string;scheduled_at:number;location:string|null;seats:number;status:string};
   event:{id:string;name:string};

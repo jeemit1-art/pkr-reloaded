@@ -17,7 +17,7 @@ import {
 } from './src/api';
 import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action,openWebWorkspace,V5SectionTabs,V5SessionFeature,V5SavedGameList,V5Calendar,V5ClubPayments} from './src/NativeWorkspace';
 import {NativeMemberGameHub} from './src/NativeGameHub';
-import {verifyGames,savedDate} from './src/records';
+import {verifyGames,savedDate,upcomingGames} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
 import PrivacyWorkspace from './src/PrivacyWorkspace';
@@ -25,6 +25,7 @@ import MembershipWorkspace from './src/MembershipWorkspace';
 import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation} from './src/NativeInvitations';
+import {NativePlanningTools,NativeRsvpPolicy} from './src/NativePlanningTools';
 import {inviteApi,invitationToken} from './src/invitation-api';
 import {AccountLayout,AccountHeading,AccountRow,AccountPortrait,AccountText,AccountChoice,AccountRecordSummary,type AccountView} from './src/NativeAccount';
 import {MemberCard} from './src/MemberCard';
@@ -32,7 +33,7 @@ import {getDashboardLayout,putDashboardLayout,getPushRegistrations,type AccountD
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
 type Screen='home'|'games'|'players'|'results'|'payments'|'account';
-type GameView='sessions'|'history'|'rsvps'|'calendar';
+type GameView='sessions'|'history'|'rsvps'|'calendar'|'tools';
 type PeopleView='directory'|'invitations'|'approvals';
 type ResultView='overview'|'standings'|'history';
 const tabs:readonly {id:Screen;label:string;glyph:'home'|'cards'|'users'|'chart'|'wallet'}[]=[
@@ -45,7 +46,7 @@ const emptySnapshot:Snapshot={key:'',games:[],board:null,requests:[],rsvpError:'
 const emptyDraft:Draft={key:'',choice:'',seat:null,dirty:false};
 const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR could not complete this request.';
 const gameOrder=(a:Game,b:Game)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at;
-const nextGame=(games:Game[])=>[...games].sort(gameOrder).find(g=>['scheduled','lobby','active'].includes(g.status));
+const nextGame=(games:Game[])=>upcomingGames(games)[0];
 const rsvpFor=(board:RsvpBoard|null,person:Player)=>board?.guests.find(g=>board.account_bound?g.id===board.my_rsvp_id:g.display_name.trim().toLocaleLowerCase()===person.name.trim().toLocaleLowerCase());
 const choicesFor=(board:RsvpBoard)=>board.responses?.length?board.responses:[...board.options.map(value=>({value,label:value,status:'yes' as const})),{value:'late',label:'Late',status:'yes' as const},{value:'not-coming',label:'Not coming',status:'no' as const}];
 let accountForegroundSound=true;
@@ -89,8 +90,9 @@ function Workspace(){
  const [paymentScope,setPaymentScope]=useState<'club-records'|'mine'>('mine');
  const {width:windowWidth}=useWindowDimensions();
  const [gameSelection,setGameSelection]=useState(''),[resultSelection,setResultSelection]=useState(''),[scheduleRequested,setScheduleRequested]=useState(false);
+ const [scheduleDate,setScheduleDate]=useState('');
  const selectionScope=useRef(''),gameSelectionRef=useRef('');
- function goGames(view:GameView='sessions',gameId='',schedule=false){selectionScope.current=scope;setGameSelection(gameId);setScheduleRequested(schedule);setGameView(view);setScreen('games');setMessage('')}
+ function goGames(view:GameView='sessions',gameId='',schedule=false,day=''){selectionScope.current=scope;setGameSelection(gameId);setScheduleRequested(schedule);setScheduleDate(day);setGameView(view);setScreen('games');setMessage('')}
  function goResults(gameId=''){selectionScope.current=scope;setResultSelection(gameId);setResultView(gameId?'history':'overview');setScreen('results');setMessage('')}
  function goPeople(view:PeopleView='directory'){setPeopleView(view);setScreen('players');setMessage('')}
  const [snapshot,setSnapshot]=useState<Snapshot>(emptySnapshot),[draft,setDraft]=useState<Draft>(emptyDraft);
@@ -145,6 +147,7 @@ function Workspace(){
  gameSelectionRef.current=screen==='games'?requestedGame:'';
  const game=(screen==='games'&&requestedGame?currentSnapshot.games.find(g=>g.id===requestedGame&&['scheduled','lobby','active'].includes(g.status)):undefined)||nextGame(currentSnapshot.games);
  const board=currentSnapshot.board?.game.id===game?.id?currentSnapshot.board:null;
+ const rsvpDeadlineClosed=!!board?.planning?.deadline_closed||!!board?.planning?.deadline_at&&board.planning.deadline_at<=Date.now()/1000;
  const settled=useMemo(()=>currentSnapshot.games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at),[currentSnapshot.games]);
  const savedRsvp=me?rsvpFor(board,me):undefined;
  const rsvpKey=scope&&game?scope+':'+game.id:'';
@@ -280,6 +283,7 @@ function Workspace(){
   Alert.alert('Link your own Google account?','Use this only if you originally joined through WhatsApp without Google. Your existing profile, games and payment records stay with your current PKR membership. Do not select a Google account belonging to another PKR profile.',[{text:'Cancel',style:'cancel'},{text:'Link Google',onPress:()=>void google(true)}])
  }
  async function saveResponse(){
+  if(rsvpDeadlineClosed){setMessage('The RSVP deadline has passed. Contact the host.');return;}
   if(!game||!board||!me||!choice||!room||!choices.some(c=>c.value===choice))return;
   const key=scope;
   await action(async()=>{
@@ -422,36 +426,52 @@ function Workspace(){
       onSchedule={()=>goGames('sessions','',true)} onGames={()=>goGames()} onSession={(id,section)=>goGames(section||'sessions',id)} onHistory={goResults} onCalendar={()=>goGames('calendar')} onResults={()=>goResults()} onPlayers={()=>goPeople(isHost&&currentSnapshot.requests.length?'approvals':'directory')} onPayments={()=>setScreen('payments')} onRetry={refresh}/>}
      {screen==='home'&&inviteEnabled&&!pendingInvite&&<NativeInvitationInbox key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{selectRoom(id);void loadAccount()}} onRefreshAccount={()=>void loadAccount()}/>}
      {screen==='games'&&<>
-      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={[{id:'sessions',label:'Sessions'},{id:'history',label:'History'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'}]} disabled={busy} onChange={setGameView}/>
+      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>(o.id!=='tools'||canManage)&&(o.id!=='history'||gameView==='history'))} disabled={busy} onChange={setGameView}/>
       {/* Keep the host session mounted during intra-Games navigation so drafts
           and live/offline controls are not reset by an RSVP/calendar tap. */}
-      <View style={gameView==='sessions'?s.sectionBody:s.hiddenSection}>
+      <View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
-       {canManage?<><HostWorkspace key={'host:'+scope+':'+requestedGame+':'+(selectionScope.current===scope&&scheduleRequested)} room={room} memberId={me.id} initialGameId={requestedGame} initialSchedule={selectionScope.current===scope&&scheduleRequested} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/><Panel title="Advanced host settings"><Body>Use the existing browser console for advanced settings and settlement reviews.</Body><Action label="Open PKR host console ↗" secondary onPress={()=>void openWebWorkspace(room.id)}/></Panel></>:<>
+       {canManage?<>{!loading&&!roomError&&(!game||game.status!=='active')&&<Panel title={game?'Prepare the next game':'Plan your first game'} kicker="GAME NIGHT">
+        <Body>{game?savedDate(game.scheduled_at)+' · '+(game.location||'Venue to be confirmed'):'Schedule a session, invite members and organise seats in one place.'}</Body>
+        {!!game&&<Body>{board?board.guests.filter(g=>g.status==='yes').length+' confirmed · '+board.guests.filter(g=>g.status==='maybe').length+' maybe':'RSVP counts are not yet available.'}</Body>}
+        {!!game&&<Action label="Manage RSVPs" onPress={()=>setGameView('rsvps')}/>}
+        <Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/>
+        <Action label="Hosting tools" secondary onPress={()=>setGameView('tools')}/>
+       </Panel>}<HostWorkspace key={'host:'+scope+':'+requestedGame+':'+(selectionScope.current===scope&&scheduleRequested)+':'+scheduleDate} room={room} memberId={me.id} initialGameId={requestedGame} initialSchedule={selectionScope.current===scope&&scheduleRequested} initialDate={selectionScope.current===scope?scheduleDate:''} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/><Panel title="Advanced host settings"><Body>Use the existing browser console for advanced settings and settlement reviews.</Body><Action label="Open PKR host console ↗" secondary onPress={()=>void openWebWorkspace(room.id)}/></Panel></>:<>
         {loading?<ActivityIndicator color={palette.accentOnSurface}/>:game?<V5SessionFeature game={game} club={room.name} confirmed={board?.guests.filter(g=>g.status==='yes').length} disabled={busy} onOpen={()=>setGameView(game.status==='active'?'sessions':'rsvps')}/>:!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
         {!!game&&!loading&&<NativeMemberGameHub key={'member-hub:'+scope+':'+game.id} gameId={game.id} roomId={room.id} viewerId={me.id} refreshKey={refreshKey} onRefresh={refresh} onRsvp={()=>setGameView('rsvps')}/>}
-        <V5SavedGameList title="Upcoming sessions" games={currentSnapshot.games.filter(g=>['scheduled','lobby','active'].includes(g.status)&&g.id!==game?.id).sort(gameOrder)} disabled={busy} onSelect={id=>goGames('sessions',id)} empty="No other upcoming games."/>
+        <V5SavedGameList title="Upcoming sessions" games={upcomingGames(currentSnapshot.games).filter(g=>g.id!==game?.id)} disabled={busy} onSelect={id=>goGames('sessions',id)} empty="No other upcoming games."/>
         {game?.status==='active'&&<><LiveWorkspace key={scope+':'+game.id} roomId={room.id} gameId={game.id} memberId={me.id} refreshKey={refreshKey}/><GamePlanningWorkspace key={'live-planning:'+scope+':'+game.id} gameId={game.id} status={game.status} memberId={me.id} manager={false} refreshKey={refreshKey}/></>}
        </>}
+       {!loading&&!roomError&&(!game||game.status!=='active')&&<><V5SavedGameList title="Recent games" games={settled.slice(0,3)} disabled={busy} onSelect={goResults} empty="Completed games will appear here."/><Action label="View game history" secondary onPress={()=>setGameView('history')}/></>}
       </View>
+      {gameView==='tools'&&canManage&&<><Panel title="Hosting tools" kicker="GAME PREPARATION">
+       <Body>Organise the next session, review attendance and plan future dates.</Body>
+       <Action label="Schedule a game" onPress={()=>goGames('sessions','',true)}/>
+       <Action label="Attendance & invitations" secondary onPress={()=>setGameView('rsvps')}/>
+       <Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/>
+       <Body>Use the scheduler to save or apply a game template. Chip inventory and practice are built into PKR.</Body>
+       <Action label="Game templates" secondary onPress={()=>goGames('sessions','',true)}/>
+      </Panel><NativePlanningTools key={scope} roomId={room.id}/></>}
       {gameView==='history'&&<ResultsWorkspace key={'games-history:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history"/>}
       {gameView==='rsvps'&&<>
        {!board&&!currentSnapshot.rsvpError&&<Panel title="RSVPs & Sharing"><Body>{loading?'Checking the next session…':roomError?'Game records are unavailable.':game?.status==='active'?'The current session is already in progress.':'No RSVP board is available for the next session.'}</Body><Action label="Return to sessions" secondary onPress={()=>setGameView('sessions')}/></Panel>}
       {!!currentSnapshot.rsvpError&&<Panel title="RSVP unavailable"><Body>{currentSnapshot.rsvpError}</Body><Action label="Retry" secondary onPress={()=>void loadRoom(scope)}/></Panel>}
       {!!board&&!!game&&<Panel title="Your RSVP" kicker="ARRIVAL AND SEAT">
-       <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body>
+       <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body>{!!board.planning?.deadline_at&&<Body>RSVP deadline: {savedDate(board.planning.deadline_at)} (Brisbane)</Body>}
        {savedRsvp&&<Text style={s.message}>Saved: {savedRsvp.status==='no'?'Not coming':choices.find(c=>c.value===savedRsvp.arrival_option)?.label||savedRsvp.arrival_option}{savedRsvp.seat_number?' · Seat '+savedRsvp.seat_number:''}</Text>}
-       {savedRsvp&&!currentSnapshot.hasRsvpKey&&!board.account_bound?<Body>An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.</Body>:<>
+       {rsvpDeadlineClosed?<Body>The RSVP deadline has passed. Contact the host.</Body>:savedRsvp&&!currentSnapshot.hasRsvpKey&&!board.account_bound?<Body>An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.</Body>:<>
         <View style={s.wrap}>{choices.map(c=><Choice key={c.value} text={c.label} selected={choice===c.value} disabled={busy} onPress={()=>setDraftChoice(c.value,c.status==='yes'?seat:null)}/>)}</View>
         {choiceStatus==='yes'&&<><Body>Choose an available seat (optional).</Body><View style={s.wrap}><Choice text="Any" selected={seat===null} disabled={busy} onPress={()=>setDraftChoice(choice,null)}/>{Array.from({length:board.game.seats},(_,i)=>i+1).filter(n=>!occupied.has(n)||n===savedRsvp?.seat_number).map(n=><Choice key={n} text={'Seat '+n} selected={seat===n} disabled={busy} onPress={()=>setDraftChoice(choice,n)}/>)}</View></>}
         <Action label={busy?'Saving…':'Save RSVP'} disabled={busy||!choice||!choiceStatus} onPress={()=>void saveResponse()}/>
        </>}
       </Panel>}
-      {!!board&&<Panel title="Who’s coming">{canManage&&<Action label="Preview WhatsApp RSVP update" secondary disabled={busy} onPress={()=>void shareAttendance()}/>}{board.guests.length?board.guests.map(g=><Row key={g.id} label={g.display_name} value={(g.status==='no'?'Not coming':choices.find(c=>c.value===g.arrival_option)?.label||g.arrival_option)+(g.seat_number?' · Seat '+g.seat_number:'')}/>):<Body>No responses yet.</Body>}</Panel>}
+      {!!board&&canManage&&!!board.planning&&!!game&&['scheduled','lobby'].includes(game.status)&&<NativeRsvpPolicy key={scope+':'+game.id} gameId={game.id} scheduledAt={game.scheduled_at} planning={board.planning} onSaved={()=>loadRoom(scope,true)}/>}
+       {!!board&&<Panel title="Who’s coming">{canManage&&<Action label="Preview WhatsApp RSVP update" secondary disabled={busy} onPress={()=>void shareAttendance()}/>}{board.guests.length?board.guests.map(g=><Row key={g.id} label={g.display_name} value={(g.status==='no'?'Not coming':choices.find(c=>c.value===g.arrival_option)?.label||g.arrival_option)+(g.seat_number?' · Seat '+g.seat_number:'')}/>):<Body>No responses yet.</Body>}</Panel>}
        {!!game&&['scheduled','lobby'].includes(game.status)&&!canManage&&<GamePlanningWorkspace key={'planning:'+scope+':'+game.id} gameId={game.id} status={game.status} memberId={me.id} manager={false} refreshKey={refreshKey}/>}
       </>}
       {gameView==='calendar'&&<>
-       {loading?<ActivityIndicator color={palette.accentOnSurface}/>:roomError?<Body>{roomError}</Body>:<V5Calendar key={'calendar:'+scope} games={currentSnapshot.games} disabled={busy} onSelect={id=>{const record=currentSnapshot.games.find(g=>g.id===id);if(record?.status==='settled')goResults(id);else goGames('sessions',id)}} onSchedule={canManage?()=>goGames('sessions','',true):undefined}/>}
+       {loading?<ActivityIndicator color={palette.accentOnSurface}/>:roomError?<Body>{roomError}</Body>:<V5Calendar key={'calendar:'+scope} games={currentSnapshot.games} disabled={busy} onSelect={id=>{const record=currentSnapshot.games.find(g=>g.id===id);if(record?.status==='settled')goResults(id);else goGames('sessions',id)}} onSchedule={canManage?day=>goGames('sessions','',true,day):undefined}/>}
        <ClubPlanningWorkspace key={'planning:'+scope} room={room} refreshKey={refreshKey} section="games"/>
       </>}
      </>}

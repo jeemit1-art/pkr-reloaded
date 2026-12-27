@@ -11,6 +11,8 @@ import re
 import sqlite3
 import tempfile
 import tomllib
+import time
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -22,6 +24,7 @@ m=u.m;pub=m.pub;backend=m.backend;require=m.require;phase=m.phase
 from invitation_migration_rehearsal import (MIGRATION,TABLES,POLICY,inventory as schema_inventory,
                                            rehearse,migration_digest,verify_integrity)
 from hosting_parity_guard import original_columns,private_record_snapshot,require_records_preserved
+from stage_diagnostics import ReadFailure
 
 WORKFLOW=".github/workflows/branded-invitation-update.yml"
 MIGRATION_PATH="worker/migrations/20261227_invitation_system.sql"
@@ -31,6 +34,13 @@ FILE=".github/pkr-branded-invitation-update.json"
 BOOTSTRAP={FILE,WORKFLOW,"frontend/scripts/update-branded-stage-invitations.py","frontend/tests/branded-invitation-update.py"}
 DIAGNOSTICS_REPAIR=BOOTSTRAP|{"worker/scripts/stage_diagnostics.py"}
 BROWSER_REPAIR=BOOTSTRAP|{"frontend/tests/app-experience.cjs"}
+CONSOLIDATED_REPAIR=BOOTSTRAP|{"frontend/src/components/GameNightPayments.tsx","frontend/src/app/payments/payment-workspace.css","frontend/tests/app-experience.cjs","frontend/tests/game-night-polish.cjs","frontend/tests/unified-player-access.cjs","frontend/tests/five-page-workspace.cjs","frontend/tests/viewport-smoke.cjs","frontend/scripts/capture-launch-gallery.cjs","frontend/tests/organised-service-workspaces.cjs"}
+
+VINEXT_REPAIR=BOOTSTRAP|{"frontend/src/components/GameNightPayments.tsx","frontend/tests/app-experience.cjs","frontend/tests/tab-contrast.cjs","frontend/tests/viewport-smoke.cjs","frontend/tests/unified-player-access.cjs","frontend/tests/payments-redesign-browser.cjs",".github/workflows/vinext-query-release-verification.yml"}
+
+PRIVATE_RESTORE_REPAIR=BOOTSTRAP|{"worker/scripts/stage_diagnostics.py"}
+
+GAMES_REGRESSION_REPAIR=BOOTSTRAP|{"frontend/tests/private-club-browser.cjs","frontend/tests/casino-browser.cjs","frontend/tests/smart-host-browser.cjs",".github/workflows/three-workstreams-release-verification.yml"}
 
 def validate_request(q,sha,digest):
     require(isinstance(q,dict),"Invalid staging request")
@@ -61,7 +71,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
         parent=git("rev-parse","HEAD^")
         require(pub.SHA.fullmatch(parent),"Invalid protected request parent")
         paths=set(git("diff","--name-only",parent,sha).splitlines())
-        require(paths in ({FILE},BOOTSTRAP,DIAGNOSTICS_REPAIR,BROWSER_REPAIR),"Only the reviewed request and exact bootstrap, diagnostic or browser fixture repair controls may change")
+        require(paths in ({FILE},BOOTSTRAP,DIAGNOSTICS_REPAIR,BROWSER_REPAIR,CONSOLIDATED_REPAIR,VINEXT_REPAIR,PRIVATE_RESTORE_REPAIR,GAMES_REGRESSION_REPAIR),"Only the reviewed request and exact bootstrap, diagnostic or consolidated regression repair may change")
         require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==pub.REF
                 and all(event.get(k) is False for k in ("forced","deleted","created")),
                 "Stale or unexpected protected push")
@@ -115,19 +125,131 @@ def policy(enabled):
     require(read_sql("SELECT id,enabled FROM pkr_invitation_policy")==[{"id":1,"enabled":enabled}],
             "Invitation policy did not match reviewed state")
 
-def export_private(path):
-    require(not path.exists(),"Private export path already exists")
+MAX_EXPORT_BYTES=512*1024*1024
+# Live staging D1 rejected 10 and 20 compound SELECT terms. Five passed
+# for every application table. Keep the complete inventory comparison.
+D1_COUNT_BATCH_SIZE=5
+
+def valid_export_file(path):
+    require(path.is_file() and not path.is_symlink() and 4000<path.stat().st_size<MAX_EXPORT_BYTES,
+            "Full isolated private export unavailable")
+    path.chmod(0o600)
+
+def export_cli(path):
     backend.command("npx","--no-install","wrangler","d1","export",DB_NAME,"--config","wrangler.staging.toml",
                     "--remote","--skip-confirmation","--output",str(path))
-    require(path.is_file() and 4000<path.stat().st_size<512*1024*1024,"Full isolated private export unavailable")
-    path.chmod(0o600)
+    valid_export_file(path)
+
+def export_api(path,open_url=None,sleep=time.sleep):
+    """Fallback uses only the exact staging D1 identity; never logs provider data.
+    The authenticated API polling and token-free signed download are separate.
+    No redirects, production identities, schema writes or import operations."""
+    require(backend.ACCOUNT=="4b4794b983d6966f4207d2ff4fd8c991" and
+            backend.DB=="03577857-fc94-49ed-bd1b-5cd658aa0978" and
+            DB_NAME=="pkr-reloaded-db-staging","Wrong isolated export identity")
+    config=tomllib.loads((backend.ROOT/"wrangler.staging.toml").read_text())
+    require(config.get("account_id")==backend.ACCOUNT and config.get("name")==m.API
+            and config.get("vars",{}).get("PKR_ENV")=="staging"
+            and config.get("d1_databases")==[{"binding":"DB","database_name":DB_NAME,"database_id":backend.DB}],
+            "Invalid staging export configuration")
+    token=os.environ.get("CLOUDFLARE_API_TOKEN")
+    require(bool(token) and not path.exists(),"Protected export requires scoped token and a fresh path")
+    if open_url is None:open_url=urllib.request.build_opener(backend.NoRedirect()).open
+    endpoint="https://api.cloudflare.com/client/v4/accounts/"+backend.ACCOUNT+"/d1/database/"+backend.DB+"/export"
+    def request(req,timeout):
+        try:return open_url(req,timeout=timeout)
+        except urllib.error.HTTPError as exc:raise ReadFailure(exc.code) from None
+        except (urllib.error.URLError,TimeoutError,OSError):raise RuntimeError("Private staging export transport failed") from None
+    bookmark=None;signed=None
+    for _ in range(90):
+        payload={"output_format":"polling"}
+        if bookmark:payload["current_bookmark"]=bookmark
+        req=urllib.request.Request(endpoint,method="POST",data=json.dumps(payload).encode(),
+            headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Accept":"application/json"})
+        with request(req,30) as response:
+            require(response.status==200,"Private export polling rejected")
+            raw=response.read(65537)
+        require(len(raw)<=65536,"Oversized private export metadata")
+        doc=json.loads(raw)
+        require(isinstance(doc,dict) and doc.get("success") is True,"Private export API rejected")
+        item=doc.get("result")
+        require(isinstance(item,dict) and item.get("type") in (None,"export") and item.get("status")!="error",
+                "Private export job rejected")
+        if item.get("status")=="complete":
+            result=item.get("result")
+            signed=result.get("signed_url") if isinstance(result,dict) else None
+            break
+        bookmark=item.get("at_bookmark") or item.get("current_bookmark")
+        require(isinstance(bookmark,str) and 0<len(bookmark)<=4096,"Missing private export polling bookmark")
+        sleep(2)
+    require(isinstance(signed,str) and len(signed)<=16384,"Private export did not complete")
+    parsed=urllib.parse.urlsplit(signed)
+    require(parsed.scheme=="https" and bool(parsed.hostname) and not parsed.username and not parsed.password
+            and not parsed.fragment,"Unsafe private export download URL")
+    total=0
+    try:
+        # Never attach the Cloudflare token to the signed storage URL.
+        with request(urllib.request.Request(signed,method="GET"),60) as response:
+            require(response.status==200,"Private export download rejected")
+            with os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"wb") as output:
+                while True:
+                    chunk=response.read(1024*1024)
+                    if not chunk:break
+                    total+=len(chunk)
+                    require(total<MAX_EXPORT_BYTES,"Private export exceeds maximum size")
+                    output.write(chunk)
+        valid_export_file(path)
+    except Exception:
+        path.unlink(missing_ok=True);raise
+
+def restore_sql(path):
     db=sqlite3.connect(":memory:")
     try:
-        db.executescript(path.read_text(encoding="utf-8"));db.execute("PRAGMA foreign_keys=ON")
-        verify_integrity(db)
+        db.executescript(path.read_text(encoding="utf-8"))
+        db.execute("PRAGMA foreign_keys=ON")
         return db
     except Exception:
         db.close();raise
+
+def verify_export_inventory(db):
+    """Verify full app-table coverage and row counts against the same isolated D1.
+    Only schema names and aggregate counts are read; nothing private is emitted.
+    Fail closed on incomplete export or concurrent changes."""
+    sql="SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name"
+    remote=read_sql(sql)
+    names=[row["name"] for row in remote]
+    require(bool(names) and len(names)==len(set(names)) and all(isinstance(n,str) and 0<len(n)<=256 for n in names),
+            "Invalid isolated table inventory")
+    require([row[0] for row in db.execute(sql)]==names,"Full private export table inventory differs")
+    def quote(n):return '"'+n.replace('"','""')+'"'
+    for offset in range(0,len(names),D1_COUNT_BATCH_SIZE):
+        batch=names[offset:offset+D1_COUNT_BATCH_SIZE]
+        query=" UNION ALL ".join("SELECT '"+n.replace("'","''")+"' AS table_name, COUNT(*) AS row_count FROM "+quote(n) for n in batch)
+        observed=read_sql(query)
+        counts={row["table_name"]:row["row_count"] for row in observed}
+        require(len(observed)==len(batch) and set(counts)==set(batch),"Private row count verification incomplete")
+        require(all(type(counts[n]) is int and db.execute("SELECT COUNT(*) FROM "+quote(n)).fetchone()[0]==counts[n] for n in batch),
+                "Private export differs from isolated live database")
+
+def export_private(path):
+    require(not path.exists(),"Private export path already exists")
+    # A full-export provider may refuse SQLite virtual tables. Do not try
+    # to delete, alter, or bypass any live table to obtain a backup.
+    require(read_sql("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND UPPER(sql) LIKE 'CREATE VIRTUAL TABLE%'")==[{"n":0}],
+            "Virtual table prevents a reviewed full export")
+    try:
+        try:
+            phase("invitation_export_cli",export_cli,path)
+        except (RuntimeError,ValueError,OSError):
+            path.unlink(missing_ok=True)
+            phase("invitation_export_api",export_api,path)
+        db=phase("invitation_restore_sql",restore_sql,path)
+        try:
+            phase("invitation_restore_integrity",verify_integrity,db)
+            phase("invitation_restore_inventory",verify_export_inventory,db)
+            return db
+        except Exception:
+            db.close();raise
     finally:
         path.unlink(missing_ok=True)
 

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Read-only review of a production-target compiled output. Never publishes."""
 import importlib.util
+import gzip
+import io
+import shutil
+import tarfile
 import json
 from pathlib import Path
 import re
@@ -42,6 +46,71 @@ def verify(root, source, tree):
             "localRuntimeVerified":False,"remoteDeployment":False,"commercialApproval":False,
             "domainAssignment":False,"paidCheckoutAuthorised":False}
 
+
+def write_review_archive(root, rows, archive):
+    # Not a staging publisher format. Temporary review files only.
+    with archive.open("xb") as raw:
+        with gzip.GzipFile(fileobj=raw, filename="", mode="wb", mtime=0) as gz:
+            with tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tar:
+                for row in rows:
+                    src=root/row["path"]
+                    info=tar.gettarinfo(str(src), arcname="production-review-only/"+row["path"])
+                    if not info.isfile() or info.size!=row["bytes"]:
+                        raise ValueError("Output changed during review packaging")
+                    info.uid=info.gid=0
+                    info.uname=info.gname=""
+                    info.mtime=0
+                    info.mode=0o644
+                    with src.open("rb") as data:
+                        tar.addfile(info, data)
+
+def restore_review_archive(archive, destination, rows):
+    if len(rows)>pack.MAX_FILES or sum(row["bytes"] for row in rows)>pack.MAX_BYTES:
+        raise ValueError("Review archive exceeds inventory bounds")
+    expected={"production-review-only/"+row["path"]:row for row in rows}
+    if len(expected)!=len(rows):
+        raise ValueError("Duplicate inventory entry")
+    destination.mkdir(exist_ok=False)
+    seen=set()
+    with tarfile.open(archive, mode="r|gz") as tar:
+        for member in tar:
+            row=expected.get(member.name)
+            if row is None or member.name in seen or not member.isfile() or member.size!=row["bytes"]:
+                raise ValueError("Unexpected, duplicate or nonregular review archive entry")
+            relative=pack.safe_relative(row["path"])
+            out=destination.joinpath(*relative.parts)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(member) as src, out.open("xb") as target:
+                shutil.copyfileobj(src,target,1024*1024)
+            if out.stat().st_size!=row["bytes"] or pack.sha256_file(out)!=row["sha256"]:
+                raise ValueError("Review archive content digest mismatch")
+            seen.add(member.name)
+    if seen!=set(expected):
+        raise ValueError("Incomplete review archive")
+    if pack.inventory(destination)!=rows:
+        raise ValueError("Restored output inventory differs")
+
+def roundtrip(root, source, tree):
+    result=verify(root,source,tree)
+    rows=result["files"]
+    with tempfile.TemporaryDirectory(prefix="pkr-production-review-package.") as tmp:
+        tmp=Path(tmp)
+        first=tmp/"review-only.tar.gz"
+        second=tmp/"repeat-review-only.tar.gz"
+        write_review_archive(root,rows,first)
+        write_review_archive(root,rows,second)
+        digest=pack.sha256_file(first)
+        if pack.sha256_file(second)!=digest or pack.inventory(root)!=rows:
+            raise ValueError("Review package is not reproducible or original output changed")
+        restored=tmp/"restored"
+        restore_review_archive(first,restored,rows)
+        if verify(restored,source,tree)!=result:
+            raise ValueError("Restored release configuration or identity differs")
+        result.update({"reviewArchiveSha256":digest,"reviewArchiveBytes":first.stat().st_size,
+                       "reviewArchiveRoundtripVerified":True,"reviewArchiveDeterministic":True,
+                       "publishableArchiveRetained":False,"rollbackVerified":False})
+    return result
+
 def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp); bundle=root/"workers/default/bundle";bundle.mkdir(parents=True)
@@ -53,6 +122,31 @@ def self_test():
         worker.write_text(json.dumps(config))
         p=bundle/"release-proof.json";p.write_text(json.dumps(proof))
         assert verify(root,"a"*40,"b"*40)["outputValidated"]
+        evidence=roundtrip(root,"a"*40,"b"*40)
+        assert evidence["reviewArchiveRoundtripVerified"] and evidence["reviewArchiveDeterministic"]
+        assert not evidence["publishableArchiveRetained"] and not evidence["rollbackVerified"]
+        rows=verify(root,"a"*40,"b"*40)["files"]
+        with tempfile.TemporaryDirectory() as bad_tmp:
+            bad_tmp=Path(bad_tmp)
+            for case,name,kind,data in [
+                ("traversal","../escaped",tarfile.REGTYPE,b"x"),
+                ("symlink","production-review-only/config.json",tarfile.SYMTYPE,b""),
+                ("tamper","production-review-only/config.json",tarfile.REGTYPE,b"x"*next(r["bytes"] for r in rows if r["path"]=="config.json")),
+                ("missing",None,tarfile.REGTYPE,b""),
+            ]:
+                archive=bad_tmp/(case+".tar.gz")
+                with tarfile.open(archive,"w:gz") as tar:
+                    if name is not None:
+                        info=tarfile.TarInfo(name)
+                        info.type=kind
+                        info.size=len(data)
+                        if kind==tarfile.SYMTYPE: info.linkname="../escaped"
+                        tar.addfile(info,io.BytesIO(data))
+                try: restore_review_archive(archive,bad_tmp/case,rows)
+                except ValueError: pass
+                else: raise AssertionError("Unsafe review archive accepted: "+case)
+            assert not (bad_tmp/"escaped").exists()
+
         def rejects():
             try: verify(root,"a"*40,"b"*40)
             except ValueError: return
@@ -69,5 +163,5 @@ def self_test():
 
 if __name__=="__main__":
     if sys.argv[1:]==["--self-test"]: self_test()
-    elif len(sys.argv)==4: print(json.dumps(verify(Path(sys.argv[1]),sys.argv[2],sys.argv[3]),indent=2))
+    elif len(sys.argv)==4: print(json.dumps(roundtrip(Path(sys.argv[1]),sys.argv[2],sys.argv[3]),indent=2))
     else: raise SystemExit("Use --self-test or root source tree; no publication command")

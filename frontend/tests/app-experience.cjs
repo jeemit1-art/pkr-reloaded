@@ -353,13 +353,35 @@ async function run(){
       await ledger.locator('.hub-summary-title strong').filter({hasText:'$100'}).waitFor();
       const rows=ledger.locator('[data-payment-record]');
       const status=ledger.locator('.hub-filters').getByLabel('Status',{exact:true});
+      const assertRecords=async(expected,filter)=>{
+        const ids=expected.slice().sort();
+        try{
+          await page.waitForFunction(({ids,filter})=>{
+            const root=document.querySelector('[data-payment-section="reconciliation"]');
+            if(!root||root.querySelector('select[aria-label="Status"]')?.value!==filter)return false;
+            const actual=[...root.querySelectorAll('[data-payment-record]')].map(el=>el.getAttribute('data-payment-record')).sort();
+            return JSON.stringify(actual)===JSON.stringify(ids);
+          },{ids,filter},{timeout:10000});
+        }catch(error){
+          const actual=await ledger.evaluate(root=>({url:location.search,filter:root.querySelector('select[aria-label="Status"]')?.value,rows:[...root.querySelectorAll('[data-payment-record]')].map(el=>({id:el.getAttribute('data-payment-record'),amount:el.querySelector('.hub-record-amount')?.textContent}))}));
+          throw new Error('Payment filters must match exact saved records: '+JSON.stringify({expected:ids,filter,actual}),{cause:error});
+        }
+        assert.deepEqual((await rows.evaluateAll(items=>items.map(item=>item.getAttribute('data-payment-record')))).sort(),ids);
+      };
+      await assertRecords(['test-finished:pending','test-old:old-pending','test-finished:paid'],'all');
       await status.selectOption('owed');
-      await rows.first().waitFor();
-      await page.waitForFunction(()=>document.querySelectorAll('[data-payment-record]').length===2);
-      assert.deepEqual((await rows.evaluateAll(items=>items.map(item=>item.getAttribute('data-payment-record')))).sort(),['test-finished:pending','test-old:old-pending']);
+      await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='owed');
+      await assertRecords(['test-finished:pending','test-old:old-pending'],'owed');
+      assert.deepEqual((await rows.locator('.hub-record-amount').allTextContents()).sort(),['$25','$75']);
       await status.selectOption('paid');
-      await ledger.locator('[data-payment-record="test-finished:paid"]').waitFor();
-      assert.equal(await rows.count(),1);
+      await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='paid');
+      await assertRecords(['test-finished:paid'],'paid');
+      assert.deepEqual(await rows.locator('.hub-record-amount').allTextContents(),['$125']);
+      if(engine==='chromium'&&name==='phone'){
+        await page.reload({waitUntil:'domcontentloaded'});
+        await ledger.locator('.hub-records').waitFor();
+        await assertRecords(['test-finished:paid'],'paid');
+      }
       assert.equal(await ledger.locator('.hub-notice.warning').count(),0);
       if(name==='phone'||name==='desktop'||name==='tablet')
         await page.screenshot({path:path.join(output,engine+'-'+name+'-paid-schedule.png'),fullPage:false});
@@ -439,10 +461,13 @@ async function run(){
       assert(await gamesView.locator('[data-pkr-session]').first().isVisible(),'Real upcoming game must be accessible');
       await gamesView.getByRole('button',{name:'Schedule game',exact:true}).waitFor({state:'visible'});
       const extras=page.getByRole('navigation',{name:'Games sections',exact:true});
-      for(const name of ['Sessions','History','Calendar','RSVPs & Sharing']){
+      for(const name of ['Overview','Hosting tools','Calendar','RSVPs & Sharing']){
         assert(await extras.getByRole('button',{name,exact:true}).isVisible(),'Canonical Games section unavailable: '+name);
       }
       assert.equal(await gamesView.locator('.pkr-pc-lobby-bottom-actions').count(),0,'Duplicate Games section links must be removed');
+      await gamesView.getByRole('button',{name:'View game history',exact:true}).click();
+      await gamesView.getByTestId('games-history-workspace').waitFor();
+      assert.equal(await extras.getByRole('button',{name:'History',exact:true}).getAttribute('aria-current'),'page');
       await gotoFixturePage(page,BASE+'/games/test-game/share',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();
       assert.match(page.url(),/tab=night/,'Old sharing URLs must redirect to Game Night');

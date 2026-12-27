@@ -15,7 +15,10 @@ export type Game=SavedGame;
 export type RoomMember={id:string;name:string;role:string;avatar_url?:string|null};
 export type RoomDetail=Room&{members:RoomMember[]};
 export type SettlementControl={reminders_enabled:boolean;game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
+export type RsvpPlanningPolicy={rsvp_deadline_hours:number;reminder_day:boolean;reminder_soon:boolean;reminder_deadline:boolean};
+export type RsvpPlanning=RsvpPlanningPolicy&{deadline_at:number|null;deadline_closed:boolean};
 export type RsvpBoard={
+  planning?:RsvpPlanning;
   account_bound?:boolean;my_rsvp_id?:string|null;my_name?:string;
   game:{id:string;status:string;seats:number;scheduled_at:number;location:string|null};
   event:{id:string;name:string};
@@ -460,3 +463,9 @@ export const recordManagerPaymentStatus=(gameId:string,transferId:string,status:
 export const bulkManagerPaymentStatus=(gameId:string,ids:string[],status:'owed'|'paid')=>
  raw<{ok:boolean;status:PaymentState;updated:number}>('/games/'+encodeURIComponent(gameId)+'/transfers/bulk-status',{method:'POST',body:{ids,status},retry:false});
 export const getPrivatePaymentContacts=(roomId:string)=>raw<{contacts:{user_id?:string|null;phone:string;status:string}[]}>('/events/'+encodeURIComponent(roomId)+'/phone-contacts');
+
+export type HostPlanningRecord={event_id:string;kind:string;revision:number;updated_at:number|null;data:unknown};
+export const getHostPlanning=(roomId:string,kind:'templates'|'chips')=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind);
+export const saveHostPlanning=(roomId:string,kind:'templates'|'chips',expected_revision:number,data:unknown)=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind,{method:'PUT',body:{expected_revision,data},retry:false});
+
+export const setRsvpPolicy=(gameId:string,policy:RsvpPlanningPolicy)=>raw<{ok:boolean;planning:RsvpPlanning}>('/games/'+encodeURIComponent(gameId)+'/rsvp-policy',{method:'PUT',body:policy,retry:false});

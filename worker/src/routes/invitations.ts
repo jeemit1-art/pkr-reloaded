@@ -5,6 +5,7 @@ import {sendPushToHosts} from '../push';
 import {decryptPhone,phoneLookup,maskMobile} from '../phone-security';
 import {signJWT} from '../jwt';
 import {decodeSettings} from './rsvp-board';
+import {publicGamePolicy,rsvpDeadlineGuard} from '../game-planning-policy';
 import {invitationsReady,invitationSelect,inviteState,byToken,validateCreate,issueInvite,invitationSummary,accessResult,hasGameAccess,audit,accountRsvp,advanceInvitationWaitlist,openGame,safeId,tokenPattern,type InviteRow,type CreateInvite} from '../invitation-system';
 
 const router=new Hono<{Bindings:Env}>();
@@ -223,7 +224,7 @@ router.get(prefix+'/games/:gameId',authMiddleware,async c=>{
  const config=decodeSettings(settings?.options_json||'');
  const choice=mine?.choice_value||mine?.arrival_option;
  const response=mine?{...mine,arrival_option:choice,status:config.answers.find(x=>x.value===choice)?.status||mine.status}:null;
- return c.json({game:g,club_access:!!member,choices:[...config.times.map(value=>({value,label:value,status:'yes'})),...config.answers],mine:response,available:Math.max(0,(capacity?.seats||g.seats)-(capacity?.filled||0)),occupied:occupied.results.map(r=>r.seat_number),waitlist:wait,result:place,transfers:g.status==='settled'?transfers.results:[]});
+ return c.json({game:g,planning:publicGamePolicy(settings?.options_json,g.scheduled_at),club_access:!!member,choices:[...config.times.map(value=>({value,label:value,status:'yes'})),...config.answers],mine:response,available:Math.max(0,(capacity?.seats||g.seats)-(capacity?.filled||0)),occupied:occupied.results.map(r=>r.seat_number),waitlist:wait,result:place,transfers:g.status==='settled'?transfers.results:[]});
 });
 router.post(prefix+'/games/:gameId/rsvp',authMiddleware,async c=>{
  const id=(c.req.param('gameId')||''),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);
@@ -240,7 +241,9 @@ router.post(prefix+'/games/:gameId/waitlist',authMiddleware,async c=>{
  if(body?.action==='withdraw'){
   await c.env.DB.prepare("UPDATE game_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND user_id=? AND status IN ('waiting','offered')").bind(id,user).run();
  }else if(body?.action==='join'){
-  const result=await c.env.DB.prepare("INSERT INTO game_waitlist(game_id,user_id,status) SELECT ?,?,'waiting' WHERE EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby')) AND EXISTS(SELECT 1 FROM pkr_invitation_capacity WHERE game_id=? AND filled>=seats) AND NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND user_id=?) AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links l JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE l.game_id=? AND l.user_id=? AND r.status='yes') ON CONFLICT(game_id,user_id) DO UPDATE SET status='waiting',created_at=unixepoch(),updated_at=unixepoch(),expires_at=NULL WHERE game_waitlist.status IN ('withdrawn','expired','claimed')").bind(id,user,id,id,id,user,id,user).run();
+  const open=await c.env.DB.prepare("SELECT g.id FROM games g WHERE g.id=? AND g.status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('g')).bind(id).first();
+  if(!open)return conflict(c,'The RSVP deadline has passed. Contact the host.');
+  const result=await c.env.DB.prepare("INSERT INTO game_waitlist(game_id,user_id,status) SELECT ?,?,'waiting' WHERE EXISTS(SELECT 1 FROM games g WHERE g.id=? AND g.status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('g')+") AND EXISTS(SELECT 1 FROM pkr_invitation_capacity WHERE game_id=? AND filled>=seats) AND NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND user_id=?) AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links l JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE l.game_id=? AND l.user_id=? AND r.status='yes') ON CONFLICT(game_id,user_id) DO UPDATE SET status='waiting',created_at=unixepoch(),updated_at=unixepoch(),expires_at=NULL WHERE game_waitlist.status IN ('withdrawn','expired','claimed')").bind(id,user,id,id,id,user,id,user).run();
   const saved=await c.env.DB.prepare('SELECT status FROM game_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first<{status:string}>();
   if(!result.meta.changes&&saved?.status!=='waiting'&&saved?.status!=='offered')return conflict(c,'A place is available or you are already attending. Refresh the game.');
  }else return bad(c,'Choose join or withdraw.');

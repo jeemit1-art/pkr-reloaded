@@ -31,6 +31,7 @@ const fixture=(pathname,method,body)=>{
   if(pathname==='/auth/device-session/start'&&method==='POST')
     return {refresh_token:'a'.repeat(64),expires_in:45*86400}; // synthetic approved account
   if(method==='OPTIONS')return {};
+  if(method==='GET'&&pathname==='/invitations/v1/capabilities')return {enabled:false};
   if(method==='GET'&&pathname==='/notifications')return {available:false,items:[],unread:0};
   if(method==='GET'&&pathname==='/notifications/preferences')return {available:false,preferences:[]};
   if(method==='GET'&&pathname==='/notifications/quiet-hours')return {available:false,quiet:null};
@@ -76,9 +77,12 @@ const sizes=[
  {name:'desktop',width:1440,height:900},
 ];
 async function chooseSavedLayout(page,mode){
- await page.goto(BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
- const choices=page.getByRole('group',{name:'Poker room appearance choices'});
+ await page.goto(BASE+'/account#settings-club',{waitUntil:'domcontentloaded'});
+ const setting=page.getByTestId('pkr-room-appearance');
+ const choices=setting.getByRole('group',{name:'Poker room appearance choices'});
+ await choices.locator('button[aria-pressed="true"]').waitFor();
  await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ await setting.getByRole('status').filter({hasText:(mode==='live'?'Live Poker':'Command Centre')+' saved for this club'}).waitFor();
  await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
  await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
@@ -1168,31 +1172,31 @@ async function test(){
            errors.push(size.name+' last Insights graph row hidden by navigation: '+JSON.stringify(lastGraph));
        }
        await nav.getByRole('button',{name:'Payments',exact:true}).click();
-       await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
-       await page.getByRole('heading',{name:'Payments',exact:true}).waitFor({state:'visible',timeout:12000});
-       try{await page.locator('#pkr-settlement').waitFor({state:'visible',timeout:15000})}
-       catch{errors.push(size.name+' settlement ledger did not load in Payments')}
-       if(!await page.getByRole('button',{name:/Send private reminders/}).isVisible())
-         errors.push(size.name+' Payments reminder action is hidden');
-       if(!await page.getByRole('button',{name:/Automatic 24-hour reminders/}).isVisible())
-         errors.push(size.name+' automatic reminders link is hidden');
+       await page.getByRole('button',{name:'Club payments',exact:true}).click();
+       await page.getByRole('group',{name:'Payment scope'}).getByRole('button',{name:'Club payments',exact:true,pressed:true}).waitFor();
+       const paymentSections=page.getByRole('navigation',{name:'Payment sections'});
+       await paymentSections.getByRole('button',{name:'Reconciliation',exact:true}).click();
+       await page.waitForURL(url=>url.pathname==='/payments'&&url.searchParams.get('paymentSection')==='reconciliation');
+       await paymentSections.getByRole('button',{name:'Reconciliation',exact:true,pressed:true}).waitFor();
+       const reconciliation=page.locator('[data-payment-section="reconciliation"] .hub-reconciliation');
+       await reconciliation.waitFor({state:'visible'});
+       await page.locator('#pkr-settlement').waitFor({state:'visible'});
+       await reconciliation.getByRole('button',{name:/Send private reminders/}).waitFor({state:'visible'});
+       await reconciliation.getByRole('button',{name:/Automatic 24-hour reminders/}).waitFor({state:'visible'});
        if(size.width<=740){
-         const paymentStage=await page.locator('.pkr-payments-stage [data-testid="payments-command-stage"]').evaluate(stage=>{
-           const copy=stage.querySelector('.pkr-experience-command-copy')?.getBoundingClientRect();
-           const cards=stage.querySelector('.pkr-experience-command-stats')?.getBoundingClientRect();
-           const rect=stage.getBoundingClientRect();
-           return {width:rect.width,height:rect.height,copyWidth:copy?.width,
-             copyBottom:copy?.bottom,cardsTop:cards?.top,cardsRight:cards?.right,
-             stageRight:rect.right};
-         }).catch(()=>null);
-         if(!paymentStage||paymentStage.copyWidth<175||
-             paymentStage.cardsTop<paymentStage.copyBottom-3||
-             paymentStage.cardsRight>paymentStage.stageRight+3||
-             paymentStage.height>340)
-           errors.push(size.name+' Payments Command hero squashed or clipped: '+JSON.stringify(paymentStage));
+         const paymentStage=await page.locator('.pkr-payment-hub').evaluate(stage=>{
+          const rect=stage.getBoundingClientRect(),summary=stage.querySelector('.hub-summary').getBoundingClientRect();
+          const heading=stage.querySelector('.hub-heading').getBoundingClientRect();
+          const tabs=[...stage.querySelectorAll('.hub-tabs button')].map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height}});
+          return {width:rect.width,right:rect.right,heading:heading.width,summary:summary.width,scroll:stage.scrollWidth,client:stage.clientWidth,tabs};
+         });
+         if(paymentStage.heading<175||paymentStage.summary<175||paymentStage.scroll>paymentStage.client+4||
+             paymentStage.tabs.some(t=>t.height<44||t.left<0||t.right>paymentStage.right+2))
+           errors.push(size.name+' Payments workspace clipped: '+JSON.stringify(paymentStage));
+
        }
        await page.goto(BASE+'/account#settings-notifications',{waitUntil:'domcontentloaded'});
-       await page.getByRole('heading',{name:'Notifications for this club'}).waitFor({state:'visible',timeout:12000});
+       await page.getByRole('heading',{name:'Device & club alerts'}).waitFor({state:'visible',timeout:12000});
        await page.getByRole('heading',{name:'Sounds & accessibility'}).waitFor();
      }
      // Preserve the legacy Standings link alongside the new Results area.
