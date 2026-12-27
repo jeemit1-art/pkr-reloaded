@@ -168,6 +168,22 @@ class Guard(unittest.TestCase):
             self.assertIn("invitation_restore_inventory PASS",log.getvalue())
             self.assertNotIn("PRIVATE_PROVIDER_DETAIL",log.getvalue())
             self.assertNotIn("SYNTHETIC-TOKEN",log.getvalue())
+    def test_incomplete_cli_file_is_replaced_by_full_api_export(self):
+        def command(*args):
+            Path(args[-1]).write_bytes(b"partial export")
+        def api(path):
+            self.assertFalse(path.exists(),"Incomplete CLI export must be removed first")
+            path.write_bytes(self.synthetic_sql())
+        def query(sql):
+            if "VIRTUAL TABLE" in sql:return [{"n":0}]
+            if sql.startswith("SELECT name FROM sqlite_master"):return [{"name":"examples"}]
+            return [{"table_name":"examples","row_count":1}]
+        with tempfile.TemporaryDirectory() as tmp,patch.object(r.backend,"command",side_effect=command),patch.object(r,"read_sql",side_effect=query),patch.object(r,"export_api",side_effect=api) as fallback,contextlib.redirect_stdout(io.StringIO()):
+            path=Path(tmp)/"export.sql"
+            db=r.export_private(path)
+            db.close()
+            fallback.assert_called_once_with(path)
+            self.assertFalse(path.exists())
     def test_integrity_failure_never_bypasses_check(self):
         broken=("CREATE TABLE parent(id INTEGER PRIMARY KEY);"
                 "CREATE TABLE child(parent_id INTEGER REFERENCES parent(id));"

@@ -235,7 +235,7 @@ def export_private(path):
     try:
         try:
             phase("invitation_export_cli",export_cli,path)
-        except (RuntimeError,OSError):
+        except (RuntimeError,ValueError,OSError):
             path.unlink(missing_ok=True)
             phase("invitation_export_api",export_api,path)
         db=phase("invitation_restore_sql",restore_sql,path)
