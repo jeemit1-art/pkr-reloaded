@@ -17,7 +17,7 @@ function MonthGrid({month,day,items,changeMonth,chooseDay}:{month:string;day:str
  const [y,m]=month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)),offset=(first.getUTCDay()+6)%7,days=new Date(Date.UTC(y,m,0)).getUTCDate();
  const counts=new Map<string,number>();
  for(const {game} of items){const key=localDay(game.scheduled_at*1000);counts.set(key,(counts.get(key)||0)+1)}
- return <section className="v5-calendar" aria-label="Monthly game calendar">
+ return <section className="v5-calendar v5-owned-calendar" data-pkr-v5-owned="calendar" aria-label="Monthly game calendar">
   <div className="v5-section-heading"><div><h2>{first.toLocaleDateString('en-AU',{month:'long',year:'numeric',timeZone:'UTC'})}</h2><p>Choose a day to inspect scheduled games.</p></div><div className="v5-calendar-actions">
    <button type="button" onClick={()=>changeMonth(nextMonth(month,-1))} aria-label="Previous month">‹ Previous</button>
    <button type="button" onClick={()=>changeMonth(nextMonth(month,1))} aria-label="Next month">Next ›</button>
@@ -73,7 +73,6 @@ export default function SchedulePage(){
  const visible=selectedDay?matches.filter(({game})=>localDay(game.scheduled_at*1000)===selectedDay):matches;
 
  return <main className={'pkr-schedule-page v5-reference v5-schedule '+workspace.root} data-workspace="calendar">
-   <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
    <header className={workspace.section}><WorkspaceHeading title="Game calendar" description="View upcoming and live games. Open a game to manage attendance or access the table."/>
      <div className="pkr-schedule-counts">
        <span><strong>{current.length}</strong> upcoming &amp; live</span>
@@ -81,6 +80,7 @@ export default function SchedulePage(){
        <span><strong>{unfinished.length}</strong> unfinished</span>
      </div>
    </header>
+   <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
    <section className="pkr-schedule-toolbar" aria-label="Schedule filters">
      <label>Search games
        <input aria-label="Search room, place or time" placeholder="Search room or location…"

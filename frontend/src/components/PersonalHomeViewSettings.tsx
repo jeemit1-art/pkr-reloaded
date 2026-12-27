@@ -15,7 +15,7 @@ export default function PersonalHomeViewSettings(){
    try{localStorage.setItem(KEY,next);}catch{}
    window.dispatchEvent(new CustomEvent('pkr:home-view-preference',{detail:next}));
  }
- return <div className="pkr-personal-home-choice">
+ return <div className="v5-owned-preferences pkr-personal-home-choice" data-pkr-v5-owned="home-preference">
   <p>Home opens the approved Game Night overview by default. The complete club overview remains available for club management and detailed tools. This choice only affects your own display.</p>
   <div className="pkr-personal-home-options" role="group" aria-label="Personal Home view">
    <button type="button" onClick={()=>choose('full')} disabled={!ready} aria-pressed={view==='full'}>

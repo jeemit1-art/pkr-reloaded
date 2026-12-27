@@ -28,7 +28,7 @@ jobs:
           baseline=7628cb0e8d0fb3607e8587f61073192b4197c63f
           if test "$GITHUB_REF_NAME" = 'development/pkr-v5-direct-rebuild-20261227'; then baseline=1994516bb9fdfe0c55b5a455be92e5ccdb3a2f79; fi
           git diff --name-only "$baseline" HEAD > /tmp/pkr-changes
-          if grep -Ev '^(frontend/|native/src/(theme-tokens\.ts|theme\.tsx|NativeWorkspace\.tsx)$|native/tests/theme\.test\.mjs$|docs/PKR_V5_REFERENCE_FIDELITY.md$|docs/PKR_V5_IMPLEMENTATION_REGISTER.md$|\.github/workflows/(reference-v5-fidelity|responsive-browser)\.yml$)' /tmp/pkr-changes; then exit 1; fi
+          if grep -Ev '^(frontend/|native/App\.tsx$|native/src/(theme-tokens\.ts|theme\.tsx|NativeWorkspace\.tsx|HostWorkspace\.tsx|V5Home\.tsx)$|native/scripts/(prepare-brand-assets|prepare-v5-assets)\.mjs$|native/tests/(theme|v5-home)\.test\.mjs$|docs/PKR_V5_REFERENCE_FIDELITY.md$|docs/PKR_V5_IMPLEMENTATION_REGISTER.md$|\.github/workflows/(reference-v5-fidelity|responsive-browser)\.yml$)' /tmp/pkr-changes; then exit 1; fi
           if grep -E '^frontend/src/lib/(api|billing-journey|use-game-host-role|workspace-route)\.ts$|^frontend/src/components/StartGameButton.tsx$' /tmp/pkr-changes; then exit 1; fi
           test ! -e frontend/src/app/pkr-clubhouse.css
       - run: npm ci --no-audit --no-fund

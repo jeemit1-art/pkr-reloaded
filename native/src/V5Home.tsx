@@ -50,7 +50,7 @@ export default function V5Home(p:Props){
  };void refresh();const timer=setInterval(()=>void refresh(),45000);return()=>{valid=false;clearInterval(timer)}},[scope,live,p.refreshKey]);
  const e=evidence?.scope===scope?evidence:null,payment=e?.payment,paymentLabel=payment?currency(payment.cents):'—';
  const paymentCaption=payment?payment.partial?'Partial history — review records':payment.count+' saved transfers awaiting completion':!e?'Checking records…':'Records unavailable';
- const rsvp=p.board?.game.id===game?.id&&p.board?.event.id===p.room.id?p.board.guests.filter(g=>g.status==='yes').length:null;
+ const rsvp=p.board&&p.board.game.id===game?.id&&p.board.event.id===p.room.id?p.board.guests.filter(g=>g.status==='yes').length:null;
  const queue:Queue[]=[];
  if(p.room.role==='host'&&p.approvalCount!==null&&p.approvalCount>0)queue.push({title:p.approvalCount+' membership '+(p.approvalCount===1?'request':'requests'),detail:'Review pending approvals',icon:'userplus',tone:'warn',run:p.onPlayers});
  if(p.room.role==='host'&&p.requestError)queue.push({title:'Membership requests',detail:'Records unavailable',icon:'userplus',tone:'warn',run:p.onPlayers});
