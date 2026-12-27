@@ -126,6 +126,9 @@ def policy(enabled):
             "Invitation policy did not match reviewed state")
 
 MAX_EXPORT_BYTES=512*1024*1024
+# Live staging D1 rejected 10 and 20 compound SELECT terms. Five passed
+# for every application table. Keep the complete inventory comparison.
+D1_COUNT_BATCH_SIZE=5
 
 def valid_export_file(path):
     require(path.is_file() and not path.is_symlink() and 4000<path.stat().st_size<MAX_EXPORT_BYTES,
@@ -219,8 +222,8 @@ def verify_export_inventory(db):
             "Invalid isolated table inventory")
     require([row[0] for row in db.execute(sql)]==names,"Full private export table inventory differs")
     def quote(n):return '"'+n.replace('"','""')+'"'
-    for offset in range(0,len(names),20):
-        batch=names[offset:offset+20]
+    for offset in range(0,len(names),D1_COUNT_BATCH_SIZE):
+        batch=names[offset:offset+D1_COUNT_BATCH_SIZE]
         query=" UNION ALL ".join("SELECT '"+n.replace("'","''")+"' AS table_name, COUNT(*) AS row_count FROM "+quote(n) for n in batch)
         observed=read_sql(query)
         counts={row["table_name"]:row["row_count"] for row in observed}
