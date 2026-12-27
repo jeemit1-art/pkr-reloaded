@@ -141,9 +141,10 @@ board.get('/games/:id/rsvp-board',authMiddleware,async(c)=>{
     }
     const accountBound=await invitationsReady(c.env);
     const mine=accountBound?await c.env.DB.prepare('SELECT rsvp_id FROM game_rsvp_member_links WHERE game_id=? AND user_id=?').bind(game.id,c.get('userId')).first<{rsvp_id:string}>():null;
+    const myAccount=accountBound?await c.env.DB.prepare('SELECT name FROM users WHERE id=?').bind(c.get('userId')).first<{name:string}>():null;
     c.header('Cache-Control','no-store, private');
     return c.json({
-      ...(accountBound?{account_bound:true,my_rsvp_id:mine?.rsvp_id||null}:{}),
+      ...(accountBound?{account_bound:true,my_rsvp_id:mine?.rsvp_id||null,my_name:myAccount?.name||''}:{}),
       game:{id:game.id,scheduled_at:game.scheduled_at,location:game.location,
         seats:game.seats,status:game.status},
       event:{id:game.event_id,name:game.event_name||'Poker night'},

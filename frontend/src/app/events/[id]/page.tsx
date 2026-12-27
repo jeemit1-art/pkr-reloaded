@@ -27,6 +27,7 @@ import { subscribePush, unsubscribePush, ensurePushForRoom, canUsePush, isPWAIns
 import PkrMobileNav from '@/components/PkrMobileNav';
 import './room-dashboard-polish.css';
 import InviteQRCode from '@/components/InviteQRCode';
+import InvitationCentre from '@/components/InvitationCentre';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
 import {playPkrSound} from '@/lib/sounds';
 import StandingsBoard from '@/components/StandingsBoard';
@@ -667,6 +668,7 @@ export default function EventPage() {
            </div>
            <div className="v5-invite-centre" data-member-section="invite" hidden={activeMemberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
+            {isGroupOwner&&activeMemberSection==='invite'&&<InvitationCentre key={id} clubId={id} initialGame={selectedInviteGameId}/> }
             {isGroupOwner&&<section data-testid="member-invite" className={ms.section}>
               <div className="v5-invite-intro v5-owned-invite-intro" data-pkr-v5-owned="invite-intro"><div><span className="v5-eyebrow">Private club access</span><h2>Invite a new player</h2><p>Send a private invitation by WhatsApp or QR, then review their request to join.</p><button className="btn primary" type="button" onClick={()=>setV5InviteOpen(true)}><PkrGlyph name="user-add" size={17}/>New player invitation</button></div><span className="v5-invite-emblem" aria-hidden="true"><PkrGlyph name="qr" size={32}/></span></div>
               {v5InviteOpen&&!phoneShare&&<AppDialog className="v5-owned-invite-dialog" data-pkr-v5-owned="invite-dialog" aria-label="New player invitation" onDismiss={()=>{if(!phoneBusy)setV5InviteOpen(false)}} onClick={e=>{if(e.target===e.currentTarget&&!phoneBusy)setV5InviteOpen(false)}}><div className="v5-invite-sheet v5-invite-drawer"><div className="v5-section-heading"><h2>New player invitation</h2><button type="button" className="v5-icon-btn" aria-label="Close invitation" disabled={phoneBusy} onClick={()=>setV5InviteOpen(false)}><PkrGlyph name="close"/></button></div>

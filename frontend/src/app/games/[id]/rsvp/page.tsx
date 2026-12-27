@@ -29,7 +29,7 @@ export default function RsvpPage(){
   const [repliesDirty,setRepliesDirty]=useState(false);
   const scrolledSettings=useRef(false);
   const [alerts,setAlerts]=useState(false);
-  const first=useRef(false),snapshot=useRef('');
+  const first=useRef(false),snapshot=useRef(''),draftTouched=useRef(false);
   const alertsRef=useRef(false),timesDirtyRef=useRef(false),repliesDirtyRef=useRef(false);
   useEffect(()=>{
     alertsRef.current=alerts;timesDirtyRef.current=timesDirty;repliesDirtyRef.current=repliesDirty;
@@ -56,6 +56,12 @@ export default function RsvpPage(){
         if(alertsRef.current)playPkrSound('update');
       }
       snapshot.current=next;setError('');
+      if(data.account_bound){
+        const mine=data.guests.find(r=>r.id===data.my_rsvp_id);
+        if(mine){setGuest({id:mine.id,token:'',name:mine.display_name});setName(data.my_name||mine.display_name);if(!draftTouched.current){setArrival(mine.arrival_option);setSeat(mine.seat_number)}first.current=true;return;}
+        if(first.current)return;
+        setName(data.my_name||'');
+      }
       if(first.current)return;
       first.current=true;
       try{
@@ -63,7 +69,7 @@ export default function RsvpPage(){
         if(raw){
           const saved=JSON.parse(raw) as SavedGuest;
           if(/^[a-f0-9]{64}$/.test(saved.token)){
-            setGuest(saved);setName(saved.name);
+            setGuest(saved);if(!data.account_bound)setName(saved.name);
             const mine=data.guests.find(r=>r.id===saved.id);
             if(mine){setArrival(mine.arrival_option);setSeat(mine.seat_number);}
           }
@@ -84,7 +90,7 @@ export default function RsvpPage(){
   },[id]);
 
   useEffect(()=>{
-    first.current=false;snapshot.current='';
+    first.current=false;snapshot.current='';draftTouched.current=false;
     void load();
     const timer=setInterval(()=>{if(document.visibilityState!=='hidden')void load();},5000);
     const refresh=()=>void load();
@@ -102,10 +108,11 @@ export default function RsvpPage(){
         display_name:name.trim(),arrival_option:arrival,
         seat_number:kind==='yes'?seat:null,edit_token:guest?.token,
       });
-      const saved=result.id&&result.edit_token
+      const saved=result.account_bound&&result.id?{id:result.id,token:'',name:name.trim()}:result.id&&result.edit_token
         ?{id:result.id,token:result.edit_token,name:name.trim()}
         :guest?{...guest,name:name.trim()}:null;
-      if(saved){localStorage.setItem(guestKey(id),JSON.stringify(saved));setGuest(saved);}
+      if(saved){if(!result.account_bound)localStorage.setItem(guestKey(id),JSON.stringify(saved));setGuest(saved);}
+      draftTouched.current=false;
       setNotice(kind==='no'?'Your absence has been recorded.':kind==='maybe'?'Your maybe response was recorded without reserving a seat.':'RSVP saved. Members of this group can see the update.');
       await load();
     }catch(e:any){setError(e.message||'Could not save your RSVP.');await load();}
@@ -245,21 +252,21 @@ export default function RsvpPage(){
           </div>
           <label className="pkr-guest-label" htmlFor="pkr-rsvp-name">Your name</label>
           <input className="pkr-guest-input" id="pkr-rsvp-name" maxLength={60} autoComplete="name"
-            placeholder="How your friends know you" value={name} disabled={closed}
+            placeholder="How your friends know you" value={name} disabled={closed||board.account_bound}
             onChange={e=>setName(e.target.value)}/>
           <div className="pkr-guest-label">Your RSVP response</div>
           <div className="pkr-guest-options">
             {rsvpChoices(board).map(option=><button type="button" key={option.value}
               disabled={closed} aria-pressed={arrival===option.value}
               className={'pkr-guest-choice '+(arrival===option.value?'selected':'')}
-              onClick={()=>{setArrival(option.value);if(option.status!=='yes')setSeat(null);}}>
+              onClick={()=>{draftTouched.current=true;setArrival(option.value);if(option.status!=='yes')setSeat(null);}}>
               {option.status==='no'?'✕ ':option.status==='maybe'?'? ':option.value==='late'?'◷ ':'✓ '}{option.label}
             </button>)}
           </div>
           {arrival&&rsvpChoiceStatus(board,arrival)==='yes'&&<>
             <div className="pkr-guest-seat-heading">
               <div><div className="pkr-guest-label">Pick a seat</div><p>Optional — decide on the night if you prefer.</p></div>
-              <button className="pkr-guest-clear" disabled={closed} type="button" onClick={()=>setSeat(null)}>No preference</button>
+              <button className="pkr-guest-clear" disabled={closed} type="button" onClick={()=>{draftTouched.current=true;setSeat(null)}}>No preference</button>
             </div>
             <div className="pkr-guest-seats pkr-guest-seat-grid v5-seatplan" aria-label="Available seating">
               {Array.from({length:board.game.seats},(_,i)=>{
@@ -282,7 +289,7 @@ export default function RsvpPage(){
           {closed?<div className="pkr-guest-message">RSVPs are now closed. You can still see the live board.</div>:
             <button className="pkr-guest-button" disabled={saving||!arrival||name.trim().length<2}
               onClick={submit}>{saving?'Saving…':guest?'Save my changes':'Confirm my RSVP'} <span>→</span></button>}
-          {guest&&<p className="pkr-guest-footnote">A private edit key is stored on this device. Keep this browser data to change your response later.</p>}
+          {board.account_bound?<p className="pkr-guest-footnote">Your RSVP belongs to your signed-in PKR account. <a href={'/invited-games/'+encodeURIComponent(id)}>View your RSVP and waitlist on any device.</a></p>:guest&&<p className="pkr-guest-footnote">A private edit key is stored on this device. Keep this browser data to change your response later.</p>}
         </section>
         <aside className="pkr-guest-right">
           <section className="pkr-guest-card v5-owned-rsvp-people" data-pkr-v5-owned="rsvp-people">
