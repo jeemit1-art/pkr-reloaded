@@ -1,12 +1,13 @@
-/* PKR EXCLUSIVE PAINT COMPILED: Players owns its structure using canonical roles. */
-.root{display:grid;gap:22px;min-width:0;width:100%;color:var(--pkr-personal-ink);font:400 14px/1.5 var(--font-body),Inter,sans-serif}
+/* PKR CANONICAL V5 OWNED SURFACE — this module is exclusive to the pre-game Players workspace.
+   PKR EXCLUSIVE PAINT COMPILED: preserve the canonical role and record structures. */
+.root{display:grid;gap:26px;min-width:0;width:100%;color:var(--pkr-personal-ink);font:400 14px/1.5 var(--font-body),Inter,sans-serif}
 .count{display:flex;align-items:center;gap:7px;color:var(--pkr-personal-muted);font-size:13px}
 .count strong{font-size:20px;color:var(--pkr-personal-ink);font-variant-numeric:tabular-nums}
 .tabs{display:flex;flex-wrap:wrap;gap:14px;border-bottom:1px solid var(--pkr-personal-line)}
 .tabs button{display:flex;align-items:center;gap:7px;min-height:46px;padding:8px 4px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--pkr-personal-muted);font:650 14px/1.35 var(--font-body),Inter,sans-serif;cursor:pointer}
 .tabs button[aria-current=page]{color:var(--pkr-personal-accent);border-bottom-color:var(--pkr-personal-accent)}
 .root :is(button,a,input,select,summary):focus-visible{outline:2px solid var(--pkr-personal-accent);outline-offset:3px}
-.subpage{display:grid;gap:20px;min-width:0}
+.subpage{position:relative;display:grid;gap:26px;min-width:0}
 .subpage[hidden]{display:none}
 .section,.roster,.historical{display:grid;gap:12px;min-width:0}
 .section h2,.sectionHead h2,.historical h3{font:650 19px/1.35 var(--font-body),Inter,sans-serif;letter-spacing:-.02em;margin:0;color:var(--pkr-personal-ink)}
@@ -47,7 +48,7 @@
 .contactList{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
 .approvalRow{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--pkr-personal-line);min-width:0}
 .approvalRow strong{font-size:16px}
-@media(max-width:780px){.root{gap:18px}.tabs{gap:12px}.tabs button{font-size:13px}.search{max-width:none}.searchTools{gap:10px}.inviteFields{grid-template-columns:1fr}.row,.historicalRow{gap:10px;grid-template-columns:40px minmax(0,1fr) auto}.avatar{width:40px;height:40px}.extra{grid-column:1/-1}.historicalRow .actions{grid-column:2/-1;justify-content:flex-start}.more{padding:7px 9px}}
+@media(max-width:780px){.root,.subpage{gap:23px}.tabs{gap:12px}.tabs button{font-size:13px}.search{max-width:none}.searchTools{gap:10px}.inviteFields{grid-template-columns:1fr}.row,.historicalRow{gap:10px;grid-template-columns:40px minmax(0,1fr) auto}.avatar{width:40px;height:40px}.extra{grid-column:1/-1}.historicalRow .actions{grid-column:2/-1;justify-content:flex-start}.more{padding:7px 9px}}
 @media(max-width:359px){.tabs{gap:8px}.tabs button{font-size:13px}.tabs svg{width:15px;flex:none}.row,.historicalRow{gap:7px;grid-template-columns:36px minmax(0,1fr) auto}.avatar{width:36px;height:36px}}
 
 /* Inputs in the invitation form own their paint and touch dimensions. */

@@ -547,8 +547,8 @@ export default function EventPage() {
     selectTab('night');
   };
   return (
-    <div className={'pkr-app pkr-event pkr-casino'+(tab==='games'?' pkr-ed-event':'')} style={{minHeight:'100vh',paddingBottom:80}}>
-      {tab!=='games'&&<div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>}
+    <div className={'pkr-app pkr-event pkr-casino'+(tab==='games'?' pkr-ed-event':'')} data-pkr-pre-game={tab==='members'?'players':undefined} style={{minHeight:'100vh',paddingBottom:80}}>
+      {tab!=='games'&&tab!=='members'&&<div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>}
 
       {/* Header */}
       {tab!=='games'&&<div className="pkr-topbar" style={{background:'var(--bg2)',borderBottom:'1px solid var(--border-sub)',position:'sticky',top:0,zIndex:50,backdropFilter:'blur(16px)'}}>
@@ -578,7 +578,7 @@ export default function EventPage() {
       </div>}
 
       {/* The Games subtabs are secondary navigation; the five primary areas stay visible. */}
-            <div className={tab==='games'?'v5-games-page-frame':'pkr-content'} style={tab==='games'?undefined:{width:'100%',maxWidth:'none',minWidth:0,boxSizing:'border-box',margin:0,padding:'24px 16px',position:'relative',zIndex:1}}>
+            <div className={tab==='games'?'v5-games-page-frame':tab==='members'?'pkr-content v5-players-frame':'pkr-content'} style={tab==='games'?undefined:{width:'100%',maxWidth:'none',minWidth:0,boxSizing:'border-box',margin:0,padding:'24px 16px',position:'relative',zIndex:1}}>
         {pushError&&<div role="alert" className="pkr-unfinished-note" style={{marginBottom:12}}>{pushError}</div>}
         {tab==='night'&&<GamesSectionTabs roomId={id}
           active={tab==='night'?'rsvps':'sessions'}
@@ -641,8 +641,8 @@ export default function EventPage() {
           }}/>}
         {/* ── Members tab ── */}
         {tab==='members' && (
-          <div className={ms.root+' v5-reference v5-players'} data-workspace="players" data-section={activeMemberSection}>
-            <PrivateClubMembersHero club={event.name} members={event.members||[]} onInvite={isGroupOwner&&activeMemberSection==='roster'?()=>focusMemberSection('invite',false):undefined}/>
+          <div className={ms.root+' v5-reference v5-players'} data-workspace="players" data-pkr-v5-owned="players-workspace" data-section={activeMemberSection}>
+            <PrivateClubMembersHero club={event.name} section={activeMemberSection} onInvite={isGroupOwner&&activeMemberSection==='roster'?()=>focusMemberSection('invite',false):undefined}/>
             <nav className={ms.tabs+' v5-owned-tabs'} data-pkr-v5-owned="players-tabs" aria-label="Members quick actions">
               {([
                 {id:'roster',text:'Directory',icon:'members',visible:true},
@@ -851,7 +851,7 @@ export default function EventPage() {
             {roomProfileError&&<p role="status" className="pkr-member-profile-notice">Player profile editing is currently unavailable: {roomProfileError}. Existing members and game records remain available.</p>}
             <div className={ms.searchTools+' v5-owned-directory-tools'} data-pkr-v5-owned="directory-tools">
               <label htmlFor="pkr-member-search" className={ms.search+' v5-directory-search'} data-pkr-member-search="true"><span><PkrGlyph name="search"/></span>
-                <input id="pkr-member-search" type="search" aria-label="Search members" placeholder="Search members…" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)}/>
+                <input id="pkr-member-search" type="search" aria-label="Search members" placeholder="Search players" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)}/>
               </label>
               <div className={ms.filters+' v5-directory-filters'} role="group" aria-label="Filter members by role">
                 {([['all','All'],['admins','Admins'],['players','Players']] as const).map(([key,label])=>
@@ -864,7 +864,7 @@ export default function EventPage() {
                 <div className="empty-state-text">No members yet. Use the invite button to add co-hosts or members.</div>
               </div>
             ) : (
-              <section className={ms.roster+' v5-owned-directory'} data-pkr-v5-owned="directory" data-testid="member-roster" aria-label="Club member directory"><div className="directory-heading"><div><h2>Club members</h2><p>{visibleMembers.length} profiles · Select a player for details</p></div></div><div className="people-header" aria-hidden="true"><span>Player</span><span>Access</span><span>Games</span><span>All-time net</span><span/></div>
+              <section className={ms.roster+' v5-owned-directory'} data-pkr-v5-owned="directory" data-testid="member-roster" aria-label="Club member directory"><div className="directory-heading"><div><h2>Club directory</h2><p data-pkr-members-count="true">{visibleMembers.length===event.members.length?event.members.length+' profiles':visibleMembers.length+' of '+event.members.length+' profiles'} · Select a player for details</p></div></div><div className="people-header" aria-hidden="true"><span>Player</span><span>Access</span><span>Games</span><span>All-time net</span><span/></div>
                 {visibleMembers.length===0&&<WorkspaceEmpty title="No matching members" description="Try another search or role filter." icon="search"/>}
                 {visibleMembers.map((m:any, i:number) => {
                   const profile=roomProfiles['member:'+m.id];
@@ -876,8 +876,8 @@ export default function EventPage() {
                   const net=Number.isSafeInteger(leader?.total_net)?leader.total_net:null;
                   return <div key={m.id} className={ms.row+' v5-person-row'} data-pkr-member-row="true">
                     <button type="button" className={ms.history+' v5-person-id'} data-pkr-member-history="true" aria-label={'Open '+m.name+' player profile'} onClick={()=>router.push(profileHref(id,m.id,'players'))}>
-                     <span className={ms.avatar+' v5-person-avatar'} data-pkr-member-avatar="true" aria-hidden="true">
-                      {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:profile?.avatar_emoji?<span>{profile.avatar_emoji}</span>:m.avatar_url?<img src={m.avatar_url} alt=""/>:<span>{(m.name||'?').trim().charAt(0).toUpperCase()}</span>}
+                     <span className={ms.avatar+' v5-person-avatar'} data-pkr-member-avatar="true" data-v5-avatar-tone={Array.from(String(m.id)).reduce((total,char)=>total+char.charCodeAt(0),0)%6} aria-hidden="true">
+                      {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:profile?.avatar_emoji?<span>{profile.avatar_emoji}</span>:m.avatar_url?<img src={m.avatar_url} alt=""/>:<span>{(profile?.screen_name||m.name||'?').trim().split(/\s+/).slice(0,2).map((part:string)=>part.charAt(0)).join('').toUpperCase()}</span>}
                      </span>
                      <span className="v5-person-copy"><strong>{profile?.screen_name||m.name}</strong>{profile?.screen_name&&<small className="pkr-member-profile-identity">{m.name}</small>}<small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</small></span>
                     </button>
@@ -886,7 +886,7 @@ export default function EventPage() {
                     <span className="v5-person-net" data-tone={net===null?'neutral':net>0?'gain':net<0?'loss':'neutral'} aria-label={'All-time recorded net '+(net===null?'unavailable':fmtSign(net))}>{net===null?'—':fmtSign(net)}</span>
                     {(canEdit||canRemove||isGroupOwner||!!m.email)?
                       <button type="button" className={ms.more+' v5-person-more'} aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i} onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
-                        <span>{expanded?'Less':'Details'}</span><PkrGlyph name="chevron-right" size={15}/>
+                        <span className="v5-directory-action-label">{expanded?'Less':'Details'}</span><PkrGlyph name="chevron-right" size={16}/>
                       </button>:<button className="v5-person-open" type="button" aria-label={'View '+m.name+' details'} onClick={()=>router.push(profileHref(id,m.id,'players'))}><PkrGlyph name="chevron-right" size={16}/></button>}
                     {expanded&&<div id={'pkr-member-extra-'+i} className={ms.extra+' v5-person-extra'} data-pkr-member-extra="true">
                       {m.email&&<p className={ms.caption}>{m.email}</p>}
