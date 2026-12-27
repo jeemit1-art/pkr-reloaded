@@ -664,9 +664,10 @@ async function checkSettledResultShare(page,state,label){
 
 async function checkPersonalAppearance(page,state,label){
  const original=page.viewportSize();
- await gotoFixturePage(page,BASE+'/account#settings-club');
+ await gotoFixturePage(page,BASE+'/account#settings-appearance');
  const appearance=page.getByTestId('personal-appearance');
  await appearance.waitFor({state:'visible'});
+ assert.equal(await page.getByTestId('pkr-room-appearance').count(),0,'Personal appearance does not contain shared club layout settings');
  assert.match(await appearance.innerText(),/Appearance/);
  assert.match(await appearance.innerText(),/PKR Power Play is the shared product identity/);
  assert.equal(await appearance.locator('[data-style-option]').count(),0,'One approved PKR identity, no casino picker');
@@ -685,7 +686,7 @@ async function checkPersonalAppearance(page,state,label){
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light','Saved light preference must use branded paper surfaces');
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Saved Noir mode must not create a new variant');
  const routes=[
-  ['/account#settings-club','.pkr-account-page','.pkr-personal-appearance h2'],
+  ['/account#settings-appearance','.pkr-account-page','.pkr-personal-appearance h2'],
   ['/dashboard?home=night','.pkr-app.pkr-dashboard','[data-workspace="host-home"] [data-pkr-workspace-heading] h1'],
   ['/events/'+room.id+'?tab=games','.pkr-app.pkr-event','[data-workspace="games"] [data-pkr-workspace-heading] h1'],
   ['/events/'+room.id+'?tab=members','.pkr-app.pkr-event','[data-testid="private-club-players"] h1'],
@@ -753,8 +754,12 @@ async function checkPersonalAppearance(page,state,label){
   }
  }
  await page.setViewportSize(original);
- await gotoFixturePage(page,BASE+'/account#settings-club');
+ await gotoFixturePage(page,BASE+'/account#settings-appearance');
+ await appearance.waitFor({state:'visible'});
  assert.equal(await appearance.locator('[data-style-option]').count(),0);
+ await gotoFixturePage(page,BASE+'/account#settings-club');
+ await page.getByTestId('pkr-room-appearance').waitFor({state:'visible'});
+ assert.equal(await appearance.count(),0,'Club settings remain separate from personal appearance');
 }
 
 // Regression for the reported iPhone/PWA snapshot: check the actual text
