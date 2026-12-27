@@ -431,8 +431,8 @@ async function checkPayments(page,state,label){
  const toReceive=totals.locator('.pkr-gn-payment-total.is-receive');
  assert.equal(await colour(toPay,'backgroundColor'),'rgba(0, 0, 0, 0)','Payable amount sits on the canvas');
  assert.equal(await colour(toReceive,'backgroundColor'),'rgba(0, 0, 0, 0)','Receivable amount sits on the canvas');
- assert.equal(await colour(toPay.locator('strong'),'color'),'rgb(255, 116, 104)','Payable amount retains loss colour');
- assert.equal(await colour(toReceive.locator('strong'),'color'),'rgb(42, 203, 145)','Receivable amount retains gain colour');
+ assert.equal(await colour(toPay.locator('strong'),'color'),'rgb(255, 131, 125)','Payable amount uses approved V5 loss colour');
+ assert.equal(await colour(toReceive.locator('strong'),'color'),'rgb(71, 214, 161)','Receivable amount uses approved V5 gain colour');
  await readable(toPay.locator('strong'),'Payable total');
  await readable(toReceive.locator('strong'),'Receivable total');
  const assertAmounts=async expected=>assert.deepEqual(await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents(),expected);
@@ -542,7 +542,10 @@ async function checkInviteDirectory(page,state,label){
   const former=page.getByRole('region',{name:'Former members',exact:true});
   assert.match(await former.innerText(),/Former Guest[\s\S]*original account retained/);
   assert.equal(await former.getByRole('button',{name:'Invite to rejoin',exact:true}).count(),1);
-  await screenshot(page,label+'-invite-membership-lifecycle');
+  const filter=page.getByLabel('Filter invitation activity');
+  await filter.selectOption('active');assert(await outstanding.getByText(/Expired Guest/).isVisible());assert.equal(await joined.count(),0);assert.equal(await former.count(),0);
+  await filter.selectOption('closed');assert.equal(await outstanding.count(),0);assert(await former.getByText(/Former Guest/).isVisible());assert(await joined.getByText(/Jordan Lee/).isVisible());
+  await filter.selectOption('all');await screenshot(page,label+'-invite-membership-lifecycle');
  }finally{state.inviteAudit=false;}
 }
 
@@ -605,7 +608,7 @@ async function checkCompactHomeEmptyAndUpcoming(page,state,label){
   const confirmed=(await count.innerText()).trim();
   assert.equal(confirmed,'0 confirmed','Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-  assert.equal(await colour(nav,'backgroundColor'),'rgb(13, 20, 36)','App navigation should be quiet charcoal');
+  assert.equal(await colour(nav,'backgroundColor'),'rgb(14, 20, 32)','Approved reference dark navigation');
   await readable(ticket.locator('[data-pkr-feature-title]'),'Branded upcoming game summary');
   await screenshot(page,label+'-assigned-with-no-rsvps');
  }finally{
@@ -692,7 +695,7 @@ async function checkPersonalAppearance(page,state,label){
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(17, 33, 59)',route+' must use Clubhouse light navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(255, 255, 255)',route+' must use approved reference light navigation');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);
@@ -838,13 +841,7 @@ async function run(){
     console.log('PASS',label,'empty and scheduled dashboard card bounds and contrast');
     continue;
    }
-   await checkCompactHomeActions(page,label);
-   await checkFullDashboards(page,state,label);
-   await checkDashboardStatusContrast(page,state,label);
-   await checkOutstandingDashboardRecords(page);
-   await checkPlayers(page,label);
-   await checkInviteDirectory(page,state,label);
-   await checkRsvps(page,state,label);
+
    // These independent scenarios start from fresh fixture routes. Report
    // each one in the same CI run instead of hiding later failures behind
    // the first failed selector. Any failed stage still fails the suite.
@@ -857,6 +854,13 @@ async function run(){
      await screenshot(page,label+'-'+name+'-failure').catch(()=>{});
     }
    }
+   await stage('compact-home-actions',()=>checkCompactHomeActions(page,label));
+   await stage('full-dashboard',()=>checkFullDashboards(page,state,label));
+   await stage('dashboard-contrast',()=>checkDashboardStatusContrast(page,state,label));
+   await stage('outstanding-dashboard-records',()=>checkOutstandingDashboardRecords(page));
+   await stage('players',()=>checkPlayers(page,label));
+   await stage('invitation-lifecycle',()=>checkInviteDirectory(page,state,label));
+   await stage('rsvps',()=>checkRsvps(page,state,label));
    await stage('historical-player-actions',()=>checkReportedVisualIssues(page,state,label));
    await stage('compact-home-empty-and-upcoming',()=>checkCompactHomeEmptyAndUpcoming(page,state,label));
    await stage('settled-result-sharing',()=>checkSettledResultShare(page,state,label));

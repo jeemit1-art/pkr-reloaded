@@ -17,6 +17,7 @@ try{for(const role of ['host','member'])for(const theme of ['dark','light'])for(
  try{
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
   await page.getByRole('heading',{name:'Club leaderboard',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Standings',exact:true}).click();
   const player=page.getByRole('button',{name:/Jordan Lee/}).first();await player.waitFor();await page.screenshot({path:out+'/'+label+'-results.png',fullPage:true,animations:'disabled'});await geometry();
   await player.click();const profile=page.locator('[data-workspace="player-profile"]');await profile.getByRole('heading',{name:'Jordan Lee',exact:true}).waitFor();
   const nav=profile.getByRole('navigation',{name:'Player profile sections'});

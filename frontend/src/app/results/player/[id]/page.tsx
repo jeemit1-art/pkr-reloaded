@@ -53,7 +53,7 @@ function ProfileRoute(){
   const url=URL.createObjectURL(new Blob([lines.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');link.href=url;link.download='PKR-player-records.csv';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1500);
  }
- return <main className="pkr-primary-page" aria-label="Player profile"><div className={'pkr-primary-page-inner '+styles.root} data-workspace="player-profile">
+ return <main className="pkr-primary-page v5-reference v5-player-profile" aria-label="Player profile"><div className={'pkr-primary-page-inner '+styles.root} data-workspace="player-profile">
   <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>router.push(back)}>‹ Back to {query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
   {!current?<div>{error?<div role="alert" className={styles.notice}><span>{error}</span><WorkspaceAction onClick={()=>setRetry(v=>v+1)}>Try again</WorkspaceAction></div>:<p role="status">Checking player and saved records…</p>}</div>:<>
    <header className={styles.profileHeader}><RoomPlayerAvatar player={{user_id:current.playerId,display_name:current.name,identity_review_required:current.leader?.identity_review_required}} sources={avatarSources} className={styles.profileAvatar}/>

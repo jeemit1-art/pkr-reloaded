@@ -77,7 +77,8 @@ async function verify(engine){
      const grid=cards?getComputedStyle(cards).gridTemplateColumns:'';
      return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,
       bodyScroll:document.body.scrollWidth,root:rect,shell:inner,sidebar:sidebarBox,header:innerWidth<1100?bounds('.pkr-primary-mobile-utility'):null,
-      section,grid,cardCount:cards?.children.length||0};
+      section,grid,cardCount:cards?.children.length||0,cardListWidth:cards?.getBoundingClientRect().width||0,
+      cardRows:cards?[...cards.children].map(card=>{const box=card.getBoundingClientRect();return {width:box.width,left:box.left,right:box.right,scroll:card.scrollWidth,client:card.clientWidth}}):[]};
     },test);
     assert(metric.root&&metric.shell,'Missing '+test.name+' page structure at '+width);
     if(width<1100)assert(metric.header&&metric.header.top>=-1&&metric.header.right>=width-3&&metric.root.top>=metric.header.bottom-1,'Content overlaps top navigation '+JSON.stringify(metric));else assert(metric.sidebar&&metric.root.left>=metric.sidebar.right-3,'Content overlaps desktop navigation '+JSON.stringify(metric));
@@ -98,9 +99,12 @@ async function verify(engine){
      assert(metric.section.width>=Math.min(metric.root.width,1420)*.82,
       'Payments section navigation is still a narrow column: '+JSON.stringify(metric));
     }
-    if(test.name!=='games'&&width>=1440&&metric.cardCount>0&&metric.grid){
-     assert(metric.grid.split(' ').filter(Boolean).length>=2,
-      'Wide '+test.name+' should use multiple readable card columns: '+JSON.stringify(metric));
+    if(test.name==='payments-overview'&&width>=1440&&metric.cardCount>0&&metric.grid){
+     // Approved V5 replaces the old multi-card overview with full-width ledger rows.
+     // Keep the original full-width requirement and additionally verify every row.
+     assert.equal(metric.grid.split(' ').filter(Boolean).length,1,'Reference uses a single ledger column');
+     assert(metric.cardListWidth>=Math.min(metric.shell.width,1420)*.80,'Ledger must use available desktop width');
+     assert(metric.cardRows.every(row=>row.width>=metric.cardListWidth*.95&&row.left>=metric.root.left-2&&row.right<=metric.root.right+2&&row.scroll<=row.client+4),'Each payment record must fill its row without clipping: '+JSON.stringify(metric));
     }
     // A 768px tablet has enough room for two usable ticket cards; phones remain single-column.
     if(width<=600&&metric.grid&&metric.cardCount>0){

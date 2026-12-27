@@ -7,9 +7,9 @@ const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fi
 const active='.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]';
 const results=[];
 const cases=[
- {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Standings','History','Insights'],strict:3}]},
+ {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Overview','Standings','History','Insights'],strict:4}]},
  {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-ed-game-navigation',labels:['Sessions','History','RSVPs','Calendar'],strict:4}]},
- {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'[aria-label="Members quick actions"]',labels:['Directory','Invite & QR','Approvals']},{selector:'[aria-label="Filter members by role"]',labels:['All','Admins','Players']}]},
+ {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'[aria-label="Members quick actions"]',labels:['Directory','Invitations','Approvals']},{selector:'[aria-label="Filter members by role"]',labels:['All','Admins','Players']}]},
  {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.pkr-gn-payment-sections',host:true,labels:['Overview','Ledger & tools'],back:'Overview'},{selector:'.pkr-gn-payment-scope',host:true},{selector:'.pkr-gn-payment-filters'}]},
 ];
 (async()=>{const browser=await chromium.launch({headless:true});

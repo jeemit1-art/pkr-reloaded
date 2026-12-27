@@ -73,7 +73,8 @@ const output='artifacts/clubhouse-games';fs.mkdirSync(output,{recursive:true});
     if(role==='host')assert.deepEqual(geometry.primary,{bg:'rgb(199, 255, 58)',ink:'rgb(11, 13, 20)'});
     for(const tap of geometry.tapTargets)assert(tap.width>=44&&tap.height>=44,'RSVP controls must have 44px tap targets');
     assert.equal(geometry.feature,'rgb(24, 36, 58)','Actual branded feature surface');
-    assert.equal(geometry.featureImage,'none','No abstract gradient in live feature');
+    assert.match(geometry.featureImage,/linear-gradient\(125deg, rgb\(17, 30, 49\), rgb\(35, 63, 94\)\)/,'Approved V5 live-session gradient');
+    assert(await root.locator('[data-live="true"] .v5-session-art svg').isVisible(),'Approved table illustration must render');
     assert(geometry.brand,'Original wordmark must load');
     assert(geometry.featureHeight>=110,'Live game actions must fit');
     assert(width<1100?Math.abs(geometry.headerWidth-width)<=3:geometry.headerWidth>=160&&geometry.headerWidth<=320,'Navigation geometry');
@@ -82,7 +83,7 @@ const output='artifacts/clubhouse-games';fs.mkdirSync(output,{recursive:true});
     assert(geometry.live<=geometry.upcoming,'Live sessions have visual precedence');
     assert(geometry.page<=3&&geometry.root<=3,'Horizontal overflow '+JSON.stringify(geometry));
     assert.equal(geometry.headerBg,'rgba(0, 0, 0, 0)');assert.equal(geometry.headerBorder,'0px');assert.equal(geometry.headerShadow,'none');
-    for(const row of geometry.rows){if(row.featured){assert.equal(row.background,'rgb(24, 36, 58)');assert.equal(row.radius,'16px');}else{assert.equal(row.background,'rgba(0, 0, 0, 0)');assert.equal(row.radius,'0px');assert.equal(row.shadow,'none');}assert(row.overflow<=3);}
+    for(const row of geometry.rows){if(row.featured){assert.equal(row.background,'rgb(24, 36, 58)');assert.equal(row.radius,'14px');}else{assert.equal(row.background,'rgba(0, 0, 0, 0)');assert.equal(row.radius,'0px');assert.equal(row.shadow,'none');}assert(row.overflow<=3);}
     await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))});
     await page.screenshot({path:output+'/'+role+'-'+theme+'-'+width+'.png',fullPage:true,animations:'disabled'});
     await root.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();

@@ -104,6 +104,10 @@ async function scenario(browser,style,mode,screen,kind){
    assert(dims.accountLeft===undefined||dims.brandRight<=dims.accountLeft+2,'Logo must not overlap account controls '+JSON.stringify(dims));
   }
 
+  // The approved Results overview shows the leading five; the full Standings tab must retain every original avatar and rank.
+  const preview=page.locator('[data-pkr-results-player] [data-avatar-source]');await preview.first().waitFor({state:'visible'});
+  assert.equal(await preview.count(),Math.min(5,ranked.length),'Overview retains the leading players and their avatars');
+  await page.getByRole('button',{name:'Standings',exact:true}).click();
   const rankSelector='[data-pkr-results-player] [data-avatar-source]';
   const rank=page.locator(rankSelector);
   await rank.first().waitFor({state:'visible'});

@@ -9,7 +9,7 @@ const luminance=(hex)=>{
 };
 const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
 test('official final palette and mode defaults match current web identity',()=>{
- assert.deepEqual(brand,{midnight:'#0B0D14',citron:'#C7FF3A',paper:'#F5F5EF',slate:'#18243A',panel:'#151D2E',border:'#415779'});
+ assert.deepEqual(brand,{midnight:'#0B0D14',citron:'#C7FF3A',paper:'#F5F5EF',slate:'#18243A',panel:'#121B2B',border:'#29354A'});
  assert.equal(resolveAppearance('dark','light'),'dark');assert.equal(resolveAppearance('light','dark'),'light');
  assert.equal(resolveAppearance('system','dark'),'dark');assert.equal(resolveAppearance('system','light'),'light');
  assert.equal(validAppearance('sepia'),false);

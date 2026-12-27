@@ -128,8 +128,9 @@ async function runHost(browser,device){
   assert(heroRect&&heroRect.height<=195,'Compact Players header must not consume the entire mobile fold: '+JSON.stringify(heroRect));
   await validate(page,'compact Players '+name);
   await page.screenshot({path:path.join(output,'players-'+name+'.png')});
-  await directoryNav.getByRole('button',{name:/Invite & QR/}).click();
-  assert(await page.locator('#pkr-mobile-name').isVisible(),'Invitation and WhatsApp/QR flow remains accessible');
+  await directoryNav.getByRole('button',{name:'Invitations',exact:true}).click();
+  await page.getByRole('button',{name:'New player invitation',exact:true}).click();
+  await page.locator('#pkr-mobile-name').waitFor();assert(await page.locator('#pkr-mobile-name').isVisible(),'Invitation and WhatsApp/QR flow remains accessible');await page.getByRole('button',{name:'Close invitation'}).click();
   await directoryNav.getByRole('button',{name:/Directory/}).click();
   assert(await page.locator('#pkr-member-search').isVisible(),'Directory must reopen without losing filters or records');
   }
@@ -210,8 +211,9 @@ async function runSafariMembers(browser){
   assert(rect&&rect.height>=43&&rect.height<=62,'Safari member search must be a normal single-line field: '+JSON.stringify(rect));
   await validate(page,'safari directory');
   await page.screenshot({path:path.join(output,'players-safari-iphone.png')});
-  await nav.getByRole('button',{name:/Invite & QR/}).click();
-  assert(await page.locator('#pkr-mobile-name').isVisible(),'Safari invitation must be accessible');
+  await nav.getByRole('button',{name:'Invitations',exact:true}).click();
+  await page.getByRole('button',{name:'New player invitation',exact:true}).click();
+  await page.locator('#pkr-mobile-name').waitFor();assert(await page.locator('#pkr-mobile-name').isVisible(),'Safari invitation must be accessible');await page.getByRole('button',{name:'Close invitation'}).click();
   await nav.getByRole('button',{name:'Directory',exact:true}).click();
   assert(await page.locator('#pkr-member-search').isVisible(),'Safari directory must return');
   assert.deepEqual(failures,[],'Standalone Safari directory browser/API errors');
@@ -245,7 +247,7 @@ async function runCanonicalFromLegacyPreference(browser){
   });
   console.log('FLUSH_ACTUAL_BROWSER_DIAGNOSTICS',JSON.stringify(flushDiagnostic));
   assert.equal(colours.canvas,'rgb(245, 243, 236)','Editorial light canvas uses warm paper');
-  assert.equal(colours.nav,'rgb(17, 33, 59)','Light mode retains quiet charcoal navigation');
+  assert.equal(colours.nav,'rgb(255, 255, 255)','Approved V5 light-mode navigation uses opaque white');
   assert.equal(colours.hero,'rgba(0, 0, 0, 0)','Players content should sit directly on the warm canvas: '+JSON.stringify(colours));
   const player=page.locator('[data-pkr-member-row]').first();
   assert(await player.isVisible(),'At least one member card must render');

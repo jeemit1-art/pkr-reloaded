@@ -235,12 +235,12 @@ export default function GameNightPayments(){
    query.group==='pay'?'No payments awaiting payment':'No payments awaiting receipt':query.filter==='outstanding'?
   partial?'No open payments in the loaded records':'All square':query.filter==='paid'?'No recorded payments yet':'No payment records yet';
 
- return <main className="pkr-gn-payments pkr-organised-payments pkr-ed-workspace" aria-label="Payments overview">
+ return <main className="pkr-gn-payments pkr-organised-payments pkr-ed-workspace v5-reference v5-payments" aria-label="Payments overview">
   <section className="pkr-pc-cashier-hero pkr-no-payments-hero pkr-ed-page-head" data-testid="private-club-cashier" aria-label="Your private club cashier">
     
     <div className="pkr-pc-cashier-copy">
-      <h1>Payments</h1>
-      <p>{room?.name||'Your poker club'} · Review balances and confirm recorded payments.</p>
+      <span className="v5-eyebrow">{room?.name||'Your poker club'}</span><h1>Payments</h1>
+      <p>Recorded settlement obligations and payment confirmation.</p>
       <div className="pkr-pc-cashier-status">
         <span>{loading?'Checking records':partial?'Partial records':ready?'Records up to date':'Payment records'}</span>
         <strong>{scope==='club'?'Club view':'My payments'}</strong>
@@ -259,6 +259,7 @@ export default function GameNightPayments(){
   </div>:<p className="pkr-gn-payment-view-label">Your payment records</p>}
     </div>
    </div>
+  <section className="v5-balance-feature" aria-label="Open settlement obligations"><div><span className="v5-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(outstandingRoomTransfers(records))}</strong><p>{ready?outstandingRoomTransfers(records).length+' open transfer records · not net profit':'Checking saved records'}</p></div><div className="v5-balance-actions"><button type="button" className="v5-primary-btn" onClick={paymentTools} disabled={!selectedRoom}>View ledger →</button><button type="button" className="v5-outline-btn" disabled={!ready} onClick={()=>{updateQuery({payments:'outstanding',paymentGroup:null,paymentStatus:null,paymentSearch:null,paymentFrom:null,paymentTo:null});recordsHeading.current?.scrollIntoView({block:'start'})}}>Review open records</button></div></section>
   <section className="pkr-gn-payment-totals" aria-label={scope==='mine'?'Your open payments':'Club open payments'} aria-busy={loading}>
    {groups.map(group=><button type="button" className={'pkr-gn-payment-total is-'+group.tone} key={group.label}
      disabled={!ready} onClick={()=>showSummary(group.tone)} aria-pressed={query.group===group.tone}
@@ -270,7 +271,7 @@ export default function GameNightPayments(){
    </button>)}
   </section>
   {ready&&<p className="pkr-gn-payment-totals-note">Totals cover all open payments in the selected view.</p>}
-  <div className={workspace.profileMetrics} aria-label="Recorded payment status summary">{[{title:'Confirmed paid',rows:records.filter(r=>r.transfer.status==='paid'),status:'paid',filter:'paid'},{title:'Awaiting confirmation',rows:records.filter(r=>r.transfer.status==='payer_claimed'),status:'payer_claimed',filter:'all'},{title:'Payment not received',rows:records.filter(r=>r.transfer.status==='not_received'),status:'not_received',filter:'all'}].map(item=><button type="button" key={item.status} disabled={!ready} className={workspace.profileMetric} onClick={()=>{updateQuery({payments:item.filter,paymentStatus:item.status,paymentGroup:null,paymentSearch:null,paymentFrom:null,paymentTo:null});recordsHeading.current?.scrollIntoView({block:'start'});}}><small>{item.title}</small><strong>{amount(item.rows)}</strong><span>{ready?item.rows.length+' saved records':'Checking records'}</span></button>)}</div>
+  <div className={workspace.profileMetrics+' v5-payment-metrics'} aria-label="Recorded payment status summary">{[{title:'Confirmed paid',rows:records.filter(r=>r.transfer.status==='paid'),status:'paid',filter:'paid'},{title:'Awaiting confirmation',rows:records.filter(r=>r.transfer.status==='payer_claimed'),status:'payer_claimed',filter:'all'},{title:'Payment not received',rows:records.filter(r=>r.transfer.status==='not_received'),status:'not_received',filter:'all'}].map(item=><button type="button" key={item.status} disabled={!ready} className={workspace.profileMetric} onClick={()=>{updateQuery({payments:item.filter,paymentStatus:item.status,paymentGroup:null,paymentSearch:null,paymentFrom:null,paymentTo:null});recordsHeading.current?.scrollIntoView({block:'start'});}}><small>{item.title}</small><strong>{amount(item.rows)}</strong><span>{ready?item.rows.length+' saved records':'Checking records'}</span></button>)}</div>
   </section>
 
   {notice&&<p className="pkr-gn-payment-notice" role="status"><PaymentIcon name="check"/>{notice}</p>}

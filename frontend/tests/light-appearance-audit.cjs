@@ -57,14 +57,14 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
       const result=await page.evaluate(audit);reports.push({label:label+' '+title,...result});console.log(label+' '+title+' '+result.total+' failures, '+result.issues.length+' patterns, overflow '+result.overflow);
      }catch(e){reports.push({label:label+' '+title,error:e.message.slice(0,350)});console.log(label+' '+title+' ERROR '+e.message.slice(0,100))}
     }
-    if(name==='results'){await state('record-dialog','.pkr-pc-results-ribbon button',()=>page.locator('dialog.pkr-record-dialog[open]').waitFor({timeout:3000}));}
+    if(name==='results'){await state('record-dialog',page.getByRole('button',{name:'View underlying records: Completed games',exact:true}),()=>page.locator('dialog.pkr-record-dialog[open]').waitFor({timeout:3000}));}
     if(name==='ledger'){
      await state('player-balances',page.getByRole('tab',{name:'Player Balances',exact:true}));
      await state('payment-status',page.getByRole('tab',{name:'Payment Status',exact:true}));
      await state('expanded-reports','.pkr-ledger-report-details>summary');
     }
     if(name==='players'&&role==='host'){
-     await state('invitation',page.getByRole('button',{name:'Invite & QR',exact:true}));
+     await state('invitation',page.getByRole('button',{name:'Invitations',exact:true}));
      await state('approvals',page.locator('nav[aria-label="Members quick actions"] button').filter({hasText:'Approvals'}).first());
     }
     if(name==='games'){

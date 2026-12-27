@@ -2,6 +2,7 @@
 
 import type {ReactNode} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
+import TableArtwork from '@/components/TableArtwork';
 import GamesArchive from '@/components/GamesArchive';
 import {WorkspaceHeading,WorkspaceSection,WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
 import styles from './ProductWorkspace.module.css';
@@ -32,7 +33,8 @@ export default function PrivateClubGamesLobby(p:Props){
  const recent=[...new Map([...completed,...p.unfinished].map(g=>[g.id,g])).values()].sort((a,b)=>b.scheduled_at-a.scheduled_at).slice(0,3);
  function session(g:Game,active:boolean,feature:boolean){
   const details=()=>p.onGame(g.id);
-  return <article key={g.id} className={styles.session+(feature?' '+styles.feature:'')} data-testid={'session-'+g.id} data-pkr-session="true" data-pkr-workspace-feature={feature?'true':undefined} data-live={active?'true':'false'}>
+  return <article key={g.id} className={styles.session+(feature?' '+styles.feature+' v5-session-feature':' v5-session-row')} data-testid={'session-'+g.id} data-pkr-session="true" data-pkr-workspace-feature={feature?'true':undefined} data-live={active?'true':'false'}>
+   {feature&&<div className="v5-session-art" aria-hidden="true"><TableArtwork/></div>}
    <div className={styles.sessionInfo}><div className={styles.date} aria-hidden="true"><strong>{date(g.scheduled_at,{day:'2-digit'})}</strong><small>{date(g.scheduled_at,{month:'short'})}</small></div>
     <div><span className={styles.state+' '+(active?styles.live:styles.scheduled)}>{active?'Live now':'Scheduled'}</span>
      <h3 className={styles.sessionTitle}><button type="button" onClick={details}>{g.location?.trim()||p.club}<PkrGlyph name="chevron-right" size={17}/></button></h3>
@@ -55,8 +57,8 @@ export default function PrivateClubGamesLobby(p:Props){
     </div></details>}</div>}
   </article>;
  }
- return <section className={styles.root} data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
-  <WorkspaceHeading title="Games" description={p.club} actions={p.isHost&&<>
+ return <section className={styles.root+' v5-reference v5-games'} data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
+  <WorkspaceHeading title="Games" eyebrow={p.club} description="Live tables, upcoming nights and saved games." actions={p.isHost&&<>
    {p.onShareClub&&<WorkspaceAction icon="share" onClick={p.onShareClub}>Share club</WorkspaceAction>}
    <WorkspaceAction kind="primary" icon="schedule" onClick={p.onSchedule}>Schedule game</WorkspaceAction>
   </>}/>

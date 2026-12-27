@@ -7,20 +7,20 @@ import PkrGlyph from '@/components/PkrGlyph';
 import {useRoomExperience,CasinoStageArt} from '@/components/PokerClubStage';
 import PrivateClubResultsHero from '@/components/PrivateClubResultsHero';
 import MyPerformancePanel from '@/components/MyPerformancePanel';
-import {profileHref} from '@/lib/player-profile';
+import {profileHref,profileRecord} from '@/lib/player-profile';
 import {WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
 import styles from '@/components/ProductWorkspace.module.css';
 import RoomPlayerAvatar,{useRoomPlayerAvatarSources} from '@/components/RoomPlayerAvatar';
 import {rankChipStyle} from '@/lib/rank-chip-palette';
-import {api,fmtDate,fmtSign,type Event,type Game,type LeaderboardEntry} from '@/lib/api';
+import {api,fmt,fmtDate,fmtSign,type Event,type Game,type LeaderboardEntry} from '@/lib/api';
 import {playerCountLabel} from '@/lib/game-player-count';
 import {buildResultsShare,whatsappUrl} from '@/lib/whatsapp-sharing';
 import {createPkrResultsImage} from '@/lib/pkr-results-image';
 import './results.css';
 import './results-unified.css';
 
-type View='standings'|'history'|'insights';
-const allowView=(s:string|null):View=>s==='history'||s==='insights'?s:'standings';
+type View='overview'|'standings'|'history'|'insights';
+const allowView=(s:string|null):View=>s==='history'||s==='insights'||s==='standings'?s:'overview';
 const ranks=(data:LeaderboardEntry[])=>[...data].sort((a,b)=>b.total_net-a.total_net||b.games_won-a.games_won);
 
 function ResultsSectionHeading({eyebrow,title,description,aside}:{
@@ -40,7 +40,10 @@ export default function ResultsPage(){
  const avatarSources=useRoomPlayerAvatarSources(selected);
  const [games,setGames]=useState<Game[]>([]);
  const [leaders,setLeaders]=useState<LeaderboardEntry[]>([]);
- const [view,setView]=useState<View>('standings');
+ const [view,setView]=useState<View>('overview');
+ const [viewer,setViewer]=useState('');
+ const [buyInSummary,setBuyInSummary]=useState<{roomId:string;gameKey:string;value:number|null}|null>(null);
+ useEffect(()=>{let live=true;api.auth.me().then(me=>{if(live)setViewer(me.id)}).catch(()=>{});return()=>{live=false};},[]);
  const [busy,setBusy]=useState(true);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
@@ -122,7 +125,33 @@ export default function ResultsPage(){
  const room=rooms.find(r=>r.id===selected);
  const canShare=room?.role==='host'||room?.role==='cohost';
  const ordered=ranks(leaders);
- const settled=games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at);
+ const settled=useMemo(()=>games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at),[games]);
+ const gameKey=settled.map(g=>g.id).join(',');
+ const own=ordered.find(p=>p.user_id===viewer&&!p.identity_review_required);
+ const ownNet=!loading&&!error&&own&&Number.isSafeInteger(own.total_net)?own.total_net:null;
+ const verifiedBuyIns=!loading&&!error&&buyInSummary?.roomId===selected&&buyInSummary.gameKey===gameKey?buyInSummary.value:null;
+ useEffect(()=>{
+  if(!selected||loading||error)return;
+  setBuyInSummary(null);
+  const controller=new AbortController();
+  const verify=async()=>{
+   let value=0;
+   for(let offset=0;offset<settled.length;offset+=4){
+    if(controller.signal.aborted)return;
+    const batch=settled.slice(offset,offset+4);
+    const part=await Promise.all(batch.map(g=>api.games.get(g.id,{signal:controller.signal,cache:'no-store'})));
+    for(const [i,game] of part.entries()){
+     if(game.id!==batch[i].id)throw Error('Saved game identity mismatch');
+     if(game.event_id!==selected||game.status!=='settled'||game.variance!==0||!Array.isArray(game.players)||!game.players.length||typeof batch[i].player_count==='number'&&batch[i].player_count!==game.players.length)throw Error('Incomplete or unreconciled saved game');
+     if(new Set(game.players.map(p=>p.user_id)).size!==game.players.length)throw Error('Duplicate saved identity');
+     for(const player of game.players){const record=profileRecord(game,player);if(!record||record.cashOut===null||record.buyIn===null||!Number.isSafeInteger(value+record.buyIn))throw Error('Incomplete saved buy-ins');value+=record.buyIn}
+    }
+   }
+   if(!controller.signal.aborted)setBuyInSummary({roomId:selected,gameKey,value});
+  };
+  void verify().catch(()=>{if(!controller.signal.aborted)setBuyInSummary({roomId:selected,gameKey,value:null})});
+  return()=>controller.abort();
+ },[selected,settled,gameKey,loading,error]);
  const displayHistory=settled.slice(0,historyCount);
  const months=useMemo(()=>{
   const now=new Date();return Array.from({length:6},(_,i)=>{
@@ -196,7 +225,7 @@ export default function ResultsPage(){
   }catch(e){setNotice(e instanceof Error?e.message:'Unable to create image.')}
   finally{setSharing('')}
  }
- return <main className={'pkr-primary-page pkr-results-page pkr-results-v3 pkr-results-experience-'+experience} aria-busy={initialLoading}>
+ return <main className={'pkr-primary-page pkr-results-page pkr-results-v3 v5-reference v5-results pkr-results-experience-'+experience} aria-busy={initialLoading}>
   <div className="pkr-primary-page-inner">
    <div className="pkr-results-room-bar">
     <span className="pkr-results-room-identity"><PkrGlyph name="spade"/> PKR <small>/ RESULTS</small></span>
@@ -206,42 +235,53 @@ export default function ResultsPage(){
      </select></label>}
    </div>
    <PrivateClubResultsHero club={room?.name||'Your private poker club'} roomId={selected}
-     leaders={ordered} completed={settled.length} avatarSources={avatarSources} onHistory={()=>setSection('history')}/>
+     leaders={ordered} completed={settled.length} avatarSources={avatarSources} onHistory={()=>setSection('history')} onProfile={()=>router.push(profileHref(selected,'me'))}/>
   <nav className="pkr-section-tabs" aria-label="Results sections">
-   {([['standings','Standings'],['history','History'],['insights','Insights']] as const).map(([key,title])=>
+   {([['overview','Overview'],['standings','Standings'],['history','History'],['insights','Insights']] as const).map(([key,title])=>
     <button type="button" key={key} onClick={()=>setSection(key)}
       aria-current={view===key?'page':undefined}><span className="pkr-pc-results-tab-label">{title}</span>
       {key==='history'&&settled.length>0&&<span className="pkr-section-count">{settled.length}</span>}</button>)}
   </nav>
   {error&&<p role="alert" className="pkr-primary-empty">{error}</p>}
-  {busy?<p role="status" className="pkr-primary-empty">Loading your poker clubs…</p>:
+  {error&&!busy&&!loading?<div className="pkr-primary-empty"><button type="button" className="pkr-primary-outline" onClick={()=>window.location.reload()}>Retry saved records</button></div>:busy?<p role="status" className="pkr-primary-empty">Loading your poker clubs…</p>:
    rooms.length===0?<div className="pkr-primary-empty">There are no poker clubs yet. <button className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:
    loading?<p role="status" className="pkr-primary-empty">Loading saved poker results…</p>:
   <>
-  {view==='standings'&&<section className={styles.root} aria-label="Club player standings" data-workspace="results-standings">
-   <div className={styles.resultsColumns}>
-    <MyPerformancePanel key={selected} roomId={selected}/>
+  <section className="v5-result-metrics" aria-label="Saved result totals">
+   <RecordMetric bare request={{kind:'games',title:'Completed games',roomId:selected,filter:'settled'}} disabled={!selected||!!error}><small>Settled games</small><strong>{error?'—':settled.length}</strong><span>Open saved sessions</span></RecordMetric>
+   <button type="button" onClick={()=>setSection('history')}><small>Recorded buy-ins</small><strong>{verifiedBuyIns===null?'—':fmt(verifiedBuyIns)}</strong><span>{verifiedBuyIns===null?'Verified total unavailable':'Open saved sessions'}</span></button>
+   <button type="button" onClick={()=>router.push(profileHref(selected,'me'))}><small>Your net result</small><strong data-tone={ownNet===null?'neutral':ownNet<0?'loss':ownNet>0?'gain':'neutral'}>{ownNet===null?'—':fmtSign(ownNet)}</strong><span>Open your player profile</span></button>
+  </section>
+  <details className="v5-club-record-breakdown"><summary>Club record breakdown</summary><div className="v5-result-metrics">
+   <RecordMetric bare request={{kind:'leaders',title:'Ranked players',roomId:selected}} disabled={!selected||!!error}><small>Ranked players</small><strong>{error?'—':ordered.length}</strong><span>With linked results</span></RecordMetric>
+   <RecordMetric bare request={{kind:'sessions',title:'Player sessions',roomId:selected}} disabled={!selected||!!error}><small>Player sessions</small><strong>{error?'—':ordered.reduce((n,p)=>n+p.games_played,0)}</strong><span>Across recorded games</span></RecordMetric>
+   <WorkspaceAction kind="quiet" onClick={()=>setSection('history')}>Full game history</WorkspaceAction>
+  </div></details>
+  {(view==='standings'||view==='overview')&&<section className={styles.root} aria-label="Club player standings" data-workspace="results-standings">
+   <div className={view==='overview'?styles.resultsColumns+' v5-results-columns':'v5-standings-only'}>
+    {view==='overview'&&<MyPerformancePanel key={selected} roomId={selected}/>}
     <section className={styles.section} aria-label="Club leaderboard">
-     <div><h2 className={styles.sectionTitle}>Club leaderboard</h2><p className={styles.subtitle}>All-time saved standings</p></div>
-     <div className={styles.profileFilters}>
+     <div className="v5-section-heading"><div><h2 className={styles.sectionTitle}>Club leaderboard</h2><p className={styles.subtitle}>All-time saved standings</p></div>{view==='overview'&&<WorkspaceAction kind="quiet" onClick={()=>setSection('standings')}>All players →</WorkspaceAction>}</div>
+     {view==='standings'&&<div className={styles.profileFilters}>
       <label>Find player<input type="search" aria-label="Search results by player" placeholder="Search names…" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       <label>Rank by<select aria-label="Sort results standings" value={sort} onChange={e=>setSort(e.target.value as typeof sort)}>
        <option value="net">Total net</option><option value="average">Average per game</option><option value="profitable">Profitable games</option><option value="games">Games played</option>
       </select></label>
       <label className={styles.checkLabel}><input type="checkbox" checked={minGames} onChange={e=>setMinGames(e.target.checked)}/>3+ games</label>
-     </div>
+     </div>}
      <div className={styles.leaderList} aria-label="Ranked player ledger">
-      {visibleStandings.map((p,i)=><button type="button" className={styles.leaderRow} data-pkr-results-player="true" key={p.user_id+':'+p.display_name} onClick={()=>router.push(profileHref(selected,p.user_id))}>
+      {(view==='overview'?ordered.slice(0,5):visibleStandings).map((p,i)=><button type="button" className={styles.leaderRow} data-pkr-results-player="true" key={p.user_id+':'+p.display_name} onClick={()=>router.push(profileHref(selected,p.user_id))}>
        <span className={styles.rankChip+' pkr-rank-chip'} style={rankChipStyle(i+1)} data-pkr-results-rank="true">{String(i+1).padStart(2,'0')}</span><RoomPlayerAvatar player={p} sources={avatarSources} className={styles.leaderAvatar}/>
        <span className={styles.leaderName} data-pkr-results-name="true"><strong>{p.display_name}</strong><small>{p.games_played} games · {p.games_won} profitable{p.identity_review_required?' · identity review':''}</small></span>
-       <span className={styles.leaderAmount} data-pkr-results-amount="true"><strong data-tone={p.total_net>0?'gain':p.total_net<0?'loss':'neutral'}>{sort==='average'?fmtSign(p.games_played?Math.round(p.total_net/p.games_played):0):sort==='games'?p.games_played:sort==='profitable'?p.games_won:fmtSign(p.total_net)}</strong><small>{sort==='average'?'Average / game':sort==='games'?'Games':sort==='profitable'?'Profitable':'Net result'}</small></span><PkrGlyph name="chevron-right" size={16}/>
+       <span className={styles.leaderAmount} data-pkr-results-amount="true"><strong data-tone={p.total_net>0?'gain':p.total_net<0?'loss':'neutral'}>{view==='overview'?fmtSign(p.total_net):sort==='average'?fmtSign(p.games_played?Math.round(p.total_net/p.games_played):0):sort==='games'?p.games_played:sort==='profitable'?p.games_won:fmtSign(p.total_net)}</strong><small>{view==='overview'?'Net result':sort==='average'?'Average / game':sort==='games'?'Games':sort==='profitable'?'Profitable':'Net result'}</small></span><PkrGlyph name="chevron-right" size={16}/>
       </button>)}
-      {!visibleStandings.length&&<WorkspaceEmpty title={ordered.length?'No matching players':'No completed games'} description={ordered.length?'Clear your search or filters.':'Standings appear after your first settled game.'} icon="trophy"/>}
+      {!(view==='overview'?ordered:visibleStandings).length&&<WorkspaceEmpty title={ordered.length?'No matching players':'No completed games'} description={ordered.length?'Clear your search or filters.':'Standings appear after your first settled game.'} icon="trophy"/>}
      </div>
     </section>
    </div>
    <p className={styles.meta}>Rankings use settled games. Net poker results are not payment transfers. Choose a player for their full saved history and financial records.</p>
   </section>}
+  {view==='overview'&&<section className="v5-recent-results" aria-label="Recent settled games"><div className="v5-section-heading"><div><h2>Recent settled games</h2><p>Open any game record</p></div><WorkspaceAction kind="quiet" onClick={()=>setSection('history')}>Full history →</WorkspaceAction></div>{settled.slice(0,3).map(g=><button type="button" key={g.id} className="v5-record-row" onClick={()=>router.push('/games/'+encodeURIComponent(g.id))}><span><strong>{g.location||room?.name||'Poker game'}</strong><small>{fmtDate(g.scheduled_at)} · {playerCountLabel(g.player_count)}</small></span><span>Settled</span><PkrGlyph name="chevron-right" size={16}/></button>)}{!settled.length&&<WorkspaceEmpty title="No settled games" description="Saved results will appear here."/>}</section>}
   {view==='history'&&<section className="pkr-results-history-view" aria-label="Completed game history">
    <ResultsSectionHeading
      eyebrow="Saved games"

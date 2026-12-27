@@ -24,7 +24,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
  });
  const page=await ctx.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
-  await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
+  await page.goto(BASE+'/results?view=standings&room='+room.id,{waitUntil:'domcontentloaded'});
   const list=page.getByRole('region',{name:'Club leaderboard',exact:true});
   await list.waitFor({state:'visible'});
   await list.locator('[data-pkr-results-player]').first().waitFor();
@@ -42,9 +42,11 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    return {sections,rows,overflow:document.documentElement.scrollWidth-innerWidth,bodyOverflow:document.body.scrollWidth-innerWidth};
   });
   assert(data.overflow<=4&&data.bodyOverflow<=4,'Page overflow '+JSON.stringify([data.overflow,data.bodyOverflow]));
-  const ink=theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)',muted=theme==='dark'?'rgb(198, 211, 231)':'rgb(70, 91, 119)';
+  const ink=theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)',muted=theme==='dark'?'rgb(165, 178, 199)':'rgb(70, 91, 119)';
   for(const s of data.sections){assert.equal(s.bg,'rgba(0, 0, 0, 0)','No outer card');assert.equal(s.img,'none');assert.equal(s.border,'1px','One top list separator');assert.equal(s.leftBorder,'0px','No outer left border');assert.equal(s.rightBorder,'0px','No outer right border');assert.equal(s.bottomBorder,'0px','No outer bottom border');assert.equal(s.shadow,'none');assert.equal(s.radius,'0px');}
   assert(data.rows.length>=9);
+  const lum=rgb=>rgb.match(/[\d.]+/g).slice(0,3).map(n=>{const c=Number(n)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4}).reduce((n,c,i)=>n+c*[.2126,.7152,.0722][i],0);
+  const bg=theme==='dark'?'rgb(11, 13, 20)':'rgb(245, 243, 236)';const contrast=fg=>{const a=lum(fg),b=lum(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
   for(const r of data.rows){
    const fail=msg=>msg+' '+JSON.stringify(r);
    assert(r.bare,fail('Flat row must keep record click'));
@@ -58,7 +60,8 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    assert(r.net.y>=r.rect.y-1&&r.net.bottom<=r.rect.bottom+1,fail('Amount not contained'));
    assert(Math.abs((r.rank.y+r.rank.h/2)-(r.net.y+r.net.h/2))<r.rect.h/3,fail('Rank and net not aligned'));
    assert.equal(r.colour,ink,fail('Name colour'));assert.equal(r.metaColour,muted,fail('Metadata colour'));
-   assert.equal(r.netColour,theme==='dark'?(r.negative?'rgb(255, 116, 104)':'rgb(42, 203, 145)'):(r.negative?'rgb(185, 39, 64)':'rgb(9, 118, 71)'),fail('Financial sign colour'));
+   assert.equal(r.netColour,theme==='dark'?(r.negative?'rgb(255, 131, 125)':'rgb(71, 214, 161)'):(r.negative?'rgb(185, 39, 64)':'rgb(9, 118, 71)'),fail('Financial sign colour'));
+   assert([r.colour,r.metaColour,r.netColour].every(c=>contrast(c)>=4.5),fail('Reference ledger text must retain 4.5:1 contrast'));
    assert(r.font>=14,fail('Name font too small'));
   }
   // Preserve the underlying record interaction for both layouts.
@@ -70,7 +73,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
   const dialog=page.locator('dialog.pkr-record-dialog[open]');await dialog.waitFor();assert(await dialog.locator('h2').isVisible());
   await dialog.getByRole('button',{name:'Close record details'}).click();await dialog.waitFor({state:'hidden'});
-  await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});await list.waitFor();
+  await page.goto(BASE+'/results?view=standings&room='+room.id,{waitUntil:'domcontentloaded'});await list.waitFor();
   const search=list.getByRole('searchbox',{name:'Search results by player'});await search.fill('Christopher Montgomery');
   const rows=list.locator('[data-pkr-results-player]');
   await rows.first().waitFor();assert.equal(await rows.count(),1,'Search must still work');

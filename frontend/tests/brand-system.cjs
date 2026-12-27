@@ -44,8 +44,11 @@ assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-powerplay-wo
 assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-powerplay-logo.svg'),'Public wordmark must use the canonical full asset');
 const nav=read('src/components/PersistentNavigation.tsx');
 const empty=read('src/components/PrivateClubGamesLobby.tsx');
-assert(nav.includes('/brand/pkr-powerplay-logo.svg')&&nav.includes('/brand/pkr-powerplay-wordmark-compact.svg'),'Production desktop and mobile identity');
-assert(nav.includes('/brand/pkr-powerplay-logo-light.svg')&&nav.includes('/brand/pkr-powerplay-wordmark-compact-light.svg'),'Light mode original assets');
+// Approved V5 uses the compact original paths on both screens.
+assert(nav.includes('/brand/pkr-powerplay-wordmark-compact.svg')&&nav.includes('pkr-powerplay-lockup--sidebar')&&nav.includes('pkr-powerplay-lockup--mobile')&&nav.includes('{logo()}')&&nav.includes('{logo(true)}'),'Both rendered shells use the approved compact artwork');
+assert(nav.includes('/brand/pkr-powerplay-wordmark-compact-light.svg')&&nav.includes('pkr-powerplay-on-light')&&nav.includes('pkr-powerplay-on-dark'),'Light mode original assets');
+assert.deepEqual(pathsOf(read(brand+'pkr-powerplay-wordmark-compact-light.svg')),pathsOf(approvedCompact),'Light logo preserves original geometry');
+assert.doesNotThrow(()=>postcss.parse(read('src/app/pkr-v5-reference.css')),'Reference CSS parses');
 assert(nav.includes('pkr-persistent-nav')&&nav.includes('pkr-universal-bottom-nav'),'Production shell restored');
 assert(empty.includes('WorkspaceEmpty')&&!empty.includes('pkr-powerplay-lockup--empty'),'Functional empty state without duplicate logo');
 const compact=read('public/brand/pkr-powerplay-wordmark-compact.svg');

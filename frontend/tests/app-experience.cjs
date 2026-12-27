@@ -368,6 +368,7 @@ async function run(){
       await page.screenshot({path:path.join(output,'chromium-phone-game-night.png'),fullPage:false});
       await gotoFixturePage(page,BASE+'/results?room=test-room',{waitUntil:'domcontentloaded'});
       await page.getByRole('heading',{name:'Club leaderboard',exact:true}).waitFor();
+      await page.getByRole('navigation',{name:'Results sections'}).getByRole('button',{name:'Standings',exact:true}).click();
       await page.getByLabel('Search results by player').fill('Jordan');
       assert.equal(await page.locator('[data-pkr-results-player]').count(),1,'Results search must filter recorded players');
       await page.getByLabel('Search results by player').fill('');
