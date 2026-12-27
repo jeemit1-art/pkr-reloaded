@@ -82,27 +82,32 @@ export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string
   </>}
  </Panel>;
 }
+export function v5NativeTableGeometry(viewport:number,count:number){
+ const cardWidth=viewport>650?92:64,cardHeight=72;
+ const width=Math.max(240,viewport),height=Math.max(width/(viewport>850?1.42:1.15),240);
+ const angles=Array.from({length:count},(_,i)=>-Math.PI/2+i*Math.PI*2/count);
+ // Uniform expansion only when actual seat cards would intersect. Both
+ // original polar coordinates and original aspect ratio are retained.
+ let scale=Math.max(1,(cardWidth/2+4)/(.11*width),(cardHeight/2+4)/(.15*height));
+ for(let i=0;i<count;i++)for(let j=i+1;j<count;j++){
+  const dx=Math.abs(Math.cos(angles[i])-Math.cos(angles[j]))*.39*width;
+  const dy=Math.abs(Math.sin(angles[i])-Math.sin(angles[j]))*.35*height;
+  scale=Math.max(scale,Math.min(dx>1e-8?(cardWidth+6)/dx:Infinity,dy>1e-8?(cardHeight+6)/dy:Infinity));
+ }
+ const canvasWidth=Math.ceil(width*scale),canvasHeight=Math.ceil(height*scale);
+ return {angles,cardWidth,cardHeight,canvasWidth,canvasHeight};
+}
+
 function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlayer)=>void;onEmpty?:(seat:number)=>void}){
  const {s,palette}=useThemeStyles(styles);
  const {width:windowWidth}=useWindowDimensions(),[measured,setMeasured]=useState(0),[section,setSection]=useState<'table'|'players'>('table');
- const t=totals(game),count=game.seats,cash=game.format==='cash'||!game.format;
+ const t=totals(game),count=game.seats,cash=game.format==='cash';
  const occupied=new Map(game.players.filter(p=>p.seat_number!==null).map(p=>[p.seat_number,p]));
  const viewport=Math.max(240,measured||windowWidth-94);
  // The approved reference uses polar positions at 39%/35%. Preserve those
  // coordinates. Dense real rosters require a larger scrollable canvas to
  // keep the complete roster accessible, not overlapping touch targets.
- const cardWidth=viewport>650?92:64,cardHeight=72;
- const angles=Array.from({length:count},(_,i)=>-Math.PI/2+i*Math.PI*2/count);
- let canvasWidth=Math.max(viewport,count>=10?Math.ceil(count*52):viewport);
- let canvasHeight=Math.max(canvasWidth/(viewport>850?1.42:1.15),count>=10?400:0,240);
- for(let i=0;i<count;i++)for(let j=i+1;j<count;j++){
-  const dx=Math.abs(Math.cos(angles[i])-Math.cos(angles[j]))*.39,dy=Math.abs(Math.sin(angles[i])-Math.sin(angles[j]))*.35;
-  if(dx*canvasWidth<cardWidth+6&&dy*canvasHeight<cardHeight+6){
-   // Grow whichever axis separates this pair; retain seat order and angle.
-   if(dy>0.02)canvasHeight=Math.max(canvasHeight,Math.ceil((cardHeight+6)/dy));
-   else if(dx>0.001)canvasWidth=Math.max(canvasWidth,Math.ceil((cardWidth+6)/dx));
-  }
- }
+ const {angles,cardWidth,cardHeight,canvasWidth,canvasHeight}=v5NativeTableGeometry(viewport,count);
  const bank=t.missingIn?'Not complete':currency(t.difference);
  const canSelect=!!(onSelect||onEmpty);
  const hand=Number.isSafeInteger(game.current_hand_no)?game.current_hand_no:null,dealer=game.current_dealer_seat;
@@ -114,7 +119,7 @@ function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlaye
    <ScrollView horizontal showsHorizontalScrollIndicator={canvasWidth>viewport+1} contentContainerStyle={s.boardScroll} accessibilityLabel="Poker table, scroll to view all seats">
     <View style={{width:canvasWidth,height:canvasHeight,position:'relative'}}>
      <View style={[s.felt,{top:canvasHeight*.17,left:canvasWidth*.12,width:canvasWidth*.76,height:canvasHeight*.66}]}>
-      <View style={s.feltRing}/><Text style={s.feltSpade}>♠</Text><Text style={s.feltKicker}>{cash?'TABLE BANK':'TOURNAMENT'}</Text><Text adjustsFontSizeToFit numberOfLines={1} style={s.feltTotal}>{cash?bank:occupied.size+' / '+count}</Text><Text style={s.feltLabel}>{cash?'Recorded balance':'Registered seats'}</Text>
+      <View style={s.feltRing}/><Text style={s.feltSpade}>♠</Text><Text style={s.feltKicker}>{cash?'TABLE BANK':game.format?'TOURNAMENT':'POKER TABLE'}</Text><Text adjustsFontSizeToFit numberOfLines={1} style={s.feltTotal}>{cash?bank:occupied.size+' / '+count}</Text><Text style={s.feltLabel}>{cash?'Recorded balance':'Registered seats'}</Text>
      </View>
      {angles.map((angle,i)=>{
       const n=i+1,p=occupied.get(n),enabled=!!(p?onSelect:onEmpty),cashed=!!p&&p.cashout!==null;

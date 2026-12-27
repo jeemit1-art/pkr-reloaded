@@ -14,3 +14,20 @@ test('native account mirrors the approved five sections and retains real protect
  assert(app.includes("openAccount('notifications')"));
  for(const component of ['<NotificationWorkspace','<MembershipWorkspace','<PrivacyWorkspace','onPress={linkGoogle}','chooseAppearance(v)','onPress:()=>void signOut()'])assert(app.includes(component),component);
 });
+
+test('native V5 polar table fits every real supported seat without intersections',()=>{
+ const source=fs.readFileSync(new URL('../src/HostWorkspace.tsx',import.meta.url),'utf8');
+ const code=source.slice(source.indexOf('export function v5NativeTableGeometry('),source.indexOf('\nfunction SeatMap(')).replace('export function','function').replace('viewport:number,count:number','viewport,count');
+ const geometry=new Function(code+';return v5NativeTableGeometry')();
+ for(const width of [240,280,320,390,768,1024,1440])for(let count=2;count<=15;count++){
+  const g=geometry(width,count);
+  assert(g.canvasWidth>=width);
+  assert.equal(g.angles.length,count);
+  const seats=g.angles.map(a=>({x:g.canvasWidth*(.5+.39*Math.cos(a)),y:g.canvasHeight*(.5+.35*Math.sin(a))}));
+  for(let i=0;i<seats.length;i++){
+   const a=seats[i];assert(a.x-g.cardWidth/2>=0&&a.x+g.cardWidth/2<=g.canvasWidth&&a.y-g.cardHeight/2>=0&&a.y+g.cardHeight/2<=g.canvasHeight);
+   for(let j=i+1;j<seats.length;j++)assert(Math.abs(a.x-seats[j].x)>=g.cardWidth+5||Math.abs(a.y-seats[j].y)>=g.cardHeight+5,'seat intersection '+width+' '+count);
+  }
+ }
+ assert(source.includes('testID="v5-native-seat-map"')&&source.includes('All saved player and seat records'));
+});

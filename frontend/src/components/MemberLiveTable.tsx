@@ -156,7 +156,7 @@ export default function MemberLiveTable({token}:{token:string}){
      <div className="pkr-member-table-east">{rails.east.map(seat)}</div>
      <div className="pkr-member-table-south">{seat(rails.south)}</div>
     </div>
-    <div className="v5-board-footer"><span><PkrGlyph name="users" size={16}/> {seated.length}/{g.seats} seated</span><span><PkrGlyph name="shield" size={16}/> {good?'Last confirmed records':'Connection needs review'}</span></div>
+    <div className="v5-board-footer"><span><PkrGlyph name="users" size={16}/> {seated.length}/{g.seats} seated</span><span><PkrGlyph name="shield-check" size={16}/> {good?'Last confirmed records':'Connection needs review'}</span></div>
    </section>
    <aside className="v5-live-side">
     <section className="v5-panel pkr-member-bank" aria-label="Saved game bank"><header><h2>Bank reconciliation</h2><p>Recorded amounts, not a payment instruction</p></header>
