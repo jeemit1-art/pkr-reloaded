@@ -37,6 +37,9 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    assert.equal(shell.background,theme==='dark'?'rgb(14, 20, 32)':'rgb(255, 255, 255)','Reference shell colour');
    if(width>=1100){assert(Math.abs(shell.width-218)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');assert(Math.abs(top.x-218)<=2&&top.y>=-1&&top.y<=2&&Math.abs(top.x+top.width-width)<=3,'Reference top bar geometry');const h=await box('[data-workspace="'+(role==='host'?'host':'player')+'-home"] [data-pkr-workspace-heading]');assert(h.y>=top.y+top.height-2,'Reference desktop content must not sit behind header');}
    const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>=1100);
+   const heroPaint=await home.locator('.v5-hero').evaluate(el=>{const probe=document.createElement('span');probe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';document.body.appendChild(probe);const actual=getComputedStyle(el).backgroundImage,expected=getComputedStyle(probe).backgroundImage;probe.remove();return {actual,expected}});
+   assert(heroPaint.expected.startsWith('radial-gradient('),'Approved reference gradient must parse');
+   assert.equal(heroPaint.actual,heroPaint.expected,'Reference Home hero paint '+JSON.stringify(heroPaint));
    if(role==='host')assert.equal(await home.locator('.v5-summary-strip>button').count(),4);
    await snap('home');
    await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});

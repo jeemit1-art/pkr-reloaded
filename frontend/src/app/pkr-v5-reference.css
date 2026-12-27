@@ -306,3 +306,11 @@ html[data-pkr-personal-theme="dark"] :is(.v5-side,.v5-mobile-topbar) img.pkr-pow
   background:transparent!important;background-image:none!important;box-shadow:none!important;border-color:transparent!important
  }
 }
+
+/* Reference Home owns its gradient, not the retired flat feature paint. */
+@layer pkr-flush-final {
+ html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-reference.v5-home[data-workspace] .v5-home-grid article.v5-hero[data-pkr-workspace-feature="true"] {
+  background-color:#18243a!important;
+  background-image:radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)!important;
+ }
+}

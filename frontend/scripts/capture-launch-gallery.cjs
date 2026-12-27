@@ -97,11 +97,13 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
    const ticket=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-feature]'),nav=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none');
    const sample=document.createElement('span');
     sample.style.backgroundColor='var(--v5-nav)';
+    sample.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';
     document.body.appendChild(sample);
     const expectedNav=getComputedStyle(sample).backgroundColor;
     sample.remove();
     const t=ticket&&getComputedStyle(ticket),n=nav&&getComputedStyle(nav);
-    return {ticket:t?.backgroundColor,ticketImage:t?.backgroundImage,ticketBorder:t?.borderTopStyle,ticketRadius:t?.borderTopLeftRadius,
+    const gradientProbe=document.createElement('span');gradientProbe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';document.body.appendChild(gradientProbe);const expectedGradient=getComputedStyle(gradientProbe).backgroundImage;gradientProbe.remove();
+    return {expectedGradient,ticket:t?.backgroundColor,ticketImage:t?.backgroundImage,ticketBorder:t?.borderTopStyle,ticketRadius:t?.borderTopLeftRadius,
       nav:n?.backgroundColor,navPosition:n?.position,navWidth:nav?.getBoundingClientRect().width,navCount:[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].filter(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none').length,expectedNav};
   });
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark',id+' first load must use approved dark ink by default');
@@ -109,7 +111,8 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
    assert.equal(paint.ticket,'rgb(24, 36, 58)',id+' next-game card must use the Power Play feature surface');
    assert.equal(paint.ticketBorder,'solid',id+' next-game card needs a clear border');
    assert.equal(paint.ticketRadius,size.width<=800?'14px':'17px',id+' next-game card must match the approved responsive V5 geometry');
-   assert.match(paint.ticketImage,/radial-gradient\(ellipse at 88% 35%, rgb\(35, 66, 106\) 0%, rgb\(23, 43, 72\) 34%, rgb\(16, 27, 44\) 68%, rgb\(14, 23, 37\) 100%\)/,id+' approved V5 hero background');
+   assert(paint.expectedGradient.startsWith('radial-gradient('),id+' reference gradient probe must be valid');
+   assert.equal(paint.ticketImage,paint.expectedGradient,id+' approved V5 hero background '+JSON.stringify(paint));
    assert(await page.locator('[data-workspace="host-home"] .v5-hero .v5-table-art').isVisible(),id+' approved original table illustration is required');
    assert.equal(paint.nav,'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
    assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
