@@ -1,0 +1,32 @@
+name: PKR Cloudflare production review configuration (offline)
+on:
+  push:
+    branches: [development/pkr-cloudflare-production-review-config-20261228]
+permissions:
+  contents: read
+jobs:
+  production-review-config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify current staging and production guard invariants
+        run: |
+          node frontend/tests/cloudflare-build-config.cjs
+          node frontend/tests/release-proof.cjs
+          node frontend/scripts/prepare-cloudflare-production-review.cjs --self-test
+      - name: Produce exact-source public-only review configuration
+        run: |
+          node frontend/scripts/prepare-cloudflare-production-review.cjs --review > "$RUNNER_TEMP/pkr-production-review.json"
+          node -e 'const p=require(process.env.RUNNER_TEMP+"/pkr-production-review.json");if(p.sourceSha!==process.env.GITHUB_SHA || p.productionBuildExecuted!==false || p.remoteDeployment!==false || p.commercialApproval!==false || p.domainAssignment!==false || p.paidCheckoutAuthorised!==false)throw Error("Unexpected review scope");console.log("Exact review inputs prepared; no build or deployment")'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-production-review-config
+          path: ${{ runner.temp }}/pkr-production-review.json
+          retention-days: 14
+          if-no-files-found: error
