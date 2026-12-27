@@ -110,4 +110,9 @@ class Guard(unittest.TestCase):
         self.assertEqual(identity["sha"],"c"*40)
         with self.assertRaises(ValueError):
             self.push_context(lambda e,v,q,p:p.update(r.CONSOLIDATED_REPAIR|{"worker/src/index.ts"}))
+    def test_exact_vinext_query_repair_scope(self):
+        identity,_=self.push_context(lambda e,v,q,p:p.update(r.VINEXT_REPAIR))
+        self.assertEqual(identity["sha"],"c"*40)
+        with self.assertRaises(ValueError):
+            self.push_context(lambda e,v,q,p:p.update(r.VINEXT_REPAIR|{"worker/src/index.ts"}))
 if __name__=="__main__":unittest.main()
