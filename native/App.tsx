@@ -24,7 +24,7 @@ import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
 import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
-import {NativeInvitationCentre,NativeInvitationInbox} from './src/NativeInvitations';
+import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation} from './src/NativeInvitations';
 import {inviteApi,invitationToken} from './src/invitation-api';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
@@ -371,6 +371,7 @@ function Workspace(){
      <Action label="Retry saved session" secondary disabled={busy} onPress={()=>void loadAccount()}/>
     </Panel>
     <Panel title="New member?"><Body>Ask your host for a private WhatsApp invitation. You can join in your browser without installing the native app.</Body>{(inviteEnabled||pendingInvite)&&<>{!!pendingInvite&&<Body>Your invitation is saved. Sign in to your original PKR account to continue.</Body>}<TextInput style={s.field} value={invitePaste} onChangeText={setInvitePaste} accessibilityLabel="Paste invitation link" placeholder="Paste invitation link" placeholderTextColor={palette.muted} autoCapitalize="none" autoCorrect={false}/><Action label="Save invitation" secondary disabled={!invitePaste.trim()} onPress={()=>{const t=invitationToken(invitePaste);if(t){retainInvitation(t);setInvitePaste('');setMessage('Invitation saved. Sign in to continue.')}else setMessage('Use a valid invitation from this PKR environment.')}}/>{!!pendingInvite&&<Action label="Forget invitation" secondary onPress={closeInvitation}/>}</>}</Panel>
+    {!!pendingInvite&&<NativePhoneInvitation key={pendingInvite} token={pendingInvite} onSignedIn={()=>void loadAccount()}/>}
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
    </ScrollView>:
    <ScrollView style={s.nativeScroll} contentContainerStyle={[s.body,wide&&{paddingHorizontal:windowWidth<=1100?24:35,paddingTop:windowWidth<=1100?28:34}]} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.accentOnSurface} refreshing={refreshing} onRefresh={refresh}/>}>

@@ -4,8 +4,9 @@ export type InvitationItem={id:string;event_id:string;game_id:string|null;club:s
 export type InviteCreate={scope:InviteScope;game_id?:string|null;role:'member'|'cohost';audience:InviteAudience;recipient_id?:string;recipient_name?:string;email?:string;phone?:string;max_uses?:number;expires_hours?:number;request_id:string};
 export type ShareInvite={ok:boolean;request_id?:string;invitation?:InvitationItem;url?:string;message?:string;whatsapp_url?:string;email?:string|null;error?:string};
 export type Claim={invitation_id:string;user_id:string;status:string;player:string;email:string;scope:InviteScope;game_id:string|null;recipient_name:string};
-export type InvitationCentreData={items:InvitationItem[];members:{id:string;name:string;role:string}[];games:{id:string;scheduled_at:number;status:string;location:string|null;seats:number}[];claims:Claim[];activity:{invitation_id:string;action:string;created_at:number}[];attendance:{game_id:string;user_id:string;id:string;display_name:string;status:string;choice_value:string;seat_number:number|null}[]};
-export type InvitePreview={club:string;scope:InviteScope;scheduled_at:number|null;state:string;expires_at:number;requires_sign_in:true;approval_required:boolean};
+export type InvitationCentreData={unlinked:{id:string;game_id:string;display_name:string;status:string;seat_number:number|null;source:'modern'|'legacy'}[];guest_accounts:{game_id:string;id:string;name:string}[];phone_claims:{invitation_id:string;requested_name:string;recovery:number;status:string;scope:InviteScope;game_id:string|null;recipient_name:string}[];items:InvitationItem[];members:{id:string;name:string;role:string}[];games:{id:string;scheduled_at:number;status:string;location:string|null;seats:number}[];claims:Claim[];activity:{invitation_id:string;action:string;created_at:number}[];attendance:{game_id:string;user_id:string;id:string;display_name:string;status:string;choice_value:string;seat_number:number|null}[]};
+export type InvitePreview={club:string;scope:InviteScope;scheduled_at:number|null;state:string;expires_at:number;requires_sign_in:boolean;phone_claim_supported?:boolean;approval_required:boolean};
+export type PhoneClaimResult={status:string;token?:string;access?:InviteAccess;error?:string};
 export type InviteAccess={event_id:string;game_id:string|null;club_access:boolean;game_access:boolean;role:string;destination:'club'|'game'|null};
 export type InviteClaim={status:string;access?:InviteAccess|null;invitation?:InvitationItem};
 export type GuestGame={id:string;event_id:string;club:string;scheduled_at:number;status:string;location?:string|null;notes?:string|null;seats?:number};
@@ -28,13 +29,15 @@ async function call<T>(path:string,method='GET',body?:unknown,auth=true,retry=tr
  return data as T;
 }
 export const inviteApi={
+ phoneRequest:(token:string,device_claim:string,display_name:string)=>call<PhoneClaimResult>(PREFIX+'/phone/'+encodeURIComponent(token)+'/request','POST',{device_claim,display_name,confirm:'USE_ORIGINAL_OR_APPROVED_NEW_ACCOUNT'},false),
+ phoneComplete:(token:string,device_claim:string)=>call<PhoneClaimResult>(PREFIX+'/phone/'+encodeURIComponent(token)+'/complete','POST',{device_claim},false),
  capabilities:()=>call<{enabled:boolean}>(PREFIX+'/capabilities','GET',undefined,false),
  preview:(token:string)=>call<InvitePreview>(PREFIX+'/preview/'+encodeURIComponent(token),'GET',undefined,false),
  me:()=>call<{id:string;name:string;email:string}>('/auth/me'),
  claim:(token:string,accept=false)=>call<InviteClaim>(PREFIX+'/claim/'+encodeURIComponent(token),accept?'POST':'GET'),
  centre:(id:string)=>call<InvitationCentreData>(PREFIX+'/clubs/'+encodeURIComponent(id)),
  create:(id:string,invitations:InviteCreate[])=>call<{results:ShareInvite[]}>(PREFIX+'/clubs/'+encodeURIComponent(id),'POST',{invitations}),
- hostAction:(id:string,invite:string,action:'share'|'revoke'|'decide'|'reissue',body?:unknown)=>call<ShareInvite&PkrAction>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invite)+'/'+action,'POST',body||{}),
+ hostAction:(id:string,invite:string,action:'share'|'revoke'|'decide'|'reissue'|'phone-decision',body?:unknown)=>call<ShareInvite&PkrAction>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invite)+'/'+action,'POST',body||{}),
  inbox:()=>call<Inbox>(PREFIX+'/my-invitations'),
  myGames:()=>call<{games:GuestGame[]}>(PREFIX+'/my-games'),
  game:(id:string)=>call<GuestGameData>(PREFIX+'/games/'+encodeURIComponent(id)),
@@ -51,3 +54,5 @@ export function invitationToken(input:string):string|null{
 export async function exchangeInvitationCode(code:string){const result=await call<{token:string}>('/auth/token?code='+encodeURIComponent(code),'GET',undefined,false);if(!result.token)throw Error('Sign-in could not be confirmed.');saveToken(result.token);void rememberApprovedDevice().catch(()=>{});}
 export function invitationLogin(token:string){return ORIGIN+'/auth/google?returnTo='+encodeURIComponent('/invitations/accept/'+token)}
 export async function switchInvitationAccount(token:string){try{await call('/auth/logout','POST',{})}finally{clearToken();window.location.assign(invitationLogin(token))}}
+
+export async function finishPhoneInvitation(token:string){saveToken(token);void rememberApprovedDevice().catch(()=>{});}

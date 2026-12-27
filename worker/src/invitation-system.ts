@@ -50,7 +50,7 @@ export function validateCreate(body:unknown):CreateInvite|null{
  return b;
 }
 export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateInvite){
- let recipient:string|null=null,email:string|null=null,phone:string|null=null,name='Group invitation';
+ let recipient:string|null=null,email:string|null=null,phone:string|null=null,phoneHash:string|null=null,name='Group invitation';
  if(b.audience==='account'){
   const member=await env.DB.prepare('SELECT u.id,u.name FROM users u JOIN event_members m ON m.user_id=u.id WHERE m.event_id=? AND u.id=?').bind(eventId,b.recipient_id).first<{id:string;name:string}>();
   if(!member)throw Error('Select a current member of this club.');
@@ -59,7 +59,7 @@ export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateIn
   email=b.email!.trim().toLowerCase();name=b.recipient_name!.trim();
  }else if(b.audience==='phone'){
   phone=normalizeMobile(b.phone)!;name=b.recipient_name!.trim();
-  const lookup=await phoneLookup(env,'group:'+eventId,phone);
+  const lookup=await phoneLookup(env,'group:'+eventId,phone);phoneHash=lookup;
   const known=await env.DB.prepare('SELECT user_id,display_name FROM group_phone_contacts WHERE event_id=? AND phone_lookup=?').bind(eventId,lookup).first<{user_id:string|null;display_name:string}>();
   const prior=await env.DB.prepare('SELECT a.user_id,u.name AS display_name FROM pkr_invitation_phone_accounts a JOIN users u ON u.id=a.user_id WHERE a.event_id=? AND a.phone_lookup=?').bind(eventId,lookup).first<{user_id:string;display_name:string}>();
   if(known?.user_id&&prior&&known.user_id!==prior.user_id)throw Error('The phone contact has conflicting account links. Review the original identity.');
@@ -80,7 +80,7 @@ export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateIn
  }
  const id=generateId(),expires=now()+(b.expires_hours||48)*3600;
  const cipher=phone?await encryptPhone(env,phone):null;
- await env.DB.prepare('INSERT INTO pkr_invitations(id,event_id,game_id,issued_by,scope,role,audience,recipient_id,recipient_email,recipient_phone_cipher,recipient_name,token_hash,request_key,max_uses,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id,issued_by,request_key) DO NOTHING').bind(id,eventId,gameId,actor,b.scope,role,b.audience,recipient,email,cipher,name,hash,key,limit,expires).run();
+ await env.DB.prepare('INSERT INTO pkr_invitations(id,event_id,game_id,issued_by,scope,role,audience,recipient_id,recipient_email,recipient_phone_cipher,recipient_phone_lookup,recipient_name,token_hash,request_key,max_uses,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id,issued_by,request_key) DO NOTHING').bind(id,eventId,gameId,actor,b.scope,role,b.audience,recipient,email,cipher,phoneHash,name,hash,key,limit,expires).run();
  const saved=await env.DB.prepare(invitationSelect+' WHERE i.event_id=? AND i.issued_by=? AND i.request_key=?').bind(eventId,actor,key).first<InviteRow & {token_hash:string}>();
  if(!saved||saved.token_hash!==hash||inviteState(saved)!=='active')throw Error('Invitation could not be safely issued.');
  if(saved.id===id)await audit(env,id,actor,'created');

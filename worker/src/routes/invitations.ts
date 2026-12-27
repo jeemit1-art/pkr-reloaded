@@ -150,6 +150,7 @@ router.post(prefix+'/phone/:token/request',async c=>{
  const known=await c.env.DB.prepare('SELECT user_id FROM group_phone_contacts WHERE event_id=? AND phone_lookup=?').bind(i.event_id,lookup).first<{user_id:string|null}>();
  const linked=await c.env.DB.prepare('SELECT user_id FROM pkr_invitation_phone_accounts WHERE event_id=? AND phone_lookup=?').bind(i.event_id,lookup).first<{user_id:string}>();
  if([known?.user_id,linked?.user_id].some(u=>u&&u!==i.recipient_id))return conflict(c,'This phone has an existing account. Ask the host to issue a fresh recovery invitation.');
+ if(i.recipient_id){const target=await c.env.DB.prepare("SELECT id FROM users WHERE id=? AND email='' AND google_sub LIKE 'approval:%'").bind(i.recipient_id).first();if(!target)return c.json({error:'This existing account uses Google sign-in. Sign in to the original account rather than requesting a phone login.'},403);}
  const account=i.recipient_id||generateId();
  await c.env.DB.prepare("INSERT INTO pkr_invitation_phone_claims(invitation_id,device_hash,account_id,phone_lookup,requested_name,recovery,status) VALUES(?,?,?,?,?,?,'pending')").bind(i.id,hash,account,lookup,name,i.recipient_id?1:0).run();
  await audit(c.env,i.id,account,'requested');
@@ -168,7 +169,7 @@ router.post(prefix+'/clubs/:eventId/:invitationId/phone-decision',authMiddleware
  const r=await c.env.DB.prepare("UPDATE pkr_invitation_phone_claims SET status=?,decided_by=?,decided_at=unixepoch() WHERE invitation_id=? AND status='pending'").bind(status,actor,id).run();
  if(!r.meta.changes)return conflict(c,'Request changed. Refresh.');
  if(status==='declined')await c.env.DB.prepare('UPDATE pkr_invitations SET revoked_at=COALESCE(revoked_at,unixepoch()) WHERE id=?').bind(id).run();
- await audit(c.env,id,actor,status==='approved'?'requested':'declined');return c.json({ok:true,status});
+ await audit(c.env,id,actor,status==='approved'?'approved':'declined');return c.json({ok:true,status});
 });
 router.post(prefix+'/phone/:token/complete',async c=>{
  const i=await byToken(c.env,c.req.param('token'));if(!i||i.audience!=='phone')return unavailable(c);

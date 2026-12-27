@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS pkr_invitations (
   recipient_id TEXT REFERENCES users(id) ON DELETE CASCADE,
   recipient_email TEXT,
   recipient_phone_cipher TEXT,
+  recipient_phone_lookup TEXT,
   recipient_name TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   request_key TEXT NOT NULL,
@@ -55,7 +56,7 @@ CREATE TABLE IF NOT EXISTS pkr_invitation_activity (
   id TEXT PRIMARY KEY,
   invitation_id TEXT NOT NULL REFERENCES pkr_invitations(id) ON DELETE CASCADE,
   actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-  action TEXT NOT NULL CHECK(action IN ('created','share_initiated','requested','accepted','declined','revoked','game_access_revoked')),
+  action TEXT NOT NULL CHECK(action IN ('created','share_initiated','requested','approved','accepted','declined','revoked','game_access_revoked')),
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_pkr_invite_activity ON pkr_invitation_activity(invitation_id,created_at DESC);
@@ -87,8 +88,8 @@ WHEN NEW.status<>'pending' OR NOT EXISTS(
  WHERE i.id=NEW.invitation_id AND i.audience='phone' AND i.revoked_at IS NULL AND i.expires_at>unixepoch()
  AND e.status='active' AND (i.game_id IS NULL OR EXISTS(SELECT 1 FROM games g WHERE g.id=i.game_id AND g.event_id=i.event_id AND g.status IN ('scheduled','lobby')))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims c WHERE c.invitation_id=i.id AND c.status IN ('pending','accepted'))
- AND ((NEW.recovery=1 AND i.recipient_id=NEW.account_id AND EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id))
- OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id)))
+ AND ((NEW.recovery=1 AND i.recipient_id=NEW.account_id AND EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%'))
+ OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%')))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_phone_accounts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id<>NEW.account_id)
  AND NOT EXISTS(SELECT 1 FROM group_phone_contacts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id IS NOT NULL AND a.user_id<>NEW.account_id)
 )
@@ -103,8 +104,8 @@ WHEN OLD.status<>NEW.status AND (
  SELECT 1 FROM pkr_invitations i JOIN events e ON e.id=i.event_id WHERE i.id=NEW.invitation_id AND e.status='active' AND i.revoked_at IS NULL AND i.expires_at>unixepoch()
  AND (i.game_id IS NULL OR EXISTS(SELECT 1 FROM games g WHERE g.id=i.game_id AND g.event_id=i.event_id AND g.status IN ('scheduled','lobby')))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims c WHERE c.invitation_id=i.id AND c.status IN ('pending','accepted'))
- AND ((NEW.recovery=1 AND i.recipient_id=NEW.account_id AND EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id))
- OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id)))
+ AND ((NEW.recovery=1 AND i.recipient_id=NEW.account_id AND EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%'))
+ OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%')))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_phone_accounts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id<>NEW.account_id)
  AND NOT EXISTS(SELECT 1 FROM group_phone_contacts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id IS NOT NULL AND a.user_id<>NEW.account_id)
  )) OR NOT ((OLD.status='pending' AND NEW.status IN ('approved','declined')) OR (OLD.status='approved' AND NEW.status='completed'))
@@ -139,6 +140,10 @@ BEFORE INSERT ON pkr_invitation_claims WHEN NOT EXISTS (
  WHERE i.id=NEW.invitation_id AND e.status='active' AND i.revoked_at IS NULL AND i.expires_at>unixepoch()
  AND (i.game_id IS NULL OR EXISTS(SELECT 1 FROM games g WHERE g.id=i.game_id AND g.event_id=i.event_id AND g.status IN ('scheduled','lobby')))
  AND (i.recipient_id IS NULL OR i.recipient_id=NEW.user_id)
+ AND (i.audience<>'phone' OR (
+ NOT EXISTS(SELECT 1 FROM pkr_invitation_phone_accounts a WHERE a.event_id=i.event_id AND a.phone_lookup=i.recipient_phone_lookup AND a.user_id<>NEW.user_id)
+ AND NOT EXISTS(SELECT 1 FROM group_phone_contacts a WHERE a.event_id=i.event_id AND a.phone_lookup=i.recipient_phone_lookup AND a.user_id IS NOT NULL AND a.user_id<>NEW.user_id)
+ ))
  AND (i.audience<>'email' OR lower(trim(u.email))=i.recipient_email)
  AND (NOT EXISTS(SELECT 1 FROM pkr_invitation_phone_claims p WHERE p.invitation_id=i.id AND p.status IN ('pending','approved'))
  OR EXISTS(SELECT 1 FROM pkr_invitation_phone_claims p WHERE p.invitation_id=i.id AND p.status='completed' AND p.account_id=NEW.user_id))
@@ -157,6 +162,10 @@ BEFORE UPDATE OF status ON pkr_invitation_claims WHEN NEW.status<>OLD.status AND
  WHERE i.id=NEW.invitation_id AND e.status='active' AND i.revoked_at IS NULL AND i.expires_at>unixepoch()
  AND (i.game_id IS NULL OR EXISTS(SELECT 1 FROM games g WHERE g.id=i.game_id AND g.event_id=i.event_id AND g.status IN ('scheduled','lobby')))
  AND (i.recipient_id IS NULL OR i.recipient_id=NEW.user_id)
+ AND (i.audience<>'phone' OR (
+ NOT EXISTS(SELECT 1 FROM pkr_invitation_phone_accounts a WHERE a.event_id=i.event_id AND a.phone_lookup=i.recipient_phone_lookup AND a.user_id<>NEW.user_id)
+ AND NOT EXISTS(SELECT 1 FROM group_phone_contacts a WHERE a.event_id=i.event_id AND a.phone_lookup=i.recipient_phone_lookup AND a.user_id IS NOT NULL AND a.user_id<>NEW.user_id)
+ ))
  AND (i.audience<>'email' OR lower(trim(u.email))=i.recipient_email)
  AND (NEW.status='declined' OR (SELECT count(*) FROM pkr_invitation_claims c WHERE c.invitation_id=i.id AND c.status='accepted')<i.max_uses)
  ))
@@ -172,6 +181,9 @@ BEGIN
  INSERT INTO pkr_game_invite_access(game_id,user_id,invitation_id)
  SELECT i.game_id,NEW.user_id,i.id FROM pkr_invitations i WHERE i.id=NEW.invitation_id AND i.scope='game'
  ON CONFLICT(game_id,user_id) DO UPDATE SET invitation_id=excluded.invitation_id,granted_at=unixepoch(),revoked_at=NULL;
+ INSERT INTO pkr_invitation_phone_accounts(event_id,phone_lookup,user_id)
+ SELECT i.event_id,i.recipient_phone_lookup,NEW.user_id FROM pkr_invitations i WHERE i.id=NEW.invitation_id AND i.audience='phone'
+ ON CONFLICT(event_id,phone_lookup) DO NOTHING;
 END;
 CREATE TRIGGER IF NOT EXISTS pkr_invite_grant_update
 AFTER UPDATE OF status ON pkr_invitation_claims WHEN NEW.status='accepted' AND OLD.status='pending'
@@ -182,6 +194,9 @@ BEGIN
  INSERT INTO pkr_game_invite_access(game_id,user_id,invitation_id)
  SELECT i.game_id,NEW.user_id,i.id FROM pkr_invitations i WHERE i.id=NEW.invitation_id AND i.scope='game'
  ON CONFLICT(game_id,user_id) DO UPDATE SET invitation_id=excluded.invitation_id,granted_at=unixepoch(),revoked_at=NULL;
+ INSERT INTO pkr_invitation_phone_accounts(event_id,phone_lookup,user_id)
+ SELECT i.event_id,i.recipient_phone_lookup,NEW.user_id FROM pkr_invitations i WHERE i.id=NEW.invitation_id AND i.audience='phone'
+ ON CONFLICT(event_id,phone_lookup) DO NOTHING;
 END;
 CREATE TRIGGER IF NOT EXISTS pkr_invite_member_removed
 AFTER DELETE ON event_members WHEN (SELECT enabled FROM pkr_invitation_policy WHERE id=1)=1

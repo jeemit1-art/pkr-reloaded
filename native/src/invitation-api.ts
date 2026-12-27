@@ -4,8 +4,9 @@ export type InvitationItem={id:string;event_id:string;game_id:string|null;club:s
 export type InviteCreate={scope:InviteScope;game_id?:string|null;role:'member'|'cohost';audience:InviteAudience;recipient_id?:string;recipient_name?:string;email?:string;phone?:string;max_uses?:number;expires_hours?:number;request_id:string};
 export type ShareInvite={ok:boolean;request_id?:string;invitation?:InvitationItem;url?:string;message?:string;whatsapp_url?:string;email?:string|null;error?:string};
 export type Claim={invitation_id:string;user_id:string;status:string;player:string;email:string;scope:InviteScope;game_id:string|null;recipient_name:string};
-export type InvitationCentreData={items:InvitationItem[];members:{id:string;name:string;role:string}[];games:{id:string;scheduled_at:number;status:string;location:string|null;seats:number}[];claims:Claim[];activity:{invitation_id:string;action:string;created_at:number}[];attendance:{game_id:string;user_id:string;id:string;display_name:string;status:string;choice_value:string;seat_number:number|null}[]};
-export type InvitePreview={club:string;scope:InviteScope;scheduled_at:number|null;state:string;expires_at:number;requires_sign_in:true;approval_required:boolean};
+export type InvitationCentreData={unlinked:{id:string;game_id:string;display_name:string;status:string;seat_number:number|null;source:'modern'|'legacy'}[];guest_accounts:{game_id:string;id:string;name:string}[];phone_claims:{invitation_id:string;requested_name:string;recovery:number;status:string;scope:InviteScope;game_id:string|null;recipient_name:string}[];items:InvitationItem[];members:{id:string;name:string;role:string}[];games:{id:string;scheduled_at:number;status:string;location:string|null;seats:number}[];claims:Claim[];activity:{invitation_id:string;action:string;created_at:number}[];attendance:{game_id:string;user_id:string;id:string;display_name:string;status:string;choice_value:string;seat_number:number|null}[]};
+export type InvitePreview={club:string;scope:InviteScope;scheduled_at:number|null;state:string;expires_at:number;requires_sign_in:boolean;phone_claim_supported?:boolean;approval_required:boolean};
+export type PhoneClaimResult={status:string;token?:string;access?:InviteAccess;error?:string};
 export type InviteAccess={event_id:string;game_id:string|null;club_access:boolean;game_access:boolean;role:string;destination:'club'|'game'|null};
 export type InviteClaim={status:string;access?:InviteAccess|null;invitation?:InvitationItem};
 export type GuestGame={id:string;event_id:string;club:string;scheduled_at:number;status:string;location?:string|null;notes?:string|null;seats?:number};
@@ -19,12 +20,14 @@ export const displayMoney=(value:number|null|undefined)=>typeof value==='number'
 import {invitationRequest,nativeEnvironment,nativeWebOrigin} from './api';
 const PREFIX='/invitations/v1';
 export const inviteApi={
+ phoneRequest:(token:string,device_claim:string,display_name:string)=>invitationRequest<PhoneClaimResult>(PREFIX+'/phone/'+encodeURIComponent(token)+'/request','POST',{device_claim,display_name,confirm:'USE_ORIGINAL_OR_APPROVED_NEW_ACCOUNT'},true),
+ phoneComplete:(token:string,device_claim:string)=>invitationRequest<PhoneClaimResult>(PREFIX+'/phone/'+encodeURIComponent(token)+'/complete','POST',{device_claim},true),
  capabilities:()=>invitationRequest<{enabled:boolean}>(PREFIX+'/capabilities','GET',undefined,true),
  preview:(token:string)=>invitationRequest<InvitePreview>(PREFIX+'/preview/'+encodeURIComponent(token),'GET',undefined,true),
  claim:(token:string,accept=false)=>invitationRequest<InviteClaim>(PREFIX+'/claim/'+encodeURIComponent(token),accept?'POST':'GET'),
  centre:(id:string)=>invitationRequest<InvitationCentreData>(PREFIX+'/clubs/'+encodeURIComponent(id)),
  create:(id:string,invitations:InviteCreate[])=>invitationRequest<{results:ShareInvite[]}>(PREFIX+'/clubs/'+encodeURIComponent(id),'POST',{invitations}),
- hostAction:(id:string,invite:string,action:'share'|'revoke'|'decide'|'reissue',body?:unknown)=>invitationRequest<ShareInvite&PkrAction>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invite)+'/'+action,'POST',body||{}),
+ hostAction:(id:string,invite:string,action:'share'|'revoke'|'decide'|'reissue'|'phone-decision',body?:unknown)=>invitationRequest<ShareInvite&PkrAction>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invite)+'/'+action,'POST',body||{}),
  inbox:()=>invitationRequest<Inbox>(PREFIX+'/my-invitations'),
  myGames:()=>invitationRequest<{games:GuestGame[]}>(PREFIX+'/my-games'),
  game:(id:string)=>invitationRequest<GuestGameData>(PREFIX+'/games/'+encodeURIComponent(id)),

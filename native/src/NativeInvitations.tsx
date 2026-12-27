@@ -1,6 +1,8 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,Linking,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as Crypto from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
+import {setSession,ensureApprovedDeviceSession,nativeEnvironment} from './api';
 import {Panel,Action} from './NativeWorkspace';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
@@ -21,6 +23,7 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
  const [data,setData]=useState<InvitationCentreData|null>(null),[scope,setScope]=useState<InviteScope>(initialGame?'game':'club'),[game,setGame]=useState(initialGame),[audience,setAudience]=useState<InviteAudience>('account');
  const [selected,setSelected]=useState<string[]>([]),[search,setSearch]=useState(''),[name,setName]=useState(''),[contact,setContact]=useState(''),[role,setRole]=useState<'member'|'cohost'>('member'),[limit,setLimit]=useState('10'),[hours,setHours]=useState(48),[filter,setFilter]=useState('all'),[shares,setShares]=useState<ShareInvite[]>([]);
  const retry=useRef<InviteCreate[]|null>(null),active=useRef(true);
+ const [match,setMatch]=useState(''),[matchUser,setMatchUser]=useState('');
  const refresh=useCallback(async()=>{try{const d=await inviteApi.centre(clubId);if(active.current)setData(d)}catch(e){if(active.current)a.setError(message(e))}},[clubId]);
  useEffect(()=>{active.current=true;void refresh();const t=setInterval(()=>{if(!a.lock.current)void refresh()},15000);return()=>{active.current=false;clearInterval(t)}},[refresh]);
  useEffect(()=>{if(initialGame){setScope('game');setGame(initialGame);setRole('member')}},[initialGame]);
@@ -44,6 +47,9 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
  function manage(i:InvitationItem,action:'revoke'|'reissue'){Alert.alert(action==='revoke'?'Revoke unused link?':'Replace this invitation?', 'Existing accepted access is managed separately.',[{text:'Cancel',style:'cancel'},{text:'Continue',onPress:()=>void a.act(async()=>{const r=await inviteApi.hostAction(clubId,i.id,action,action==='reissue'?{request_id:Crypto.randomUUID()}:{});if(action==='reissue')setShares([r]);await refresh()})}])}
  if(!data)return <Panel title="Invitations"><Note>{a.error||'Checking invitation service…'}</Note><Action label="Retry" secondary onPress={()=>void refresh()}/></Panel>;
  const pending=data.claims.filter(c=>c.status==='pending'&&data.items.some(i=>i.id===c.invitation_id&&i.state==='active'));
+ const phonePending=(data.phone_claims||[]).filter(c=>c.status==='pending'&&data.items.some(i=>i.id===c.invitation_id&&i.state==='active'));
+ const unmatched=(data.unlinked||[]).filter(r=>!game||r.game_id===game),chosen=unmatched.find(r=>r.id===match);
+ const matchPeople=chosen?[...data.members,...(data.guest_accounts||[]).filter(g=>g.game_id===chosen.game_id&&!data.members.some(m=>m.id===g.id))]:[];
  const members=data.members.filter(m=>m.role!=='host'&&m.name.toLowerCase().includes(search.toLowerCase()));
  const invalid=a.busy||scope!=='club'&&!data.games.some(g=>g.id===game)||audience==='account'&&!selected.length||['email','phone'].includes(audience)&&(name.trim().length<2||!contact.trim());
  return <View style={s.stack} testID="native-unified-invitation-centre">
@@ -58,6 +64,8 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
   <ErrorNote error={a.error} notice={a.notice}/>
  </Panel>
  <Panel title={'Approvals ('+pending.length+')'}><Note>Host approval is not automatic. Verify the recipient, account and requested access.</Note>{!pending.length?<Note>No approvals waiting.</Note>:pending.map(c=><View key={c.invitation_id+':'+c.user_id} style={s.row}><Text style={s.label}>{c.player}</Text><Note>{c.email||'Phone-based account'} · {scopeText(c.scope)} · intended for {c.recipient_name}</Note><View style={s.wrap}><Action label="Approve" disabled={a.busy} onPress={()=>decide(c.invitation_id,c.user_id,c.player,true)}/><Action label="Decline" secondary disabled={a.busy} onPress={()=>decide(c.invitation_id,c.user_id,c.player,false)}/></View></View>)}</Panel>
+ {phonePending.length>0&&<Panel title={'Phone requests ('+phonePending.length+')'}>{phonePending.map(c=><View key={c.invitation_id} style={s.row}><Text style={s.label}>{c.requested_name}</Text><Note>{scopeText(c.scope)} · {c.recovery?'Original account recovery':'First account'} · intended for {c.recipient_name}</Note><View style={s.wrap}>{[true,false].map(approve=><Action key={String(approve)} label={approve?'Approve phone access':'Decline'} secondary={!approve} disabled={a.busy} onPress={()=>Alert.alert(approve?'Verify original identity?':'Decline request?','Confirm the intended person using your existing contact. Do not create a duplicate account.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void a.act(async()=>{await inviteApi.hostAction(clubId,c.invitation_id,'phone-decision',{approve,confirm:approve?'HOST_VERIFIED_ORIGINAL_OR_NEW_IDENTITY':undefined});await refresh()})}])}/>)}</View></View>)}</Panel>}
+ {unmatched.length>0&&<Panel title="Match existing RSVP"><Note>Link a verified original RSVP to its actual account. Never match based only on a similar name.</Note>{unmatched.map(r=><Choice key={r.id} label={r.display_name+' · '+r.status+' · '+r.source} selected={match===r.id} onPress={()=>{setMatch(r.id);setMatchUser('')}}/>)}{matchPeople.map(p=><Choice key={p.id} label={p.name} selected={matchUser===p.id} onPress={()=>setMatchUser(p.id)}/>)}<Action label="Confirm identity match" disabled={!chosen||!matchUser||a.busy} onPress={()=>{if(chosen)Alert.alert('Match original player?','Confirm this is the same person.',[{text:'Cancel',style:'cancel'},{text:'Match',onPress:()=>void a.act(async()=>{await inviteApi.matchRsvp(chosen.game_id,matchUser,chosen.id);setMatch('');setMatchUser('');await refresh()})}])}}/></Panel>}
  <Panel title="Invitation activity"><Note>{data.items.length} created · {data.items.reduce((n,i)=>n+i.accepted,0)} accepted · {pending.length} pending</Note><View style={s.wrap}>{['all','active','accepted','expired','revoked','closed'].map(v=><Choice key={v} label={v} selected={filter===v} onPress={()=>setFilter(v)}/>)}</View>
  {data.items.filter(i=>filter==='all'||i.state===filter).map(i=><View style={s.row} key={i.id}><Text style={s.label}>{i.recipient||'Group invitation'}</Text><Note>{scopeText(i.scope)} · {i.state} · {i.accepted}/{i.max_uses} accepted · {i.share_count} share actions · Expires {inviteDate(i.expires_at)}</Note>{data.claims.filter(c=>c.invitation_id===i.id&&c.status==='accepted').map(c=>{const r=data.attendance.find(x=>x.game_id===i.game_id&&x.user_id===c.user_id);return <Note key={c.user_id}>{c.player}: {i.game_id?r?(r.choice_value||r.status)+(r.seat_number?' · seat '+r.seat_number:''):'RSVP not recorded':'Membership accepted'}</Note>})}<View style={s.wrap}>{i.state==='active'&&<Action label="Revoke link" secondary disabled={a.busy} onPress={()=>manage(i,'revoke')}/>}
  {i.accepted===0&&i.state!=='closed'&&<Action label="Reissue / remind" secondary disabled={a.busy} onPress={()=>manage(i,'reissue')}/>}
@@ -102,3 +110,19 @@ function NativeInvitedGame({gameId,onClose}:{gameId:string;onClose:()=>void}){
  <ErrorNote error={a.error} notice={a.notice}/><Action label="Refresh game" secondary disabled={a.busy} onPress={()=>void refresh()}/><Action label="Close game" secondary onPress={onClose}/></Panel>
 }
 const styles=(p:Palette)=>StyleSheet.create({stack:{gap:16},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},row:{paddingVertical:12,borderBottomWidth:1,borderColor:p.line,gap:8},label:{color:p.ink,fontWeight:'700',fontSize:14},caption:{color:p.muted,fontSize:13,lineHeight:19},choice:{paddingHorizontal:12,paddingVertical:10,minHeight:44,borderRadius:10,borderWidth:1,borderColor:p.line,justifyContent:'center'},selected:{borderColor:p.accentOnSurface,borderWidth:2},disabled:{opacity:.5},fieldWrap:{gap:5},field:{color:p.ink,borderWidth:1,borderColor:p.line,borderRadius:9,padding:12,minHeight:46},error:{color:p.ink,fontSize:13,borderWidth:1,borderColor:p.line,borderRadius:8,padding:10}});
+
+export function NativePhoneInvitation({token,onSignedIn}:{token:string;onSignedIn:()=>void}){
+ const a=useActions(),[preview,setPreview]=useState<InvitePreview|null>(null),[name,setName]=useState(''),[key,setKey]=useState(''),[status,setStatus]=useState('');
+ const storage='pkr_phone_claim_'+nativeEnvironment+'_'+token;
+ useEffect(()=>{let active=true;void inviteApi.preview(token).then(p=>{if(active)setPreview(p)}).catch(e=>{if(active)a.setError(message(e))});void SecureStore.getItemAsync(storage).then(v=>{if(active)setKey(v||'')}).catch(()=>{});return()=>{active=false}},[token,storage]);
+ async function check(request:boolean){await a.act(async()=>{
+  let claim=key;if(request&&!claim){claim=Array.from(Crypto.getRandomBytes(32)).map(n=>n.toString(16).padStart(2,'0')).join('');await SecureStore.setItemAsync(storage,claim);setKey(claim)}
+  if(!claim)throw Error('Return to the original device or ask your host for a fresh link.');
+  const result=request?await inviteApi.phoneRequest(token,claim,name):await inviteApi.phoneComplete(token,claim);
+  setStatus(result.status);if(result.token){await setSession(result.token);void ensureApprovedDeviceSession().catch(()=>{});await SecureStore.deleteItemAsync(storage).catch(()=>{});onSignedIn()}
+ })};
+ if(!preview?.phone_claim_supported&&!key)return <ErrorNote error={a.error}/>;
+ return <Panel title="Continue without Google" kicker="PRIVATE PHONE INVITATION"><Note>{preview?.club||'Private invitation'} · {preview?scopeText(preview.scope):''}</Note><Note>Host approval is required. Verify your original or first account. WhatsApp does not prove phone ownership.</Note>
+ {key?<><Note>{status||'Original private request saved on this device.'}</Note><Action label="Check phone approval" disabled={a.busy} onPress={()=>void check(false)}/></>:null}
+ <TextField label="Name your host recognises" value={name} onChange={setName} disabled={a.busy}/><Action label={key?'Retry original request':'Request phone access'} disabled={a.busy||name.trim().length<2} onPress={()=>Alert.alert('Confirm your identity','Recover your original account or request your first account. Do not create a duplicate.',[{text:'Cancel',style:'cancel'},{text:'Request access',onPress:()=>void check(true)}])}/><ErrorNote error={a.error}/></Panel>
+}
