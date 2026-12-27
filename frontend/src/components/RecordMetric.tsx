@@ -70,7 +70,7 @@ function RecordSheet({request,canGoBack,onClose,onBack,onNext}:{request:RecordRe
   const pageCount=Math.max(1,Math.ceil(rows.length/pageSize));
   const currentPage=Math.min(page,pageCount-1);
   if(typeof document==='undefined')return null;
-  return createPortal(<dialog ref={dialog} className="pkr-record-dialog" aria-labelledby="pkr-record-title"
+  return createPortal(<dialog ref={dialog} className="pkr-record-dialog v5-owned-record-drawer" data-pkr-v5-owned="record-drawer" aria-labelledby="pkr-record-title"
     onCancel={event=>{event.preventDefault();onClose();}}
     onClick={event=>{
       if(event.target!==event.currentTarget)return;

@@ -11,27 +11,29 @@ import PersonalHomeViewSettings from '@/components/PersonalHomeViewSettings';
 import {PersonalAppearanceSettings} from '@/components/PersonalAppearance';
 import {useAppUpdate} from '@/components/AppUpdateContext';
 import {collectDisplayDetails} from '@/lib/app-display-details';
-import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
+import PkrGlyph from '@/components/PkrGlyph';
+import {profileHref} from '@/lib/player-profile';
 import {billingAccessLabel} from '@/lib/billing-journey';
-import './account.css';
+
 
 type Registration={user_id:string;device_count:number};
-type SettingsArea='profile'|'appearance'|'notifications'|'devices';
-const SETTINGS_AREAS:{id:SettingsArea;title:string;description:string;icon:PkrGlyphName}[]=[
- {id:'profile',title:'My account',description:'Profile, plan and sign-in',icon:'account'},
- {id:'appearance',title:'Appearance & club',description:'Colour mode and room preferences',icon:'settings'},
- {id:'notifications',title:'Notifications',description:'Alerts, sounds and delivery',icon:'bell'},
- {id:'devices',title:'Devices & support',description:'Installation, updates and diagnostics',icon:'phone'},
+type SettingsArea='appearance'|'devices'|'notifications'|'profile'|'privacy';
+const SETTINGS_AREAS:{id:SettingsArea;title:string}[]=[
+ {id:'appearance',title:'Preferences'},
+ {id:'devices',title:'Security & devices'},
+ {id:'notifications',title:'Notifications'},
+ {id:'profile',title:'Subscription'},
+ {id:'privacy',title:'Privacy'},
 ];
 function settingsAreaFromHash(hash:string):SettingsArea{
  const key=hash.replace(/^#/,'');
  if(key==='pkr-account-room-appearance'||key==='pkr-account-home-display')return 'appearance';
- return SETTINGS_AREAS.find(area=>key==='settings-'+area.id)?.id||'profile';
+ return SETTINGS_AREAS.find(area=>key==='settings-'+area.id)?.id||'appearance';
 }
 export default function AccountSettings(){
  const router=useRouter();
  const appUpdate=useAppUpdate();
- const [area,setArea]=useState<SettingsArea>('profile');
+ const [area,setArea]=useState<SettingsArea>('appearance');
  const [user,setUser]=useState<User|null>(null);
  const [rooms,setRooms]=useState<Event[]>([]);
  const [selected,setSelected]=useState('');
@@ -144,60 +146,35 @@ export default function AccountSettings(){
   }
  }
  if(loading)return <main className="pkr-primary-page pkr-account-page"><p role="status">Loading account settings…</p></main>;
- return <main className="pkr-primary-page pkr-account-page pkr-organised-account pkr-ed-workspace v5-reference v5-account-page"><div className="pkr-primary-page-inner">
-  <header className="pkr-primary-page-head pkr-ed-page-head">
-   <div><h1>Account &amp; settings</h1>
-    <p>Manage your profile, club preferences and connected devices.</p></div>
-  </header>
-  <div className="pkr-settings-workspace">
-   <aside className="pkr-settings-index">
-    <nav aria-label="Account and settings sections">
-     {SETTINGS_AREAS.map(item=><button key={item.id} type="button" aria-current={area===item.id?'page':undefined}
-       aria-controls={'settings-panel-'+item.id} onClick={()=>chooseArea(item.id)}>
-       <PkrGlyph name={item.icon} size={22}/><span><strong>{item.title}</strong><small>{item.description}</small></span><PkrGlyph name="chevron-right" size={18}/>
-     </button>)}
-    </nav>
-    <div className="pkr-settings-club-context">
-    <label className="pkr-account-label">Poker club
-     <select aria-label="Settings poker club" disabled={!rooms.length} value={selected} onChange={e=>{
-      const id=e.target.value;setSelected(id);setNotice('');setPushTestResult('');
-      try{localStorage.setItem('pkr_preferred_room',id)}catch{}
-      window.dispatchEvent(new CustomEvent('pkr:room-changed',{detail:id}));
-     }}>
-      {!rooms.length&&<option value="">No club connected</option>}
-      {rooms.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
-     </select>
-    </label>
-    </div>
-   </aside>
-   <div className="pkr-account-layout pkr-settings-content" data-active-area={area}>
-    {notice&&<p role="status" className="pkr-account-notice">{notice}</p>}
-    <section id="settings-panel-profile" className="pkr-settings-area" hidden={area!=='profile'} aria-label="My account">
-     <header className="pkr-settings-area-heading"><h2>My account</h2><p>Manage your membership and sign-in.</p></header>
-     <section className="pkr-primary-panel pkr-settings-profile">
-      <div className="pkr-settings-person"><span className="pkr-settings-avatar" aria-hidden="true">{(user?.name||'PKR').split(/\s+/).slice(0,2).map(n=>n[0]?.toUpperCase()).join('')}</span>
-      <div><h2>{user?.name||'PKR member'}</h2><p>{user?.email||'Your PKR account'}</p></div></div>
-      <h3>Membership & subscription</h3>
-    <div className="pkr-account-actions">
-     {user?.plan&&<span className="pkr-account-plan">{billingAccessLabel(user)}</span>}
-     {(user?.billing_portal_available||user?.has_payment)&&
-       <button type="button" className="pkr-primary-outline" disabled={busy} onClick={()=>void managePlan()}>Billing, invoices & cancellation ↗</button>}
-     <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard?home=full#pkr-rooms')}>My poker clubs ↗</button>
-     <a className="pkr-primary-outline" href="/support">Subscription &amp; account help ↗</a>
-     {(user?.billing_portal_available||user?.has_payment)&&<p>View subscription invoices, payment details and cancellation options securely through Stripe. For a failed renewal, use billing management rather than starting another subscription.</p>}
-    </div>
-   </section>
-   <section className="pkr-primary-panel">
-    <h2>Account access</h2>
-    <p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a> · <a href="/responsible-use">Responsible use</a> · <a href="/account/deletion">Manage account deletion</a> · <a href="mailto:support@mypkr.app">Privacy and support contact</a></p>
-    <div className="pkr-account-actions">
-     <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Back to Home</button>
-     <button type="button" className="pkr-primary-outline" onClick={()=>void signOut()}>Sign out</button>
-    </div>
-   </section>
-    </section>
-    <section id="settings-panel-appearance" className="pkr-settings-area" hidden={area!=='appearance'} aria-label="Appearance and club preferences">
-     <header className="pkr-settings-area-heading"><h2>Appearance &amp; club</h2><p>Set your display mode and club dashboard preferences.</p></header>
+ const role=room?.role==='host'?'Host':room?.role==='cohost'?'Co-host':room?'Player':'Member';
+ const memberName=user?.name||'PKR member';
+ const initials=memberName.trim().split(/\s+/).slice(0,2).map(n=>n[0]?.toUpperCase()).join('');
+ return <main className="pkr-primary-page pkr-account-page pkr-organised-account v5-account-page v5-owned-account-frame">
+ <div className="v5-owned-account" data-pkr-v5-owned="account">
+  <header className="page-head"><div><h1>Account</h1><p>Profile, access, security and preferences.</p></div></header>
+  <section className="profile-banner" aria-label="Your verified account">
+   <div className="profile-head">
+    <span className="account-avatar" aria-hidden="true"><span>{initials}</span>{user?.avatar_url&&<img src={user.avatar_url} alt="" referrerPolicy="no-referrer" onError={event=>{event.currentTarget.hidden=true}}/>}</span>
+    <div><h2>{memberName}</h2><p>{room?role+' · '+room.name:user?.email||'No club connected'}</p></div>
+   </div><span className="status">{user?'Signed in':'Account unavailable'}</span>
+  </section>
+  <nav className="account-tabs" aria-label="Account sections">
+   {SETTINGS_AREAS.map(item=><button key={item.id} type="button" aria-current={area===item.id?'page':undefined} aria-controls={'settings-panel-'+item.id} onClick={()=>chooseArea(item.id)}>{item.title}</button>)}
+  </nav>
+  <label className="account-club-choice">Poker club
+   <select aria-label="Settings poker club" disabled={!rooms.length} value={selected} onChange={e=>{
+     const id=e.target.value;setSelected(id);setNotice('');setPushTestResult('');setRegistrations(null);
+     try{localStorage.setItem('pkr_preferred_room',id)}catch{}
+     window.dispatchEvent(new CustomEvent('pkr:room-changed',{detail:id}));
+   }}>
+    {!rooms.length&&<option value="">No club connected</option>}
+    {rooms.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+   </select>
+  </label>
+  <div className="pkr-account-layout pkr-settings-content" data-active-area={area}>
+   {notice&&<p role="status" className="pkr-account-notice">{notice}</p>}
+   <section id="settings-panel-appearance" className="pkr-settings-area" hidden={area!=='appearance'} aria-label="Appearance and club preferences">
+    <header className="pkr-settings-area-heading"><h2>Personal preferences</h2><p>Shared appearance and role-based access</p></header>
    <PersonalAppearanceSettings/>
    {selected&&<section id="pkr-account-home-display" className="pkr-primary-panel pkr-account-appearance" data-testid={canManage?'host-home-settings':'player-home-settings'}>
     <h2>Home layout</h2>
@@ -211,9 +188,46 @@ export default function AccountSettings(){
     {selected?<RoomExperienceChoice roomId={selected} canChange={room?.role==='host'}/>:
       <p>Join a poker club to see its selected experience.</p>}
    </section>
-    </section>
-    <section id="settings-panel-notifications" className="pkr-settings-area" hidden={area!=='notifications'} aria-label="Notifications">
-     <header className="pkr-settings-area-heading"><h2>Notifications</h2><p>Control which alerts you receive on this device.</p></header>
+    <div className="settings-row"><div><strong>My player information</strong><small>Performance and financial history in the selected club</small></div><button type="button" className="pkr-primary-outline" disabled={!user||!selected} onClick={()=>{if(user&&selected)router.push(profileHref(selected,user.id,'players'))}}><PkrGlyph name="users" size={17}/> Profile</button></div>
+    <div className="settings-row"><div><strong>Private club</strong><small>{selected?role+' access · '+room?.name:'No connected club'}</small></div><button type="button" className="pkr-primary-outline" onClick={()=>router.push(selected?'/events/'+encodeURIComponent(selected)+'?tab=members':'/dashboard?home=full#pkr-rooms')}><PkrGlyph name="settings" size={17}/> {selected?'Club management':'My poker clubs'}</button></div>
+   </section>
+   <section id="settings-panel-devices" className="pkr-settings-area" hidden={area!=='devices'} aria-label="Security and devices">
+    <header className="pkr-settings-area-heading"><h2>Security</h2><p>Account access and device management</p></header>
+    <div className="settings-row"><div><strong>Sign-in identity</strong><small>{user?.email||'Account email unavailable'}</small></div><span className="status">{user?'Account loaded':'Not verified'}</span></div>
+    <div className="settings-row"><div><strong>Device access</strong><small>{installed===null?'Checking this device':installed?'PKR installed on this device':'Browser session'} · Device recovery through your approved account</small></div><a className="pkr-primary-outline" href="/support">Recovery guide</a></div>
+    <div className="settings-row"><div><strong>Native biometric unlock</strong><small>Requires supported native device and secure credential storage. Not enabled by this web page.</small></div><span className="status">Device capability</span></div>
+     <section className="pkr-primary-panel"><h2>Installation &amp; help</h2><p>Reconnect this browser or install PKR on your device.</p><div className="pkr-account-actions">
+     <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/install'+(selected?'?group='+encodeURIComponent(selected):''))}>Install / reconnect PKR ↗</button>
+     <a className="pkr-primary-outline" href="/support">Help &amp; support ↗</a>
+     </div></section>
+   <section className="pkr-primary-panel">
+    <h2>App version & updates</h2>
+    <div data-testid="app-version-settings">
+     <p>Running version <code data-testid="running-app-version" data-version={appUpdate.runningVersion} title={appUpdate.runningVersion}>{appUpdate.runningVersion.slice(0,12)}</code></p>
+     <p role="status">{appUpdate.status==='checking'?'Checking for an app update…':
+       appUpdate.status==='available'?'An app update is ready.':
+       appUpdate.status==='current'?'You are using the latest app version.':
+       appUpdate.error||'Check whether a newer PKR version is available.'}</p>
+     <div className="pkr-account-actions">
+      <button type="button" className="pkr-primary-outline" disabled={appUpdate.status==='checking'} onClick={()=>void appUpdate.checkForUpdates()}>Check for updates</button>
+      <button type="button" className="pkr-primary-outline" onClick={appUpdate.refresh}>Refresh app</button>
+      <button type="button" className="pkr-primary-outline" onClick={()=>void copyDisplayDetails()}>Copy display details</button>
+     </div>
+     <p>Refreshing keeps your saved games and device sign-in. Save any unfinished form entries first.</p>
+     <p>The new PKR Power Play home-screen icon is included. Your phone may keep an older icon cached even after PKR updates. See the <a href="/install">installation guide</a> before removing an existing shortcut: confirm your pending changes are synced and that you can restore your approved account.</p>
+     {appUpdate.notice&&<p role="status">{appUpdate.notice}</p>}
+     {displayNotice&&<p role="status">{displayNotice}</p>}
+     {displayDetails&&<label className="pkr-account-label">Display details
+      <textarea readOnly value={displayDetails} rows={10} onFocus={event=>event.currentTarget.select()}/>
+     </label>}
+    </div>
+   </section>
+
+    <div className="settings-row"><div><strong>Account session</strong><small>Synchronise pending game changes before signing out.</small></div><button type="button" className="pkr-primary-outline" onClick={()=>void signOut()}>Sign out</button></div>
+   </section>
+   <section id="settings-panel-notifications" className="pkr-settings-area" hidden={area!=='notifications'} aria-label="Notifications">
+    <header className="pkr-settings-area-heading"><h2>Notification preferences</h2><p>Control which alerts you receive on this device.</p></header>
+    <div className="settings-row"><div><strong>Notification centre</strong><small>Actionable updates from your club</small></div><button className="pkr-primary-outline" type="button" onClick={()=>router.push('/account/notifications')}>Open notifications <PkrGlyph name="chevron-right" size={17}/></button></div>
    <section className="pkr-primary-panel">
     <h2>Notifications for this club</h2>
     {!selected?<p>No club is connected to this account yet.</p>:<>
@@ -243,37 +257,24 @@ export default function AccountSettings(){
      <details className="pkr-settings-advanced"><summary>Notification appearance &amp; test delivery</summary>
       <NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} realStatus={pushTestResult} onSendReal={test}/>
      </details>
-    </section>
-    <section id="settings-panel-devices" className="pkr-settings-area" hidden={area!=='devices'} aria-label="Devices and support">
-     <header className="pkr-settings-area-heading"><h2>Devices &amp; support</h2><p>Install PKR, check your app version and diagnose display issues.</p></header>
-     <section className="pkr-primary-panel"><h2>Installation &amp; help</h2><p>Reconnect this browser or install PKR on your device.</p><div className="pkr-account-actions">
-     <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/install'+(selected?'?group='+encodeURIComponent(selected):''))}>Install / reconnect PKR ↗</button>
-     <a className="pkr-primary-outline" href="/support">Help &amp; support ↗</a>
-     </div></section>
-   <section className="pkr-primary-panel">
-    <h2>App version & updates</h2>
-    <div data-testid="app-version-settings">
-     <p>Running version <code data-testid="running-app-version" data-version={appUpdate.runningVersion} title={appUpdate.runningVersion}>{appUpdate.runningVersion.slice(0,12)}</code></p>
-     <p role="status">{appUpdate.status==='checking'?'Checking for an app update…':
-       appUpdate.status==='available'?'An app update is ready.':
-       appUpdate.status==='current'?'You are using the latest app version.':
-       appUpdate.error||'Check whether a newer PKR version is available.'}</p>
-     <div className="pkr-account-actions">
-      <button type="button" className="pkr-primary-outline" disabled={appUpdate.status==='checking'} onClick={()=>void appUpdate.checkForUpdates()}>Check for updates</button>
-      <button type="button" className="pkr-primary-outline" onClick={appUpdate.refresh}>Refresh app</button>
-      <button type="button" className="pkr-primary-outline" onClick={()=>void copyDisplayDetails()}>Copy display details</button>
-     </div>
-     <p>Refreshing keeps your saved games and device sign-in. Save any unfinished form entries first.</p>
-     <p>The new PKR Power Play home-screen icon is included. Your phone may keep an older icon cached even after PKR updates. See the <a href="/install">installation guide</a> before removing an existing shortcut: confirm your pending changes are synced and that you can restore your approved account.</p>
-     {appUpdate.notice&&<p role="status">{appUpdate.notice}</p>}
-     {displayNotice&&<p role="status">{displayNotice}</p>}
-     {displayDetails&&<label className="pkr-account-label">Display details
-      <textarea readOnly value={displayDetails} rows={10} onFocus={event=>event.currentTarget.select()}/>
-     </label>}
-    </div>
    </section>
+   <section id="settings-panel-profile" className="pkr-settings-area" hidden={area!=='profile'} aria-label="Subscription">
+    <section className="v5-settings-panel">
+     <header className="pkr-settings-area-heading"><h2>Subscription &amp; entitlement</h2><p>Current account access and billing management</p></header>
+     <div className="account-kv"><span>Subscription</span><strong>{user?.plan?billingAccessLabel(user):'Account details unavailable'}</strong><span>Existing lifetime access</span><strong>{user?.plan==='lifetime'?'Lifetime plan recorded':user?'Not recorded on this account':'Not verified'}</strong><span>Web billing</span><strong>{user?.billing_portal_available||user?.has_payment?'Billing management available':'Billing portal not available'}</strong></div>
+     <div className="pkr-account-actions">{(user?.billing_portal_available||user?.has_payment)&&<button type="button" className="pkr-primary-outline" disabled={busy} onClick={()=>void managePlan()}>Billing, invoices &amp; cancellation ↗</button>}<a className="pkr-primary-outline" href="/support">Subscription &amp; account help ↗</a></div>
+     <p>Existing lifetime and other recorded entitlements remain unchanged. Manage an existing subscription through its original billing channel; do not start another subscription merely to restore access.</p>
     </section>
-   </div>
+   </section>
+   <section id="settings-panel-privacy" className="pkr-settings-area" hidden={area!=='privacy'} aria-label="Privacy and account data">
+    <header className="pkr-settings-area-heading"><h2>Privacy &amp; account data</h2><p>Control your own information</p></header>
+    <div className="settings-row"><div><strong>My records</strong><small>Saved results and financial history in this club</small></div><button type="button" className="pkr-primary-outline" disabled={!user||!selected} onClick={()=>{if(user&&selected)router.push(profileHref(selected,user.id,'results'))}}>View my records</button></div>
+    <div className="settings-row"><div><strong>Account recovery</strong><small>Restore your original linked identity</small></div><a className="pkr-primary-outline" href="/support">Recovery guide</a></div>
+    <div className="settings-row"><div><strong>Account deletion</strong><small>Review verified account deletion and data retention</small></div><a className="pkr-primary-outline" href="/account/deletion">Manage account deletion</a></div>
+    <div className="settings-row"><div><strong>Privacy and support contact</strong><small>Contact PKR about a request for your personal data</small></div><a className="pkr-primary-outline" href="mailto:support@mypkr.app">Contact support</a></div>
+    <div className="pkr-account-actions"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/responsible-use">Responsible use</a></div>
+    <div className="settings-row"><div><strong>Account access</strong><small>Return to the workspace or sign out after synchronising</small></div><div className="pkr-account-actions"><button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Back to Home</button><button type="button" className="pkr-primary-outline" onClick={()=>void signOut()}>Sign out</button></div></div>
+   </section>
   </div>
  </div></main>;
 }
