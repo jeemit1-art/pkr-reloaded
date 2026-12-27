@@ -1,0 +1,129 @@
+name: PKR account redesign verification (isolated)
+on:
+  push:
+    branches: [development/pkr-account-redesign-20261227]
+    paths: ['frontend/**','native/**','.github/workflows/account-redesign-verification.yml']
+  workflow_dispatch:
+concurrency:
+  group: account-redesign-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  web-account:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Protect original gameplay and server code
+        run: |
+          set -euo pipefail
+          base=3a51ab980be706153786d61e74f7a869b7ef2c4a
+          git diff --exit-code "$base" HEAD -- 'frontend/src/app/games/[id]/play' 'frontend/src/app/games/[id]/tv' frontend/src/components/MemberLiveTable.tsx frontend/src/components/member-live-table.css frontend/src/app/pkr-gameplay-reference.css frontend/src/app/pkr-theme-a-table.css frontend/src/app/pkr-v5-owned.css worker native/src/LivePlay.tsx native/src/TournamentWorkspace.tsx native/src/HostWorkspace.tsx native/src/host-records.ts native/src/settlement-review.ts
+          git show "$base:native/src/api.ts" > /tmp/pkr-original-native-api.ts
+          python3 - <<'PY'
+          from pathlib import Path
+          old=Path('/tmp/pkr-original-native-api.ts').read_text().rstrip()
+          new=Path('native/src/api.ts').read_text()
+          assert new.startswith(old), 'Existing native API implementation must remain byte-identical'
+          PY
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - name: Test data projections, record and gameplay safety
+        working-directory: frontend
+        run: |
+          node tests/game-hub-model.cjs
+          node tests/record-details.cjs
+          node tests/gameplay-safety.cjs
+          node tests/seat-stack-ledger.cjs
+          node tests/tournament-structure.cjs
+          node tests/v5-owned-isolation.cjs
+      - name: Build and type-check once
+        working-directory: frontend
+        run: npm run build
+      - name: Install isolated browsers
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
+      - name: Start staging-only local application
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 >/tmp/pkr-game-hub.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-game-hub.log
+          exit 1
+      - name: Verify Account, profile, settings, existing records and navigation
+        working-directory: frontend
+        run: |
+          failed=0
+          for suite in v5-account-and-notifications single-header-responsive app-release-updates commercial-journey-browser powerplay-v5-browser room-member-profiles light-appearance-audit seat-table-experience; do
+            bash scripts/ci-playwright.sh run "tests/$suite.cjs" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: account-redesign-actual-screens
+          path: |
+            frontend/artifacts/
+            artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
+  native-account:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify existing native records and reviewed lock
+        working-directory: native
+        run: |
+          npm test
+          bash scripts/prepare-reviewed-lock.sh
+          npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
+      - name: Type-check native screens and SDK
+        working-directory: native
+        run: |
+          npm run typecheck
+          npx --no-install expo install --check
+          npm audit --omit=dev --audit-level=high
+      - name: Build unsigned iOS and Android bundles
+        working-directory: native
+        run: |
+          npx --no-install expo export --platform ios --output-dir "${RUNNER_TEMP}/pkr-native-ios" --clear
+          npx --no-install expo export --platform android --output-dir "${RUNNER_TEMP}/pkr-native-android" --clear
+          node scripts/native-build-evidence.mjs bundles "$RUNNER_TEMP/pkr-native-bundle-evidence.json" "$RUNNER_TEMP/pkr-native-ios" "$RUNNER_TEMP/pkr-native-android"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: account-redesign-native-bundle-evidence
+          path: ${{ runner.temp }}/pkr-native-bundle-evidence.json
+          if-no-files-found: error
+          retention-days: 14

@@ -7,10 +7,13 @@ test('V5 native Home uses real records and native presentation',()=>{
  assert(app.includes('<V5Home'));assert(app.includes('initialGameId={requestedResult}'));assert(app.includes('initialGameId={requestedGame}'));assert(!/from\s+['\"]react-native-webview['\"]|<WebView\b/.test(src),'Home must be genuine native presentation');
 });
 
-test('native account mirrors the approved five sections and retains real protected controls',()=>{
+test('native account mirrors the approved seven sections and retains real protected controls',()=>{
  const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
- assert(app.includes('testID="v5-native-account"'));
- for(const label of ['Preferences','Security & devices','Notifications','Subscription','Privacy'])assert(app.includes("label:'"+label+"'"),label);
+ const account=fs.readFileSync(new URL('../src/NativeAccount.tsx',import.meta.url),'utf8');
+ assert(account.includes('testID="v5-native-account"')&&app.includes('<AccountLayout')&&app.includes('<AccountRecordSummary'));
+ for(const label of ['My profile','Appearance','Security & devices','Notifications','Subscription','Privacy & support','Club settings'])assert(account.includes("label:'"+label+"'"),label);
+ assert(app.includes('detailsOnly')&&app.includes('initialProfileTab')&&app.includes("openAccount('inbox')"));
+ assert(app.includes('putDashboardLayout')&&account.includes('personalGamesForPeriod')&&account.includes('personalLedger'));
  assert(app.includes("openAccount('notifications')"));
  for(const component of ['<NotificationWorkspace','<MembershipWorkspace','<PrivacyWorkspace','onPress={linkGoogle}','chooseAppearance(v)','onPress:()=>void signOut()'])assert(app.includes(component),component);
 });

@@ -1,0 +1,9 @@
+# PKR Account redesign
+
+Owner-approved interactive concept: Account & settings with a seven-section index, responsive personal cards and a separate club-management area. Implemented using the existing Power Play palette, native components and real account/club controllers. No database migration or deployment in this change.
+
+- My profile is the default; club details edit only the signed-in identity, preserve private host notes and require the saved profile revision. Record summaries use verified results and settlement evidence, not invented numbers.
+- Appearance: device-level theme and Home view. Shared dashboard settings stay in Club settings, writable only by host. Notifications keep personal preferences distinct from the inbox and host registration reporting.
+- Security, billing, privacy and deletion use existing controllers and policy routes. Native platform-specific account linking, biometric/device and billing restrictions remain in place. Native profile supports the existing avatar presets; browser photo upload is preserved, not newly replicated in native. Native complete Home uses its genuine native presentation rather than embedding the web page.
+- Existing hashes remain supported: settings-profile for Subscription, pkr-account-room-appearance for Club settings, pkr-account-home-display for Appearance. New settings-my-profile and settings-club links. Existing player record routes remain authoritative.
+- Independent source guard protects gameplay and Worker code. Verification compiles the web once, exercises browser fixtures across viewport sizes, themes and roles, and checks native tests, SDK, typecheck and both unsigned bundles. Actual visual review and signed-device acceptance remain release gates. Invitation PR #215 is a separate change requiring integration and migration review before any combined deployment.
