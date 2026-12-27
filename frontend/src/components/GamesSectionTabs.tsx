@@ -21,7 +21,7 @@ export default function GamesSectionTabs({
  return <nav className="v5-owned-tabs pkr-section-tabs pkr-ed-game-navigation" data-pkr-v5-owned="games-tabs" aria-label="Games sections">
   {tabs.map(t=><button type="button" className="tab" key={t.id} onClick={()=>go(t.id)}
     aria-current={active===t.id?'page':undefined} aria-label={t.label}>
-    <span>{t.id==='rsvps'?'RSVPs':t.label}</span>{counts?.[t.id]!==undefined&&<small className="pkr-game-tab-count">{counts[t.id]}</small>}
+    <span title={counts?.[t.id]!==undefined?String(counts[t.id])+' records':undefined}>{t.id==='rsvps'?'RSVPs':t.label}</span>
    </button>)}
  </nav>;
 }

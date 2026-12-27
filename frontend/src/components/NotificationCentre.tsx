@@ -5,6 +5,7 @@ import {usePathname} from 'next/navigation';
 import {useRouter} from 'next/navigation';
 import {api,getToken,type PkrNotification} from '@/lib/api';
 import PkrGlyph from '@/components/PkrGlyph';
+import AppDialog from '@/components/AppDialog';
 
 const labels:Record<string,string>={game:'Game night',rsvp:'RSVP',results:'Results',payment:'Payments',host:'Host alert'};
 function safePath(value:string){
@@ -24,10 +25,11 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  const [filter,setFilter]=useState<'all'|'unread'|'action'>('all');
  const [busy,setBusy]=useState('');
  const [headerTarget,setHeaderTarget]=useState<HTMLElement|null>(null);
+ const [inlineOpen,setInlineOpen]=useState(false);
  const requestSequence=useRef(0);
  const identity=useRef<string|null>(null);
  useEffect(()=>{
-  if(placement==='page')return;
+  if(placement!=='floating')return;
   const media=window.matchMedia('(min-width: 1100px)');
   const place=()=>setHeaderTarget(document.querySelector<HTMLElement>(media.matches?'[data-pkr-inbox-slot="desktop"]':'[data-pkr-inbox-slot="mobile"]'));
   place();media.addEventListener('change',place);return()=>media.removeEventListener('change',place);
@@ -73,11 +75,15 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
   // Never redirect a live game from a system notification. This control is only shown outside the table.
   if(!getToken()||getToken()!==identity.current)return;
   if(!item.read_at)void change(item,'read');
-  router.push(safePath(item.target));
+  setInlineOpen(false);router.push(safePath(item.target));
  }
  // Preserve the server feature gate. The page reports unavailable states;
  // the shell does not display an enabled inbox when no verified data exists.
  const shown=items.filter(x=>filter==='all'||(filter==='unread'?!x.read_at:!x.actioned_at));
+ if(placement==='inline'){
+  if(!available||!signedIn)return null;
+  return <><button type="button" className="v5-shell-inbox" data-pkr-v5-owned="inbox-button" data-testid="pkr-notification-centre" aria-expanded={inlineOpen} aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')} onClick={()=>{setInlineOpen(true);void refresh()}}><PkrGlyph name="bell" size={19}/>{unread>0&&<b>{unread>99?'99+':unread}</b>}</button>{inlineOpen&&<AppDialog className="v5-owned-record-drawer" data-pkr-v5-owned="record-drawer" aria-label="Notifications" onDismiss={()=>setInlineOpen(false)}><header className="pkr-record-heading"><div><span>NOTIFICATIONS</span><h2>Your club alerts</h2></div><button type="button" onClick={()=>setInlineOpen(false)}>Close</button></header><div className="pkr-record-body">{items.map(item=><div className="pkr-record-row" key={item.id}><span><strong>{item.title}</strong><small>{item.body}</small></span>{!item.read_at&&<button type="button" disabled={!!busy} className="btn" onClick={()=>void change(item,'read')}>Mark read</button>}{!item.actioned_at&&<button type="button" disabled={!!busy} className="btn" onClick={()=>void change(item,'actioned')}>Archive alert</button>}<button type="button" className="btn" onClick={()=>openItem(item)}>Open</button></div>)}{!items.length&&<p>No saved alerts.</p>}{error&&<p role="alert">{error}</p>}</div><footer className="pkr-record-footer"><button type="button" onClick={()=>void refresh()}>Refresh alerts</button><button type="button" onClick={()=>setInlineOpen(false)}>Done</button></footer></AppDialog>}</>;
+ }
  if(placement!=='page'){
   if(!available||!signedIn||!headerTarget)return null;
   return createPortal(<button type="button" className="v5-shell-inbox" data-pkr-v5-owned="inbox-button" data-testid="pkr-notification-centre" aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')} onClick={()=>router.push('/account/notifications')}>

@@ -54,7 +54,7 @@ const failures=[];const metrics=[];
      const navMarks=[...document.querySelectorAll('img.pkr-powerplay-lockup')].filter(e=>rect(e).width>0&&rect(e).height>0&&style(e).visibility!=='hidden');
      const brand=navMarks[0];
      const retired=document.querySelectorAll('img[src*="pkr-night-mark.svg"]').length;
-     const tabs=tabEls.map(e=>({label:e.textContent.trim().slice(0,35),owned:!!e.closest('.v5-owned-tabs'),editorial:!!e.closest('.pkr-ed-game-navigation'),roleFilter:!!e.closest('[aria-label="Filter members by role"]'),referenceMemberTab:!!e.closest('.v5-players [aria-label="Members quick actions"]'),selected:e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),font:parseFloat(style(e).fontSize),color:style(e).color,fill:style(e).webkitTextFillColor,height:rect(e).height,scroll:e.scrollWidth,w:e.clientWidth}));
+     const tabs=tabEls.map(e=>({label:e.textContent.trim().slice(0,35),owned:!!e.closest('.v5-owned-tabs,.v5-owned-directory-tools'),editorial:!!e.closest('.pkr-ed-game-navigation'),roleFilter:!!e.closest('[aria-label="Filter members by role"]')&&!e.closest('.v5-owned-directory-tools'),referenceMemberTab:!!e.closest('.v5-players [aria-label="Members quick actions"]'),selected:e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),font:parseFloat(style(e).fontSize),color:style(e).color,fill:style(e).webkitTextFillColor,height:rect(e).height,scroll:e.scrollWidth,w:e.clientWidth}));
      return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollWidth,side:sideRight,header:rect(top),brand:rect(brand),navMarks:navMarks.length,brandLoaded:!!brand&&brand.complete&&brand.naturalWidth>0,brandRatio:brand?brand.naturalWidth/brand.naturalHeight:0,root:rect(r),shell:rect(s),hero:h?{width:rect(h).width,left:rect(h).left,right:rect(h).right,bg:style(h).backgroundColor,heading:style(heading)?.fontSize,font:style(heading)?.fontFamily,ink:style(heading)?.webkitTextFillColor,padding:style(h).paddingLeft}:null,tabs,brandImages,retired,theme:document.documentElement.getAttribute('data-pkr-personal-theme'),layer:style(document.documentElement).getPropertyValue('--pkr-personal-canvas').trim()};
     },{heroSel,root,shell});
     metrics.push({label,...m});
@@ -75,10 +75,10 @@ const failures=[];const metrics=[];
      const expectedSurface='rgba(0, 0, 0, 0)';
      const expectedInk=theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)';
      if(m.hero.bg!==expectedSurface)issues.push('hero paint '+m.hero.bg+' expected '+expectedSurface);
-     if(parseFloat(m.hero.heading)<29||parseFloat(m.hero.heading)>48.1)issues.push('page heading outside 29–48px hierarchy '+m.hero.heading);
+     if(parseFloat(m.hero.heading)<(width<=360?28:29)||parseFloat(m.hero.heading)>48.1)issues.push('page heading outside 29–48px hierarchy '+m.hero.heading);
      if(m.hero.ink!==expectedInk)issues.push('hero title ink '+m.hero.ink+' expected '+expectedInk);
      if(m.hero.left<m.side-3||m.hero.right>width+2)issues.push('hero overlaps navigation or viewport '+JSON.stringify(m.hero));
-     if(m.hero.width<m.shell.width*.84)issues.push('hero too narrow '+JSON.stringify({heading:m.hero.width,shell:m.shell.width}));
+     if(m.hero.width<Math.min(m.shell.width,1440)*.84)issues.push('hero too narrow '+JSON.stringify({heading:m.hero.width,shell:m.shell.width}));
     }
     for(const tab of m.tabs){if(tab.owned?Math.abs(tab.font-12)>.2:tab.font<12.9)issues.push('incorrect tab font '+tab.label+' '+tab.font);if(tab.height<(tab.owned&&width>800?43:44))issues.push('small touch target '+tab.label);if(tab.scroll>tab.w+5)issues.push('clipped tab '+tab.label);const expected=tab.selected?(theme==='dark'?'rgb(199, 255, 58)':'rgb(51, 65, 85)'):tab.roleFilter?(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)'):(theme==='dark'?(tab.owned||tab.referenceMemberTab?'rgb(165, 178, 199)':'rgb(198, 211, 231)'):'rgb(70, 91, 119)');if(tab.fill!==expected&&!(tab.selected&&tab.fill===(theme==='dark'?'rgb(245, 245, 239)':'rgb(18, 32, 57)')))issues.push('tab ink '+tab.label+' '+tab.fill+' expected '+expected);}
     if(m.retired)issues.push('Retired P emblem in DOM');

@@ -323,7 +323,7 @@ function Workspace(){
   <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="PKR Home" disabled={busy} onPress={()=>{setScreen('home');setMessage('')}}><Wordmark width={78}/></Pressable>{!!account&&<Text style={s.headerClub} numberOfLines={1}>{room?.name||'Private club'}</Text>}<View style={s.headerActions}>
    <Pressable accessibilityRole="button" accessibilityLabel={'Switch appearance, '+preference} onPress={()=>chooseAppearance(preference==='dark'?'light':preference==='light'?'system':'dark')} style={s.headerIcon}><V5NativeIcon name={mode==='dark'?'sun':'moon'} size={18}/></Pressable>
    {!!account&&<><Pressable accessibilityRole="button" accessibilityLabel="Notifications" disabled={busy} onPress={()=>openAccount('notifications')} style={s.headerIcon}><V5NativeIcon name="bell" size={18}/></Pressable>
-   <Pressable accessibilityRole="button" accessibilityLabel="Account and notification settings" accessibilityState={{selected:screen==='account',disabled:busy}} disabled={busy} onPress={()=>openAccount()} style={s.headerIcon}><View style={s.headerAvatar}>{me?.avatar_url?<Image source={{uri:me.avatar_url}} style={s.headerAvatarImage}/>:<Text style={s.headerAvatarText}>{(me?.name||'PKR').trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</Text>}</View></Pressable></>}
+   <Pressable accessibilityRole="button" accessibilityLabel="Account and notification settings" accessibilityState={{selected:screen==='account',disabled:busy}} disabled={busy} onPress={()=>openAccount()} style={s.headerIcon}><View style={s.headerAvatar}>{me?.avatar_url?<Image source={{uri:me.avatar_url}} style={{width:33,height:33}}/>:<Text style={s.headerAvatarText}>{(me?.name||'PKR').trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</Text>}</View></Pressable></>}
   </View></View>
   {nativeEnvironment==='staging'&&<Text style={s.environment}>STAGING · TEST ONLY</Text>}
   {!account&&<AppearanceControl/>}
@@ -411,7 +411,7 @@ function Workspace(){
      <View><Text accessibilityRole="header" style={s.accountHeading}>Account</Text><Text style={s.accountCaption}>Profile, access, security and preferences.</Text></View>
      <View style={s.accountBanner}>
       <View style={s.accountIdentity}>
-       <View style={s.accountPortrait}><Text style={s.accountInitials}>{me.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]?.toUpperCase()).join('')||'PKR'}</Text>{me.avatar_url&&<Image source={{uri:me.avatar_url}} style={s.accountPortraitImage}/>}</View>
+       <View style={s.accountPortrait}><Text style={s.accountInitials}>{me.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]?.toUpperCase()).join('')||'PKR'}</Text>{me.avatar_url&&<Image source={{uri:me.avatar_url}} style={{position:'absolute',width:54,height:54,borderRadius:27}}/>}</View>
        <View style={s.accountIdentityCopy}><Text style={s.accountName}>{me.name}</Text><Text style={s.accountIdentityDetail}>{room?(room.role==='host'?'Host':room.role==='cohost'?'Co-host':'Player')+' · '+room.name:'No approved clubs'}</Text></View>
       </View>
       <Text style={s.accountStatus}>Signed in</Text>
@@ -470,7 +470,7 @@ function Workspace(){
 }
 const styles=(palette:Palette)=>StyleSheet.create({
  page:{flex:1,backgroundColor:palette.chrome,paddingTop:Platform.OS==='android'?StatusBar.currentHeight||0:0},
- header:{minHeight:64,flexDirection:'row',alignItems:'center',gap:6,borderBottomWidth:1,borderBottomColor:palette.line,backgroundColor:palette.bg,paddingHorizontal:18},headerClub:{flex:1,minWidth:0,color:palette.ink,fontSize:11,fontWeight:'600'},headerIcon:{width:37,minHeight:44,justifyContent:'center',alignItems:'center'},headerAvatar:{width:33,height:33,borderRadius:16.5,backgroundColor:'#284358',alignItems:'center',justifyContent:'center',overflow:'hidden'},headerAvatarImage:{width:33,height:33},headerAvatarText:{fontSize:11,fontWeight:'600',color:'#D7E8FB'},environment:{fontSize:10,textAlign:'center',color:palette.muted,backgroundColor:palette.bg},
+ header:{minHeight:64,flexDirection:'row',alignItems:'center',gap:6,borderBottomWidth:1,borderBottomColor:palette.line,backgroundColor:palette.bg,paddingHorizontal:18},headerClub:{flex:1,minWidth:0,color:palette.ink,fontSize:11,fontWeight:'600'},headerIcon:{width:37,minHeight:44,justifyContent:'center',alignItems:'center'},headerAvatar:{width:33,height:33,borderRadius:16.5,backgroundColor:'#284358',alignItems:'center',justifyContent:'center',overflow:'hidden'},headerAvatarText:{fontSize:11,fontWeight:'600',color:'#D7E8FB'},environment:{fontSize:10,textAlign:'center',color:palette.muted,backgroundColor:palette.bg},
  brand:{fontSize:27,fontWeight:'900',color:'#FFFFFF',letterSpacing:1},spade:{color:palette.accentOnSurface},
  headerLabel:{color:palette.chromeMuted,fontSize:10,fontWeight:'800',letterSpacing:.6,flexShrink:1,textAlign:'right'},
  headerActions:{flexShrink:0,flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:2,marginLeft:'auto'},
@@ -483,8 +483,7 @@ const styles=(palette:Palette)=>StyleSheet.create({
  accountIdentity:{flexDirection:'row',alignItems:'center',gap:12,minWidth:0},
  accountIdentityCopy:{flex:1,minWidth:0,gap:4},
  accountPortrait:{width:54,height:54,borderRadius:27,borderWidth:2,borderColor:'#657B97',backgroundColor:'#284358',alignItems:'center',justifyContent:'center',overflow:'hidden'},
- accountPortraitImage:{position:'absolute',width:54,height:54,borderRadius:27},
- accountInitials:{fontSize:19,fontWeight:'650',color:'#D7E8FB'},
+ accountInitials:{fontSize:19,fontWeight:'600',color:'#D7E8FB'},
  accountName:{fontSize:26,lineHeight:30,letterSpacing:-1,fontWeight:'700',color:'#F5F5EF'},
  accountIdentityDetail:{fontSize:13,lineHeight:18,color:'#C6D3E7'},
  accountStatus:{alignSelf:'flex-start',color:'#D3DFEF',backgroundColor:'#23354E',borderRadius:5,paddingVertical:5,paddingHorizontal:9,fontSize:11,fontWeight:'600'},
@@ -494,9 +493,9 @@ const styles=(palette:Palette)=>StyleSheet.create({
  accountTabSelected:{borderBottomColor:palette.accentOnSurface},
  accountTabText:{fontSize:12,fontWeight:'600',color:palette.muted},
  accountTabTextSelected:{color:palette.accentOnSurface},
- accountSectionTitle:{fontSize:19,lineHeight:24,letterSpacing:-.5,fontWeight:'650',color:palette.ink},
+ accountSectionTitle:{fontSize:19,lineHeight:24,letterSpacing:-.5,fontWeight:'600',color:palette.ink},
  accountPreferenceRow:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:12,paddingVertical:13,borderBottomWidth:1,borderColor:palette.line},
- accountRowTitle:{fontSize:13,fontWeight:'650',color:palette.ink},
+ accountRowTitle:{fontSize:13,fontWeight:'600',color:palette.ink},
  accountSegments:{flexDirection:'row',gap:2,padding:3,borderWidth:1,borderColor:palette.line,borderRadius:8,backgroundColor:palette.paper},
  accountSegment:{minHeight:44,paddingHorizontal:9,justifyContent:'center',borderRadius:5},
  accountSegmentSelected:{backgroundColor:palette.raised},

@@ -10,7 +10,7 @@ import {OfflineRead} from './api';
 import {liveRefresh} from './live-refresh';
 import {finaliseReviewed} from './settlement-review';
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {AppState,ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,ScrollView,useWindowDimensions} from 'react-native';
 import {Action,Panel,openWebWorkspace} from './NativeWorkspace';
 import GameTools from './GameTools';
 import TournamentWorkspace from './TournamentWorkspace';
@@ -84,19 +84,62 @@ export function LiveWorkspace({roomId,gameId,memberId,refreshKey}:{roomId:string
 }
 function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlayer)=>void;onEmpty?:(seat:number)=>void}){
  const {s,palette}=useThemeStyles(styles);
-
- const {width}=useWindowDimensions(),wide=width>=720,t=totals(game);
+ const {width:windowWidth}=useWindowDimensions(),[measured,setMeasured]=useState(0),[section,setSection]=useState<'table'|'players'>('table');
+ const t=totals(game),count=game.seats,cash=game.format==='cash'||!game.format;
  const occupied=new Map(game.players.filter(p=>p.seat_number!==null).map(p=>[p.seat_number,p]));
- return <View style={s.table}>
-  <View style={s.felt}><Text style={s.feltKicker}>♠  PKR TABLE  ♣</Text><Text style={s.feltTotal}>{t.missingIn?'Not complete':currency(t.recordedIn)}</Text><Text style={s.feltLabel}>RECORDED BUY-INS · {game.players.length} REGISTERED</Text></View>
-  <View style={s.seats}>{Array.from({length:game.seats},(_,i)=>i+1).map(n=>{
-   const p=occupied.get(n),enabled=!!(p?onSelect:onEmpty);
-   return <Pressable key={n} accessibilityRole={enabled?'button':undefined} accessibilityLabel={'Seat '+n+(p?', '+p.display_name:', vacant')} disabled={!enabled} onPress={()=>p?onSelect?.(p):onEmpty?.(n)} style={[s.seat,{width:wide?'31%':'48%'},!p?s.emptySeat:null]}>
-    <View style={s.seatHeading}><Text style={s.seatBadge}>{String(n).padStart(2,'0')}</Text><Text style={s.seatName}>{p?p.display_name:'Vacant'}</Text></View>
-    {p?<><Text style={s.label}>Recorded in · {p.buy_ins}</Text><Money value={p.buy_in_total}/><Text style={s.label}>Cash-out</Text><Money value={p.cashout}/>{typeof p.cashout==='number'&&typeof p.buy_in_total==='number'&&<Money value={p.cashout-p.buy_in_total} signed/>}</>:<Text style={s.label}>{enabled?'Assign player':'Available'}</Text>}
-   </Pressable>
-  })}</View>
-  {game.players.filter(p=>p.seat_number===null).map(p=><Pressable key={p.user_id} disabled={!onSelect} accessibilityRole={onSelect?'button':undefined} onPress={()=>onSelect?.(p)} style={s.row}><Text style={s.name}>{p.display_name} · Unassigned</Text><Money value={p.buy_in_total}/></Pressable>)}
+ const viewport=Math.max(240,measured||windowWidth-94);
+ // The approved reference uses polar positions at 39%/35%. Preserve those
+ // coordinates. Dense real rosters require a larger scrollable canvas to
+ // keep the complete roster accessible, not overlapping touch targets.
+ const cardWidth=viewport>650?92:64,cardHeight=72;
+ const angles=Array.from({length:count},(_,i)=>-Math.PI/2+i*Math.PI*2/count);
+ let canvasWidth=Math.max(viewport,count>=10?Math.ceil(count*52):viewport);
+ let canvasHeight=Math.max(canvasWidth/(viewport>850?1.42:1.15),count>=10?400:0,240);
+ for(let i=0;i<count;i++)for(let j=i+1;j<count;j++){
+  const dx=Math.abs(Math.cos(angles[i])-Math.cos(angles[j]))*.39,dy=Math.abs(Math.sin(angles[i])-Math.sin(angles[j]))*.35;
+  if(dx*canvasWidth<cardWidth+6&&dy*canvasHeight<cardHeight+6){
+   // Grow whichever axis separates this pair; retain seat order and angle.
+   if(dy>0.02)canvasHeight=Math.max(canvasHeight,Math.ceil((cardHeight+6)/dy));
+   else if(dx>0.001)canvasWidth=Math.max(canvasWidth,Math.ceil((cardWidth+6)/dx));
+  }
+ }
+ const bank=t.missingIn?'Not complete':currency(t.difference);
+ const canSelect=!!(onSelect||onEmpty);
+ const hand=Number.isSafeInteger(game.current_hand_no)?game.current_hand_no:null,dealer=game.current_dealer_seat;
+ const act=(n:number,p?:LivePlayer)=>p?onSelect?.(p):onEmpty?.(n);
+ return <View style={s.tableWorkspace} testID="v5-native-seat-map" onLayout={e=>setMeasured(e.nativeEvent.layout.width-28)}>
+  <View style={s.tableTabs} accessibilityLabel="Live table sections">{(['table','players'] as const).map(v=><Pressable key={v} accessibilityRole="tab" accessibilityState={{selected:section===v}} onPress={()=>setSection(v)} style={[s.tableTab,section===v&&s.tableTabSelected]}><Text style={[s.tableTabText,section===v&&{color:palette.accentOnSurface}]}>{v==='table'?'Table':'Players'}</Text></Pressable>)}</View>
+  {section==='table'?<View style={s.table}>
+   <View style={s.boardHeader}><Text style={s.boardStatus}>{game.status==='active'?'LIVE':game.status.toUpperCase()}</Text><Text style={s.boardMeta}>{hand!==null?'HAND '+hand:'Hand not recorded'}{dealer?' · DEALER '+dealer:''}</Text></View>
+   <ScrollView horizontal showsHorizontalScrollIndicator={canvasWidth>viewport+1} contentContainerStyle={s.boardScroll} accessibilityLabel="Poker table, scroll to view all seats">
+    <View style={{width:canvasWidth,height:canvasHeight,position:'relative'}}>
+     <View style={[s.felt,{top:canvasHeight*.17,left:canvasWidth*.12,width:canvasWidth*.76,height:canvasHeight*.66}]}>
+      <View style={s.feltRing}/><Text style={s.feltSpade}>♠</Text><Text style={s.feltKicker}>{cash?'TABLE BANK':'TOURNAMENT'}</Text><Text adjustsFontSizeToFit numberOfLines={1} style={s.feltTotal}>{cash?bank:occupied.size+' / '+count}</Text><Text style={s.feltLabel}>{cash?'Recorded balance':'Registered seats'}</Text>
+     </View>
+     {angles.map((angle,i)=>{
+      const n=i+1,p=occupied.get(n),enabled=!!(p?onSelect:onEmpty),cashed=!!p&&p.cashout!==null;
+      const name=p?.display_name||'Seat '+n;
+      const tag=!p?'Available':cashed?'Cashed out':cash?typeof p.buy_in_total==='number'?currency(p.buy_in_total)+' in':'Not verified':game.eliminated_player_ids?.includes(p.user_id)?'Eliminated':'Registered';
+      const initials=p?.display_name.trim().split(/\s+/).slice(0,2).map(x=>x.charAt(0).toUpperCase()).join('')||'+';
+      const left=canvasWidth*(.5+.39*Math.cos(angle))-cardWidth/2,top=canvasHeight*(.5+.35*Math.sin(angle))-cardHeight/2;
+      return <Pressable key={n} accessibilityRole={enabled?'button':undefined} accessibilityLabel={'Seat '+n+', '+name+', '+tag} disabled={!enabled} onPress={()=>act(n,p)} style={[s.polarSeat,{width:cardWidth,minHeight:cardHeight,left,top},cashed&&s.polarInactive]}>
+       <View style={s.polarAvatar}><Text style={s.polarInitial}>{initials}</Text></View><Text numberOfLines={1} style={s.polarName}>{p?name.split(/\s+/)[0]:name}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={s.polarMeta}>{tag}</Text>{dealer===n&&<Text style={s.dealer}>D</Text>}
+      </Pressable>
+     })}
+    </View>
+   </ScrollView>
+   <View style={s.boardFooter}><Text style={s.boardMeta}>{occupied.size}/{count} seated</Text><Text style={s.boardMeta}>Saved game records</Text></View>
+  </View>:<View style={s.tablePlayerList} accessibilityLabel="All saved player and seat records">
+   {Array.from({length:count},(_,i)=>i+1).map(n=>{
+    const p=occupied.get(n),enabled=!!(p?onSelect:onEmpty);
+    return <Pressable key={n} accessibilityRole={enabled?'button':undefined} accessibilityLabel={'Seat '+n+(p?', '+p.display_name:', available')} disabled={!enabled} onPress={()=>act(n,p)} style={s.tablePlayerRow}>
+     <Text style={s.tablePlayerNumber}>{n}</Text><View style={s.grow}><Text style={s.name}>{p?p.display_name:'Available'}</Text><Text style={s.label}>{p?(p.buy_ins+' recorded entries · Cash-out '+currency(p.cashout)):enabled?'Assign player':'Vacant'}</Text></View>
+     {p?<View><Money value={p.buy_in_total}/>{typeof p.cashout==='number'&&typeof p.buy_in_total==='number'&&<Money value={p.cashout-p.buy_in_total} signed/>}</View>:enabled?<Text style={s.link}>Open ›</Text>:null}
+    </Pressable>
+   })}
+  </View>}
+  {game.players.filter(p=>p.seat_number===null).map(p=><Pressable key={p.user_id} disabled={!onSelect} accessibilityRole={onSelect?'button':undefined} onPress={()=>onSelect?.(p)} style={s.tablePlayerRow}><View style={s.grow}><Text style={s.name}>{p.display_name} · Unassigned</Text><Text style={s.label}>{p.buy_ins} entries · Cash-out {currency(p.cashout)}</Text></View><Money value={p.buy_in_total}/></Pressable>)}
+  {section==='table'&&<Text style={s.label}>{canSelect?'Select a seat to open its existing controls. ':''}Players contains every full name, entry and saved amount.</Text>}
  </View>;
 }
 export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean}){
@@ -353,8 +396,26 @@ const styles=(palette:Palette)=>StyleSheet.create({
  ledger:{flexDirection:'row',flexWrap:'wrap',gap:8},stat:{flex:1,minWidth:110,padding:12,backgroundColor:palette.bg,borderRadius:11,gap:5},
  amount:{fontSize:19,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
  notice:{color:palette.ink,backgroundColor:palette.soft,borderRadius:10,padding:12,fontSize:14,lineHeight:20},
- table:{backgroundColor:'#102E35',borderRadius:18,padding:10,gap:10},felt:{backgroundColor:'#145646',borderWidth:3,borderColor:'#A5BEA9',borderRadius:60,alignItems:'center',padding:24,gap:7},
- feltKicker:{color:'#D6EAD9',fontWeight:'800',letterSpacing:2,fontSize:12},feltTotal:{fontSize:29,fontWeight:'900',color:'#FFFFFF',fontVariant:['tabular-nums']},feltLabel:{fontSize:11,fontWeight:'700',color:'#D6EAD9',textAlign:'center'},
+ tableWorkspace:{gap:12,minWidth:0},
+ tableTabs:{flexDirection:'row',gap:24,borderBottomWidth:1,borderColor:palette.line},
+ tableTab:{minHeight:44,justifyContent:'center',borderBottomWidth:2,borderBottomColor:'transparent'},
+ tableTabSelected:{borderBottomColor:palette.accentOnSurface},tableTabText:{color:palette.muted,fontSize:12,fontWeight:'600'},
+ table:{backgroundColor:'#101B2C',borderWidth:1,borderColor:'#405477',borderRadius:17,padding:13,gap:10,overflow:'hidden'},
+ boardHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'},
+ boardStatus:{fontSize:10,fontWeight:'700',color:'#72F2B1',letterSpacing:.8},
+ boardMeta:{fontSize:11,color:'#C6D3E7'},boardFooter:{flexDirection:'row',justifyContent:'space-between',gap:8,borderTopWidth:1,borderColor:'#405477',paddingTop:13},
+ boardScroll:{justifyContent:'center',flexGrow:1},
+ felt:{position:'absolute',backgroundColor:'#255F51',borderWidth:8,borderColor:'#2A4361',borderRadius:200,alignItems:'center',justifyContent:'center',padding:7,gap:3},
+ feltRing:{position:'absolute',top:'9%',bottom:'9%',left:'9%',right:'9%',borderWidth:1,borderStyle:'dashed',borderColor:'#719F91',borderRadius:180},
+ feltSpade:{fontSize:25,color:'#B6D6BB'},
+ feltKicker:{color:'#E9F7E9',fontWeight:'600',letterSpacing:1.4,fontSize:10},
+ feltTotal:{fontSize:30,lineHeight:34,fontWeight:'700',color:'#E9F7E9',fontVariant:['tabular-nums'],maxWidth:'94%'},
+ feltLabel:{fontSize:11,color:'#C9E1D5',textAlign:'center'},
+ polarSeat:{position:'absolute',borderWidth:1,borderColor:'#647D9A',borderRadius:10,backgroundColor:'#101C2D',alignItems:'center',justifyContent:'center',gap:3,padding:4},
+ polarInactive:{borderStyle:'dashed',opacity:.76},polarAvatar:{width:28,height:28,borderRadius:14,backgroundColor:'#284358',alignItems:'center',justifyContent:'center'},
+ polarInitial:{fontSize:10,color:'#D7E8FB',fontWeight:'600'},polarName:{fontSize:10,lineHeight:13,maxWidth:'100%',fontWeight:'600',color:'#F5F5EF'},
+ polarMeta:{fontSize:9,lineHeight:12,maxWidth:'100%',color:'#C6D3E7'},dealer:{position:'absolute',right:-5,top:-6,width:19,height:19,borderRadius:10,textAlign:'center',lineHeight:19,fontWeight:'700',fontSize:10,color:'#0B0D14',backgroundColor:'#C7FF3A'},
+ tablePlayerList:{borderTopWidth:1,borderColor:palette.line},tablePlayerRow:{flexDirection:'row',gap:10,alignItems:'center',borderBottomWidth:1,borderColor:palette.line,paddingVertical:14,minHeight:64},tablePlayerNumber:{width:26,textAlign:'center',fontSize:12,color:palette.muted},
  seats:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8},seat:{padding:11,borderRadius:12,backgroundColor:palette.paper,gap:4,minHeight:92},emptySeat:{backgroundColor:palette.soft},
  seatHeading:{flexDirection:'row',alignItems:'center',gap:7},seatBadge:{backgroundColor:palette.raised,color:palette.ink,borderRadius:6,padding:5,fontWeight:'900',fontSize:12},seatName:{flex:1,fontSize:14,fontWeight:'800',color:palette.ink},money:{fontSize:16,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']},
  audit:{borderBottomWidth:1,borderBottomColor:palette.line,paddingVertical:10,gap:5}

@@ -66,11 +66,10 @@ export default function PrivateClubGamesLobby(p:Props){
    <header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{p.club}</div><h1>Games</h1><p>Live tables, upcoming nights and saved games.</p></div>{p.isHost&&<div className="head-actions">{btn('Schedule game',p.onSchedule,'primary','schedule')}</div>}</header>
    {p.navigation}
    {p.view==='current'&&<>
-    {featured?feature(featured):<section className="section" data-pkr-empty-state="games" aria-label="No upcoming games"><h2>No upcoming games</h2><p className="empty">{p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}</p></section>}
+    {featured?<section className="featured-session" aria-label={isLiveGame(featured)?'Live games':'Featured session'}>{feature(featured)}{live.slice(1).map(g=>row(g))}</section>:<section className="section" data-pkr-empty-state="games" aria-label="No upcoming games"><h2>No upcoming games</h2><p className="empty">{p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}</p></section>}
     {featured&&!isLiveGame(featured)&&tools(featured,true)}
-    {live.slice(1).map(g=>row(g))}
-    <section className="section"><header className="section-heading"><div><h2>Upcoming sessions</h2><p>{scheduled.length} scheduled</p></div>{btn('Calendar',p.onCalendar,'link','schedule')}</header>
-     <div className="list" data-pkr-scheduled-list="true">{scheduled.filter(g=>g.id!==featured?.id).map(g=>row(g))}{!scheduled.length&&<p className="empty">No upcoming games.</p>}</div>
+    <section className="section" aria-label="Upcoming games"><header className="section-heading"><div><h2>Upcoming sessions</h2><p>{scheduled.length} scheduled</p></div>{btn('Calendar',p.onCalendar,'link','schedule')}</header>
+     <div className="list" data-pkr-scheduled-list="true" aria-label="Scheduled session records">{scheduled.filter(g=>g.id!==featured?.id).map(g=>row(g))}{!scheduled.length&&<p className="empty">No upcoming games.</p>}</div>
     </section>
     {p.unfinished.length>0&&<div className="notice" aria-label="Needs attention"><span>{p.unfinished.length} unfinished {p.unfinished.length===1?'game needs':'games need'} review.</span>{btn('Review history',()=>p.onView('history'),'link')}</div>}
     <section className="section"><header className="section-heading"><div><h2>Recent games</h2><p>Saved game records</p></div>{btn('View game history',()=>p.onView('history'),'link','chevron-right')}</header><div className="list">{recent.map(g=>row(g,true))}{!recent.length&&<p className="empty">No saved games.</p>}</div></section>

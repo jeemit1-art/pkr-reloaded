@@ -563,10 +563,10 @@ async function test(){
             const r=dialog.getBoundingClientRect(),nav=document.querySelector('.pkr-universal-bottom-nav');
             return {top:r.top,bottom:r.bottom,viewport:innerHeight,
              navVisibility:nav?getComputedStyle(nav).visibility:'none',
-             dialogOverflow:getComputedStyle(dialog).overflowY};
+             dialogOverflow:getComputedStyle(dialog.querySelector('.v5-schedule-drawer')||dialog).overflowY,drawerFits:!dialog.querySelector('.v5-schedule-drawer')||dialog.querySelector('.v5-schedule-drawer').scrollWidth<=dialog.querySelector('.v5-schedule-drawer').clientWidth+1};
            });
            if(geo.top < -1 || geo.bottom>geo.viewport+1 || geo.navVisibility!=='hidden'
-              ||geo.dialogOverflow!=='auto')
+              ||geo.dialogOverflow!=='auto'||!geo.drawerFits)
              errors.push(size.name+' scheduler obstructed on phone: '+JSON.stringify(geo));
           }
 
@@ -600,17 +600,13 @@ async function test(){
          errors.push(size.name+' '+item.id+' must use PKR solid ink canvas: '+JSON.stringify(canvas));
      }
      if(item.id==='game-detail'){
-       const summary=await page.locator('.pkr-casino-game-summary').evaluate(el=>{
-         const s=getComputedStyle(el),r=el.getBoundingClientRect();
-         const heading=getComputedStyle(el.querySelector('h1,h2,.display')||el);
-         return {height:r.height,image:s.backgroundImage,background:s.backgroundColor,colour:heading.color,
-           surface:s.getPropertyValue('--pkr-a-surface').trim(),
-           font:heading.fontFamily};
+       const summary=await page.locator('[data-pkr-v5-owned="game-detail"]').evaluate(el=>{
+        const heading=el.querySelector('.page-head h1'),strip=el.querySelector('.summary-strip');
+        const a=el.getBoundingClientRect(),h=heading.getBoundingClientRect(),b=strip.getBoundingClientRect(),s=getComputedStyle(heading);
+        return {count:strip.children.length,heading:h.height,top:h.top,summary:b.top,width:a.width,scroll:el.scrollWidth,client:el.clientWidth,colour:s.color,font:s.fontFamily};
        });
-       if(summary.height<245||summary.image!=='none'||summary.background!=='rgb(21, 29, 46)'||summary.colour!=='rgb(245, 245, 239)')
-         errors.push(size.name+' game detail must retain geometry and solid Power Play navy: '+JSON.stringify(summary));
-       if(summary.surface.toLowerCase()!=='#151d2e'||!/(bodyfont|inter)/i.test(summary.font))
-         errors.push(size.name+' game detail must use official surface token and bundled Inter: '+JSON.stringify(summary));
+       if(summary.count!==4||summary.heading<=0||summary.summary<summary.top||summary.scroll>summary.client+4||summary.colour!=='rgb(245, 245, 239)'||!/inter/i.test(summary.font))
+         errors.push(size.name+' V5 game detail must preserve heading, four real summary records and viewport: '+JSON.stringify(summary));
      }
      if(item.id==='install'&&size.width>=1100){
        const card=await page.getByTestId('friendly-install-guide').locator('.pkr-setup-panel').first().boundingBox();
@@ -784,8 +780,8 @@ async function test(){
        const arrival=page.locator('.pkr-guest-options button').first();
        if(await arrival.count()){
          await arrival.click();
-         const seatMap=page.locator('.pkr-guest-seat-map');
-         if(!await seatMap.isVisible())errors.push(size.name+' RSVP oval seating diagram missing');
+         const seatMap=page.locator('[data-pkr-v5-owned="rsvp-response"] .v5-seatplan');
+         if(!await seatMap.isVisible())errors.push(size.name+' Approved RSVP seating grid missing');
          else if(await seatMap.locator('button').count()!==8)errors.push(size.name+' RSVP seat count is not based on game');
        }
        const choices=page.locator('.pkr-guest-options');
@@ -801,13 +797,13 @@ async function test(){
          }));
        else{
          await maybe.click();
-         if(await page.locator('.pkr-guest-seat-map').isVisible())
+         if(await page.locator('[data-pkr-v5-owned="rsvp-response"] .v5-seatplan').isVisible())
            errors.push(size.name+' Maybe incorrectly offered a reserved seat');
          await out.click();
-         if(await page.locator('.pkr-guest-seat-map').isVisible())
+         if(await page.locator('[data-pkr-v5-owned="rsvp-response"] .v5-seatplan').isVisible())
            errors.push(size.name+' Out incorrectly offered a reserved seat');
          await coming.click();
-         if(!await page.locator('.pkr-guest-seat-map').isVisible())
+         if(!await page.locator('[data-pkr-v5-owned="rsvp-response"] .v5-seatplan').isVisible())
            errors.push(size.name+' a custom confirmed RSVP cannot choose a seat');
        }
        const settings=page.locator('#pkr-rsvp-settings');

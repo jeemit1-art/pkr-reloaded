@@ -6,7 +6,7 @@ import PkrGlyph from '@/components/PkrGlyph';
 import NotificationCentre from '@/components/NotificationCentre';
 import {api,getToken,fmt,fmtSign,fmtDate,type GameDetail,type EventMember,type RoomPlayerProfile} from '@/lib/api';
 import {avatarSource,cents,issuedChips,sameSavedSeat,seatAmounts,seatRails,verifyLiveSnapshot,type LiveSeat,type SavedLive} from '@/lib/member-live-table';
-import './member-live-table.css';
+
 
 type Detail=GameDetail&{name?:string;starting_chips?:number;chip_value?:number;bank_size?:number;hand_tracking?:number;current_hand_no?:number;format?:string};
 type Hand={id:string;hand_no:number;voided?:number};
@@ -68,6 +68,7 @@ function MemberSeat({number,player,info,bank,stack}:{number:number;player?:LiveS
 }
 
 export default function MemberLiveTable({token}:{token:string}){
+ const [section,setSection]=useState<'table'|'players'|'activity'|'devices'>('table');
  const [data,setData]=useState<SavedLive|null>(null),[info,setInfo]=useState<Info|null>(emptyInfo),[status,setStatus]=useState<'loading'|'ok'|'retrying'|'unavailable'|'denied'>('loading'),[last,setLast]=useState(0),[view,setView]=useState<View>('auto'),[ledger,setLedger]=useState<Ledger|null>(null),[now,setNow]=useState(Date.now());
  const refreshRef=useRef<()=>void>(()=>{});
  const readLedger=useCallback(()=>{const l=(window as Window&{pkrSeatStackLedger?:Ledger}).pkrSeatStackLedger;if(l)setLedger(l)},[]);
@@ -130,7 +131,7 @@ export default function MemberLiveTable({token}:{token:string}){
  useEffect(()=>{const t=setInterval(()=>{if(document.visibilityState==='visible')setNow(Date.now())},1000);return()=>clearInterval(t)},[]);
  const good=status==='ok',age=last?Math.max(0,Math.floor((now-last)/1000)):0;
  const back=()=>{window.location.assign('/dashboard')};
- if(!data)return <main className="pkr-member-live pkr-member-live-empty" data-testid="pkr-member-live"><img src="/brand/pkr-powerplay-logo.svg" alt="PKR Power Play"/><h1>{status==='denied'?'Table unavailable':status==='loading'?'Opening live table':'Connecting to the table'}</h1><p role="status">{status==='denied'?'Check your private club access or ask your host for the current game link.':status==='loading'?'Loading the saved game records…':'The live records could not be loaded. No balances have been changed.'}</p><button type="button" onClick={()=>refreshRef.current()}>Refresh table</button><button type="button" onClick={back}>Back to club</button></main>;
+ if(!data)return <main className="pkr-member-live pkr-member-live-empty v5-owned-member-live" data-pkr-v5-owned="member-live" data-testid="pkr-member-live"><img src="/brand/pkr-powerplay-logo.svg" alt="PKR Power Play"/><h1>{status==='denied'?'Table unavailable':status==='loading'?'Opening live table':'Connecting to the table'}</h1><p role="status">{status==='denied'?'Check your private club access or ask your host for the current game link.':status==='loading'?'Loading the saved game records…':'The live records could not be loaded. No balances have been changed.'}</p><button type="button" onClick={()=>refreshRef.current()}>Refresh table</button><button type="button" onClick={back}>Back to club</button></main>;
  const g=data.game,settled=g.status==='settled',rails=seatRails(g.seats),seated=data.players.filter(p=>p.seat_number!==null);
  const active=seated.filter(p=>seatAmounts(p,data.buyInAmt).status==='inplay').length;
  const bankCents=cents(data.buyInAmt)?data.buyInAmt:info?.game.buy_in;
@@ -138,30 +139,36 @@ export default function MemberLiveTable({token}:{token:string}){
  const resultToken=info?.game.status==='settled'?info.game.results_token:g.results_token;
  const stackRows=chipRows(info,data,ledger);
  const seat=(n:number)=><MemberSeat key={n} number={n} player={seated.find(p=>p.seat_number===n)} info={info} bank={bankCents} stack={stackRows['seat'+n]}/>;
- return <main className="pkr-member-live" data-testid="pkr-member-live" data-table-view={view}>
+ return <main className="pkr-member-live v5-owned-member-live" data-pkr-v5-owned="member-live" data-testid="pkr-member-live" data-table-view={view}>
   <Script src="/seat-stack-ledger.js" strategy="afterInteractive" onReady={readLedger}/>
-  <header className="pkr-member-live-top">
-   <button type="button" className="pkr-member-back" aria-label="Back to club" onClick={back}>‹</button>
-   <img className="pkr-member-brand" src="/brand/pkr-powerplay-icon-v3.svg" alt="PKR" width={32} height={32}/>
-   <div className="pkr-member-game-title"><h1>{name}</h1><span>{active} active · {seated.length} seated</span></div>
-   <NotificationCentre placement="inline"/>
-  </header>
-  <div className="pkr-member-live-toolbar">
-   <span className={'pkr-member-connection '+(good?'connected':'stale')} role="status"><i/>{settled?'Game settled':g.status==='cancelled'?'Cancelled':good?'Live · '+age+'s ago':status==='unavailable'?'Connection lost · last saved view':'Reconnecting · last saved view'}</span>
-   <button type="button" aria-label="Refresh live table" onClick={()=>refreshRef.current()}><PkrGlyph name="refresh" size={16}/><span>Refresh</span></button>
-  </div>
-  <section className="pkr-member-bank" aria-label="Saved game bank">
-   {([{l:'Buy-ins',v:data.totalIn,m:'buyins',tone:'in'},{l:'Cashed out',v:data.totalOut,m:'cashouts',tone:'out'},{l:'Bank remaining',v:data.bank,m:'bank',tone:'bank'}] as const).map(x=><RecordMetric key={x.m} className={'pkr-member-bank-metric '+x.tone} request={{kind:'live-money',title:x.l,publicToken:token,measure:x.m}}><span className="pkr-member-bank-label"><i aria-hidden="true"/>{x.l}</span><strong>{fmt(x.v)}</strong></RecordMetric>)}
-  </section>
-  <div className="pkr-member-view-controls"><span>Read-only table</span><div role="group" aria-label="Table layout">{(['auto','full','compact'] as const).map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</div></div>
-  {!good&&<p className="pkr-member-stale">Showing the last confirmed game records. Refresh to check current amounts.</p>}
-  <section className="pkr-member-table-stage" aria-label={g.seats+'-seat live poker table'}>
-   <div className="pkr-member-table-north">{seat(rails.north)}</div>
-   <div className="pkr-member-table-west">{rails.west.map(seat)}</div>
-   <div id="liveTableFelt" className="pkr-member-felt"><div className="pkr-member-felt-content"><PkrGlyph name="spade" size={27}/><strong>{name}</strong><span>{active} active · {seated.length} seated</span></div></div>
-   <div className="pkr-member-table-east">{rails.east.map(seat)}</div>
-   <div className="pkr-member-table-south">{seat(rails.south)}</div>
-  </section>
+  <button type="button" className="v5-back" aria-label="Back to club" onClick={back}>‹ Back to club</button>
+  <header className="pkr-member-live-top v5-title"><div className="pkr-member-game-title"><span className="eyebrow">PRIVATE TABLE · SAVED GAME</span><h1>{name}</h1><p>{info?.game.format||'Poker'} · {active} active players · {g.status}</p></div><div className="head-actions"><NotificationCentre placement="inline"/><button type="button" className="btn" onClick={()=>setSection('devices')}><PkrGlyph name="settings" size={17}/> Devices</button></div></header>
+  <div className="pkr-member-live-toolbar v5-status-strip"><span className={'pkr-member-connection '+(good?'connected':'stale')} role="status"><i/>{settled?'Game settled':g.status==='cancelled'?'Cancelled':good?'Live · '+age+'s ago':status==='unavailable'?'Connection lost · last saved view':'Reconnecting · last saved view'}</span><button type="button" className="btn" aria-label="Refresh live table" onClick={()=>refreshRef.current()}><PkrGlyph name="refresh" size={16}/> Refresh</button></div>
+  <nav className="live-tabs" aria-label="Live table sections">{(['table','players','activity','devices'] as const).map(v=><button type="button" key={v} aria-current={section===v?'page':undefined} onClick={()=>setSection(v)}>{v.charAt(0).toUpperCase()+v.slice(1)}</button>)}</nav>
+  {!good&&<p className="pkr-member-stale" role="status">Showing the last confirmed game records. Refresh to check current amounts.</p>}
+  {section==='table'&&<div className="v5-live-grid">
+   <section className="v5-live-board" aria-label={g.seats+'-seat live poker table'}>
+    <div className="v5-board-head"><span className="live">{g.status==='active'?'Live':g.status}</span><span>{Number.isSafeInteger(info?.game.current_hand_no)?'HAND '+info?.game.current_hand_no:'HAND NOT VERIFIED'}</span></div>
+    <div className="pkr-member-table-stage">
+     <div className="pkr-member-table-north">{seat(rails.north)}</div>
+     <div className="pkr-member-table-west">{rails.west.map(seat)}</div>
+     <div id="liveTableFelt" className="pkr-member-felt v5-felt"><div className="felt-ring"/><div className="pkr-member-felt-content felt-copy"><PkrGlyph name="spade" size={35}/><span>TABLE BANK</span><strong>{fmt(data.bank)}</strong><small>Recorded balance</small></div></div>
+     <div className="pkr-member-table-east">{rails.east.map(seat)}</div>
+     <div className="pkr-member-table-south">{seat(rails.south)}</div>
+    </div>
+    <div className="v5-board-footer"><span><PkrGlyph name="users" size={16}/> {seated.length}/{g.seats} seated</span><span><PkrGlyph name="shield" size={16}/> {good?'Last confirmed records':'Connection needs review'}</span></div>
+   </section>
+   <aside className="v5-live-side">
+    <section className="v5-panel pkr-member-bank" aria-label="Saved game bank"><header><h2>Bank reconciliation</h2><p>Recorded amounts, not a payment instruction</p></header>
+     <div className="v5-bank"><span>Expected bank</span><strong>{fmt(data.bank)}</strong></div>
+     {([{l:'Total buy-ins',v:data.totalIn,m:'buyins',tone:'in'},{l:'Total cash-outs',v:data.totalOut,m:'cashouts',tone:'out'},{l:'Bank remaining',v:data.bank,m:'bank',tone:'bank'}] as const).map(x=><RecordMetric bare key={x.m} className={'pkr-member-bank-metric '+x.tone} request={{kind:'live-money',title:x.l,publicToken:token,measure:x.m}}><span>{x.l}</span><strong>{fmt(x.v)}</strong><PkrGlyph name="chevron-right" size={15}/></RecordMetric>)}
+    </section>
+    <section className="v5-panel"><h2>Table display</h2><p>Read-only view. The host controls the game.</p><div className="pkr-member-view-controls" role="group" aria-label="Table layout">{(['auto','full','compact'] as const).map(v=><button type="button" key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v.charAt(0).toUpperCase()+v.slice(1)}</button>)}</div></section>
+   </aside>
+  </div>}
+  {section==='players'&&<section aria-label="Seated players"><header className="section-heading"><h2>Seated players</h2><p>{seated.length} records</p></header><div className="v5-player-list">{seated.slice().sort((a,b)=>(a.seat_number||0)-(b.seat_number||0)).map(p=>seat(p.seat_number!))}{!seated.length&&<p>No saved seats.</p>}</div></section>}
+  {section==='activity'&&<section aria-label="Game activity"><header className="section-heading"><h2>Game activity</h2><p>Authorised saved hand history</p></header>{!info?.hands?<p>Hand history is not available in this view.</p>:info.hands.length?<div className="v5-log">{info.hands.map(h=><div className="v5-log-row" key={h.id}><span className="v5-log-icon"><PkrGlyph name="cards" size={19}/></span><strong>Hand {h.hand_no}</strong><small>{h.voided?'Voided saved hand':'Saved hand record'}</small></div>)}</div>:<p>No saved hands are available.</p>}</section>}
+  {section==='devices'&&<section className="v5-panel" aria-label="Devices and recovery"><h2>Devices &amp; recovery</h2><p>Read-only connection information for this device</p><div className="v5-kv"><span>Connection</span><strong>{good?'Connected':'Review required'}</strong><span>Last confirmed update</span><strong>{last?new Date(last).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',second:'2-digit'}):'Not verified'}</strong><span>Host device</span><strong>Not disclosed in player view</strong></div><button type="button" className="btn" onClick={()=>refreshRef.current()}>Refresh table</button><p>Only an authorised host can manage device handover and recovery.</p></section>}
   {info?.game.hand_tracking===1&&<p className="pkr-member-explainer">Chip figures use saved hand records when they reconcile. Last chip check {new Date(info.asOf).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',second:'2-digit'})}. Ask the host to confirm physical stacks if unverified.</p>}
   {data.players.some(p=>p.seat_number===null)&&<section className="pkr-member-unseated"><h2>Unseated records</h2>{data.players.filter(p=>p.seat_number===null).map((p,i)=><div key={i}><span>{p.display_name}</span><strong>{money(seatAmounts(p,bankCents).invested)} in</strong></div>)}</section>}
   <footer className="pkr-member-live-footer"><span>{fmtDate(g.scheduled_at)}{g.location?' · '+g.location:''}</span><div><a href="/dashboard">Club home</a>{settled&&resultToken?<a href={'/games/results/'+encodeURIComponent(resultToken)}>View results</a>:settled?<a href={'/games/'+encodeURIComponent(g.id)}>View saved game</a>:null}</div></footer>
