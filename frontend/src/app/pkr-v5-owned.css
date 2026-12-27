@@ -1,7 +1,7 @@
 /* PKR CANONICAL V5 OWNED SURFACE */
 /* PKR EXCLUSIVE PAINT COMPILED — exact reference tokens, never recolour. */
 /* Approved pkr-powerplay-experience-v5(1).html SHA-256 470bd920268f20cb79681223c783eaccedc6d3366a79a377b2b6c0d263d981cf. */
-.v5-owned-home{--bg:#0b0d14;--nav:#0e1420;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--accent:#c7ff3a;--active:#c7ff3a;--onaccent:#0b0d14;--gain:#47d6a1;--loss:#ff837d;--warn:#f0c58a;--blue:#47b9ff;--hover:#202e43;--font:Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--r:14px;color-scheme:dark;display:flex;flex-direction:column;gap:26px;max-width:1440px;margin:0 auto;padding:34px 35px 48px;min-width:0;font:14px/1.5 var(--font);background:var(--bg);color:var(--ink)}
+.v5-owned-home{--bg:#0b0d14;--nav:#0e1420;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--accent:#c7ff3a;--active:#c7ff3a;--onaccent:#0b0d14;--gain:#47d6a1;--loss:#ff837d;--warn:#f0c58a;--blue:#47b9ff;--hover:#202e43;--font:Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--r:14px;color-scheme:dark;display:grid;gap:26px;max-width:1440px;margin:0 auto;padding:34px 35px 48px;min-width:0;font:14px/1.5 var(--font);background:var(--bg);color:var(--ink)}
 html[data-pkr-personal-theme="light"] .v5-owned-home{--bg:#f5f3ec;--nav:#fff;--panel:#fff;--raised:#e9edf4;--line:#d1d9e5;--ink:#122039;--muted:#465b77;--dim:#596b85;--active:#334155;--gain:#097647;--loss:#b92740;--warn:#85510e;--blue:#1164ac;--hover:#e9edf4;color-scheme:light}
 .v5-owned-home,.v5-owned-home *,.v5-owned-home *::before,.v5-owned-home *::after{box-sizing:border-box}
 .v5-owned-home h1,.v5-owned-home h2,.v5-owned-home h3,.v5-owned-home p{margin:0}
@@ -27,7 +27,7 @@ html[data-pkr-personal-theme="light"] .v5-owned-home{--bg:#f5f3ec;--nav:#fff;--p
 .v5-owned-home .section-heading p{font-size:12px;margin-top:4px;color:var(--muted)}
 .v5-owned-home .section{min-width:0}
 .v5-owned-home .home-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(255px,.85fr);gap:21px;align-items:stretch}
-.v5-owned-home .hero{position:relative;overflow:hidden;isolation:isolate;border:1px solid #34466a;background:radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%);color:#f5f5ef;border-radius:17px;min-width:0;min-height:301px;padding:24px;display:flex;flex-direction:column;justify-content:space-between}
+.v5-owned-home .hero{position:relative;overflow:hidden;isolation:isolate;border:1px solid #34466a;background:#18243a radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%);color:#f5f5ef;border-radius:17px;min-width:0;min-height:301px;padding:24px;display:flex;flex-direction:column;justify-content:space-between}
 .v5-owned-home .hero:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(120deg,transparent 0,transparent 25px,#c7ff3a04 26px,transparent 27px);z-index:-1}
 .v5-owned-home .hero-inner{position:relative;z-index:2;max-width:61%}
 .v5-owned-home .hero-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:11px;color:#c6d3e7}
@@ -55,6 +55,8 @@ html[data-pkr-personal-theme="light"] .v5-owned-home{--bg:#f5f3ec;--nav:#fff;--p
 .v5-owned-home .queue-row strong{font-size:13px;line-height:1.25;font-weight:620}
 .v5-owned-home .queue-row small{font-size:11px;line-height:1.4}
 .v5-owned-home .queue-row>svg{width:16px;color:var(--muted)}
+.v5-owned-home .queue-row:hover strong{color:var(--active)}
+.v5-owned-home .btn:hover{background:var(--hover)}
 .v5-owned-home .summary-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:19px 0;border-block:1px solid var(--line);gap:0}
 .v5-owned-home .stat{padding:0 20px;border-right:1px solid var(--line);min-width:0;display:grid;gap:5px;text-align:left}
 .v5-owned-home .stat:first-child{padding-left:0}
@@ -160,3 +162,5 @@ html[data-pkr-personal-theme="light"] .v5-owned-home{--bg:#f5f3ec;--nav:#fff;--p
  .v5-owned-home .record-row .row-tail small{font-size:10px}
  .v5-owned-home .record-row>.ico{width:12px;height:12px}
 }
+
+@media(prefers-reduced-motion:reduce){.v5-owned-home,.v5-owned-home *,.v5-owned-home *::before,.v5-owned-home *::after{scroll-behavior:auto;transition:none;animation:none}}

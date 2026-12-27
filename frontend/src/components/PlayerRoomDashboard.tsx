@@ -2,7 +2,7 @@
 
 import {useEffect,useMemo,useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {api,fmt,fmtDate,fmtSign,type Event,type Game,type LeaderboardEntry} from '@/lib/api';
+import {api,fmt,fmtDate,fmtSign,type Event,type Game,type GameDetail,type LeaderboardEntry} from '@/lib/api';
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '@/lib/room-payment-schedule';
 import PlayerGameNightAccess from './PlayerGameNightAccess';
@@ -106,6 +106,22 @@ export default function PlayerRoomDashboard({
   }),[currentGames]);
   const next=upcoming[0]||null;
   const live=!!next&&isLiveGame(next);
+  const [liveSnapshot,setLiveSnapshot]=useState<{scope:string;detail:GameDetail}|null>(null);
+  const liveScope=room.id+':'+(memberId||'')+':'+(next?.id||'');
+  useEffect(()=>{
+    let active=true;setLiveSnapshot(null);
+    if(!next||!live||!memberId||paymentsOnly)return;
+    const refresh=()=>api.games.get(next.id).then(detail=>{
+      if(!active)return;
+      if(detail.id!==next.id||detail.event_id!==room.id||!isLiveGame(detail)||!Array.isArray(detail.players))throw Error('Live record does not match the selected club');
+      setLiveSnapshot({scope:liveScope,detail});
+    }).catch(()=>{if(active)setLiveSnapshot(null);});
+    void refresh();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},30000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[liveScope,live,paymentsOnly,gameRefresh]);
+  const liveDetail=liveSnapshot?.scope===liveScope&&live?liveSnapshot.detail:null;
+  const liveSeats=liveDetail?liveDetail.players.filter(p=>Number.isInteger(p.seat_number)&&Number(p.seat_number)>0).length:null;
+  const liveBuyins=liveDetail&&liveDetail.players.length&&liveDetail.players.every(p=>Number.isSafeInteger(p.buy_in_total)&&Number(p.buy_in_total)>=0)?liveDetail.players.reduce((n,p)=>n+Number(p.buy_in_total),0):null;
   const settled=useMemo(()=>[...new Map([...history,...currentGames].filter(game=>game.event_id===room.id)
     .map(game=>[game.id,game])).values()].filter(game=>game.status==='settled')
     .sort((a,b)=>b.scheduled_at-a.scheduled_at),[history,currentGames,room.id]);
@@ -154,7 +170,7 @@ export default function PlayerRoomDashboard({
     ?'/games/live/'+encodeURIComponent(next.live_token)
     :'/games/'+encodeURIComponent(next.id));};
 
-  const approvedHome=<PrivateClubPlayerHome room={room} next={next} upcoming={upcoming.filter(g=>g.id!==next?.id&&!isLiveGame(g))} history={settled} onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))} paymentLabel={memberId&&ledger?outstandingAmount(owedCents):'—'} paymentCaption={ledgerError?'Records unavailable':!ledger?'Checking records…':paymentsIncomplete?'Partial history — review records':'Your outstanding payments'} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
+  const approvedHome=<PrivateClubPlayerHome room={room} next={next} liveSeats={liveSeats} liveBuyins={Number.isSafeInteger(liveBuyins)?fmt(liveBuyins as number):undefined} upcoming={upcoming.filter(g=>g.id!==next?.id&&!isLiveGame(g))} history={settled} onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))} paymentLabel={memberId&&ledger?outstandingAmount(owedCents):'—'} paymentCaption={ledgerError?'Records unavailable':!ledger?'Checking records…':paymentsIncomplete?'Partial history — review records':'Your outstanding payments'} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
       onGame={()=>next?openGame(next):goTab('games')} onLive={goLive} onRsvp={goRsvp}
       onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))} onGames={()=>goTab('games')} onRefresh={()=>setGameRefresh(value=>value+1)}
       onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')}/>;

@@ -182,7 +182,7 @@ export default function AccountSettings(){
      {user?.plan&&<span className="pkr-account-plan">{billingAccessLabel(user)}</span>}
      {(user?.billing_portal_available||user?.has_payment)&&
        <button type="button" className="pkr-primary-outline" disabled={busy} onClick={()=>void managePlan()}>Billing, invoices & cancellation ↗</button>}
-     <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard#pkr-rooms')}>My poker clubs ↗</button>
+     <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard?home=full#pkr-rooms')}>My poker clubs ↗</button>
      <a className="pkr-primary-outline" href="/support">Subscription &amp; account help ↗</a>
      {(user?.billing_portal_available||user?.has_payment)&&<p>View subscription invoices, payment details and cancellation options securely through Stripe. For a failed renewal, use billing management rather than starting another subscription.</p>}
     </div>
@@ -199,12 +199,12 @@ export default function AccountSettings(){
     <section id="settings-panel-appearance" className="pkr-settings-area" hidden={area!=='appearance'} aria-label="Appearance and club preferences">
      <header className="pkr-settings-area-heading"><h2>Appearance &amp; club</h2><p>Set your display mode and club dashboard preferences.</p></header>
    <PersonalAppearanceSettings/>
-   {canManage&&<section id="pkr-account-home-display" className="pkr-primary-panel pkr-account-appearance" data-testid="host-home-settings">
+   {selected&&<section id="pkr-account-home-display" className="pkr-primary-panel pkr-account-appearance" data-testid={canManage?'host-home-settings':'player-home-settings'}>
     <h2>Home layout</h2>
     <PersonalHomeViewSettings/>
-    <div className="pkr-account-actions pkr-account-preview-action">
+    {canManage&&<div className="pkr-account-actions pkr-account-preview-action">
      <button type="button" className="pkr-primary-outline" onClick={()=>router.push('/dashboard?view=player&room='+encodeURIComponent(selected))}>Preview the player experience</button>
-    </div>
+    </div>}
    </section>}
    <section id="pkr-account-room-appearance" className="pkr-primary-panel pkr-account-appearance">
     <h2>Club dashboard layout</h2>

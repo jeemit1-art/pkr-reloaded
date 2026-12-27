@@ -556,12 +556,12 @@ function DashboardInner() {
         )}
         {!focused&&featuredRoom&&user&&!previewPlayer&&loadedFeaturedRoom.current===featuredRoom.id&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
         {featuredRoom&&(featuredRoom.role==='member'||previewPlayer
-          ?<PlayerRoomDashboard focused={focused} room={featuredRoom} games={featuredGames} history={featuredHistory}
-            leaders={featuredLeaders} memberId={user?.id} memberName={user?.name}/>
-          :<RoomDashboardDual
-          room={featuredRoom} rooms={activeRooms} games={featuredGames} homeMode={homeMode} onHomeModeChange={changeHomeMode}
+          ?<PlayerRoomDashboard key={featuredRoom.id+':player'} focused={focused} room={featuredRoom} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)}
+            leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]} memberId={user?.id} memberName={user?.name}/>
+          :<RoomDashboardDual key={featuredRoom.id+':host'}
+          room={featuredRoom} rooms={activeRooms} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} homeMode={homeMode} onHomeModeChange={changeHomeMode}
           pendingApprovals={pendingByRoom[featuredRoom.id]} onApprovals={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=requests')}
-          history={featuredHistory} members={featuredMembers} leaders={featuredLeaders}
+          history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)} members={loadedFeaturedRoom.current===featuredRoom.id?featuredMembers:[]} leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]}
           viewerIsHost={featuredRoom.role==='host'}
           viewerCanManageGames={featuredRoom.role==='host'||featuredRoom.role==='cohost'}
           userName={user?.name} viewerId={user?.id}

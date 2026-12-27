@@ -1,4 +1,5 @@
 'use strict';
+const {openCompleteOverview}=require('./v5-home-navigation.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const {BASE,API,FIXED_TIME,room,user,initialStorage,createFixture,upcoming,settled,liveGame,transfersFor}=require('../scripts/launch-fixture.cjs');
 const wait=(p,ms=10000)=>p.waitFor({state:'visible',timeout:ms});
@@ -41,7 +42,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
   const page=await ctx.newPage();page.setDefaultTimeout(10000);await page.clock.setFixedTime(new Date(FIXED_TIME));
   async function geometry(){const metrics=await page.evaluate(()=>Array.from(document.querySelectorAll('.pkr-smart')).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({w:e.clientWidth,scroll:e.scrollWidth})));assert(metrics.length);for(const m of metrics)assert(m.scroll<=m.w+5,JSON.stringify(m));}
   try{
-   await page.goto(BASE+'/dashboard?home=night');const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
+   await page.goto(BASE+'/dashboard?home=night');await wait(page.getByTestId('private-club-host-home'));await openCompleteOverview(page);const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
    const shortcut=page.getByRole('navigation',{name:'Host workspace shortcuts'});
    await wait(shortcut);await shortcut.getByRole('button',{name:'Host action centre',exact:true}).click();
    await wait(assistant.getByRole('button',{name:'Hide actions'}));await assistant.getByRole('button',{name:'Hide actions'}).click();
@@ -85,7 +86,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
     await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await wait(sync.getByText('Recovery needed',{exact:true}));
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));await wait(sync.getByText('No queued changes',{exact:true}));live=false;
    }
-   fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
+   fixture.state.role='member';await page.goto(BASE+'/dashboard?home=night');await wait(page.getByTestId('private-club-player-home'));await openCompleteOverview(page);const personal=page.getByTestId('my-session-record');await wait(personal);await wait(personal.getByText('Assigned seat',{exact:true}));await geometry();
    const performance=page.getByRole('region',{name:'My game performance'});await performance.getByRole('button',{name:'Explore results'}).click();await wait(performance.getByText('Verified games'));assert.equal(await performance.locator('.pkr-smart-record-row').count(),5);await performance.getByRole('button',{name:'Last 10 games'}).click();await wait(performance.locator('.pkr-smart-record-row').nth(9));assert.equal(await performance.locator('.pkr-smart-record-row').count(),10);await geometry();
    await page.goto(BASE+'/events/'+room.id+'?tab=games');await wait(page.getByTestId('private-club-games'));assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0);
    assert.equal(await page.locator('#pkr-host-tools-disclosure').count(),0,'Member must not receive host-only controls');

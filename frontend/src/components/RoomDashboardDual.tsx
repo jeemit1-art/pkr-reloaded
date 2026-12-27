@@ -263,6 +263,7 @@ export default function RoomDashboardDual({
         });
       }}><PkrGlyph name="check" size={18}/> Host action centre</button>
       <button className="pkr-smart-button" type="button" onClick={()=>router.push('/events/'+encodeURIComponent(room.id)+'?tab=games#pkr-host-tools')}><PkrGlyph name="table" size={18}/> Hosting tools</button>
+      <button className="pkr-smart-button" type="button" disabled={refreshing} onClick={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}><PkrGlyph name="refresh" size={18}/> {refreshing?'Refreshing…':'Refresh club information'}</button>
     </nav>}
     {homeView==='night'&&<div>
       <PrivateClubHostHome room={room} featured={featured} active={!!active} pendingApprovals={pendingApprovals} onApprovals={onApprovals} totalBuyins={totalBuyins}

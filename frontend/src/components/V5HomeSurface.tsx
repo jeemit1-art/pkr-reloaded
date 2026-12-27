@@ -18,7 +18,7 @@ type QueueItem={title:string;detail:string;icon:IconName;run:()=>void;tone?:'war
 type Metric={label:string;value:ReactNode;detail:string;run:()=>void;record?:ComponentProps<typeof RecordMetric>['request']};
 export type V5HomeProps={
  roomName:string;role:'Host'|'Co-host'|'Player';game:Game|null;live:boolean;loading?:boolean;error?:string;
- headingAction:Action;primaryAction:Action;secondaryAction?:Action;heroTitle:string;heroSubtitle:string;heroStatus:string;heroMetrics?:Metric[];
+ headingAction:Action;primaryAction:Action;secondaryAction?:Action;heroTitle:string;heroSubtitle:string;heroStatus:string;heroMeta?:string;heroMetrics?:Metric[];
  queue:QueueItem[];metrics:Metric[];upcoming:Game[];history:Game[];onOpenRecord:(id:string)=>void;onCalendar:()=>void;onResults:()=>void;onRetry:()=>void;
 };
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
@@ -48,7 +48,7 @@ export default function V5HomeSurface(p:V5HomeProps){
   {p.error&&<div className="notice" role="alert"><span>{p.error}</span><Button action={{label:'Try again',run:p.onRetry}} kind="link"/></div>}
   <div className="home-grid v5-home-grid">
    <article className="hero v5-hero" data-pkr-workspace-feature="true" aria-label={p.game?'Next game details':'Next game'} aria-busy={p.loading}>
-    <div className="hero-inner v5-hero-inner"><div className="hero-head v5-hero-head"><span className={p.live?'live':'hero-state'}>{p.heroStatus}</span></div>
+    <div className="hero-inner v5-hero-inner"><div className="hero-head v5-hero-head"><span className={p.live?'live':'hero-state'}>{p.heroStatus}</span>{p.heroMeta&&<span>{p.heroMeta}</span>}</div>
      <h2 data-pkr-feature-title="true">{p.heroTitle}</h2><p className="hero-sub" data-pkr-feature-caption="true">{p.heroSubtitle}</p>
      {!!p.heroMetrics?.length&&<div className="hero-stats">{p.heroMetrics.map(m=><MetricButton key={m.label} metric={m} hero/>)}</div>}
     </div><TableArtwork/>

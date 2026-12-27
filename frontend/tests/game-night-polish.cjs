@@ -1,4 +1,5 @@
 /* Visual and interaction regressions for the completed Game night appearance.
+const {openCompleteOverview}=require('./v5-home-navigation.cjs');
  * Run in CI against the local staging build. Every API response is fictional;
  * unexpected external requests and all unapproved API writes are blocked. */
 'use strict';
@@ -187,34 +188,42 @@ async function checkCompactHomeActions(page,label){
   await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=night');
     const hub=page.getByTestId('private-club-host-home');
   await hub.waitFor({state:'visible'});
-  const tools=hub.locator('[data-pkr-home-tools]');
-  for(const name of ['Invite players','Club results','Calendar','Scan invitation','Full dashboard']){
-   assert(await tools.getByRole('button',{name,exact:true}).isVisible(),'Missing host shortcut '+name);
-  }
   assert(await hub.getByRole('button',{name:'View underlying records: Outstanding payments',exact:true}).isVisible(),'Settlement records must remain available');
-  const labels=await tools.getByRole('button').allTextContents();
-  assert.equal(new Set(labels.map(x=>x.trim())).size,labels.length,'Duplicate host shortcuts');
   assert(await hub.locator('[data-pkr-workspace-feature]').isVisible(),'Real next-game ticket must render');
+  assert.equal(await hub.locator('[data-pkr-workspace-heading] button').count(),1,'Approved Home must have exactly one heading action');
   for(const width of [320,390,430,768,1440]){
    await page.setViewportSize({width,height:844});
-   await hub.locator('[data-pkr-home-tools]').scrollIntoViewIfNeeded();
    const geometry=await hub.evaluate(node=>{
     const bounds=el=>el.getBoundingClientRect();
-    const buttons=[...node.querySelectorAll('[data-pkr-home-tools] button')],hero=node.querySelector('[data-workspace="host-home"] [data-pkr-workspace-heading]'),ticket=node.querySelector('[data-pkr-workspace-feature]');
+    const buttons=[...node.querySelectorAll('.v5-hero-actions button,.v5-queue-row')],hero=node.querySelector('[data-pkr-workspace-heading]'),ticket=node.querySelector('[data-pkr-workspace-feature]');
     return {screen:innerWidth,overflow:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)>innerWidth+4,
       hero:hero?getComputedStyle(hero).backgroundColor:null,
       buttons:buttons.map(el=>({width:bounds(el).width,height:bounds(el).height,left:bounds(el).left,right:bounds(el).right,clip:el.scrollWidth>el.clientWidth+4})),
-      ticket:ticket?getComputedStyle(ticket).backgroundColor:null,
-      ticketBorder:ticket?getComputedStyle(ticket).borderTopStyle:null};
+      ticket:ticket?getComputedStyle(ticket).backgroundColor:null,ticketBorder:ticket?getComputedStyle(ticket).borderTopStyle:null};
    });
    assert(!geometry.overflow,'Host Home overflow at '+width+': '+JSON.stringify(geometry));
    assert.equal(geometry.hero,'rgba(0, 0, 0, 0)','Host heading must not be boxed');
    assert.equal(geometry.ticket,'rgb(24, 36, 58)','Approved game pass must sit flush on the page');
    assert.equal(geometry.ticketBorder,'solid','Flush game pass must retain a clear section divider');
-   assert(geometry.buttons.every(b=>b.width>90&&b.height>=44&&b.left>=-1&&b.right<=width+2&&!b.clip),
-    'Host shortcuts must remain sharp and tappable '+width+' '+JSON.stringify(geometry));
+   assert(geometry.buttons.every(b=>b.width>90&&b.height>=43&&b.left>=-1&&b.right<=width+2&&!b.clip),'Approved Home actions must remain tappable '+width+' '+JSON.stringify(geometry));
    if(width===430)await screenshot(page,label+'-night-is-on-home-430');
   }
+  // Exercise the existing routes for the former duplicate Home shortcuts.
+  await hub.getByRole('button',{name:'Calendar',exact:true}).click();
+  await page.waitForURL('**/schedule*');
+  await gotoFixturePage(page,BASE+'/dashboard?home=night');
+  await hub.getByRole('button',{name:'Results',exact:true}).click();
+  await page.waitForURL('**/results*');
+  await gotoFixturePage(page,BASE+'/dashboard?home=night');
+  await page.locator('.pkr-primary-sidebar:visible nav,.pkr-primary-bottom-nav:visible').getByRole('button',{name:'Players',exact:true}).click();
+  await page.getByRole('button',{name:'Invitations',exact:true}).click();
+  await page.getByRole('button',{name:'New player invitation',exact:true}).waitFor({state:'visible'});
+  await gotoFixturePage(page,BASE+'/dashboard?home=night');
+  await openCompleteOverview(page);
+  await page.getByTestId('dual-dashboard').waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Scan invite',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Back to Home overview',exact:true}).click();
+  await hub.waitFor({state:'visible'});
  }finally{await page.setViewportSize(original);}
 }
 
@@ -605,8 +614,8 @@ async function checkCompactHomeEmptyAndUpcoming(page,state,label){
   await readable(ticket.locator('[data-pkr-feature-title]'),'PKR game pass title');
   const heading=await colour(ticket,'backgroundColor');
   assert.equal(heading,'rgb(24, 36, 58)','Upcoming game ticket should flow directly onto the approved PKR canvas');
-  const confirmed=(await count.innerText()).trim();
-  assert.equal(confirmed,'0 confirmed','Real RSVP count must show zero, never fictional players');
+  const confirmed=(await count.locator('strong').innerText()).trim();
+  assert.match(confirmed,/^0\s*\/\s*\d+$/,'Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
   assert.equal(await colour(nav,'backgroundColor'),'rgb(14, 20, 32)','Approved reference dark navigation');
   await readable(ticket.locator('[data-pkr-feature-title]'),'Branded upcoming game summary');

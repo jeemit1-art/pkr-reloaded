@@ -13,16 +13,17 @@ export default function PrivateClubHostHome(p:Props){
  const payment=p.paymentState==='ready'||p.paymentState==='partial'&&p.payments.length?p.paymentLabel:'—';
  const next=p.upcoming?.[0]||(!live&&!done?game:null);
  const queue:V5HomeProps['queue']=[];
- if(p.canInvite)queue.push({title:p.pendingApprovals===undefined?'Membership requests':p.pendingApprovals+' membership '+(p.pendingApprovals===1?'request':'requests'),detail:p.pendingApprovals===undefined?'Check pending approvals':p.pendingApprovals?'Review pending approvals':'Review membership',icon:'userplus',tone:'warn',run:p.onApprovals||p.onInvite});
+ if(p.canInvite&&typeof p.pendingApprovals==='number'&&p.pendingApprovals>0)queue.push({title:p.pendingApprovals+' membership '+(p.pendingApprovals===1?'request':'requests'),detail:'Review pending approvals',icon:'userplus',tone:'warn',run:p.onApprovals||p.onInvite});
  queue.push({title:payment!=='—'?payment+' outstanding':'Outstanding payments',detail:paymentCaption,icon:'wallet',tone:'pay',run:p.onPayments,label:'View underlying records: Outstanding payments'});
  if(game&&!done)queue.push({title:'Upcoming game RSVP',detail:ready?p.going.length+' confirmed · '+p.seated+' assigned':'Review attendance records',icon:'calendar',run:p.onRsvp});
  else queue.push({title:'Upcoming games',detail:'Check the club calendar',icon:'calendar',run:p.onCalendar});
  return <V5HomeSurface roomName={p.room.name} role={p.room.role==='cohost'?'Co-host':'Host'} game={game} live={live} loading={p.refreshing} error={p.refreshError}
   headingAction={p.canManageGames?{label:'Schedule game',icon:'plus',run:p.onSchedule}:{label:'View games',icon:'arrow',run:p.onRoom}}
-  primaryAction={{label:live?'Open live table':done?'View game results':game?'View game details':p.canManageGames?'Schedule game':'View calendar',icon:live?'cards':'calendar',run:game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar,disabled:!game&&p.refreshing}}
-  secondaryAction={game&&!done?{label:live?'Game details':'RSVPs & seats',run:live?()=>p.onOpenRecord?p.onOpenRecord(game.id):p.onRsvp():p.onRsvp}:undefined}
-  heroTitle={game?game.location?.trim()||p.room.name:p.refreshing?'Checking your schedule…':p.refreshError?'Schedule unavailable':'No game scheduled'}
-  heroSubtitle={game?live?'Table in progress':date(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'})+' · '+time(game.scheduled_at):'Schedule a game to invite your players.'}
+  primaryAction={{label:live?'Open live table':done?'View game results':game?'View game details':p.canManageGames?'Schedule game':'View calendar',icon:live?'arrow':'calendar',run:game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar,disabled:!game&&p.refreshing}}
+  secondaryAction={game&&!done?{label:live?'Game details':'RSVPs & seats',icon:'cards',run:live?()=>p.onOpenRecord?p.onOpenRecord(game.id):p.onRsvp():p.onRsvp}:undefined}
+  heroTitle={game?p.room.name:p.refreshing?'Checking your schedule…':p.refreshError?'Schedule unavailable':'No game scheduled'}
+  heroMeta={game?date(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'}):undefined}
+  heroSubtitle={game?(game.location?.trim()||p.room.name)+' · Scheduled '+time(game.scheduled_at):'Schedule a game to invite your players.'}
   heroStatus={live?'Live now':done?'Saved session':game?'Scheduled':'Your next poker night'}
   heroMetrics={game&&!done?[{label:live?'Players seated':'Confirmed RSVPs',value:ready?(live?p.seated:p.going.length)+' / '+game.seats:'—',detail:'',run:p.onRsvp,record:live?{kind:'players',title:'Seated players',gameId:game.id,filter:'seated'}:{kind:'rsvps',title:'Confirmed RSVPs',gameId:game.id,filter:'yes'}},{label:live?'Recorded buy-ins':'Table seats',value:live?p.totalBuyins!=null?fmt(p.totalBuyins):'—':game.seats,detail:'',run:p.onGame,record:live?{kind:'players',title:'Recorded buy-ins',gameId:game.id,measure:'buyins'}:{kind:'seats',title:'Table seats',gameId:game.id}}]:[]}
   queue={queue} metrics={[
