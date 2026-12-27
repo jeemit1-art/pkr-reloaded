@@ -44,7 +44,7 @@ export default function GamesArchive({roomId,completed,unfinished,onGame,onResul
  const pageCount=Math.max(1,Math.ceil(filtered.length/PAGE)),current=Math.min(page,pageCount-1);
  const shown=filtered.slice(current*PAGE,(current+1)*PAGE);
  const request=(title:string,games:Game[])=>({kind:'games' as const,title,roomId,gameIds:games.map(g=>g.id)});
- return <div className="pkr-ds-history" data-testid="games-history-workspace">
+ return <div className="pkr-ds-history v5-owned-archive" data-pkr-v5-owned="archive" data-testid="games-history-workspace">
   {compact&&<button type="button" className="pkr-ed-insights-toggle pkr-ed-link" aria-expanded={insights} onClick={()=>setInsights(v=>!v)}>{insights?'Hide attendance insights':'Show attendance insights'} <PkrGlyph name="chevron-right" size={17}/></button>}
   {insights&&<section className="pkr-ds-section pkr-ds-activity" aria-label="Club activity">
    <header className="pkr-ds-section-head"><div><h2>Club activity</h2><p>Attendance and activity from saved sessions, not estimates.</p></div></header>

@@ -66,7 +66,7 @@ export default function PrivateClubGamesLobby(p:Props){
    <header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{p.club}</div><h1>Games</h1><p>Live tables, upcoming nights and saved games.</p></div>{p.isHost&&<div className="head-actions">{btn('Schedule game',p.onSchedule,'primary','schedule')}</div>}</header>
    {p.navigation}
    {p.view==='current'&&<>
-    {featured?feature(featured):<section className="section"><h2>No upcoming games</h2><p className="empty">{p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}</p></section>}
+    {featured?feature(featured):<section className="section" data-pkr-empty-state="games" aria-label="No upcoming games"><h2>No upcoming games</h2><p className="empty">{p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}</p></section>}
     {featured&&!isLiveGame(featured)&&tools(featured,true)}
     {live.slice(1).map(g=>row(g))}
     <section className="section"><header className="section-heading"><div><h2>Upcoming sessions</h2><p>{scheduled.length} scheduled</p></div>{btn('Calendar',p.onCalendar,'link','schedule')}</header>

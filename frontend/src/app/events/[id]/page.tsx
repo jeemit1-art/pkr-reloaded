@@ -668,9 +668,28 @@ export default function EventPage() {
            <div className={ms.subpage+' v5-invite-centre'} data-member-section="invite" hidden={activeMemberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
             {isGroupOwner&&<section data-testid="member-invite" className={ms.section}>
-              <div className="v5-invite-intro"><div><span className="v5-eyebrow">Private club access</span><h2>Invite a new player</h2><p>Send a private invitation by WhatsApp or QR, then review their request to join.</p><WorkspaceAction kind="primary" icon="user-add" onClick={()=>setV5InviteOpen(true)}>New player invitation</WorkspaceAction></div><span className="v5-invite-emblem"><PkrGlyph name="qr" size={32}/></span></div>
-              {v5InviteOpen&&!phoneShare&&<AppDialog className="modal-overlay" aria-label="New player invitation" onDismiss={()=>{if(!phoneBusy)setV5InviteOpen(false)}} onClick={e=>{if(e.target===e.currentTarget&&!phoneBusy)setV5InviteOpen(false)}}><div className="modal-sheet v5-invite-sheet"><div className="v5-section-heading"><h2>New player invitation</h2><button type="button" className="v5-icon-btn" aria-label="Close invitation" disabled={phoneBusy} onClick={()=>setV5InviteOpen(false)}><PkrGlyph name="close"/></button></div>
-              <details className={ms.recovery}>
+              <div className="v5-invite-intro v5-owned-invite-intro" data-pkr-v5-owned="invite-intro"><div><span className="v5-eyebrow">Private club access</span><h2>Invite a new player</h2><p>Send a private invitation by WhatsApp or QR, then review their request to join.</p><button className="btn primary" type="button" onClick={()=>setV5InviteOpen(true)}><PkrGlyph name="user-add" size={17}/>New player invitation</button></div><span className="v5-invite-emblem" aria-hidden="true"><PkrGlyph name="qr" size={32}/></span></div>
+              {v5InviteOpen&&!phoneShare&&<AppDialog className="v5-owned-invite-dialog" data-pkr-v5-owned="invite-dialog" aria-label="New player invitation" onDismiss={()=>{if(!phoneBusy)setV5InviteOpen(false)}} onClick={e=>{if(e.target===e.currentTarget&&!phoneBusy)setV5InviteOpen(false)}}><div className="v5-invite-sheet v5-invite-drawer"><div className="v5-section-heading"><h2>New player invitation</h2><button type="button" className="v5-icon-btn" aria-label="Close invitation" disabled={phoneBusy} onClick={()=>setV5InviteOpen(false)}><PkrGlyph name="close"/></button></div>
+              
+              <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,marginBottom:15}}>
+                Create one private link for each player. Share by WhatsApp or QR, review their request in Approvals, then let them finish joining. A personal link is single-use; it does not verify phone ownership. Existing members should use recovery.
+              </p>
+              <div className={ms.inviteFields+' invite-form'}>
+                <label>Player name<input id="pkr-mobile-name" autoComplete="name" aria-label="Player name" value={phoneName} maxLength={60}
+                  onChange={e=>setPhoneName(e.target.value)} placeholder="Player name"
+                  className={ms.field}/></label>
+                <label>WhatsApp mobile number<input type="tel" inputMode="tel" autoComplete="tel" aria-label="WhatsApp mobile number" value={phoneNumber}
+                  onChange={e=>setPhoneNumber(e.target.value)} placeholder="WhatsApp mobile · 04xx xxx xxx or +61…"
+                  className={ms.field}/></label>
+                <label>Member role<select aria-label="Member role" value={phoneRole} onChange={e=>setPhoneRole(e.target.value as 'member'|'cohost')}
+                  className={ms.field}>
+                  <option value="member">Player / member</option><option value="cohost">Co-host</option>
+                </select></label>
+              </div>
+              <button type="button" className="btn primary" disabled={phoneBusy||!phoneName.trim()||!phoneNumber.trim()} onClick={()=>void inviteMobile()}><PkrGlyph name="qr" size={17}/>{phoneBusy?'Creating invite…':'Generate QR & WhatsApp invitation'}</button>
+              {phoneError&&<p role="alert" style={{fontSize:12,marginTop:12,color:'var(--amber)'}}>{phoneError}</p>}
+              <p className="invite-note">WhatsApp opens on your device; PKR does not automatically send messages to contacts.</p>
+              <details className="invite-recovery">
                 <summary style={{fontWeight:700,color:'var(--gold)',fontSize:13,cursor:'pointer'}}>
                   Existing player unable to log in?
                 </summary>
@@ -685,29 +704,9 @@ export default function EventPage() {
                   The player can also open the <a href="/mobile-login?help=recover" style={{color:'var(--gold)'}}>member recovery guide</a>.
                 </p>
               </details>
-              <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,marginBottom:15}}>
-                Create one private link for each player. Share by WhatsApp or QR, review their request in Approvals, then let them finish joining. A personal link is single-use; it does not verify phone ownership. Existing members should use recovery.
-              </p>
-              <div className={ms.inviteFields}>
-                <label>Player name<input id="pkr-mobile-name" autoComplete="name" aria-label="Player name" value={phoneName} maxLength={60}
-                  onChange={e=>setPhoneName(e.target.value)} placeholder="Player name"
-                  className={ms.field}/></label>
-                <label>WhatsApp mobile number<input type="tel" inputMode="tel" autoComplete="tel" aria-label="WhatsApp mobile number" value={phoneNumber}
-                  onChange={e=>setPhoneNumber(e.target.value)} placeholder="WhatsApp mobile · 04xx xxx xxx or +61…"
-                  className={ms.field}/></label>
-                <label>Member role<select aria-label="Member role" value={phoneRole} onChange={e=>setPhoneRole(e.target.value as 'member'|'cohost')}
-                  className={ms.field}>
-                  <option value="member">Player / member</option><option value="cohost">Co-host</option>
-                </select></label>
-              </div>
-              <div className={ms.actions}><WorkspaceAction kind="primary" icon="qr" disabled={phoneBusy||!phoneName.trim()||!phoneNumber.trim()} onClick={()=>void inviteMobile()}>
-                {phoneBusy?'Creating invite…':'Generate QR & WhatsApp invitation'}
-              </WorkspaceAction></div>
-              {phoneError&&<p role="alert" style={{fontSize:12,marginTop:12,color:'var(--amber)'}}>{phoneError}</p>}
-              <p className={ms.caption}>WhatsApp opens on your device; PKR does not automatically send messages to contacts.</p>
               </div></AppDialog>}
               </section>}
-              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><div><h2>Invitation activity</h2><p className={ms.caption}>{phoneContacts.length} saved contacts · {joinRequests.length} awaiting approval</p></div><label className="v5-invite-filter">Show<select aria-label="Filter invitation activity" value={v5InviteFilter} onChange={e=>setV5InviteFilter(e.target.value as 'all'|'active'|'closed')}><option value="all">All</option><option value="active">Needs attention</option><option value="closed">Closed</option></select></label></div>
+              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><div><h2>Invitation activity</h2><p className={ms.caption}>{phoneContacts.length} saved contacts · {joinRequests.length} awaiting approval</p></div><label className="v5-invite-filter v5-owned-invite-filter" data-pkr-v5-owned="invite-filter">Show<select aria-label="Filter invitation activity" value={v5InviteFilter} onChange={e=>setV5InviteFilter(e.target.value as 'all'|'active'|'closed')}><option value="all">All</option><option value="active">Needs attention</option><option value="closed">Closed</option></select></label></div>
               {phoneContacts.length>0?<div className={ms.contactList}>
                 {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Game invitations for existing members:
                   <select aria-label="Game to invite members to" value={selectedGameId||''}
@@ -850,11 +849,11 @@ export default function EventPage() {
            <div className={ms.subpage} data-member-section="roster" hidden={activeMemberSection!=='roster'}>
             <div id="pkr-members-roster" className="pkr-members-anchor" />
             {roomProfileError&&<p role="status" className="pkr-member-profile-notice">Player profile editing is currently unavailable: {roomProfileError}. Existing members and game records remain available.</p>}
-            <div className={ms.searchTools}>
-              <label htmlFor="pkr-member-search" className={ms.search} data-pkr-member-search="true"><span><PkrGlyph name="search"/></span>
+            <div className={ms.searchTools+' v5-owned-directory-tools'} data-pkr-v5-owned="directory-tools">
+              <label htmlFor="pkr-member-search" className={ms.search+' v5-directory-search'} data-pkr-member-search="true"><span><PkrGlyph name="search"/></span>
                 <input id="pkr-member-search" type="search" aria-label="Search members" placeholder="Search members…" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)}/>
               </label>
-              <div className={ms.filters} role="group" aria-label="Filter members by role">
+              <div className={ms.filters+' v5-directory-filters'} role="group" aria-label="Filter members by role">
                 {([['all','All'],['admins','Admins'],['players','Players']] as const).map(([key,label])=>
                   <button key={key} type="button" aria-pressed={memberFilter===key} onClick={()=>setMemberFilter(key)}>{label}</button>)}
               </div>
@@ -865,39 +864,31 @@ export default function EventPage() {
                 <div className="empty-state-text">No members yet. Use the invite button to add co-hosts or members.</div>
               </div>
             ) : (
-              <section className={ms.roster} data-testid="member-roster" aria-label="Club member directory"><div className={ms.sectionHead}><h2>Club members</h2><span className={ms.caption}>{visibleMembers.length} shown</span></div>
+              <section className={ms.roster+' v5-owned-directory'} data-pkr-v5-owned="directory" data-testid="member-roster" aria-label="Club member directory"><div className="directory-heading"><div><h2>Club members</h2><p>{visibleMembers.length} profiles · Select a player for details</p></div></div><div className="people-header" aria-hidden="true"><span>Player</span><span>Access</span><span>Games</span><span>All-time net</span><span/></div>
                 {visibleMembers.length===0&&<WorkspaceEmpty title="No matching members" description="Try another search or role filter." icon="search"/>}
                 {visibleMembers.map((m:any, i:number) => {
                   const profile=roomProfiles['member:'+m.id];
                   const expanded=expandedMemberId===m.id;
                   const canEdit=isHost||user?.id===m.id;
                   const canRemove=isGroupOwner&&m.role!=='host';
-                  const gamesPlayed=leaders.find((leader:any)=>leader.user_id===m.id)?.games_played;
-                  return <div key={m.id} className={ms.row} data-pkr-member-row="true">
-                    <div className={ms.avatar} data-pkr-member-avatar="true" aria-hidden="true">
-                      {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:
-                       profile?.avatar_emoji?<span>{profile.avatar_emoji}</span>:
-                       m.avatar_url?<img src={m.avatar_url} alt=""/>:
-                       <span>{(m.name||'?').trim().charAt(0).toUpperCase()}</span>}
-                    </div>
-                    <div className={ms.identity}>
-                      <button type="button" onClick={()=>router.push(profileHref(id,m.id,'players'))} className={ms.history} data-pkr-member-history="true" aria-label={'Open '+m.name+' player profile'}>
-                        <strong>{profile?.screen_name||m.name}</strong>
-                        {profile?.screen_name&&<small className="pkr-member-profile-identity">{m.name}</small>}
-                        <small className={ms.historyLabel}>Profile &amp; game history ›</small>
-                      </button>
-                      <div className={ms.facts}>
-                        <span className={ms.role} data-role={m.role||'member'}>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</span>
-                        {typeof gamesPlayed==='number'&&<span className={ms.caption}>{gamesPlayed} {gamesPlayed===1?'game':'games'}</span>}
-                      </div>
-                    </div>
-                    {(canEdit||canRemove||isGroupOwner||!!m.email)&&
-                      <button type="button" className={ms.more}
-                        aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i}
-                        onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
-                        {expanded?'Less':'Details'} <span aria-hidden="true">{expanded?'⌃':'⌄'}</span>
-                      </button>}
-                    {expanded&&<div id={'pkr-member-extra-'+i} className={ms.extra} data-pkr-member-extra="true">
+                  const leader=leaders.find((entry:LeaderboardEntry)=>entry.user_id===m.id);
+                  const gamesPlayed=Number.isSafeInteger(leader?.games_played)&&leader.games_played>=0?leader.games_played:null;
+                  const net=Number.isSafeInteger(leader?.total_net)?leader.total_net:null;
+                  return <div key={m.id} className={ms.row+' v5-person-row'} data-pkr-member-row="true">
+                    <button type="button" className={ms.history+' v5-person-id'} data-pkr-member-history="true" aria-label={'Open '+m.name+' player profile'} onClick={()=>router.push(profileHref(id,m.id,'players'))}>
+                     <span className={ms.avatar+' v5-person-avatar'} data-pkr-member-avatar="true" aria-hidden="true">
+                      {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:profile?.avatar_emoji?<span>{profile.avatar_emoji}</span>:m.avatar_url?<img src={m.avatar_url} alt=""/>:<span>{(m.name||'?').trim().charAt(0).toUpperCase()}</span>}
+                     </span>
+                     <span className="v5-person-copy"><strong>{profile?.screen_name||m.name}</strong>{profile?.screen_name&&<small className="pkr-member-profile-identity">{m.name}</small>}<small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</small></span>
+                    </button>
+                    <span className="v5-person-access">{m.role==='host'?'Club owner':m.role==='cohost'?'Club admin':'Member'}</span>
+                    <span className="v5-person-games">{gamesPlayed??'—'}</span>
+                    <span className="v5-person-net" data-tone={net===null?'neutral':net>0?'gain':net<0?'loss':'neutral'} aria-label={'All-time recorded net '+(net===null?'unavailable':fmtSign(net))}>{net===null?'—':fmtSign(net)}</span>
+                    {(canEdit||canRemove||isGroupOwner||!!m.email)?
+                      <button type="button" className={ms.more+' v5-person-more'} aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i} onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
+                        <span>{expanded?'Less':'Details'}</span><PkrGlyph name="chevron-right" size={15}/>
+                      </button>:<button className="v5-person-open" type="button" aria-label={'View '+m.name+' details'} onClick={()=>router.push(profileHref(id,m.id,'players'))}><PkrGlyph name="chevron-right" size={16}/></button>}
+                    {expanded&&<div id={'pkr-member-extra-'+i} className={ms.extra+' v5-person-extra'} data-pkr-member-extra="true">
                       {m.email&&<p className={ms.caption}>{m.email}</p>}
                       {isGroupOwner&&<div className={ms.notifications} aria-label={'Notification registration for '+m.name}>
                         <span className={ms.approved}><PkrGlyph name="shield-check" size={16}/> Approved member</span>
