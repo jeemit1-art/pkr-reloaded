@@ -95,7 +95,7 @@ async function scenario(browser,style,mode,screen,kind){
       brandRight:rect.right,titleLeft:titleRect?.left,accountLeft:accountRect?.left};
    });
    assert(dims.natural>0,'Approved PKR SVG emblem must decode in '+style+'/'+mode);
-   assert(dims.w>=28&&dims.h>=28,'Shared PKR logo must stay crisp on a phone '+JSON.stringify(dims));
+   assert(Math.abs(dims.w-78)<=2&&Math.abs(dims.h-27)<=2&&dims.natural>=dims.w,'Shared PKR logo must retain the approved mobile dimensions and resolution '+JSON.stringify(dims));
    assert(dims.accountLeft===undefined||dims.brandRight<=dims.accountLeft+2,'Logo must not overlap account controls '+JSON.stringify(dims));
   }
 

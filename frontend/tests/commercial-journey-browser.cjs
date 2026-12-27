@@ -60,6 +60,7 @@ async function run(engine,width,height){
   // Existing failed-renewal account retains its billing path even as a free-tier host.
   await settle();person={...person,plan:'trial',is_active:false};
   await visit('/account');
+  await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name:'Subscription',exact:true}).click();
   await page.getByRole('button',{name:/Billing, invoices & cancellation/}).waitFor();
   // Explicit intent can show a plan dialog but never opens checkout automatically.
   await settle();person={...person,has_payment:false,billing_portal_available:false,plan_expires_at:null};
@@ -72,6 +73,7 @@ async function run(engine,width,height){
   // Actual saved first room, no scheduled games; eligible free first game gets guide.
   await settle();person={...person,is_active:true,free_game_available:true};empty=true;
   await visit('/dashboard');
+  await require('./v5-home-navigation.cjs').openCompleteOverview(page);
   const guide=page.getByTestId('first-game-guide');
   await guide.getByRole('button',{name:'Schedule game'}).waitFor();
   assert.equal(await guide.getByRole('button',{name:'Invite players'}).count(),1);

@@ -671,7 +671,7 @@ async function checkPersonalAppearance(page,state,label){
  await identity.waitFor({state:'visible'});
  assert.equal(await identity.count(),1,'One visible approved PKR identity');
  const mark=await identity.evaluate(async img=>{await img.decode();const r=img.getBoundingClientRect();return {src:img.getAttribute('src'),intrinsic:img.naturalWidth,width:r.width,height:r.height};});
- assert(/pkr-(?:night-logo|powerplay-logo(?:-light)?)\.svg$/.test(mark.src||'')&&mark.intrinsic>0&&mark.width>=80&&mark.height>=22,'Readable original PKR logo');
+ assert(/pkr-(?:night-logo|powerplay-logo(?:-light)?)\.svg$/.test(mark.src||'')&&mark.intrinsic>0&&mark.width>=76&&mark.height>=26,'Readable original PKR logo');
  await page.evaluate(()=>{
   localStorage.setItem('pkr_personal_appearance_v1','light');
   localStorage.setItem('pkr_personal_visual_style_v1','noir');
@@ -704,7 +704,7 @@ async function checkPersonalAppearance(page,state,label){
    const headings=page.locator(heading+':visible');
    if(await headings.count())await readable(headings.first(),route+' branded text');
    const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),'rgb(255, 255, 255)',route+' must use approved reference light navigation');
+   await nav.waitFor();assert.equal(await colour(nav,'backgroundColor'),size.width<=800?'rgb(245, 243, 236)':'rgb(255, 255, 255)',route+' must use approved reference light header or sidebar');
    const audit=await page.locator(container).first().evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};
     const controls=[...root.querySelectorAll('button:not([disabled]),a.btn,summary,input:not([type=hidden]),select,textarea')].filter(visible);

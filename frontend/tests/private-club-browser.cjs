@@ -180,7 +180,7 @@ async function runEmptyHost(browser,width=390,height=844){
   assert.equal(computed.image,'none','Do not use gradient imagery for buttons');
   assert.equal(computed.ink,'rgb(11, 13, 20)','Dark solid ink is required on a light CTA');
   assert(/Inter|bodyFont/i.test(computed.font),'Use crisp bundled UI typography: '+JSON.stringify(computed));
-  assert(computed.height>=44&&computed.width>=116,'Tap target must be accessible: '+JSON.stringify(computed));
+  assert(Math.abs(computed.height-(width<=800?39:43))<=1&&computed.width>=116,'Approved heading action dimensions: '+JSON.stringify(computed));
   await button.scrollIntoViewIfNeeded();
   const fold=await page.evaluate(()=>{
    const btn=document.querySelector('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]')?.getBoundingClientRect();

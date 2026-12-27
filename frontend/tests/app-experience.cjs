@@ -343,7 +343,7 @@ async function run(){
     assert.equal(await page.locator('.pkr-event-tabs').count(),0,
       'Old nested sticky room tabs must be removed');
     await gotoFixturePage(page,BASE+'/events/test-room?tab=leaderboard',{waitUntil:'domcontentloaded'});
-    await page.locator('.pkr-standings-board').waitFor({state:'visible'});
+    await page.locator('[data-pkr-v5-owned="room-standings"]').waitFor({state:'visible'});
     await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
     await page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]').click();

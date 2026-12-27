@@ -114,9 +114,9 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
    assert(paint.expectedGradient.startsWith('radial-gradient('),id+' reference gradient probe must be valid');
    assert.equal(paint.ticketImage,paint.expectedGradient,id+' approved V5 hero background '+JSON.stringify(paint));
    assert(await page.locator('[data-workspace="host-home"] .v5-hero .v5-table-art').isVisible(),id+' approved original table illustration is required');
-   assert.equal(paint.nav,'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
+   assert.equal(paint.nav,size.width<=800?'rgb(11, 13, 20)':'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
    assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
-   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<1100?Math.abs(paint.navWidth-size.width)<=3:paint.navWidth>=160&&paint.navWidth<=320,id+' responsive navigation width');
+   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<=800?Math.abs(paint.navWidth-size.width)<=3:Math.abs(paint.navWidth-(size.width>=1600?238:size.width<=1100?190:218))<=2,id+' responsive navigation width');
  }
  if(/^(mobile|tablet|desktop)-(command-centre|live-dashboard)$/.test(id)){
   const layers=await page.locator('.pkr-dual-hero').evaluate(node=>['::before','::after'].map(p=>{
