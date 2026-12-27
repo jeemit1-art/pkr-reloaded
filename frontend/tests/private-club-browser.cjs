@@ -247,7 +247,7 @@ async function runCanonicalFromLegacyPreference(browser){
   });
   console.log('FLUSH_ACTUAL_BROWSER_DIAGNOSTICS',JSON.stringify(flushDiagnostic));
   assert.equal(colours.canvas,'rgb(245, 243, 236)','Editorial light canvas uses warm paper');
-  assert.equal(colours.nav,'rgb(17, 33, 59)','Light mode retains quiet charcoal navigation');
+  assert.equal(colours.nav,'rgb(255, 255, 255)','Approved V5 light-mode navigation uses opaque white');
   assert.equal(colours.hero,'rgba(0, 0, 0, 0)','Players content should sit directly on the warm canvas: '+JSON.stringify(colours));
   const player=page.locator('[data-pkr-member-row]').first();
   assert(await player.isVisible(),'At least one member card must render');

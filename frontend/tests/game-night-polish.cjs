@@ -431,8 +431,8 @@ async function checkPayments(page,state,label){
  const toReceive=totals.locator('.pkr-gn-payment-total.is-receive');
  assert.equal(await colour(toPay,'backgroundColor'),'rgba(0, 0, 0, 0)','Payable amount sits on the canvas');
  assert.equal(await colour(toReceive,'backgroundColor'),'rgba(0, 0, 0, 0)','Receivable amount sits on the canvas');
- assert.equal(await colour(toPay.locator('strong'),'color'),'rgb(255, 116, 104)','Payable amount retains loss colour');
- assert.equal(await colour(toReceive.locator('strong'),'color'),'rgb(42, 203, 145)','Receivable amount retains gain colour');
+ assert.equal(await colour(toPay.locator('strong'),'color'),'rgb(255, 131, 125)','Payable amount uses approved V5 loss colour');
+ assert.equal(await colour(toReceive.locator('strong'),'color'),'rgb(71, 214, 161)','Receivable amount uses approved V5 gain colour');
  await readable(toPay.locator('strong'),'Payable total');
  await readable(toReceive.locator('strong'),'Receivable total');
  const assertAmounts=async expected=>assert.deepEqual(await page.locator('.pkr-gn-payment-card .pkr-gn-payment-amount').allTextContents(),expected);
