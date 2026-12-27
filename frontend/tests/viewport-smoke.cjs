@@ -971,15 +971,16 @@ async function test(){
        await nav.getByRole('button',{name:'Players',exact:true}).click();
        await page.locator('[data-testid="private-club-players"]').waitFor({state:'visible'});
        if(size.width<=740){
+        await page.getByTestId('member-roster').waitFor({state:'visible'});
         const playerHero=await page.locator('[data-testid="private-club-players"]').evaluate(stage=>{
-         const title=stage.querySelector('h1'),count=stage.querySelector('[data-pkr-members-count]');
+         const title=stage.querySelector('h1'),roster=document.querySelector('[data-testid="member-roster"]'),count=roster?.querySelector('[data-pkr-members-count]');
          const r=stage.getBoundingClientRect();
          return {height:r.height,width:r.width,titleWidth:title?.getBoundingClientRect().width,
           titleRight:title?.getBoundingClientRect().right,stageRight:r.right,
-          title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent};
+          title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent,rows:roster?.querySelectorAll('[data-pkr-member-row]').length};
         });
         if(!playerHero||playerHero.height>350||playerHero.width<220||
-           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<(size.width<=360?28:29)||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
+           !playerHero.memberCount?.match(/^\d+ profiles\b/)||Number.parseInt(playerHero.memberCount,10)!==playerHero.rows||playerHero.title!=='Players'||playerHero.fontSize<(size.width<=360?28:29)||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
           errors.push(size.name+' Approved PKR Player hero collapsed: '+JSON.stringify(playerHero));
        }
 

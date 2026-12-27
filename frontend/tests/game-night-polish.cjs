@@ -324,10 +324,10 @@ async function checkPlayers(page,label){
  const brand=page.getByTestId('private-club-players');await brand.waitFor({state:'visible'});
  assert.equal(await colour(brand,'backgroundColor'),'rgba(0, 0, 0, 0)','Players heading must flow directly on the approved PKR canvas');
  assert.equal((await brand.locator('h1').innerText()).trim(),'Players');
- assert.equal((await brand.locator('[data-pkr-members-count] strong').innerText()).trim(),'4','Real member count from fixture is preserved');
- assert.match(await brand.locator('[data-pkr-members-count]').innerText(),/club members/);
  await readable(brand.locator('h1'),'PKR players heading');
  const roster=page.locator('[data-testid="member-roster"]');await roster.waitFor();
+ assert.match(await roster.locator('[data-pkr-members-count]').innerText(),/^4 profiles\b/,'Actual member count belongs to the V5 directory');
+ assert.equal(await roster.locator('[data-pkr-member-row]').count(),4,'All fixture members must remain visible');
  await page.getByRole('searchbox',{name:'Search members'}).fill('Jordan');
  await page.getByRole('group',{name:'Filter members by role'}).getByRole('button',{name:'Admins',exact:true}).click();
  await page.getByRole('heading',{name:'No matching members',exact:true}).waitFor();
@@ -500,6 +500,9 @@ async function checkFinancialIntegrityReview(page,state,label){
  state.integrityIssue=false;state.memberMode=false;
  await gotoFixturePage(page,BASE+'/payments?room='+room.id+'&paymentsScope=club');
  await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
+ const tools=page.locator('.v5-payment-tools-disclosure');
+ assert.equal(await tools.evaluate(el=>el.open),false,'Related payment tools start collapsed');
+ await tools.locator('summary').click();
  const toggle=page.getByRole('button',{name:/Saved game integrity review/});
  await toggle.waitFor({state:'visible'});
  assert.equal(await toggle.getAttribute('aria-expanded'),'false','Host audit is collapsed by default');
