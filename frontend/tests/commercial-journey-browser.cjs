@@ -8,6 +8,14 @@ async function run(engine,width,height){
  const browser=await engine.launch({headless:true});
  const ctx=await browser.newContext({viewport:{width,height},serviceWorkers:'block',locale:'en-AU',timezoneId:'Australia/Brisbane'});
  const fixture=createFixture(),errors=[],writes=[];
+ // Track fresh traffic, not the document's previously achieved networkidle
+ // lifecycle event. Client-side transitions can start new reads afterwards.
+ const pending=new Set();let lastTraffic=Date.now();
+ const tracked=req=>{const origin=new URL(req.url()).origin;return origin===BASE||origin===API;};
+ ctx.on('request',req=>{if(tracked(req)){pending.add(req);lastTraffic=Date.now();}});
+ const finished=req=>{if(pending.delete(req))lastTraffic=Date.now();};
+ ctx.on('requestfinished',finished);
+ ctx.on('requestfailed',finished);
  let person={...user,plan:'trial',is_active:false,has_payment:false,billing_portal_available:false,plan_expires_at:null},role='host',empty=false;
  let reads=0;
  await ctx.addInitScript(stored=>{for(const [k,v] of Object.entries(stored))localStorage.setItem(k,v);},{...initialStorage});
@@ -37,7 +45,23 @@ async function run(engine,width,height){
  // are pending can raise Load failed/access-control errors. Let each actual
  // screen settle before changing fixture state or navigating again. Retain
  // the existing zero page-error and no-billing-mutation assertions.
- const settle=()=>page.waitForLoadState('networkidle',{timeout:20000});
+ const settle=async()=>{
+  await page.waitForLoadState('domcontentloaded',{timeout:20000});
+  const deadline=Date.now()+20000;
+  // Require a continuous quiet window starting now, even on the same document.
+  lastTraffic=Date.now();
+  while(pending.size||Date.now()-lastTraffic<750){
+   if(Date.now()>deadline)throw Error('Navigation barrier timed out: '+[...pending].map(req=>req.method()+' '+new URL(req.url()).pathname).join(', '));
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }
+ };
+ const accountReady=async()=>{
+  const saved=page.getByTestId('pkr-room-appearance');
+  await saved.locator('button[aria-pressed="true"]').waitFor({state:'visible'});
+  assert.equal(await saved.getAttribute('data-room-id'),room.id,'Settings loaded the selected fictional club');
+  assert.equal(await saved.getByRole('alert').count(),0,'Saved club settings must load without errors');
+  await settle();
+ };
  const visit=async path=>{await settle();await page.goto(BASE+path,{waitUntil:'domcontentloaded'});};
  try{
   await visit('/dashboard?upgraded=1&keep=synthetic&room='+room.id);
@@ -45,8 +69,8 @@ async function run(engine,width,height){
   await notice.getByRole('heading',{name:'Subscription confirmation pending'}).waitFor();
   assert.equal(await notice.getByText('Your saved host access is active').count(),0);
   assert(reads>=2,'Return must read saved account');
-  person={...person,plan:'pro',is_active:true,has_payment:true,billing_portal_available:true,plan_expires_at:stamp+86400};
   await settle();
+  person={...person,plan:'pro',is_active:true,has_payment:true,billing_portal_available:true,plan_expires_at:stamp+86400};
   await notice.getByRole('button',{name:'Check saved status'}).click();
   await notice.getByRole('heading',{name:'Your saved host access is active'}).waitFor();
   await settle();
@@ -60,6 +84,7 @@ async function run(engine,width,height){
   // Existing failed-renewal account retains its billing path even as a free-tier host.
   await settle();person={...person,plan:'trial',is_active:false};
   await visit('/account');
+  await accountReady();
   await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name:'Subscription',exact:true}).click();
   await page.getByRole('button',{name:/Billing, invoices & cancellation/}).waitFor();
   // Explicit intent can show a plan dialog but never opens checkout automatically.
@@ -73,10 +98,13 @@ async function run(engine,width,height){
   // Actual saved first room, no scheduled games; eligible free first game gets guide.
   await settle();person={...person,is_active:true,free_game_available:true};empty=true;
   await visit('/dashboard');
-  await require('./v5-home-navigation.cjs').openCompleteOverview(page);
+  await page.getByTestId('private-club-host-home').waitFor({state:'visible'});
+  await settle();
+  await require('./v5-home-navigation.cjs').openCompleteOverview(page,{beforeLeavingAccount:accountReady});
   const guide=page.getByTestId('first-game-guide');
   await guide.getByRole('button',{name:'Schedule game'}).waitFor();
   assert.equal(await guide.getByRole('button',{name:'Invite players'}).count(),1);
+  await settle();
   await guide.getByRole('button',{name:'Invite players'}).click();
   await page.waitForURL('**/events/'+room.id+'?tab=members&view=invite');
   await settle();role='member';person={...person,is_active:false,free_game_available:false};
