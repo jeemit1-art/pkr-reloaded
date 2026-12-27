@@ -22,6 +22,7 @@ jobs:
           node frontend/scripts/prepare-cloudflare-production-review.cjs --self-test
           node frontend/scripts/compile-cloudflare-production-review.cjs --self-test
           python3 frontend/scripts/verify-cloudflare-production-output.py --self-test
+          node worker/scripts/review-cloudflare-production-rollback.cjs --self-test
       - name: Produce exact-source public-only review configuration
         run: |
           node frontend/scripts/prepare-cloudflare-production-review.cjs --review > "$RUNNER_TEMP/pkr-production-review.json"
