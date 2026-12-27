@@ -7,8 +7,9 @@ import {V5NativeIcon} from './V5Home';
 import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,nativeWebOrigin,nativeEnvironment} from './api';
 import type {Room,RoomMember} from './api';
-import {verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGames,personalResult,personalLedger,paymentStatus,paymentAction} from './records';
-import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction} from './records';
+import {verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger} from './records';
+import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction,ProfilePeriod} from './records';
+import {v5TrendGeometry} from './v5-performance';
 
 
 export function Panel({title,kicker,children}:React.PropsWithChildren<{title:string;kicker?:string}>){
@@ -102,12 +103,39 @@ export async function openWebWorkspace(roomId:string,gameId?:string){
  try{await Linking.openURL(url)}catch{Alert.alert('Could not open PKR','Open mypkr.app in your browser and sign in there.')}
 }
 
+
+function V5Performance({rows,complete,title,onRecords}:{rows:{game:SavedGame;player:SavedPlayer}[];complete:boolean;title:string;onRecords?:()=>void}){
+ const {s,palette}=useThemeStyles(styles),[measured,setMeasured]=useState(0);
+ const compact=measured<=480;
+ const graph=complete?v5TrendGeometry(rows.map(r=>({date:r.game.scheduled_at,net:r.player.net as number})),compact):null;
+ const scale=graph&&measured>0?measured/graph.width:0;
+ return <View style={s.performancePanel} testID="v5-native-performance"><V5Heading title={title} caption="Cumulative net · settled games only"/>
+  {!complete?<Small>Verify linked game records before comparing overall results.</Small>:!rows.length?<Small>No settled games in this period.</Small>:!graph?<Small>Performance totals cannot be verified.</Small>:<>
+   <View style={s.performanceTotal}><Text style={[s.performanceValue,{color:graph.net>0?palette.positive:graph.net<0?palette.negative:palette.ink}]}>{currency(graph.net,true)}</Text><Small>{graph.count} reconciled saved games</Small></View>
+   <View accessible accessibilityRole="image" accessibilityLabel={'Cumulative recorded net result '+currency(graph.net,true)+' across '+graph.count+' settled games. Individual values are in game history.'} onLayout={e=>setMeasured(e.nativeEvent.layout.width)} style={{width:'100%',height:scale?graph.height*scale:214,position:'relative'}}>
+    {scale>0&&<>
+     {graph.ticks.map(t=><React.Fragment key={t.value}><View style={{position:'absolute',top:t.y*scale,left:graph.left*scale,right:graph.right*scale,borderTopWidth:t.value===0?1.3:1,borderStyle:t.value===0?'dashed':'solid',borderColor:t.value===0?palette.muted:palette.line}}/><Text numberOfLines={1} adjustsFontSizeToFit style={{position:'absolute',textAlign:'right',left:0,width:(graph.left-9)*scale,top:t.y*scale-7*scale,fontSize:12*scale,color:palette.muted}}>{currency(t.value)}</Text></React.Fragment>)}
+     {/* Fill the same under-curve polygon using native pixel strips, then
+         draw the reference 2.6-unit trend and points on top. */}
+     {graph.points.slice(1).flatMap((b,i)=>{const a=graph.points[i],n=Math.max(1,Math.ceil((b.x-a.x)/2));return Array.from({length:n},(_,j)=>{const fraction=(j+.5)/n,y=a.y+(b.y-a.y)*fraction;return <View key={'fill:'+i+':'+j} pointerEvents="none" style={{position:'absolute',left:(a.x+(b.x-a.x)*j/n)*scale,width:(b.x-a.x)/n*scale+.5,top:Math.min(y,graph.zero)*scale,height:Math.abs(y-graph.zero)*scale,backgroundColor:palette.accentOnSurface,opacity:.065}}/>})})}
+     {graph.points.slice(1).map((b,i)=>{const a=graph.points[i],dx=(b.x-a.x)*scale,dy=(b.y-a.y)*scale,length=Math.hypot(dx,dy);return <View key={'line:'+i} pointerEvents="none" style={{position:'absolute',left:(a.x+b.x)*scale/2-length/2,top:(a.y+b.y)*scale/2-1.3*scale,width:length,height:2.6*scale,borderRadius:2*scale,backgroundColor:palette.accentOnSurface,transform:[{rotate:Math.atan2(dy,dx)+'rad'}]}}/>})}
+     {graph.points.map((point,i)=>{const radius=(i===graph.points.length-1?4.5:2.8)*scale;return <View key={'point:'+i} pointerEvents="none" style={{position:'absolute',left:point.x*scale-radius,top:point.y*scale-radius,width:radius*2,height:radius*2,borderRadius:radius,borderWidth:1.7*scale,borderColor:palette.paper,backgroundColor:palette.accentOnSurface}}/>})}
+     {graph.labelIndices.map((i,j)=>{const point=graph.points[i],w=70*scale;return <Text key={'date:'+i} numberOfLines={1} style={{position:'absolute',top:(graph.height-18)*scale,left:j===0?point.x*scale:j===graph.labelIndices.length-1?point.x*scale-w:point.x*scale-w/2,width:w,textAlign:j===0?'left':j===graph.labelIndices.length-1?'right':'center',fontSize:12*scale,color:palette.muted}}>{new Date(point.date*1000).toLocaleDateString('en-AU',{day:'numeric',month:'short',timeZone:'Australia/Brisbane'})}</Text>})}
+    </>}
+   </View>
+   {onRecords&&<Pressable accessibilityRole="button" onPress={onRecords} style={s.v5Link}><Text style={s.v5TabTextSelected}>View underlying game records →</Text></Pressable>}
+   <Small>Historical records, not predictions. The selected period starts at $0.</Small>
+  </>}
+ </View>;
+}
+
 type ProfileSection='overview'|'history'|'financials'|'settlements';
 type ProfileIdentity={viewerId:string;club?:string;role?:string;avatarUrl?:string|null;avatarEmoji?:string|null};
 export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId='',presentation='profile',identity}:{player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string;presentation?:'profile'|'overview'|'history';identity?:ProfileIdentity}){
  const {s,palette}=useThemeStyles(styles);
 
- const [mode,setMode]=useState<'my'|'club'>(initialGameId||presentation==='history'?'club':'my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
+ const [mode,setMode]=useState<'my'|'club'>(initialGameId||presentation==='history'?'club':'my'),[limit,setLimit]=useState(20),[period,setPeriod]=useState<ProfilePeriod>('all'),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
+ const periodLabel=period==='all'?'All time':period+' days';
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
  const [profileTab,setProfileTab]=useState<ProfileSection>('overview'),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
  const isProfile=presentation==='profile'&&mode==='my',ownSettlements=!!identity&&identity.viewerId===memberId;
@@ -129,7 +157,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
      setHistoryError(self.length?'Linked history is ambiguous. Ask your host to review the account links.':'No linked results for this account. Ask your host to link any earlier records.');
     }else{
      try{
-      const selection=personalGames(self[0],memberId,games,roomId,limit);missing=selection.missing;
+      const selection=personalGamesForPeriod(self[0],memberId,games,roomId,period);missing=selection.missing;
       for(let i=0;i<selection.wanted.length;i+=4){
        if(!active)return;
        const batch=selection.wanted.slice(i,i+4);
@@ -147,7 +175,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
    finally{if(active)setLoading(false)}
   }
   void load();return()=>{active=false};
- },[roomId,memberId,mode,limit,reload,refreshKey]);
+ },[roomId,memberId,mode,period,reload,refreshKey]);
  useEffect(()=>{
   let active=true;setDetail(null);setDetailError('');
   if(!detailId)return;
@@ -158,7 +186,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  function historyFilter(value:'all'|'profit'|'loss'|'even',key=''){profileNavigate('history');setResultFilter(value);setMonth(key)}
  function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const net=state?.personal.reduce((sum,r)=>sum+(r.player.net as number),0);
- const verified=!!state&&!historyError&&!state.missing&&state.personal.length>0;
+ const complete=!!state&&!historyError&&!state.missing;
+ const verified=complete&&!!state?.personal.length;
  const rows=state?.personal||[];
  const sumRecords=(key:'buy_in_total'|'cashout'|'net',subset=rows)=>{
   if(!verified||!subset.length||subset.some(r=>!isCents(r.player[key])))return null;
@@ -179,11 +208,11 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
   <View style={s.v5Section} testID="v5-native-results">
    {isProfile?<View style={s.profileBanner} testID="v5-native-profile">
     <View style={s.profileIdentity}><V5Avatar name={name} url={identity?.avatarUrl} emoji={identity?.avatarEmoji} large/><View style={s.grow}>{rank>0&&<Text style={s.profileRank}>Rank #{rank} · All-time</Text>}<Text accessibilityRole="header" style={s.profileName}>{name}</Text><Text style={s.v5SessionCaption}>{[identity?.role,identity?.club].filter(Boolean).join(' · ')||'Linked club records'}</Text></View></View>
-    <View style={s.profileNet}><Text style={s.v5SessionCaption}>Recorded net result</Text><Text style={[s.profileNetValue,{color:verified&&isCents(net)?net<0?'#FF837D':net>0?'#47D6A1':'#F5F5EF':'#F5F5EF'}]}>{verified&&isCents(net)?currency(net,true):'—'}</Text><Text style={s.v5SessionCaption}>Last {limit} · {state?rows.length+' verified games':'Checking saved records'}</Text></View>
+    <View style={s.profileNet}><Text style={s.v5SessionCaption}>Recorded net result</Text><Text style={[s.profileNetValue,{color:verified&&isCents(net)?net<0?'#FF837D':net>0?'#47D6A1':'#F5F5EF':'#F5F5EF'}]}>{verified&&isCents(net)?currency(net,true):'—'}</Text><Text style={s.v5SessionCaption}>{periodLabel} · {state?rows.length+' verified games':'Checking saved records'}</Text></View>
    </View>:<V5Heading title={presentation==='history'?'Saved sessions':player?player+' · results':'My performance'} caption="Verified results from settled games."/>}
    {isProfile&&<V5SectionTabs<ProfileSection> label="Player profile sections" value={profileTab} options={[{id:'overview',label:'Overview'},{id:'history',label:'Game history'},{id:'financials',label:'Financials'},...(ownSettlements?[{id:'settlements' as const,label:'Settlements'}]:[])]} onChange={profileNavigate}/>}
    {presentation==='profile'&&mode==='club'&&<Action label="Return to player profile" secondary onPress={()=>changeMode('my')}/>}
-   {mode==='my'&&(!isProfile||profileTab!=='settlements')&&<View style={s.profilePeriod}><Text style={s.v5Caption}>Selected linked records</Text><View style={s.wrap}>{[5,10,20].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:limit===n}} onPress={()=>{if(limit!==n){setState(null);setLoading(true);setLimit(n);setDetailId('');setMonth('')}}} style={[s.v5Segment,limit===n&&s.v5SegmentSelected]}><Text style={[s.v5TabText,limit===n&&s.v5TabTextSelected]}>Last {n}</Text></Pressable>)}</View></View>}
+   {mode==='my'&&(!isProfile||profileTab!=='settlements')&&<View style={s.profilePeriod}><Text style={s.v5Caption}>{periodLabel} · Linked saved records</Text><View style={s.wrap}>{(['30','90','all'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:period===value}} onPress={()=>{if(period!==value){setState(null);setLoading(true);setPeriod(value);setDetailId('');setMonth('');setLimit(20)}}} style={[s.v5Segment,period===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,period===value&&s.v5TabTextSelected]}>{value==='all'?'All time':value+' days'}</Text></Pressable>)}</View></View> 
    {isProfile&&profileTab==='settlements'&&ownSettlements?<><V5Heading title="Settlement position" caption="Your authorised saved transfer records · all recorded sessions"/><PaymentsWorkspace key={'profile-payments:'+roomId+':'+memberId} roomId={roomId} memberId={memberId} refreshKey={refreshKey}/></>:loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
     {mode==='my'&&<>
      {!!historyError&&<Small>{historyError}</Small>}
@@ -199,6 +228,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
        {metric('Biggest loss',verified&&losses.length?currency(Math.min(...losses.map(r=>r.player.net as number)),true):'—','View negative records',()=>historyFilter('loss'),-1)}
        {metric('Break-even games',verified?String(evens.length):'—','Open matching records',()=>historyFilter('even'))}
       </View>
+      <V5Performance rows={rows} complete={complete} title="Performance over time" onRecords={()=>historyFilter('all')}/>
       <V5Heading title="Player activity" caption="Linked club records"/>
       <View style={s.v5List}>{[['Club membership',identity?.role||'Not recorded'],['Last played',rows[0]?savedDate(rows[0].game.scheduled_at):'Not verified'],['All-time games',rank>0&&isCents(ranks[rank-1]?.games_played)?String(ranks[rank-1].games_played):'Not verified'],['Selected profitable games',verified?String(positives.length):'—'],['Selected loss-making games',verified?String(losses.length):'—']].map(([label,value])=><View key={label} style={s.row}><Text style={[s.v5Caption,s.grow]}>{label}</Text><Text style={[s.rowTitle,{textAlign:'right',maxWidth:'62%'}]}>{value}</Text></View>)}</View>
       <View style={s.v5CalendarHead}><V5Heading title="Recent game records" caption="Select a session to inspect its saved figures"/><Pressable accessibilityRole="button" onPress={()=>historyFilter('all')} style={s.v5Link}><Text style={s.v5TabTextSelected}>All history ›</Text></Pressable></View>
@@ -208,7 +238,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
       <TextInput accessibilityLabel="Search player games" placeholder="Search games or dates" placeholderTextColor={palette.muted} value={query} onChangeText={setQuery} style={s.v5Search}/>
       <View style={s.wrap}>{(['all','profit','loss','even'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:resultFilter===value}} onPress={()=>setResultFilter(value)} style={[s.v5Segment,resultFilter===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,resultFilter===value&&s.v5TabTextSelected]}>{({all:'All',profit:'Profitable',loss:'Losses',even:'Break-even'})[value]}</Text></Pressable>)}</View>
       {month&&<Action label={'Clear '+monthTitle(month)+' filter'} secondary onPress={()=>setMonth('')}/>}
-      {recordRows(filtered)}
+      <View style={s.wrap}>{[5,10,20].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:limit===n}} onPress={()=>setLimit(n)} style={[s.v5Segment,limit===n&&s.v5SegmentSelected]}><Text style={[s.v5TabText,limit===n&&s.v5TabTextSelected]}>Last {n}</Text></Pressable>)}</View>
+      {recordRows(filtered.slice(0,limit))}{filtered.length>limit&&<Action label="Show more saved records" secondary onPress={()=>setLimit(n=>n+20)}/>}
       <Action label="Club results" secondary onPress={()=>changeMode('club')}/>
      </>:isProfile&&profileTab==='financials'?<>
       <V5Heading title="Game financials" caption="Saved buy-ins and cash-outs, not payment transfers"/>
@@ -219,7 +250,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
      </>:<>
       <View style={s.stats}><Stat label="Verified games" value={String(rows.length)}/><Stat label="Recorded net" value={verified&&isCents(net)?currency(net,true):'—'}/></View>
       <View style={s.stats}><Stat label="Recorded buy-ins" value={financialTotal('buy_in_total')}/><Stat label="Recorded cash-outs" value={financialTotal('cashout')}/><Stat label="Profitable games" value={verified?String(positives.length):'—'}/><Stat label="Average per game" value={verified&&isCents(net)?currency(Math.round(net/rows.length),true):'—'}/></View>
-      {recordRows(rows)}
+      <V5Performance rows={rows} complete={complete} title="Your performance"/>
+      {recordRows(rows.slice(0,limit))}{rows.length>limit&&<Action label="Show more saved records" secondary onPress={()=>setLimit(n=>n+20)}/>}
      </>}
      <Small>Only account-linked saved records are counted. No automatic name matching.</Small>
     </>}
@@ -298,6 +330,37 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey}:{roomId:string;me
  </View>;
 }
 
+
+export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId:string;memberId:string;refreshKey:number;onReviewGame:(id:string)=>void}){
+ const {s,palette}=useThemeStyles(styles);
+ const [data,setData]=useState<ReturnType<typeof verifiedManagerLedger>|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
+ const [filter,setFilter]=useState<'open'|'pay'|'receipt'|'all'|'disputes'>('open');
+ useEffect(()=>{let active=true;setData(null);setLoading(true);setError('');
+  async function load(){try{
+   const roster=await getRoomDetail(roomId);
+   if(!active)return;
+   if(roster.id!==roomId||!roster.members.some(m=>m.id===memberId&&['host','cohost'].includes(m.role)))throw Error('Verified host or co-host access is required.');
+   const ledger=await getRoomLedger(roomId);
+   const fresh=await getRoomDetail(roomId);
+   const verified=verifiedManagerLedger(ledger,roomId,memberId,fresh);
+   if(active)setData(verified);
+  }catch(e){if(active)setError(errorText(e))}finally{if(active)setLoading(false)}}
+  void load();return()=>{active=false};
+ },[roomId,memberId,refreshKey,reload]);
+ const visible=data?.items.filter(({transfer:t})=>filter==='all'||(filter==='open'?['owed','not_received','payer_claimed'].includes(t.status):filter==='pay'?['owed','not_received'].includes(t.status):filter==='receipt'?t.status==='payer_claimed':t.status==='not_received'))||[];
+ return <View style={s.v5Section} testID="v5-native-club-payments">
+  {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(n=>n+1)}/>:data&&<>
+   <View style={s.v5Balance}><Text style={s.v5SessionStatus}>OUTSTANDING SETTLEMENTS</Text><Text style={s.v5BalanceValue}>{currency(data.outstanding)}</Text><Text style={s.v5SessionCaption}>{data.historicalGames||data.unverified?'Partial recorded history · unverified amounts excluded':'Verified saved club transfers'}</Text><Action label="View ledger" onPress={()=>setFilter('all')}/></View>
+   <View style={s.profileMetrics}>{([{label:'Awaiting payment',value:data.awaitingPayment,filter:'pay'},{label:'Awaiting receipt',value:data.awaitingReceipt,filter:'receipt'},{label:'Reported not received',value:data.disputed,filter:'disputes'},{label:'Confirmed transfers',value:data.confirmed,filter:'all'}] as const).map(m=><Pressable key={m.label} accessibilityRole="button" onPress={()=>setFilter(m.filter)} style={s.profileMetric}><Text style={s.v5Caption}>{m.label}</Text><Text style={s.profileMetricValue}>{currency(m.value)}</Text><Small>View records ›</Small></Pressable>)}</View>
+   <V5SectionTabs label="Payment sections" value={filter} options={[{id:'open',label:'Balances'},{id:'pay',label:'Awaiting payment'},{id:'receipt',label:'Awaiting receipt'},{id:'all',label:'Ledger'},{id:'disputes',label:'Disputes'}]} onChange={setFilter}/>
+   <V5Heading title={filter==='all'?'Transfer ledger':filter==='disputes'?'Disputes':'Saved settlement obligations'} caption={visible.length+' saved records'}/>
+   <View style={s.v5List}>{visible.map(({transfer:t,game:g})=><Pressable key={t.id} accessibilityRole="button" accessibilityLabel={'Review '+t.from_name+' to '+t.to_name+', '+currency(t.amount)+', '+paymentStatus(t.status)} onPress={()=>onReviewGame(g.id)} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{t.from_name} → {t.to_name}</Text><Small>{savedDate(g.scheduled_at)} · {paymentStatus(t.status)}</Small></View><Text style={s.amount}>{currency(t.amount)}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>)}{!visible.length&&<Small>No matching saved transfers.</Small>}</View>
+   <Small>Select a transfer to open its actual saved game and settlement administration controls. PKR does not transfer funds.</Small>
+   <Action label="Refresh payment records" secondary onPress={()=>setReload(n=>n+1)}/>
+  </>}
+ </View>;
+}
+
 export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=false,onAllStandings}:{viewer:string;room:Room;refreshKey:number;section?:'players'|'standings'|'all';preview?:boolean;onAllStandings?:()=>void}){
  const {s,palette}=useThemeStyles(styles);
 
@@ -347,6 +410,10 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
 }
 
 const styles=(palette:Palette)=>StyleSheet.create({
+ performancePanel:{backgroundColor:palette.paper,borderColor:palette.line,borderWidth:1,borderRadius:14,padding:17,gap:12,minWidth:0},
+ performanceTotal:{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',gap:8},
+ performanceValue:{fontSize:29,lineHeight:35,fontWeight:'700',letterSpacing:-1.45,fontVariant:['tabular-nums']},
+
  profileBanner:{backgroundColor:'#18243A',borderColor:'#34466A',borderWidth:1,borderRadius:16,padding:19,gap:18},
  profileIdentity:{flexDirection:'row',alignItems:'center',gap:14,minWidth:0},
  profileRank:{fontSize:11,color:'#C6D3E7',fontWeight:'600'},

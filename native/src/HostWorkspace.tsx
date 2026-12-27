@@ -172,6 +172,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
    if(r.id!==room.id||!Array.isArray(r.members)||!r.members.some(m=>m.id===memberId&&['host','cohost'].includes(m.role)))throw Error('Verified host or co-host access is required.');
    const list=verifyGames(gs,room.id);
    setMembers(r.members);setGames(list);
+   if(initialGameId&&list.some(g=>g.id===initialGameId&&g.status==='settled'))setShowCompleted(true);
    setGameId(old=>list.some(g=>g.id===old)?old:[...list].sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at).find(open)?.id||'');
   }).catch(e=>{if(active){setError(errorText(e));if(e instanceof OfflineRead){setOffline(true);return}setGames([]);setMembers([]);setGameId('');setDetail(null)}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};

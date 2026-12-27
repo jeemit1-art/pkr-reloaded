@@ -74,3 +74,37 @@ test('requires exact saved payment state, amount, recipient and receipt evidence
   assert.throws(()=>check({},{ok:true,status:prev}));
  }
 });
+
+import {personalGamesForPeriod,verifiedManagerLedger} from '../src/records.ts';
+import {v5TrendGeometry} from '../src/v5-performance.ts';
+test('reference date ranges use only exact linked settled games and withhold incomplete evidence',()=>{
+ const now=Date.parse('2026-12-27T00:00:00Z'),epoch=Math.floor(now/1000),games=[game('recent','club',{scheduled_at:epoch-10*86400}),game('earlier','club',{scheduled_at:epoch-60*86400}),game('old','club',{scheduled_at:epoch-100*86400}),game('unrelated','club',{scheduled_at:epoch})];
+ const leader={user_id:'member',display_name:'Example',games_played:3,games_won:2,total_net:1000,biggest_win:2000,biggest_loss:-1000,source_game_players:games.slice(0,3).map(g=>({game_id:g.id,user_id:'member'}))};
+ assert.deepEqual(personalGamesForPeriod(leader,'member',games,'club','30',now).wanted.map(g=>g.id),['recent']);
+ assert.deepEqual(personalGamesForPeriod(leader,'member',games,'club','90',now).wanted.map(g=>g.id),['recent','earlier']);
+ assert.deepEqual(personalGamesForPeriod(leader,'member',games,'club','all',now).wanted.map(g=>g.id),['recent','earlier','old']);
+ assert.equal(personalGamesForPeriod(leader,'member',games.filter(g=>g.id!=='old'),'club','30',now).missing,1);
+ assert.throws(()=>personalGamesForPeriod(leader,'other',games,'club','all',now));
+ assert.throws(()=>personalGamesForPeriod({...leader,identity_review_required:true},'member',games,'club','all',now));
+});
+test('manager ledger is a read-only role-checked view of the existing saved statuses',()=>{
+ const ledger={games:[game('game')],transfers:[transfer('a','member','other','owed',5000),transfer('b','other','member','payer_claimed',2000),transfer('c','third','fourth','not_received',3000),transfer('d','third','fourth','paid',4000),transfer('e','other','member','legacy',9000)]};
+ const roster={id:'club',members:[{id:'member',role:'host'}]};
+ const p=verifiedManagerLedger(ledger,'club','member',roster);
+ assert.deepEqual([p.outstanding,p.awaitingPayment,p.awaitingReceipt,p.disputed,p.confirmed,p.unverified],[10000,8000,2000,3000,4000,1]);
+ assert.equal(p.items.length,5);
+ for(const r of [{id:'foreign',members:roster.members},{id:'club',members:[{id:'member',role:'member'}]},{id:'club',members:[{id:'other',role:'host'}]}])assert.throws(()=>verifiedManagerLedger(ledger,'club','member',r));
+ assert.equal(verifiedManagerLedger(ledger,'club','member',{id:'club',members:[{id:'member',role:'cohost'}]}).outstanding,10000);
+ assert.throws(()=>verifiedManagerLedger({...ledger,transfers:[...ledger.transfers,ledger.transfers[0]]},'club','member',roster));
+});
+test('V5 trend preserves the reference axis geometry and refuses unsafe totals',()=>{
+ for(const compact of [true,false])for(const amounts of [[0],[5000],[-5000],[5000,-20000,30000],[10000,-10000,0]]){
+  const rows=amounts.map((net,i)=>({date:1700000000+i*86400,net})).reverse(),g=v5TrendGeometry(rows,compact);
+  assert.equal(g.width,compact?340:560);assert.equal(g.height,compact?214:230);
+  assert.equal(g.points[0].value,0);assert.equal(g.net,amounts.reduce((n,x)=>n+x,0));assert.equal(g.points.length,amounts.length+1);
+  assert.equal(g.points[0].x,g.left);assert.equal(g.points.at(-1).x,g.width-g.right);
+  assert(g.points.every(p=>p.y>=18-1e-8&&p.y<=g.height-30+1e-8));assert(g.ticks.some(t=>t.value===0));
+ }
+ assert.equal(v5TrendGeometry([],true),null);assert.equal(v5TrendGeometry([{date:1,net:NaN}],true),null);
+ assert.equal(v5TrendGeometry([{date:1,net:Number.MAX_SAFE_INTEGER},{date:2,net:1}],true),null);
+});

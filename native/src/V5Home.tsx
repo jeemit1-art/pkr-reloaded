@@ -2,9 +2,9 @@ import React,{useEffect,useState} from 'react';
 import {Image,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
-import {getLiveGame,getRoomLedger,type Room,type Game,type RsvpBoard} from './api';
+import {getLiveGame,getRoomLedger,getRoomDetail,type Room,type Game,type RsvpBoard} from './api';
 import {verifyLive,totals} from './host-records';
-import {currency,personalLedger,isCents,savedDate} from './records';
+import {currency,personalLedger,verifiedManagerLedger,isCents,savedDate} from './records';
 type Glyph='plus'|'calendar'|'arrow'|'cards'|'wallet'|'userplus'|'chevron'|'home'|'users'|'chart'|'settings'|'bell'|'moon'|'sun';
 const icons:Record<Glyph,number>={plus:require('../assets/v5-plus.png'),calendar:require('../assets/v5-calendar.png'),arrow:require('../assets/v5-arrow.png'),cards:require('../assets/v5-cards.png'),wallet:require('../assets/v5-wallet.png'),userplus:require('../assets/v5-userplus.png'),chevron:require('../assets/v5-chevron.png'),home:require('../assets/v5-home.png'),users:require('../assets/v5-users.png'),chart:require('../assets/v5-chart.png'),settings:require('../assets/v5-settings.png'),bell:require('../assets/v5-bell.png'),moon:require('../assets/v5-moon.png'),sun:require('../assets/v5-sun.png')};
 export function V5NativeIcon({name,size=19,colour}:{name:Glyph;size?:number;colour?:string}){
@@ -42,7 +42,7 @@ export default function V5Home(p:Props){
  useEffect(()=>{let valid=true;const refresh=async()=>{
   const [liveRecord,ledger]=await Promise.allSettled([
    live&&game?getLiveGame(game.id).then(d=>verifyLive(d,p.room.id,game.id)):Promise.resolve(null),
-   getRoomLedger(p.room.id).then(l=>{const verified=personalLedger(l,p.room.id,p.memberId);const rows=manager?l.transfers:verified.items.map(x=>x.transfer);const due=rows.filter(t=>t.status!=='paid'&&t.status!=='legacy');const cents=due.reduce((n,t)=>n+t.amount,0);if(!isCents(cents))throw Error('Amount unavailable');return {cents,count:due.length,partial:verified.historicalGames>0||rows.some(t=>t.status==='legacy')};})
+   getRoomLedger(p.room.id).then(async l=>{const verified=personalLedger(l,p.room.id,p.memberId);const managed=manager?verifiedManagerLedger(l,p.room.id,p.memberId,await getRoomDetail(p.room.id)):null;const rows=managed?managed.items.map(x=>x.transfer):verified.items.map(x=>x.transfer);const due=rows.filter(t=>t.status!=='paid'&&t.status!=='legacy');const cents=due.reduce((n,t)=>n+t.amount,0);if(!isCents(cents))throw Error('Amount unavailable');return {cents,count:due.length,partial:verified.historicalGames>0||rows.some(t=>t.status==='legacy')};})
   ]);
   if(!valid)return;const d=liveRecord.status==='fulfilled'?liveRecord.value:null;let seated:number|null=null,buyins:number|null=null;
   if(d?.status==='active'){seated=d.players.filter(r=>r.seat_number!==null).length;try{const t=totals(d);buyins=t.missingIn?null:t.recordedIn;}catch{}}
