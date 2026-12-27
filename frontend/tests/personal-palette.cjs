@@ -64,3 +64,17 @@ assert.equal(scoped.toString(),componentSource,'Component-scoped canonical CSS m
 assert(!/!important|:global\(|#[a-fA-F0-9]{3,8}\b|@layer/.test(componentSource),'New workspace cannot add a theme, global selector or importance escalation');
 assert(componentSource.includes('var(--pkr-personal-gold-fill)')&&componentSource.includes('var(--pkr-personal-on-gold)'));
 console.log('PASS scoped workspace ownership and paired canonical action colours');
+
+const accountFile=path.resolve(__dirname,'../src/app/account/account-redesign.css');
+const accountSource=fs.readFileSync(accountFile,'utf8');
+const accountCss=postcss.parse(accountSource,{from:accountFile});
+transform(accountCss);
+assert.equal(accountCss.toString(),accountSource,'Account V5 paint must not be transformed by the legacy palette compiler');
+assert(accountSource.includes('PKR CANONICAL V5 OWNED SURFACE'));
+accountCss.walkRules(rule=>{
+ if(rule.selector.includes('.pa-primary')&&rule.nodes.some(d=>d.type==='decl'&&d.prop==='background')){
+  const paint=Object.fromEntries(rule.nodes.filter(d=>d.type==='decl').map(d=>[d.prop,d.value]));
+  assert.equal(paint.background,'var(--accent)');assert.equal(paint.color,'var(--onaccent)');
+ }
+});
+console.log('PASS Account primary controls retain paired Power Play tokens through the actual theme compiler');

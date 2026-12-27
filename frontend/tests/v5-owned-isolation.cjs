@@ -19,7 +19,8 @@ const fs=require('node:fs'),path=require('node:path');
   const source=fs.readFileSync(path.resolve(__dirname,'..',file),'utf8');
   const compiled=await postcss([compiler(),isolate()]).process(source,{from:file});
   assert.equal(compiled.css,source,file+' must retain exclusive canonical V5 ownership and paint');
-  assert(source.includes('var(--v5-accent)')&&source.includes('var(--v5-onaccent)'),file+' must use paired canonical tokens');
+  const prefix=file.includes('/account/')?'':'v5-';
+  assert(source.includes('var(--'+prefix+'accent)')&&source.includes('var(--'+prefix+'onaccent)'),file+' must use paired canonical tokens');
  }
  console.log('V5 exclusive selector ownership and Account/Payments palette: passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -100,6 +100,9 @@ async function check(type,label){
   if(url.href===QR_LIBRARY&&request.method()==='GET'&&request.resourceType()==='script')return route.abort('blockedbyclient');
   if(url.origin!==API){unexpected.push('Unexpected external request: '+url.origin);return route.abort();}
   try{
+   if(request.method()==='GET'&&url.pathname==='/invitations/v1/capabilities'){
+    await route.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify({error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'})});return;
+   }
    const data=fixture(url,request.method());
    await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify(data)});
   }catch(error){unexpected.push(error.message);await route.abort();}

@@ -1,5 +1,5 @@
 /* PKR CANONICAL V5 OWNED SURFACE */
-/* PKR EXCLUSIVE PAINT COMPILED: this surface uses the approved V5 palette, not legacy colour translation. */
+/* PKR EXCLUSIVE PAINT COMPILED — exact scoped V5 tokens, never recolour. */
 /* Account v2: scoped implementation of the approved Account preview.
  * Existing global shell, Power Play tokens, live-table CSS and routes are untouched. */
 .v5-owned-account.pa-account{max-width:1200px;padding:32px 32px 60px;gap:24px;font-size:14px;line-height:1.5}
@@ -25,7 +25,7 @@
 .pa-account .pa-row{padding:16px 21px;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:73px;border-bottom:1px solid var(--line);min-width:0}
 .pa-account .pa-row:last-child{border-bottom:0}.pa-account .pa-row>div:first-child{min-width:0;flex:1}.pa-account .pa-row strong{display:block;font-size:14px;font-weight:650;overflow-wrap:anywhere}.pa-account .pa-row small{display:block;color:var(--muted);font-size:12px;margin-top:4px;overflow-wrap:anywhere}.pa-account .pa-value{font-size:13px;font-weight:600;max-width:55%;text-align:right;overflow-wrap:anywhere}
 .pa-account .pa-button{border:1px solid var(--line);background:var(--raised);color:var(--ink);border-radius:8px;padding:9px 13px;min-height:44px;max-width:100%;font-size:13px;line-height:1.4;font-weight:650;text-align:center;white-space:normal;display:inline-flex;align-items:center;justify-content:center;gap:5px;box-shadow:none;flex-shrink:0;width:max-content}
-.pa-account .pa-primary{background:var(--accent);border-color:var(--accent);color:#0b0d14}.pa-account .pa-quiet,.pa-account .pa-danger{background:transparent}.pa-account .pa-danger{color:#ff837d}.pa-account .pa-button:disabled{opacity:.55;cursor:not-allowed}.pa-account .pa-button:hover:not(:disabled){filter:brightness(1.08)}
+.pa-account .pa-primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}.pa-account .pa-quiet,.pa-account .pa-danger{background:transparent}.pa-account .pa-danger{color:#ff837d}.pa-account .pa-button:disabled{opacity:.55;cursor:not-allowed}.pa-account .pa-button:hover:not(:disabled){filter:brightness(1.08)}
 .pa-account .pa-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pa-account .pa-profile-hero{display:flex;gap:15px;align-items:center;flex-wrap:wrap}.pa-account .pa-profile-hero>div{flex:1;min-width:120px}.pa-account .pa-profile-hero h2{font-size:24px;overflow-wrap:anywhere}.pa-account .pa-profile-hero p{font-size:12px;margin-top:3px}.pa-account .pa-status{font-weight:650;color:#47d6a1;font-size:12px}
 .pa-account .pa-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.pa-account .pa-metrics>div{padding:0 12px;border-left:1px solid var(--line);min-width:0}.pa-account .pa-metrics>div:first-child{border:0;padding-left:0}.pa-account .pa-metrics small{font-size:12px;color:var(--muted)}.pa-account .pa-metrics strong{display:block;font-size:23px;letter-spacing:-.04em;margin-top:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.pa-account [data-tone=gain]{color:#47d6a1}.pa-account [data-tone=loss]{color:#ff837d}
 html[data-pkr-personal-theme=light] .pa-account :is(.pa-status,[data-tone=gain]){color:#097647}html[data-pkr-personal-theme=light] .pa-account :is(.pa-danger,[data-tone=loss]){color:#b92740}
@@ -44,20 +44,8 @@ html[data-pkr-personal-theme=light] .pa-account :is(.pa-status,[data-tone=gain])
 
 /* Explicit foreground paint on Account buttons; retain contrast even when
  * shared button/text-fill rules are present in the canonical shell. */
-.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary{background:var(--v5-accent);border-color:var(--v5-accent);color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important}
-.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg){color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important}
+html body [data-pkr-v5-owned="account"].v5-owned-account.pa-account :is(button,a).pa-button.pa-primary{background:var(--accent);background-image:none;border-color:var(--accent);color:var(--onaccent);-webkit-text-fill-color:var(--onaccent)}
+html body [data-pkr-v5-owned="account"].v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg){color:var(--onaccent);-webkit-text-fill-color:var(--onaccent)}
 .pa-account .pa-nav-label{padding:8px 5px 3px;font-size:10px;letter-spacing:.12em;font-weight:700;text-transform:uppercase;color:var(--muted)}
 .pa-account .pa-profile-edit .pa-button{width:100%}
 @media(max-width:800px){.pa-account .pa-nav-label,.pa-account .pa-nav button .pa-nav-chevron{display:none!important}}
-
-/* Account's approved primary paint must win against layered global shell
-   button rules in both themes, including text-fill and nested icons. */
-@layer pkr-editorial {
- html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-owned-account.pa-account :is(button,a).pa-button.pa-primary,
- html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-owned-account.pa-account :is(button,a).pa-button.pa-primary:hover {
-  background:var(--v5-accent)!important;background-image:none!important;border-color:var(--v5-accent)!important;color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important;
- }
- html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg) {
-  color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important;
- }
-}
