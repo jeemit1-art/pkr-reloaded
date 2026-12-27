@@ -473,7 +473,8 @@ async function test(){
        // Approved game chrome: six viewport checks without touching real games.
        const visual=await page.evaluate(async()=>{
          const outer=document.querySelector('#gameScreen');
-         const head=document.querySelector('.pkr-approved-topbar');
+         const head=document.querySelector('.v5-host-title[data-pkr-v5-owned="host-title"]');
+         const tabs=document.querySelector('.v5-host-tabs');
          const bank=document.getElementById('bankBar');
          const dock=document.querySelector('.pkr-approved-game-dock');
          const table=document.getElementById('tableFelt');
@@ -482,7 +483,7 @@ async function test(){
          const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
          return {
            viewport:innerWidth,height:innerHeight,
-           root:outer?bounds(outer):null,head:head?bounds(head):null,
+           root:outer?bounds(outer):null,head:head?bounds(head):null,tabs:tabs?bounds(tabs):null,tabLabels:tabs?[...tabs.querySelectorAll('button')].map(b=>b.textContent.trim()):[],
            bank:bank?bounds(bank):null,dock:dock?bounds(dock):null,
            table:table?bounds(table):null,
            chipsLoaded:chips instanceof HTMLImageElement&&chips.complete&&chips.naturalWidth>0,
@@ -491,14 +492,15 @@ async function test(){
            footerControls:[...document.querySelectorAll('.pkr-approved-game-dock .game-tab')].map(el=>el.id),
          };
        });
-       if(!visual.head||!visual.bank||!visual.dock||!visual.table)
+       if(!visual.head||!visual.tabs||!visual.bank||!visual.dock||!visual.table)
          errors.push(size.name+' missing approved game header/bank/dock/table');
        else{
-         for(const [name,rect] of [['header',visual.head],['bank',visual.bank],['dock',visual.dock]]){
+         for(const [name,rect] of [['header',visual.head],['tabs',visual.tabs],['bank',visual.bank],['dock',visual.dock]]){
            if(rect.left < -1 || rect.right > size.width+1)
              errors.push(size.name+' gameplay '+name+' clipped: '+JSON.stringify(rect));
          }
-         if(visual.head.bottom>visual.bank.top+2||visual.bank.bottom>visual.dock.top)
+         if(JSON.stringify(visual.tabLabels)!==JSON.stringify(['Table','Players','Activity','Devices']))errors.push(size.name+' missing actual V5 live table sections');
+         if(visual.head.bottom>visual.tabs.top+2||visual.tabs.bottom>visual.bank.top+2||visual.bank.bottom>visual.dock.top)
            errors.push(size.name+' gameplay chrome overlaps: '+JSON.stringify(visual));
          if(visual.theme.toLowerCase()!=='#4ade9a')errors.push(size.name+' gameplay chrome Chip Club win accent mismatch: '+visual.theme);
          if(!visual.chipsLoaded)errors.push(size.name+' real poker chips asset not loaded in bank summary');
@@ -837,7 +839,7 @@ async function test(){
        if(liveCanvas.body!=='rgb(8, 19, 36)'||liveCanvas.image!=='none')
          errors.push(size.name+' live-game page canvas changed: '+JSON.stringify(liveCanvas));
        const chrome=await page.locator('#gameScreen .topbar').evaluate(node=>getComputedStyle(node).backgroundColor);
-       if(chrome!=='rgb(8, 19, 36)')errors.push(size.name+' live table header should use the approved Power Play navy surface: '+chrome);
+       if(chrome!=='rgb(11, 13, 20)')errors.push(size.name+' live table title must use the approved V5 canvas: '+chrome);
        const share=page.locator('#gameScreen #publishBtn');
        if(!await share.isVisible())errors.push(size.name+' live game Share action is hidden');
        const shareColour=await share.evaluate(el=>getComputedStyle(el).color);

@@ -10,7 +10,11 @@ test('native navigation uses the same five primary sections as web',()=>{
  assert.doesNotMatch(app,/screen==='(?:club|alerts)'|setScreen\('(?:club|alerts)'\)|id:'(?:club|alerts)'/);
 });
 test('Games keeps host session mounted while switching internal sections',()=>{
- for(const label of ['Sessions','RSVPs & Sharing','Calendar'])assert.ok(app.includes('text="'+label+'"'));
+ const sections=app.match(/<V5SectionTabs<GameView> label="Games sections"[^>]*options=\{\[(.*?)\]\}/s);
+ assert(sections,'Approved Games section navigation must render');
+ assert.deepEqual([...sections[1].matchAll(/\{id:'([^']+)',label:'([^']+)'\}/g)].map(m=>[m[1],m[2]]),[['sessions','Sessions'],['history','History'],['rsvps','RSVPs'],['calendar','Calendar']]);
+ assert(app.includes('onChange={setGameView}'),'All four sections use the actual Games state controller');
+ assert(app.includes("gameView==='history'&&<ResultsWorkspace"),'History opens the real saved-result controller');
  assert.ok(app.includes("gameView==='sessions'?s.sectionBody:s.hiddenSection"));
  assert.equal((app.match(/<HostWorkspace\b/g)||[]).length,1);
 });
