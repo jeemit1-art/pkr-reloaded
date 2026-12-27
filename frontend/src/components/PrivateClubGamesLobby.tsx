@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
 import TableArtwork from '@/components/TableArtwork';
 import GamesArchive from '@/components/GamesArchive';
-import styles from './ProductWorkspace.module.css';
+
 import StartGameButton from '@/components/StartGameButton';
 import type {Game} from '@/lib/api';
 import {isLiveGame,isCurrentGame} from '@/lib/game-status';
@@ -61,7 +61,7 @@ export default function PrivateClubGamesLobby(p:Props){
     <div className="hero-actions">{active?btn(p.isHost?'Open live table':g.live_token?'Watch live':'View live game',()=>p.isHost?p.onOpenTable(g.id):g.live_token?p.onWatch(g.id):p.onGame(g.id),'primary','cards'):p.isHost?<StartGameButton gameId={g.id} status={g.status} canManage={p.isHost} className="btn primary"/>:btn('My RSVP',()=>p.onRsvp(g.id),'primary')}{btn('Session details',()=>p.onGame(g.id))}</div>
   </article>;
  }
- return <section className={styles.root+' v5-reference v5-games'} data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
+ return <section className="v5-games-root v5-reference v5-games" data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
   <div className="v5-owned-games" data-pkr-v5-owned="games">
    <header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{p.club}</div><h1>Games</h1><p>Live tables, upcoming nights and saved games.</p></div>{p.isHost&&<div className="head-actions">{btn('Schedule game',p.onSchedule,'primary','schedule')}</div>}</header>
    {p.navigation}

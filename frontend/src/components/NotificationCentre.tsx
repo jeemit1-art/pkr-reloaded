@@ -90,7 +90,7 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
    <PkrGlyph name="bell" size={19}/>{unread>0&&<b>{unread>99?'99+':unread}</b>}
   </button>,headerTarget);
  }
- return <main className="pkr-primary-page v5-notifications-frame"><div className="v5-owned-inbox" data-pkr-v5-owned="notification-inbox" data-testid="pkr-notification-centre">
+ return <main className="pkr-primary-page v5-notifications-frame" data-pkr-v5-owned="notifications-frame"><div className="v5-owned-inbox" data-pkr-v5-owned="notification-inbox" data-testid="pkr-notification-centre">
   <header className="page-head"><div><h1>Notifications</h1><p>Actionable updates from your club.</p></div><button type="button" className="btn" disabled={!signedIn} onClick={()=>void refresh()}><PkrGlyph name="refresh" size={17}/> Refresh alerts</button></header>
   {!loaded?<p role="status" className="empty">Checking notification records…</p>:!signedIn?<p className="empty">Sign in to view your notifications. <a href="/mobile-login">Open sign-in</a></p>:error&&!available?<div role="alert" className="notice">{error}</div>:!available?<p role="status" className="empty">Notification records are not available for this account.</p>:<>
    <nav className="inbox-tabs" aria-label="Notification filters">

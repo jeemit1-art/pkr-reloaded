@@ -548,10 +548,10 @@ export default function EventPage() {
   };
   return (
     <div className={'pkr-app pkr-event pkr-casino'+(tab==='games'?' pkr-ed-event':'')} style={{minHeight:'100vh',paddingBottom:80}}>
-      <div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>
+      {tab!=='games'&&<div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>}
 
       {/* Header */}
-      <div className="pkr-topbar" style={{background:'var(--bg2)',borderBottom:'1px solid var(--border-sub)',position:'sticky',top:0,zIndex:50,backdropFilter:'blur(16px)'}}>
+      {tab!=='games'&&<div className="pkr-topbar" style={{background:'var(--bg2)',borderBottom:'1px solid var(--border-sub)',position:'sticky',top:0,zIndex:50,backdropFilter:'blur(16px)'}}>
         <div style={{maxWidth:960,margin:'0 auto',padding:'0 16px',height:60,display:'flex',alignItems:'center',gap:12}}>
           <button aria-label="Back to poker rooms" onClick={()=>router.push('/dashboard')} style={{background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:20,padding:'4px 8px',lineHeight:1,display:'flex',alignItems:'center'}}>‹</button>
           <div style={{flex:1,minWidth:0}}>
@@ -570,15 +570,15 @@ export default function EventPage() {
           )}
           {isHost && (
             <div className="pkr-header-game-actions" style={{display:'flex',gap:6}}>
-              {tab!=='games'&&<button className="btn btn-primary" style={{fontSize:11,padding:'7px 14px'}} onClick={()=>setShowCreate(true)}>+ Game</button>}
+              <button className="btn btn-primary" style={{fontSize:11,padding:'7px 14px'}} onClick={()=>setShowCreate(true)}>+ Game</button>
               <button className="btn btn-ghost" style={{fontSize:11,padding:'7px 12px'}} onClick={()=>setShowInstall(true)}>Share</button>
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
       {/* The Games subtabs are secondary navigation; the five primary areas stay visible. */}
-            <div className="pkr-content" style={{width:'100%',maxWidth:'none',minWidth:0,boxSizing:'border-box',margin:0,padding:'24px 16px',position:'relative',zIndex:1}}>
+            <div className={tab==='games'?'v5-games-page-frame':'pkr-content'} style={tab==='games'?undefined:{width:'100%',maxWidth:'none',minWidth:0,boxSizing:'border-box',margin:0,padding:'24px 16px',position:'relative',zIndex:1}}>
         {pushError&&<div role="alert" className="pkr-unfinished-note" style={{marginBottom:12}}>{pushError}</div>}
         {tab==='night'&&<GamesSectionTabs roomId={id}
           active={tab==='night'?'rsvps':'sessions'}
@@ -586,18 +586,18 @@ export default function EventPage() {
         {/* The global mobile header owns the status-bar and club navigation.
             Keep all room actions inside the scrollable page instead of
             showing a second sticky room header. */}
-        <div className="pkr-room-mobile-actions" aria-label="Room quick actions">
+        {tab!=='games'&&<div className="pkr-room-mobile-actions" aria-label="Room quick actions">
           {canUsePush()&&<button type="button" className="btn btn-outline"
             disabled={pushLoading} aria-label={pushEnabled?'Disable club notifications':'Enable club notifications'}
             onClick={()=>void togglePush()}>
             <PkrGlyph name={pushEnabled?'bell':'bell-off'}/> {pushEnabled?'Alerts on':'Alerts off'}
           </button>}
-          {isHost&&tab!=='games'&&<button type="button" className="btn btn-outline" onClick={()=>setShowInstall(true)}>
+          {isHost&&<button type="button" className="btn btn-outline" onClick={()=>setShowInstall(true)}>
             Share PKR
           </button>}
-        </div>
+        </div>}
 
-        {tab==='games'&&<div className="pkr-editorial-games-shell">
+        {tab==='games'&&<div className="v5-games-shell">
           <PrivateClubGamesLobby
             view={gamesView} onView={view=>selectTab('games',view)}
             navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} counts={{sessions:upcoming.length,history:new Set([...settled,...unfinished].map(g=>g.id)).size}} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}

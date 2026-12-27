@@ -187,7 +187,7 @@ async function captureApp(browser){
    if(label==='mobile'||label==='desktop')items.push(
     {id:prefix+'games',title:'Game sessions',category:'Planning & club',route:'/events/'+room.id+'?tab=games',ready:'[data-testid="private-club-games"]'},
     {id:prefix+'calendar',title:'Calendar and schedule',category:'Planning & club',route:'/schedule?room='+room.id,ready:'.pkr-schedule-game'},
-    {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'.pkr-game-summary'},
+    {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'[data-pkr-v5-owned="game-detail"] .summary-strip'},
     {id:prefix+'rsvp',title:'RSVP board and seat selection',category:'Planning & club',route:'/games/'+upcoming.id+'/rsvp',ready:'.pkr-guest-options'},
     {id:prefix+'sharing',title:'Live RSVPs and WhatsApp sharing',category:'Planning & club',route:'/events/'+room.id+'?tab=night&game='+upcoming.id,ready:'[data-testid="game-night-hub"] [aria-label="Live RSVP totals"]'},
     {id:prefix+'players',title:'Player profiles and membership',category:'Players & access',route:'/events/'+room.id+'?tab=members',ready:'[data-testid="member-roster"]'},
@@ -330,7 +330,7 @@ async function captureMemberTable(browser){
       return {count:cards.length,overflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)>innerWidth+3,
        overlap:rects.some((a,i)=>rects.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)),
        clipped:cards.some(c=>c.scrollWidth>c.clientWidth+2),
-       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline)').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
+       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline),[data-pkr-inbox-slot] [data-pkr-v5-owned="inbox-button"]').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
      });
      assert.equal(checks.count,game.seats);assert.equal(checks.overflow,false,label+' '+mode+' overflow');assert.equal(checks.overlap,false,label+' '+mode+' seat overlap');assert.equal(checks.clipped,false,label+' '+mode+' card content clipped');assert.equal(checks.floating,0);assert.equal(checks.hostControls,false);
     }

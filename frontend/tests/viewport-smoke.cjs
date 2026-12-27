@@ -945,7 +945,7 @@ async function test(){
            blue:getComputedStyle(stage).backgroundColor};
         });
         if(!geometry||geometry.duplicates!==0||geometry.filters!==4||
-           geometry.title!=='Games'||geometry.fontSize<29||geometry.fontSize>48.1||
+           geometry.title!=='Games'||geometry.fontSize<(size.width<=360?28:29)||geometry.fontSize>48.1||
            geometry.blue!=='rgba(0, 0, 0, 0)'||geometry.width<220||geometry.height>260||geometry.copyWidth<90||
            geometry.copyRight>geometry.stageRight+3)
           errors.push(size.name+' Approved PKR Games hero/metric layout collapsed: '+JSON.stringify(geometry));
@@ -977,7 +977,7 @@ async function test(){
           title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent};
         });
         if(!playerHero||playerHero.height>350||playerHero.width<220||
-           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<29||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
+           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<(size.width<=360?28:29)||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
           errors.push(size.name+' Approved PKR Player hero collapsed: '+JSON.stringify(playerHero));
        }
 

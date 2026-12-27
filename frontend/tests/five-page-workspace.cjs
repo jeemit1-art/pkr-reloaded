@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const {BASE,API,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const routes=[
  ['home','/dashboard?home=night','[data-testid="private-club-host-home"]','[data-workspace="host-home"] [data-pkr-workspace-heading]','.pkr-app.pkr-dashboard','.pkr-app.pkr-dashboard>.v5-owned-home-frame, .pkr-app.pkr-dashboard>.pkr-content'],
- ['games','/events/'+room.id+'?tab=games','[data-testid="private-club-games"]','[data-workspace="games"] [data-pkr-workspace-heading]','.pkr-app.pkr-event','.pkr-app.pkr-event>.pkr-content'],
+ ['games','/events/'+room.id+'?tab=games','[data-testid="private-club-games"]','[data-workspace="games"] [data-pkr-workspace-heading]','.pkr-app.pkr-event','.pkr-app.pkr-event>.v5-games-page-frame'],
  ['players','/events/'+room.id+'?tab=members','[data-testid="private-club-players"]','[data-testid="private-club-players"] [data-pkr-workspace-heading]','.pkr-app.pkr-event','.pkr-app.pkr-event>.pkr-content'],
  ['results','/results?room='+room.id,'[data-testid="private-club-results"]','[data-testid="private-club-results"] [data-pkr-workspace-heading]','.pkr-results-page','.pkr-primary-page-inner'],
  ['payments','/payments?room='+room.id,'[data-testid="private-club-cashier"]','.pkr-no-payments-hero','.pkr-gn-payment-workspace','.pkr-gn-payments'],

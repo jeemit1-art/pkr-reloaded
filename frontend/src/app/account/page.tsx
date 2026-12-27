@@ -149,7 +149,7 @@ export default function AccountSettings(){
  const role=room?.role==='host'?'Host':room?.role==='cohost'?'Co-host':room?'Player':'Member';
  const memberName=user?.name||'PKR member';
  const initials=memberName.trim().split(/\s+/).slice(0,2).map(n=>n[0]?.toUpperCase()).join('');
- return <main className="pkr-primary-page pkr-account-page pkr-organised-account v5-account-page v5-owned-account-frame">
+ return <main className="pkr-primary-page pkr-account-page pkr-organised-account v5-account-page v5-owned-account-frame" data-pkr-v5-owned="account-frame">
  <div className="v5-owned-account" data-pkr-v5-owned="account">
   <header className="page-head"><div><h1>Account</h1><p>Profile, access, security and preferences.</p></div></header>
   <section className="profile-banner" aria-label="Your verified account">
