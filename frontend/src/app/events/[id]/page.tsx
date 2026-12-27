@@ -48,6 +48,7 @@ export default function EventPage() {
   const [gamesError,setGamesError]=useState('');
   const [gamesRefresh,setGamesRefresh]=useState(0);
   const [templateOpen,setTemplateOpen]=useState(false);
+  const [initialHostTool,setInitialHostTool]=useState<'chips'|'practice'|null>(null);
   const [repeatNotice,setRepeatNotice]=useState('');
   // Global navigation can switch tabs without a full page reload.
   useEffect(()=>{
@@ -359,7 +360,7 @@ export default function EventPage() {
     setSaving(true);
     try {
       const ts = Math.floor(Date.parse(form.scheduled_at+':00+10:00')/1000);
-      if(!Number.isSafeInteger(ts)||ts<=Math.floor(Date.now()/1000))throw Error('Choose a future Brisbane date and time.');
+      if(!Number.isSafeInteger(ts)||new Date(ts*1000+36000000).toISOString().slice(0,16)!==form.scheduled_at||ts<=Math.floor(Date.now()/1000))throw Error('Choose a future Brisbane date and time.');
       const g = await api.games.create(id,{
         scheduled_at:ts, location:form.location||undefined,
         notes:form.notes||undefined, seats:parseInt(form.seats)||9,
@@ -626,7 +627,7 @@ export default function EventPage() {
           <PrivateClubGamesLobby
             view={gamesView==='history'?'history':'current'} onView={view=>selectTab('games',view)}
             navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} counts={{sessions:upcoming.length,history:new Set([...settled,...unfinished].map(g=>g.id)).size}} showTools={isHost} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':next==='tools'?'tools':'current')}/>}
-            onHostingTools={isHost&&user?.id?()=>selectTab('games','tools'):undefined} onTemplate={isHost?openTemplates:undefined} onRepeat={isHost?repeatGame:undefined} loading={gamesLoading} loadError={gamesError} onRetry={()=>setGamesRefresh(v=>v+1)}
+            onHostingTools={isHost&&user?.id?tool=>{setInitialHostTool(tool||null);selectTab('games','tools')}:undefined} onTemplate={isHost?openTemplates:undefined} onRepeat={isHost?repeatGame:undefined} loading={gamesLoading} loadError={gamesError} onRetry={()=>setGamesRefresh(v=>v+1)}
             roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
             onSchedule={()=>{setTemplateOpen(false);setRepeatNotice('');setShowCreate(true);}}
@@ -645,7 +646,7 @@ export default function EventPage() {
         </div>}
 
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
-        {tab==='games'&&gamesView==='tools'&&isHost&&user?.id&&<div className="v5-games-shell"><section className="v5-games-root v5-reference v5-games"><div className="v5-owned-games" data-pkr-v5-owned="games"><header className="page-head"><div><div className="eyebrow">{event.name}</div><h1>Games</h1><p>Prepare your next session.</p></div></header><GamesSectionTabs roomId={id} active="tools" showTools onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':next==='tools'?'tools':'current')}/><div id="pkr-host-tools-disclosure"><HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner} onSchedule={openTemplates} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/></div></div></section></div>}
+        {tab==='games'&&gamesView==='tools'&&isHost&&user?.id&&<div className="v5-games-shell"><section className="v5-games-root v5-reference v5-games"><div className="v5-owned-games" data-pkr-v5-owned="games"><header className="page-head"><div><div className="eyebrow">{event.name}</div><h1>Games</h1><p>Prepare your next session.</p></div></header><GamesSectionTabs roomId={id} active="tools" showTools onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':next==='tools'?'tools':'current')}/><div id="pkr-host-tools-disclosure"><HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner} initialTool={initialHostTool} onSchedule={openTemplates} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/></div></div></section></div>}
 
         {/* All-time player standings — derived from settled game records. */}
         {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} onSelectProfile={playerId=>router.push(profileHref(id,playerId))} roomId={id}/>}
