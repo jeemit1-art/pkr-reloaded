@@ -41,6 +41,12 @@ node ../worker/scripts/test-stage-public-probe.cjs
 node tests/cloudflare-hosted-stage.cjs
 node scripts/cloudflare-build-config.cjs "$env_mode" > "$work/staging.env"
 source "$work/staging.env"
+# Keep the browser client separate from the audited candidate graph.
+browser="$work/browser-tools"
+npm install --prefix "$browser" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+export NODE_PATH="$browser/node_modules"
+node tests/ci-playwright-contract.cjs
+bash scripts/ci-playwright.sh prepare | tee "$out/browser-runtime.txt"
 # The inspected candidate graph has a clean audit. Restore the exact bytes;
 # never repeat resolution after review. The original Next lock is unchanged.
 node scripts/patch-cloudflare-dependencies.cjs
@@ -86,16 +92,9 @@ if [ "$ready" != 1 ]; then
 fi
 node scripts/check-cloudflare-runtime.cjs | tee "$out/runtime-checks.txt"
 node scripts/check-public-legal.cjs http://127.0.0.1:3000 | tee "$out/public-legal-checks.txt"
-# Keep the browser harness separate from the candidate dependency graph.
-browser="$work/browser-tools"
-npm install --prefix "$browser" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-for source in /etc/apt/sources.list.d/*; do
-  if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then sudo mv "$source" "$source.disabled"; fi
-done
-node "$browser/node_modules/playwright/cli.js" install --with-deps chromium webkit
-export NODE_PATH="$browser/node_modules"
+# Reuse the prepared browser image; the compiled Worker stays on host loopback.
 for suite in commercial-journey-browser app-experience app-release-updates scheduled-game-start-browser; do
-  node "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"
+  bash scripts/ci-playwright.sh run "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"
 done
 node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const branded=process.env.PKR_PACKAGE_PROFILE==="branded";const dir=process.env.RUNNER_TEMP+"/pkr-cloudflare-review"+(branded?"-branded":"");const hash=name=>crypto.createHash("sha256").update(fs.readFileSync(dir+"/"+name)).digest("hex");const proof={schema:1,sourceSha:process.env.GITHUB_SHA,prHeadSha:process.env.PKR_PR_HEAD_SHA||process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,adapter:"vinext@1.4.9",target:branded?"pkr-reloaded-frontend-branded-staging":"pkr-reloaded-frontend-staging",lockSha256:hash("package-lock.json"),configSha256:hash("cloudflare.config.ts"),localRuntimeVerified:true,syntheticBrowserSuites:["commercial-journey-browser","app-experience","app-release-updates"],remoteDeployment:false,commercialApproval:false,...(branded?{stageProfile:"branded",apiOrigin:"https://api-staging.mypkr.app"}:{})};fs.writeFileSync(dir+"/candidate-evidence.json",JSON.stringify(proof,null,2)+"\n")'
 # Build once and validate the exact prebuilt output without credentials.
