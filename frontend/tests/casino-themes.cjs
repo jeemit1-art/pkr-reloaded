@@ -12,7 +12,7 @@ for(const style of ['luxe','neon','vip','tournament'])
 const app=read('src/components/PersonalAppearance.tsx');
 const boot=read('public/pkr-appearance-init.js');
 const css=read('src/app/pkr-night-is-on.css');
-assert(app.includes('PKR identity')&&!app.includes('data-style-option='),'No new theme variant selector');
+assert(app.includes('<h2>Appearance</h2>')&&app.includes('PKR Power Play')&&!app.includes('data-style-option=')&&!app.includes('chooseStyle(option.id)'),'One official brand; no new theme variant selector');
 assert(boot.includes("'private-club'"),'Canonical HTML composition must be applied pre-hydration');
 for(const label of ['Home','Games','Players','Results','Payments'])assert(read('src/components/PersistentNavigation.tsx').includes("name:'"+label+"'"),'Navigation missing '+label);
 assert(css.includes('--pkr-no-ink:var(--pkr-brand-ink)'),'The design must have one ink');
