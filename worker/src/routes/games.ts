@@ -483,6 +483,7 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
     ).bind(gameId).all<ConfirmedRsvp>()).results;
     let confirmed:ConfirmedRsvp[]=legacy;
     const accountBound=await invitationsReady(c.env);
+    if(c.env.PKR_INVITATIONS_V1==='1'&&!accountBound)return c.json({error:'Invitation identity verification is not available. Retry before starting.'},503);
     const linkedIdentities=new Map<string,string>();
     if(accountBound){
       const links=await c.env.DB.prepare('SELECT l.rsvp_id,l.user_id FROM game_rsvp_member_links l WHERE l.game_id=?').bind(gameId).all<{rsvp_id:string;user_id:string}>();
@@ -500,6 +501,7 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
         ...legacy.filter(r=>!replaced.has(r.display_name.trim().toLowerCase())),
       ];
     }
+    if(accountBound){for(const r of confirmed){const linked=linkedIdentities.get(r.id);if(linked&&existing.some(p=>p.display_name.trim().toLowerCase()===r.display_name.trim().toLowerCase()&&p.user_id!==linked))return c.json({error:'A confirmed RSVP belongs to a different account than an existing seat. Review player identity before starting.',code:'INVITATION_IDENTITY_CONFLICT'},409);}}
     const plan=planStartSeating(game.seats,existing,confirmed);
     // Only the winning start transaction may allocate seats.
     // Activate LAST, after guarded seating operations, within the D1 batch.

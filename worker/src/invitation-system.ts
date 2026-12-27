@@ -1,6 +1,7 @@
 import type {Env} from './types';
 import {generateId} from './middleware';
 import {phoneLookup,randomToken,normalizeMobile,encryptPhone,maskMobile,decryptPhone} from './phone-security';
+import {sendPushToAccount,sendPushToModerators} from './push';
 export type Scope='club'|'game'|'both';
 export type Audience='account'|'email'|'phone'|'group';
 export type InviteRow={id:string;event_id:string;game_id:string|null;issued_by:string;scope:Scope;role:'member'|'cohost';audience:Audience;recipient_id:string|null;recipient_email:string|null;recipient_phone_cipher:string|null;recipient_name:string;expires_at:number;revoked_at:number|null;share_count:number;last_shared_at:number|null;created_at:number;max_uses:number;event_name:string;game_status:string|null;event_status:string;scheduled_at:number|null;accepted:number};
@@ -153,14 +154,19 @@ export async function accountRsvp(env:Env,game:{id:string;event_id:string;seats:
   return error('Seat or RSVP changed. Refresh and try again.','RSVP_CONFLICT',409);
  }
  try{
-  if(status==='yes')await db.prepare("UPDATE pkr_invitation_waitlist SET status='claimed',updated_at=unixepoch() WHERE game_id=? AND user_id=? AND status IN ('waiting','offered')").bind(game.id,userId).run();
+  if(status==='yes')await db.prepare("UPDATE game_waitlist SET status='claimed',updated_at=unixepoch() WHERE game_id=? AND user_id=? AND status IN ('waiting','offered')").bind(game.id,userId).run();
   await advanceInvitationWaitlist(env,game.id);
  }catch{}
- return {status:200,body:{ok:true,id,account_bound:true,status,arrival_option:choice,seat_number:assigned??existingPlayer?.seat_number??null}};
+ try{await sendPushToModerators(env,game.event_id,{title:'RSVP updated',body:display+' · '+choice,data:{type:'rsvp_changed',eventId:game.event_id,gameId:game.id,url:'/games/'+game.id+'/rsvp'}})}catch{}
+ return {status:200,body:{ok:true,id,account_bound:true,status,arrival_option:choice,seat_number:status==='yes'?(assigned??existingPlayer?.seat_number??null):null}};
 }
 export async function advanceInvitationWaitlist(env:Env,gameId:string){
  const db=env.DB;
- await db.prepare("UPDATE pkr_invitation_waitlist SET status='expired',updated_at=unixepoch() WHERE game_id=? AND status='offered' AND expires_at<=unixepoch()").bind(gameId).run();
- await db.prepare("UPDATE pkr_invitation_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND status IN ('waiting','offered') AND NOT EXISTS(SELECT 1 FROM games g WHERE g.id=game_id AND g.status IN ('scheduled','lobby') AND (EXISTS(SELECT 1 FROM event_members m WHERE m.event_id=g.event_id AND m.user_id=pkr_invitation_waitlist.user_id) OR EXISTS(SELECT 1 FROM pkr_game_invite_access a WHERE a.game_id=g.id AND a.user_id=pkr_invitation_waitlist.user_id AND a.revoked_at IS NULL)))").bind(gameId).run();
- await db.prepare("UPDATE pkr_invitation_waitlist SET status='offered',expires_at=unixepoch()+1800,updated_at=unixepoch() WHERE game_id=? AND status='waiting' AND user_id=(SELECT user_id FROM pkr_invitation_waitlist WHERE game_id=? AND status='waiting' ORDER BY created_at,user_id LIMIT 1) AND NOT EXISTS(SELECT 1 FROM pkr_invitation_waitlist WHERE game_id=? AND status='offered') AND EXISTS(SELECT 1 FROM pkr_invitation_capacity c JOIN games g ON g.id=c.game_id WHERE c.game_id=? AND c.filled<c.seats AND g.status IN ('scheduled','lobby'))").bind(gameId,gameId,gameId,gameId).run();
+ await db.prepare("UPDATE game_waitlist SET status='expired',updated_at=unixepoch() WHERE game_id=? AND status='offered' AND expires_at<=unixepoch()").bind(gameId).run();
+ await db.prepare("UPDATE game_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND status IN ('waiting','offered') AND NOT EXISTS(SELECT 1 FROM games g WHERE g.id=game_id AND g.status IN ('scheduled','lobby') AND (EXISTS(SELECT 1 FROM event_members m WHERE m.event_id=g.event_id AND m.user_id=game_waitlist.user_id) OR EXISTS(SELECT 1 FROM pkr_game_invite_access a WHERE a.game_id=g.id AND a.user_id=game_waitlist.user_id AND a.revoked_at IS NULL)))").bind(gameId).run();
+ const offered=await db.prepare("UPDATE game_waitlist SET status='offered',offered_at=unixepoch(),expires_at=unixepoch()+1800,updated_at=unixepoch() WHERE game_id=? AND status='waiting' AND user_id=(SELECT user_id FROM game_waitlist WHERE game_id=? AND status='waiting' ORDER BY created_at,user_id LIMIT 1) AND NOT EXISTS(SELECT 1 FROM game_waitlist WHERE game_id=? AND status='offered') AND EXISTS(SELECT 1 FROM pkr_invitation_capacity c JOIN games g ON g.id=c.game_id WHERE c.game_id=? AND c.filled<c.seats AND g.status IN ('scheduled','lobby'))").bind(gameId,gameId,gameId,gameId).run();
+ if(!offered.meta.changes)return null;
+ const next=await db.prepare("SELECT w.user_id,g.event_id FROM game_waitlist w JOIN games g ON g.id=w.game_id WHERE w.game_id=? AND w.status='offered'").bind(gameId).first<{user_id:string;event_id:string}>();
+ if(next)await sendPushToAccount(env,next.event_id,next.user_id,{title:'PKR seat available',body:'A place may be available. Open your invited game to confirm. Availability is not held.',data:{type:'waitlist_offer',eventId:next.event_id,gameId,url:'/invited-games/'+gameId}}).catch(()=>0);
+ return next?.user_id||null;
 }

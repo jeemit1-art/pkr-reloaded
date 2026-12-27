@@ -28,12 +28,14 @@ router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
   c.env.DB.prepare("SELECT id,scheduled_at,location,status,seats FROM games WHERE event_id=? AND status IN ('scheduled','lobby') ORDER BY scheduled_at,id LIMIT 100").bind(id).all(),
   c.env.DB.prepare('SELECT c.invitation_id,c.user_id,c.status,c.created_at,c.decided_at,u.name AS player,u.email,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_claims c JOIN pkr_invitations i ON i.id=c.invitation_id JOIN users u ON u.id=c.user_id WHERE i.event_id=? ORDER BY c.created_at DESC LIMIT 500').bind(id).all()
  ]);
- const [items,activity,attendance]=await Promise.all([
+ const [items,activity,attendance,unlinked,guestAccounts]=await Promise.all([
   Promise.all(rows.results.map(r=>invitationSummary(c.env,r,true))),
   c.env.DB.prepare('SELECT a.invitation_id,a.action,a.created_at FROM pkr_invitation_activity a JOIN pkr_invitations i ON i.id=a.invitation_id WHERE i.event_id=? ORDER BY a.created_at DESC LIMIT 500').bind(id).all(),
-  c.env.DB.prepare("SELECT l.game_id,l.user_id,r.id,r.display_name,r.choice_value,r.status,r.seat_number FROM game_rsvp_member_links l JOIN games g ON g.id=l.game_id JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE g.event_id=? AND g.status IN ('scheduled','lobby')").bind(id).all()
+  c.env.DB.prepare("SELECT l.game_id,l.user_id,r.id,r.display_name,r.choice_value,r.status,r.seat_number FROM game_rsvp_member_links l JOIN games g ON g.id=l.game_id JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE g.event_id=? AND g.status IN ('scheduled','lobby')").bind(id).all(),
+  c.env.DB.prepare("SELECT r.id,r.game_id,r.display_name,r.status,r.seat_number,'modern' AS source FROM game_rsvp_guests r JOIN games g ON g.id=r.game_id WHERE g.event_id=? AND g.status IN ('scheduled','lobby') AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links l WHERE l.rsvp_id=r.id) UNION ALL SELECT r.id,r.game_id,r.display_name,r.status,NULL AS seat_number,'legacy' AS source FROM game_rsvps r JOIN games g ON g.id=r.game_id WHERE g.event_id=? AND g.status IN ('scheduled','lobby') AND NOT EXISTS(SELECT 1 FROM game_rsvp_guests n WHERE n.game_id=r.game_id AND lower(trim(n.display_name))=lower(trim(r.display_name)))").bind(id,id).all(),
+  c.env.DB.prepare("SELECT a.game_id,u.id,u.name FROM pkr_game_invite_access a JOIN games g ON g.id=a.game_id JOIN users u ON u.id=a.user_id WHERE g.event_id=? AND g.status IN ('scheduled','lobby') AND a.revoked_at IS NULL").bind(id).all()
  ]);
- return c.json({items,members:members.results,games:games.results,claims:claims.results,activity:activity.results,attendance:attendance.results,limit:200});
+ return c.json({items,members:members.results,games:games.results,claims:claims.results,activity:activity.results,attendance:attendance.results,unlinked:unlinked.results,guest_accounts:guestAccounts.results,limit:200});
 });
 router.post(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  const eventId=c.req.param('eventId'),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
@@ -148,7 +150,7 @@ router.get(prefix+'/games/:gameId',authMiddleware,async c=>{
   c.env.DB.prepare('SELECT r.id,r.display_name,r.status,r.choice_value,r.arrival_option,r.seat_number FROM game_rsvp_member_links l JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE l.game_id=? AND l.user_id=?').bind(id,user).first<any>(),
   c.env.DB.prepare('SELECT seats,filled FROM pkr_invitation_capacity WHERE game_id=?').bind(id).first<{seats:number;filled:number}>(),
   c.env.DB.prepare("SELECT seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND user_id<>? UNION SELECT r.seat_number FROM game_rsvp_guests r LEFT JOIN game_rsvp_member_links l ON l.rsvp_id=r.id WHERE r.game_id=? AND r.status='yes' AND r.seat_number IS NOT NULL AND (l.user_id IS NULL OR l.user_id<>?)").bind(id,user,id,user).all<{seat_number:number}>(),
-  c.env.DB.prepare('SELECT status,expires_at FROM pkr_invitation_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first(),
+  c.env.DB.prepare('SELECT status,expires_at FROM game_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first(),
   c.env.DB.prepare('SELECT display_name,seat_number,buy_in_total,cashout,net FROM game_players WHERE game_id=? AND user_id=?').bind(id,user).first(),
   c.env.DB.prepare("SELECT id,CASE WHEN from_user=? THEN 'pay' ELSE 'receive' END AS direction,amount,status FROM settlement_transfers WHERE game_id=? AND (from_user=? OR to_user=?)").bind(user,id,user,user).all(),
   c.env.DB.prepare('SELECT role FROM event_members WHERE event_id=? AND user_id=?').bind(g.event_id,user).first<{role:string}>()
@@ -171,14 +173,14 @@ router.post(prefix+'/games/:gameId/waitlist',authMiddleware,async c=>{
  const g=await gameRecord(c.env,id);if(!g||!openGame(g.status))return conflict(c,'Waitlist is closed.');
  const body=await c.req.json().catch(()=>null) as {action?:string}|null;
  if(body?.action==='withdraw'){
-  await c.env.DB.prepare("UPDATE pkr_invitation_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND user_id=? AND status IN ('waiting','offered')").bind(id,user).run();
+  await c.env.DB.prepare("UPDATE game_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND user_id=? AND status IN ('waiting','offered')").bind(id,user).run();
  }else if(body?.action==='join'){
-  const result=await c.env.DB.prepare("INSERT INTO pkr_invitation_waitlist(game_id,user_id,status) SELECT ?,?,'waiting' WHERE EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby')) AND EXISTS(SELECT 1 FROM pkr_invitation_capacity WHERE game_id=? AND filled>=seats) AND NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND user_id=?) AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links l JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE l.game_id=? AND l.user_id=? AND r.status='yes') ON CONFLICT(game_id,user_id) DO UPDATE SET status='waiting',created_at=unixepoch(),updated_at=unixepoch(),expires_at=NULL WHERE pkr_invitation_waitlist.status IN ('withdrawn','expired','claimed')").bind(id,user,id,id,id,user,id,user).run();
-  const saved=await c.env.DB.prepare('SELECT status FROM pkr_invitation_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first<{status:string}>();
+  const result=await c.env.DB.prepare("INSERT INTO game_waitlist(game_id,user_id,status) SELECT ?,?,'waiting' WHERE EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby')) AND EXISTS(SELECT 1 FROM pkr_invitation_capacity WHERE game_id=? AND filled>=seats) AND NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND user_id=?) AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links l JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE l.game_id=? AND l.user_id=? AND r.status='yes') ON CONFLICT(game_id,user_id) DO UPDATE SET status='waiting',created_at=unixepoch(),updated_at=unixepoch(),expires_at=NULL WHERE game_waitlist.status IN ('withdrawn','expired','claimed')").bind(id,user,id,id,id,user,id,user).run();
+  const saved=await c.env.DB.prepare('SELECT status FROM game_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first<{status:string}>();
   if(!result.meta.changes&&saved?.status!=='waiting'&&saved?.status!=='offered')return conflict(c,'A place is available or you are already attending. Refresh the game.');
  }else return bad(c,'Choose join or withdraw.');
  await advanceInvitationWaitlist(c.env,id).catch(()=>{});
- return c.json({ok:true,waitlist:await c.env.DB.prepare('SELECT status,expires_at FROM pkr_invitation_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first()});
+ return c.json({ok:true,waitlist:await c.env.DB.prepare('SELECT status,expires_at FROM game_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first()});
 });
 router.post(prefix+'/games/:gameId/revoke-access',authMiddleware,async c=>{
  const id=c.req.param('gameId'),g=await gameRecord(c.env,id);if(!g||!await host(c,g.event_id))return unavailable(c);
@@ -191,7 +193,7 @@ router.post(prefix+'/games/:gameId/revoke-access',authMiddleware,async c=>{
  if(member||seated)return conflict(c,'This player has separate club membership or a registered game record. Review their access with the existing host controls.');
  const r=await c.env.DB.batch([
   c.env.DB.prepare("UPDATE game_rsvp_guests SET status='no',arrival_option='not-coming',choice_value='not-coming',seat_number=NULL,updated_at=unixepoch() WHERE id IN (SELECT rsvp_id FROM game_rsvp_member_links WHERE game_id=? AND user_id=?) AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby'))").bind(id,body.user_id,id),
-  c.env.DB.prepare("UPDATE pkr_invitation_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND user_id=? AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby'))").bind(id,body.user_id,id),
+  c.env.DB.prepare("UPDATE game_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND user_id=? AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby'))").bind(id,body.user_id,id),
   c.env.DB.prepare("UPDATE pkr_game_invite_access SET revoked_at=unixepoch() WHERE game_id=? AND user_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby'))").bind(id,body.user_id,id)
  ]);
  if(!r[2]?.meta.changes)return conflict(c,'Game access changed. Refresh.');
@@ -205,8 +207,20 @@ router.post(prefix+'/games/:gameId/match-rsvp',authMiddleware,async c=>{
  const body=await c.req.json().catch(()=>null) as {user_id?:string;rsvp_id?:string;confirm?:string}|null;
  if(!safeId(body?.user_id)||!safeId(body?.rsvp_id)||body?.confirm!=='MATCH_VERIFIED_PLAYER')return bad(c,'Explicitly confirm the original player identity.');
  if(!await hasGameAccess(c.env,id,body.user_id))return unavailable(c);
- const r=await c.env.DB.prepare("INSERT INTO game_rsvp_member_links(game_id,user_id,rsvp_id) SELECT ?,?,r.id FROM game_rsvp_guests r JOIN games g ON g.id=r.game_id WHERE r.id=? AND g.id=? AND g.status IN ('scheduled','lobby') AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links l WHERE l.rsvp_id=r.id OR (l.game_id=g.id AND l.user_id=?))").bind(id,body.user_id,body.rsvp_id,id,body.user_id).run();
- if(!r.meta.changes)return conflict(c,'Original RSVP is already linked or no longer available.');
+ const modern=await c.env.DB.prepare('SELECT id FROM game_rsvp_guests WHERE id=? AND game_id=?').bind(body.rsvp_id,id).first();
+ if(modern){
+  const r=await c.env.DB.prepare("INSERT INTO game_rsvp_member_links(game_id,user_id,rsvp_id) SELECT ?,?,r.id FROM game_rsvp_guests r JOIN games g ON g.id=r.game_id WHERE r.id=? AND g.id=? AND g.status IN ('scheduled','lobby') AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links l WHERE l.rsvp_id=r.id OR (l.game_id=g.id AND l.user_id=?))").bind(id,body.user_id,body.rsvp_id,id,body.user_id).run();
+  if(!r.meta.changes)return conflict(c,'Original RSVP is already linked or no longer available.');
+ }else{
+  const legacy=await c.env.DB.prepare('SELECT display_name,status FROM game_rsvps WHERE id=? AND game_id=?').bind(body.rsvp_id,id).first<{display_name:string;status:string}>();
+  if(!legacy)return unavailable(c);
+  const newId=generateId(),stored=legacy.status==='yes'?'yes':'no',choice=legacy.status==='yes'?'legacy-confirmed':legacy.status==='maybe'?'maybe':'not-coming';
+  const r=await c.env.DB.batch([
+   c.env.DB.prepare("INSERT INTO game_rsvp_guests(id,game_id,display_name,status,arrival_option,choice_value,seat_number,edit_token_hash) SELECT ?,?,?,?,?,?,NULL,? WHERE EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby')) AND NOT EXISTS(SELECT 1 FROM game_rsvp_member_links WHERE game_id=? AND user_id=?)").bind(newId,id,legacy.display_name,stored,stored==='yes'?choice:'not-coming',choice,generateId()+generateId(),id,id,body.user_id),
+   c.env.DB.prepare('INSERT INTO game_rsvp_member_links(game_id,user_id,rsvp_id) VALUES(?,?,?)').bind(id,body.user_id,newId)
+  ]);
+  if(!r[0]?.meta.changes||!r[1]?.meta.changes)return conflict(c,'Original RSVP is already linked or no longer available.');
+ }
  return c.json({ok:true,note:'Linked only the original RSVP, without changing money or historical game records.'});
 });
 export default router;

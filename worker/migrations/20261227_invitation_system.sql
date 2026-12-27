@@ -59,16 +59,6 @@ CREATE TABLE IF NOT EXISTS pkr_invitation_activity (
   created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_pkr_invite_activity ON pkr_invitation_activity(invitation_id,created_at DESC);
-CREATE TABLE IF NOT EXISTS pkr_invitation_waitlist (
-  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  status TEXT NOT NULL CHECK(status IN ('waiting','offered','claimed','withdrawn','expired')),
-  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
-  expires_at INTEGER,
-  PRIMARY KEY(game_id,user_id)
-);
-CREATE INDEX IF NOT EXISTS idx_pkr_invite_wait ON pkr_invitation_waitlist(game_id,status,created_at,user_id);
 -- Every insert must be made by the actual club host; enforce game ownership in the database.
 CREATE TRIGGER IF NOT EXISTS pkr_invite_scope_insert
 BEFORE INSERT ON pkr_invitations WHEN NOT EXISTS (
@@ -126,12 +116,15 @@ BEGIN
  ON CONFLICT(game_id,user_id) DO UPDATE SET invitation_id=excluded.invitation_id,granted_at=unixepoch(),revoked_at=NULL;
 END;
 CREATE TRIGGER IF NOT EXISTS pkr_invite_member_removed
-AFTER DELETE ON event_members
+AFTER DELETE ON event_members WHEN (SELECT enabled FROM pkr_invitation_policy WHERE id=1)=1
 BEGIN
  UPDATE pkr_game_invite_access SET revoked_at=unixepoch() WHERE user_id=OLD.user_id AND revoked_at IS NULL
  AND game_id IN (SELECT id FROM games WHERE event_id=OLD.event_id);
- UPDATE pkr_invitation_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE user_id=OLD.user_id
+ UPDATE game_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE user_id=OLD.user_id
  AND status IN ('waiting','offered') AND game_id IN (SELECT id FROM games WHERE event_id=OLD.event_id);
+ UPDATE game_rsvp_guests SET status='no',arrival_option='not-coming',choice_value='not-coming',seat_number=NULL,updated_at=unixepoch()
+ WHERE id IN(SELECT l.rsvp_id FROM game_rsvp_member_links l JOIN games g ON g.id=l.game_id
+ WHERE g.event_id=OLD.event_id AND g.status IN ('scheduled','lobby') AND l.user_id=OLD.user_id);
 END;
 -- Existing account-to-RSVP links remain authoritative. A one-game access
 -- grant may own an RSVP without broadening any club endpoint's permissions.
@@ -178,3 +171,22 @@ WHEN (SELECT enabled FROM pkr_invitation_policy WHERE id=1)=1
  WHERE r.game_id=NEW.game_id AND r.status='yes' AND ((l.user_id=NEW.user_id) OR (l.user_id IS NULL AND lower(trim(r.display_name))=lower(trim(NEW.display_name)))))
  AND NOT EXISTS(SELECT 1 FROM game_rsvps WHERE game_id=NEW.game_id AND status='yes' AND lower(trim(display_name))=lower(trim(NEW.display_name)))
 BEGIN SELECT RAISE(ABORT,'INVITATION_CAPACITY_FULL'); END;
+
+-- No name-only host seating may take an already account-bound RSVP.
+CREATE TRIGGER IF NOT EXISTS pkr_invite_seat_identity_insert BEFORE INSERT ON game_players
+WHEN (SELECT enabled FROM pkr_invitation_policy WHERE id=1)=1
+ AND EXISTS(SELECT 1 FROM games WHERE id=NEW.game_id AND status IN ('scheduled','lobby'))
+ AND EXISTS(SELECT 1 FROM game_rsvp_guests r JOIN game_rsvp_member_links l ON l.rsvp_id=r.id
+ WHERE r.game_id=NEW.game_id AND r.status='yes' AND lower(trim(r.display_name))=lower(trim(NEW.display_name)) AND l.user_id<>NEW.user_id)
+BEGIN SELECT RAISE(ABORT,'INVITATION_IDENTITY_CONFLICT'); END;
+CREATE TRIGGER IF NOT EXISTS pkr_invite_seat_identity_update BEFORE UPDATE OF user_id,display_name ON game_players
+WHEN (SELECT enabled FROM pkr_invitation_policy WHERE id=1)=1
+ AND EXISTS(SELECT 1 FROM games WHERE id=NEW.game_id AND status IN ('scheduled','lobby'))
+ AND EXISTS(SELECT 1 FROM game_rsvp_guests r JOIN game_rsvp_member_links l ON l.rsvp_id=r.id
+ WHERE r.game_id=NEW.game_id AND r.status='yes' AND lower(trim(r.display_name))=lower(trim(NEW.display_name)) AND l.user_id<>NEW.user_id)
+BEGIN SELECT RAISE(ABORT,'INVITATION_IDENTITY_CONFLICT'); END;
+CREATE TRIGGER IF NOT EXISTS pkr_invite_match_identity BEFORE INSERT ON game_rsvp_member_links
+WHEN (SELECT enabled FROM pkr_invitation_policy WHERE id=1)=1
+ AND EXISTS(SELECT 1 FROM game_rsvp_guests r JOIN game_players p ON p.game_id=r.game_id
+ WHERE r.id=NEW.rsvp_id AND lower(trim(p.display_name))=lower(trim(r.display_name)) AND p.user_id<>NEW.user_id)
+BEGIN SELECT RAISE(ABORT,'INVITATION_IDENTITY_CONFLICT'); END;

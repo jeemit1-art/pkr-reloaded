@@ -140,6 +140,7 @@ board.get('/games/:id/rsvp-board',authMiddleware,async(c)=>{
           arrival_option:'',seat_number:null,updated_at:row.created_at});
     }
     const accountBound=await invitationsReady(c.env);
+    if(c.env.PKR_INVITATIONS_V1==='1'&&!accountBound)return notReady(c);
     const mine=accountBound?await c.env.DB.prepare('SELECT rsvp_id FROM game_rsvp_member_links WHERE game_id=? AND user_id=?').bind(game.id,c.get('userId')).first<{rsvp_id:string}>():null;
     const myAccount=accountBound?await c.env.DB.prepare('SELECT name FROM users WHERE id=?').bind(c.get('userId')).first<{name:string}>():null;
     c.header('Cache-Control','no-store, private');
@@ -209,7 +210,9 @@ board.post('/games/:id/rsvp-board',authMiddleware,async(c)=>{
     display_name?:unknown; arrival_option?:unknown; seat_number?:unknown;
     edit_token?:unknown;
   }|null;
-  if(await invitationsReady(c.env)){
+  const unified=await invitationsReady(c.env);
+  if(c.env.PKR_INVITATIONS_V1==='1'&&!unified)return notReady(c);
+  if(unified){
     const settings=await c.env.DB.prepare('SELECT options_json FROM game_rsvp_arrivals WHERE game_id=?').bind(game.id).first<{options_json:string}>();
     const result=await accountRsvp(c.env,game,c.get('userId'),body,decodeSettings(settings?.options_json||''));
     c.header('Cache-Control','no-store, private');
