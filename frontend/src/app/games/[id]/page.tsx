@@ -20,7 +20,7 @@ export default function GamePage() {
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) as string;
 
   const [game,    setGame]    = useState<any>(null);
-  const {isHost,roleError,retryRole,viewerId}=useGameHostRole(game?.id===id?game.event_id:undefined);
+  const {isHost,roleError,retryRole}=useGameHostRole(game?.id===id?game.event_id:undefined);
   const [loading, setLoading] = useState(true);
   const [confirm, setConfirm] = useState<'cancel'|'delete'|'unsettle'|null>(null);
   const [acting,  setActing]  = useState(false);
@@ -36,7 +36,24 @@ export default function GamePage() {
   const [settlementRecords,setSettlementRecords]=useState<{scope:string;records:RecordDetail}|null>(null);
   const [settlementRecordsError,setSettlementRecordsError]=useState('');
   const [settlementRetry,setSettlementRetry]=useState(0);
+  const [viewer,setViewer]=useState<{gameId:string;roomId:string;id:string|null;error:boolean}|null>(null);
+  const verifiedViewer=viewer?.gameId===id&&viewer?.roomId===game?.event_id?viewer:null;
+  const viewerId=verifiedViewer?.id||undefined;
   const transferScope=game?.id===id&&viewerId?game.event_id+':'+id+':'+viewerId+':'+String(isHost):'';
+
+  // Presentation-only verification. Preserve the existing, independently
+  // authorised useGameHostRole implementation and protected release scope.
+  useEffect(()=>{
+    let active=true;setViewer(null);
+    if(game?.id!==id||!game.event_id||game.status!=='settled')return;
+    const roomId=game.event_id;
+    void Promise.all([api.auth.me(),api.events.get(roomId)]).then(([person,room])=>{
+      if(!active)return;
+      if(room.id!==roomId||!room.members.some(member=>member.id===person.id))throw Error('Membership not verified');
+      setViewer({gameId:id,roomId,id:person.id,error:false});
+    }).catch(()=>{if(active)setViewer({gameId:id,roomId,id:null,error:true})});
+    return()=>{active=false};
+  },[id,game?.id,game?.event_id,game?.status]);
 
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -227,7 +244,7 @@ export default function GamePage() {
         </>}
         {saved&&detailView==='bank'&&<section aria-label="Recorded player bank amounts"><header className="section-heading"><div><h2>Buy-ins and cash-outs</h2><p>Saved totals by player. Individual deposits are not inferred.</p></div></header><div className="v5-bank-head"><span>Player</span><span>Entries</span><span>Buy-ins</span><span>Cash-out</span><span>Net</span></div>{players.map((p:any,i:number)=><RecordMetric key={p.user_id+':'+i} bare className="v5-bank-row" request={openPlayer(p)}><span><strong>{p.display_name}</strong><small>Seat {p.seat_number??'—'}</small></span><span>{Number.isSafeInteger(p.buy_ins)?p.buy_ins:'—'}</span><span>{money(p.buy_in_total)}</span><span>{money(p.cashout)}</span><strong data-tone={tone(p.net)}>{net(p.net)}</strong></RecordMetric>)}{!players.length&&<p className="empty">No verified player records available.</p>}</section>}
         {saved&&detailView==='settlements'&&<section aria-label="Settlement records"><header className="section-heading"><div><h2>Settlement records</h2><p>{isHost?'Club transfers linked to this game':'Your authorised transfers for this game'}</p></div></header>
-          {!viewerId?<p role="status" className="empty">Verifying club access before displaying private settlement records.</p>:settlementRecordsError?<div role="alert" className="detail-notice">{settlementRecordsError}<button type="button" className="btn" onClick={()=>setSettlementRetry(n=>n+1)}>Retry</button></div>:settlementRecords?.scope===transferScope?<>
+          {!viewerId?<p role={verifiedViewer?.error?'alert':'status'} className="empty">{verifiedViewer?.error?'Club access could not be verified. Return to the game after checking your sign-in.':'Verifying club access before displaying private settlement records.'}</p>:settlementRecordsError?<div role="alert" className="detail-notice">{settlementRecordsError}<button type="button" className="btn" onClick={()=>setSettlementRetry(n=>n+1)}>Retry</button></div>:settlementRecords?.scope===transferScope?<>
             {settlementRecords.records.warning&&<p className="detail-notice" role="status">{settlementRecords.records.warning}</p>}
             <div className="saved-transfer-list">{settlementRecords.records.rows.map((row,i)=><RecordMetric key={row.id+':'+i} bare className="saved-transfer-row" request={{kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',roomId:game.event_id,gameIds:[id],...(isHost?{}:{playerId:viewerId})}}><span><strong>{row.label}</strong><small>{row.detail}</small></span><strong data-tone={row.moneyTone==='positive'?'gain':row.moneyTone==='negative'?'loss':'neutral'}>{row.value||'—'}</strong><PkrGlyph name="chevron-right" size={16}/></RecordMetric>)}{!settlementRecords.records.rows.length&&<p className="empty">No visible transfer records for this game.</p>}</div>
           </>:<p role="status" className="empty">Checking saved settlement records…</p>}

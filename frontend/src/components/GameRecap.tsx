@@ -32,7 +32,7 @@ export default function GameRecap({game,isHost,onShare,viewerId}:{game:GameDetai
   </div>
   <div className="pkr-smart-actions">
    <RecordMetric bare className="pkr-smart-button" request={{kind:'players',title:'Saved player results',gameId:game.id}}>Player results</RecordMetric>
-   {game.historical_import?<span className="pkr-smart-muted">Historical payment evidence unavailable</span>:(isHost||viewerId)?<RecordMetric bare className="pkr-smart-button" request={{kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',gameId:game.id,roomId:game.event_id,gameIds:[game.id],...(isHost?{}:{playerId:viewerId})}}>Settlement records{isHost&&totals.transfers!==null?' ('+totals.transfers+')':''}</RecordMetric>:<span className="pkr-smart-muted">Verifying settlement access</span>}
+   {game.historical_import?<span className="pkr-smart-muted">Historical payment evidence unavailable</span>:viewerId?<RecordMetric bare className="pkr-smart-button" request={{kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',gameId:game.id,roomId:game.event_id,gameIds:[game.id],...(isHost?{}:{playerId:viewerId})}}>Settlement records{isHost&&totals.transfers!==null?' ('+totals.transfers+')':''}</RecordMetric>:<span className="pkr-smart-muted">Verifying settlement access</span>}
    <button type="button" className="pkr-smart-button" aria-expanded={showHands} onClick={()=>showHands?setShowHands(false):void loadHands()}>Hand records{handCount===undefined?'':' ('+handCount+')'}</button>
    <button type="button" className="pkr-smart-button" aria-expanded={showActivity} onClick={()=>setShowActivity(v=>!v)}>Recorded activity</button>
   </div>
