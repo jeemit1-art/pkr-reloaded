@@ -99,13 +99,13 @@ function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlaye
   {game.players.filter(p=>p.seat_number===null).map(p=><Pressable key={p.user_id} disabled={!onSelect} accessibilityRole={onSelect?'button':undefined} onPress={()=>onSelect?.(p)} style={s.row}><Text style={s.name}>{p.display_name} · Unassigned</Text><Money value={p.buy_in_total}/></Pressable>)}
  </View>;
 }
-export default function HostWorkspace({room,memberId,refreshKey,onChanged}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void}){
+export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean}){
  const {s,palette}=useThemeStyles(styles);
 
- const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(''),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
+ const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(initialGameId),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
  const [draftBlock,setDraftBlock]=useState(true),[handBlock,setHandBlock]=useState(true),[offline,setOffline]=useState(false);
- const [schedule,setSchedule]=useState(false),[date,setDate]=useState(''),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
+ const [schedule,setSchedule]=useState(initialSchedule),[date,setDate]=useState(''),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
  const [selected,setSelected]=useState<LivePlayer|null>(null),[count,setCount]=useState(''),[buyIn,setBuyIn]=useState(''),[cash,setCash]=useState(''),[destination,setDestination]=useState<number|null>(null);
  const [newSeat,setNewSeat]=useState<number|null>(null),[newMember,setNewMember]=useState('');
  const [audit,setAudit]=useState(false),[auditRows,setAuditRows]=useState<AuditRow[]>([]),[offset,setOffset]=useState<number|null>(0),[auditError,setAuditError]=useState(''),[auditBusy,setAuditBusy]=useState(false),[showCompleted,setShowCompleted]=useState(false);

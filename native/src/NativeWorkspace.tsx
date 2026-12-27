@@ -45,12 +45,12 @@ export async function openWebWorkspace(roomId:string,gameId?:string){
  try{await Linking.openURL(url)}catch{Alert.alert('Could not open PKR','Open mypkr.app in your browser and sign in there.')}
 }
 
-export function ResultsWorkspace({roomId,memberId,refreshKey,player}:{player?:string;roomId:string;memberId:string;refreshKey:number}){
+export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId=''}:{player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string}){
  const {s,palette}=useThemeStyles(styles);
 
- const [mode,setMode]=useState<'my'|'club'>('my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
+ const [mode,setMode]=useState<'my'|'club'>(initialGameId?'club':'my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
- const [detailId,setDetailId]=useState(''),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
+ const [detailId,setDetailId]=useState(initialGameId),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[historyError,setHistoryError]=useState('');
  useEffect(()=>{
   let active=true;setLoading(true);setState(null);setError('');setHistoryError('');
