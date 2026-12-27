@@ -1175,25 +1175,25 @@ export default function EventPage() {
 
       {/* Create game modal */}
       {showCreate && (
-        <AppDialog className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowCreate(false);}} aria-labelledby="pkr-create-game-title">
-          <div className="modal-sheet pkr-classic-create-game-dialog"   >
+        <AppDialog className="v5-owned-schedule-dialog" data-pkr-v5-owned="schedule-dialog" onDismiss={()=>{if(!saving)setShowCreate(false)}} onClick={e=>{if(e.target===e.currentTarget&&!saving)setShowCreate(false);}} aria-labelledby="pkr-create-game-title">
+          <div className="pkr-classic-create-game-dialog v5-schedule-drawer">
             <div className="pkr-create-game-heading">
-              <span className="pkr-create-game-kicker">Game details</span>
+              <span className="pkr-create-game-kicker">Schedule · Game details</span>
               <div className="pkr-create-game-title-row">
                 <h2 id="pkr-create-game-title">Schedule a game</h2>
-                <button type="button" className="pkr-create-game-close" aria-label="Close game scheduler" onClick={()=>setShowCreate(false)}>×</button>
+                <button type="button" className="pkr-create-game-close" disabled={saving} aria-label="Close game scheduler" onClick={()=>setShowCreate(false)}>×</button>
               </div>
               <p>Set the game format, date and table size. Fine-tune the optional details whenever you need them.</p>
             </div>
-            <div className="pkr-create-game-form" style={{display:'grid',gap:14}}>
+            <div className="pkr-create-game-form">
               {isHost&&user?.id&&<details className="pkr-create-game-details"><summary><strong>Game templates</strong><span>Reuse saved settings on this device</span></summary><div className="pkr-create-game-details-body"><GameTemplates key={id+':'+user.id} userId={user.id} roomId={id} setup={form} arrivalTimes={arrivalTimes} onApply={template=>{setForm(previous=>({...previous,...template.setup,repeat:'none',game_password:''}));setArrivalTimes(template.arrivalTimes);}}/></div></details>}
               <div>
-                <div className="lbl" style={{marginBottom:6}}>Date & Time *</div>
-                <input className="inp" type="datetime-local" value={form.scheduled_at} onChange={e=>setForm(f=>({...f,scheduled_at:e.target.value}))}/>
+                <label className="lbl" htmlFor="v5-schedule-datetime">Date &amp; Time *</label>
+                <input id="v5-schedule-datetime" className="inp" type="datetime-local" value={form.scheduled_at} onChange={e=>setForm(f=>({...f,scheduled_at:e.target.value}))}/>
               </div>
               <div>
-                <div className="lbl" style={{marginBottom:6}}>Location</div>
-                <input className="inp" placeholder="e.g. Mike's place" value={form.location} onChange={e=>setForm(f=>({...f,location:e.target.value}))}/>
+                <label className="lbl" htmlFor="v5-schedule-location">Venue</label>
+                <input id="v5-schedule-location" className="inp" placeholder="e.g. Mike's place" value={form.location} onChange={e=>setForm(f=>({...f,location:e.target.value}))}/>
               </div>
               <div>
                 <div className="lbl" style={{marginBottom:8}}>Game format *</div>
@@ -1300,7 +1300,7 @@ export default function EventPage() {
               <button className="btn btn-primary" style={{flex:1}} disabled={!form.scheduled_at||saving} onClick={createGame}>
                 {saving?'Scheduling…':form.repeat==='none'?'Schedule & Notify':'Schedule 4 Games & Notify'}
               </button>
-              <button className="btn btn-ghost" onClick={()=>setShowCreate(false)}>Cancel</button>
+              <button className="btn btn-ghost" disabled={saving} onClick={()=>setShowCreate(false)}>Cancel</button>
             </div>
           </div>
         </AppDialog>

@@ -13,7 +13,7 @@ assert.equal(go('Payments','other','/payments','games','?paymentsView=ledger&pay
 assert.equal(go('Payments','other','/payments','games','?paymentsView=wrong&checkout=secret'),'/payments?room=other');
 assert.equal(go('Games','x/y','/events/old','games','?tab=night'),'/events/x%2Fy?tab=games');
 const games=read('src/components/PrivateClubGamesLobby.tsx'),home=read('src/components/PrivateClubHostHome.tsx'),results=read('src/components/PrivateClubResultsHero.tsx');
-assert(games.includes('<WorkspaceHeading title="Games"')&&games.includes('StartGameButton')&&games.includes("p.view==='current'")&&games.includes("p.onView('history')")&&read('src/components/GamesSectionTabs.tsx').includes("id:'history'")&&games.includes('Manage game')&&games.includes('compact completed={completed}'));
+assert(games.includes('data-pkr-v5-owned="games"')&&games.includes('<h1>Games</h1>')&&games.includes('data-pkr-workspace-heading="true"')&&games.includes('StartGameButton')&&games.includes("p.view==='current'")&&games.includes("p.onView('history')")&&read('src/components/GamesSectionTabs.tsx').includes("id:'history'")&&games.includes('Manage game')&&games.includes('compact completed={completed}'));
 assert(!games.includes('pkr-cf-hero-metrics')&&!games.includes('pkr-pc-lobby-bottom-actions'));
 assert(home.includes('<V5HomeSurface')&&read('src/components/V5HomeSurface.tsx').includes("data-workspace={player?'player-home':'host-home'}")&&home.includes('p.room.name')&&home.includes('p.onPayments')&&home.includes('p.onResults')&&home.includes('p.onRsvp'));
 const resultsPage=read('src/app/results/page.tsx');
