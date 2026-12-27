@@ -144,7 +144,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
  },{top:size.safeTop||0,bottom:size.safeBottom||0});
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.reload({waitUntil:'networkidle'});
- await page.getByRole('heading',{name:'Account',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
  // Refresh can alter the Account page height. The saved last-action
  // position may clamp to the new bottom: it must still be fully accessible.
  await page.waitForFunction(offset=>{
@@ -173,7 +173,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
   assert.equal(next.origin,BASE,'Back must not skip the originating app');
   assert(['/account','/dashboard'].includes(next.pathname),'Unexpected back destination '+next.href);
   if(next.pathname==='/account'){
-   const area=(next.hash.slice(1)||'settings-appearance').replace(/^settings-/,'settings-panel-');
+   const area=(next.hash.slice(1)||'settings-my-profile').replace(/^settings-/,'settings-panel-');
    await page.waitForFunction(id=>{const active=document.querySelector('nav[aria-label="Account sections"] [aria-current="page"]');const panel=document.getElementById(id);return active?.getAttribute('aria-controls')===id&&!!panel&&!panel.hidden},area);
   }
  }
@@ -183,10 +183,10 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await page.waitForFunction(offset=>Math.abs(document.body.scrollTop-offset)<=3,returnOffset,{timeout:8000});
  await stationaryRoot(page,'Back restoration');
  await page.locator('.pkr-primary-mobile-utility .pkr-primary-account').click();
- await page.getByRole('heading',{name:'Account',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(()=>document.body.scrollTop<=1);
- await page.getByRole('button',{name:'View poker clubs',exact:true}).click();
+ await page.getByTestId('account-redesign').getByRole('button',{name:'View poker clubs',exact:true}).click();
  await page.waitForURL(url=>url.pathname==='/dashboard'&&url.searchParams.get('home')==='full'&&url.hash==='#pkr-rooms');
  await page.getByTestId('player-dashboard').waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
@@ -495,12 +495,12 @@ async function check(engine,size){
     assert(account&&account.width>=44&&account.height>=44,'Account action too small');
     await page.getByRole('button',{name:'Account and notification settings',exact:true}).click();
   }
-  await page.getByRole('heading',{name:'Account',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor({state:'visible'});
   if(size.installed){
     await page.waitForLoadState('networkidle',{timeout:10000});
     await page.waitForFunction(()=>document.body.scrollTop<=1);
     await stationaryRoot(page,'Account navigation');
-    const headingTop=await page.getByRole('heading',{name:'Account',exact:true}).evaluate(element=>element.getBoundingClientRect().top);
+    const headingTop=await page.getByRole('heading',{name:'Account & settings',exact:true}).evaluate(element=>element.getBoundingClientRect().top);
     const headerBottom=await page.locator('.pkr-primary-mobile-utility').evaluate(element=>element.getBoundingClientRect().bottom);
     assert(headingTop>=headerBottom-1,'Account heading must start below the fixed header after navigation');
   }

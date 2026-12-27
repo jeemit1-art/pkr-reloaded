@@ -7,10 +7,13 @@ test('V5 native Home uses real records and native presentation',()=>{
  assert(app.includes('<V5Home'));assert(app.includes('initialGameId={requestedResult}'));assert(app.includes('initialGameId={requestedGame}'));assert(!/from\s+['\"]react-native-webview['\"]|<WebView\b/.test(src),'Home must be genuine native presentation');
 });
 
-test('native account mirrors the approved five sections and retains real protected controls',()=>{
+test('native account mirrors the approved seven sections and retains real protected controls',()=>{
  const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
- assert(app.includes('testID="v5-native-account"'));
- for(const label of ['Preferences','Security & devices','Notifications','Subscription','Privacy'])assert(app.includes("label:'"+label+"'"),label);
+ const account=fs.readFileSync(new URL('../src/NativeAccount.tsx',import.meta.url),'utf8');
+ assert(account.includes('testID="v5-native-account"')&&app.includes('<AccountLayout')&&app.includes('<AccountRecordSummary'));
+ for(const label of ['My profile','Appearance','Security & devices','Notifications','Subscription','Privacy & support','Club settings'])assert(account.includes("label:'"+label+"'"),label);
+ assert(app.includes('detailsOnly')&&app.includes('initialProfileTab')&&app.includes("openAccount('inbox')"));
+ assert(app.includes('putDashboardLayout')&&account.includes('personalGamesForPeriod')&&account.includes('personalLedger'));
  assert(app.includes("openAccount('notifications')"));
  for(const component of ['<NotificationWorkspace','<MembershipWorkspace','<PrivacyWorkspace','onPress={linkGoogle}','chooseAppearance(v)','onPress:()=>void signOut()'])assert(app.includes(component),component);
 });
@@ -62,4 +65,14 @@ test('native club management binds the existing host-only payment-status API wit
  const source=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8'),api=fs.readFileSync(new URL('../src/api.ts',import.meta.url),'utf8');
  for(const marker of ['getMe(),getRoomDetail(roomId)','managerPaidCandidate(expected,ledger,roomId,memberId,roster)','recordManagerPaid(current.game.id,current.transfer.id)','verifyManagerPaid(current,response,saved,roomId,memberId,fresh)','Record this as paid?','e instanceof UnconfirmedWrite','canRecordManagerPaid(row)&&!own'])assert(source.includes(marker),marker);
  assert(api.includes("+'/status',{method:'PUT',body:{status:'paid'},retry:false}"));
+});
+
+test('shared club layout changes normal native Home and uses confirmed server settings',()=>{
+ const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8'),home=fs.readFileSync(new URL('../src/V5Home.tsx',import.meta.url),'utf8');
+ assert(app.includes("screen==='home'||showAccount&&accountView==='club'"));
+ assert(app.includes('const saved=await getDashboardLayout(room.id)')&&app.includes('saved.layout!==v'));
+ assert(app.includes('label="View dashboard"')&&app.includes("room.role!=='host'"));
+ assert(home.includes("command=p.clubLayout==='command'")&&!home.includes("command=full&&"));
+ assert(home.indexOf('{command&&summary}')<home.indexOf('testID="shared-layout-game"'));
+ assert(home.indexOf('{!command&&summary}')>home.indexOf('testID="shared-layout-game"'));
 });

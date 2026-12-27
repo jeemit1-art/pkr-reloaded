@@ -1,9 +1,9 @@
 'use client';
 import type {ComponentProps} from 'react';
 import type GameNightHostHome from '@/components/GameNightHostHome';
-import {fmt,type Game} from '@/lib/api';
+import {fmt,type Game,type RoomDashboardLayout} from '@/lib/api';
 import V5HomeSurface,{type V5HomeProps} from './V5HomeSurface';
-type Props=ComponentProps<typeof GameNightHostHome>&{upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void;pendingApprovals?:number;onApprovals?:()=>void;totalBuyins?:number|null};
+type Props=ComponentProps<typeof GameNightHostHome>&{sharedLayout?:RoomDashboardLayout|null;upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void;pendingApprovals?:number;onApprovals?:()=>void;totalBuyins?:number|null};
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
 const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 export default function PrivateClubHostHome(p:Props){
@@ -17,7 +17,7 @@ export default function PrivateClubHostHome(p:Props){
  queue.push({title:payment!=='—'?payment+' outstanding':'Outstanding payments',detail:paymentCaption,icon:'wallet',tone:'pay',run:p.onPayments,label:'View underlying records: Outstanding payments'});
  if(game&&!done)queue.push({title:'Upcoming game RSVP',detail:ready?p.going.length+' confirmed · '+p.seated+' assigned':'Review attendance records',icon:'calendar',run:p.onRsvp});
  else queue.push({title:'Upcoming games',detail:'Check the club calendar',icon:'calendar',run:p.onCalendar});
- return <V5HomeSurface roomName={p.room.name} role={p.room.role==='cohost'?'Co-host':'Host'} game={game} live={live} loading={p.refreshing} error={p.refreshError}
+ return <V5HomeSurface sharedLayout={p.sharedLayout} roomName={p.room.name} role={p.room.role==='cohost'?'Co-host':'Host'} game={game} live={live} loading={p.refreshing} error={p.refreshError}
   headingAction={p.canManageGames?{label:'Schedule game',icon:'plus',run:p.onSchedule}:{label:'View games',icon:'arrow',run:p.onRoom}}
   primaryAction={{label:live?'Open live table':done?'View game results':game?'View game details':p.canManageGames?'Schedule game':'View calendar',icon:live?'arrow':'calendar',run:game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar,disabled:!game&&p.refreshing}}
   secondaryAction={game&&!done?{label:live?'Game details':'RSVPs & seats',icon:'cards',run:live?()=>p.onOpenRecord?p.onOpenRecord(game.id):p.onRsvp():p.onRsvp}:undefined}

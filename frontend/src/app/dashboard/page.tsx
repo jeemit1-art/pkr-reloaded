@@ -1,4 +1,5 @@
 'use client';
+import InvitationInbox from '@/components/InvitationInbox';
 import {scrollPageTo} from '@/lib/page-scroll';
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
@@ -457,6 +458,7 @@ function DashboardInner() {
       <div style={{position:'fixed',bottom:-60,right:-40,fontSize:420,opacity:0.018,
         color:'var(--gold)',lineHeight:1,userSelect:'none',pointerEvents:'none',fontFamily:'serif',zIndex:0}}>♠</div>
 
+      {user&&<InvitationInbox key={user.id} accountId={user.id}/>}
       {/* Install banner */}
       {showInstallBanner && (
         <div className="pkr-install-prompt" style={{background:'var(--bg3)',borderBottom:'1px solid var(--border)',

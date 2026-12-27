@@ -17,6 +17,13 @@ auth.post('/native/link/start',c=>startNativeLink(c.req.raw,c.env));
 // Bind OAuth state to the initiating browser. Lax allows Google's top-level redirect.
 const oauthCookieName = '__Host-pkr_oauth_state';
 const clearOauthCookie = oauthCookieName + '=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0';
+const oauthReturnCookie='__Host-pkr_oauth_return';
+const clearOauthReturn=oauthReturnCookie+'=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0';
+// Accept only PKR's two exact invitation routes. No arbitrary redirects,
+// query strings, external origins, encoded path tricks or fragments.
+export function safeInvitationReturn(value:unknown):string|null{
+ return typeof value==='string'&&(/^\/invite\/[a-zA-Z0-9_-]{1,160}$/.test(value)||/^\/invitations\/accept\/[a-f0-9]{64}$/.test(value))?value:null;
+}
 function rejectOauth(front: string) {
   return new Response(null, {
     status: 302,
@@ -57,6 +64,8 @@ auth.get('/google', async (c) => {
   const response = c.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params);
   response.headers.append('Set-Cookie',
     oauthCookieName + '=' + state + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600');
+  const returnTo=safeInvitationReturn(c.req.query('returnTo'));
+  response.headers.append('Set-Cookie',oauthReturnCookie+'='+(returnTo?encodeURIComponent(state+'|'+returnTo):'')+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+(returnTo?600:0));
   return response;
 });
 
@@ -68,6 +77,11 @@ auth.get('/callback', async (c) => {
     .find(x => x.startsWith(oauthCookieName + '='));
   const expectedState = stateCookie?.slice(oauthCookieName.length + 1);
   if (error || !code || !state || !expectedState || state !== expectedState) return rejectOauth(front);
+  let returnTo:string|null=null;
+  try{
+    const saved=(c.req.header('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(oauthReturnCookie+'='));
+    if(saved){const [bound,path]=decodeURIComponent(saved.slice(oauthReturnCookie.length+1)).split('|');if(bound===state)returnTo=safeInvitationReturn(path)}
+  }catch{}
 
   if (!c.env.GOOGLE_CLIENT_SECRET) {
     console.warn('Google OAuth token exchange: staging client secret not configured');
@@ -139,7 +153,8 @@ auth.get('/callback', async (c) => {
   return new Response(null, {
     status: 302,
     headers: (() => {
-      const h = new Headers({ Location: front + '/dashboard?code=' + loginCode });
+      const h = new Headers({ Location: front.replace(/\/$/,'') + (returnTo||'/dashboard')+'?code='+encodeURIComponent(loginCode) });
+       h.append('Set-Cookie',clearOauthReturn);
       h.append('Set-Cookie', cookie);
       h.append('Set-Cookie', clearOauthCookie);
       return h;

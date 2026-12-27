@@ -227,7 +227,8 @@ events.post('/:id/invite', authMiddleware, async (c) => {
   const body = await c.req.json().catch(()=>({})) as {role?:string;email?:string};
   const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
   if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))return c.json({error:'Enter the intended member’s email address before generating an invite'},400);
-  const role = body.role === 'member' ? 'member' : 'cohost';
+  if(body.role!==undefined&&body.role!=='member'&&body.role!=='cohost')return c.json({error:'Choose player or co-host explicitly'},400);
+  const role = body.role === 'cohost' ? 'cohost' : 'member';
   const token = generateId();
   const expiresAt = Date.now() + 48*60*60*1000;
   await c.env.KV.put(`invite:${token}`, JSON.stringify({eventId,role,email,expiresAt}), {expirationTtl:60*60*48});

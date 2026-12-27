@@ -1,16 +1,17 @@
 'use strict';
 // Compiled web UI, fictional notifications and read receipts only.
-const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {BASE,API,FIXED_TIME,room,user,upcoming,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const out='artifacts/v5-account';fs.mkdirSync(out,{recursive:true});
-async function scenario(browser,role,theme,width){
- const label=role+'-'+theme+'-'+width,fixture=createFixture();fixture.state.role=role;
+async function scenario(browser,role,theme,width,engine){
+ const label=engine+'-'+role+'-'+theme+'-'+width,fixture=createFixture();fixture.state.role=role;
  const ctx=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',timezoneId:'Australia/Brisbane',reducedMotion:'reduce'});
  const notices=[
   {id:'synthetic-game-alert',event_id:room.id,category:'game',kind:'game_scheduled',title:'Upcoming game',body:'Check attendance and seating',target:'/games/'+upcoming.id,created_at:Math.floor(FIXED_TIME/1000),read_at:null,actioned_at:null},
   {id:'synthetic-payment-alert',event_id:room.id,category:'payment',kind:'payment_due',title:'Settlement records',body:'Open the saved payment workspace',target:'/payments?room='+room.id,created_at:Math.floor(FIXED_TIME/1000)-100,read_at:null,actioned_at:null}
  ];
- const writes=[],errors=[];
+ const writes=[],errors=[],profileWrites=[];
+ let ownProfile={profile_key:'member:'+user.id,screen_name:'Alex at the table',avatar_data:null,avatar_emoji:null,phone:null,preferred_contact:'none',private_notes:role==='host'||role==='cohost'?'Existing private note':null,updated_at:123};
  await ctx.addInitScript(({storage,theme})=>{for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);localStorage.setItem('pkr_personal_appearance_v1',theme);localStorage.setItem('pkr_personal_visual_style_v1','private-club');},{storage:initialStorage,theme});
  await ctx.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),method=req.method();
@@ -21,6 +22,10 @@ async function scenario(browser,role,theme,width){
   if(url.pathname==='/notifications'&&method==='GET')return send({available:true,items:notices,unread:notices.filter(n=>!n.read_at).length});
   if(url.pathname==='/notifications/preferences'&&method==='GET')return send({available:true,preferences:[{category:'game',enabled:true},{category:'payment',enabled:true}]});
   if(url.pathname==='/notifications/quiet-hours'&&method==='GET')return send({available:true,quiet:null});
+  if(url.pathname==='/events/'+room.id+'/profiles'){
+   if(method==='GET')return send({profiles:[ownProfile]});
+   if(method==='PUT'){const data=JSON.parse(req.postData()||'{}');profileWrites.push(data);if(data.profile_key!==ownProfile.profile_key||data.expected_updated_at!==ownProfile.updated_at||data.private_notes!==ownProfile.private_notes)return send({error:'Invalid identity, revision or host-note change'},409);ownProfile={...ownProfile,...data,updated_at:124};return send({ok:true,profile:ownProfile});}
+  }
   if(method!=='GET'){
    const id=notices.find(n=>url.pathname.startsWith('/notifications/'+n.id+'/')||url.pathname==='/notifications/'+n.id);
    const body=JSON.parse(req.postData()||'{}');const action=body.action||url.pathname.split('/').at(-1);
@@ -36,19 +41,34 @@ async function scenario(browser,role,theme,width){
   await page.goto(BASE+'/account');
   const account=page.locator('[data-pkr-v5-owned="account"]');await account.waitFor();
   const nav=account.getByRole('navigation',{name:'Account sections'});
-  assert.deepEqual(await nav.getByRole('button').allTextContents(),['Preferences','Security & devices','Notifications','Subscription','Privacy']);
+  assert.deepEqual(await nav.getByRole('button').allTextContents(),['My profile','Appearance','Security & devices','Notifications','Subscription','Privacy & support',role==='member'?'My club':'Club settings']);
   assert(await account.getByRole('heading',{name:user.name,exact:true}).isVisible());
   const tabsFit=await nav.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('button')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-1&&x.right<=r.right+1&&x.height>=44})});assert(tabsFit,'Every account section must be visible, not horizontally clipped');
-  const appearance=account.getByTestId('personal-appearance');assert.equal(await appearance.locator('img:visible').count(),0);assert.equal(await appearance.getByRole('group',{name:'PKR colour mode'}).getByRole('button').count(),3);
-  await capture('preferences');
-  const bell=page.locator('[data-pkr-inbox-slot="'+(width>=1100?'desktop':'mobile')+'"] button');await bell.waitFor();
+  await account.getByText('Alex at the table',{exact:true}).waitFor();await capture('my-profile');
+  assert(await account.getByRole('button',{name:'View my poker record',exact:true}).isVisible());
+  assert(await account.getByRole('button',{name:'My settlements',exact:true}).isVisible());
+  await account.getByRole('button',{name:'Edit club player details',exact:true}).click();
+  const editor=page.getByRole('dialog',{name:'Edit my club player details'});await editor.waitFor();
+  assert.equal(await editor.getByText('Host notes',{exact:false}).count(),0,'Personal editor must never expose host notes');
+  await editor.getByLabel('Screen name').fill('Alex verified nickname');await editor.getByRole('button',{name:'Save profile',exact:true}).click();
+  await account.getByText('Alex verified nickname',{exact:true}).waitFor();assert.equal(profileWrites.length,1);assert.equal(profileWrites[0].profile_key,'member:'+user.id);assert.equal(profileWrites[0].expected_updated_at,123);assert.equal(profileWrites[0].private_notes,role==='member'?null:'Existing private note');
+  await nav.getByRole('button',{name:'Appearance',exact:true}).click();
+  assert.equal(await account.getByTestId('pkr-room-appearance').count(),0,'Personal appearance must not contain a shared layout write');
+  const appearance=account.getByTestId('personal-appearance');await appearance.waitFor();assert.equal(await appearance.locator('img:visible').count(),0);assert.equal(await appearance.getByRole('group',{name:'PKR colour mode'}).getByRole('button').count(),3);
+  await capture('appearance');
+  await nav.getByRole('button',{name:role==='member'?'My club':'Club settings',exact:true}).click();
+  const shared=account.getByTestId('pkr-room-appearance');await shared.locator('button[aria-pressed="true"]').waitFor();
+  assert.equal(await account.getByTestId('personal-appearance').count(),0);
+  for(const button of await shared.getByRole('group',{name:'Poker room appearance choices'}).getByRole('button').all())assert.equal(await button.isEnabled(),role==='host');
+  assert.equal(await account.getByRole('heading',{name:'Host administration',exact:true}).count(),role==='member'?0:1);await capture('club');
+  const bell=page.locator('[data-pkr-inbox-slot="'+(width>=801?'desktop':'mobile')+'"] button');await bell.waitFor();
   assert.equal(await page.locator('[data-pkr-v5-owned="inbox-button"]').count(),1);
-  const bellBox=await bell.boundingBox(),header=await page.locator(width>=1100?'.v5-desktop-topbar':'.v5-mobile-topbar').boundingBox();
+  const bellBox=await bell.boundingBox(),header=await page.locator(width>=801?'.v5-desktop-topbar':'.v5-mobile-topbar').boundingBox();
   assert(bellBox.x>=header.x&&bellBox.x+bellBox.width<=header.x+header.width&&bellBox.y>=header.y-1&&bellBox.y+bellBox.height<=header.y+header.height+1,'Inbox control must remain inside the real visible header');
-  await nav.getByRole('button',{name:'Security & devices',exact:true}).click();await account.getByTestId('app-version-settings').waitFor();await capture('security');
+  await nav.getByRole('button',{name:'Security & devices',exact:true}).click();await capture('security');await account.getByText('App updates & troubleshooting',{exact:true}).click();await account.getByTestId('app-version-settings').waitFor();await capture('security-advanced');
   await nav.getByRole('button',{name:'Subscription',exact:true}).click();await account.getByRole('heading',{name:'Subscription & entitlement'}).waitFor();await capture('subscription');
-  await nav.getByRole('button',{name:'Privacy',exact:true}).click();assert(await account.getByRole('link',{name:'Manage account deletion'}).isVisible());await capture('privacy');
-  await nav.getByRole('button',{name:'Notifications',exact:true}).click();await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();await capture('notification-preferences');
+  await nav.getByRole('button',{name:'Privacy & support',exact:true}).click();assert(await account.getByRole('link',{name:'Manage account deletion'}).isVisible());await capture('privacy');
+  await nav.getByRole('button',{name:'Notifications',exact:true}).click();await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();assert.equal(await account.getByText('Member notification setup',{exact:true}).count(),0);await capture('notification-preferences');
   assert.deepEqual(writes,[],'Reading settings must not change financial, push or account state');
   await bell.click();await page.waitForURL('**/account/notifications');
   const inbox=page.locator('[data-pkr-v5-owned="notification-inbox"]');await inbox.getByText('Upcoming game',{exact:true}).waitFor();
@@ -65,4 +85,4 @@ async function scenario(browser,role,theme,width){
  }catch(e){await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{});throw e}
  finally{await ctx.close()}
 }
-(async()=>{const browser=await chromium.launch({headless:true}),fail=[];try{for(const role of ['host','cohost','member'])for(const [theme,width] of [['dark',390],['light',1440]]){try{await scenario(browser,role,theme,width)}catch(e){fail.push(role+'-'+theme+'-'+width+': '+e.message)}}}finally{await browser.close()}if(fail.length)throw Error(fail.join('\n'))})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{const fail=[];for(const [name,engine,cases] of [['chromium',chromium,[['host','dark',1440],['member','light',390],['cohost','light',820],['host','dark',320]]],['webkit',webkit,[['host','light',390],['member','dark',320],['cohost','dark',1440]]]]){const browser=await engine.launch({headless:true});try{for(const [role,theme,width] of cases){try{await scenario(browser,role,theme,width,name)}catch(e){fail.push(name+'-'+role+'-'+theme+'-'+width+': '+e.message)}}}finally{await browser.close()}}if(fail.length)throw Error(fail.join('\n'))})().catch(e=>{console.error(e);process.exitCode=1});
