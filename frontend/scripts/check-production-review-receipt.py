@@ -20,6 +20,7 @@ BRANCH = "refs/heads/development/pkr-cloudflare-production-review-config-2026122
 RELEASE_BRANCH = "refs/heads/release/pkr-store-beta-preflight-20261211"
 REVIEW_BRANCHES = {BRANCH, RELEASE_BRANCH}
 REVIEW_ARCHIVE = "pkr-cloudflare-production-review-only.tar.gz"
+REVIEW_RECEIPT = "pkr-production-review-receipt.json"
 MAX_ARCHIVE_BYTES = 201 * 1024 * 1024
 TARGET = "pkr-reloaded-frontend"
 FILES = {
@@ -104,7 +105,8 @@ def assemble(reports, hashes, source, tree, env):
     require(all(type(vulnerabilities.get(k)) is int and vulnerabilities[k] == 0
                 for k in ("high", "critical")), "Dependency audit not accepted")
     return {"schema": 1, "sourceSha": source, "sourceTree": tree,
-            "repository": REPO, "runId": int(env["GITHUB_RUN_ID"]),
+            "repository": REPO, "sourceRef": env["GITHUB_REF"], "eventName": env["GITHUB_EVENT_NAME"],
+            "runId": int(env["GITHUB_RUN_ID"]),
             "runAttempt": int(env["GITHUB_RUN_ATTEMPT"]), "target": TARGET,
             "reportSha256": hashes, "reviewArchiveSha256": output["reviewArchiveSha256"],
             "offlineReviewComplete": True, "publishableArchiveRetained": False,
@@ -141,6 +143,38 @@ def read_reports(directory):
         hashes[key] = hashlib.sha256(raw).hexdigest()
     return reports, hashes
 
+def verify_release_review(directory, source, tree, run_id, run_attempt):
+    """Recheck downloaded evidence offline, using independently obtained run identity.
+
+    Extract both GitHub review artifacts into one private directory first.
+    This validates consistency of the bytes, not GitHub provenance, protected
+    environment approval, provider state, or authority to deploy.
+    """
+    context = dict(GITHUB_REPOSITORY=REPO, GITHUB_REF=RELEASE_BRANCH,
+                   GITHUB_EVENT_NAME="push", GITHUB_SHA=source,
+                   GITHUB_RUN_ID=run_id, GITHUB_RUN_ATTEMPT=run_attempt)
+    reports, hashes = read_reports(directory)
+    expected = bind_archive(assemble(reports, hashes, source, tree, context),
+                            reports["output"], directory)
+    receipt_path = directory / REVIEW_RECEIPT
+    require(receipt_path.is_file() and not receipt_path.is_symlink()
+            and receipt_path.stat().st_size <= 64 * 1024,
+            "Missing or oversized downloaded review receipt")
+    actual = json.loads(receipt_path.read_bytes())
+    # Compare canonical JSON rather than Python's bool/int equivalence.
+    require(json.dumps(actual, sort_keys=True, separators=(",", ":")) ==
+            json.dumps(expected, sort_keys=True, separators=(",", ":")),
+            "Downloaded receipt does not match exact protected-release review evidence")
+    return {"schema": 1, "sourceSha": source, "sourceTree": tree,
+            "sourceRef": RELEASE_BRANCH, "runId": int(run_id),
+            "runAttempt": int(run_attempt),
+            "downloadedEvidenceConsistent": True,
+            "reviewArchiveSha256": expected["reviewArchiveSha256"],
+            "githubProvenanceAuthenticated": False,
+            "providerAttestationsAuthenticated": False,
+            "publicationAuthorised": False, "commercialApproval": False}
+
+
 def self_test():
     source, tree, h = "a"*40, "b"*40, "c"*64
     common = dict(schema=1, sourceSha=source, sourceTree=tree, remoteDeployment=False,
@@ -165,7 +199,9 @@ def self_test():
                GITHUB_SHA=source, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1")
     result = assemble(reports, hashes, source, tree, env)
     assert result["offlineReviewComplete"] and not result["publicationAuthorised"]
-    assert assemble(reports, hashes, source, tree, dict(env, GITHUB_REF=RELEASE_BRANCH)) == result
+    release_result = assemble(reports, hashes, source, tree, dict(env, GITHUB_REF=RELEASE_BRANCH))
+    assert release_result["sourceRef"] == RELEASE_BRANCH and result["sourceRef"] == BRANCH
+    assert release_result != result
     with tempfile.TemporaryDirectory() as directory:
         directory = Path(directory)
         archive = directory / REVIEW_ARCHIVE
@@ -183,6 +219,46 @@ def self_test():
         try: bind_archive(receipt, output, directory)
         except ValueError: pass
         else: raise AssertionError("Missing retained archive accepted")
+    # An independent reviewer must not mistake a successful development
+    # receipt for evidence produced on the protected release branch.
+    with tempfile.TemporaryDirectory() as directory:
+        directory = Path(directory)
+        fixture = copy.deepcopy(reports)
+        payload = b"fictional retained review archive"
+        fixture["output"].update(reviewArchiveBytes=len(payload),
+                                 reviewArchiveSha256=hashlib.sha256(payload).hexdigest())
+        (directory / REVIEW_ARCHIVE).write_bytes(payload)
+        for key, name in FILES.items():
+            (directory / name).write_text(json.dumps(fixture[key]), encoding="utf-8")
+        loaded, digests = read_reports(directory)
+        def write_receipt(context):
+            receipt = bind_archive(assemble(loaded, digests, source, tree, context),
+                                   loaded["output"], directory)
+            (directory / REVIEW_RECEIPT).write_text(json.dumps(receipt), encoding="utf-8")
+            return receipt
+        def rejected(s, t, run, attempt):
+            try:
+                verify_release_review(directory, s, t, run, attempt)
+            except ValueError:
+                return
+            raise AssertionError("Incorrect protected-release evidence accepted")
+        write_receipt(env)
+        rejected(source, tree, "123", "1")
+        receipt = write_receipt(dict(env, GITHUB_REF=RELEASE_BRANCH))
+        verified = verify_release_review(directory, source, tree, "123", "1")
+        assert verified["downloadedEvidenceConsistent"] and not verified["publicationAuthorised"]
+        rejected(source, tree, "124", "1")
+        rejected(source, tree, "123", "2")
+        rejected("d"*40, tree, "123", "1")
+        rejected(source, "d"*40, "123", "1")
+        (directory / REVIEW_RECEIPT).write_text(json.dumps(dict(receipt, publicationAuthorised=True)))
+        rejected(source, tree, "123", "1")
+        write_receipt(dict(env, GITHUB_REF=RELEASE_BRANCH))
+        (directory / FILES["audit"]).write_text(json.dumps(fixture["audit"]) + " ")
+        rejected(source, tree, "123", "1")
+        (directory / FILES["audit"]).write_text(json.dumps(fixture["audit"]))
+        (directory / REVIEW_ARCHIVE).write_bytes(b"x"*len(payload))
+        rejected(source, tree, "123", "1")
     mutations = [
         lambda x: x.pop("runtime"), lambda x: x["runtime"].update(sourceSha="d"*40),
         lambda x: x["config"].update(sourceTree="d"*40),
@@ -214,10 +290,12 @@ def self_test():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
+    elif len(sys.argv) == 7 and sys.argv[1] == "--verify-release-review":
+        print(json.dumps(verify_release_review(Path(sys.argv[2]), *sys.argv[3:]), indent=2))
     elif len(sys.argv) == 4:
         directory = Path(sys.argv[1])
         reports, hashes = read_reports(directory)
         receipt = assemble(reports, hashes, sys.argv[2], sys.argv[3], os.environ)
         print(json.dumps(bind_archive(receipt, reports["output"], directory), indent=2))
     else:
-        raise SystemExit("Use --self-test or report-directory source tree; no publish operation")
+        raise SystemExit("Use --self-test, report-directory source tree, or --verify-release-review directory source tree run-id run-attempt; no publish operation")
