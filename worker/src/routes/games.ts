@@ -10,6 +10,7 @@ import { sendPushToEvent, sendPushToPlayer } from '../push';
 import { minimumTransfers, prepareSettlementPositions, SettlementValidationError } from '../settle';
 import { clientSafeGame } from '../public-data';
 import {planStartSeating, type ExistingGameSeat, type ConfirmedRsvp} from '../game-start-seating';
+import {invitationsReady,hasGameAccess} from '../invitation-system';
 import {computeRoomLeaderboard} from '../player-leaderboard';
 import {reviewedCashPositions} from '../reviewed-cash-close';
 import {validatedTournamentPreset} from '../club-extras-utils';
@@ -481,6 +482,12 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
       "SELECT id,display_name,whatsapp FROM game_rsvps WHERE game_id=? AND status='yes' ORDER BY created_at ASC,id ASC"
     ).bind(gameId).all<ConfirmedRsvp>()).results;
     let confirmed:ConfirmedRsvp[]=legacy;
+    const accountBound=await invitationsReady(c.env);
+    const linkedIdentities=new Map<string,string>();
+    if(accountBound){
+      const links=await c.env.DB.prepare('SELECT l.rsvp_id,l.user_id FROM game_rsvp_member_links l WHERE l.game_id=?').bind(gameId).all<{rsvp_id:string;user_id:string}>();
+      for(const link of links.results)if(await hasGameAccess(c.env,gameId,link.user_id))linkedIdentities.set(link.rsvp_id,link.user_id);else linkedIdentities.set(link.rsvp_id,'');
+    }
     if(c.env.PKR_RSVP_V2==='1'){
       // V2 attendance takes precedence over legacy name-only responses.
       // A V2 'not coming' must never be resurrected by an old yes RSVP.
@@ -489,7 +496,7 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
       ).bind(gameId).all<ConfirmedRsvp & {status:'yes'|'no'}>()).results;
       const replaced=new Set(modern.map(r=>r.display_name.trim().toLowerCase()));
       confirmed=[
-        ...modern.filter(r=>r.status==='yes').map(r=>({id:r.id,display_name:r.display_name,seat_number:r.seat_number})),
+        ...modern.filter(r=>r.status==='yes'&&(!linkedIdentities.has(r.id)||!!linkedIdentities.get(r.id))).map(r=>({id:r.id,display_name:r.display_name,seat_number:r.seat_number})),
         ...legacy.filter(r=>!replaced.has(r.display_name.trim().toLowerCase())),
       ];
     }
@@ -505,7 +512,7 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
       ).bind(move.seat_number,gameId,move.user_id,gameId,move.seat_number,gameId));
     }
     for(const player of plan.newPlayers){
-      const approvedId=(await existingApprovedPlayerId(c.env.DB,game.event_id,player.display_name))
+      const approvedId=linkedIdentities.get(player.id)||(await existingApprovedPlayerId(c.env.DB,game.event_id,player.display_name))
         ||(await verifiedRoomPlayerId(c.env.DB,game.event_id,player.display_name));
       const userId=approvedId||'rsvp_'+player.id;
       // A late seat collision retains the RSVP with NULL seat, never displacing another player.
@@ -577,7 +584,7 @@ games.post('/games/:id/seat', authMiddleware, async (c) => {
     const member=await c.env.DB.prepare(
       'SELECT user_id FROM event_members WHERE event_id=? AND user_id=?'
     ).bind(game.event_id,requestedUserId).first();
-    if(!member)return c.json({error:'Selected player is not an approved member of this poker room'},403);
+    if(!member&&!(await invitationsReady(c.env)&&await hasGameAccess(c.env,gameId,requestedUserId)))return c.json({error:'Selected player has no approved access to this game'},403);
   }
   const hasExpected=!!body&&Object.prototype.hasOwnProperty.call(body,'expected_seat_number');
   const expected=body?.expected_seat_number;
