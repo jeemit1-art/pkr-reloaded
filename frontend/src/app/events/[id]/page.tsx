@@ -133,6 +133,9 @@ export default function EventPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [form, setForm] = useState({scheduled_at:'',location:'',notes:'',seats:'9',game_password:'',repeat:'none',format:'cash',small_blind:'',big_blind:'',starting_chips:''});
   const [arrivalTimes,setArrivalTimes]=useState<string[]>(['19:00','20:00','21:00']);
+  const [seriesCount,setSeriesCount]=useState(4);
+  const [deadlineHours,setDeadlineHours]=useState('0');
+  const [reminderDay,setReminderDay]=useState(true),[reminderSoon,setReminderSoon]=useState(true),[reminderDeadline,setReminderDeadline]=useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState(null as any);
   const [removingMember, setRemovingMember] = useState(false);
@@ -363,11 +366,19 @@ export default function EventPage() {
     try {
       const ts = Math.floor(Date.parse(form.scheduled_at+':00+10:00')/1000);
       if(!Number.isSafeInteger(ts)||new Date(ts*1000+36000000).toISOString().slice(0,16)!==form.scheduled_at||ts<=Math.floor(Date.now()/1000))throw Error('Choose a future Brisbane date and time.');
+      const hours=Number(deadlineHours),count=form.repeat==='none'?1:seriesCount;
+      if(!/^\d+$/.test(deadlineHours)||!Number.isInteger(hours)||hours<0||hours>168||hours>0&&ts-hours*3600<=Date.now()/1000)throw Error('Choose a future RSVP deadline, up to 168 hours before the game.');
+      if(count>1){
+        const gap=form.repeat==='weekly'?7:14;
+        const dates=Array.from({length:count},(_,i)=>fmtDate(ts+i*gap*86400));
+        if(!window.confirm('Schedule '+count+' independent games?\n'+dates.join('\n')))return;
+      }
       const g = await api.games.create(id,{
         scheduled_at:ts, location:form.location||undefined,
         notes:form.notes||undefined, seats:parseInt(form.seats)||9,
         game_password:form.game_password||undefined,
         repeat: form.repeat !== 'none' ? form.repeat : undefined,
+        repeat_count:count,rsvp_deadline_hours:hours,reminder_day:reminderDay,reminder_soon:reminderSoon,reminder_deadline:hours>0&&reminderDeadline,
         format: form.format,
         rsvp_arrival_times: arrivalTimes,
         small_blind: form.small_blind ? Math.round(parseFloat(form.small_blind)*100) : undefined,
@@ -376,7 +387,7 @@ export default function EventPage() {
       });
       // Include every generated session when Weekly/Fortnightly recurrence is selected.
       await api.games.list(id).then(setGames).catch(()=>setGames(gs=>[g,...gs]));
-      setShowCreate(false);setTemplateOpen(false);setRepeatNotice('');
+      setShowCreate(false);setTemplateOpen(false);setRepeatNotice('');setSeriesCount(4);setDeadlineHours('0');setReminderDay(true);setReminderSoon(true);setReminderDeadline(false);
       setArrivalTimes(['19:00','20:00','21:00']);
       setForm({scheduled_at:'',location:'',notes:'',seats:'9',game_password:'',repeat:'none',format:'cash',small_blind:'',big_blind:'',starting_chips:''});
       router.push('/games/'+g.id);
@@ -561,7 +572,7 @@ export default function EventPage() {
       const format=(source as Game&{format?:string}).format;
       if(format!=='cash'&&format!=='tournament')throw Error('The saved game format is unavailable.');
       setForm({scheduled_at:'',location:source.location||'',notes:'',seats:String(source.seats),format,game_password:'',repeat:'none',small_blind:'',big_blind:'',starting_chips:''});
-      setArrivalTimes(['19:00','20:00','21:00']);setTemplateOpen(false);
+      setArrivalTimes(['19:00','20:00','21:00']);setTemplateOpen(false);setSeriesCount(4);setDeadlineHours('0');setReminderDay(true);setReminderSoon(true);setReminderDeadline(false);
       setRepeatNotice('Venue, seats and basic format copied. Confirm the date, tournament structure or blinds, arrival times and other settings. No player, payment, password or previous result was copied.');
       setShowCreate(true);
     }catch(e:any){alert(e.message||'Unable to reuse this game.');}
@@ -1316,14 +1327,24 @@ export default function EventPage() {
               </div>
                 </div>
               </details>
-            </div>
+                          <div>
+                <label className="lbl" htmlFor="pkr-rsvp-deadline-hours">RSVP deadline (hours before start)</label>
+                <input id="pkr-rsvp-deadline-hours" className="inp" type="number" min={0} max={168} step={1} value={deadlineHours} onChange={e=>setDeadlineHours(e.target.value)}/>
+                <p style={{fontSize:12,color:'var(--muted)'}}>0 keeps RSVP open until game start. Each recurring session has its own deadline.</p>
+                <label><input type="checkbox" checked={reminderDay} onChange={e=>setReminderDay(e.target.checked)}/> One-day reminder</label><br/>
+                <label><input type="checkbox" checked={reminderSoon} onChange={e=>setReminderSoon(e.target.checked)}/> Two-hour reminder</label><br/>
+                <label><input type="checkbox" checked={Number(deadlineHours)>0&&reminderDeadline} disabled={Number(deadlineHours)<=0} onChange={e=>setReminderDeadline(e.target.checked)}/> Remind members about one hour before RSVP closes</label>
+                <p style={{fontSize:12,color:'var(--muted)'}}>PKR notifications use existing preferences and opted-in delivery. WhatsApp is manually shared.</p>
+              </div>
+              {form.repeat!=='none'&&<div><label className="lbl" htmlFor="pkr-series-count">Number of games</label><select className="inp" id="pkr-series-count" value={seriesCount} onChange={e=>setSeriesCount(Number(e.target.value))}>{[2,3,4].map(n=><option key={n} value={n}>{n} games</option>)}</select></div>}
+</div>
             <p className="pkr-unfinished-note" style={{marginTop:12}}>
-              Repeating schedules create four weekly or fortnightly games. Tournament formats include editable blinds and chip stacks;
+              Repeating schedules create 2–4 independent weekly or fortnightly games. Tournament formats include editable blinds and chip stacks;
               open the game after scheduling to confirm RSVP arrival times and send invitations.
             </p>
             <div style={{display:'flex',gap:8,marginTop:20}}>
               <button className="btn btn-primary" style={{flex:1}} disabled={!form.scheduled_at||saving} onClick={createGame}>
-                {saving?'Scheduling…':form.repeat==='none'?'Schedule & Notify':'Schedule 4 Games & Notify'}
+                {saving?'Scheduling…':form.repeat==='none'?'Schedule & Notify':'Schedule '+seriesCount+' Games & Notify'}
               </button>
               <button className="btn btn-ghost" disabled={saving} onClick={()=>setShowCreate(false)}>Cancel</button>
             </div>
