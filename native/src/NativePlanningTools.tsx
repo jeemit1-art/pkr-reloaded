@@ -4,7 +4,7 @@ import * as Crypto from 'expo-crypto';
 import {Action,Panel} from './NativeWorkspace';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
-import {getHostPlanning,saveHostPlanning} from './api';
+import {getHostPlanning,saveHostPlanning,setRsvpPolicy,type RsvpPlanning,type RsvpPlanningPolicy} from './api';
 import {parseTemplate,parseTemplates,parseChipPlan,chipSummary,type GameSetup,type GameTemplate,type ChipPlan} from './host-planning';
 const initialChips:ChipPlan={players:9,rows:[{value:25,available:100,perPlayer:8},{value:100,available:100,perPlayer:8},{value:500,available:50,perPlayer:2}]};
 function useCloud<T>(roomId:string,kind:'templates'|'chips',initial:T,parse:(value:unknown)=>T){
@@ -95,3 +95,28 @@ function Practice(){
 }
 export function NativePlanningTools({roomId}:{roomId:string}){return <><Chips roomId={roomId}/><Practice/></>;}
 const styles=(p:Palette)=>StyleSheet.create({note:{color:p.muted,fontSize:13,lineHeight:19},title:{color:p.ink,fontSize:15,fontWeight:'600'},label:{color:p.muted,fontSize:12},fieldGroup:{flexGrow:1,flexBasis:100,gap:5,minWidth:90},field:{borderWidth:1,borderColor:p.line,backgroundColor:p.field,color:p.ink,padding:10,minHeight:44,borderRadius:8},fields:{flexDirection:'row',flexWrap:'wrap',gap:8},record:{gap:8,borderWidth:1,borderColor:p.line,borderRadius:10,padding:12}});
+
+export function NativeRsvpPolicy({gameId,scheduledAt,planning,onSaved}:{gameId:string;scheduledAt:number;planning:RsvpPlanning;onSaved:()=>Promise<unknown>}){
+ const [draft,setDraft]=useState<RsvpPlanningPolicy|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),lock=useRef(false);
+ const value=draft||planning;
+ function change(next:Partial<RsvpPlanningPolicy>){setDraft({...value,...next});setNotice('')}
+ async function save(){
+  if(lock.current||!draft)return;
+  const hours=draft.rsvp_deadline_hours;
+  if(!Number.isInteger(hours)||hours<0||hours>168||hours>0&&scheduledAt-hours*3600<=Date.now()/1000){setNotice('Choose a future cutoff of 1–168 hours, or 0 to reopen.');return}
+  lock.current=true;setBusy(true);setNotice('');
+  try{const result=await setRsvpPolicy(gameId,{rsvp_deadline_hours:hours,reminder_day:draft.reminder_day,reminder_soon:draft.reminder_soon,reminder_deadline:hours>0&&draft.reminder_deadline});if(!result.ok||result.planning.rsvp_deadline_hours!==hours)throw Error('Save not confirmed');await onSaved();setDraft(null);setNotice('RSVP planning policy saved.')}
+  catch(e){setNotice((e instanceof Error?e.message:'Save could not be verified')+'. Refresh before retrying.')}
+  finally{lock.current=false;setBusy(false)}
+ }
+ return <Panel title="Deadline & automatic reminders" kicker="HOST RSVP SETTINGS"><Note>0 leaves attendance open until the game starts. Each recurring game has its own deadline.</Note>
+  <Field label="Hours before game (0–168)" numeric value={Number.isFinite(value.rsvp_deadline_hours)?String(value.rsvp_deadline_hours):''} onChange={v=>change({rsvp_deadline_hours:/^\d+$/.test(v)?Number(v):NaN})} disabled={busy}/>
+  <Action label={'One-day reminder: '+(value.reminder_day?'On':'Off')} secondary disabled={busy} onPress={()=>change({reminder_day:!value.reminder_day})}/>
+  <Action label={'Two-hour reminder: '+(value.reminder_soon?'On':'Off')} secondary disabled={busy} onPress={()=>change({reminder_soon:!value.reminder_soon})}/>
+  <Action label={'RSVP deadline reminder: '+(value.reminder_deadline&&value.rsvp_deadline_hours>0?'On':'Off')} secondary disabled={busy||!(value.rsvp_deadline_hours>0)} onPress={()=>change({reminder_deadline:!value.reminder_deadline})}/>
+  <Note>PKR respects members' notification preferences. WhatsApp sharing remains manual.</Note>
+  <Action label={busy?'Saving…':'Save deadline and reminders'} disabled={busy||!draft} onPress={()=>void save()}/>
+  {!!draft&&<Action label="Discard changes" secondary disabled={busy} onPress={()=>setDraft(null)}/>}
+  {!!notice&&<Note>{notice}</Note>}
+ </Panel>;
+}
