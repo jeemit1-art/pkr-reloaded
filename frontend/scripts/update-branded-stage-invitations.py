@@ -27,6 +27,8 @@ WORKFLOW=".github/workflows/branded-invitation-update.yml"
 MIGRATION_PATH="worker/migrations/20261227_invitation_system.sql"
 OPERATION="existing_branded_staging_invitation_pair"
 DB_NAME="pkr-reloaded-db-staging"
+FILE=".github/pkr-branded-invitation-update.json"
+BOOTSTRAP={FILE,WORKFLOW,"frontend/scripts/update-branded-stage-invitations.py","frontend/tests/branded-invitation-update.py"}
 
 def validate_request(q,sha,digest):
     require(isinstance(q,dict),"Invalid staging request")
@@ -44,7 +46,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
     sha=env.get("GITHUB_SHA","")
     require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==pub.REPO
             and env.get("GITHUB_REF")==pub.REF and env.get("GITHUB_REF_PROTECTED")=="true"
-            and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+            and env.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch")
             and env.get("GITHUB_WORKFLOW_REF")==pub.REPO+"/"+WORKFLOW+"@"+pub.REF
             and pub.SHA.fullmatch(sha) and git("rev-parse","HEAD")==sha
             and not git("status","--porcelain","--untracked-files=no"),
@@ -53,11 +55,21 @@ def context(env,git=pub.git,read=pub.read_request_json):
     require((event.get("repository") or {}).get("id")==pub.REPO_ID
             and (event.get("repository") or {}).get("full_name")==pub.REPO
             and event.get("ref") in (pub.REF,pub.BRANCH),"Wrong protected dispatch identity")
-    inputs=event.get("inputs") or {}
-    require(set(inputs)=={"expected_commit","release_request"} and inputs["expected_commit"]==sha
-            and isinstance(inputs["release_request"],str) and len(inputs["release_request"])<16000,
-            "Exact reviewed request inputs required")
-    q=validate_request(json.loads(inputs["release_request"]),sha,migration_digest())
+    if env.get("GITHUB_EVENT_NAME")=="push":
+        parent=git("rev-parse","HEAD^")
+        require(pub.SHA.fullmatch(parent),"Invalid protected request parent")
+        paths=set(git("diff","--name-only",parent,sha).splitlines())
+        require(paths in ({FILE},BOOTSTRAP),"Only the reviewed request and exact bootstrap controls may change")
+        require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==pub.REF
+                and all(event.get(k) is False for k in ("forced","deleted","created")),
+                "Stale or unexpected protected push")
+        q=validate_request(read(ROOT/FILE),parent,migration_digest())
+    else:
+        inputs=event.get("inputs") or {}
+        require(set(inputs)=={"expected_commit","release_request"} and inputs["expected_commit"]==sha
+                and isinstance(inputs["release_request"],str) and len(inputs["release_request"])<16000,
+                "Exact reviewed request inputs required")
+        q=validate_request(json.loads(inputs["release_request"]),sha,migration_digest())
     require(git("diff","--name-only",q["previous_api"]["sha"],sha,"--","worker/migrations")==MIGRATION_PATH,
             "Unexpected migration scope; no other migration permitted")
     require(not git("diff","--name-only",q["previous_api"]["sha"],sha,"--",
@@ -234,9 +246,11 @@ def main():
     p.add_argument("--cli",type=Path);a=p.parse_args()
     identity,q=phase("invitation_context",context,os.environ)
     token=os.environ.get("PKR_STAGE_GITHUB_READ_TOKEN","");require(bool(token),"Scoped GitHub read token required")
-    # Manual dispatch happens only after exact candidate push and required PR checks.
-    # No waiting/polling billed to Actions.
-    identity,size,outer=phase("invitation_exact_candidate",m.ready,identity,token,False)
+    # A protected push request must wait for its own exact package and required
+    # PR checks; manual dispatch remains fail-fast on an already verified head.
+    # Publish never waits or accepts an artifact from another revision.
+    wait=a.mode=="prepare" and os.environ.get("GITHUB_EVENT_NAME")=="push"
+    identity,size,outer=phase("invitation_exact_candidate",m.ready,identity,token,wait)
     if a.mode=="prepare":
         require(not any(os.environ.get(x) for x in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"Credential-free preparation required")
         identity,_,_=phase("invitation_restore_package",m.verified_package,identity,size,outer,token,a.workspace)
