@@ -666,8 +666,10 @@ html[data-pkr-personal-theme=light] .v5-owned-account .pkr-no-brand-identity .pk
 .v5-owned-account [data-testid=app-version-settings] textarea{width:100%;min-height:160px}
 /* Actual notification inbox follows the approved full-page record list.
    A single header bell replaces the legacy floating pill. */
-.v5-shell-inbox-slot{position:fixed;z-index:190;top:14px;right:204px;pointer-events:none;height:44px;display:flex;align-items:center}
+.v5-shell-inbox-slot{height:44px;display:flex;align-items:center;flex:none;min-width:0}
+.v5-shell-inbox-slot:empty{display:none}
 .v5-shell-inbox{position:relative;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:9px;background:var(--panel);pointer-events:auto;cursor:pointer;color:var(--ink)}
+ .v5-top-actions:has(.v5-shell-inbox){gap:9px}
 .v5-shell-inbox b{position:absolute;top:-6px;right:-6px;min-width:17px;padding:1px 4px;font-size:9px;line-height:15px;border-radius:9px;background:var(--accent);color:var(--onaccent);font-weight:700;border:1px solid var(--bg)}
 .v5-owned-inbox .notification-list{border-top:1px solid var(--line);min-width:0}
 .v5-owned-inbox .notification-row{display:flex;align-items:center;gap:12px;padding:14px 4px;min-width:0;border-bottom:1px solid var(--line)}
@@ -710,7 +712,7 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
 .v5-owned-record-drawer .pkr-record-footer button:last-child{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
 .v5-owned-record-drawer .pkr-swipe-handle{display:none}
 @media(max-width:1099px){
- .v5-shell-inbox-slot{top:9px;right:92px;height:40px}
+ .v5-shell-inbox-slot{height:44px}
  .v5-owned-record-drawer{translate:0 var(--pkr-swipe-y,0);transition:translate 160ms ease-out}
  .v5-owned-record-drawer .pkr-swipe-handle{display:flex;justify-content:center;align-items:center;height:18px;flex:none;touch-action:none;cursor:grab}
  .v5-owned-record-drawer .pkr-swipe-handle span{width:38px;height:4px;border-radius:10px;background:var(--dim)}
@@ -732,5 +734,5 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
  .v5-owned-inbox .notification-actions{margin-left:44px;justify-content:flex-start}
  .v5-owned-record-drawer{padding:18px;padding-top:max(20px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));gap:12px}
 }
-@media(max-width:360px){.v5-owned-account .pkr-no-mode-choices button{padding:7px 5px}.v5-owned-account .pkr-no-mode-choices small{font-size:10px}.v5-shell-inbox-slot{right:82px}.v5-shell-inbox{width:32px;height:36px}}
+@media(max-width:360px){.v5-owned-account .pkr-no-mode-choices button{padding:7px 5px}.v5-owned-account .pkr-no-mode-choices small{font-size:10px}.v5-shell-inbox{width:32px;height:36px}}
 @media(prefers-reduced-motion:reduce){.v5-owned-record-drawer{transition:none}}

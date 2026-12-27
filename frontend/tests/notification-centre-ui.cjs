@@ -11,6 +11,7 @@ for(const p of ['src/components/NotificationCentre.tsx','src/components/Notifica
 }
 assert(inbox.includes("router.push('/account/notifications')"));
 assert(inbox.includes('aria-pressed={filter===v}'));
+assert(inbox.includes('createPortal(<button')&&inbox.includes('getToken()===token'),'One actual header slot and no stale account response');
 assert(inbox.includes('notification-centre'));
 assert(inbox.includes('Archive alert'));
 assert(inbox.includes('60'));

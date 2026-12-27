@@ -1,5 +1,6 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {usePathname} from 'next/navigation';
 import {useRouter} from 'next/navigation';
 import {api,getToken,type PkrNotification} from '@/lib/api';
@@ -22,18 +23,31 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  const [error,setError]=useState('');
  const [filter,setFilter]=useState<'all'|'unread'|'action'>('all');
  const [busy,setBusy]=useState('');
+ const [headerTarget,setHeaderTarget]=useState<HTMLElement|null>(null);
+ const requestSequence=useRef(0);
+ const identity=useRef<string|null>(null);
+ useEffect(()=>{
+  if(placement==='page')return;
+  const media=window.matchMedia('(min-width: 1100px)');
+  const place=()=>setHeaderTarget(document.querySelector<HTMLElement>(media.matches?'[data-pkr-inbox-slot="desktop"]':'[data-pkr-inbox-slot="mobile"]'));
+  place();media.addEventListener('change',place);return()=>media.removeEventListener('change',place);
+ },[placement]);
  const refresh=useCallback(async()=>{
-   if(!getToken()){setSignedIn(false);setItems([]);setUnread(0);setAvailable(false);setLoaded(true);return;}
+   const token=getToken(),sequence=++requestSequence.current;
+   if(identity.current!==token){identity.current=token;setItems([]);setUnread(0);setAvailable(false);setError('');setLoaded(false);setBusy('');}
+   if(!token){setSignedIn(false);setLoaded(true);return;}
    setSignedIn(true);
+   const current=()=>sequence===requestSequence.current&&getToken()===token;
    try{
     const data=await api.notifications.list();
-    setItems(data.items);setUnread(data.unread);setAvailable(data.available);setError('');
+    if(!current())return;
+    setItems(data.available?data.items:[]);setUnread(data.available?data.unread:0);setAvailable(data.available);setError('');
     if(data.available&&'setAppBadge' in navigator){
       const badge=navigator as Navigator&{setAppBadge?:(n:number)=>Promise<void>;clearAppBadge?:()=>Promise<void>};
       void (data.unread?badge.setAppBadge?.(data.unread):badge.clearAppBadge?.())?.catch(()=>{});
     }
-   }catch{setError('Notifications could not be refreshed. Check your connection.')}
-   finally{setLoaded(true);}
+   }catch{if(current())setError('Notifications could not be refreshed. Check your connection.')}
+   finally{if(current())setLoaded(true);}
  },[]);
  useEffect(()=>{
   void refresh();
@@ -41,21 +55,23 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
   const poll=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh()},60000);
   const visible=()=>{if(document.visibilityState==='visible')void refresh()};
   window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
-  return()=>{window.clearInterval(poll);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)};
+  return()=>{requestSequence.current++;window.clearInterval(poll);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)};
  },[refresh,pathname]);
  async function change(item:PkrNotification,action:'read'|'actioned'){
-  if(busy)return;
+  const token=getToken();if(busy||!token||identity.current!==token)return;
   setBusy(item.id);
   try{
    await api.notifications.update(item.id,action);
+   if(getToken()!==token)return;
    setItems(current=>current.map(x=>x.id!==item.id?x:{...x,read_at:x.read_at||Math.floor(Date.now()/1000),
      actioned_at:action==='actioned'?(x.actioned_at||Math.floor(Date.now()/1000)):x.actioned_at}));
    if(!item.read_at)setUnread(n=>Math.max(0,n-1));
-  }catch{setError('Could not update this notification. Try again.')}
-  finally{setBusy('')}
+  }catch{if(getToken()===token)setError('Could not update this notification. Try again.')}
+  finally{if(getToken()===token)setBusy('')}
  }
  function openItem(item:PkrNotification){
   // Never redirect a live game from a system notification. This control is only shown outside the table.
+  if(!getToken()||getToken()!==identity.current)return;
   if(!item.read_at)void change(item,'read');
   router.push(safePath(item.target));
  }
@@ -63,10 +79,10 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  // the shell does not display an enabled inbox when no verified data exists.
  const shown=items.filter(x=>filter==='all'||(filter==='unread'?!x.read_at:!x.actioned_at));
  if(placement!=='page'){
-  if(!available||!signedIn)return null;
-  return <button type="button" className="v5-shell-inbox" data-pkr-v5-owned="inbox-button" data-testid="pkr-notification-centre" aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')} onClick={()=>router.push('/account/notifications')}>
+  if(!available||!signedIn||!headerTarget)return null;
+  return createPortal(<button type="button" className="v5-shell-inbox" data-pkr-v5-owned="inbox-button" data-testid="pkr-notification-centre" aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')} onClick={()=>router.push('/account/notifications')}>
    <PkrGlyph name="bell" size={19}/>{unread>0&&<b>{unread>99?'99+':unread}</b>}
-  </button>;
+  </button>,headerTarget);
  }
  return <main className="pkr-primary-page v5-notifications-frame"><div className="v5-owned-inbox" data-pkr-v5-owned="notification-inbox" data-testid="pkr-notification-centre">
   <header className="page-head"><div><h1>Notifications</h1><p>Actionable updates from your club.</p></div><button type="button" className="btn" disabled={!signedIn} onClick={()=>void refresh()}><PkrGlyph name="refresh" size={17}/> Refresh alerts</button></header>
