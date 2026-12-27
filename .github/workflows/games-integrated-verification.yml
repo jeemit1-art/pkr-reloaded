@@ -62,7 +62,12 @@ jobs:
         run: |
           failed=0
           for suite in game-hub-browser v5-game-details game-night-polish viewport-smoke scheduled-game-start-browser seat-table-experience unified-invitations-browser member-access-guidance shared-dashboard-layout-browser v5-account-and-notifications single-header-responsive app-release-updates commercial-journey-browser powerplay-v5-browser room-member-profiles light-appearance-audit; do
-            bash scripts/ci-playwright.sh run "tests/$suite.cjs" || failed=1
+            echo "::group::$suite"
+            if ! bash scripts/ci-playwright.sh run "tests/$suite.cjs"; then
+              echo "::error::Browser suite failed: $suite"
+              failed=1
+            fi
+            echo "::endgroup::"
           done
           exit "$failed"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

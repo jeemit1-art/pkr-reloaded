@@ -1174,14 +1174,15 @@ async function test(){
        await nav.getByRole('button',{name:'Payments',exact:true}).click();
        await page.getByRole('button',{name:'Club payments',exact:true}).click();
        await page.getByRole('group',{name:'Payment scope'}).getByRole('button',{name:'Club payments',exact:true,pressed:true}).waitFor();
-       await page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'Reconciliation',exact:true}).click();
-       await page.getByRole('heading',{name:'Payments',exact:true}).waitFor({state:'visible',timeout:12000});
-       try{await page.locator('#pkr-settlement').waitFor({state:'visible',timeout:15000})}
-       catch{errors.push(size.name+' settlement ledger did not load in Payments')}
-       if(!await page.getByRole('button',{name:/Send private reminders/}).isVisible())
-         errors.push(size.name+' Payments reminder action is hidden');
-       if(!await page.getByRole('button',{name:/Automatic 24-hour reminders/}).isVisible())
-         errors.push(size.name+' automatic reminders link is hidden');
+       const paymentSections=page.getByRole('navigation',{name:'Payment sections'});
+       await paymentSections.getByRole('button',{name:'Reconciliation',exact:true}).click();
+       await page.waitForURL(url=>url.pathname==='/payments'&&url.searchParams.get('paymentSection')==='reconciliation');
+       await paymentSections.getByRole('button',{name:'Reconciliation',exact:true,pressed:true}).waitFor();
+       const reconciliation=page.locator('[data-payment-section="reconciliation"] .hub-reconciliation');
+       await reconciliation.waitFor({state:'visible'});
+       await page.locator('#pkr-settlement').waitFor({state:'visible'});
+       await reconciliation.getByRole('button',{name:/Send private reminders/}).waitFor({state:'visible'});
+       await reconciliation.getByRole('button',{name:/Automatic 24-hour reminders/}).waitFor({state:'visible'});
        if(size.width<=740){
          const paymentStage=await page.locator('.pkr-payment-hub').evaluate(stage=>{
           const rect=stage.getBoundingClientRect(),summary=stage.querySelector('.hub-summary').getBoundingClientRect();

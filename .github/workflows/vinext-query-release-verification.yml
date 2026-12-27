@@ -1,0 +1,103 @@
+name: PKR targeted release repair verification (no deployment)
+on:
+  push:
+    branches: [release-request/pkr-vinext-query-regression-20261228]
+permissions:
+  contents: read
+concurrency:
+  group: pkr-vinext-query-repair-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  next-affected-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Exact source, payment models and release controls
+        run: |
+          python3 frontend/tests/branded-invitation-update.py
+          cd frontend
+          npm ci --no-audit --no-fund
+          node tests/record-details.cjs
+          node tests/room-payment-schedule.cjs
+          node tests/payment-overview.cjs
+          node tests/page-scroll.cjs
+          npm run build
+      - name: Install pinned test client and use preinstalled browsers
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
+      - name: Start exact local Next staging build
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-repair-next.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-repair-next.log
+          exit 1
+      - name: Run all affected browser checks without stopping after first failure
+        working-directory: frontend
+        run: |
+          failed=0
+          for suite in tab-contrast viewport-smoke unified-player-access payments-redesign-browser app-experience game-night-polish organised-service-workspaces; do
+            echo "::group::${suite}"
+            if ! bash scripts/ci-playwright.sh run "tests/${suite}.cjs"; then
+              echo "::error::Browser suite failed: ${suite}"
+              failed=1
+            fi
+            echo '::endgroup::'
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-targeted-repair-browser-evidence
+          path: |
+            artifacts/app-experience/
+            artifacts/viewport-smoke/
+            /tmp/pkr-tab-contrast-report.json
+            /tmp/pkr-services-tests/report.json
+          if-no-files-found: ignore
+          retention-days: 7
+  branded-cloudflare-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/cloudflare/package-lock.json
+      - name: Build and verify actual Cloudflare-compatible runtime before merging
+        run: bash frontend/scripts/build-cloudflare-candidate.sh branded
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-targeted-repair-cloudflare-evidence
+          path: ${{ runner.temp }}/pkr-cloudflare-review-branded
+          retention-days: 7
+          if-no-files-found: ignore
