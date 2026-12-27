@@ -807,7 +807,7 @@ html,body{max-width:100%;overflow-x:clip}img,svg,video,canvas{max-width:100%}but
 /* 2026-10-25: Consolidated room and install layout corrections.
    Desktop sidebar is fixed: content must reserve its space, never sit beneath it. */
 @media(min-width:801px){
- body:has(.pkr-persistent-nav) > main.pkr-install-vnext{
+ body:has(.v5-side) main.pkr-install-vnext{
    margin:0 0 0 var(--pkr-v5-side-width,218px)!important;
    width:calc(100% - var(--pkr-v5-side-width,218px))!important;
    max-width:none!important;

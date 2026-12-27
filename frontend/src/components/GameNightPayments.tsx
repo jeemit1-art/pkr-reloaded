@@ -4,7 +4,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {useRouter,useSearchParams} from 'next/navigation';
 import AppDialog from '@/components/AppDialog';
 import {api,fmt,type Event} from '@/lib/api';
-import {historyStateForQueryUpdate} from '@/lib/page-scroll';
+import {preservePageScrollForNavigation,historyStateForQueryUpdate} from '@/lib/page-scroll';
 import FinancialIntegrityReview from '@/components/FinancialIntegrityReview';
 import PkrBrandMark from '@/components/PkrBrandMark';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad,type RoomTransferRecord} from '@/lib/room-payment-schedule';
@@ -177,7 +177,8 @@ export default function GameNightPayments(){
  function paymentTools(){
   const next=new URLSearchParams(window.location.search);
   next.set('room',selectedRoom);next.set('paymentsView','ledger');
-  router.push('/payments?'+next.toString());
+  const target='/payments?'+next.toString();
+  preservePageScrollForNavigation(target);router.push(target,{scroll:false});
  }
  function openGame(row:RoomTransferRecord){
   router.push(row.game.results_token?'/games/results/'+encodeURIComponent(row.game.results_token):'/games/'+encodeURIComponent(row.game.id));
@@ -272,7 +273,7 @@ export default function GameNightPayments(){
     </div>
   {ready&&<section className="pkr-gn-payment-search-tools v5-owned-payment-search" data-pkr-v5-owned="payment-search" aria-label="Find payments">
    <label className="pkr-gn-payment-search-label">{scope==='mine'?'Counterparty':'Player name'}<span><PaymentIcon name="search"/><input type="search" value={query.search} placeholder="Search a player" onChange={event=>updateQuery({paymentSearch:event.target.value})}/></span></label>
-   <label className="pkr-gn-payment-status-filter">Status<select value={query.status} onChange={event=>{const value=event.target.value;updateQuery({paymentStatus:value==='all'?null:value,payments:value==='paid'?'paid':value==='legacy'||value==='not_received'?'all':query.filter==='paid'?'all':query.filter})}}>{statusOptions.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
+   <label className="pkr-gn-payment-status-filter">Status<select aria-label="Status" value={query.status} onChange={event=>{const value=event.target.value;updateQuery({paymentStatus:value==='all'?null:value,payments:value==='paid'?'paid':value==='legacy'||value==='not_received'?'all':query.filter==='paid'?'all':query.filter})}}>{statusOptions.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
    <details className="pkr-gn-payment-advanced-filters">
     <summary>Date filters{(query.from||query.to)&&<span>Filters applied</span>}</summary>
     <div className="pkr-gn-payment-filter-fields">

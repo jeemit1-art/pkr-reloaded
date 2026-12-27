@@ -164,7 +164,11 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await unobscuredAction(signOut,'The restored last Account action');
  await stationaryRoot(page,'Account refresh restoration');
  await page.goBack();
- for(let entry=0;entry<5&&new URL(page.url()).pathname==='/account';entry++)await page.goBack();
+ for(let entry=0;entry<5&&new URL(page.url()).pathname==='/account';entry++){
+  await page.waitForLoadState('domcontentloaded');
+  await page.goBack({waitUntil:'domcontentloaded'});
+ }
+ await page.waitForURL(url=>url.pathname==='/dashboard');
  await page.getByTestId('player-dashboard').waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(offset=>Math.abs(document.body.scrollTop-offset)<=3,returnOffset,{timeout:8000});

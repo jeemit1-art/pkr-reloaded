@@ -1079,7 +1079,7 @@ html[data-pkr-personal-theme="light"] .v5-owned-schedule-page :is(.pkr-unfinishe
 .v5-owned-payment-summary .pkr-gn-payment-room-label{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);min-width:0}
 .v5-owned-payment-summary .pkr-gn-payment-room-label select{min-height:38px;max-width:240px;padding:6px 9px;font-size:12px}
 .v5-owned-payment-summary .pkr-gn-payment-scope{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);padding:3px;border-radius:8px}
-.v5-owned-payment-summary .pkr-gn-payment-scope button{border:0;border-radius:5px;background:none;color:var(--muted);font-size:11px;font-weight:650;padding:8px 12px;min-height:34px;cursor:pointer}
+.v5-owned-payment-summary .pkr-gn-payment-scope button{border:0;border-radius:5px;background:none;color:var(--muted);font-size:11px;font-weight:600;padding:7px 11px;white-space:nowrap;min-height:34px;cursor:pointer}
 .v5-owned-payment-summary .pkr-gn-payment-scope button[aria-pressed="true"]{background:var(--raised);color:var(--ink)}
 .v5-owned-payment-summary .pkr-pc-cashier-refresh{display:flex;align-items:center;gap:6px;border:0;background:none;padding:0;color:var(--active);font:650 11px/1.4 var(--font-body),Inter,system-ui,sans-serif;min-height:38px}
 .v5-owned-payment-summary .pkr-pc-cashier-refresh svg{width:15px;height:15px}

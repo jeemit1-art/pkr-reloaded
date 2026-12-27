@@ -441,7 +441,7 @@ html,body{max-width:100%;overflow-x:clip}img,svg,video,canvas{max-width:100%}but
   .pkr-vnext-insights-art{inset:0 0 0 35%!important;opacity:.18!important}
 }
 @media(min-width:801px){
- body:has(.pkr-persistent-nav) > main.pkr-install-vnext{
+ body:has(.v5-side) main.pkr-install-vnext{
    margin:0 0 0 var(--pkr-v5-side-width)!important;
    width:calc(100% - var(--pkr-v5-side-width))!important;
    max-width:none!important;

@@ -617,7 +617,7 @@ async function checkCompactHomeEmptyAndUpcoming(page,state,label){
   const confirmed=(await count.locator('strong').innerText()).trim();
   assert.match(confirmed,/^0\s*\/\s*\d+$/,'Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();
-  assert.equal(await colour(nav,'backgroundColor'),'rgb(14, 20, 32)','Approved reference dark navigation');
+  assert.equal(await colour(nav,'backgroundColor'),page.viewportSize().width<=800?'rgb(11, 13, 20)':'rgb(14, 20, 32)','Approved reference dark navigation');
   await readable(ticket.locator('[data-pkr-feature-title]'),'Branded upcoming game summary');
   await screenshot(page,label+'-assigned-with-no-rsvps');
  }finally{

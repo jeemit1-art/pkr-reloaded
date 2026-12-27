@@ -10,7 +10,7 @@ const cases=[
  {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Overview','Standings','History','Insights'],strict:4}]},
  {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-ed-game-navigation',labels:['Sessions','History','RSVPs','Calendar'],strict:4}]},
  {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'[aria-label="Members quick actions"]',labels:['Directory','Invitations','Approvals']},{selector:'[aria-label="Filter members by role"]',labels:['All','Admins','Players']}]},
- {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.pkr-gn-payment-sections',host:true,labels:['Overview','Ledger & tools'],back:'Overview'},{selector:'.pkr-gn-payment-scope',host:true},{selector:'.pkr-gn-payment-filters'}]},
+ {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.pkr-gn-payment-scope',host:true},{selector:'.pkr-gn-payment-filters'}]},
 ];
 (async()=>{const browser=await chromium.launch({headless:true});
 try{
@@ -27,6 +27,12 @@ try{
    const page=await context.newPage();page.setDefaultTimeout(8000);const label=[role,theme,width,c.name].join(' ');const errors=[];page.on('pageerror',e=>errors.push(e.message));
    try{
     await page.goto(BASE+c.path,{waitUntil:'domcontentloaded'});
+    if(c.name==='Payments'){
+      await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
+      await page.locator('[data-payment-section="ledger"]').waitFor();
+      await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Overview',exact:true}).click();
+      await page.locator('[data-payment-section="overview"]').waitFor();
+    }
     for(const g of c.groups){
      if(g.host&&role!=='host')continue;
      const nav=page.locator(g.selector).first();
@@ -58,7 +64,8 @@ try{
        if(s.selected){
         const inactive=states.filter(x=>!x.selected);
         if(inactive.length)assert(inactive.every(x=>x.fill!==s.fill||x.underline!==s.underline||x.background!==s.background),'Selected control must be visibly distinct '+JSON.stringify(s));
-        if(g.selector!=='[aria-label="Filter members by role"]')assert(s.underlineWidth>=2&&s.underlineStyle==='solid','Selected tab underline must actually be visible '+JSON.stringify(s));
+        if(g.selector==='.pkr-gn-payment-scope')assert.equal(s.background,theme==='light'?'rgb(233, 237, 244)':'rgb(24, 36, 58)','Selected reference segment fill');
+        else if(g.selector!=='[aria-label="Filter members by role"]')assert(s.underlineWidth>=2&&s.underlineStyle==='solid','Selected tab underline must actually be visible '+JSON.stringify(s));
        }
        for(const counter of s.counters)assert.equal(counter.filter,'none','Counter filter');
       }

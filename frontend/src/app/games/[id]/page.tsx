@@ -219,7 +219,7 @@ export default function GamePage() {
             <button type="button" className="stat" onClick={()=>setDetailView('bank')}><span>Bank variance</span><strong data-tone={Number.isSafeInteger(game.variance)?game.variance===0?'gain':'loss':'neutral'}>{net(game.variance)}</strong><small>{Number.isSafeInteger(game.variance)?game.variance===0?'Reconciled':'Review required':'Not recorded'}</small></button>
           </>:<>
             {record('Format',format,'Game type',{kind:'game',title:'Saved game configuration',gameId:id})}
-            {scheduled?<button type="button" className="stat" onClick={openRsvp}><span>Confirmed</span><strong>{confirmed===null?'—':confirmed+' / '+(knownSeats||'—')}</strong><small>Attendance records</small></button>:record('Confirmed',yesRsvps.length,'Attendance records',{kind:'rsvps',title:'Confirmed RSVPs',gameId:id,filter:'yes'})}
+            {record('Confirmed',scheduled?(confirmed===null?'—':confirmed+' / '+(knownSeats||'—')):yesRsvps.length,'Attendance records',{kind:'rsvps',title:'Confirmed RSVPs',gameId:id,filter:'yes'})}
             {record('Seats',knownSeats||'—','Configured seats',{kind:'seats',title:'Table seats',gameId:id})}
             {record('Entry',Number.isSafeInteger(game.buy_in)&&game.buy_in>=0?fmt(game.buy_in):'—','Configured buy-in',{kind:'game',title:'Configured buy-in',gameId:id})}
           </>}

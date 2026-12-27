@@ -119,7 +119,7 @@ async function run(){
     await gotoFixturePage(page,BASE+'/insights',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="current-outstanding"]').filter({hasText:'$100'}).waitFor();
     const nav=page.locator('.pkr-universal-bottom-nav');
-    const primary=width<1100?nav:page.locator('.pkr-primary-sidebar nav');
+    const primary=width<=800?nav:page.locator('.pkr-primary-sidebar nav');
     await primary.waitFor({state:'visible'});
     for(const label of ['Home','Games','Players','Results','Payments']){
       assert.equal(await primary.getByRole('button',{name:label,exact:true}).count(),1,
@@ -128,7 +128,7 @@ async function run(){
     assert.equal(await primary.getByRole('button',{name:'More'}).count(),0,
       'Primary features must not be hidden behind More');
 
-    if(width<1100){await nav.waitFor({state:'visible'});const b=await nav.boundingBox();assert(b.y>height/2&&b.y+b.height<=height+1,'Bottom navigation is at the top or outside viewport');}
+    if(width<=800){await nav.waitFor({state:'visible'});const b=await nav.boundingBox();assert(b.y>height/2&&b.y+b.height<=height+1,'Bottom navigation is at the top or outside viewport');}
     assert.equal(await page.locator('.pkr-insights-kpis .pkr-metric-trigger').count(),5);
     for(const [index,count] of [[0,3],[1,2],[2,2],[3,2],[4,2]]){
      await page.locator('.pkr-insights-kpis .pkr-metric-trigger').nth(index).click();await loaded(page);
@@ -269,7 +269,7 @@ async function run(){
         ['/account#settings-appearance','#pkr-account-room-appearance']
       ]){
         await gotoFixturePage(page,BASE+route,{waitUntil:'domcontentloaded'});
-        if(route.startsWith('/payments'))await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Ledger & tools',exact:true}).click();
+        if(route.startsWith('/payments'))await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
         await page.locator(surface).first().waitFor({state:'visible',timeout:15000});
         await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
         const applied=await page.locator(surface).first().evaluate(el=>{
@@ -308,7 +308,7 @@ async function run(){
     }
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('pkr:financial-update',{detail:{kind:'buyin',gameId:'test-game',at:Date.now()}})));
     await page.locator('.pkr-financial-notice').waitFor();await hitVisible(page.locator('.pkr-financial-notice').getByRole('button',{name:'Dismiss',exact:true}));
-    if(width<1100){const a=await page.locator('.pkr-financial-notice').boundingBox(),b=await nav.boundingBox();assert(a.y+a.height<=b.y,'Notice is behind the bottom navigation');}
+    if(width<=800){const a=await page.locator('.pkr-financial-notice').boundingBox(),b=await nav.boundingBox();assert(a.y+a.height<=b.y,'Notice is behind the bottom navigation');}
     await page.locator('.pkr-financial-notice').getByRole('button',{name:'Dismiss',exact:true}).click();
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Synthetic upgrade dialog test'}})));
     const upgrade=page.locator('.pkr-native-dialog');await upgrade.waitFor();assert(await upgrade.evaluate(el=>el.matches(':modal')));
@@ -321,7 +321,7 @@ async function run(){
     assert.equal(await page.locator('.pkr-dual-root .pkr-room-outstanding-row').count(),2);
     if(height>=700){
       await page.getByRole('button',{name:/View full payment schedule/}).click();
-      await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Ledger & tools',exact:true}).click();
+      await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
       await page.locator('#pkr-insights-room').waitFor();
       await page.getByTestId('current-outstanding').filter({hasText:'$100'}).waitFor();
       assert.equal(await page.locator('#pkr-insights-room').inputValue(),'test-room');
@@ -351,9 +351,9 @@ async function run(){
     assert(await page.locator('.pkr-native-dialog').evaluate(el=>el.matches(':modal')));
     await page.keyboard.press('Escape');
     await page.locator('.pkr-native-dialog').waitFor({state:'detached'});
-    await gotoFixturePage(page,BASE+'/games/test-game',{waitUntil:'domcontentloaded'});await page.locator('.pkr-game-metrics .pkr-metric-trigger').first().waitFor();
-    await page.locator('.pkr-game-metrics .pkr-metric-trigger').nth(0).click();await loaded(page);assert.equal(await page.locator('.pkr-record-row').count(),8);await closeSheet(page);
-    await page.locator('.pkr-game-metrics .pkr-metric-trigger').nth(2).click();await loaded(page);assert.equal(await page.locator('.pkr-record-row').count(),1);await closeSheet(page);
+    await gotoFixturePage(page,BASE+'/games/test-game',{waitUntil:'domcontentloaded'});await page.locator('.pkr-game-metrics .pkr-record-action').first().waitFor();
+    await page.getByRole('button',{name:'View underlying records: Table seats',exact:true}).click();await loaded(page);assert.equal(await page.locator('.pkr-record-row').count(),8);await closeSheet(page);
+    await page.getByRole('button',{name:'View underlying records: Confirmed RSVPs',exact:true}).click();await loaded(page);assert.equal(await page.locator('.pkr-record-row').count(),1);await closeSheet(page);
     if(engine==='chromium'&&name==='phone'){
       // The host uses PKR for up-to-date game information, not an editable
       // WhatsApp message composer. No real WhatsApp/network calls are needed.
@@ -399,11 +399,11 @@ async function run(){
         'Saved game activity trend must remain visible');
       await page.screenshot({path:path.join(output,'chromium-phone-results-insights-unified.png'),fullPage:false});
       await gotoFixturePage(page,BASE+'/payments?room=test-room&payments=outstanding',{waitUntil:'domcontentloaded'});
-      await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Ledger & tools',exact:true}).click();
+      await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
       await page.getByRole('heading',{name:'Payments',exact:true}).waitFor();
       await page.getByRole('button',{name:/Private reminder/}).first().waitFor();
       await gotoFixturePage(page,BASE+'/account#settings-notifications',{waitUntil:'domcontentloaded'});
-      await page.getByRole('heading',{name:'Account & settings'}).waitFor();
+      await page.getByRole('heading',{name:'Account',exact:true}).waitFor();
       await page.getByRole('heading',{name:'Notifications for this club'}).waitFor();
       await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
       const gamesView=page.getByTestId('private-club-games');
@@ -419,7 +419,7 @@ async function run(){
       await page.getByTestId('game-night-hub').waitFor();
       assert.match(page.url(),/tab=night/,'Old sharing URLs must redirect to Game Night');
       await gotoFixturePage(page,BASE+'/games/test-game',{waitUntil:'domcontentloaded'});
-      await page.locator('.pkr-game-metrics .pkr-metric-trigger').first().waitFor();
+      await page.locator('.pkr-game-metrics .pkr-record-action').first().waitFor();
     }
     assert(!/\blegacy\b/i.test(await page.locator('body').innerText()),'Obsolete status terminology visible');
     assert.equal(await page.evaluate(()=>document.body.style.overflow),'','Dialog scroll lock leaked');

@@ -1163,7 +1163,7 @@ async function test(){
            errors.push(size.name+' last Insights graph row hidden by navigation: '+JSON.stringify(lastGraph));
        }
        await nav.getByRole('button',{name:'Payments',exact:true}).click();
-       await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Ledger & tools',exact:true}).click();
+       await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
        await page.getByRole('heading',{name:'Payments',exact:true}).waitFor({state:'visible',timeout:12000});
        try{await page.locator('#pkr-settlement').waitFor({state:'visible',timeout:15000})}
        catch{errors.push(size.name+' settlement ledger did not load in Payments')}
