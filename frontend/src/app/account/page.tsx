@@ -23,7 +23,7 @@ import {billingAccessLabel} from '@/lib/billing-journey';
 type Registration={user_id:string;device_count:number};
 type SettingsArea='my-profile'|'appearance'|'devices'|'notifications'|'profile'|'privacy'|'club';
 const SETTINGS_AREAS=[{id:'my-profile',title:'My profile',icon:'account'},{id:'appearance',title:'Appearance',icon:'sun'},{id:'devices',title:'Security & devices',icon:'shield-check'},{id:'notifications',title:'Notifications',icon:'bell'},{id:'profile',title:'Subscription',icon:'settle'},{id:'privacy',title:'Privacy & support',icon:'lock'},{id:'club',title:'Club settings',icon:'settings'}] as const;
-export function settingsAreaFromHash(hash:string):SettingsArea{
+function settingsAreaFromHash(hash:string):SettingsArea{
  const key=hash.replace(/^#/,'');
  if(key==='pkr-account-room-appearance')return 'club';
  if(key==='pkr-account-home-display')return 'appearance';

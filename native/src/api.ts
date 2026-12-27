@@ -442,3 +442,9 @@ export const putProfile=(room:string,p:Profile)=>raw<{ok:boolean;profile:Profile
 export const broadcast=(game:string,reminders_enabled:boolean)=>raw<{ok:boolean;push_accepted:number;recipients_without_accepted_push:number}>(gamePath(game)+'/settlement-control/broadcast',{method:'POST',body:{reminders_enabled},retry:false});
 export const reminders=(game:string,enabled:boolean)=>raw<{ok:boolean;reminders_enabled:boolean}>(gamePath(game)+'/settlement-control/reminders',{method:'PUT',body:{enabled},retry:false});
 export const reopenCash=(game:string,token:string)=>raw<{ok:boolean;game_id:string}>(gamePath(game)+'/reopen-reviewed',{method:'POST',body:{results_token:token},retry:false});
+
+export type AccountDashboardLayout='command'|'live';
+export type AccountDashboardRecord={event_id:string;layout:AccountDashboardLayout;updated_at?:number};
+export const getDashboardLayout=(roomId:string)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout');
+export const putDashboardLayout=(roomId:string,layout:AccountDashboardLayout)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout',{method:'PUT',body:{layout},retry:false});
+export const getPushRegistrations=(roomId:string)=>raw<{members:{user_id:string;device_count:number}[];definition:string}>('/events/'+encodeURIComponent(roomId)+'/push-registrations');

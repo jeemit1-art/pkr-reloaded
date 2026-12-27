@@ -24,14 +24,15 @@ import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
 import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
+import {AccountLayout,AccountHeading,AccountRow,AccountPortrait,AccountText,AccountChoice,AccountRecordSummary,type AccountView} from './src/NativeAccount';
+import {MemberCard} from './src/MemberCard';
+import {getDashboardLayout,putDashboardLayout,getPushRegistrations,type AccountDashboardLayout} from './src/api';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
 type Screen='home'|'games'|'players'|'results'|'payments'|'account';
 type GameView='sessions'|'history'|'rsvps'|'calendar';
 type PeopleView='directory'|'invitations'|'approvals';
 type ResultView='overview'|'standings'|'history';
-type AccountView='appearance'|'devices'|'notifications'|'profile'|'privacy';
-const accountSections:readonly {id:AccountView;label:string}[]=[{id:'appearance',label:'Preferences'},{id:'devices',label:'Security & devices'},{id:'notifications',label:'Notifications'},{id:'profile',label:'Subscription'},{id:'privacy',label:'Privacy'}];
 const tabs:readonly {id:Screen;label:string;glyph:'home'|'cards'|'users'|'chart'|'wallet'}[]=[
  {id:'home',label:'Home',glyph:'home'},{id:'games',label:'Games',glyph:'cards'},
  {id:'players',label:'Players',glyph:'users'},{id:'results',label:'Results',glyph:'chart'},{id:'payments',label:'Payments',glyph:'wallet'}
@@ -45,8 +46,9 @@ const gameOrder=(a:Game,b:Game)=>(a.status==='active'?0:1)-(b.status==='active'?
 const nextGame=(games:Game[])=>[...games].sort(gameOrder).find(g=>['scheduled','lobby','active'].includes(g.status));
 const rsvpFor=(board:RsvpBoard|null,person:Player)=>board?.guests.find(g=>g.display_name.trim().toLocaleLowerCase()===person.name.trim().toLocaleLowerCase());
 const choicesFor=(board:RsvpBoard)=>board.responses?.length?board.responses:[...board.options.map(value=>({value,label:value,status:'yes' as const})),{value:'late',label:'Late',status:'yes' as const},{value:'not-coming',label:'Not coming',status:'no' as const}];
+let accountForegroundSound=true;
 Notifications.setNotificationHandler({
- handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:true})
+ handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:accountForegroundSound,shouldSetBadge:true})
 });
 function Body({children}:React.PropsWithChildren){
  const {s,palette}=useThemeStyles(styles);
@@ -69,8 +71,16 @@ function Workspace(){
  const [membership,setMembership]=useState<Membership|null>(null),[membershipVerified,setMembershipVerified]=useState(false),[membershipChecking,setMembershipChecking]=useState(false);
  const [ready,setReady]=useState(false),[account,setAccount]=useState<{person:Player;rooms:Room[]}|null>(null);
  const [selected,setSelected]=useState(''),[screen,setScreen]=useState<Screen>('home');
- const [accountView,setAccountView]=useState<AccountView>('appearance');
- function openAccount(view:AccountView='appearance'){setAccountView(view);setScreen('account');setMessage('')}
+ const [accountView,setAccountView]=useState<AccountView>('my-profile'),[recordTab,setRecordTab]=useState<'overview'|'settlements'>('overview'),[advanced,setAdvanced]=useState(false);
+ const [homeView,setHomeView]=useState<'night'|'full'>('night'),[sound,setSound]=useState(true),[personalReady,setPersonalReady]=useState(false);
+ const personalWrites=useRef<Promise<unknown>>(Promise.resolve());
+ useEffect(()=>{let active=true;Promise.all([SecureStore.getItemAsync('pkr_native_home_view_v2'),SecureStore.getItemAsync('pkr_native_foreground_sound_v1')]).then(([h,s])=>{if(active){setHomeView(h==='full'?'full':'night');accountForegroundSound=s!=='off';setSound(accountForegroundSound)}}).catch(()=>{if(active)setMessage('Personal display preferences could not be loaded.')}).finally(()=>{if(active)setPersonalReady(true)});return()=>{active=false}},[]);
+ function storePersonal(key:string,value:string){personalWrites.current=personalWrites.current.catch(()=>{}).then(()=>SecureStore.setItemAsync(key,value)).catch(()=>setMessage('Preference changed for this session; device storage could not be confirmed.'))}
+ function chooseHome(v:'night'|'full'){setHomeView(v);storePersonal('pkr_native_home_view_v2',v)}
+ function chooseSound(v:boolean){accountForegroundSound=v;setSound(v);storePersonal('pkr_native_foreground_sound_v1',v?'on':'off')}
+ function openAccount(view:AccountView='my-profile'){setAccountView(view);setScreen('account');setMessage('');setAdvanced(false)}
+ function openRecords(view:'overview'|'settlements'='overview'){setRecordTab(view);openAccount('records')}
+
  const [gameView,setGameView]=useState<GameView>('sessions');
  const [peopleView,setPeopleView]=useState<PeopleView>('directory');
  const [resultView,setResultView]=useState<ResultView>('overview');
@@ -90,6 +100,27 @@ function Workspace(){
  const me=account?.person,rooms=account?.rooms||[];
  const room=rooms.find(r=>r.id===selected),scope=me&&room?me.id+':'+room.id:'';
  const showAccount=screen==='account'||!room;
+ const [clubLayout,setClubLayout]=useState<{scope:string;layout:AccountDashboardLayout}|null>(null),[clubLayoutError,setClubLayoutError]=useState(''),[clubLayoutReload,setClubLayoutReload]=useState(0),[layoutBusy,setLayoutBusy]=useState(false);
+ const [registration,setRegistration]=useState<{scope:string;total:number;registered:number}|null>(null);
+ const clubLayoutScope=useRef(scope);clubLayoutScope.current=scope;
+ const savedClubLayout=clubLayout?.scope===scope?clubLayout.layout:null;
+ useEffect(()=>{
+  setClubLayout(null);setClubLayoutError('');
+  if(!room||!scope||!(screen==='home'&&homeView==='full'||showAccount&&accountView==='club'))return;
+  let active=true;getDashboardLayout(room.id).then(r=>{if(!active)return;if(r.event_id!==room.id||!['command','live'].includes(r.layout))throw Error('Shared layout could not be verified.');setClubLayout({scope,layout:r.layout})}).catch(e=>{if(active)setClubLayoutError(errorText(e))});
+  return()=>{active=false};
+ },[scope,screen,showAccount,accountView,homeView,clubLayoutReload,refreshKey]);
+ useEffect(()=>{
+  setRegistration(null);if(!room||!showAccount||accountView!=='club'||!['host','cohost'].includes(room.role||''))return;
+  let active=true;getPushRegistrations(room.id).then(r=>{if(active&&Array.isArray(r.members))setRegistration({scope,total:r.members.length,registered:r.members.filter(m=>m.device_count>0).length})}).catch(()=>{});return()=>{active=false};
+ },[scope,showAccount,accountView,refreshKey]);
+ async function changeClubLayout(v:AccountDashboardLayout){
+  if(!room||room.role!=='host'||!savedClubLayout||layoutBusy||busy||v===savedClubLayout)return;
+  setLayoutBusy(true);setClubLayoutError('');
+  try{const r=await putDashboardLayout(room.id,v);if(r.event_id!==room.id||r.layout!==v)throw Error('Shared layout save not confirmed.');if(clubLayoutScope.current===scope)setClubLayout({scope,layout:v})}
+  catch(e){if(clubLayoutScope.current===scope)setClubLayoutError(errorText(e))}finally{setLayoutBusy(false)}
+ }
+
  const wide=!!account&&rooms.length>0&&windowWidth>800;
  const sideWidth=windowWidth>=1600?238:windowWidth>1100?218:190;
  const isHost=room?.role==='host',canManage=isHost||room?.role==='cohost';
@@ -342,7 +373,7 @@ function Workspace(){
    <View style={s.nativeMain}>
   <View style={[s.header,wide&&s.headerWide]}>{wide?<Text numberOfLines={1} style={[s.headerClub,s.headerBreadcrumb]}>{room?.name||'Private club'} › {showAccount?'Account':tabs.find(t=>t.id===screen)?.label||'Home'}</Text>:<><Pressable accessibilityRole="button" accessibilityLabel="PKR Home" disabled={busy} onPress={()=>{setScreen('home');setMessage('')}}><Wordmark width={78}/></Pressable>{!!account&&<Text style={s.headerClub} numberOfLines={1}>{room?.name||'Private club'}</Text>}</>}<View style={s.headerActions}>
    <Pressable accessibilityRole="button" accessibilityLabel={'Switch appearance, '+preference} onPress={()=>chooseAppearance(preference==='dark'?'light':preference==='light'?'system':'dark')} style={s.headerIcon}><V5NativeIcon name={mode==='dark'?'sun':'moon'} size={18}/></Pressable>
-   {!!account&&<><Pressable accessibilityRole="button" accessibilityLabel="Notifications" disabled={busy} onPress={()=>openAccount('notifications')} style={s.headerIcon}><V5NativeIcon name="bell" size={18}/></Pressable>
+   {!!account&&<><Pressable accessibilityRole="button" accessibilityLabel="Notifications" disabled={busy} onPress={()=>openAccount('inbox')} style={s.headerIcon}><V5NativeIcon name="bell" size={18}/></Pressable>
    <Pressable accessibilityRole="button" accessibilityLabel="Account and notification settings" accessibilityState={{selected:screen==='account',disabled:busy}} disabled={busy} onPress={()=>openAccount()} style={s.headerIcon}><View style={s.headerAvatar}>{me?.avatar_url?<Image source={{uri:me.avatar_url}} style={{width:33,height:33}}/>:<Text style={s.headerAvatarText}>{(me?.name||'PKR').trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</Text>}</View></Pressable></>}
   </View></View>
   {nativeEnvironment==='staging'&&<Text style={s.environment}>STAGING · TEST ONLY</Text>}
@@ -370,7 +401,7 @@ function Workspace(){
     {!showAccount&&screen!=='home'&&room&&<View style={s.v5PageHeading}><View style={s.accountIdentityCopy}><Text style={s.kicker}>{room.name.toUpperCase()}</Text><Text accessibilityRole="header" style={s.v5PageTitle}>{screen==='games'?'Games':screen==='players'?'Players':screen==='results'?'Results':'Payments'}</Text><Text style={s.accountCaption}>{screen==='games'?'Live tables, upcoming nights and saved games.':screen==='players'?'Your club members and their performance.':screen==='results'?'Club standings, performance and saved records.':'Balances, settlements and underlying records.'}</Text></View>{screen==='players'&&isHost&&peopleView==='directory'&&<Action label="Invite player" disabled={busy} onPress={()=>setPeopleView('invitations')}/>}</View>}
     {!wide&&rooms.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.roomTabs} contentContainerStyle={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy} onPress={()=>selectRoom(r.id)}/>)}</ScrollView>}
     {!room||!me?<Panel title="No approved clubs"><Body>Ask your host to send a personal invitation and join in your browser. Pull to refresh after approval.</Body></Panel>:<>
-     {screen==='home'&&<V5Home key={'v5-home:'+scope} room={room} memberId={me.id} games={currentSnapshot.games} board={board||null} loading={loading} error={roomError} requestError={currentSnapshot.requestError} approvalCount={loading||roomError||currentSnapshot.requestError?null:currentSnapshot.requests.length} refreshKey={refreshKey} busy={busy}
+     {screen==='home'&&<V5Home homeView={homeView} clubLayout={savedClubLayout} key={'v5-home:'+scope} room={room} memberId={me.id} games={currentSnapshot.games} board={board||null} loading={loading} error={roomError} requestError={currentSnapshot.requestError} approvalCount={loading||roomError||currentSnapshot.requestError?null:currentSnapshot.requests.length} refreshKey={refreshKey} busy={busy}
       onSchedule={()=>goGames('sessions','',true)} onGames={()=>goGames()} onSession={(id,section)=>goGames(section||'sessions',id)} onHistory={goResults} onCalendar={()=>goGames('calendar')} onResults={()=>goResults()} onPlayers={()=>goPeople(isHost&&currentSnapshot.requests.length?'approvals':'directory')} onPayments={()=>setScreen('payments')} onRetry={refresh}/>}
      {screen==='games'&&<>
       <V5SectionTabs<GameView> label="Games sections" value={gameView} options={[{id:'sessions',label:'Sessions'},{id:'history',label:'History'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'}]} disabled={busy} onChange={setGameView}/>
@@ -428,60 +459,62 @@ function Workspace(){
      </>}
     </>}
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
-    {me&&showAccount&&<View style={s.accountRoot} testID="v5-native-account">
-     <View><Text accessibilityRole="header" style={s.accountHeading}>Account</Text><Text style={s.accountCaption}>Profile, access, security and preferences.</Text></View>
-     <View style={s.accountBanner}>
-      <View style={s.accountIdentity}>
-       <View style={s.accountPortrait}><Text style={s.accountInitials}>{me.name.trim().split(/\s+/).slice(0,2).map(n=>n[0]?.toUpperCase()).join('')||'PKR'}</Text>{me.avatar_url&&<Image source={{uri:me.avatar_url}} style={{position:'absolute',width:54,height:54,borderRadius:27}}/>}</View>
-       <View style={s.accountIdentityCopy}><Text style={s.accountName}>{me.name}</Text><Text style={s.accountIdentityDetail}>{room?(room.role==='host'?'Host':room.role==='cohost'?'Co-host':'Player')+' · '+room.name:'No approved clubs'}</Text></View>
-      </View>
-      <Text style={s.accountStatus}>Signed in</Text>
-     </View>
-     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.accountTabScroll} contentContainerStyle={s.accountTabs} accessibilityLabel="Account sections">
-      {accountSections.map(section=><Pressable key={section.id} accessibilityRole="tab" accessibilityState={{selected:accountView===section.id,disabled:busy}} disabled={busy} onPress={()=>{setAccountView(section.id);setMessage('')}} style={[s.accountTab,accountView===section.id&&s.accountTabSelected]}><Text style={[s.accountTabText,accountView===section.id&&s.accountTabTextSelected]}>{section.label}</Text></Pressable>)}
-     </ScrollView>
+
+    {me&&showAccount&&<AccountLayout person={me} room={room} view={accountView} busy={busy||layoutBusy} onSelect={v=>openAccount(v)} onSupport={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}>
+     {accountView==='my-profile'&&<>
+      <AccountHeading title="My profile" caption="Your account identity and your player information."/>
+      <Panel title="Personal account"><View style={{flexDirection:'row',alignItems:'center',gap:14}}><AccountPortrait person={me} large/><View style={s.accountIdentityCopy}><Text style={s.accountName}>{me.name}</Text><AccountText>{me.email||'Approved account'} · Signed in</AccountText></View></View><AccountRow title="Sign-in identity" caption="Your original linked account stays unchanged."><AccountText>{me.email?'Linked email':'Approved account'}</AccountText></AccountRow></Panel>
+      <Panel title="My player information"><AccountText>Club-specific display details and access.</AccountText><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={selected===r.id} disabled={busy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View>
+       {room?<><AccountRow title="Club membership" caption={room.name}><AccountText>{room.role==='host'?'Host':room.role==='cohost'?'Co-host':'Player'}</AccountText></AccountRow><MemberCard detailsOnly key={'my-profile:'+scope} room={room} member={{id:me.id,name:me.name,role:room.role||'member',avatar_url:me.avatar_url}} viewer={me.id} refreshKey={refreshKey}/></>:<AccountText>Join an approved poker club to create your player profile.</AccountText>}
+      </Panel>
+      {room&&<AccountRecordSummary key={'summary:'+scope} room={room} person={me} refreshKey={refreshKey} onOpen={openRecords}/>}
+     </>}
+     {accountView==='records'&&<>
+      <AccountHeading title="My poker record" caption="Verified results and settlement history for your selected club."/>
+      <Action label="Back to my profile" secondary onPress={()=>openAccount('my-profile')}/>
+      {room?<ResultsWorkspace key={'my-records:'+scope+':'+recordTab} roomId={room.id} memberId={me.id} player={me.name} refreshKey={refreshKey} presentation="profile" initialProfileTab={recordTab} identity={{viewerId:me.id,club:room.name,role:room.role==='host'?'Host':room.role==='cohost'?'Co-host':'Player',avatarUrl:me.avatar_url}}/>:<AccountText>No club connected.</AccountText>}
+     </>}
      {accountView==='appearance'&&<>
-      <View><Text accessibilityRole="header" style={s.accountSectionTitle}>Personal preferences</Text><Text style={s.accountCaption}>Shared appearance and role-based access</Text></View>
-      <View style={s.accountPreferenceRow}>
-       <View style={s.accountIdentityCopy}><Text style={s.accountRowTitle}>Appearance</Text><Text style={s.accountCaption}>Native display on this device</Text></View>
-       <View style={s.accountSegments}>{(['dark','light','system'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:preference===v,disabled:!appearanceReady}} disabled={!appearanceReady} onPress={()=>chooseAppearance(v)} style={[s.accountSegment,preference===v&&s.accountSegmentSelected]}><Text style={[s.accountSegmentText,preference===v&&s.accountTabTextSelected]}>{v==='dark'?'Dark':v==='light'?'Light':'System'}</Text></Pressable>)}</View>
-      </View>
-      {appearanceStorageError&&<Text accessibilityRole="alert" style={s.message}>Display mode changed for this session; device storage could not be confirmed.</Text>}
-      <View style={s.accountPreferenceRow}><View style={s.accountIdentityCopy}><Text style={s.accountRowTitle}>My player information</Text><Text style={s.accountCaption}>Performance and financial history</Text></View><Action label="My results" secondary disabled={!room||busy} onPress={()=>goResults()}/></View>
-      <View style={s.accountPreferenceRow}><View style={s.accountIdentityCopy}><Text style={s.accountRowTitle}>Private club</Text><Text style={s.accountCaption}>Membership and saved club records</Text></View><Action label="Club members" secondary disabled={!room||busy} onPress={()=>goPeople()}/></View>
-      <Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/>
+      <AccountHeading title="Appearance" caption="Personal display settings on this device."/>
+      <Panel title="Colour mode"><AccountText>Same Power Play identity, whichever mode you use.</AccountText><View style={s.accountSegments}>{(['light','dark','system'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:preference===v,disabled:!appearanceReady}} disabled={!appearanceReady} onPress={()=>chooseAppearance(v)} style={[s.accountSegment,{flex:1},preference===v&&s.accountSegmentSelected]}><Text style={[s.accountSegmentText,{textAlign:'center'},preference===v&&s.accountTabTextSelected]}>{v==='dark'?'Dark':v==='light'?'Light':'System'}</Text></Pressable>)}</View>{appearanceStorageError&&<AccountText>Display mode changed for this session; storage could not be confirmed.</AccountText>}</Panel>
+      <Panel title="Home experience"><AccountText>Choose what opens when you tap Home. This does not change your club's shared layout.</AccountText><AccountChoice title="Game Night Focus" caption="Next game, RSVP and the actions you need now." selected={homeView==='night'} disabled={!personalReady} onPress={()=>chooseHome('night')}/><AccountChoice title="Complete overview" caption="Club games, results, payments and detailed tools." selected={homeView==='full'} disabled={!personalReady} onPress={()=>chooseHome('full')}/><Action label="Open Home" secondary onPress={()=>setScreen('home')}/></Panel>
+      <Panel title="Club-wide layout"><AccountRow title="Club appearance" caption="The shared dashboard is managed separately."><Action label="Open club settings" secondary onPress={()=>openAccount('club')}/></AccountRow></Panel>
      </>}
      {accountView==='devices'&&<>
-      <View><Text accessibilityRole="header" style={s.accountSectionTitle}>Security</Text><Text style={s.accountCaption}>Account access and device management</Text></View>
-      <View style={s.accountPreferenceRow}><View style={s.accountIdentityCopy}><Text style={s.accountRowTitle}>Google sign-in</Text><Text style={s.accountCaption}>Use the Google account linked to your original membership. Phone-only approved members can link once.</Text></View></View>
-      <Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/>
-      <View style={s.accountPreferenceRow}><View style={s.accountIdentityCopy}><Text style={s.accountRowTitle}>Biometric unlock</Text><Text style={s.accountCaption}>Native device capability and secure credential verification are required. Not enabled by this screen.</Text></View></View>
-      <Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/>
-      <Action label="Account recovery & support" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open account recovery and support.'))}/>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','You can sign in again with Google or recover your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable>
+      <AccountHeading title="Security & devices" caption="Manage the identity you use to sign in and access PKR."/>
+      <Panel title="Sign-in & recovery"><AccountRow title="Sign-in identity" caption={me.email||'Approved account without a saved email'}><AccountText>Signed in</AccountText></AccountRow><AccountRow title="Account recovery" caption="Recover access without creating a duplicate player."><Action label="Recovery guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open account recovery and support.'))}/></AccountRow>{!me.email&&<AccountRow title="Link Google" caption="Only for eligible phone-only accounts."><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></AccountRow>}</Panel>
+      <Panel title="This device"><AccountRow title="Current session" caption={Platform.OS==='ios'?'iPhone or iPad':'Android device'}><AccountText>Active</AccountText></AccountRow><AccountRow title="Installation" caption="Install or reconnect PKR using the approved account."><Action label="Installation guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install').catch(()=>setMessage('Could not open installation guide.'))}/></AccountRow><AccountRow title="Biometric unlock" caption="Requires supported native security."><AccountText>Not enabled</AccountText></AccountRow></Panel>
+      <Panel title="App updates & troubleshooting"><Action label={advanced?'Hide troubleshooting':'Show troubleshooting'} secondary onPress={()=>setAdvanced(v=>!v)}/>{advanced&&<><AccountText>Native app updates are installed through the original distribution channel. Refresh account records without changing game history.</AccountText><Action label="Refresh account & records" secondary disabled={busy} onPress={refresh}/><Action label="Installation & update help" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></>}</Panel>
+      <Panel title="Session"><AccountRow title="Sign out" caption="Synchronise pending game changes first."><Pressable accessibilityRole="button" disabled={busy} onPress={()=>Alert.alert('Sign out of PKR?','Synchronise pending game changes first. Sign in again with your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}><Text style={s.signOut}>Sign out</Text></Pressable></AccountRow></Panel>
      </>}
      {accountView==='notifications'&&<>
-      <View><Text accessibilityRole="header" style={s.accountSectionTitle}>Notification preferences</Text><Text style={s.accountCaption}>Saved club alerts and device delivery</Text></View>
-      {room?<>
-      <NotificationWorkspace key={'alerts:'+scope} roomId={room.id} refreshKey={refreshKey} onOpen={category=>{if(category==='payment')setScreen('payments');else if(category==='results')goResults();else if(category==='host')goPeople(isHost?'approvals':'directory');else goGames(category==='rsvp'?'rsvps':'sessions')}}/>
-      <Panel title="Native game-night alerts">
-      <Body>Alerts are enabled separately for each room. Device sound, Focus and notification permissions are controlled by iOS or Android.</Body>
-      <Text style={s.message}>{room.name} · {currentSnapshot.alertsOn?'Alerts selected':'Alerts off'}</Text>
-      {currentSnapshot.alertsOn?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>}
-      <Body>A push-service acceptance is not confirmation of device delivery. A signed device build and actual delivery testing are required.</Body>
-     </Panel>
-      </>:<Body>Join an approved club to see its saved notifications and preferences.</Body>}
+      <AccountHeading title="Notifications" caption="Control your own alerts without mixing them with host reporting."/>
+      <Panel title="Notification inbox"><AccountRow title="Club alerts" caption="Your saved game, result and payment updates."><Action label="Open inbox" secondary onPress={()=>openAccount('inbox')}/></AccountRow></Panel>
+      {room?<><Panel title="Device & club alerts"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={selected===r.id} disabled={busy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Push notifications" caption="Registration and device permission are separate."><AccountText>{currentSnapshot.alertsOn?'Alerts selected':'Alerts off'}</AccountText></AccountRow>{currentSnapshot.alertsOn?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>}<AccountText>Push service acceptance is not confirmation of device delivery. Phone settings control background alerts.</AccountText><Action label="Phone setup guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install?group='+encodeURIComponent(room.id)).catch(()=>setMessage('Could not open setup guide.'))}/></Panel>
+       <NotificationWorkspace key={'preferences:'+scope} mode="preferences" canManage={canManage} roomId={room.id} refreshKey={refreshKey} onOpen={()=>{}}/>
+      </>:<Panel title="Device & club alerts"><AccountText>Join an approved club to see its notification preferences.</AccountText></Panel>}
+      <Panel title="Sounds & accessibility"><AccountRow title="In-app sounds" caption="Foreground notifications on this device."><AccountChoice title={sound?'Sounds on':'Sounds off'} selected={sound} disabled={!personalReady} onPress={()=>chooseSound(!sound)}/></AccountRow><AccountText>Background alert sound is controlled by your phone. PKR cannot override Silent mode.</AccountText></Panel>
+     </>}
+     {accountView==='inbox'&&<>
+      <AccountHeading title="Notification inbox" caption="Your saved club alerts."/><Action label="Notification preferences" secondary onPress={()=>openAccount('notifications')}/>{room?<NotificationWorkspace mode="inbox" canManage={canManage} key={'alerts:'+scope} roomId={room.id} refreshKey={refreshKey} onOpen={category=>{if(category==='payment')setScreen('payments');else if(category==='results')goResults();else if(category==='host')goPeople(isHost?'approvals':'directory');else goGames(category==='rsvp'?'rsvps':'sessions')}}/>:<AccountText>No club connected.</AccountText>}
      </>}
      {accountView==='profile'&&<>
-      <View><Text accessibilityRole="header" style={s.accountSectionTitle}>Subscription &amp; entitlement</Text><Text style={s.accountCaption}>Current verified account access</Text></View>
+      <AccountHeading title="Subscription" caption="Manage your existing access and original billing channel."/>
       <MembershipWorkspace key={'membership:'+me.id} accountId={me.id} snapshot={membership} verified={membershipVerified} checking={membershipChecking} onRefresh={()=>void loadAccount()}/>
+      <Panel title="Billing & entitlement"><AccountText>Manage existing subscriptions through their original billing channel. Do not start a duplicate subscription to restore access.</AccountText><Action label="Subscription & account help" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open account help.'))}/></Panel>
      </>}
      {accountView==='privacy'&&<>
-      <View><Text accessibilityRole="header" style={s.accountSectionTitle}>Privacy &amp; account data</Text><Text style={s.accountCaption}>Control your own information</Text></View>
-      <View style={s.accountPreferenceRow}><View style={s.accountIdentityCopy}><Text style={s.accountRowTitle}>My records</Text><Text style={s.accountCaption}>Saved game results in this club</Text></View><Action label="View my records" secondary disabled={!room||busy} onPress={()=>goResults()}/></View>
+      <AccountHeading title="Privacy & support" caption="Your data, legal information and help in one place."/>
+      <Panel title="Your information"><AccountRow title="My records" caption="Review verified saved results and financial history."><Action label="View my records" secondary disabled={!room||busy} onPress={()=>openRecords()}/></AccountRow><Action label="Contact support" secondary onPress={()=>void Linking.openURL('mailto:support@mypkr.app').catch(()=>setMessage('Could not open email support.'))}/><Action label="Help & support" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></Panel>
       <PrivacyWorkspace key={me.id}/>
      </>}
-    </View>}
+     {accountView==='club'&&<>
+      <AccountHeading title={canManage?'Club settings':'My club'} caption="Club-scoped information, separate from your personal account."/>
+      <Panel title="Club access"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy||layoutBusy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Membership" caption={room?.name||'No club connected'}><AccountText>{room?.role==='host'?'Host':room?.role==='cohost'?'Co-host':room?'Player':'Member'}</AccountText></AccountRow><Action label="Players" secondary disabled={!room||busy} onPress={()=>goPeople()}/><Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/></Panel>
+      <Panel title="Shared dashboard layout"><AccountText>{isHost?'Host-only setting · applies to all club members.':'Only your host can change this setting.'}</AccountText>{room?<><AccountChoice title="Command Centre" caption="Club overview, payments, results and recent activity." selected={savedClubLayout==='command'} disabled={!isHost||!savedClubLayout||layoutBusy||busy} onPress={()=>void changeClubLayout('command')}/><AccountChoice title="Live Poker" caption="Seating, RSVPs and table shortcuts." selected={savedClubLayout==='live'} disabled={!isHost||!savedClubLayout||layoutBusy||busy} onPress={()=>void changeClubLayout('live')}/>{clubLayoutError?<><AccountText>{clubLayoutError}</AccountText><Action label="Reload shared layout" secondary onPress={()=>setClubLayoutReload(v=>v+1)}/></>:!savedClubLayout?<AccountText>Checking saved shared layout…</AccountText>:null}</>:<AccountText>Join a club to see its selected layout.</AccountText>}<AccountText>Your personal Home preference is unchanged.</AccountText></Panel>
+      {canManage&&<Panel title="Host administration"><AccountRow title="Member notification setup" caption={registration?.scope===scope?registration.registered+' of '+registration.total+' members have a registered device. Registration does not guarantee delivery.':'Device registration data unavailable.'}><Action label="View registrations" secondary onPress={()=>goPeople()}/></AccountRow>{isHost&&<AccountRow title="Invitations & approvals" caption="Manage access to your club and games."><Action label="Open player management" secondary onPress={()=>goPeople('invitations')}/></AccountRow>}</Panel>}
+     </>}
+    </AccountLayout>}
     <Text style={s.footer}>PKR · Private club management</Text>
    </ScrollView>}
   {!wide&&!!account&&rooms.length>0&&<View style={s.bottomNav}>{navigationItems}</View>}
