@@ -8,6 +8,8 @@ import contextlib
 import io
 import os
 import tempfile
+import sqlite3
+import urllib.error
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[2]
 s=importlib.util.spec_from_file_location("release",ROOT/"frontend/scripts/update-branded-stage-invitations.py")
@@ -115,4 +117,100 @@ class Guard(unittest.TestCase):
         self.assertEqual(identity["sha"],"c"*40)
         with self.assertRaises(ValueError):
             self.push_context(lambda e,v,q,p:p.update(r.VINEXT_REPAIR|{"worker/src/index.ts"}))
+    def test_exact_private_restore_repair_scope(self):
+        identity,_=self.push_context(lambda e,v,q,p:p.update(r.PRIVATE_RESTORE_REPAIR))
+        self.assertEqual(identity["sha"],"c"*40)
+        with self.assertRaises(ValueError):
+            self.push_context(lambda e,v,q,p:p.update(r.PRIVATE_RESTORE_REPAIR|{"worker/migrations/20261227_invitation_system.sql"}))
+    def synthetic_sql(self):
+        return ("CREATE TABLE examples(id INTEGER PRIMARY KEY, label TEXT);"
+                "INSERT INTO examples VALUES(1,'synthetic');\n"+ "-- synthetic only\n"*300).encode()
+    def test_cli_failure_uses_staging_api_then_restores_and_verifies(self):
+        payload=self.synthetic_sql()
+        class Response:
+            status=200
+            def __init__(self,body):self.body=io.BytesIO(body)
+            def read(self,count=-1):return self.body.read(count)
+            def __enter__(self):return self
+            def __exit__(self,*args):return None
+        calls=[]
+        def urlopen(req,timeout):
+            calls.append(req)
+            if req.get_method()=="POST":
+                self.assertEqual(req.full_url,"https://api.cloudflare.com/client/v4/accounts/"+r.backend.ACCOUNT+"/d1/database/03577857-fc94-49ed-bd1b-5cd658aa0978/export")
+                self.assertEqual(req.get_header("Authorization"),"Bearer SYNTHETIC-TOKEN")
+                data=json.loads(req.data)
+                if len(calls)==1:
+                    self.assertEqual(data,{"output_format":"polling"})
+                    result={"type":"export","at_bookmark":"synthetic-bookmark"}
+                else:
+                    self.assertEqual(data,{"output_format":"polling","current_bookmark":"synthetic-bookmark"})
+                    result={"type":"export","status":"complete","result":{"signed_url":"https://example.invalid/private?signature=synthetic"}}
+                return Response(json.dumps({"success":True,"result":result}).encode())
+            self.assertEqual(req.get_method(),"GET")
+            self.assertIsNone(req.get_header("Authorization"))
+            return Response(payload)
+        def query(sql):
+            if "VIRTUAL TABLE" in sql:return [{"n":0}]
+            if sql.startswith("SELECT name FROM sqlite_master"):return [{"name":"examples"}]
+            if "COUNT(*) AS row_count" in sql:return [{"table_name":"examples","row_count":1}]
+            self.fail("Unexpected remote SQL in private backup")
+        actual_api=r.export_api
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{"CLOUDFLARE_API_TOKEN":"SYNTHETIC-TOKEN"}),patch.object(r,"read_sql",side_effect=query),patch.object(r.backend,"command",side_effect=RuntimeError("PRIVATE_PROVIDER_DETAIL")),patch.object(r,"export_api",side_effect=lambda path:actual_api(path,open_url=urlopen,sleep=lambda seconds:None)),contextlib.redirect_stdout(io.StringIO()) as log:
+            path=Path(tmp)/"export.sql"
+            db=r.export_private(path)
+            try:self.assertEqual(db.execute("SELECT label FROM examples").fetchone(),("synthetic",))
+            finally:db.close()
+            self.assertFalse(path.exists())
+            self.assertEqual(len(calls),3)
+            self.assertIn("invitation_export_cli FAIL",log.getvalue())
+            self.assertIn("invitation_export_api PASS",log.getvalue())
+            self.assertIn("invitation_restore_inventory PASS",log.getvalue())
+            self.assertNotIn("PRIVATE_PROVIDER_DETAIL",log.getvalue())
+            self.assertNotIn("SYNTHETIC-TOKEN",log.getvalue())
+    def test_incomplete_cli_file_is_replaced_by_full_api_export(self):
+        def command(*args):
+            Path(args[-1]).write_bytes(b"partial export")
+        def api(path):
+            self.assertFalse(path.exists(),"Incomplete CLI export must be removed first")
+            path.write_bytes(self.synthetic_sql())
+        def query(sql):
+            if "VIRTUAL TABLE" in sql:return [{"n":0}]
+            if sql.startswith("SELECT name FROM sqlite_master"):return [{"name":"examples"}]
+            return [{"table_name":"examples","row_count":1}]
+        with tempfile.TemporaryDirectory() as tmp,patch.object(r.backend,"command",side_effect=command),patch.object(r,"read_sql",side_effect=query),patch.object(r,"export_api",side_effect=api) as fallback,contextlib.redirect_stdout(io.StringIO()):
+            path=Path(tmp)/"export.sql"
+            db=r.export_private(path)
+            db.close()
+            fallback.assert_called_once_with(path)
+            self.assertFalse(path.exists())
+    def test_integrity_failure_never_bypasses_check(self):
+        broken=("CREATE TABLE parent(id INTEGER PRIMARY KEY);"
+                "CREATE TABLE child(parent_id INTEGER REFERENCES parent(id));"
+                "INSERT INTO child VALUES(123);\n"+"-- synthetic\n"*400).encode()
+        def cli(path):path.write_bytes(broken)
+        with tempfile.TemporaryDirectory() as tmp,patch.object(r,"read_sql",return_value=[{"n":0}]),patch.object(r,"export_cli",side_effect=cli),patch.object(r,"export_api") as fallback,contextlib.redirect_stdout(io.StringIO()) as log:
+            path=Path(tmp)/"export.sql"
+            with self.assertRaises((RuntimeError,ValueError)):r.export_private(path)
+            fallback.assert_not_called()
+            self.assertFalse(path.exists())
+            self.assertIn("invitation_restore_integrity FAIL",log.getvalue())
+    def test_incomplete_export_inventory_rejected(self):
+        db=sqlite3.connect(":memory:")
+        try:
+            db.executescript(self.synthetic_sql().decode())
+            with patch.object(r,"read_sql",side_effect=[[{"name":"examples"}],[{"table_name":"examples","row_count":2}]]):
+                with self.assertRaises(ValueError):r.verify_export_inventory(db)
+        finally:db.close()
+    def test_wrong_database_refuses_api_export_before_network(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(r.backend,"DB","e21a4823-ef28-496a-9f49-fa3e04dc73bf"),patch.dict(os.environ,{"CLOUDFLARE_API_TOKEN":"SYNTHETIC-TOKEN"}):
+            def no_network(*args,**kwargs):self.fail("Wrong database must not be contacted")
+            with self.assertRaises(ValueError):r.export_api(Path(tmp)/"export.sql",open_url=no_network)
+    def test_http_error_has_only_safe_status(self):
+        def deny(req,timeout):
+            raise urllib.error.HTTPError(req.full_url,403,"PRIVATE_PROVIDER_DETAIL",{},None)
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{"CLOUDFLARE_API_TOKEN":"SYNTHETIC-TOKEN"}):
+            with self.assertRaises(r.ReadFailure) as caught:r.export_api(Path(tmp)/"export.sql",open_url=deny)
+            self.assertEqual(caught.exception.status,403)
+            self.assertNotIn("PRIVATE_PROVIDER_DETAIL",str(caught.exception))
 if __name__=="__main__":unittest.main()
