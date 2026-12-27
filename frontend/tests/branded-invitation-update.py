@@ -100,4 +100,9 @@ class Guard(unittest.TestCase):
         self.assertEqual(identity["sha"],"c"*40)
         with self.assertRaises(ValueError):
             self.push_context(lambda e,v,q,p:p.update(r.DIAGNOSTICS_REPAIR|{"worker/src/index.ts"}))
+    def test_exact_browser_repair_scope(self):
+        identity,_=self.push_context(lambda e,v,q,p:p.update(r.BROWSER_REPAIR))
+        self.assertEqual(identity["sha"],"c"*40)
+        with self.assertRaises(ValueError):
+            self.push_context(lambda e,v,q,p:p.update(r.BROWSER_REPAIR|{"frontend/src/app/payments/page.tsx"}))
 if __name__=="__main__":unittest.main()
