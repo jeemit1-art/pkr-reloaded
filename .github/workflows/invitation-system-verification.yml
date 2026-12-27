@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: pkr-unified-invitations-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   worker-invitations:
     runs-on: ubuntu-24.04

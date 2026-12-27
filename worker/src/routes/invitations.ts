@@ -22,7 +22,7 @@ const invite=(env:Env,id:string,eventId:string)=>env.DB.prepare(invitationSelect
 const gameRecord=(env:Env,id:string)=>env.DB.prepare('SELECT g.id,g.event_id,g.scheduled_at,g.location,g.notes,g.seats,g.status,e.name AS club FROM games g JOIN events e ON e.id=g.event_id WHERE g.id=?').bind(id).first<{id:string;event_id:string;scheduled_at:number;location:string|null;notes:string|null;seats:number;status:string;club:string}>();
 router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true}));
 router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
- const id=c.req.param('eventId');if(!await host(c,id))return c.json({error:'Host only'},403);
+ const id=(c.req.param('eventId')||'');if(!await host(c,id))return c.json({error:'Host only'},403);
  const [rows,members,games,claims]=await Promise.all([
   c.env.DB.prepare(invitationSelect+' WHERE i.event_id=? ORDER BY i.created_at DESC,i.id LIMIT 200').bind(id).all<InviteRow>(),
   c.env.DB.prepare('SELECT u.id,u.name,m.role FROM users u JOIN event_members m ON m.user_id=u.id WHERE m.event_id=? ORDER BY u.name,u.id').bind(id).all(),
@@ -40,7 +40,7 @@ router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  return c.json({items,members:members.results,games:games.results,claims:claims.results,activity:activity.results,attendance:attendance.results,unlinked:unlinked.results,guest_accounts:guestAccounts.results,phone_claims:phoneClaims.results,limit:200});
 });
 router.post(prefix+'/clubs/:eventId',authMiddleware,async c=>{
- const eventId=c.req.param('eventId'),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const eventId=(c.req.param('eventId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
  const raw=await c.req.json().catch(()=>null) as {invitations?:unknown[]}|null;
  if(!Array.isArray(raw?.invitations)||raw.invitations.length<1||raw.invitations.length>50)return bad(c,'Select 1–50 recipients.');
  const parsed=raw.invitations.map(validateCreate);
@@ -61,20 +61,20 @@ router.post(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  return c.json({results},201);
 });
 router.post(prefix+'/clubs/:eventId/:invitationId/share',authMiddleware,async c=>{
- const eventId=c.req.param('eventId'),id=c.req.param('invitationId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||'');if(!await host(c,eventId))return c.json({error:'Host only'},403);
  const r=await c.env.DB.prepare('UPDATE pkr_invitations SET share_count=share_count+1,last_shared_at=unixepoch() WHERE id=? AND event_id=? AND revoked_at IS NULL AND expires_at>unixepoch()').bind(id,eventId).run();
  if(!r.meta.changes)return unavailable(c);
  await audit(c.env,id,c.get('userId'),'share_initiated');return c.json({ok:true,delivery:'share_initiated_not_delivered'});
 });
 router.post(prefix+'/clubs/:eventId/:invitationId/revoke',authMiddleware,async c=>{
- const eventId=c.req.param('eventId'),id=c.req.param('invitationId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||'');if(!await host(c,eventId))return c.json({error:'Host only'},403);
  if(!await invite(c.env,id,eventId))return unavailable(c);
  const r=await c.env.DB.prepare('UPDATE pkr_invitations SET revoked_at=unixepoch() WHERE id=? AND event_id=? AND revoked_at IS NULL').bind(id,eventId).run();
  if(r.meta.changes)await audit(c.env,id,c.get('userId'),'revoked');
  return c.json({ok:true,note:'Unused invitation access revoked. Existing accepted membership and game access are separate.'});
 });
 router.post(prefix+'/clubs/:eventId/:invitationId/reissue',authMiddleware,async c=>{
- const eventId=c.req.param('eventId'),id=c.req.param('invitationId'),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
  const old=await invite(c.env,id,eventId);if(!old)return unavailable(c);
  const body=await c.req.json().catch(()=>null) as {request_id?:string}|null;
  if(!safeId(body?.request_id))return bad(c,'A new request ID is required.');
@@ -90,7 +90,7 @@ router.post(prefix+'/clubs/:eventId/:invitationId/reissue',authMiddleware,async 
  return c.json({ok:true,invitation:await invitationSummary(c.env,row,true),url,message,whatsapp_url:'https://wa.me/'+(phone?phone.slice(1):'')+'?text='+encodeURIComponent(message),email:row.recipient_email});
 });
 router.post(prefix+'/clubs/:eventId/:invitationId/decide',authMiddleware,async c=>{
- const eventId=c.req.param('eventId'),id=c.req.param('invitationId'),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
  const i=await invite(c.env,id,eventId);if(!i)return unavailable(c);
  const body=await c.req.json().catch(()=>null) as {user_id?:string;approve?:boolean}|null;
  if(!safeId(body?.user_id)||typeof body?.approve!=='boolean')return bad(c,'Choose the exact claimant and decision.');
@@ -104,12 +104,12 @@ router.post(prefix+'/clubs/:eventId/:invitationId/decide',authMiddleware,async c
  return c.json({ok:true,status});
 });
 router.get(prefix+'/preview/:token',async c=>{
- const i=await byToken(c.env,c.req.param('token'));if(!i)return unavailable(c);
+ const i=await byToken(c.env,(c.req.param('token')||''));if(!i)return unavailable(c);
  // Only the opaque-link context. No location, contact data, roster or money.
  return c.json({club:i.event_name,scope:i.scope,scheduled_at:i.scheduled_at,state:inviteState(i),expires_at:i.expires_at,requires_sign_in:i.audience!=='phone',phone_claim_supported:i.audience==='phone',approval_required:i.audience!=='account'});
 });
 router.get(prefix+'/claim/:token',authMiddleware,async c=>{
- const i=await byToken(c.env,c.req.param('token'));if(!i)return unavailable(c);
+ const i=await byToken(c.env,(c.req.param('token')||''));if(!i)return unavailable(c);
  const user=c.get('userId');
  if(i.recipient_id&&i.recipient_id!==user)return c.json({error:'This invitation belongs to a different account. Sign in to the intended account.',code:'WRONG_ACCOUNT'},403);
  const saved=await c.env.DB.prepare('SELECT status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id=?').bind(i.id,user).first<{status:string}>();
@@ -117,7 +117,7 @@ router.get(prefix+'/claim/:token',authMiddleware,async c=>{
  return c.json({status:saved?.status||'not_requested',invitation:await invitationSummary(c.env,i),access});
 });
 router.post(prefix+'/claim/:token',authMiddleware,async c=>{
- const i=await byToken(c.env,c.req.param('token'));if(!i)return unavailable(c);
+ const i=await byToken(c.env,(c.req.param('token')||''));if(!i)return unavailable(c);
  const user=c.get('userId');
  if(i.recipient_id&&i.recipient_id!==user)return c.json({error:'This invitation belongs to a different account. Switch to the intended account.',code:'WRONG_ACCOUNT'},403);
  const existing=await c.env.DB.prepare('SELECT status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id=?').bind(i.id,user).first<{status:string}>();
@@ -138,7 +138,7 @@ router.post(prefix+'/claim/:token',authMiddleware,async c=>{
 
 type PhoneClaim={invitation_id:string;account_id:string;requested_name:string;recovery:number;status:string;completed_at:number|null;device_hash:string};
 router.post(prefix+'/phone/:token/request',async c=>{
- const i=await byToken(c.env,c.req.param('token'));if(!i||i.audience!=='phone'||!i.recipient_phone_cipher)return unavailable(c);
+ const i=await byToken(c.env,(c.req.param('token')||''));if(!i||i.audience!=='phone'||!i.recipient_phone_cipher)return unavailable(c);
  const body=await c.req.json().catch(()=>null) as {device_claim?:unknown;display_name?:unknown;confirm?:unknown}|null;
  const device=typeof body?.device_claim==='string'?body.device_claim:'',name=typeof body?.display_name==='string'?body.display_name.trim():'';
  if(!tokenPattern.test(device)||name.length<2||name.length>60||/[\u0000-\u001f<>]/.test(name)||body?.confirm!=='USE_ORIGINAL_OR_APPROVED_NEW_ACCOUNT')return bad(c,'Confirm your original or explicitly new account and the name your host recognises.');
@@ -158,7 +158,7 @@ router.post(prefix+'/phone/:token/request',async c=>{
  return c.json({status:'pending'},202);
 });
 router.post(prefix+'/clubs/:eventId/:invitationId/phone-decision',authMiddleware,async c=>{
- const eventId=c.req.param('eventId'),id=c.req.param('invitationId'),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
  const i=await invite(c.env,id,eventId);if(!i)return unavailable(c);
  const body=await c.req.json().catch(()=>null) as {approve?:boolean;confirm?:string}|null;
  if(typeof body?.approve!=='boolean'||body.approve&&body.confirm!=='HOST_VERIFIED_ORIGINAL_OR_NEW_IDENTITY')return bad(c,'Verify the intended person and confirm whether they are recovering an existing account or creating their first account.');
@@ -172,7 +172,7 @@ router.post(prefix+'/clubs/:eventId/:invitationId/phone-decision',authMiddleware
  await audit(c.env,id,actor,status==='approved'?'approved':'declined');return c.json({ok:true,status});
 });
 router.post(prefix+'/phone/:token/complete',async c=>{
- const i=await byToken(c.env,c.req.param('token'));if(!i||i.audience!=='phone')return unavailable(c);
+ const i=await byToken(c.env,(c.req.param('token')||''));if(!i||i.audience!=='phone')return unavailable(c);
  const body=await c.req.json().catch(()=>null) as {device_claim?:unknown}|null;
  const device=typeof body?.device_claim==='string'?body.device_claim:'';
  if(!tokenPattern.test(device))return bad(c,'The original private device claim is required.');
@@ -207,7 +207,7 @@ router.get(prefix+'/my-invitations',authMiddleware,async c=>{
  return c.json({items:rows.results});
 });
 router.get(prefix+'/games/:gameId',authMiddleware,async c=>{
- const id=c.req.param('gameId'),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);
+ const id=(c.req.param('gameId')||''),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);
  const g=await gameRecord(c.env,id);if(!g)return unavailable(c);
  await advanceInvitationWaitlist(c.env,id).catch(()=>{});
  const [settings,mine,capacity,occupied,wait,place,transfers,member]=await Promise.all([
@@ -226,7 +226,7 @@ router.get(prefix+'/games/:gameId',authMiddleware,async c=>{
  return c.json({game:g,club_access:!!member,choices:[...config.times.map(value=>({value,label:value,status:'yes'})),...config.answers],mine:response,available:Math.max(0,(capacity?.seats||g.seats)-(capacity?.filled||0)),occupied:occupied.results.map(r=>r.seat_number),waitlist:wait,result:place,transfers:g.status==='settled'?transfers.results:[]});
 });
 router.post(prefix+'/games/:gameId/rsvp',authMiddleware,async c=>{
- const id=c.req.param('gameId'),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);
+ const id=(c.req.param('gameId')||''),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);
  const g=await gameRecord(c.env,id);if(!g)return unavailable(c);
  const body=await c.req.json().catch(()=>null);
  const settings=await c.env.DB.prepare('SELECT options_json FROM game_rsvp_arrivals WHERE game_id=?').bind(id).first<{options_json:string}>();
@@ -234,7 +234,7 @@ router.post(prefix+'/games/:gameId/rsvp',authMiddleware,async c=>{
  return c.json(result.body,result.status as 200|400|403|409);
 });
 router.post(prefix+'/games/:gameId/waitlist',authMiddleware,async c=>{
- const id=c.req.param('gameId'),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);
+ const id=(c.req.param('gameId')||''),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);
  const g=await gameRecord(c.env,id);if(!g||!openGame(g.status))return conflict(c,'Waitlist is closed.');
  const body=await c.req.json().catch(()=>null) as {action?:string}|null;
  if(body?.action==='withdraw'){
@@ -248,7 +248,7 @@ router.post(prefix+'/games/:gameId/waitlist',authMiddleware,async c=>{
  return c.json({ok:true,waitlist:await c.env.DB.prepare('SELECT status,expires_at FROM game_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first()});
 });
 router.post(prefix+'/games/:gameId/revoke-access',authMiddleware,async c=>{
- const id=c.req.param('gameId'),g=await gameRecord(c.env,id);if(!g||!await host(c,g.event_id))return unavailable(c);
+ const id=(c.req.param('gameId')||''),g=await gameRecord(c.env,id);if(!g||!await host(c,g.event_id))return unavailable(c);
  if(!openGame(g.status))return conflict(c,'Game has started or closed. Preserve participation and financial history.');
  const body=await c.req.json().catch(()=>null) as {user_id?:string}|null;if(!safeId(body?.user_id))return bad(c,'Select a game guest.');
  const grant=await c.env.DB.prepare('SELECT invitation_id FROM pkr_game_invite_access WHERE game_id=? AND user_id=? AND revoked_at IS NULL').bind(id,body.user_id).first<{invitation_id:string}>();
@@ -267,7 +267,7 @@ router.post(prefix+'/games/:gameId/revoke-access',authMiddleware,async c=>{
  return c.json({ok:true});
 });
 router.post(prefix+'/games/:gameId/match-rsvp',authMiddleware,async c=>{
- const id=c.req.param('gameId'),g=await gameRecord(c.env,id);if(!g||!await host(c,g.event_id))return unavailable(c);
+ const id=(c.req.param('gameId')||''),g=await gameRecord(c.env,id);if(!g||!await host(c,g.event_id))return unavailable(c);
  if(!openGame(g.status))return conflict(c,'Only match an RSVP before the game starts.');
  const body=await c.req.json().catch(()=>null) as {user_id?:string;rsvp_id?:string;confirm?:string}|null;
  if(!safeId(body?.user_id)||!safeId(body?.rsvp_id)||body?.confirm!=='MATCH_VERIFIED_PLAYER')return bad(c,'Explicitly confirm the original player identity.');

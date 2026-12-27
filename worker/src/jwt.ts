@@ -30,7 +30,7 @@ export async function verifyJWT(token: string, secret: string): Promise<JWTPaylo
     if (sig !== expected) return null;
     const bytes=atob(body.replace(/-/g,'+').replace(/_/g,'/'));
     let json:string;
-    try{json=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bytes,c=>c.charCodeAt(0)))}catch{json=bytes}
+    try{json=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(Uint8Array.from(bytes,c=>c.charCodeAt(0)))}catch{json=bytes}
     const payload: JWTPayload=JSON.parse(json);
     if (payload.exp < Math.floor(Date.now()/1000)) return null;
     return payload;
