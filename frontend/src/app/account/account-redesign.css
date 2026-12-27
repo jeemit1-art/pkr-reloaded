@@ -1,4 +1,5 @@
 /* PKR CANONICAL V5 OWNED SURFACE */
+/* PKR EXCLUSIVE PAINT COMPILED: this surface uses the approved V5 palette, not legacy colour translation. */
 /* Account v2: scoped implementation of the approved Account preview.
  * Existing global shell, Power Play tokens, live-table CSS and routes are untouched. */
 .v5-owned-account.pa-account{max-width:1200px;padding:32px 32px 60px;gap:24px;font-size:14px;line-height:1.5}
@@ -43,8 +44,8 @@ html[data-pkr-personal-theme=light] .pa-account :is(.pa-status,[data-tone=gain])
 
 /* Explicit foreground paint on Account buttons; retain contrast even when
  * shared button/text-fill rules are present in the canonical shell. */
-.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary{background:#c7ff3a;border-color:#c7ff3a;color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
-.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg){color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
+.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary{background:var(--v5-accent);border-color:var(--v5-accent);color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important}
+.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg){color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important}
 .pa-account .pa-nav-label{padding:8px 5px 3px;font-size:10px;letter-spacing:.12em;font-weight:700;text-transform:uppercase;color:var(--muted)}
 .pa-account .pa-profile-edit .pa-button{width:100%}
 @media(max-width:800px){.pa-account .pa-nav-label,.pa-account .pa-nav button .pa-nav-chevron{display:none!important}}
@@ -54,9 +55,9 @@ html[data-pkr-personal-theme=light] .pa-account :is(.pa-status,[data-tone=gain])
 @layer pkr-editorial {
  html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-owned-account.pa-account :is(button,a).pa-button.pa-primary,
  html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-owned-account.pa-account :is(button,a).pa-button.pa-primary:hover {
-  background:#c7ff3a!important;background-image:none!important;border-color:#c7ff3a!important;color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important;
+  background:var(--v5-accent)!important;background-image:none!important;border-color:var(--v5-accent)!important;color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important;
  }
  html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen)) .v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg) {
-  color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important;
+  color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important;
  }
 }

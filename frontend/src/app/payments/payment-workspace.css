@@ -1,3 +1,5 @@
+/* PKR CANONICAL V5 OWNED SURFACE */
+/* PKR EXCLUSIVE PAINT COMPILED: scoped V5 tokens are already mode-aware. */
 /* Payments owns its presentation. No Insights, casino or live-table styles. */
 .pkr-payment-hub-shell{width:100%;min-width:0;color:var(--v5-ink);background:var(--v5-bg)}
 .pkr-payment-hub-shell .pkr-payment-hub{box-sizing:border-box!important;display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:22px!important;width:100%!important;max-width:1420px!important;min-width:0!important;margin:0 auto!important;padding:clamp(16px,2.6vw,36px) clamp(16px,2.6vw,36px) calc(112px + env(safe-area-inset-bottom))!important;background:transparent!important;color:var(--v5-ink)!important;font:14px/1.5 var(--v5-font)!important;text-shadow:none!important}
@@ -105,4 +107,28 @@ dialog.pkr-payment-hub-dialog{position:fixed!important;inset:auto!important;top:
   .pkr-payment-hub .hub-tabs button{flex:1 1 110px!important;justify-content:center!important;white-space:normal!important;min-width:0!important;min-height:44px!important;scroll-margin-block:12px}
   .pkr-payment-hub .hub-tabs button span{flex:none}
  }
+}
+
+/* Keep both live and temporarily disabled payment labels readable. Legacy
+ * opacity transitions previously left enabled controls at half opacity.
+ * Native disabled attributes still prevent every unavailable action. */
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub :is(button,select,input),
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub-dialog button {
+  opacity:1!important;filter:none!important;transition:none!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-payment-hub,.pkr-payment-hub-dialog) button.hub-primary:not(:disabled) {
+  background:var(--v5-accent)!important;background-image:none!important;border-color:var(--v5-accent)!important;color:var(--v5-onaccent)!important;-webkit-text-fill-color:var(--v5-onaccent)!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) :is(.pkr-payment-hub,.pkr-payment-hub-dialog) button.hub-primary:disabled {
+  background:var(--v5-raised)!important;border-color:var(--v5-line)!important;color:var(--v5-muted)!important;-webkit-text-fill-color:var(--v5-muted)!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric {
+  background:transparent!important;box-shadow:none!important;border-radius:0!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric :is(span,small){color:var(--v5-muted)!important;-webkit-text-fill-color:var(--v5-muted)!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric strong{color:var(--v5-ink)!important;-webkit-text-fill-color:var(--v5-ink)!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric.loss strong{color:var(--v5-loss)!important;-webkit-text-fill-color:var(--v5-loss)!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric.gain strong{color:var(--v5-gain)!important;-webkit-text-fill-color:var(--v5-gain)!important}
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric.warn strong{color:var(--v5-warn)!important;-webkit-text-fill-color:var(--v5-warn)!important}
 }

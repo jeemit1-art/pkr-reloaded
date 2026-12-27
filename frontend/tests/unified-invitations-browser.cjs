@@ -7,7 +7,7 @@ const out='artifacts/unified-invitations';fs.mkdirSync(out,{recursive:true});
 (async()=>{for(const engine of [chromium,webkit]){const browser=await engine.launch({headless:true});try{for(const width of [390,1440]){
  const fixture=createFixture();fixture.state.role='host';let mine=null,accepted=false,created=false,capabilityEnabled=true;const disabledReads=[];
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',locale:'en-AU'});
- await context.addInitScript(stored=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club')},initialStorage);
+ await context.addInitScript(({stored,origin})=>{if(location.origin!==origin)return;Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club')},{stored:initialStorage,origin:BASE});
  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();
   const send=(body,status=200)=>route.fulfill({status,headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},contentType:'application/json',body:JSON.stringify(body)});
   if(req.method()==='OPTIONS')return send({});
