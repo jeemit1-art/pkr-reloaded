@@ -21,8 +21,8 @@ class Guard(unittest.TestCase):
                           ("requires_environment_review",False)):
             with self.subTest(key=key):
                 q=self.request();q[key]=value
-                with self.assertRaises((RuntimeError,AssertionError)):r.validate_request(q,"a"*40,r.migration_digest())
+                with self.assertRaises(ValueError):r.validate_request(q,"a"*40,r.migration_digest())
     def test_disables_when_existing_rsvp_not_ready(self):
         for before in ({},{"PKR_RSVP_V2":"0"},{"PKR_RSVP_V2":"1","PKR_INVITATIONS_V1":"1"}):
-            with self.assertRaises((RuntimeError,AssertionError)):r.worker_config("a"*40,before)
+            with self.assertRaises(ValueError):r.worker_config("a"*40,before)
 if __name__=="__main__":unittest.main()
