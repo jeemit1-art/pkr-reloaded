@@ -55,10 +55,8 @@ jobs:
         working-directory: frontend
         run: |
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-          for source in /etc/apt/sources.list.d/*; do
-            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then sudo mv "$source" "$source.disabled"; fi
-          done
-          npx playwright install --with-deps chromium webkit
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
       - name: Start staging-only local application
         working-directory: frontend
         run: |
@@ -74,7 +72,7 @@ jobs:
         run: |
           failed=0
           for suite in game-hub-browser v5-game-details scheduled-game-start-browser seat-table-experience; do
-            node tests/$suite.cjs || failed=1
+            bash scripts/ci-playwright.sh run "tests/$suite.cjs" || failed=1
           done
           exit "$failed"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

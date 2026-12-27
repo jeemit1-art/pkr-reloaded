@@ -147,17 +147,11 @@ jobs:
       - name: Install browser test runner without changing package lock
         working-directory: frontend
         run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-      - name: Install isolated Chromium and WebKit test browsers
+      - name: Verify version-matched preinstalled browsers
         working-directory: frontend
         run: |
-          # The optional Microsoft apt feed sometimes returns HTTP 403.
-          # Playwright uses Ubuntu repositories; disable this feed for CI only.
-          for source in /etc/apt/sources.list.d/*; do
-            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then
-              sudo mv "$source" "$source.disabled"
-            fi
-          done
-          npx playwright install --with-deps chromium webkit
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
       - name: Start local production-build server with staging-only configuration
         working-directory: frontend
         run: |
@@ -174,7 +168,7 @@ jobs:
           failed=0
           for suite in ${{ matrix.suites }}; do
             echo "::group::${suite}"
-            if ! node "tests/${suite}.cjs"; then
+            if ! bash scripts/ci-playwright.sh run "tests/${suite}.cjs"; then
               echo "::error::Browser suite failed: ${suite}"
               failed=1
             fi
@@ -189,8 +183,8 @@ jobs:
           path: |
             frontend/artifacts/
             artifacts/
-            /tmp/pkr-five-pages/
-            /tmp/pkr-clean-standings/
+            ${{ runner.temp }}/pkr-playwright-tmp/pkr-five-pages/
+            ${{ runner.temp }}/pkr-playwright-tmp/pkr-clean-standings/
           if-no-files-found: ignore
           retention-days: 5
 

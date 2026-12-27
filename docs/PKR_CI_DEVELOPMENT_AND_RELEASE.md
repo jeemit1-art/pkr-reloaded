@@ -15,3 +15,7 @@ The shared Next archive is for synthetic browser testing only, never Cloudflare 
 ## Verification
 
 The CI planner has offline assertions covering affected and full selection, missing history fallback, shared files, gameplay checks and exact branded-only requests. Before adopting the routine branch convention, require a successful full shared-build workflow and the existing protected release checks. Track actual run times before making quantitative speed claims.
+
+## Browser setup without operating system upgrades
+
+The responsive browser, Game Hub and both Cloudflare candidate profiles use Microsoft's version-matched Playwright 1.56.1 Noble image through `frontend/scripts/ci-playwright.sh`. Keep the pinned npm client, verify both Chromium and WebKit launch, log the pulled image identity, and reuse that image for all suites in the job. The package pull has a six-minute limit and no apt-install fallback. Build and independent package verification stay on the original runner; only credential-free synthetic browser scripts run in the image, with explicit public environment variables and the existing loopback fixture URLs. Screenshots remain available through the reviewed workspace or dedicated test output directory. The version tag is pinned; record the resolved digest on each run. Image pulls still consume time on fresh runners. Do not claim measured savings until a successful actual run. Older specialist workflows and protected publishing remain unchanged.
