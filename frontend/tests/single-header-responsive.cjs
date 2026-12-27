@@ -164,6 +164,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await unobscuredAction(signOut,'The restored last Account action');
  await stationaryRoot(page,'Account refresh restoration');
  await page.goBack();
+ for(let entry=0;entry<5&&new URL(page.url()).pathname==='/account';entry++)await page.goBack();
  await page.getByTestId('player-dashboard').waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(offset=>Math.abs(document.body.scrollTop-offset)<=3,returnOffset,{timeout:8000});
@@ -172,10 +173,8 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await page.getByRole('heading',{name:'Account',exact:true}).waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(()=>document.body.scrollTop<=1);
- await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name:'Preferences',exact:true}).click();
- await page.getByRole('link',{name:'Open complete overview',exact:true}).click();
- await page.waitForURL('**/dashboard?home=full');
- await page.evaluate(()=>{const anchor=document.getElementById('pkr-rooms');if(anchor)anchor.scrollIntoView({block:'start'})});
+ await page.getByRole('button',{name:'View poker clubs',exact:true}).click();
+ await page.waitForURL(url=>url.pathname==='/dashboard'&&url.searchParams.get('home')==='full'&&url.hash==='#pkr-rooms');
  await page.getByTestId('player-dashboard').waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(()=>{

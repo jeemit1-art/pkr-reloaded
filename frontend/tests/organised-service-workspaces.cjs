@@ -84,17 +84,18 @@ const cases=[];
      await page.locator('.pkr-gn-payment-search-tools').waitFor();await fits('.pkr-payment-balance-panel');await fits('.pkr-payment-record-panel');
      assert.equal(await page.locator('.pkr-no-payments-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','Payments heading must sit directly on the page');
      const scope=page.getByRole('group',{name:'Payment view'});assert.equal(await scope.count(),role==='host'?1:0);
-     if(role==='host'){await scope.getByRole('button',{name:'Club payments',exact:true}).click();await scope.locator('button[aria-pressed="true"]').filter({hasText:'Club payments'}).waitFor()}
+     if(role==='host'){await scope.getByRole('button',{name:'Club payments',exact:true}).click();await scope.locator('button[aria-pressed="true"]').filter({hasText:'Club'}).waitFor()}
      const filters=page.getByRole('group',{name:'Payment records'});
-     await filters.getByRole('button',{name:/History/}).click();
+     await filters.getByRole('button',{name:'Ledger',exact:true}).click();
+     await page.getByLabel('Status',{exact:true}).selectOption('paid');
      await page.getByRole('heading',{name:'Payment history',exact:true}).waitFor();
-     await filters.getByRole('button',{name:/Open/}).click();
+     await filters.getByRole('button',{name:'Balances',exact:true}).click();
      const advanced=page.locator('.pkr-gn-payment-advanced-filters');await advanced.locator('summary').click();
      await advanced.getByLabel('Game date from').waitFor();await fits('.pkr-payment-record-panel');
      await advanced.locator('summary').click();await save('payments');
     });
     if(role==='host')await check('ledger and tools',async()=>{
-     await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Ledger & tools'}).click();
+     await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
      const settle=page.locator('#pkr-settlement');await settle.waitFor();
      const reports=page.locator('.pkr-ledger-report-details');await reports.waitFor();
      assert(!(await reports.evaluate(e=>e.open)),'Optional reports should start collapsed');

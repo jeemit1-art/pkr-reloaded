@@ -96,7 +96,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
   const paint=await page.evaluate(()=>{
    const ticket=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-feature]'),nav=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none');
    const sample=document.createElement('span');
-    sample.style.backgroundColor='var(--v5-nav)';
+    sample.style.backgroundColor=innerWidth<=800?'var(--v5-bg)':'var(--v5-nav)';
     sample.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';
     document.body.appendChild(sample);
     const expectedNav=getComputedStyle(sample).backgroundColor;

@@ -5,8 +5,7 @@ import {api,fmtDate,type Event,type Game} from '@/lib/api';
 import {isCurrentGame,isLiveGame,isUnfinishedGame,gameStatusLabel} from '@/lib/game-status';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
 import StartGameButton from '@/components/StartGameButton';
-import workspace from '@/components/ProductWorkspace.module.css';
-import {WorkspaceHeading} from '@/components/ProductWorkspace';
+import PkrGlyph from '@/components/PkrGlyph';
 
 type Scheduled={room:Event;game:Game};
 type Filter='all'|'live'|'upcoming'|'unfinished';
@@ -33,7 +32,7 @@ function MonthGrid({month,day,items,changeMonth,chooseDay}:{month:string;day:str
 
 export default function SchedulePage(){
  const router=useRouter();
- const [items,setItems]=useState<Scheduled[]>([]);
+ const [items,setItems]=useState<Scheduled[]>([]),[availableRooms,setAvailableRooms]=useState<Event[]>([]);
  const [loading,setLoading]=useState(true),[error,setError]=useState('');
  const [roomId,setRoomId]=useState('all'),[filter,setFilter]=useState<Filter>('all'),[search,setSearch]=useState('');
  const [month,setMonth]=useState(()=>localDay(Date.now()).slice(0,7)),[selectedDay,setSelectedDay]=useState('');
@@ -46,6 +45,7 @@ export default function SchedulePage(){
    setLoading(true);setError('');
    try{
      const rooms=await api.events.list();
+     setAvailableRooms(rooms.filter(r=>r.status!=='ended'));
      const batches=await Promise.allSettled(rooms.filter(r=>r.status!=='ended').map(async room=>({
        room,games:await api.games.list(room.id)
      })));
@@ -59,7 +59,9 @@ export default function SchedulePage(){
    finally{setLoading(false);}
  }
  useEffect(()=>{void refresh();},[]);
- const rooms=useMemo(()=>[...new Map(items.map(x=>[x.room.id,x.room])).values()], [items]);
+ const rooms=availableRooms;
+ const selectedRoom=rooms.find(r=>r.id===roomId)||(roomId==='all'&&rooms.length===1?rooms[0]:undefined);
+ const canSchedule=!!selectedRoom&&(selectedRoom.role==='host'||selectedRoom.role==='cohost');
  const current=items.filter(({game})=>isCurrentGame(game));
  const unfinished=items.filter(({game})=>isUnfinishedGame(game));
  const live=current.filter(({game})=>isLiveGame(game)).length;
@@ -72,15 +74,13 @@ export default function SchedulePage(){
  ).sort((a,b)=>(isLiveGame(b.game)?1:0)-(isLiveGame(a.game)?1:0)||a.game.scheduled_at-b.game.scheduled_at),[items,roomId,filter,search]);
  const visible=selectedDay?matches.filter(({game})=>localDay(game.scheduled_at*1000)===selectedDay):matches;
 
- return <main className={'pkr-schedule-page v5-reference v5-schedule '+workspace.root} data-workspace="calendar">
-   <header className={workspace.section}><WorkspaceHeading title="Game calendar" description="View upcoming and live games. Open a game to manage attendance or access the table."/>
-     <div className="pkr-schedule-counts">
-       <span><strong>{current.length}</strong> upcoming &amp; live</span>
-       <span><strong>{live}</strong> live now</span>
-       <span><strong>{unfinished.length}</strong> unfinished</span>
-     </div>
-   </header>
-   <GamesSectionTabs roomId={roomId==='all'?'':roomId} active="calendar"/>
+ return <main className="pkr-schedule-page v5-owned-schedule-page" data-pkr-v5-owned="schedule-page" data-workspace="calendar">
+  <div className="v5-schedule-frame">
+   <header className="v5-owned-heading"><div className="page-head" data-pkr-workspace-heading><div><div className="eyebrow">{selectedRoom?.name||'Your poker clubs'}</div><h1>Games</h1><p>Schedule, seating and attendance.</p></div>{canSchedule&&selectedRoom&&<div className="head-actions"><button type="button" className="btn primary" data-pkr-workspace-action="primary" onClick={()=>router.push('/events/'+encodeURIComponent(selectedRoom.id)+'?tab=games&newGame=1')}><PkrGlyph name="schedule" size={17}/> Schedule game</button></div>}</div></header>
+   <GamesSectionTabs roomId={selectedRoom?.id||''} active="calendar"/>
+   {error&&<p role="alert" className="pkr-vnext-warning">{error}</p>}
+   {!loading&&<MonthGrid month={month} day={selectedDay} items={matches} changeMonth={m=>{setMonth(m);setSelectedDay('')}} chooseDay={setSelectedDay}/>}
+   <div className="pkr-schedule-counts" aria-label="Saved game status totals"><span><strong>{current.length}</strong> upcoming &amp; live</span><span><strong>{live}</strong> live now</span><span><strong>{unfinished.length}</strong> unfinished</span></div>
    <section className="pkr-schedule-toolbar" aria-label="Schedule filters">
      <label>Search games
        <input aria-label="Search room, place or time" placeholder="Search room or location…"
@@ -105,23 +105,17 @@ export default function SchedulePage(){
    </section>
    {unfinished.length>0&&filter!=='unfinished'&&<div className="pkr-unfinished-note" role="status" style={{marginBottom:12}}>
      {unfinished.length} older session{unfinished.length===1?' is':'s are'} unfinished and excluded from the live count.
-     <button type="button" onClick={()=>setFilter('unfinished')} style={{border:0,background:'transparent',color:'#ffe3a4',fontWeight:750,padding:'0 7px',textDecoration:'underline'}}>Review older games</button>
+     <button type="button" onClick={()=>setFilter('unfinished')} className="btn link">Review older games</button>
    </div>}
-   {error&&<p role="alert" className="pkr-vnext-warning">{error}</p>}
-   {!loading&&<MonthGrid month={month} day={selectedDay} items={matches} changeMonth={m=>{setMonth(m);setSelectedDay('')}} chooseDay={setSelectedDay}/>}
    {loading?<div className="pkr-schedule-empty" role="status">Loading your poker nights…</div>:
      visible.length?<section className="pkr-schedule-cards" aria-label="Matching games">
+       <div className="section-heading"><div><h2>Matching games</h2><p>{visible.length} saved records</p></div></div>
        {visible.map(({room,game})=><article className="pkr-schedule-game" key={game.id}>
-         <span className={isUnfinishedGame(game)?'pkr-unfinished-label':'pkr-game-status'}>
-           {isLiveGame(game)?'● LIVE TABLE':gameStatusLabel(game)}
-         </span>
-         <span className="pkr-eyebrow">{room.name}</span>
-         <h2>{new Date(game.scheduled_at*1000).toLocaleDateString('en-AU',{
-           weekday:'long',day:'numeric',month:'long',timeZone:'Australia/Brisbane'})}</h2>
-         <p style={{fontSize:16,color:'var(--ivory)',fontWeight:600}}>
-           {new Date(game.scheduled_at*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'})}
-         </p>
-         <p>⌖ {game.location||'Location to be confirmed'} · {game.seats} seats</p>
+         <div className="v5-calendar-record">
+          <span className="date"><strong>{new Date(game.scheduled_at*1000).toLocaleDateString('en-AU',{day:'2-digit',timeZone:'Australia/Brisbane'})}</strong><small>{new Date(game.scheduled_at*1000).toLocaleDateString('en-AU',{month:'short',timeZone:'Australia/Brisbane'})}</small></span>
+          <span className="row-copy"><strong>{game.location||'Location to be confirmed'}</strong><small>{room.name} · {new Date(game.scheduled_at*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'})} · {game.seats} seats</small></span>
+          <span className={isUnfinishedGame(game)?'pkr-unfinished-label':'pkr-game-status'}>{isLiveGame(game)?'● LIVE TABLE':gameStatusLabel(game)}</span>
+         </div>
          <div className="pkr-game-actions">
            {!isUnfinishedGame(game)&&<StartGameButton key={game.id} gameId={game.id} status={game.status} canManage={room.role==='host'||room.role==='cohost'}/>}
            <button type="button" onClick={()=>router.push('/games/'+game.id)}>
@@ -136,12 +130,13 @@ export default function SchedulePage(){
        </article>)}
      </section>:
      <section className="pkr-schedule-empty" aria-label="No matching games">
-       <h2 style={{fontFamily:'var(--font-display),serif',fontSize:22,color:'var(--white)'}}>No matching games</h2>
+       <h2>No matching games</h2>
        <p>{items.length?'Try clearing the selected day, room, search or status filters.':'Games appear here after a host schedules them.'}</p>
        <button className="btn btn-primary" type="button"
          onClick={()=>items.length?(setFilter('all'),setRoomId('all'),setSearch(''),setSelectedDay('')):router.push('/dashboard')}>
          {items.length?'Clear filters':'Open my rooms →'}
        </button>
      </section>}
+  </div>
  </main>;
 }

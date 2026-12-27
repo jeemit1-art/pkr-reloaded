@@ -166,11 +166,11 @@ html[data-pkr-personal-theme="light"] :is(.v5-owned-home,.v5-owned-games){--bg:#
 @media(prefers-reduced-motion:reduce){:is(.v5-owned-home,.v5-owned-games),:is(.v5-owned-home,.v5-owned-games) *,:is(.v5-owned-home,.v5-owned-games) *::before,:is(.v5-owned-home,.v5-owned-games) *::after{scroll-behavior:auto;transition:none;animation:none}}
 
 /* Canonical secondary navigation and calendar, direct V5 declarations. */
-:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv){--bg:#0b0d14;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--active:#c7ff3a;--accent:#c7ff3a;--onaccent:#0b0d14;--hover:#202e43;color-scheme:dark;color:var(--ink);font:14px/1.5 var(--font-body),Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-width:0}
-html[data-pkr-personal-theme="light"] :is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv){--bg:#f5f3ec;--panel:#fff;--raised:#e9edf4;--line:#d1d9e5;--ink:#122039;--muted:#465b77;--dim:#596b85;--active:#334155;--hover:#e9edf4;color-scheme:light}
-:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv),:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv) *{box-sizing:border-box}
-:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv) :is(button,a){font:inherit;cursor:pointer;color:inherit;text-decoration:none}
-:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv) :is(button,a):focus-visible{outline:2px solid var(--active);outline-offset:2px}
+:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv){--bg:#0b0d14;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--active:#c7ff3a;--accent:#c7ff3a;--onaccent:#0b0d14;--hover:#202e43;color-scheme:dark;color:var(--ink);font:14px/1.5 var(--font-body),Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-width:0}
+html[data-pkr-personal-theme="light"] :is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv){--bg:#f5f3ec;--panel:#fff;--raised:#e9edf4;--line:#d1d9e5;--ink:#122039;--muted:#465b77;--dim:#596b85;--active:#334155;--hover:#e9edf4;color-scheme:light}
+:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv),:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv) *{box-sizing:border-box}
+:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv) :is(button,a){font:inherit;cursor:pointer;color:inherit;text-decoration:none}
+:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox,.v5-owned-member-live,.v5-owned-tv) :is(button,a):focus-visible{outline:2px solid var(--active);outline-offset:2px}
 .v5-owned-tabs{display:flex;gap:24px;border-bottom:1px solid var(--line);overflow:auto;scrollbar-width:none;min-width:0}
 .v5-owned-tabs::-webkit-scrollbar{display:none}
 .v5-owned-tabs .tab{white-space:nowrap;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);min-height:43px;font-size:12px;font-weight:600;padding:6px 1px 12px}
@@ -1031,3 +1031,105 @@ html[data-pkr-personal-theme="light"] :is(.v5-side,.v5-desktop-topbar,.v5-mobile
 }
 @media(max-width:360px){.v5-mobile-topbar{padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px))}.v5-mobile-brand{gap:7px}.v5-mobile-brand :is(select,.pkr-primary-club-name){max-width:85px}}
 html[data-pkr-personal-theme="light"] :is(.v5-side,.v5-mobile-topbar) .pkr-powerplay-on-dark,html:not([data-pkr-personal-theme="light"]) :is(.v5-side,.v5-mobile-topbar) .pkr-powerplay-on-light{display:none}
+
+/* Direct V5 Games > Calendar. Keep the real schedule search and actions
+   after the reference month grid; no separate legacy calendar header. */
+.v5-owned-schedule-page{box-sizing:border-box;min-height:calc(100dvh - 72px);width:100%;margin:0;background:var(--bg);color:var(--ink);--red:#ff837d}
+@media(min-width:801px){body:has(.v5-side)>.v5-owned-schedule-page{width:calc(100% - var(--pkr-v5-side-width));margin-left:var(--pkr-v5-side-width)}}
+.v5-schedule-frame{box-sizing:border-box;width:100%;max-width:1440px;padding:34px 35px 48px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:26px}
+.v5-owned-schedule-page :is(h1,h2,p){margin:0}
+.v5-owned-schedule-page .section-heading h2,.v5-owned-schedule-page .pkr-schedule-empty h2{font-size:18px;line-height:1.25;font-weight:650;letter-spacing:-.027em}
+.v5-owned-schedule-page .pkr-schedule-counts{display:flex;align-items:center;gap:17px;flex-wrap:wrap;border-block:1px solid var(--line);padding:11px 0;color:var(--muted);font-size:12px}
+.v5-owned-schedule-page .pkr-schedule-counts strong{color:var(--ink);font-weight:650}
+.v5-owned-schedule-page .pkr-schedule-toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;min-width:0}
+.v5-owned-schedule-page .pkr-schedule-toolbar label{display:grid;gap:5px;font-size:11px;color:var(--muted);flex:1 1 150px;min-width:0}
+.v5-owned-schedule-page :is(input,select),.v5-owned-payment-search :is(input,select),.v5-owned-payment-summary select{font:16px/1.4 var(--font-body),Inter,system-ui,sans-serif;min-height:44px;width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:9px 12px}
+.v5-owned-schedule-page :is(.pkr-schedule-toolbar,.pkr-game-actions,.pkr-schedule-empty) button,.v5-owned-payment-transfer button,.v5-owned-payment-search button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:43px;padding:10px 15px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:12px;font-weight:640;white-space:normal;cursor:pointer}
+.v5-owned-schedule-page .pkr-game-actions .btn-primary,.v5-owned-schedule-page .pkr-schedule-empty .btn-primary,.v5-owned-payment-transfer .pkr-gn-payment-primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:710}
+.v5-owned-schedule-page .btn.link{background:none;border:0;color:var(--active);padding:0;min-height:38px}
+.v5-owned-schedule-page button:disabled,.v5-owned-payment-summary button:disabled,.v5-owned-payment-transfer button:disabled{opacity:.5;cursor:not-allowed}
+.v5-owned-schedule-page .section-heading p,.v5-owned-schedule-page .pkr-schedule-empty p{font-size:12px;color:var(--muted);margin-top:5px}
+.v5-owned-schedule-page .pkr-schedule-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.v5-owned-schedule-page .pkr-schedule-cards>.section-heading{padding-bottom:14px;border-bottom:1px solid var(--line)}
+.v5-owned-schedule-page .pkr-schedule-game{display:grid;gap:10px;padding:14px 0;border-bottom:1px solid var(--line);min-width:0}
+.v5-owned-schedule-page .v5-calendar-record{display:flex;align-items:center;gap:12px;min-width:0}
+.v5-owned-schedule-page .date{width:48px;flex:none;text-align:center;display:grid;gap:1px}
+.v5-owned-schedule-page .date strong{font-size:20px;line-height:1;font-weight:650;letter-spacing:-.04em}
+.v5-owned-schedule-page .date small{font-size:10px;color:var(--muted);text-transform:uppercase}
+.v5-owned-schedule-page .row-copy{display:grid;gap:4px;flex:1;min-width:0}
+.v5-owned-schedule-page .row-copy strong{font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.v5-owned-schedule-page .row-copy small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.v5-owned-schedule-page :is(.pkr-game-status,.pkr-unfinished-label){color:var(--muted);font-size:11px;max-width:33%;text-align:right}
+.v5-owned-schedule-page :is(.pkr-unfinished-label,.pkr-unfinished-note,.pkr-vnext-warning){font-size:12px;color:#f0c58a}
+html[data-pkr-personal-theme="light"] .v5-owned-schedule-page :is(.pkr-unfinished-label,.pkr-unfinished-note,.pkr-vnext-warning){color:#85510e}
+.v5-owned-schedule-page .pkr-game-actions{display:flex;gap:8px;flex-wrap:wrap;min-width:0}
+.v5-owned-schedule-page .pkr-schedule-empty{display:grid;gap:9px;padding:16px 0;color:var(--muted)}
+.v5-owned-schedule-page .pkr-schedule-empty button{justify-self:start}
+@media(min-width:1600px){.v5-schedule-frame{padding-inline:45px}}
+@media(max-width:1100px){.v5-schedule-frame{padding:28px 24px 44px;gap:23px}}
+@media(max-width:800px){.v5-schedule-frame{padding:22px 19px 100px}.v5-owned-schedule-page .pkr-game-actions>button{min-height:43px;padding:9px 12px}.v5-owned-schedule-page .pkr-schedule-toolbar{gap:10px}}
+@media(max-width:360px){.v5-schedule-frame{padding-inline:14px}}
+/* Direct V5 Payments status strip, balance and four-metric summary.
+   Real permission-scoped totals and saved-record actions remain. */
+.v5-owned-payment-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:26px;width:100%;min-width:0;background:transparent;border:0;padding:0;margin:0}
+.v5-owned-payment-summary .pkr-no-payments-hero{background:transparent;border:0;padding:0;margin:0}
+.v5-owned-payment-summary .v5-payment-scope-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;min-width:0}
+.v5-owned-payment-summary .v5-payment-context,.v5-owned-payment-summary .v5-payment-read-status{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+.v5-owned-payment-summary .v5-payment-read-status,.v5-owned-payment-summary .pkr-gn-payment-view-label{font-size:11px;color:var(--muted);margin:0}
+.v5-owned-payment-summary .pkr-gn-payment-room-label{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);min-width:0}
+.v5-owned-payment-summary .pkr-gn-payment-room-label select{min-height:38px;max-width:240px;padding:6px 9px;font-size:12px}
+.v5-owned-payment-summary .pkr-gn-payment-scope{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);padding:3px;border-radius:8px}
+.v5-owned-payment-summary .pkr-gn-payment-scope button{border:0;border-radius:5px;background:none;color:var(--muted);font-size:11px;font-weight:650;padding:8px 12px;min-height:34px;cursor:pointer}
+.v5-owned-payment-summary .pkr-gn-payment-scope button[aria-pressed="true"]{background:var(--raised);color:var(--ink)}
+.v5-owned-payment-summary .pkr-pc-cashier-refresh{display:flex;align-items:center;gap:6px;border:0;background:none;padding:0;color:var(--active);font:650 11px/1.4 var(--font-body),Inter,system-ui,sans-serif;min-height:38px}
+.v5-owned-payment-summary .pkr-pc-cashier-refresh svg{width:15px;height:15px}
+.v5-owned-payment-summary .pkr-gn-payment-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:19px 0;border-block:1px solid var(--line);gap:0;min-width:0}
+.v5-owned-payment-summary .pkr-gn-payment-total{display:grid;gap:5px;text-align:left;min-width:0;padding:0 20px;border:0;border-right:1px solid var(--line);background:none;color:var(--ink);font:inherit;cursor:pointer}
+.v5-owned-payment-summary .pkr-gn-payment-total:first-child{padding-left:0}
+.v5-owned-payment-summary .pkr-gn-payment-total:last-child{border-right:0}
+.v5-owned-payment-summary .pkr-gn-payment-total-label,.v5-owned-payment-summary .pkr-gn-payment-total small{font-size:11px;color:var(--muted);line-height:1.4}
+.v5-owned-payment-summary .pkr-gn-payment-direction{display:none}
+.v5-owned-payment-summary .pkr-gn-payment-total strong{font-size:25px;line-height:1.15;font-weight:650;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.v5-owned-payment-summary .pkr-gn-payment-total.is-pay strong{color:#ff837d}
+.v5-owned-payment-summary .pkr-gn-payment-total.is-receive strong{color:#47d6a1}
+.v5-owned-payment-summary .pkr-gn-payment-total.is-warn strong{color:#f0c58a}
+html[data-pkr-personal-theme="light"] .v5-owned-payment-summary .pkr-gn-payment-total.is-pay strong{color:#b92740}
+html[data-pkr-personal-theme="light"] .v5-owned-payment-summary .pkr-gn-payment-total.is-receive strong{color:#097647}
+html[data-pkr-personal-theme="light"] .v5-owned-payment-summary .pkr-gn-payment-total.is-warn strong{color:#85510e}
+.v5-owned-payment-search{display:flex;gap:9px;align-items:end;flex-wrap:wrap;min-width:0;padding:0;background:none;border:0;margin:0 0 16px}
+.v5-owned-payment-search label{display:grid;gap:5px;flex:1 1 150px;min-width:0;color:var(--muted);font-size:11px}
+.v5-owned-payment-search .pkr-gn-payment-search-label>span{position:relative;display:block;min-width:0}
+.v5-owned-payment-search .pkr-gn-payment-search-label svg{position:absolute;top:14px;left:10px;width:16px;height:16px;color:var(--muted)}
+.v5-owned-payment-search .pkr-gn-payment-search-label input{padding-left:34px}
+.v5-owned-payment-search details{flex:1 1 140px;min-width:0}
+.v5-owned-payment-search summary{cursor:pointer;font-size:12px;font-weight:650;border:1px solid var(--line);border-radius:8px;padding:12px;min-height:44px;background:var(--panel)}
+.v5-owned-payment-search .pkr-gn-payment-filter-fields{display:grid;gap:10px;padding-top:12px}
+.v5-owned-payment-search .pkr-gn-payment-group-filter{flex-basis:100%;margin:0;color:var(--muted);font-size:12px}
+.v5-owned-payment-search .pkr-gn-payment-action-error{color:#ff837d;font-size:12px;flex-basis:100%}
+html[data-pkr-personal-theme="light"] .v5-owned-payment-search .pkr-gn-payment-action-error{color:#b92740}
+.v5-owned-payment-transfer{min-width:0;display:grid;gap:10px;padding:14px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
+.v5-owned-payment-transfer .pkr-gn-payment-card-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;min-height:43px}
+.v5-owned-payment-transfer .pkr-gn-payment-person{min-width:0}
+.v5-owned-payment-transfer .pkr-gn-payment-person h3{font-size:14px;line-height:1.4;font-weight:650;margin:0;overflow-wrap:anywhere}
+.v5-owned-payment-transfer .pkr-gn-payment-person p,.v5-owned-payment-transfer .pkr-gn-payment-card-note{font-size:11px;line-height:1.5;color:var(--muted);margin:4px 0 0;overflow-wrap:anywhere}
+.v5-owned-payment-transfer .pkr-gn-payment-amount{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;min-height:43px;border:0;background:none;padding:0;text-align:right;color:var(--ink)}
+.v5-owned-payment-transfer .pkr-gn-payment-card-status{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.v5-owned-payment-transfer .pkr-gn-payment-status{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.v5-owned-payment-transfer .pkr-gn-payment-status svg{width:15px;height:15px}
+.v5-owned-payment-transfer .pkr-payment-row-workflow{display:grid;gap:8px;min-width:0}
+.v5-owned-payment-transfer .pkr-gn-payment-receipt-actions{display:flex;gap:8px;flex-wrap:wrap}
+.v5-owned-payment-transfer .pkr-gn-payment-receipt-actions button{flex:1}
+.v5-owned-payment-transfer .pkr-gn-payment-card-action{justify-self:start}
+.v5-owned-payment-transfer :is(.pkr-gn-payment-record-link,.pkr-gn-payment-notification-link){border:0;background:none;color:var(--active);font-size:11px;padding:0;min-height:38px;justify-self:start}
+.v5-owned-payment-transfer .pkr-gn-payment-status.is-paid{color:#47d6a1}
+html[data-pkr-personal-theme="light"] .v5-owned-payment-transfer .pkr-gn-payment-status.is-paid{color:#097647}
+@media(max-width:800px){
+ .v5-owned-payment-summary{gap:23px}
+ .v5-owned-payment-summary .pkr-gn-payment-totals{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:15px;padding:15px 0}
+ .v5-owned-payment-summary .pkr-gn-payment-total{padding:0 12px}
+ .v5-owned-payment-summary .pkr-gn-payment-total:nth-child(odd){padding-left:0}
+ .v5-owned-payment-summary .pkr-gn-payment-total:nth-child(even){border-right:0}
+ .v5-owned-payment-summary .pkr-gn-payment-total strong{font-size:22px}
+ .v5-owned-payment-search{gap:9px}
+ .v5-owned-payment-transfer .pkr-gn-payment-card-top{gap:8px}
+}

@@ -457,7 +457,7 @@ async function checkPayments(page,state,label){
  await totals.getByRole('button',{name:'View underlying records: To receive',exact:true}).click();
  await page.getByRole('heading',{name:'To receive — underlying records',exact:true}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('paymentGroup'),'receive');
- await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/From Casey Brooks/);
+ await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/Casey Brooks\s*→/);
  await page.getByRole('button',{name:'Confirm received',exact:true}).waitFor();
  await screenshot(page,label+'-mine-receiving-records');
  // The reorganised payment workspace uses explicit, accessible scope
