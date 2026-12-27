@@ -1,7 +1,7 @@
 {
     "schema": 1,
     "operation": "existing_branded_staging_invitation_pair",
-    "base_sha": "18297d7c4ed0bc109084113f34e59cb8b3b8d0ef",
+    "base_sha": "e9ee1d601005f32c14c11421bfe6f2316fa24dcc",
     "branch": "release/pkr-store-beta-preflight-20261211",
     "target": "pkr-reloaded-frontend-branded-staging",
     "requires_environment_review": true,
