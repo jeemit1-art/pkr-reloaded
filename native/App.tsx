@@ -100,25 +100,33 @@ function Workspace(){
  const me=account?.person,rooms=account?.rooms||[];
  const room=rooms.find(r=>r.id===selected),scope=me&&room?me.id+':'+room.id:'';
  const showAccount=screen==='account'||!room;
- const [clubLayout,setClubLayout]=useState<{scope:string;layout:AccountDashboardLayout}|null>(null),[clubLayoutError,setClubLayoutError]=useState(''),[clubLayoutReload,setClubLayoutReload]=useState(0),[layoutBusy,setLayoutBusy]=useState(false);
+ const [clubLayout,setClubLayout]=useState<{scope:string;layout:AccountDashboardLayout}|null>(null),[clubLayoutError,setClubLayoutError]=useState(''),[clubLayoutNotice,setClubLayoutNotice]=useState(''),[clubLayoutReload,setClubLayoutReload]=useState(0),[layoutBusy,setLayoutBusy]=useState(false);
+ const clubLayoutRequest=useRef(0),clubLayoutLock=useRef(false);
  const [registration,setRegistration]=useState<{scope:string;total:number;registered:number}|null>(null);
  const clubLayoutScope=useRef(scope);clubLayoutScope.current=scope;
  const savedClubLayout=clubLayout?.scope===scope?clubLayout.layout:null;
  useEffect(()=>{
-  setClubLayout(null);setClubLayoutError('');
-  if(!room||!scope||!(screen==='home'&&homeView==='full'||showAccount&&accountView==='club'))return;
-  let active=true;getDashboardLayout(room.id).then(r=>{if(!active)return;if(r.event_id!==room.id||!['command','live'].includes(r.layout))throw Error('Shared layout could not be verified.');setClubLayout({scope,layout:r.layout})}).catch(e=>{if(active)setClubLayoutError(errorText(e))});
-  return()=>{active=false};
- },[scope,screen,showAccount,accountView,homeView,clubLayoutReload,refreshKey]);
+  setClubLayoutError('');setClubLayoutNotice('');
+  if(!room||!scope||!(screen==='home'||showAccount&&accountView==='club'))return;
+  let active=true;
+  const refreshLayout=async()=>{
+   if(clubLayoutLock.current)return;
+   const request=++clubLayoutRequest.current;
+   try{const r=await getDashboardLayout(room.id);if(!active||request!==clubLayoutRequest.current||clubLayoutScope.current!==scope)return;if(r.event_id!==room.id||!['command','live'].includes(r.layout))throw Error('Shared layout could not be verified.');setClubLayout({scope,layout:r.layout});setClubLayoutError('');}
+   catch(e){if(active&&request===clubLayoutRequest.current&&clubLayoutScope.current===scope)setClubLayoutError(errorText(e))}
+  };
+  void refreshLayout();const timer=setInterval(()=>void refreshLayout(),45000);
+  return()=>{active=false;clearInterval(timer);++clubLayoutRequest.current};
+ },[scope,screen,showAccount,accountView,clubLayoutReload,refreshKey]);
  useEffect(()=>{
   setRegistration(null);if(!room||!showAccount||accountView!=='club'||!['host','cohost'].includes(room.role||''))return;
   let active=true;getPushRegistrations(room.id).then(r=>{if(active&&Array.isArray(r.members))setRegistration({scope,total:r.members.length,registered:r.members.filter(m=>m.device_count>0).length})}).catch(()=>{});return()=>{active=false};
  },[scope,showAccount,accountView,refreshKey]);
  async function changeClubLayout(v:AccountDashboardLayout){
-  if(!room||room.role!=='host'||!savedClubLayout||layoutBusy||busy||v===savedClubLayout)return;
-  setLayoutBusy(true);setClubLayoutError('');
-  try{const r=await putDashboardLayout(room.id,v);if(r.event_id!==room.id||r.layout!==v)throw Error('Shared layout save not confirmed.');if(clubLayoutScope.current===scope)setClubLayout({scope,layout:v})}
-  catch(e){if(clubLayoutScope.current===scope)setClubLayoutError(errorText(e))}finally{setLayoutBusy(false)}
+  if(!room||room.role!=='host'||!savedClubLayout||clubLayoutError||clubLayoutLock.current||layoutBusy||busy||v===savedClubLayout)return;
+  clubLayoutLock.current=true;++clubLayoutRequest.current;setLayoutBusy(true);setClubLayoutError('');setClubLayoutNotice('');
+  try{const r=await putDashboardLayout(room.id,v);if(r.event_id!==room.id||r.layout!==v)throw Error('Shared layout save not confirmed.');const saved=await getDashboardLayout(room.id);if(saved.event_id!==room.id||saved.layout!==v)throw Error('Saved layout could not be verified. Reload before trying again.');if(clubLayoutScope.current===scope){setClubLayout({scope,layout:v});setClubLayoutNotice((v==='command'?'Command Centre':'Live Poker')+' saved for this club. Open Home to see the change.')}}
+  catch(e){if(clubLayoutScope.current===scope){setClubLayoutError(errorText(e));setClubLayout(null)}}finally{clubLayoutLock.current=false;setLayoutBusy(false)}
  }
 
  const wide=!!account&&rooms.length>0&&windowWidth>800;
@@ -511,7 +519,7 @@ function Workspace(){
      {accountView==='club'&&<>
       <AccountHeading title={canManage?'Club settings':'My club'} caption="Club-scoped information, separate from your personal account."/>
       <Panel title="Club access"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy||layoutBusy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Membership" caption={room?.name||'No club connected'}><AccountText>{room?.role==='host'?'Host':room?.role==='cohost'?'Co-host':room?'Player':'Member'}</AccountText></AccountRow><Action label="Players" secondary disabled={!room||busy} onPress={()=>goPeople()}/><Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/></Panel>
-      <Panel title="Shared dashboard layout"><AccountText>{isHost?'Host-only setting · applies to all club members.':'Only your host can change this setting.'}</AccountText>{room?<><AccountChoice title="Command Centre" caption="Club overview, payments, results and recent activity." selected={savedClubLayout==='command'} disabled={!isHost||!savedClubLayout||layoutBusy||busy} onPress={()=>void changeClubLayout('command')}/><AccountChoice title="Live Poker" caption="Seating, RSVPs and table shortcuts." selected={savedClubLayout==='live'} disabled={!isHost||!savedClubLayout||layoutBusy||busy} onPress={()=>void changeClubLayout('live')}/>{clubLayoutError?<><AccountText>{clubLayoutError}</AccountText><Action label="Reload shared layout" secondary onPress={()=>setClubLayoutReload(v=>v+1)}/></>:!savedClubLayout?<AccountText>Checking saved shared layout…</AccountText>:null}</>:<AccountText>Join a club to see its selected layout.</AccountText>}<AccountText>Your personal Home preference is unchanged.</AccountText></Panel>
+      <Panel title="Shared dashboard layout"><AccountText>{isHost?'Host-only setting · applies to all club members.':'Only your host can change this setting.'}</AccountText>{room?<><AccountChoice title="Command Centre" caption="Club overview, payments, results and recent activity." selected={savedClubLayout==='command'} disabled={!isHost||!savedClubLayout||!!clubLayoutError||layoutBusy||busy} onPress={()=>void changeClubLayout('command')}/><AccountChoice title="Live Poker" caption="Seating, RSVPs and table shortcuts." selected={savedClubLayout==='live'} disabled={!isHost||!savedClubLayout||!!clubLayoutError||layoutBusy||busy} onPress={()=>void changeClubLayout('live')}/>{clubLayoutError?<><AccountText>{clubLayoutError}</AccountText><Action label="Reload shared layout" secondary onPress={()=>setClubLayoutReload(v=>v+1)}/></>:!savedClubLayout?<AccountText>Checking saved shared layout…</AccountText>:null}</>:<AccountText>Join a club to see its selected layout.</AccountText>}{layoutBusy&&<AccountText>Saving shared layout…</AccountText>}{clubLayoutNotice&&<AccountText>{clubLayoutNotice}</AccountText>}{room&&savedClubLayout&&!layoutBusy&&<Action label="View dashboard" secondary onPress={()=>setScreen('home')}/>}<AccountText>Command Centre shows club summaries first. Live Poker shows games and RSVP actions first. Your personal Home detail and colour preferences are unchanged.</AccountText></Panel>
       {canManage&&<Panel title="Host administration"><AccountRow title="Member notification setup" caption={registration?.scope===scope?registration.registered+' of '+registration.total+' members have a registered device. Registration does not guarantee delivery.':'Device registration data unavailable.'}><Action label="View registrations" secondary onPress={()=>goPeople()}/></AccountRow>{isHost&&<AccountRow title="Invitations & approvals" caption="Manage access to your club and games."><Action label="Open player management" secondary onPress={()=>goPeople('invitations')}/></AccountRow>}</Panel>}
      </>}
     </AccountLayout>}

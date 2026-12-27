@@ -16,7 +16,7 @@ export default function PersonalHomeViewSettings(){
    window.dispatchEvent(new CustomEvent('pkr:home-view-preference',{detail:next}));
  }
  return <div className="v5-owned-preferences pkr-personal-home-choice" data-pkr-v5-owned="home-preference">
-  <p>This preference only affects your own display. It does not change the layout chosen by your club host.</p>
+  <p>Choose how much detail appears on your Home. The club's shared layout controls which information is prioritised. This preference only affects your own device.</p>
   <div className="pkr-personal-home-options" role="group" aria-label="Personal Home view">
    <button type="button" onClick={()=>choose('full')} disabled={!ready} aria-pressed={view==='full'}>
     <strong>Complete overview</strong><small>Detailed game, RSVP, payment and result records</small>

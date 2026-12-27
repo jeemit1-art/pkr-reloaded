@@ -7,6 +7,7 @@ import {api,fmt,fmtDate,fmtSign,type Event,type EventMember,type Game,type GameD
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
 import GameNightAssistant from '@/components/GameNightAssistant';
 import PrivateClubHostHome from '@/components/PrivateClubHostHome';
+import {useSharedDashboardLayout} from '@/lib/shared-dashboard-layout';
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
 import {CasinoStageArt} from '@/components/PokerClubStage';
@@ -75,9 +76,8 @@ export default function RoomDashboardDual({
 }:Props){
   const router=useRouter();
   const canManageGames=viewerCanManageGames??viewerIsHost;
-  const [layout,setLayout]=useState<RoomDashboardLayout>('command');
-  const [layoutReady,setLayoutReady]=useState(false);
-  const [layoutError,setLayoutError]=useState('');
+  const shared=useSharedDashboardLayout(room.id);
+  const layout=shared.layout||'command',layoutReady=!shared.loading,layoutError=shared.error?'Saved club layout unavailable. Showing the default overview.':'';
   const [gameDetail,setGameDetail]=useState<GameDetail|null>(null);
   const [gameError,setGameError]=useState(false);
   const [ledger,setLedger]=useState<RoomTransferLoad|null>(null);
@@ -112,45 +112,6 @@ export default function RoomDashboardDual({
   const settlements=useMemo(()=>history.filter(g=>g.status==='settled')
     .sort((a,b)=>b.scheduled_at-a.scheduled_at),[history]);
 
-  // The Worker is authoritative; localStorage is deliberately NOT a room setting.
-  // Refresh on focus as well as room changes so other devices see host choices.
-  useEffect(()=>{
-    let mounted=true;
-    setLayoutReady(false);setLayoutError('');setLayout('command');
-    const refresh=async()=>{
-      try{
-        const record=await api.events.dashboardLayout(room.id);
-        if(!mounted||record.event_id!==room.id)return;
-        setLayout(record.layout==='live'?'live':'command');setLayoutError('');setLayoutReady(true);
-      }catch{
-        if(mounted){setLayout('command');setLayoutReady(true);
-          setLayoutError('Saved room view temporarily unavailable. Showing Command Centre.');}
-      }
-    };
-    void refresh();
-    const onFocus=()=>{if(document.visibilityState==='visible')void refresh();};
-    const onVisibility=()=>{if(document.visibilityState==='visible')void refresh();};
-    window.addEventListener('focus',onFocus);
-    document.addEventListener('visibilitychange',onVisibility);
-    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},45000);
-    return()=>{mounted=false;clearInterval(timer);
-      window.removeEventListener('focus',onFocus);
-      document.removeEventListener('visibilitychange',onVisibility);};
-  },[room.id]);
-
-  useEffect(()=>{
-    let mounted=true;
-    setGameDetail(null);setGameError(false);
-    if(!featured)return;
-    const refresh=async()=>{
-      try{const result=await api.games.get(featured.id);
-        if(mounted){setGameDetail(result);setGameError(false);}}
-      catch{if(mounted){setGameDetail(null);setGameError(true);}}
-    };
-    void refresh();
-    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},30000);
-    return()=>{mounted=false;clearInterval(timer)};
-  },[featured?.id,refreshKey]);
 
   useEffect(()=>{
     let mounted=true;setLedger(null);setLedgerError(false);
@@ -266,7 +227,7 @@ export default function RoomDashboardDual({
       <button className="pkr-smart-button" type="button" disabled={refreshing} onClick={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}><PkrGlyph name="refresh" size={18}/> {refreshing?'Refreshing…':'Refresh club information'}</button>
     </nav>}
     {homeView==='night'&&<div>
-      <PrivateClubHostHome room={room} featured={featured} active={!!active} pendingApprovals={pendingApprovals} onApprovals={onApprovals} totalBuyins={totalBuyins}
+      <PrivateClubHostHome sharedLayout={shared.layout} room={room} featured={featured} active={!!active} pendingApprovals={pendingApprovals} onApprovals={onApprovals} totalBuyins={totalBuyins}
        upcoming={current.filter(g=>!isLiveGame(g)&&g.id!==featured?.id)} history={settlements}
        onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))}
        going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}

@@ -74,7 +74,7 @@ jobs:
         working-directory: frontend
         run: |
           failed=0
-          for suite in v5-account-and-notifications single-header-responsive app-release-updates commercial-journey-browser powerplay-v5-browser room-member-profiles light-appearance-audit seat-table-experience; do
+          for suite in shared-dashboard-layout-browser v5-account-and-notifications single-header-responsive app-release-updates commercial-journey-browser powerplay-v5-browser room-member-profiles light-appearance-audit seat-table-experience; do
             bash scripts/ci-playwright.sh run "tests/$suite.cjs" || failed=1
           done
           exit "$failed"

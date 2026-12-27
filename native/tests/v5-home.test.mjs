@@ -66,3 +66,13 @@ test('native club management binds the existing host-only payment-status API wit
  for(const marker of ['getMe(),getRoomDetail(roomId)','managerPaidCandidate(expected,ledger,roomId,memberId,roster)','recordManagerPaid(current.game.id,current.transfer.id)','verifyManagerPaid(current,response,saved,roomId,memberId,fresh)','Record this as paid?','e instanceof UnconfirmedWrite','canRecordManagerPaid(row)&&!own'])assert(source.includes(marker),marker);
  assert(api.includes("+'/status',{method:'PUT',body:{status:'paid'},retry:false}"));
 });
+
+test('shared club layout changes normal native Home and uses confirmed server settings',()=>{
+ const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8'),home=fs.readFileSync(new URL('../src/V5Home.tsx',import.meta.url),'utf8');
+ assert(app.includes("screen==='home'||showAccount&&accountView==='club'"));
+ assert(app.includes('const saved=await getDashboardLayout(room.id)')&&app.includes('saved.layout!==v'));
+ assert(app.includes('label="View dashboard"')&&app.includes("room.role!=='host'"));
+ assert(home.includes("command=p.clubLayout==='command'")&&!home.includes("command=full&&"));
+ assert(home.indexOf('{command&&summary}')<home.indexOf('testID="shared-layout-game"'));
+ assert(home.indexOf('{!command&&summary}')>home.indexOf('testID="shared-layout-game"'));
+});

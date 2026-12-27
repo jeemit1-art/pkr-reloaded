@@ -8,10 +8,10 @@ export default function RoomExperienceChoice({roomId,canChange}:{roomId:string;c
  const [verified,setVerified]=useState(false),[retry,setRetry]=useState(0);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
- const [error,setError]=useState('');
+ const [error,setError]=useState(''),[notice,setNotice]=useState('');
  useEffect(()=>{
   let alive=true;
-  setLoading(true);setVerified(false);setError('');
+  setLoading(true);setVerified(false);setError('');setNotice('');
   if(!roomId){setLoading(false);return}
   void api.events.dashboardLayout(roomId).then(record=>{
    if(!alive)return;
@@ -23,20 +23,22 @@ export default function RoomExperienceChoice({roomId,canChange}:{roomId:string;c
  },[roomId,retry]);
  async function choose(next:RoomDashboardLayout){
   if(!canChange||loading||!verified||saving||!roomId||next===layout)return;
-  setSaving(true);setError('');
+  setSaving(true);setError('');setNotice('');
   try{
    const record=await api.events.saveDashboardLayout(roomId,next);
    if(record.event_id!==roomId||record.layout!==next)throw Error('The room appearance was not saved.');
-   setLayout(record.layout);
+   const saved=await api.events.dashboardLayout(roomId);
+   if(saved.event_id!==roomId||saved.layout!==next)throw Error('The saved layout could not be confirmed. Reload the setting before trying again.');
+   setLayout(saved.layout);setNotice((saved.layout==='command'?'Command Centre':'Live Poker')+' saved for this club. Open Home to see the change.');
    window.dispatchEvent(new CustomEvent('pkr:room-experience-saved',{
     detail:{roomId,layout:record.layout}
    }));
-  }catch(e){setError(e instanceof Error?e.message:'Unable to save room appearance.')}
+  }catch(e){setVerified(false);setError(e instanceof Error?e.message:'Unable to verify the saved layout.');}
   finally{setSaving(false)}
  }
  return <div className="pkr-experience-choice" data-testid="pkr-room-appearance" data-room-id={roomId}
    data-layout={layout}>
-   <p>Choose the layout for the club's complete Home overview. This is shared with the club; your personal Home preference is unchanged.</p>
+   <p>Changes the order of Home for everyone in this club. Command Centre puts club summaries first; Live Poker puts the current game and RSVP actions first. Your personal colour mode and Home detail preference remain unchanged.</p>
    <div className="pkr-experience-choice-options" role="group" aria-label="Poker room appearance choices">
     <button type="button" onClick={()=>void choose('command')}
       disabled={!canChange||loading||!verified||saving}
@@ -53,6 +55,8 @@ export default function RoomExperienceChoice({roomId,canChange}:{roomId:string;c
    </div>
    <p className="pkr-experience-choice-note">{loading?'Loading your club’s saved choice…':
       canChange?'Host setting · applies to all club members':'Your host controls the appearance for this club'}</p>
+   {saving&&<p role="status">Saving shared layout…</p>}{notice&&<p role="status">{notice}</p>}
+   {verified&&!saving&&<a className="pa-button pa-secondary" href={'/dashboard?room='+encodeURIComponent(roomId)+'&home=night'}>View dashboard</a>}
    {error&&<><p role="alert">{error}</p>{!verified&&<button type="button" onClick={()=>setRetry(v=>v+1)}>Retry saved layout</button>}</>}
  </div>;
 }
