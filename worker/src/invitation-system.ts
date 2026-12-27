@@ -2,6 +2,7 @@ import type {Env} from './types';
 import {generateId} from './middleware';
 import {phoneLookup,randomToken,normalizeMobile,encryptPhone,maskMobile,decryptPhone} from './phone-security';
 import {sendPushToAccount,sendPushToModerators} from './push';
+import {rsvpDeadlineGuard,publicGamePolicy} from './game-planning-policy';
 export type Scope='club'|'game'|'both';
 export type Audience='account'|'email'|'phone'|'group';
 export type InviteRow={id:string;event_id:string;game_id:string|null;issued_by:string;scope:Scope;role:'member'|'cohost';audience:Audience;recipient_id:string|null;recipient_email:string|null;recipient_phone_cipher:string|null;recipient_name:string;expires_at:number;revoked_at:number|null;share_count:number;last_shared_at:number|null;created_at:number;max_uses:number;event_name:string;game_status:string|null;event_status:string;scheduled_at:number|null;accepted:number};
@@ -101,6 +102,8 @@ export async function accessResult(env:Env,i:InviteRow,userId:string){
 }
 export async function accountRsvp(env:Env,game:{id:string;event_id:string;seats:number;status:string},userId:string,body:any,config:ReplyConfig){
  if(!openGame(game.status))return error('RSVPs are closed for this game.','RSVP_CLOSED',409);
+ const timing=await env.DB.prepare('SELECT g.scheduled_at,a.options_json FROM games g LEFT JOIN game_rsvp_arrivals a ON a.game_id=g.id WHERE g.id=?').bind(game.id).first<{scheduled_at:number;options_json:string|null}>();
+ if(!timing||publicGamePolicy(timing.options_json,timing.scheduled_at).deadline_closed)return error('The RSVP deadline has passed. Contact your host.','RSVP_CLOSED',409);
  if(!await hasGameAccess(env,game.id,userId))return error('Game access required.','FORBIDDEN',403);
  const person=await env.DB.prepare('SELECT name FROM users WHERE id=?').bind(userId).first<{name:string}>();
  const name=person?.name?.trim();
@@ -135,7 +138,7 @@ export async function accountRsvp(env:Env,game:{id:string;event_id:string;seats:
  const assigned=existingPlayer?.seat_number!=null?null:seat;
  const stored=status==='yes'?'yes':'no',arrival=status==='yes'?choice:'not-coming';
  const id=linked?.id||generateId();
- const guard="EXISTS(SELECT 1 FROM games g WHERE g.id=? AND g.status IN ('scheduled','lobby') AND (EXISTS(SELECT 1 FROM event_members m WHERE m.event_id=g.event_id AND m.user_id=?) OR EXISTS(SELECT 1 FROM pkr_game_invite_access a WHERE a.game_id=g.id AND a.user_id=? AND a.revoked_at IS NULL)))";
+ const guard="EXISTS(SELECT 1 FROM games g WHERE g.id=? AND g.status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('g')+" AND (EXISTS(SELECT 1 FROM event_members m WHERE m.event_id=g.event_id AND m.user_id=?) OR EXISTS(SELECT 1 FROM pkr_game_invite_access a WHERE a.game_id=g.id AND a.user_id=? AND a.revoked_at IS NULL)))";
  try{
   if(linked){
    const result=await db.prepare("UPDATE game_rsvp_guests SET status=?,arrival_option=?,choice_value=?,seat_number=?,updated_at=unixepoch() WHERE id=? AND game_id=? AND EXISTS(SELECT 1 FROM game_rsvp_member_links WHERE game_id=? AND user_id=? AND rsvp_id=?) AND "+guard).bind(stored,arrival,choice,assigned,id,game.id,game.id,userId,id,game.id,userId,userId).run();
@@ -166,7 +169,7 @@ export async function advanceInvitationWaitlist(env:Env,gameId:string){
  const db=env.DB;
  await db.prepare("UPDATE game_waitlist SET status='expired',updated_at=unixepoch() WHERE game_id=? AND status='offered' AND expires_at<=unixepoch()").bind(gameId).run();
  await db.prepare("UPDATE game_waitlist SET status='withdrawn',updated_at=unixepoch() WHERE game_id=? AND status IN ('waiting','offered') AND NOT EXISTS(SELECT 1 FROM games g WHERE g.id=game_id AND g.status IN ('scheduled','lobby') AND (EXISTS(SELECT 1 FROM event_members m WHERE m.event_id=g.event_id AND m.user_id=game_waitlist.user_id) OR EXISTS(SELECT 1 FROM pkr_game_invite_access a WHERE a.game_id=g.id AND a.user_id=game_waitlist.user_id AND a.revoked_at IS NULL)))").bind(gameId).run();
- const offered=await db.prepare("UPDATE game_waitlist SET status='offered',offered_at=unixepoch(),expires_at=unixepoch()+1800,updated_at=unixepoch() WHERE game_id=? AND status='waiting' AND user_id=(SELECT user_id FROM game_waitlist WHERE game_id=? AND status='waiting' ORDER BY created_at,user_id LIMIT 1) AND NOT EXISTS(SELECT 1 FROM game_waitlist WHERE game_id=? AND status='offered') AND EXISTS(SELECT 1 FROM pkr_invitation_capacity c JOIN games g ON g.id=c.game_id WHERE c.game_id=? AND c.filled<c.seats AND g.status IN ('scheduled','lobby'))").bind(gameId,gameId,gameId,gameId).run();
+ const offered=await db.prepare("UPDATE game_waitlist SET status='offered',offered_at=unixepoch(),expires_at=unixepoch()+1800,updated_at=unixepoch() WHERE game_id=? AND status='waiting' AND user_id=(SELECT user_id FROM game_waitlist WHERE game_id=? AND status='waiting' ORDER BY created_at,user_id LIMIT 1) AND NOT EXISTS(SELECT 1 FROM game_waitlist WHERE game_id=? AND status='offered') AND EXISTS(SELECT 1 FROM pkr_invitation_capacity c JOIN games g ON g.id=c.game_id WHERE c.game_id=? AND c.filled<c.seats AND g.status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('g')+")").bind(gameId,gameId,gameId,gameId).run();
  if(!offered.meta.changes)return null;
  const next=await db.prepare("SELECT w.user_id,g.event_id FROM game_waitlist w JOIN games g ON g.id=w.game_id WHERE w.game_id=? AND w.status='offered'").bind(gameId).first<{user_id:string;event_id:string}>();
  if(next)await sendPushToAccount(env,next.event_id,next.user_id,{title:'PKR seat available',body:'A place may be available. Open your invited game to confirm. Availability is not held.',data:{type:'waitlist_offer',eventId:next.event_id,gameId,url:'/invited-games/'+gameId}}).catch(()=>0);

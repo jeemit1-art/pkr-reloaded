@@ -71,6 +71,18 @@ describe('unified invitation routes with actual migrated SQLite',()=>{
    expect(db.prepare("SELECT count(*) AS n FROM users WHERE google_sub LIKE 'approval:%'").get().n).toBe(1);
   }finally{db.close()}
  });
+ it('enforces the same cutoff for invitation RSVPs and waitlist joins',async()=>{
+  const {db,req,issue}=fixture();try{
+   const invite=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'deadline-invite'});
+   await req('/claim/'+invite.token,'guest',{});
+   await req('/clubs/club/'+invite.invitation.id+'/decide','host',{user_id:'guest',approve:true});
+   db.prepare("INSERT INTO game_rsvp_arrivals(game_id,options_json) VALUES(?,?) ON CONFLICT(game_id) DO UPDATE SET options_json=excluded.options_json").run('game',JSON.stringify({times:['19:00'],rsvp_deadline_hours:3}));
+   await req('/games/game/rsvp','guest',{arrival_option:'19:00',seat_number:null},409);
+   await req('/games/game/waitlist','member',{action:'join'},409);
+   expect(db.prepare('SELECT count(*) AS n FROM game_rsvp_member_links').get().n).toBe(0);
+   expect((await req('/games/game','guest')).planning.deadline_closed).toBe(true);
+  }finally{db.close()}
+ });
  it('supports Unicode account names and rejects external OAuth return destinations',async()=>{
   const token=await signJWT({sub:'player',email:'',name:'李 明'},secret);
   expect((await verifyJWT(token,secret)).name).toBe('李 明');

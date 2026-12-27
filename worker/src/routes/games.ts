@@ -1,3 +1,4 @@
+import {policyInput,deadlineAt,seriesCount} from '../game-planning-policy';
 import {tournamentEntriesEvidence} from '../tournament-hand-evidence';
 import {reopenGuard,receiptsSQL,matchReceipts,type PaidRecord} from '../reopen-cash';
 import {financialBatch,financialWrite} from '../financial-audit';
@@ -96,8 +97,14 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     return c.json({error:'Starting chips must be a whole number from 100 to 1,000,000,000'},400);
   if (!Number.isSafeInteger(scheduled_at) || scheduled_at <= 0)
     return c.json({error:'A valid scheduled date and time are required'},400);
-  if (repeat != null && !['none','weekly','fortnightly'].includes(repeat))
-    return c.json({error:'Invalid recurrence. Choose once, weekly or fortnightly.'},400);
+  const count=seriesCount(repeat,body.repeat_count);
+  if(count===null)return c.json({error:'Choose one game or 2–4 weekly or fortnightly sessions.'},400);
+  const planning=policyInput(body);
+  if(!planning)return c.json({error:'Choose a valid RSVP deadline (0–168 hours) and reminder options.'},400);
+  const cutoff=deadlineAt(planning,scheduled_at);
+  if(cutoff!==null&&cutoff<=Math.floor(Date.now()/1000))return c.json({error:'The RSVP deadline must be in the future.'},400);
+  const hasPlanning=['rsvp_deadline_hours','reminder_day','reminder_soon','reminder_deadline'].some(key=>body[key]!==undefined);
+  if(hasPlanning&&c.env.PKR_RSVP_V2!=='1')return c.json({error:'RSVP planning is not activated for this room yet.',code:'RSVP_BOARD_NOT_READY'},503);
 
   // ── Plan gate: check seat limit ──────────────────────────────────────────
   // Entitlements belong to the event owner; a paid co-host must not unlock
@@ -135,12 +142,11 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
   }
   // ─────────────────────────────────────────────────────────────────────────
 
-  // Materialise a bounded four-session series for weekly/fortnightly.
-  // No new DB columns, no changes to existing games, and one notification only.
+  // Materialise a bounded 2–4-session series atomically, with independent game state.
   const gapDays = repeat==='weekly'?7:repeat==='fortnightly'?14:0;
-  const count = gapDays?4:1;
+  const seriesId=count>1?generateId():null;
   const sessions=Array.from({length:count},(_,i)=>({
-    id:generateId(),liveToken:generateId(),scheduledAt:scheduled_at+i*gapDays*86400,
+    id:generateId(),liveToken:generateId(),scheduledAt:scheduled_at+i*gapDays*86400,index:i+1,
   }));
   const statements=sessions.flatMap(session=>{
     const actions:D1PreparedStatement[]=[c.env.DB.prepare(
@@ -149,7 +155,7 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     if(c.env.PKR_RSVP_V2==='1'){
       actions.push(c.env.DB.prepare(
         'INSERT INTO game_rsvp_arrivals(game_id,options_json) VALUES(?,?)'
-      ).bind(session.id,JSON.stringify(arrivalTimes)));
+      ).bind(session.id,JSON.stringify(hasPlanning||seriesId?{times:arrivalTimes,...planning,...(seriesId?{series_id:seriesId,series_index:session.index,series_count:count}:{})}:arrivalTimes)));
     }
     if(tournamentMode){
       actions.push(c.env.DB.prepare(
@@ -183,7 +189,7 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     data:{gameId:first.id,eventId,type:'game_scheduled',scheduled_at,location:location||null},
   }));
   const game=await c.env.DB.prepare("SELECT g.*,CASE WHEN EXISTS(SELECT 1 FROM tournament_state t WHERE t.game_id=g.id) THEN 'tournament' ELSE 'cash' END AS format FROM games g WHERE g.id=?").bind(first.id).first();
-  return c.json(game ? clientSafeGame(game) : null,201);
+  return c.json(game ? {...clientSafeGame(game),...(seriesId?{series_id:seriesId,series_games:sessions.map(s=>({id:s.id,scheduled_at:s.scheduledAt}))}:{})} : null,201);
 });
 
 /* ── Get single game (with players + rsvps) ── */

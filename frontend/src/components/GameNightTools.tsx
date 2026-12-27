@@ -50,8 +50,8 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
   useEffect(()=>{
     if(availableGames.length===0){setSelectedId('');return}
     setSelectedId(old=>{
-      if(old&&availableGames.some(g=>g.id===old))return old;
       if(requested&&availableGames.some(g=>g.id===requested))return requested;
+      if(old&&availableGames.some(g=>g.id===old))return old;
       return availableGames[0].id;
     });
   },[availableGames,requested]);

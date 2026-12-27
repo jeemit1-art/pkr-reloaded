@@ -461,10 +461,13 @@ async function run(){
       assert(await gamesView.locator('[data-pkr-session]').first().isVisible(),'Real upcoming game must be accessible');
       await gamesView.getByRole('button',{name:'Schedule game',exact:true}).waitFor({state:'visible'});
       const extras=page.getByRole('navigation',{name:'Games sections',exact:true});
-      for(const name of ['Sessions','History','Calendar','RSVPs & Sharing']){
+      for(const name of ['Overview','Hosting tools','Calendar','RSVPs & Sharing']){
         assert(await extras.getByRole('button',{name,exact:true}).isVisible(),'Canonical Games section unavailable: '+name);
       }
       assert.equal(await gamesView.locator('.pkr-pc-lobby-bottom-actions').count(),0,'Duplicate Games section links must be removed');
+      await gamesView.getByRole('button',{name:'View game history',exact:true}).click();
+      await gamesView.getByTestId('games-history-workspace').waitFor();
+      assert.equal(await extras.getByRole('button',{name:'History',exact:true}).getAttribute('aria-current'),'page');
       await gotoFixturePage(page,BASE+'/games/test-game/share',{waitUntil:'domcontentloaded'});
       await page.getByTestId('game-night-hub').waitFor();
       assert.match(page.url(),/tab=night/,'Old sharing URLs must redirect to Game Night');

@@ -44,14 +44,20 @@ export default function EventPage() {
   const [history, setHistory] = useState([] as any[]);
   const [leaders, setLeaders] = useState([] as any[]);
   const [tab, setTab]         = useState<Tab>('games');
-  const [gamesView,setGamesView]=useState<'current'|'history'>('current');
+  const [gamesView,setGamesView]=useState<'current'|'history'|'tools'>('current');
+  const [gamesLoading,setGamesLoading]=useState(true);
+  const [gamesError,setGamesError]=useState('');
+  const [gamesRefresh,setGamesRefresh]=useState(0);
+  const [templateOpen,setTemplateOpen]=useState(false);
+  const [initialHostTool,setInitialHostTool]=useState<'chips'|'practice'|null>(null);
+  const [repeatNotice,setRepeatNotice]=useState('');
   // Global navigation can switch tabs without a full page reload.
   useEffect(()=>{
     const open=(e:globalThis.Event)=>{
       const next=(e as CustomEvent<string>).detail;
       if(next==='games'||next==='night'||next==='leaderboard'||next==='history'||next==='members'){
         setTab(next);
-        if(next==='games')setGamesView(new URLSearchParams(window.location.search).get('gamesView')==='history'?'history':'current');
+        if(next==='games'){const view=new URLSearchParams(window.location.search).get('gamesView');setGamesView(view==='history'?'history':view==='tools'?'tools':'current');}
         scrollPageTo({top:0,left:0,behavior:'instant'});
       }
     };
@@ -127,6 +133,9 @@ export default function EventPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [form, setForm] = useState({scheduled_at:'',location:'',notes:'',seats:'9',game_password:'',repeat:'none',format:'cash',small_blind:'',big_blind:'',starting_chips:''});
   const [arrivalTimes,setArrivalTimes]=useState<string[]>(['19:00','20:00','21:00']);
+  const [seriesCount,setSeriesCount]=useState(4);
+  const [deadlineHours,setDeadlineHours]=useState('0');
+  const [reminderDay,setReminderDay]=useState(true),[reminderSoon,setReminderSoon]=useState(true),[reminderDeadline,setReminderDeadline]=useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState(null as any);
   const [removingMember, setRemovingMember] = useState(false);
@@ -148,7 +157,7 @@ export default function EventPage() {
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search);
     const requestedTab=query.get('tab');
-    setGamesView(query.get('gamesView')==='history'?'history':'current');
+    setGamesView(query.get('gamesView')==='history'?'history':(query.get('gamesView')==='tools'||window.location.hash==='#pkr-host-tools')?'tools':'current');
     if(requestedTab==='games'||requestedTab==='night'||requestedTab==='leaderboard'||requestedTab==='history'||requestedTab==='members')
       setTab(requestedTab);
     const section=query.get('view');
@@ -164,15 +173,20 @@ export default function EventPage() {
       const me = e.members.find((m:any)=>m.id===u.id);
       setIsHost(me?.role==='host'||me?.role==='cohost');
       setIsGroupOwner(me?.role==='host');
-      if(query.get('newGame')==='1'&&(me?.role==='host'||me?.role==='cohost'))setShowCreate(true);
+      if(query.get('newGame')==='1'&&(me?.role==='host'||me?.role==='cohost')){const day=query.get('date');if(day&&/^\d{4}-\d{2}-\d{2}$/.test(day))setForm(f=>({...f,scheduled_at:day+'T19:00'}));setShowCreate(true);}
       if(query.get('share')==='1'&&(me?.role==='host'||me?.role==='cohost'))setShowInstall(true);
       if(query.get('mine')==='profile'&&me)
         setEditingRoomProfile({key:'member:'+u.id,name:me.name,avatarUrl:me.avatar_url||null});
     }).catch(()=>router.push('/dashboard'));
-    api.games.list(id).then(setGames);
     api.events.leaderboard(id).then(setLeaders);
     api.events.history(id).then(setHistory);
   },[id]);
+
+  useEffect(()=>{
+    let active=true;setGamesLoading(true);setGamesError('');setGames([]);
+    api.games.list(id).then(rows=>{if(!Array.isArray(rows)||rows.some(g=>g.event_id!==id))throw Error('Game records could not be verified.');if(active)setGames(rows);}).catch(()=>{if(active)setGamesError('The saved club schedule is unavailable. Retry before relying on the list.');}).finally(()=>{if(active)setGamesLoading(false)});
+    return()=>{active=false};
+  },[id,gamesRefresh]);
 
   useEffect(()=>{
     if(tab!=='members')return;
@@ -350,12 +364,21 @@ export default function EventPage() {
     }
     setSaving(true);
     try {
-      const ts = Math.floor(new Date(form.scheduled_at).getTime()/1000);
+      const ts = Math.floor(Date.parse(form.scheduled_at+':00+10:00')/1000);
+      if(!Number.isSafeInteger(ts)||new Date(ts*1000+36000000).toISOString().slice(0,16)!==form.scheduled_at||ts<=Math.floor(Date.now()/1000))throw Error('Choose a future Brisbane date and time.');
+      const hours=Number(deadlineHours),count=form.repeat==='none'?1:seriesCount;
+      if(!/^\d+$/.test(deadlineHours)||!Number.isInteger(hours)||hours<0||hours>168||hours>0&&ts-hours*3600<=Date.now()/1000)throw Error('Choose a future RSVP deadline, up to 168 hours before the game.');
+      if(count>1){
+        const gap=form.repeat==='weekly'?7:14;
+        const dates=Array.from({length:count},(_,i)=>fmtDate(ts+i*gap*86400));
+        if(!window.confirm('Schedule '+count+' independent games?\n'+dates.join('\n')))return;
+      }
       const g = await api.games.create(id,{
         scheduled_at:ts, location:form.location||undefined,
         notes:form.notes||undefined, seats:parseInt(form.seats)||9,
         game_password:form.game_password||undefined,
         repeat: form.repeat !== 'none' ? form.repeat : undefined,
+        repeat_count:count,rsvp_deadline_hours:hours,reminder_day:reminderDay,reminder_soon:reminderSoon,reminder_deadline:hours>0&&reminderDeadline,
         format: form.format,
         rsvp_arrival_times: arrivalTimes,
         small_blind: form.small_blind ? Math.round(parseFloat(form.small_blind)*100) : undefined,
@@ -364,7 +387,7 @@ export default function EventPage() {
       });
       // Include every generated session when Weekly/Fortnightly recurrence is selected.
       await api.games.list(id).then(setGames).catch(()=>setGames(gs=>[g,...gs]));
-      setShowCreate(false);
+      setShowCreate(false);setTemplateOpen(false);setRepeatNotice('');setSeriesCount(4);setDeadlineHours('0');setReminderDay(true);setReminderSoon(true);setReminderDeadline(false);
       setArrivalTimes(['19:00','20:00','21:00']);
       setForm({scheduled_at:'',location:'',notes:'',seats:'9',game_password:'',repeat:'none',format:'cash',small_blind:'',big_blind:'',starting_chips:''});
       router.push('/games/'+g.id);
@@ -528,11 +551,11 @@ export default function EventPage() {
     settled:'var(--muted)', cancelled:'var(--red)',
   };
 
-  const selectTab = (next: Tab,nextGamesView:'current'|'history'='current') => {
+  const selectTab = (next: Tab,nextGamesView:'current'|'history'|'tools'='current') => {
     setTab(next);
     const url=new URL(window.location.href);
     url.searchParams.set('tab',next);
-    if(next==='games'&&nextGamesView==='history')url.searchParams.set('gamesView','history');else url.searchParams.delete('gamesView');
+    if(next==='games'&&nextGamesView==='history')url.searchParams.set('gamesView','history');else if(next==='games'&&nextGamesView==='tools')url.searchParams.set('gamesView','tools');else url.searchParams.delete('gamesView');
     if(next==='games')setGamesView(nextGamesView);
     if(next!=='night')url.searchParams.delete('game');
     if(next!=='members')url.searchParams.delete('view');
@@ -540,6 +563,20 @@ export default function EventPage() {
     window.dispatchEvent(new CustomEvent('pkr:select-room-tab',{detail:next}));
     scrollPageTo({top:0,left:0,behavior:'instant'});
   };
+  const openTemplates=()=>{setRepeatNotice('');setTemplateOpen(true);setShowCreate(true);};
+  async function repeatGame(gameId:string){
+    if(!isHost||saving)return;
+    try{
+      const source=await api.games.get(gameId,{cache:'no-store'});
+      if(source.id!==gameId||source.event_id!==id||source.historical_import||source.status==='cancelled'||!Number.isInteger(source.seats)||source.seats<6||source.seats>15)throw Error('The source game setup could not be verified.');
+      const format=(source as Game&{format?:string}).format;
+      if(format!=='cash'&&format!=='tournament')throw Error('The saved game format is unavailable.');
+      setForm({scheduled_at:'',location:source.location||'',notes:'',seats:String(source.seats),format,game_password:'',repeat:'none',small_blind:'',big_blind:'',starting_chips:''});
+      setArrivalTimes(['19:00','20:00','21:00']);setTemplateOpen(false);setSeriesCount(4);setDeadlineHours('0');setReminderDay(true);setReminderSoon(true);setReminderDeadline(false);
+      setRepeatNotice('Venue, seats and basic format copied. Confirm the date, tournament structure or blinds, arrival times and other settings. No player, payment, password or previous result was copied.');
+      setShowCreate(true);
+    }catch(e:any){alert(e.message||'Unable to reuse this game.');}
+  }
   const openGameNight=(gameId?:string)=>{
     if(gameId){
       const url=new URL(window.location.href);
@@ -584,7 +621,7 @@ export default function EventPage() {
         {pushError&&<div role="alert" className="pkr-unfinished-note" style={{marginBottom:12}}>{pushError}</div>}
         {tab==='night'&&<GamesSectionTabs roomId={id}
           active={tab==='night'?'rsvps':'sessions'}
-          onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
+          showTools={isHost} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':next==='tools'?'tools':'current')}/>}
         {/* The global mobile header owns the status-bar and club navigation.
             Keep all room actions inside the scrollable page instead of
             showing a second sticky room header. */}
@@ -599,14 +636,14 @@ export default function EventPage() {
           </button>}
         </div>}
 
-        {tab==='games'&&<div className="v5-games-shell">
+        {tab==='games'&&(gamesView!=='tools'||!isHost)&&<div className="v5-games-shell">
           <PrivateClubGamesLobby
-            view={gamesView} onView={view=>selectTab('games',view)}
-            navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} counts={{sessions:upcoming.length,history:new Set([...settled,...unfinished].map(g=>g.id)).size}} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':'current')}/>}
-            onHostingTools={isHost&&user?.id?()=>{const panel=document.getElementById('pkr-host-tools');if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}}:undefined}
+            view={gamesView==='history'?'history':'current'} onView={view=>selectTab('games',view)}
+            navigation={<GamesSectionTabs roomId={id} active={gamesView==='history'?'history':'sessions'} counts={{sessions:upcoming.length,history:new Set([...settled,...unfinished].map(g=>g.id)).size}} showTools={isHost} onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':next==='tools'?'tools':'current')}/>}
+            onHostingTools={isHost&&user?.id?tool=>{setInitialHostTool(tool||null);selectTab('games','tools')}:undefined} onTemplate={isHost?openTemplates:undefined} onRepeat={isHost?repeatGame:undefined} loading={gamesLoading} loadError={gamesError} onRetry={()=>setGamesRefresh(v=>v+1)}
             roomId={id} userId={user?.id} club={event.name} games={games} upcoming={upcoming}
             unfinished={unfinished} settled={settled} isHost={isHost} isOwner={isGroupOwner}
-            onSchedule={()=>setShowCreate(true)}
+            onSchedule={()=>{setTemplateOpen(false);setRepeatNotice('');setShowCreate(true);}}
             onGame={gameId=>router.push('/games/'+encodeURIComponent(gameId))}
             onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}
             onWatch={gameId=>{const game=games.find(g=>g.id===gameId);if(game?.live_token)router.push('/games/live/'+encodeURIComponent(game.live_token));else router.push('/games/'+encodeURIComponent(gameId));}}
@@ -622,11 +659,7 @@ export default function EventPage() {
         </div>}
 
         {/* One shared, role-checked panel outside both theme-specific game layouts. */}
-        {tab==='games'&&isHost&&user?.id&&<details className="pkr-ed-host-disclosure" id="pkr-host-tools-disclosure">
-          <summary><PkrGlyph name="settings" size={20}/><span>Hosting tools <small>Templates, chips, imports and practice</small></span><PkrGlyph name="chevron-right" size={18}/></summary>
-          <HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner}
-            onSchedule={()=>setShowCreate(true)} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/>
-        </details>}
+        {tab==='games'&&gamesView==='tools'&&isHost&&user?.id&&<div className="v5-games-shell"><section className="v5-games-root v5-reference v5-games"><div className="v5-owned-games" data-pkr-v5-owned="games"><header className="page-head"><div><div className="eyebrow">{event.name}</div><h1>Games</h1><p>Prepare your next session.</p></div></header><GamesSectionTabs roomId={id} active="tools" showTools onChoose={next=>selectTab(next==='rsvps'?'night':'games',next==='history'?'history':next==='tools'?'tools':'current')}/><div id="pkr-host-tools-disclosure"><HostPlanningTools key={id+':'+user.id} userId={user.id} roomId={id} games={games} isOwner={isGroupOwner} initialTool={initialHostTool} onSchedule={openTemplates} onOpenTable={gameId=>router.push('/games/'+encodeURIComponent(gameId)+'/play')}/></div></div></section></div>}
 
         {/* All-time player standings — derived from settled game records. */}
         {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} onSelectProfile={playerId=>router.push(profileHref(id,playerId))} roomId={id}/>}
@@ -636,8 +669,7 @@ export default function EventPage() {
           isGroupOwner={isGroupOwner} userId={user?.id}
           onMembers={()=>selectTab('members')} onSchedule={()=>setShowCreate(true)}
           onScheduleDate={ts=>{
-            const date=new Date(ts*1000);
-            const local=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+            const local=new Date(ts*1000+36000000).toISOString().slice(0,16);
             setForm(f=>({...f,scheduled_at:local}));
             setShowCreate(true);
           }}/>}
@@ -1188,10 +1220,11 @@ export default function EventPage() {
               </div>
               <p>Set the game format, date and table size. Fine-tune the optional details whenever you need them.</p>
             </div>
+            {!!repeatNotice&&<p className="pkr-unfinished-note" role="status">{repeatNotice}</p>}
             <div className="pkr-create-game-form">
-              {isHost&&user?.id&&<details className="pkr-create-game-details"><summary><strong>Game templates</strong><span>Reuse saved settings on this device</span></summary><div className="pkr-create-game-details-body"><GameTemplates key={id+':'+user.id} userId={user.id} roomId={id} setup={form} arrivalTimes={arrivalTimes} onApply={template=>{setForm(previous=>({...previous,...template.setup,repeat:'none',game_password:''}));setArrivalTimes(template.arrivalTimes);}}/></div></details>}
+              {isHost&&user?.id&&<details className="pkr-create-game-details" open={templateOpen||undefined}><summary><strong>Game templates</strong><span>Reuse saved settings on this device</span></summary><div className="pkr-create-game-details-body"><GameTemplates key={id+':'+user.id} userId={user.id} roomId={id} setup={form} arrivalTimes={arrivalTimes} onApply={template=>{setForm(previous=>({...previous,...template.setup,repeat:'none',game_password:''}));setArrivalTimes(template.arrivalTimes);}}/></div></details>}
               <div>
-                <label className="lbl" htmlFor="v5-schedule-datetime">Date &amp; Time *</label>
+                <label className="lbl" htmlFor="v5-schedule-datetime">Date &amp; Time (Brisbane) *</label>
                 <input id="v5-schedule-datetime" className="inp" type="datetime-local" value={form.scheduled_at} onChange={e=>setForm(f=>({...f,scheduled_at:e.target.value}))}/>
               </div>
               <div>
@@ -1294,14 +1327,24 @@ export default function EventPage() {
               </div>
                 </div>
               </details>
-            </div>
+                          <div>
+                <label className="lbl" htmlFor="pkr-rsvp-deadline-hours">RSVP deadline (hours before start)</label>
+                <input id="pkr-rsvp-deadline-hours" className="inp" type="number" min={0} max={168} step={1} value={deadlineHours} onChange={e=>setDeadlineHours(e.target.value)}/>
+                <p style={{fontSize:12,color:'var(--muted)'}}>0 keeps RSVP open until game start. Each recurring session has its own deadline.</p>
+                <label><input type="checkbox" checked={reminderDay} onChange={e=>setReminderDay(e.target.checked)}/> One-day reminder</label><br/>
+                <label><input type="checkbox" checked={reminderSoon} onChange={e=>setReminderSoon(e.target.checked)}/> Two-hour reminder</label><br/>
+                <label><input type="checkbox" checked={Number(deadlineHours)>0&&reminderDeadline} disabled={Number(deadlineHours)<=0} onChange={e=>setReminderDeadline(e.target.checked)}/> Remind members about one hour before RSVP closes</label>
+                <p style={{fontSize:12,color:'var(--muted)'}}>PKR notifications use existing preferences and opted-in delivery. WhatsApp is manually shared.</p>
+              </div>
+              {form.repeat!=='none'&&<div><label className="lbl" htmlFor="pkr-series-count">Number of games</label><select className="inp" id="pkr-series-count" value={seriesCount} onChange={e=>setSeriesCount(Number(e.target.value))}>{[2,3,4].map(n=><option key={n} value={n}>{n} games</option>)}</select></div>}
+</div>
             <p className="pkr-unfinished-note" style={{marginTop:12}}>
-              Repeating schedules create four weekly or fortnightly games. Tournament formats include editable blinds and chip stacks;
+              Repeating schedules create 2–4 independent weekly or fortnightly games. Tournament formats include editable blinds and chip stacks;
               open the game after scheduling to confirm RSVP arrival times and send invitations.
             </p>
             <div style={{display:'flex',gap:8,marginTop:20}}>
               <button className="btn btn-primary" style={{flex:1}} disabled={!form.scheduled_at||saving} onClick={createGame}>
-                {saving?'Scheduling…':form.repeat==='none'?'Schedule & Notify':'Schedule 4 Games & Notify'}
+                {saving?'Scheduling…':form.repeat==='none'?'Schedule & Notify':'Schedule '+seriesCount+' Games & Notify'}
               </button>
               <button className="btn btn-ghost" disabled={saving} onClick={()=>setShowCreate(false)}>Cancel</button>
             </div>
