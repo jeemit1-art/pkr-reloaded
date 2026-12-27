@@ -13,6 +13,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {AppState,ActivityIndicator,Alert,Pressable,Share,StyleSheet,Text,TextInput,View,ScrollView,useWindowDimensions} from 'react-native';
 import {Action,Panel,openWebWorkspace} from './NativeWorkspace';
 import GameTools from './GameTools';
+import NativeGameHub from './NativeGameHub';
 import TournamentWorkspace from './TournamentWorkspace';
 import {GamePlanningWorkspace} from './PlanningWorkspace';
 import {reviewedCashClose,requestId} from './game-tools-logic';
@@ -326,6 +327,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
    <Action label="Refresh saved games" secondary disabled={busy} onPress={()=>setReload(v=>v+1)}/>
   </Panel>
   {!!detail&&<>
+   <NativeGameHub key={detail.id+':'+memberId} game={detail} isHost viewerId={memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)}/>
    <Panel title={detail.status==='settled'?'Completed game':'Game control'} kicker={detail.status.toUpperCase()}>
     <Body>{savedDate(detail.scheduled_at)} · {detail.location||'Venue not recorded'}</Body>
     {(detail.status==='scheduled'||detail.status==='lobby')&&<><Field label="Game start password (if set)" value={startPassword} onChange={setStartPassword} secret disabled={busy}/><Action label="Start game" disabled={busy} onPress={start}/></>}

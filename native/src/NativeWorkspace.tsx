@@ -10,6 +10,7 @@ import type {Room,RoomMember} from './api';
 import {verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction,ProfilePeriod} from './records';
 import {v5TrendGeometry} from './v5-performance';
+import NativeGameHub from './NativeGameHub';
 
 
 export function Panel({title,kicker,children}:React.PropsWithChildren<{title:string;kicker?:string}>){
@@ -262,6 +263,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
   {!!detailId&&<Panel title={detail?savedDate(detail.scheduled_at):'Game details'} kicker="SAVED RECORD">
    <Action label="Close details" onPress={()=>{setDetailId('');setDetail(null);setDetailError('')}} secondary/>
    {detailError?<Failure message={detailError} retry={()=>setReload(x=>x+1)}/>:!detail?<Spinner/>:<>
+    <NativeGameHub key={'saved-hub:'+roomId+':'+detail.id+':'+memberId} game={detail} viewerId={memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)}/>
     <Small>{detail.location||'Venue not recorded'} · {detail.players.length} players</Small>
     {(detail.historical_import||detail.payment_history==='unverified')&&<Text style={s.notice}>Reviewed historical results. Payment evidence was not imported.</Text>}
     {detail.players.map(p=><View key={p.user_id} style={s.resultRow}>

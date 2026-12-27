@@ -961,3 +961,90 @@ html[data-pkr-personal-theme="light"] .v5-owned-payment-transfer .pkr-gn-payment
  .v5-owned-payment-search{gap:9px}
  .v5-owned-payment-transfer .pkr-gn-payment-card-top{gap:8px}
 }
+
+/* Game Hub: approved V5 session workspace. Scoped to game details only;
+   never applied to #gameScreen, player-live or tournament TV. */
+.v5-owned-game-detail .hub-workspace{display:grid;gap:16px;min-width:0}
+.v5-owned-game-detail .hub-update{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.v5-owned-game-detail .hub-tabs{overflow:visible;flex-wrap:wrap;gap:0 22px}
+.v5-owned-game-detail .hub-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);gap:24px;align-items:start}
+.v5-owned-game-detail .hub-stack{display:grid;gap:24px;min-width:0}
+.v5-owned-game-detail .hub-panel{min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:20px}
+.v5-owned-game-detail .hub-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:18px}
+.v5-owned-game-detail .hub-panel-head>div{min-width:0}
+.v5-owned-game-detail .hub-panel-head h2{font-size:19px;line-height:1.25}
+.v5-owned-game-detail .hub-panel-head p{font-size:12px;color:var(--muted);margin-top:5px}
+.v5-owned-game-detail .hub-panel h3{font-size:15px;line-height:1.35;font-weight:650}
+.v5-owned-game-detail .hub-panel .form-note{margin:12px 0;font-size:12px}
+.v5-owned-game-detail .hub-small{min-height:40px;padding:7px 11px;font-size:12px;flex:none}
+.v5-owned-game-detail .hub-capacity{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.v5-owned-game-detail .hub-capacity strong{font-size:27px;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
+.v5-owned-game-detail .hub-capacity strong small{font-size:16px;font-weight:550;color:var(--muted)}
+.v5-owned-game-detail .hub-capacity p,.v5-owned-game-detail .hub-capacity>span{color:var(--muted);font-size:12px}
+.v5-owned-game-detail .hub-progress{height:7px;background:var(--raised);border-radius:5px;overflow:hidden}
+.v5-owned-game-detail .hub-progress span{height:100%;display:block;background:#47b9ff}
+.v5-owned-game-detail .hub-seats{grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;margin:16px 0 12px}
+.v5-owned-game-detail .hub-seat{display:grid;justify-items:center;align-content:center;gap:5px;padding:7px 2px;min-width:0;min-height:64px;font-size:10px;border-style:dashed;text-align:center;background:transparent}
+.v5-owned-game-detail .hub-seat>span:last-child{font-size:10px;display:block;white-space:nowrap}
+.v5-owned-game-detail .hub-seat .hub-seat-number{display:grid;place-items:center;width:25px;height:25px;border:1px solid var(--line);border-radius:50%;font-weight:650;font-size:10px}
+.v5-owned-game-detail .hub-seat[data-state=assigned]{border-style:solid;border-color:#47b9ff;background:var(--raised)}
+.v5-owned-game-detail .hub-seat[data-state=assigned] .hub-seat-number{background:#47b9ff;border-color:#47b9ff;color:#0b0d14}
+.v5-owned-game-detail .hub-seat[data-state=reserved]{border-style:solid;border-color:#47d6a1;background:var(--raised)}
+.v5-owned-game-detail .hub-seat[data-state=reserved] .hub-seat-number{background:#47d6a1;border-color:#47d6a1;color:#0b0d14}
+.v5-owned-game-detail .hub-seat[data-state=conflict]{border-style:solid;border-color:#ff837d}
+.v5-owned-game-detail .hub-seat[aria-pressed=true]{outline:2px solid var(--active);outline-offset:2px}
+.v5-owned-game-detail .hub-legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px}
+.v5-owned-game-detail .hub-legend span{display:inline-flex;align-items:center;gap:5px}
+.v5-owned-game-detail .hub-legend i{width:9px;height:9px;border-radius:3px;display:inline-block;border:1px solid var(--muted)}
+.v5-owned-game-detail .hub-legend i[data-state=assigned]{background:#47b9ff;border-color:#47b9ff}
+.v5-owned-game-detail .hub-legend i[data-state=reserved]{background:#47d6a1;border-color:#47d6a1}
+.v5-owned-game-detail .hub-task{display:flex;align-items:center;gap:10px;padding:13px 0;border-top:1px solid var(--line)}
+.v5-owned-game-detail .hub-task:first-of-type{border-top:0;padding-top:0}
+.v5-owned-game-detail .hub-task-icon{height:36px;width:36px;border-radius:9px;background:var(--raised);color:var(--active);display:grid;place-items:center;flex:none}
+.v5-owned-game-detail .hub-task-text{min-width:0;flex:1;display:grid;gap:4px}
+.v5-owned-game-detail .hub-task-text strong{font-size:13px;font-weight:650}
+.v5-owned-game-detail .hub-task-text small{font-size:12px;color:var(--muted)}
+.v5-owned-game-detail .hub-key-values{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);font-size:13px;align-items:start}
+.v5-owned-game-detail .hub-key-values>*{padding:11px 0;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.v5-owned-game-detail .hub-key-values>span{color:var(--muted)}
+.v5-owned-game-detail .hub-key-values>b{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.v5-owned-game-detail .hub-selection{margin-top:15px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);display:grid;gap:10px}
+.v5-owned-game-detail .hub-selection-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.v5-owned-game-detail .hub-selection p{font-size:12px;color:var(--muted);margin-top:4px}
+.v5-owned-game-detail .hub-seat-person{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;color:var(--ink);border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:10px;min-height:44px}
+.v5-owned-game-detail .hub-toolbar{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:15px;min-width:0}
+.v5-owned-game-detail .hub-search{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:9px;flex:1 1 180px;max-width:350px;padding:0 10px;min-width:0}
+.v5-owned-game-detail .hub-search input{width:100%;min-width:0;min-height:44px;border:0;background:transparent;color:var(--ink);font:inherit}
+.v5-owned-game-detail .hub-filter{display:grid;gap:4px;min-width:0;max-width:100%;color:var(--muted);font-size:11px}
+.v5-owned-game-detail :is(.hub-filter select,.hub-list-caption select){min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:7px 9px;font:inherit;max-width:100%}
+.v5-owned-game-detail .hub-list-caption{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0}
+.v5-owned-game-detail .hub-list-label{margin:18px 0 9px}
+.v5-owned-game-detail .hub-rsvp-row{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:60px;text-align:left;padding:10px 0;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink)}
+.v5-owned-game-detail .hub-person-copy{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.v5-owned-game-detail .hub-person-copy strong{font-size:13px;font-weight:650}
+.v5-owned-game-detail :is(.hub-person-copy small,.hub-row-amount small){color:var(--muted);font-size:11px}
+.v5-owned-game-detail .hub-status{font-size:11px;color:var(--muted);text-align:right}
+.v5-owned-game-detail .hub-status[data-state=yes]{color:#47d6a1}
+html[data-pkr-personal-theme=light] .v5-owned-game-detail .hub-status[data-state=yes]{color:#097647}
+.v5-owned-game-detail .hub-row-amount{min-width:0;text-align:right;display:grid;gap:3px;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.v5-owned-game-detail .hub-timeline{display:grid;gap:0}
+.v5-owned-game-detail .hub-event{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px 10px;position:relative;padding-bottom:17px;min-width:0}
+.v5-owned-game-detail .hub-event:last-child{padding-bottom:0}
+.v5-owned-game-detail .hub-event:not(:last-child):before{content:'';position:absolute;width:1px;background:var(--line);left:10px;top:18px;bottom:0}
+.v5-owned-game-detail .hub-event-dot{display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--raised);width:22px;height:22px;z-index:1;color:var(--muted)}
+.v5-owned-game-detail .hub-event strong{font-size:13px;font-weight:650}
+.v5-owned-game-detail .hub-event p,.v5-owned-game-detail .hub-event time{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.v5-owned-game-detail .hub-empty{display:grid;gap:10px;color:var(--muted);font-size:13px;min-height:75px;align-content:center}
+.v5-owned-game-detail .hub-share-preview{display:grid;gap:10px;margin-top:12px}
+.v5-owned-game-detail .hub-share-preview label{display:grid;gap:6px;color:var(--muted);font-size:12px}
+.v5-owned-game-detail .hub-share-preview textarea{min-height:115px;resize:vertical;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;padding:12px}
+.v5-owned-game-detail .hub-share-preview a{text-decoration:none}
+.v5-owned-game-detail.hub-management{margin-top:25px;display:block;border-top:1px solid var(--line);padding-top:12px}
+.v5-owned-game-detail .hub-management summary,.v5-owned-game-detail.hub-management summary{min-height:44px;padding:12px 0;cursor:pointer;color:var(--muted);font-weight:650}
+.v5-owned-game-detail .hub-danger{color:#ff837d}
+html[data-pkr-personal-theme=light] .v5-owned-game-detail .hub-danger{color:#b92740}
+.v5-owned-game-detail .hub-workspace :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--active);outline-offset:2px}
+@media(max-width:1190px){.v5-owned-game-detail .hub-grid{gap:17px}.v5-owned-game-detail .hub-stack{gap:17px}.v5-owned-game-detail .hub-panel{padding:16px}.v5-owned-game-detail .hub-seats{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:990px){.v5-owned-game-detail .hub-grid{grid-template-columns:minmax(0,1fr)}.v5-owned-game-detail .hub-seats{grid-template-columns:repeat(9,minmax(0,1fr))}}
+@media(max-width:600px){.v5-owned-game-detail .hub-panel{padding:14px}.v5-owned-game-detail .hub-seats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.v5-owned-game-detail .hub-small{min-height:44px}.v5-owned-game-detail .hub-panel-head{flex-wrap:wrap}.v5-owned-game-detail .hub-task{gap:7px;flex-wrap:wrap}.v5-owned-game-detail .hub-task-icon{width:32px;height:32px}.v5-owned-game-detail .hub-task-text{flex-basis:calc(100% - 40px)}.v5-owned-game-detail .hub-task>.btn{margin-left:39px;min-height:44px}.v5-owned-game-detail .hub-tabs{gap:0 12px}.v5-owned-game-detail .hub-toolbar{gap:8px}.v5-owned-game-detail .hub-filter{flex:1 1 120px}.v5-owned-game-detail .hub-event{grid-template-columns:22px minmax(0,1fr)}.v5-owned-game-detail .hub-event time{grid-column:2}.v5-owned-game-detail .hub-row-amount{max-width:100px}.v5-owned-game-detail .hub-rsvp-row{gap:7px}.v5-owned-game-detail .hub-key-values{gap:0 8px}}
+@media(max-width:360px){.v5-owned-game-detail .hub-seats{grid-template-columns:repeat(4,minmax(0,1fr))}.v5-owned-game-detail .hub-panel{padding:12px}.v5-owned-game-detail .hub-row-amount{max-width:76px;font-size:12px}}
