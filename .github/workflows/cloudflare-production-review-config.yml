@@ -7,7 +7,7 @@ permissions:
 jobs:
   production-review-config:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -15,18 +15,50 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Verify current staging and production guard invariants
+      - name: Verify unchanged staging gates and new production review guards
         run: |
           node frontend/tests/cloudflare-build-config.cjs
           node frontend/tests/release-proof.cjs
           node frontend/scripts/prepare-cloudflare-production-review.cjs --self-test
+          node frontend/scripts/compile-cloudflare-production-review.cjs --self-test
+          python3 frontend/scripts/verify-cloudflare-production-output.py --self-test
       - name: Produce exact-source public-only review configuration
         run: |
           node frontend/scripts/prepare-cloudflare-production-review.cjs --review > "$RUNNER_TEMP/pkr-production-review.json"
-          node -e 'const p=require(process.env.RUNNER_TEMP+"/pkr-production-review.json");if(p.sourceSha!==process.env.GITHUB_SHA || p.productionBuildExecuted!==false || p.remoteDeployment!==false || p.commercialApproval!==false || p.domainAssignment!==false || p.paidCheckoutAuthorised!==false)throw Error("Unexpected review scope");console.log("Exact review inputs prepared; no build or deployment")'
+      - name: Compile production-target Worker in isolated disposable checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = jeemit1-art/pkr-reloaded
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${VERCEL_TOKEN:-}${STRIPE_SECRET_KEY:-}${JWT_SECRET:-}${GOOGLE_CLIENT_SECRET:-}"
+          export PKR_SOURCE_TREE="$(git rev-parse HEAD^{tree})"
+          work="$(mktemp -d "$RUNNER_TEMP/pkr-production-review.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          git archive HEAD | tar -x -C "$work"
+          mkdir "$work/home"
+          cd "$work/frontend"
+          for file in .env .env.local .env.production .env.production.local .npmrc; do test ! -e "$file"; done
+          node -e 'const p=require(process.env.RUNNER_TEMP+"/pkr-production-review.json");if(p.sourceSha!==process.env.GITHUB_SHA||p.sourceTree!==process.env.PKR_SOURCE_TREE||p.productionBuildExecuted!==false||p.remoteDeployment!==false)throw Error("Wrong review inputs");for(const [k,v] of Object.entries(p.publicVariables)){if(!/^[A-Z0-9_]+$/.test(k)||!/^[A-Za-z0-9_:/.-]+$/.test(v))throw Error("Unsafe public input");console.log("export "+k+"="+v)}' > "$work/public.env"
+          source "$work/public.env"
+          node scripts/compile-cloudflare-production-review.cjs --prepare
+          rm package-lock.json
+          python3 scripts/restore-cloudflare-reviewed-lock.py
+          node scripts/compile-cloudflare-production-review.cjs --verify-lock
+          npm ci --no-audit --no-fund
+          npm audit --audit-level=high --json > "$RUNNER_TEMP/pkr-production-review-audit.json"
+          # No provider access during prebuild/compile. Fail closed if the
+          # runner cannot supply an isolated network namespace. No runtime
+          # browser, remote dry-run, provider token, or publishing command.
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- env -i PATH="$PATH" HOME="$work/home" CI=true GITHUB_SHA="$GITHUB_SHA" PKR_SOURCE_TREE="$PKR_SOURCE_TREE" bash -c 'set -euo pipefail; source "$1"; npm run prebuild; npm run build:vinext' _ "$work/public.env"
+          python3 scripts/verify-cloudflare-production-output.py .cloudflare/output/v1 "$GITHUB_SHA" "$PKR_SOURCE_TREE" > "$RUNNER_TEMP/pkr-production-output-review.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: pkr-cloudflare-production-review-config
-          path: ${{ runner.temp }}/pkr-production-review.json
+          name: pkr-cloudflare-production-review-only
+          path: |
+            ${{ runner.temp }}/pkr-production-review.json
+            ${{ runner.temp }}/pkr-production-review-audit.json
+            ${{ runner.temp }}/pkr-production-output-review.json
           retention-days: 14
           if-no-files-found: error
