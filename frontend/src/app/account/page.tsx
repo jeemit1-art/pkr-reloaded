@@ -151,14 +151,14 @@ export default function AccountSettings(){
  const initials=memberName.trim().split(/\s+/).slice(0,2).map(n=>n[0]?.toUpperCase()).join('');
  return <main className="pkr-primary-page pkr-account-page pkr-organised-account v5-account-page v5-owned-account-frame" data-pkr-v5-owned="account-frame">
  <div className="v5-owned-account" data-pkr-v5-owned="account">
-  <header className="page-head"><div><h1>Account</h1><p>Profile, access, security and preferences.</p></div></header>
+  <header className="page-head"><div><div className="eyebrow">{room?.name||'Your PKR account'}</div><h1>Account</h1><p>Profile, access, security and preferences.</p></div></header>
   <section className="profile-banner" aria-label="Your verified account">
    <div className="profile-head">
     <span className="account-avatar" aria-hidden="true"><span>{initials}</span>{user?.avatar_url&&<img src={user.avatar_url} alt="" referrerPolicy="no-referrer" onError={event=>{event.currentTarget.hidden=true}}/>}</span>
     <div><h2>{memberName}</h2><p>{room?role+' · '+room.name:user?.email||'No club connected'}</p></div>
    </div><span className="status">{user?'Signed in':'Account unavailable'}</span>
   </section>
-  <nav className="account-tabs" data-pkr-horizontal-scroll="true" aria-label="Account sections">
+  <nav className="account-tabs" aria-label="Account sections">
    {SETTINGS_AREAS.map(item=><button key={item.id} type="button" aria-current={area===item.id?'page':undefined} aria-controls={'settings-panel-'+item.id} onClick={()=>chooseArea(item.id)}>{item.title}</button>)}
   </nav>
   <label className="account-club-choice">Poker club

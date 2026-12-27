@@ -277,7 +277,8 @@ async function runCanonicalFromLegacyPreference(browser){
   await page.goto(BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
   const settings=page.getByTestId('personal-appearance');
   await settings.waitFor({state:'visible'});
-  assert(await settings.getByText('PKR identity').isVisible(),'Account should describe the official brand');
+  assert(await settings.getByRole('heading',{name:'Appearance',exact:true}).isVisible(),'Appearance controls are visible');
+  assert.equal(await settings.locator('img:visible').count(),0,'Account settings must not duplicate the approved shell logo');
   assert.equal(await settings.locator('[data-style-option]').count(),0,'There must not be another casino theme picker');
   assert.deepEqual(failures,[],'Brand parity browser/API errors');
   cases.push('single-brand-legacy-preference');

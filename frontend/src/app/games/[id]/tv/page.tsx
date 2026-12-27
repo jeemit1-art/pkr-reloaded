@@ -4,7 +4,7 @@ import {useParams} from 'next/navigation';
 import {api} from '@/lib/api';
 import {clockRemaining,clockText,verifyClock} from '@/lib/saved-view-records';
 import {useSavedView} from '@/lib/use-saved-view';
-import {SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
+import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
 export default function TVPage(){
  const {id}=useParams<{id:string}>();
  const read=useCallback(async(signal:AbortSignal)=>verifyClock(await api.clubExtras.getTournament(id,{signal,cache:'no-store'})),[id]);
@@ -15,12 +15,13 @@ export default function TVPage(){
  const ts=data.state,lv=data.levels.find(l=>l.level_num===ts?.current_level),next=data.levels.find(l=>l.level_num===(ts?.current_level??0)+1);
  const seconds=clockRemaining(data,status==='ready'?Math.max(now,checkedAt):checkedAt);
  const label=ts?.status==='running'?(status==='ready'?'Running':'Last confirmed · running'):ts?.status==='paused'?'Paused':ts?.status==='setup'?'Ready to start':ts?.status==='finished'||ts?.status==='completed'?'Completed':ts?.status==='cancelled'?'Cancelled':'Not configured';
- return <main className="pkr-role-surface pkr-tournament-display v5-owned-tv" data-pkr-v5-owned="tournament-tv" data-testid="pkr-tournament-display">
-  <a className="v5-back" aria-label="Back to poker game" href={'/games/'+encodeURIComponent(id)}>‹ Return to game</a>
+ return <main className="pkr-role-surface pkr-tournament-display" data-testid="pkr-tournament-display">
+  <div className="pkr-tv-header"><PkrEntryBrand label="TOURNAMENT CLOCK"/><a className="btn btn-outline" aria-label="Back to poker game" href={'/games/'+encodeURIComponent(id)}>Back to game</a></div>
   <SavedViewStatus status={status} checkedAt={checkedAt} refresh={()=>refresh()} label="clock"/>
-  <section className="pkr-tv-main v5-tv">
-   <header className="v5-tv-head"><span className="eyebrow">SPECTATOR / TV · SAVED CLOCK</span><h1>{lv?.is_break?'Break':lv?'Blind level '+lv.level_num:'Tournament clock'}</h1><p data-testid="pkr-tv-state">{label}</p></header>
-   <div className="v5-tv-felt"><div className="felt-ring"/><div className="felt-copy"><span>{lv?.is_break?'BREAK':lv?'LEVEL '+lv.level_num:'TOURNAMENT'}</span><strong className={'pkr-tv-clock'+(status==='ready'&&seconds!==null&&seconds<60&&ts?.status==='running'?' urgent':'')} data-testid="pkr-tv-clock">{clockText(seconds)}</strong><small>{lv&&!lv.is_break?'Blinds '+lv.small_blind.toLocaleString('en-AU')+' / '+lv.big_blind.toLocaleString('en-AU'):'Saved tournament clock'}</small></div></div>
+  <section className="pkr-tv-main pkr-role-card">
+   <span className="pkr-role-kicker" data-testid="pkr-tv-state">{label}</span>
+   <h1>{lv?.is_break?'Break':lv?'Blind level '+lv.level_num:'Tournament clock'}</h1>
+   <strong className={'pkr-tv-clock'+(status==='ready'&&seconds!==null&&seconds<60&&ts?.status==='running'?' urgent':'')} data-testid="pkr-tv-clock">{clockText(seconds)}</strong>
    {status!=='ready'&&<p role="note">Clock estimate frozen at the last confirmed update. Check the host display before acting.</p>}
    {status==='ready'&&seconds===0&&ts?.status==='running'&&<p role="status">Level time elapsed · waiting for the host to advance.</p>}
    {!ts&&<p>No tournament structure has been saved for this game.</p>}

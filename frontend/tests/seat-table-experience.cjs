@@ -160,23 +160,26 @@ async function check(browser,name,width,height){
    await page.locator('#bankBar').click();
    assert.equal(writes.length,beforeWrites,'Opening underlying bank records must not write transactions');
   }
-  const liveTabs=page.getByRole('navigation',{name:'Live table sections'});
-  await liveTabs.waitFor();
-  await liveTabs.getByRole('button',{name:'Players',exact:true}).click();
-  const savedPlayers=page.getByRole('region',{name:'Seated players',exact:true});
-  await savedPlayers.waitFor();
-  assert(await savedPlayers.locator('.v5-host-record-row').count()>=2,'Actual occupied seats are available in Players');
-  await liveTabs.getByRole('button',{name:'Activity',exact:true}).click();
-  await page.getByRole('region',{name:'Game activity',exact:true}).waitFor();
-  await liveTabs.getByRole('button',{name:'Devices',exact:true}).click();
-  await page.getByTestId('table-sync-status').waitFor();
-  await liveTabs.getByRole('button',{name:'Table',exact:true}).click();
-  await page.locator('#seat7 .pkr-game-seat-card').waitFor({state:'visible'});
+  // The owner-approved pre-V5 gameplay keeps actual seats on the table and
+  // connection/recovery in the original tools dialog, not duplicate tabs.
+  assert.equal(await page.getByRole('navigation',{name:'Live table sections'}).count(),0,'Retired V5 gameplay tabs must not return');
+  const beforeSeatReview=writes.length;
+  for(const [id,player] of [['seat7','Test'],['seat3','Alex']]){
+   const card=page.locator('#'+id+' .pkr-game-seat-card');
+   await card.waitFor({state:'visible'});
+   assert((await card.innerText()).includes(player),'Original table shows the saved occupied seat: '+player);
+   await page.locator('#'+id).click();
+   await page.locator('.side-panel.open').waitFor({state:'visible'});
+   await page.locator('#panelCloseBtn').click();
+   await page.locator('.side-panel.open').waitFor({state:'detached'});
+  }
+  assert.equal(writes.length,beforeSeatReview,'Reviewing seats must not write gameplay transactions');
   const tools=page.getByRole('button',{name:'Open table controls'});
   await tools.click();
   const sheet=page.locator('.pkr-table-tools-dialog');
   await sheet.waitFor({state:'visible'});
   assert(await sheet.evaluate(el=>el.matches(':modal')),'Table menu must be above bottom dock');
+  await sheet.getByTestId('table-sync-status').waitFor({state:'visible'});
   assert.equal(await sheet.getByRole('button',{name:/Hand tracker/}).count(),1);
   assert.equal(await sheet.getByRole('button',{name:/Tournament/}).count(),1);
   assert.equal(await sheet.getByRole('button',{name:'Add seat'}).count(),1);

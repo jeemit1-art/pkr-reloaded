@@ -473,17 +473,20 @@ async function test(){
        // Approved game chrome: six viewport checks without touching real games.
        const visual=await page.evaluate(async()=>{
          const outer=document.querySelector('#gameScreen');
-         const head=document.querySelector('.v5-host-title[data-pkr-v5-owned="host-title"]');
-         const tabs=document.querySelector('.v5-host-tabs');
+         const head=document.querySelector('.pkr-approved-topbar');
          const bank=document.getElementById('bankBar');
          const dock=document.querySelector('.pkr-approved-game-dock');
          const table=document.getElementById('tableFelt');
          const chips=bank?.querySelector('.bank-icon img');
+         const legacyTableRestored=!outer?.querySelector('.v5-host-title,.v5-host-tabs,.v5-host-felt-copy,.v5-live-console,.v5-live-controls');
+         const bankQuick=bank?.querySelector('#bbBankQuick');
+         const amountRange=document.createRange();if(bankQuick)amountRange.selectNodeContents(bankQuick);
+         const amountLines=bankQuick?new Set([...amountRange.getClientRects()].map(r=>Math.round(r.top))).size:0;
          if(chips instanceof HTMLImageElement)await chips.decode().catch(()=>{});
          const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
          return {
-           viewport:innerWidth,height:innerHeight,
-           root:outer?bounds(outer):null,head:head?bounds(head):null,tabs:tabs?bounds(tabs):null,tabLabels:tabs?[...tabs.querySelectorAll('button')].map(b=>b.textContent.trim()):[],
+           viewport:innerWidth,height:innerHeight,legacyTableRestored,amountLines,
+           root:outer?bounds(outer):null,head:head?bounds(head):null,
            bank:bank?bounds(bank):null,dock:dock?bounds(dock):null,
            table:table?bounds(table):null,
            chipsLoaded:chips instanceof HTMLImageElement&&chips.complete&&chips.naturalWidth>0,
@@ -492,15 +495,16 @@ async function test(){
            footerControls:[...document.querySelectorAll('.pkr-approved-game-dock .game-tab')].map(el=>el.id),
          };
        });
-       if(!visual.head||!visual.tabs||!visual.bank||!visual.dock||!visual.table)
+       if(!visual.legacyTableRestored)errors.push(size.name+' gameplay contains retired V5 presentation');
+       if(size.width>=1200&&visual.amountLines>1)errors.push(size.name+' bank balance wraps on desktop: '+JSON.stringify(visual));
+       if(!visual.head||!visual.bank||!visual.dock||!visual.table)
          errors.push(size.name+' missing approved game header/bank/dock/table');
        else{
-         for(const [name,rect] of [['header',visual.head],['tabs',visual.tabs],['bank',visual.bank],['dock',visual.dock]]){
+         for(const [name,rect] of [['header',visual.head],['bank',visual.bank],['dock',visual.dock]]){
            if(rect.left < -1 || rect.right > size.width+1)
              errors.push(size.name+' gameplay '+name+' clipped: '+JSON.stringify(rect));
          }
-         if(JSON.stringify(visual.tabLabels)!==JSON.stringify(['Table','Players','Activity','Devices']))errors.push(size.name+' missing actual V5 live table sections');
-         if(visual.head.bottom>visual.tabs.top+2||visual.tabs.bottom>visual.bank.top+2||visual.bank.bottom>visual.dock.top)
+         if(visual.head.bottom>visual.bank.top+2||visual.bank.bottom>visual.dock.top)
            errors.push(size.name+' gameplay chrome overlaps: '+JSON.stringify(visual));
          if(visual.theme.toLowerCase()!=='#4ade9a')errors.push(size.name+' gameplay chrome Chip Club win accent mismatch: '+visual.theme);
          if(!visual.chipsLoaded)errors.push(size.name+' real poker chips asset not loaded in bank summary');
@@ -839,7 +843,7 @@ async function test(){
        if(liveCanvas.body!=='rgb(8, 19, 36)'||liveCanvas.image!=='none')
          errors.push(size.name+' live-game page canvas changed: '+JSON.stringify(liveCanvas));
        const chrome=await page.locator('#gameScreen .topbar').evaluate(node=>getComputedStyle(node).backgroundColor);
-       if(chrome!=='rgb(11, 13, 20)')errors.push(size.name+' live table title must use the approved V5 canvas: '+chrome);
+       if(chrome!=='rgb(8, 19, 36)')errors.push(size.name+' live table header should use the approved Power Play navy surface: '+chrome);
        const share=page.locator('#gameScreen #publishBtn');
        if(!await share.isVisible())errors.push(size.name+' live game Share action is hidden');
        const shareColour=await share.evaluate(el=>getComputedStyle(el).color);
@@ -971,15 +975,16 @@ async function test(){
        await nav.getByRole('button',{name:'Players',exact:true}).click();
        await page.locator('[data-testid="private-club-players"]').waitFor({state:'visible'});
        if(size.width<=740){
+        await page.getByTestId('member-roster').waitFor({state:'visible'});
         const playerHero=await page.locator('[data-testid="private-club-players"]').evaluate(stage=>{
-         const title=stage.querySelector('h1'),count=stage.querySelector('[data-pkr-members-count]');
+         const title=stage.querySelector('h1'),roster=document.querySelector('[data-testid="member-roster"]'),count=roster?.querySelector('[data-pkr-members-count]');
          const r=stage.getBoundingClientRect();
          return {height:r.height,width:r.width,titleWidth:title?.getBoundingClientRect().width,
           titleRight:title?.getBoundingClientRect().right,stageRight:r.right,
-          title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent};
+          title:title?.textContent,fontSize:parseFloat(getComputedStyle(title).fontSize),memberCount:count?.textContent,rows:roster?.querySelectorAll('[data-pkr-member-row]').length};
         });
         if(!playerHero||playerHero.height>350||playerHero.width<220||
-           !playerHero.memberCount?.includes('club members')||playerHero.title!=='Players'||playerHero.fontSize<(size.width<=360?28:29)||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
+           !playerHero.memberCount?.match(/^\d+ profiles\b/)||Number.parseInt(playerHero.memberCount,10)!==playerHero.rows||playerHero.title!=='Players'||playerHero.fontSize<(size.width<=360?28:29)||playerHero.fontSize>48.1||playerHero.titleRight>playerHero.stageRight+3)
           errors.push(size.name+' Approved PKR Player hero collapsed: '+JSON.stringify(playerHero));
        }
 

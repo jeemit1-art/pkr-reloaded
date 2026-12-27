@@ -82,6 +82,11 @@ const cases=[];
      await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});
      await page.locator('.pkr-payment-balance-panel').waitFor();await page.locator('.pkr-payment-record-panel').waitFor();
      await page.locator('.pkr-gn-payment-search-tools').waitFor();await fits('.pkr-payment-balance-panel');await fits('.pkr-payment-record-panel');
+     assert.equal(await page.getByRole('button',{name:'Reconciliation',exact:true}).count(),1,'One reconciliation entry on overview');
+     assert.equal(await page.getByRole('button',{name:'Reconcile',exact:true}).count(),0,'No duplicate reconciliation button');
+     const recordLayout=await page.locator('[data-pkr-v5-owned="payment-records"]').evaluate(el=>{const h=el.querySelector('.pkr-gn-payment-list-heading'),s=el.querySelector('.pkr-gn-payment-search-tools');return {headingBeforeSearch:h.getBoundingClientRect().bottom<=s.getBoundingClientRect().top+1,headingBackground:getComputedStyle(h).backgroundColor,overflow:el.scrollWidth>el.clientWidth+2};});
+     assert(recordLayout.headingBeforeSearch&&!recordLayout.overflow&&recordLayout.headingBackground==='rgba(0, 0, 0, 0)',JSON.stringify(recordLayout));
+     const utilities=page.locator('.v5-payment-tools-disclosure');assert.equal(await utilities.evaluate(el=>el.open),false,'Optional tools start collapsed');await utilities.locator('summary').click();assert(await utilities.getByRole('button',{name:'Ledger & tools',exact:true}).isVisible());await utilities.locator('summary').click();
      assert.equal(await page.locator('.pkr-no-payments-hero').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','Payments heading must sit directly on the page');
      const scope=page.getByRole('group',{name:'Payment view'});assert.equal(await scope.count(),role==='host'?1:0);
      if(role==='host'){await scope.getByRole('button',{name:'Club payments',exact:true}).click();await scope.locator('button[aria-pressed="true"]').filter({hasText:'Club'}).waitFor()}
