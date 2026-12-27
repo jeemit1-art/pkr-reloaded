@@ -8,7 +8,7 @@ const active='.active,.is-active,[aria-current="page"],[aria-pressed="true"],[ar
 const results=[];
 const cases=[
  {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Overview','Standings','History','Insights'],strict:4}]},
- {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-ed-game-navigation',labels:['Sessions','History','RSVPs','Calendar'],strict:4}]},
+ {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-ed-game-navigation',labels:['Overview','RSVPs','Calendar','Hosting tools']}]},
  {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'[aria-label="Members quick actions"]',labels:['Directory','Invitations','Approvals']},{selector:'[aria-label="Filter members by role"]',labels:['All','Admins','Players']}]},
  {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.hub-scope',host:true,labels:['My payments','Club payments'],strict:2},{selector:'.hub-tabs',labels:['Outstanding','Confirmations','History','Reconciliation']}]},
 ];
@@ -42,6 +42,7 @@ try{
      await nav.waitFor({state:'visible'});
      const options=nav.locator(':scope > :is(button,a)');
      const count=await options.count();if(g.strict)assert.equal(count,g.strict);
+     if(c.name==='Games')assert.equal(count,role==='host'?4:3,'Hosting tools are host-only; History is opened from the Overview records');
      if(c.name==='Payments'&&g.selector==='.hub-tabs')assert.equal(count,role==='host'?4:3,'Only club managers can access reconciliation');
      assert(count>0,'Empty tab group '+g.selector);
      async function check(){
@@ -71,10 +72,10 @@ try{
       }
      }
      await check();
-     const labels=c.name==='Payments'&&g.selector==='.hub-tabs'&&role==='member'?g.labels.filter(name=>name!=='Reconciliation'):g.labels;
+     const labels=c.name==='Games'&&role!=='host'?g.labels.filter(name=>name!=='Hosting tools'):c.name==='Payments'&&g.selector==='.hub-tabs'&&role==='member'?g.labels.filter(name=>name!=='Reconciliation'):g.labels;
      const selectors=labels?labels.map(name=>options.filter({hasText:name}).first()):Array.from({length:count},(_,i)=>options.nth(i));
      for(const option of selectors){
-      if(c.name==='Payments'){await option.waitFor({state:'visible'});assert(await option.isEnabled(),'Payment tab must be operable');}
+      if(c.name==='Payments'||c.name==='Games'){await option.waitFor({state:'visible'});assert(await option.isEnabled(),c.name+' tab must be operable');}
       else if(!await option.isVisible()||!await option.isEnabled())continue;
       const caption=(await option.innerText()).trim();
       await option.click();
@@ -89,6 +90,14 @@ try{
       await check();
       if(c.name==='Payments'&&g.selector==='.hub-scope'&&caption==='Club payments')await page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'Reconciliation',exact:true}).waitFor();
       if(c.name==='Payments'&&g.selector==='.hub-tabs'&&caption==='Reconciliation')await page.locator('.hub-reconciliation').waitFor();
+     }
+     if(c.name==='Games'){
+      await page.goto(BASE+c.path,{waitUntil:'domcontentloaded'});
+      await page.getByRole('button',{name:'View game history',exact:true}).click();
+      await page.getByTestId('games-history-workspace').waitFor();
+      await nav.getByRole('button',{name:'History',exact:true}).waitFor({state:'visible'});
+      assert.equal(await nav.getByRole('button',{name:'History',exact:true}).getAttribute('aria-current'),'page');
+      await check();
      }
      if(g.back){await options.filter({hasText:g.back}).first().click();await page.locator('.pkr-gn-payment-filters').waitFor();}
     }

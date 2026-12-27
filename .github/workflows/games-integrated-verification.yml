@@ -8,7 +8,7 @@ permissions:
 jobs:
   web-game-hub:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       VERCEL_ENV: preview
       NEXT_PUBLIC_PKR_ENV: staging
@@ -61,7 +61,7 @@ jobs:
         working-directory: frontend
         run: |
           failed=0
-          for suite in game-hub-browser v5-game-details game-night-polish viewport-smoke scheduled-game-start-browser seat-table-experience unified-invitations-browser member-access-guidance shared-dashboard-layout-browser v5-account-and-notifications single-header-responsive app-release-updates commercial-journey-browser powerplay-v5-browser room-member-profiles light-appearance-audit; do
+          for suite in game-hub-browser v5-game-details game-night-polish viewport-smoke scheduled-game-start-browser seat-table-experience unified-invitations-browser member-access-guidance shared-dashboard-layout-browser v5-account-and-notifications single-header-responsive app-release-updates commercial-journey-browser powerplay-v5-browser room-member-profiles light-appearance-audit payments-redesign-browser unified-player-access tab-contrast games-archive editorial-games-browser app-experience; do
             echo "::group::$suite"
             if ! bash scripts/ci-playwright.sh run "tests/$suite.cjs"; then
               echo "::error::Browser suite failed: $suite"
