@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {inviteQr} from '../src/invitation-qr.ts';
+import {inviteQr} from '../src/lib/invitation-qr.ts';
 const digest=s=>createHash('sha256').update(inviteQr(s).map(r=>r.map(Number).join('')).join('')).digest('hex');
 test('QR matches independently generated Model 2 v8-L reference matrices',()=>{
  assert.equal(digest('https://staging.mypkr.app/invitations/accept/'+'abcdef0123456789'.repeat(4)),'e064b00e94d8891b673e3043b988e3fb7e862a30d9c92feaa6b3192d7e21223c');
