@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "operation": "resume_existing_staging_frontend_and_policy",
+  "source": "9bb0699c9b97a644936b82ca0f7c47e97e588cc8",
+  "tree": "3039842ea66a3ccca16e28ad2519ac5fbfa877c4",
+  "build_run": "52140988342",
+  "build_artifact": "17989306364",
+  "build_digest": "640e277dedf2d82c523b0c4dcb0de7056e6f0c69b73ae6292434d21c317d5186",
+  "failed_run": "52140988350",
+  "failed_job": "161233150378",
+  "evidence_artifact": "17988034782",
+  "evidence_digest": "dfff38c3ebd84ae2e0a7ac1e77adce3c18d64f903dc6097b96a5d235997f8df5",
+  "deployed_api": {
+    "sha": "9bb0699c9b97a644936b82ca0f7c47e97e588cc8",
+    "deploymentId": "2d51a114-f213-4544-9b20-713b8efe56c7",
+    "versionId": "68caba67-a79c-43ce-ad1f-3fb0640a1f18"
+  },
+  "requires_environment_review": true,
+  "allow_production": false,
+  "allow_api_publish": false,
+  "allow_database_migration": false,
+  "allow_billing": false,
+  "allow_domain_changes": false,
+  "activate_invitations": true
+}
