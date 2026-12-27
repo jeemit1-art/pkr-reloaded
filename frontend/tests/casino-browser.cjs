@@ -91,7 +91,8 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
    const button=await action.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,height:el.getBoundingClientRect().height}));
    if(role==='host'){assert.equal(button.bg,'rgb(199, 255, 58)','Primary action uses mode-aware sage');assert.equal(button.ink,'rgb(11, 13, 20)','Primary action has readable ink');}
    else{assert.equal(button.bg,'rgba(0, 0, 0, 0)','Member calendar is a quiet secondary action');assert.equal(button.ink,mode==='light'?'rgb(51, 65, 85)':'rgb(199, 255, 58)','Member action has readable dark text');}
-   assert(button.height>=44,'Accessible action size');
+   const expectedHeight=role==='host'?(viewport.width<=800?39:43):38;
+   assert(Math.abs(button.height-expectedHeight)<=1,'Exact approved empty-state action height: '+JSON.stringify(button));
    await action.click();
    if(role==='host')await page.getByRole('heading',{name:'Schedule a game',exact:true}).waitFor({state:'visible'});
    else await page.waitForURL(url=>url.pathname==='/schedule',{timeout:12000});

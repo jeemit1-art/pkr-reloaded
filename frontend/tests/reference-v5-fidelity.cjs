@@ -31,12 +31,14 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
    const home=page.getByTestId(role==='host'?'private-club-host-home':'private-club-player-home');await home.waitFor();
    await home.getByRole('heading',{name:'Game night',exact:true}).waitFor();await home.locator('.v5-table-art').waitFor();
-   const nav=page.locator(width>=1100?'.v5-side nav':'.v5-bottomnav');await nav.waitFor();
+   const nav=page.locator(width>800?'.v5-side nav':'.v5-bottomnav');await nav.waitFor();
    for(const name of ['Home','Games','Players','Results','Payments'])assert(await nav.getByRole('button',{name,exact:true}).isVisible(),name+' missing');
-   const shell=await page.locator(width>=1100?'.v5-side':'.v5-mobile-topbar').evaluate(e=>({width:e.getBoundingClientRect().width,background:getComputedStyle(e).backgroundColor}));
+   const shell=await page.locator(width>800?'.v5-side':'.v5-mobile-topbar').evaluate(e=>({width:e.getBoundingClientRect().width,background:getComputedStyle(e).backgroundColor}));
    assert.equal(shell.background,theme==='dark'?'rgb(14, 20, 32)':'rgb(255, 255, 255)','Reference shell colour');
-   if(width>=1100){assert(Math.abs(shell.width-218)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');assert(Math.abs(top.x-218)<=2&&top.y>=-1&&top.y<=2&&Math.abs(top.x+top.width-width)<=3,'Reference top bar geometry');const h=await box('[data-workspace="'+(role==='host'?'host':'player')+'-home"] [data-pkr-workspace-heading]');assert(h.y>=top.y+top.height-2,'Reference desktop content must not sit behind header');}
-   const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>=1100);
+   if(width>800){const sideWidth=width>=1600?238:width<=1100?190:218;assert(Math.abs(shell.width-sideWidth)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');assert(Math.abs(top.x-sideWidth)<=2&&top.y>=-1&&top.y<=2&&Math.abs(top.x+top.width-width)<=3,'Reference top bar geometry');const h=await box('[data-workspace="'+(role==='host'?'host':'player')+'-home"] [data-pkr-workspace-heading]');assert(h.y>=top.y+top.height-2,'Reference desktop content must not sit behind header');}
+   const controls=await page.locator(width>800?'.v5-desktop-topbar':'.v5-mobile-topbar').evaluate(header=>{const bounds=header.getBoundingClientRect();return [...header.querySelectorAll('button,select')].filter(el=>el.getBoundingClientRect().width>0).map(el=>{const r=el.getBoundingClientRect();return {name:el.getAttribute('aria-label'),inside:r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1}})});
+   assert(controls.every(c=>c.inside),'Every actual header action must be inside its frame: '+JSON.stringify(controls));
+   const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>1100);
    if(await home.getAttribute('data-pkr-v5-owned')==='home'){
     const measure=await home.evaluate(e=>{const hero=e.querySelector('.hero'),heading=e.querySelector('.page-head');const box=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return {hero:box(hero),heading:box(heading),gap:parseFloat(getComputedStyle(e).rowGap),headActions:heading.querySelectorAll('button').length,sections:[...e.children].map(x=>x.className),owned:!!e.closest('[data-pkr-v5-owned]')};});
     assert.equal(measure.headActions,1,'Approved Home has one primary heading action');
@@ -57,7 +59,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    assert(await live.locator('.v5-session-art svg').isVisible());assert(await live.getByRole('button',{name:role==='host'?'Open live table':'Watch live',exact:true}).isVisible());
    assert.equal(await next.getByTestId('start-game-'+upcoming.id).count(),role==='host'?1:0);
    const gamesGeometry=await games.evaluate(root=>{const frame=root.closest('.v5-games-page-frame'),owned=root.querySelector('.v5-owned-games'),head=owned.querySelector('.page-head'),feature=owned.querySelector('.hero');const rect=e=>e.getBoundingClientRect();const fr=rect(frame),r=rect(owned),h=rect(head),a=rect(feature),style=getComputedStyle(frame);return {frame:{x:fr.x,width:fr.width},content:{x:r.x,width:r.width},heading:h.width,feature:a.width,padding:parseFloat(style.paddingLeft),headerCount:document.querySelectorAll('.pkr-app.pkr-event>.pkr-topbar').length,font:getComputedStyle(owned).fontFamily,overflow:document.documentElement.scrollWidth-innerWidth}});
-   const expectedFrame=Math.min(width-(width>=1100?218:0),1440),expectedContent=expectedFrame-2*(width<=800?19:35);
+   const expectedFrame=Math.min(width-(width<=800?0:width>=1600?238:width<=1100?190:218),1440),expectedContent=expectedFrame-2*(width<=360?14:width<=800?19:width<=1100?24:width>=1600?45:35);
    assert(Math.abs(gamesGeometry.frame.width-expectedFrame)<=3,'Approved Games frame width '+JSON.stringify(gamesGeometry));
    assert(Math.abs(gamesGeometry.content.width-expectedContent)<=3,'Approved Games content width '+JSON.stringify(gamesGeometry));
    assert(Math.abs(gamesGeometry.heading-gamesGeometry.content.width)<=2&&Math.abs(gamesGeometry.feature-gamesGeometry.content.width)<=2,'Heading and feature occupy the approved full width');

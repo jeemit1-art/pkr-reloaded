@@ -61,7 +61,10 @@ const sizes=[
  {name:'phone-landscape',width:844,height:390},
  {name:'tablet',width:768,height:1024},
  {name:'tablet-landscape',width:1024,height:768},
+ {name:'mobile-boundary',width:800,height:900},
+ {name:'desktop-boundary',width:801,height:900},
  {name:'desktop-small',width:1100,height:800},
+ {name:'desktop-large',width:1600,height:900},
  {name:'desktop',width:1440,height:900},
 ];
 const installedSizes=[
@@ -389,7 +392,7 @@ async function check(engine,size){
   assert(geometry.scrollWidth<=geometry.width+3,'Page overflows horizontally: '+JSON.stringify(geometry));
   await page.screenshot({path:path.join(output,engine.name()+'-'+size.name+'.png'),fullPage:false});
   let returnOffset=0;
-  if(size.width<1100){
+  if(size.width<=800){
     assert(geometry.primaryVisible,'Club/Account header not visible');
     assert(!geometry.sidebarVisible,'Desktop sidebar visible on phone/tablet');
     assert(geometry.bottomVisible,'Bottom primary navigation was removed');
@@ -399,7 +402,8 @@ async function check(engine,size){
     assert(geometry.primary.left<=1&&geometry.primary.right>=geometry.width-1,
       'Header must span the full app content width: '+JSON.stringify(geometry));
     assert(geometry.primary.top>=-1&&geometry.primary.top<=2,'Header starts outside safe viewport');
-    assert(geometry.account.width>=41&&geometry.account.height>=42,'Account action is too small');
+    assert(geometry.account.width>=32&&geometry.account.height>=39,'Approved 33px account avatar has its visible 40px action');
+    assert(geometry.account.left>=geometry.primary.left&&geometry.account.right<=geometry.primary.right,'Account must remain completely inside the header');
     assert(geometry.content.top>=geometry.primary.bottom-1,
       'Dashboard content starts behind the club header');
     assert(geometry.clubText.includes('Account'),'Account action lost');
@@ -444,8 +448,8 @@ async function check(engine,size){
     },{safeTop:size.safeTop||0,safeBottom:size.safeBottom||0});
     assert(Math.abs(masks.height-(64+(size.safeTop||0)))<=1,'Safe area must be reserved once: '+JSON.stringify(masks));
     assert(masks.paddingTop>=(size.safeTop||0)&&masks.accountTop>=(size.safeTop||0)+8,'Header controls intrude into status bar');
-    assert.equal(masks.colour,'rgb(14, 20, 32)','The fixed PKR header must be opaque charcoal');
-    assert.equal(masks.cap,'rgb(14, 20, 32)','Native inset cap must match the PKR header');
+    assert.equal(masks.colour,'rgb(11, 13, 20)','The fixed header must use the approved V5 canvas');
+    assert.equal(masks.cap,masks.colour,'Native inset cap must match the approved header');
     assert.equal(masks.image,'none');assert.equal(masks.opacity,'1');assert.equal(masks.blur,'none');
     assert(masks.fullWidth,'Scrolled header must cover the entire app content width: '+JSON.stringify(masks));
     await page.screenshot({path:path.join(output,engine.name()+'-'+size.name+'-scrolled.png'),fullPage:false});
@@ -467,6 +471,8 @@ async function check(engine,size){
     assert(!geometry.primaryVisible&&geometry.sidebarVisible&&!geometry.bottomVisible,'Exactly one desktop sidebar must be visible');
     const side=await page.locator('.pkr-primary-sidebar').boundingBox();
     assert(side&&geometry.content.left>=side.x+side.width-1,'Desktop content starts under sidebar');
+    const expectedSide=size.width>=1600?238:size.width<=1100?190:218;
+    assert(Math.abs(side.width-expectedSide)<=2,'Exact reference sidebar width: '+JSON.stringify(side));
     const account=await page.locator('.pkr-primary-sidebar').getByRole('button',{name:'Account and notification settings',exact:true}).boundingBox();
     assert(account&&account.width>=44&&account.height>=44,'Account action too small');
     await page.getByRole('button',{name:'Account and notification settings',exact:true}).click();

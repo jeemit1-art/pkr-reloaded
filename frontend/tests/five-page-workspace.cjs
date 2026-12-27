@@ -90,7 +90,7 @@ const failures=[];const metrics=[];
      if(image.left< -2||image.right>width+2)issues.push('Wordmark badge overflow');
     }
     if(m.navMarks!==1)issues.push('Expected one visible Clubhouse navigation wordmark, got '+m.navMarks);
-    if(!m.header||m.header.left< -2||(width<1100?Math.abs(m.header.width-width)>3:m.header.width<160||m.header.width>320))issues.push('Responsive navigation width mismatch');
+    if(!m.header||m.header.left< -2||(width<=800?Math.abs(m.header.width-width)>3:m.header.width<160||m.header.width>320))issues.push('Responsive navigation width mismatch');
     if(!m.brand||m.brand.width<80||m.brand.height<30||m.brand.left< -2||m.brand.right>width+2)issues.push('Clubhouse wordmark clipped or undersized');
     if(!m.brandLoaded||!m.brandRatio||Math.abs(m.brand.width/m.brand.height-m.brandRatio)>.16)issues.push('Original wordmark missing or distorted '+JSON.stringify({box:m.brand,intrinsicRatio:m.brandRatio,loaded:m.brandLoaded}));
     if(errors.length)issues.push('page error '+errors.slice(0,1).join());

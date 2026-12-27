@@ -30,7 +30,7 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  const identity=useRef<string|null>(null);
  useEffect(()=>{
   if(placement!=='floating')return;
-  const media=window.matchMedia('(min-width: 1100px)');
+  const media=window.matchMedia('(min-width: 801px)');
   const place=()=>setHeaderTarget(document.querySelector<HTMLElement>(media.matches?'[data-pkr-inbox-slot="desktop"]':'[data-pkr-inbox-slot="mobile"]'));
   place();media.addEventListener('change',place);return()=>media.removeEventListener('change',place);
  },[placement]);
@@ -87,7 +87,7 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  if(placement!=='page'){
   if(!available||!signedIn||!headerTarget)return null;
   return createPortal(<button type="button" className="v5-shell-inbox" data-pkr-v5-owned="inbox-button" data-testid="pkr-notification-centre" aria-label={'Notifications'+(unread?' ('+unread+' unread)':'')} onClick={()=>router.push('/account/notifications')}>
-   <PkrGlyph name="bell" size={19}/>{unread>0&&<b>{unread>99?'99+':unread}</b>}
+   <PkrGlyph name="bell" size={19}/>{unread>0&&<span className="v5-notification-dot" aria-hidden="true"/>}
   </button>,headerTarget);
  }
  return <main className="pkr-primary-page v5-notifications-frame" data-pkr-v5-owned="notifications-frame"><div className="v5-owned-inbox" data-pkr-v5-owned="notification-inbox" data-testid="pkr-notification-centre">

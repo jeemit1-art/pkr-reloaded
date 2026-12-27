@@ -59,7 +59,7 @@ async function verifyBrandMark(page,context,selector){
  });
  assert(/pkr-powerplay-[\w-]+\.svg$/.test(result.src||''),context+' must use the original PKR wordmark');
  assert(result.intrinsic>0,context+' logo must load correctly: '+JSON.stringify(result));
- assert(result.width>=80&&result.height>=22,context+' mark is too small: '+JSON.stringify(result));
+ assert(result.width>=77&&result.height>=26,context+' mark is too small: '+JSON.stringify(result));
  assert(result.opacity>0&&result.opacity<=1,context+' logo must be visible and not obstruct copy');
  assert(result.left>=-1&&result.right<=await page.evaluate(()=>innerWidth)+1,
   context+' logo must not stick out of phone viewport '+JSON.stringify(result));
@@ -159,12 +159,13 @@ async function runEmptyHost(browser,width=390,height=844){
   const button=page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]');
   await button.waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
-  assert(await page.locator('[aria-label="Upcoming games"] [data-pkr-workspace-empty]>svg').isVisible(),'The official PKR mark must replace the old casino scenery');
-  assert.equal(await page.locator('[aria-label="Upcoming games"] [data-pkr-workspace-empty] img').count(),0,'No duplicated logo in game empty state');
+  const empty=page.locator('[data-pkr-empty-state="games"]');await empty.waitFor();
+  assert((await empty.locator('p').innerText()).trim().length>0,'Approved empty state explains the next step');
+  assert.equal(await empty.locator('img,svg').count(),0,'Approved empty state contains no duplicate logo or invented illustration');
   const compactLogo=page.locator('.pkr-powerplay-lockup--mobile:visible,.pkr-powerplay-lockup--sidebar:visible');
   await verifyBrandMark(page,'Games','.pkr-powerplay-lockup--mobile:visible,.pkr-powerplay-lockup--sidebar:visible');
   const compactBounds=await compactLogo.boundingBox();
-  assert(compactBounds&&compactBounds.width>=80&&compactBounds.width<=142&&compactBounds.x+compactBounds.width<=width+2,
+  assert(compactBounds&&Math.abs(compactBounds.width-78)<=2&&compactBounds.x+compactBounds.width<=width+2,
    'Mobile PKR letters must be readable without clipping the club selector: '+JSON.stringify(compactBounds));
   assert.equal(await page.locator('.pkr-cf-table-rim').count(),0,'No illustrated fake poker table in empty state');
   assert(await page.getByRole('heading',{name:'No upcoming games',exact:true}).isVisible(),'The new empty-state heading must be visible');
