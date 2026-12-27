@@ -114,6 +114,20 @@ export default function RoomDashboardDual({
 
 
   useEffect(()=>{
+    let mounted=true;
+    setGameDetail(null);setGameError(false);
+    if(!featured)return;
+    const refresh=async()=>{
+      try{const result=await api.games.get(featured.id);
+        if(mounted){setGameDetail(result);setGameError(false);}}
+      catch{if(mounted){setGameDetail(null);setGameError(true);}}
+    };
+    void refresh();
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},30000);
+    return()=>{mounted=false;clearInterval(timer)};
+  },[featured?.id,refreshKey]);
+
+  useEffect(()=>{
     let mounted=true;setLedger(null);setLedgerError(false);
     const refresh=()=>loadRoomTransfers(room.id).then(x=>{if(mounted){setLedger(x);setLedgerError(false);}})
       .catch(()=>{if(mounted){setLedger(null);setLedgerError(true);}});
