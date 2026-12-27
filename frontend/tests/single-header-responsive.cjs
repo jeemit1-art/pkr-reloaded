@@ -328,9 +328,12 @@ async function check(engine,size){
   await page.route('**/*.workers.dev/**',async route=>{
    const url=new URL(route.request().url()),method=route.request().method();
    if(url.origin!==API){problems.push('Unexpected Worker origin');await route.abort();return;}
-   const data=fixtures(url,method,!!size.containedScenario),bad=!!data.error;
+   // Exercise the responsive account header against the supported disabled
+   // invitation service, retaining strict errors for all unknown requests.
+   const invitationUnavailable=method==='GET'&&url.pathname==='/invitations/v1/capabilities';
+   const data=invitationUnavailable?{error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'}:fixtures(url,method,!!size.containedScenario),bad=!invitationUnavailable&&!!data.error;
    if(bad)problems.push(data.error);
-   await route.fulfill({status:bad?404:200,contentType:'application/json',
+   await route.fulfill({status:invitationUnavailable?503:bad?404:200,contentType:'application/json',
      headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true',
        'access-control-allow-headers':'Content-Type,Authorization',
        'access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS'},

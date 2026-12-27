@@ -840,8 +840,11 @@ async function run(){
    // Only this exact presentation script is expected; every other origin stays blocked.
    if(request.method()==='GET'&&request.resourceType()==='script'&&url.href===QR_LIBRARY)return route.abort('blockedbyclient');
    if(url.origin!==API){unexpected.push('Blocked unexpected external origin: '+url.origin);return route.abort();}
-   try{const response=fixture(state,url,request.method(),request.postData());
-    await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(response)});
+   // This suite covers the original invitation fallback with the new service
+   // disabled. Its enabled path is verified by unified-invitations-browser.cjs.
+   const invitationUnavailable=request.method()==='GET'&&(url.pathname==='/invitations/v1/capabilities'||url.pathname==='/invitations/v1/clubs/'+room.id);
+   try{const response=invitationUnavailable?{error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'}:fixture(state,url,request.method(),request.postData());
+    await route.fulfill({status:invitationUnavailable?503:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(response)});
    }catch(error){unexpected.push(error.message);await route.abort();}
   });
   const page=await context.newPage();page.setDefaultTimeout(20000);observeFixtureApi(page);
