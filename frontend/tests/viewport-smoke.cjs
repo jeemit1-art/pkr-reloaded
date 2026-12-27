@@ -843,7 +843,7 @@ async function test(){
        if(liveCanvas.body!=='rgb(8, 19, 36)'||liveCanvas.image!=='none')
          errors.push(size.name+' live-game page canvas changed: '+JSON.stringify(liveCanvas));
        const chrome=await page.locator('#gameScreen .topbar').evaluate(node=>getComputedStyle(node).backgroundColor);
-       if(chrome!=='rgb(11, 13, 20)')errors.push(size.name+' live table title must use the approved V5 canvas: '+chrome);
+       if(chrome!=='rgb(8, 19, 36)')errors.push(size.name+' live table header should use the approved Power Play navy surface: '+chrome);
        const share=page.locator('#gameScreen #publishBtn');
        if(!await share.isVisible())errors.push(size.name+' live game Share action is hidden');
        const shareColour=await share.evaluate(el=>getComputedStyle(el).color);
