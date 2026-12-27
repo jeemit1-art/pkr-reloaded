@@ -133,7 +133,7 @@ export function installPageScrollController(initialPathname:string){
       // A deliberate navigation, hash target, history traversal or modal wins.
       if(restoreFocus){
         const focused=document.activeElement;
-        if(focused instanceof HTMLElement&&focused.matches('button,a,input,select,textarea,[tabindex]')&&!focused.closest('dialog,.pkr-primary-mobile-utility,.pkr-universal-bottom-nav')&&!document.querySelector('dialog[open]')){
+        if(typeof HTMLElement!=='undefined'&&focused instanceof HTMLElement&&focused.matches('button,a,input,select,textarea,[tabindex]')&&!focused.closest('dialog,.pkr-primary-mobile-utility,.pkr-universal-bottom-nav')&&!document.querySelector('dialog[open]')){
           const r=focused.getBoundingClientRect(),top=(header?.getBoundingClientRect().bottom||0)+12;
           const footer=document.querySelector<HTMLElement>('.pkr-universal-bottom-nav');
           const bottom=(footer?.getBoundingClientRect().top||window.innerHeight)-12;
