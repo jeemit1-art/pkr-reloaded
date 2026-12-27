@@ -16,6 +16,7 @@ import {
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
 import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action,openWebWorkspace,V5SectionTabs,V5SessionFeature,V5SavedGameList,V5Calendar,V5ClubPayments} from './src/NativeWorkspace';
+import {NativeMemberGameHub} from './src/NativeGameHub';
 import {verifyGames,savedDate} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
@@ -379,6 +380,7 @@ function Workspace(){
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
        {canManage?<><HostWorkspace key={'host:'+scope+':'+requestedGame+':'+(selectionScope.current===scope&&scheduleRequested)} room={room} memberId={me.id} initialGameId={requestedGame} initialSchedule={selectionScope.current===scope&&scheduleRequested} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/><Panel title="Advanced host settings"><Body>Use the existing browser console for advanced settings and settlement reviews.</Body><Action label="Open PKR host console ↗" secondary onPress={()=>void openWebWorkspace(room.id)}/></Panel></>:<>
         {loading?<ActivityIndicator color={palette.accentOnSurface}/>:game?<V5SessionFeature game={game} club={room.name} confirmed={board?.guests.filter(g=>g.status==='yes').length} disabled={busy} onOpen={()=>setGameView(game.status==='active'?'sessions':'rsvps')}/>:!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
+        {!!game&&!loading&&<NativeMemberGameHub key={'member-hub:'+scope+':'+game.id} gameId={game.id} roomId={room.id} viewerId={me.id} refreshKey={refreshKey} onRefresh={refresh} onRsvp={()=>setGameView('rsvps')}/>}
         <V5SavedGameList title="Upcoming sessions" games={currentSnapshot.games.filter(g=>['scheduled','lobby','active'].includes(g.status)&&g.id!==game?.id).sort(gameOrder)} disabled={busy} onSelect={id=>goGames('sessions',id)} empty="No other upcoming games."/>
         {game?.status==='active'&&<><LiveWorkspace key={scope+':'+game.id} roomId={room.id} gameId={game.id} memberId={me.id} refreshKey={refreshKey}/><GamePlanningWorkspace key={'live-planning:'+scope+':'+game.id} gameId={game.id} status={game.status} memberId={me.id} manager={false} refreshKey={refreshKey}/></>}
        </>}

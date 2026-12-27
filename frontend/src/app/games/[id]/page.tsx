@@ -11,10 +11,9 @@ import {useGameHostRole} from '@/lib/use-game-host-role';
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { api, fmtDate, fmt, fmtSign, type RsvpBoardData } from "@/lib/api";
-import {rsvpChoiceLabel} from '@/lib/rsvp-choices';
+import { api, fmt, fmtSign, type RsvpBoardData } from "@/lib/api";
 import {loadRecordDetail,type RecordDetail,type RecordRequest} from '@/lib/record-details';
-import {isUnfinishedGame,isLiveGame,gameStatusLabel} from '@/lib/game-status';
+import {isUnfinishedGame,gameStatusLabel} from '@/lib/game-status';
 
 export default function GamePage() {
   const params = useParams();
@@ -59,7 +58,6 @@ export default function GamePage() {
     return()=>{active=false};
   },[id,game?.id,game?.event_id]);
 
-  const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   useEffect(() => {
     let active=true;setLoading(true);setGame(null);setDetailView('overview');setAttendance(null);setLastChecked(null);setRefreshError('');setRefreshing(false);
@@ -179,16 +177,7 @@ export default function GamePage() {
   if (!game||game.id!==id) return null;
 
   const unfinished=isUnfinishedGame(game);
-  const live=isLiveGame(game);
-  const lobbyUrl   = `${appUrl}/games/${game.id}/rsvp`;
-  const resultsUrl = game.results_token ? `${appUrl}/games/results/${game.results_token}` : '';
-  const statusColor: any = {
-    scheduled:'var(--amber)', lobby:'var(--gold)',
-    active:'var(--green)', settled:'var(--green)', cancelled:'var(--red)'
-  };
-  const yesRsvps   = (game.rsvps||[]).filter((r:any)=>r.status==='yes');
-  const seated     = (game.players||[]).filter((p:any)=>p.buy_ins>0);
-  const cashedOut  = (game.players||[]).filter((p:any)=>p.cashout!=null);
+  const resultsUrl = game.results_token ? '/games/results/'+encodeURIComponent(game.results_token) : '';
   const recordedTotal=(field:'buy_in_total'|'cashout'|'net')=>{const rows=game.players||[];if(!rows.length||rows.some((p:any)=>!Number.isSafeInteger(p[field])))return null;const value=rows.reduce((n:number,p:any)=>n+p[field],0);return Number.isSafeInteger(value)?value:null;};
 
   const saved=game.status==='settled';
@@ -198,7 +187,7 @@ export default function GamePage() {
   const players=Array.isArray(game.players)?game.players:[];
   const confirmed=board?board.guests.filter(r=>r.status==='yes').length:null;
   const hubFinancials=hubTotals(players,saved);
-  const cash=game.format==='cash'||!game.format;
+  const cash=game.format==='cash';
   const dateText=new Date(game.scheduled_at*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'});
   const format=game.format==='cash'?'Cash game':game.format==='tournament'?'Tournament':game.format==='rebuy'?'Rebuy tournament':game.format==='freezeout'?'Freezeout':'Not recorded';
   const net=(amount:unknown)=>Number.isSafeInteger(amount)?fmtSign(amount as number):'—';

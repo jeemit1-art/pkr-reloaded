@@ -1039,7 +1039,7 @@ html[data-pkr-personal-theme=light] .v5-owned-game-detail .hub-status[data-state
 .v5-owned-game-detail .hub-share-preview label{display:grid;gap:6px;color:var(--muted);font-size:12px}
 .v5-owned-game-detail .hub-share-preview textarea{min-height:115px;resize:vertical;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;padding:12px}
 .v5-owned-game-detail .hub-share-preview a{text-decoration:none}
-.v5-owned-game-detail .hub-management{margin-top:25px;display:block;border-top:1px solid var(--line);padding-top:12px}
+.v5-owned-game-detail.hub-management{margin-top:25px;display:block;border-top:1px solid var(--line);padding-top:12px}
 .v5-owned-game-detail .hub-management summary,.v5-owned-game-detail.hub-management summary{min-height:44px;padding:12px 0;cursor:pointer;color:var(--muted);font-weight:650}
 .v5-owned-game-detail .hub-danger{color:#ff837d}
 html[data-pkr-personal-theme=light] .v5-owned-game-detail .hub-danger{color:#b92740}
