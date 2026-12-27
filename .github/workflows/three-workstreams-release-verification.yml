@@ -23,6 +23,8 @@ jobs:
       NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
       NEXT_TELEMETRY_DISABLED: '1'
       REVIEWED_BASE: '10da49e5bd2268373c30bb7b15e46f5117ea2faa'
+      REVIEWED_BUILD: 'aa1c8dbd2b4861906b39ad90c33306ae657bb2de'
+      REVIEWED_TREE: '6a1e993baa64bfd3d07cd4abbea0bfde379221fc'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -51,12 +53,18 @@ jobs:
           path: ${{ runner.temp }}/pkr-reviewed-games-build
       - name: Verify original reviewed build identity and restore exact application
         working-directory: frontend
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(cat "$RUNNER_TEMP/pkr-reviewed-games-build/source.sha")" = "$REVIEWED_BASE"
+          test "$(cat "$RUNNER_TEMP/pkr-reviewed-games-build/source.sha")" = "$REVIEWED_BUILD"
+          test "$(git rev-parse "$REVIEWED_BASE^{tree}")" = "$REVIEWED_TREE"
+          # The previous PR check built its synthetic merge commit. Only reuse
+          # that build after independently checking the complete Git tree.
+          test "$(gh api "repos/jeemit1-art/pkr-reloaded/git/commits/$REVIEWED_BUILD" --jq '.tree.sha')" = "$REVIEWED_TREE"
           (cd "$RUNNER_TEMP/pkr-reviewed-games-build" && sha256sum -c SHA256SUMS)
           tar -xzf "$RUNNER_TEMP/pkr-reviewed-games-build/build.tar.gz"
-          node -e 'const p=require("./public/release-proof.json");if(p.commit!==process.env.REVIEWED_BASE||p.environment!=="staging")throw Error("Wrong reviewed preview build")'
+          node -e 'const p=require("./public/release-proof.json");if(p.commit!==process.env.REVIEWED_BUILD||p.environment!=="staging")throw Error("Wrong reviewed preview build")'
       - name: Use version-matched browser test runner
         working-directory: frontend
         run: |
