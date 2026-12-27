@@ -3,7 +3,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {api,fmt,fmtDate,fmtSign,type Event,type EventMember,type Game,type GameDetail,
-  type LeaderboardEntry,type RoomDashboardLayout,type RoomPlayerProfile} from '@/lib/api';
+  type LeaderboardEntry,type RoomPlayerProfile} from '@/lib/api';
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
 import GameNightAssistant from '@/components/GameNightAssistant';
 import PrivateClubHostHome from '@/components/PrivateClubHostHome';

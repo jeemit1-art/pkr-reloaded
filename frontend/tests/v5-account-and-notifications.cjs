@@ -61,9 +61,9 @@ async function scenario(browser,role,theme,width,engine){
   assert.equal(await account.getByTestId('personal-appearance').count(),0);
   for(const button of await shared.getByRole('group',{name:'Poker room appearance choices'}).getByRole('button').all())assert.equal(await button.isEnabled(),role==='host');
   assert.equal(await account.getByRole('heading',{name:'Host administration',exact:true}).count(),role==='member'?0:1);await capture('club');
-  const bell=page.locator('[data-pkr-inbox-slot="'+(width>=1100?'desktop':'mobile')+'"] button');await bell.waitFor();
+  const bell=page.locator('[data-pkr-inbox-slot="'+(width>=801?'desktop':'mobile')+'"] button');await bell.waitFor();
   assert.equal(await page.locator('[data-pkr-v5-owned="inbox-button"]').count(),1);
-  const bellBox=await bell.boundingBox(),header=await page.locator(width>=1100?'.v5-desktop-topbar':'.v5-mobile-topbar').boundingBox();
+  const bellBox=await bell.boundingBox(),header=await page.locator(width>=801?'.v5-desktop-topbar':'.v5-mobile-topbar').boundingBox();
   assert(bellBox.x>=header.x&&bellBox.x+bellBox.width<=header.x+header.width&&bellBox.y>=header.y-1&&bellBox.y+bellBox.height<=header.y+header.height+1,'Inbox control must remain inside the real visible header');
   await nav.getByRole('button',{name:'Security & devices',exact:true}).click();await capture('security');await account.getByText('App updates & troubleshooting',{exact:true}).click();await account.getByTestId('app-version-settings').waitFor();await capture('security-advanced');
   await nav.getByRole('button',{name:'Subscription',exact:true}).click();await account.getByRole('heading',{name:'Subscription & entitlement'}).waitFor();await capture('subscription');

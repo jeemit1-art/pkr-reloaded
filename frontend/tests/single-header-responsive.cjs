@@ -186,7 +186,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
  await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(()=>document.body.scrollTop<=1);
- await page.getByRole('button',{name:'View poker clubs',exact:true}).click();
+ await page.getByTestId('account-redesign').getByRole('button',{name:'View poker clubs',exact:true}).click();
  await page.waitForURL(url=>url.pathname==='/dashboard'&&url.searchParams.get('home')==='full'&&url.hash==='#pkr-rooms');
  await page.getByTestId('player-dashboard').waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
