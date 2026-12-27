@@ -52,6 +52,8 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    assert(heroPaint.expected.startsWith('radial-gradient('),'Approved reference gradient must parse');
    assert.equal(heroPaint.actual,heroPaint.expected,'Reference Home hero paint '+JSON.stringify(heroPaint));
    if(role==='host')assert.equal(await home.locator('.v5-summary-strip>button').count(),4);
+   await page.getByRole('region',{name:'My invitations and guest games'}).waitFor();
+   assert((await box('.pkr-home-invitation-inbox')).y>=(await box('.v5-home-grid')).y+(await box('.v5-home-grid')).height-2,'Invitation inbox must not displace the approved Home hero');
    await snap('home');
    await page.goto(BASE+'/events/'+room.id+'?tab=games',{waitUntil:'domcontentloaded'});
    const games=page.getByTestId('private-club-games');await games.waitFor();
