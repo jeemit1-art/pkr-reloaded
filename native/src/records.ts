@@ -187,4 +187,4 @@ export function gameNeedsReview(game:Pick<SavedGame,'status'|'scheduled_at'>,now
 export function isCurrentGame(game:Pick<SavedGame,'status'|'scheduled_at'>,now=Math.floor(Date.now()/1000)){
  return ['scheduled','lobby','active'].includes(game.status)&&!gameNeedsReview(game,now);
 }
-export function upcomingGames(games:SavedGame[]){return games.filter(g=>isCurrentGame(g)).sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')||a.scheduled_at-b.scheduled_at);}
+export function upcomingGames(games:SavedGame[],now=Math.floor(Date.now()/1000)){return games.filter(g=>isCurrentGame(g,now)).sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')||a.scheduled_at-b.scheduled_at);}
