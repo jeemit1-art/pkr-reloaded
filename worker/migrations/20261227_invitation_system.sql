@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS pkr_invitations (
   CHECK((scope='club' AND audience<>'group') OR role='member'),
   CHECK((audience='group' AND max_uses BETWEEN 1 AND 50) OR (audience<>'group' AND max_uses=1)),
   CHECK((audience='account' AND recipient_id IS NOT NULL) OR (audience='email' AND recipient_email IS NOT NULL)
-     OR (audience='phone' AND recipient_phone_cipher IS NOT NULL) OR audience='group')
+     OR (audience='phone' AND recipient_phone_cipher IS NOT NULL AND recipient_phone_lookup IS NOT NULL) OR audience='group')
 );
 CREATE INDEX IF NOT EXISTS idx_pkr_invites_club ON pkr_invitations(event_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pkr_invites_game ON pkr_invitations(game_id,expires_at);
@@ -85,11 +85,11 @@ CREATE TABLE IF NOT EXISTS pkr_invitation_phone_claims (
 CREATE TRIGGER IF NOT EXISTS pkr_phone_request_guard BEFORE INSERT ON pkr_invitation_phone_claims
 WHEN NEW.status<>'pending' OR NOT EXISTS(
  SELECT 1 FROM pkr_invitations i JOIN events e ON e.id=i.event_id
- WHERE i.id=NEW.invitation_id AND i.audience='phone' AND i.revoked_at IS NULL AND i.expires_at>unixepoch()
+ WHERE i.id=NEW.invitation_id AND i.audience='phone' AND i.recipient_phone_lookup=NEW.phone_lookup AND i.revoked_at IS NULL AND i.expires_at>unixepoch()
  AND e.status='active' AND (i.game_id IS NULL OR EXISTS(SELECT 1 FROM games g WHERE g.id=i.game_id AND g.event_id=i.event_id AND g.status IN ('scheduled','lobby')))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims c WHERE c.invitation_id=i.id AND c.status IN ('pending','accepted'))
  AND ((NEW.recovery=1 AND i.recipient_id=NEW.account_id AND EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%'))
- OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%')))
+ OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id)))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_phone_accounts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id<>NEW.account_id)
  AND NOT EXISTS(SELECT 1 FROM group_phone_contacts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id IS NOT NULL AND a.user_id<>NEW.account_id)
 )
@@ -105,7 +105,7 @@ WHEN OLD.status<>NEW.status AND (
  AND (i.game_id IS NULL OR EXISTS(SELECT 1 FROM games g WHERE g.id=i.game_id AND g.event_id=i.event_id AND g.status IN ('scheduled','lobby')))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims c WHERE c.invitation_id=i.id AND c.status IN ('pending','accepted'))
  AND ((NEW.recovery=1 AND i.recipient_id=NEW.account_id AND EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%'))
- OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id AND u.email='' AND u.google_sub LIKE 'approval:%')))
+ OR (NEW.recovery=0 AND i.recipient_id IS NULL AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.account_id)))
  AND NOT EXISTS(SELECT 1 FROM pkr_invitation_phone_accounts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id<>NEW.account_id)
  AND NOT EXISTS(SELECT 1 FROM group_phone_contacts a WHERE a.event_id=i.event_id AND a.phone_lookup=NEW.phone_lookup AND a.user_id IS NOT NULL AND a.user_id<>NEW.account_id)
  )) OR NOT ((OLD.status='pending' AND NEW.status IN ('approved','declined')) OR (OLD.status='approved' AND NEW.status='completed'))
@@ -113,6 +113,8 @@ WHEN OLD.status<>NEW.status AND (
 BEGIN SELECT RAISE(ABORT,'Phone invitation decision unavailable'); END;
 -- Completion is one atomic D1 statement. A lost response cannot create a
 -- second account; recovery always uses the saved original account ID.
+CREATE TRIGGER IF NOT EXISTS pkr_phone_cleanup AFTER DELETE ON users
+BEGIN DELETE FROM pkr_invitation_phone_claims WHERE account_id=OLD.id; END;
 CREATE TRIGGER IF NOT EXISTS pkr_phone_complete AFTER UPDATE OF status ON pkr_invitation_phone_claims
 WHEN OLD.status='approved' AND NEW.status='completed'
 BEGIN

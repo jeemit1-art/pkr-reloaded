@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Alert,Linking,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
@@ -6,8 +6,14 @@ import {setSession,ensureApprovedDeviceSession,nativeEnvironment} from './api';
 import {Panel,Action} from './NativeWorkspace';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
-import {inviteApi,invitationToken,invitationQrUrl,scopeText,inviteDate,displayMoney,type InviteScope,type InviteAudience,type InviteCreate,type InvitationCentreData,type ShareInvite,type InvitationItem,type InviteClaim,type InvitePreview,type GuestGame,type GuestGameData,type Inbox} from './invitation-api';
+import {inviteApi,invitationToken,scopeText,inviteDate,displayMoney,type InviteScope,type InviteAudience,type InviteCreate,type InvitationCentreData,type ShareInvite,type InvitationItem,type InviteClaim,type InvitePreview,type GuestGame,type GuestGameData,type Inbox} from './invitation-api';
 
+import {inviteQr} from './invitation-qr';
+function NativeInviteQr({url}:{url:string}){
+ const matrix=useMemo(()=>{try{return inviteQr(url)}catch{return null}},[url]);
+ if(!matrix)return <Note>QR unavailable. Share or copy the link instead.</Note>;
+ return <View accessible accessibilityLabel="QR code for private PKR invitation" style={{backgroundColor:'#fff',padding:16,alignSelf:'center'}}>{matrix.map((row,y)=><View key={y} style={{flexDirection:'row',height:4}}>{row.map((dark,x)=><View key={x} style={{width:4,height:4,backgroundColor:dark?'#000':'#fff'}}/>)}</View>)}</View>;
+}
 const message=(e:unknown)=>e instanceof Error?e.message:'PKR could not confirm this request. Refresh and retry.';
 const useActions=()=>{
  const lock=useRef(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -22,12 +28,12 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
  const {s}=useThemeStyles(styles),a=useActions();
  const [data,setData]=useState<InvitationCentreData|null>(null),[scope,setScope]=useState<InviteScope>(initialGame?'game':'club'),[game,setGame]=useState(initialGame),[audience,setAudience]=useState<InviteAudience>('account');
  const [selected,setSelected]=useState<string[]>([]),[search,setSearch]=useState(''),[name,setName]=useState(''),[contact,setContact]=useState(''),[role,setRole]=useState<'member'|'cohost'>('member'),[limit,setLimit]=useState('10'),[hours,setHours]=useState(48),[filter,setFilter]=useState('all'),[shares,setShares]=useState<ShareInvite[]>([]);
- const retry=useRef<InviteCreate[]|null>(null),active=useRef(true);
+ const retry=useRef<InviteCreate[]|null>(null),active=useRef(true);const [qr,setQr]=useState('');
  const [match,setMatch]=useState(''),[matchUser,setMatchUser]=useState('');
  const refresh=useCallback(async()=>{try{const d=await inviteApi.centre(clubId);if(active.current)setData(d)}catch(e){if(active.current)a.setError(message(e))}},[clubId]);
  useEffect(()=>{active.current=true;void refresh();const t=setInterval(()=>{if(!a.lock.current)void refresh()},15000);return()=>{active.current=false;clearInterval(t)}},[refresh]);
  useEffect(()=>{if(initialGame){setScope('game');setGame(initialGame);setRole('member')}},[initialGame]);
- const reset=()=>{retry.current=null;setShares([]);a.setError('')};
+ const reset=()=>{retry.current=null;setShares([]);setQr('');a.setError('')};
  async function create(){await a.act(async()=>{
   const common={scope,game_id:scope==='club'?null:game,audience,role,expires_hours:hours};
   const specs=retry.current||(audience==='account'?selected.map(recipient_id=>({...common,recipient_id,request_id:Crypto.randomUUID()})):[{...common,recipient_name:name,email:audience==='email'?contact:undefined,phone:audience==='phone'?contact:undefined,max_uses:audience==='group'?Number(limit):1,request_id:Crypto.randomUUID()}]);
@@ -39,7 +45,7 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
   const token=invitationToken(r.url);if(!token)throw Error('Invitation belongs to another environment.');
   if(channel==='whatsapp'){if(!r.whatsapp_url?.startsWith('https://wa.me/'))throw Error('Invalid WhatsApp link.');await Linking.openURL(r.whatsapp_url)}
   else if(channel==='email')await Linking.openURL('mailto:'+encodeURIComponent(r.email||'')+'?subject='+encodeURIComponent('PKR invitation')+'&body='+encodeURIComponent(r.message||r.url))
-  else if(channel==='qr'){await Linking.openURL(invitationQrUrl(token));return}
+  else if(channel==='qr'){setQr(old=>old===r.url?'':r.url!);return}
   else await Share.share({message:r.message||r.url});
   await inviteApi.hostAction(clubId,r.invitation.id,'share').catch(()=>{});await refresh();a.setNotice('Share initiated. PKR cannot confirm message delivery.');
  })};
@@ -60,7 +66,7 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
   {audience==='account'?<><TextField label="Find player" value={search} onChange={setSearch}/><View style={s.wrap}><Action label="Select visible" secondary disabled={a.busy} onPress={()=>{reset();setSelected(members.slice(0,50).map(m=>m.id))}}/>{game&&scope!=='club'&&<Action label="Select no RSVP" secondary disabled={a.busy} onPress={()=>{reset();setSelected(members.filter(m=>!data.attendance.some(x=>x.game_id===game&&x.user_id===m.id)).slice(0,50).map(m=>m.id))}}/>}</View><Note>{selected.length} selected · up to 50</Note>{members.map(m=><Choice key={m.id} label={m.name+' · '+m.role} selected={selected.includes(m.id)} disabled={a.busy||selected.length>=50&&!selected.includes(m.id)} onPress={()=>{reset();setSelected(old=>old.includes(m.id)?old.filter(x=>x!==m.id):[...old,m.id])}}/>)}</>:audience==='group'?<TextField label="Maximum accepted players (1–50)" value={limit} onChange={v=>{reset();setLimit(v)}} keyboardType="number-pad" disabled={a.busy}/>:<><TextField label="Player name" value={name} onChange={v=>{reset();setName(v)}} disabled={a.busy}/><TextField label={audience==='email'?'Email address':'WhatsApp mobile'} value={contact} onChange={v=>{reset();setContact(v)}} keyboardType={audience==='email'?'email-address':'phone-pad'} disabled={a.busy}/></>}
   <Note>Expiry</Note><View style={s.wrap}>{[24,48,72,168].map(v=><Choice key={v} label={v+' hours'} selected={hours===v} disabled={a.busy} onPress={()=>{reset();setHours(v)}}/>)}</View>{scope==='club'&&audience!=='group'&&<View style={s.wrap}>{(['member','cohost'] as const).map(v=><Choice key={v} label={v==='member'?'Player':'Co-host (explicit)'} selected={role===v} disabled={a.busy} onPress={()=>{reset();setRole(v)}}/>)}</View>}
   <Action label={a.busy?'Checking…':retry.current?'Retry unconfirmed invitations':'Create invitation'} disabled={invalid} onPress={()=>void create()}/>
-  {shares.map((r,i)=>r.ok&&r.invitation&&r.url?<View key={r.invitation.id} style={s.row}><Text style={s.label}>{r.invitation.recipient||'Invitation ready'}</Text><Note>{r.message}</Note><View style={s.wrap}><Action label="WhatsApp" secondary disabled={a.busy} onPress={()=>void share(r,'whatsapp')}/><Action label="Email" secondary disabled={a.busy} onPress={()=>void share(r,'email')}/><Action label="Share / copy link" secondary disabled={a.busy} onPress={()=>void share(r,'share')}/><Action label="Show QR in browser" secondary disabled={a.busy} onPress={()=>void share(r,'qr')}/></View></View>:<ErrorNote key={r.request_id||i} error={r.error||'Not confirmed'}/>)}
+  {shares.map((r,i)=>r.ok&&r.invitation&&r.url?<View key={r.invitation.id} style={s.row}><Text style={s.label}>{r.invitation.recipient||'Invitation ready'}</Text><Note>{r.message}</Note><View style={s.wrap}><Action label="WhatsApp" secondary disabled={a.busy} onPress={()=>void share(r,'whatsapp')}/><Action label="Email" secondary disabled={a.busy} onPress={()=>void share(r,'email')}/><Action label="Share / copy link" secondary disabled={a.busy} onPress={()=>void share(r,'share')}/><Action label="QR code" secondary disabled={a.busy} onPress={()=>void share(r,'qr')}/></View>{qr===r.url&&<NativeInviteQr url={r.url}/>}</View>:<ErrorNote key={r.request_id||i} error={r.error||'Not confirmed'}/>)}
   <ErrorNote error={a.error} notice={a.notice}/>
  </Panel>
  <Panel title={'Approvals ('+pending.length+')'}><Note>Host approval is not automatic. Verify the recipient, account and requested access.</Note>{!pending.length?<Note>No approvals waiting.</Note>:pending.map(c=><View key={c.invitation_id+':'+c.user_id} style={s.row}><Text style={s.label}>{c.player}</Text><Note>{c.email||'Phone-based account'} · {scopeText(c.scope)} · intended for {c.recipient_name}</Note><View style={s.wrap}><Action label="Approve" disabled={a.busy} onPress={()=>decide(c.invitation_id,c.user_id,c.player,true)}/><Action label="Decline" secondary disabled={a.busy} onPress={()=>decide(c.invitation_id,c.user_id,c.player,false)}/></View></View>)}</Panel>
