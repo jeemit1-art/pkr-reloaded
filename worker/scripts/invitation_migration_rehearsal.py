@@ -33,7 +33,7 @@ def rehearse(db):
         require(after[REPLACED][0]=="trigger" and after[REPLACED]!=baseline[REPLACED],"Expected reviewed RSVP trigger replacement missing")
         new=set(after)-set(baseline)
         require(TABLES=={n for n in new if after[n][0]=="table"},"Unexpected invitation table inventory")
-        require(all(n.startswith(("pkr_invite","pkr_invitation","pkr_phone","idx_pkr_")) for n in new),"Unexpected migration object")
+        require(all(n in TABLES or n.startswith(("pkr_invite","pkr_invitation","pkr_phone","idx_pkr_")) for n in new),"Unexpected migration object")
         require(db.execute("SELECT id,enabled FROM pkr_invitation_policy").fetchall()==[(1,0)],"Migration must remain disabled")
         require(all(db.execute('SELECT count(*) FROM "'+name+'"').fetchone()[0]==0 for name in TABLES-{POLICY}),"Unexpected pre-existing invitation records")
         require_records_preserved(db,columns,before)
