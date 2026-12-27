@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, fmtDate, fmt, fmtSign, type RsvpBoardData } from "@/lib/api";
 import {rsvpChoiceLabel} from '@/lib/rsvp-choices';
+import {loadRecordDetail,type RecordDetail,type RecordRequest} from '@/lib/record-details';
 import {isUnfinishedGame,isLiveGame,gameStatusLabel} from '@/lib/game-status';
 
 export default function GamePage() {
@@ -19,7 +20,7 @@ export default function GamePage() {
   const id = (Array.isArray(params.id) ? params.id[0] : params.id) as string;
 
   const [game,    setGame]    = useState<any>(null);
-  const {isHost,roleError,retryRole}=useGameHostRole(game?.event_id);
+  const {isHost,roleError,retryRole,viewerId}=useGameHostRole(game?.id===id?game.event_id:undefined);
   const [loading, setLoading] = useState(true);
   const [confirm, setConfirm] = useState<'cancel'|'delete'|'unsettle'|null>(null);
   const [acting,  setActing]  = useState(false);
@@ -32,6 +33,10 @@ export default function GamePage() {
   const [attendance,setAttendance]=useState<RsvpBoardData|null>(null);
   const [attendanceError,setAttendanceError]=useState(false);
   const [attendanceRetry,setAttendanceRetry]=useState(0);
+  const [settlementRecords,setSettlementRecords]=useState<{scope:string;records:RecordDetail}|null>(null);
+  const [settlementRecordsError,setSettlementRecordsError]=useState('');
+  const [settlementRetry,setSettlementRetry]=useState(0);
+  const transferScope=game?.id===id&&viewerId?game.event_id+':'+id+':'+viewerId+':'+String(isHost):'';
 
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -68,6 +73,19 @@ export default function GamePage() {
     });
     return()=>{active=false};
   },[isHost,game?.status,game?.historical_import,id]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    setSettlementRecords(null);setSettlementRecordsError('');
+    if(!transferScope||detailView!=='settlements'||game?.status!=='settled'||!viewerId)return;
+    const request:RecordRequest={kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',roomId:game.event_id,gameIds:[id],...(isHost?{}:{playerId:viewerId})};
+    void loadRecordDetail(request,controller.signal).then(records=>{
+      if(!controller.signal.aborted)setSettlementRecords({scope:transferScope,records});
+    }).catch(error=>{
+      if(!controller.signal.aborted)setSettlementRecordsError(error instanceof Error?error.message:'Saved settlement records are unavailable.');
+    });
+    return()=>controller.abort();
+  },[transferScope,detailView,game?.status,settlementRetry]);
 
   async function sendSettlementNotifications(){
     if(sendingSettlement)return;
@@ -120,7 +138,7 @@ export default function GamePage() {
       <div className="display" style={{fontSize:48,color:'var(--gold)',opacity:0.6}}>PKR</div>
     </div>
   );
-  if (!game) return null;
+  if (!game||game.id!==id) return null;
 
   const unfinished=isUnfinishedGame(game);
   const live=isLiveGame(game);
@@ -181,10 +199,10 @@ export default function GamePage() {
             {record('Players',players.length,'Recorded attendance',{kind:'players',title:'All game players',gameId:id})}
             {record('Buy-ins',money(recordedTotal('buy_in_total')),'Recorded in',{kind:'players',title:'Recorded buy-ins',gameId:id,measure:'buyins'})}
             {record('Cash-outs',money(recordedTotal('cashout')),'Recorded out',{kind:'players',title:'Recorded cash-outs',gameId:id,measure:'cashouts'})}
-            {record('Bank variance',net(game.variance),Number.isSafeInteger(game.variance)?game.variance===0?'Reconciled':'Review required':'Not recorded',{kind:'players',title:'Recorded bank variance',gameId:id,measure:'bank'},Number.isSafeInteger(game.variance)?game.variance===0?'gain':'loss':'neutral')}
+            <button type="button" className="stat" onClick={()=>setDetailView('bank')}><span>Bank variance</span><strong data-tone={Number.isSafeInteger(game.variance)?game.variance===0?'gain':'loss':'neutral'}>{net(game.variance)}</strong><small>{Number.isSafeInteger(game.variance)?game.variance===0?'Reconciled':'Review required':'Not recorded'}</small></button>
           </>:<>
             {record('Format',format,'Game type',{kind:'game',title:'Saved game configuration',gameId:id})}
-            {record('Confirmed',scheduled?(confirmed===null?'—':confirmed+' / '+(knownSeats||'—')):yesRsvps.length,'Attendance records',{kind:'rsvps',title:'Confirmed RSVPs',gameId:id,filter:'yes'})}
+            {scheduled?<button type="button" className="stat" onClick={openRsvp}><span>Confirmed</span><strong>{confirmed===null?'—':confirmed+' / '+(knownSeats||'—')}</strong><small>Attendance records</small></button>:record('Confirmed',yesRsvps.length,'Attendance records',{kind:'rsvps',title:'Confirmed RSVPs',gameId:id,filter:'yes'})}
             {record('Seats',knownSeats||'—','Configured seats',{kind:'seats',title:'Table seats',gameId:id})}
             {record('Entry',Number.isSafeInteger(game.buy_in)&&game.buy_in>=0?fmt(game.buy_in):'—','Configured buy-in',{kind:'game',title:'Configured buy-in',gameId:id})}
           </>}
@@ -195,7 +213,7 @@ export default function GamePage() {
            </section>
            <section><header className="section-heading"><div><h2>Recorded game financials</h2><p>Underlying recorded amounts</p></div></header>
             <div className="v5-kv"><span>Total buy-ins</span><b>{money(recordedTotal('buy_in_total'))}</b><span>Cash-outs</span><b>{money(recordedTotal('cashout'))}</b><span>Combined net</span><b>{net(recordedTotal('net'))}</b><span>Recorded entries</span><b>{players.length&&players.every((p:any)=>Number.isSafeInteger(p.buy_ins))?players.reduce((n:number,p:any)=>n+p.buy_ins,0):'—'}</b><span>Game format</span><b>{format}</b><span>Duration</span><b>Not recorded here</b></div>
-            <div className="head-actions"><button className="btn primary" type="button" onClick={()=>setDetailView('bank')}><PkrGlyph name="wallet" size={17}/> Open buy-in records</button>{resultsUrl&&<button type="button" className="btn" onClick={()=>navigator.clipboard.writeText(resultsUrl).then(()=>alert('Results link copied!'))}><PkrGlyph name="copy" size={17}/> Copy Results Link</button>}</div>
+            <div className="head-actions"><button className="btn primary" type="button" onClick={()=>setDetailView('bank')}><PkrGlyph name="settle" size={17}/> Open buy-in records</button>{resultsUrl&&<button type="button" className="btn" onClick={()=>navigator.clipboard.writeText(resultsUrl).then(()=>alert('Results link copied!'))}><PkrGlyph name="copy" size={17}/> Copy Results Link</button>}</div>
             <p className="form-note">Missing saved amounts are not estimated. Payment status is separate from game results.</p>
            </section>
           </div>:<div className="v5-split">
@@ -208,9 +226,16 @@ export default function GamePage() {
          {!scheduled&&!saved&&players.length>0&&<section><header className="section-heading"><div><h2>Players</h2><p>{seated.length} bought in · {cashedOut.length} cashed out</p></div></header><div className="saved-results">{players.map((p:any,i:number)=><div key={i} className="result-row"><span className="result-rank">{p.seat_number??'—'}</span><span className="result-person"><span className="result-avatar">{(p.display_name||'?').charAt(0)}</span><span><strong>{p.display_name}</strong><small>{p.buy_ins} buy-ins</small></span></span><strong data-tone={tone(p.net)}>{net(p.net)}</strong></div>)}</div></section>}
         </>}
         {saved&&detailView==='bank'&&<section aria-label="Recorded player bank amounts"><header className="section-heading"><div><h2>Buy-ins and cash-outs</h2><p>Saved totals by player. Individual deposits are not inferred.</p></div></header><div className="v5-bank-head"><span>Player</span><span>Entries</span><span>Buy-ins</span><span>Cash-out</span><span>Net</span></div>{players.map((p:any,i:number)=><RecordMetric key={p.user_id+':'+i} bare className="v5-bank-row" request={openPlayer(p)}><span><strong>{p.display_name}</strong><small>Seat {p.seat_number??'—'}</small></span><span>{Number.isSafeInteger(p.buy_ins)?p.buy_ins:'—'}</span><span>{money(p.buy_in_total)}</span><span>{money(p.cashout)}</span><strong data-tone={tone(p.net)}>{net(p.net)}</strong></RecordMetric>)}{!players.length&&<p className="empty">No verified player records available.</p>}</section>}
-        {saved&&detailView==='settlements'&&<section aria-label="Settlement records"><header className="section-heading"><div><h2>Settlement records</h2><p>Review authorised saved transfer records for this game.</p></div></header><RecordMetric bare className="btn primary" request={{kind:'transfers',title:'Saved game transfers',roomId:game.event_id,gameIds:[id]}}>Open underlying transfers</RecordMetric><p className="form-note">A settled result is not proof that payments have been made.</p><button type="button" className="btn" onClick={()=>router.push('/payments?room='+encodeURIComponent(game.event_id))}>Open payment workspace</button></section>}
+        {saved&&detailView==='settlements'&&<section aria-label="Settlement records"><header className="section-heading"><div><h2>Settlement records</h2><p>{isHost?'Club transfers linked to this game':'Your authorised transfers for this game'}</p></div></header>
+          {!viewerId?<p role="status" className="empty">Verifying club access before displaying private settlement records.</p>:settlementRecordsError?<div role="alert" className="detail-notice">{settlementRecordsError}<button type="button" className="btn" onClick={()=>setSettlementRetry(n=>n+1)}>Retry</button></div>:settlementRecords?.scope===transferScope?<>
+            {settlementRecords.records.warning&&<p className="detail-notice" role="status">{settlementRecords.records.warning}</p>}
+            <div className="saved-transfer-list">{settlementRecords.records.rows.map((row,i)=><RecordMetric key={row.id+':'+i} bare className="saved-transfer-row" request={{kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',roomId:game.event_id,gameIds:[id],...(isHost?{}:{playerId:viewerId})}}><span><strong>{row.label}</strong><small>{row.detail}</small></span><strong data-tone={row.moneyTone==='positive'?'gain':row.moneyTone==='negative'?'loss':'neutral'}>{row.value||'—'}</strong><PkrGlyph name="chevron-right" size={16}/></RecordMetric>)}{!settlementRecords.records.rows.length&&<p className="empty">No visible transfer records for this game.</p>}</div>
+          </>:<p role="status" className="empty">Checking saved settlement records…</p>}
+          <p className="form-note">A settled result is not proof that payments have been made.</p>
+          <button type="button" className="btn" onClick={()=>router.push('/payments?room='+encodeURIComponent(game.event_id)+(isHost?'':'&paymentsScope=mine'))}>Open payment workspace</button>
+        </section>}
        </div>
-       {saved&&detailView==='activity'&&<GameRecap key={game.id} game={game} isHost={isHost} onShare={()=>setShowResultsShare(true)}/>}
+       {saved&&detailView==='activity'&&<GameRecap key={game.id} game={game} isHost={isHost} viewerId={viewerId} onShare={()=>setShowResultsShare(true)}/>}
        {saved&&detailView==='settlements'&&<>
         {isHost&&game.status==='settled'&&!game.historical_import&&(
           <section className="card" aria-label="Settlement notification centre"

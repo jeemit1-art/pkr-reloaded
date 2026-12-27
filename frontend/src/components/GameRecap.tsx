@@ -6,7 +6,7 @@ import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
 import GameChangeHistory from '@/components/GameChangeHistory';
 const date=(s:number)=>new Date(s*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
-export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:boolean;onShare:()=>void}){
+export default function GameRecap({game,isHost,onShare,viewerId}:{game:GameDetail;isHost:boolean;onShare:()=>void;viewerId?:string}){
  const totals=recap(game),[showActivity,setShowActivity]=useState(false),[showHands,setShowHands]=useState(false);
  const [hands,setHands]=useState<{id:string;hand_no:number;created_at:number;voided?:number}[]|null>(null),[handsError,setHandsError]=useState(''),[loading,setLoading]=useState(false);
  const [activityPage,setActivityPage]=useState(0);
@@ -32,7 +32,7 @@ export default function GameRecap({game,isHost,onShare}:{game:GameDetail;isHost:
   </div>
   <div className="pkr-smart-actions">
    <RecordMetric bare className="pkr-smart-button" request={{kind:'players',title:'Saved player results',gameId:game.id}}>Player results</RecordMetric>
-   {game.historical_import?<span className="pkr-smart-muted">Historical payment evidence unavailable</span>:<RecordMetric bare className="pkr-smart-button" request={{kind:'transfers',title:'Saved game transfers',gameId:game.id,roomId:game.event_id,gameIds:[game.id]}}>Settlement records{totals.transfers===null?'':' ('+totals.transfers+')'}</RecordMetric>}
+   {game.historical_import?<span className="pkr-smart-muted">Historical payment evidence unavailable</span>:(isHost||viewerId)?<RecordMetric bare className="pkr-smart-button" request={{kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',gameId:game.id,roomId:game.event_id,gameIds:[game.id],...(isHost?{}:{playerId:viewerId})}}>Settlement records{isHost&&totals.transfers!==null?' ('+totals.transfers+')':''}</RecordMetric>:<span className="pkr-smart-muted">Verifying settlement access</span>}
    <button type="button" className="pkr-smart-button" aria-expanded={showHands} onClick={()=>showHands?setShowHands(false):void loadHands()}>Hand records{handCount===undefined?'':' ('+handCount+')'}</button>
    <button type="button" className="pkr-smart-button" aria-expanded={showActivity} onClick={()=>setShowActivity(v=>!v)}>Recorded activity</button>
   </div>
