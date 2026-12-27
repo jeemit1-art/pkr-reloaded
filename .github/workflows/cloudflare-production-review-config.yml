@@ -47,9 +47,64 @@ jobs:
           node scripts/compile-cloudflare-production-review.cjs --verify-lock
           npm ci --no-audit --no-fund
           npm audit --audit-level=high --json > "$RUNNER_TEMP/pkr-production-review-audit.json"
+          # Exercise the production-target frontend only in the same disconnected
+          # namespace. No real API, browser account, credentials or provider calls.
+          cat > "$work/runtime-review.sh" <<'RUNTIME'
+          set -euo pipefail
+          out="$(dirname "$0")"
+          python3 scripts/verify-cloudflare-production-output.py .cloudflare/output/v1 "$GITHUB_SHA" "$PKR_SOURCE_TREE" > "$out/pre-runtime-output.json"
+          setsid npm run start:vinext -- --host 127.0.0.1 --port 3000 --strictPort > "$out/runtime.log" 2>&1 &
+          server=$!
+          cleanup() { kill -- "-$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl --noproxy '*' -fsS --connect-timeout 2 --max-time 5 http://127.0.0.1:3000/release-proof.json >/dev/null 2>&1; then ready=1; break; fi
+            kill -0 "$server" 2>/dev/null || break
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then tail -n 80 "$out/runtime.log" >&2; exit 1; fi
+          node - "$out/runtime-review.json" <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs');
+          const origin='http://127.0.0.1:3000';
+          const privateRoutes=['/dashboard','/games/launch-live/play','/games/launch-live/tv','/games/results/launch-results-0','/invite/launch-fictional-invite','/phone-invite/launch-fictional-invite','/mobile-login'];
+          const publicRoutes=['/','/pricing','/install','/account','/account/deletion','/support','/terms','/privacy','/responsible-use'];
+          const assets=['/app-version.json','/sw.js','/manifest.json','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
+          async function get(path,status=200) {
+            const response=await fetch(origin+path,{redirect:'manual',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000)});
+            assert.equal(response.status,status,'Unexpected local runtime status: '+path);
+            return response;
+          }
+          (async()=>{
+            assert.match(process.env.GITHUB_SHA,/^[a-f0-9]{40}$/);
+            assert.match(process.env.PKR_SOURCE_TREE,/^[a-f0-9]{40}$/);
+            const proof=await get('/release-proof.json');
+            assert.match(proof.headers.get('cache-control')||'',/no-store/);
+            assert.deepEqual(await proof.json(),{schema:1,commit:process.env.GITHUB_SHA,environment:'production',api_origin:'https://pkr-reloaded-worker.jeemit1.workers.dev'});
+            for(const path of [...publicRoutes,...privateRoutes]){
+              const response=await get(path);
+              assert.match(response.headers.get('content-type')||'',/text\/html/i,path);
+              if(privateRoutes.includes(path))assert.match(response.headers.get('x-robots-tag')||'',/noindex/i,path);
+              assert((await response.text()).length>500,'Missing HTML: '+path);
+            }
+            for(const path of assets){
+              const response=await get(path);
+              assert.match(response.headers.get('cache-control')||'',/no-store/,path);
+              assert((await response.arrayBuffer()).byteLength>20,path);
+            }
+            const robots=await (await get('/robots.txt')).text();
+            assert.match(robots,/Sitemap:\s*https:\/\/mypkr\.app\/sitemap\.xml/i);
+            assert(!/^Disallow:\s*\/\s*$/im.test(robots),'Production robots must not use staging blanket block');
+            for(const path of ['/dashboard','/games/','/invite/','/phone-invite/','/mobile-login'])assert(robots.includes('Disallow: '+path),'Missing robots exclusion: '+path);
+            await get('/definitely-not-a-pkr-route-20261225',404);
+            fs.writeFileSync(process.argv[2],JSON.stringify({schema:1,sourceSha:process.env.GITHUB_SHA,sourceTree:process.env.PKR_SOURCE_TREE,localHttpSmokePassed:true,origin,publicRoutes,privateRoutes,assets,remoteDeployment:false,authenticatedAcceptance:false,commercialApproval:false},null,2)+'\n',{flag:'wx'});
+          })().catch(e=>{console.error(e.message);process.exitCode=1;});
+          NODE
+          node scripts/check-public-legal.cjs http://127.0.0.1:3000
+          node scripts/check-brand-image-runtime.cjs
+          RUNTIME
           # No provider access during prebuild/compile. Fail closed if the
-          # runner cannot supply an isolated network namespace. No runtime
-          # browser, remote dry-run, provider token, or publishing command.
+          # runner cannot supply an isolated network namespace. No authenticated browser, remote dry-run, provider token, or publishing command.
           # Miniflare's local runtime type generator needs TCP loopback.
           # Enable ONLY the new namespace's loopback; no external interface,
           # routes or provider connectivity. Drop privileges before running code.
@@ -68,9 +123,12 @@ jobs:
               source "$1"
               npm run prebuild
               npm run build:vinext
-            '\'' _ "$7"
-          ' _ "$(id -u)" "$(id -g)" "$PATH" "$work/home" "$GITHUB_SHA" "$PKR_SOURCE_TREE" "$work/public.env"
+              bash "$2"
+            '\'' _ "$7" "$8"
+          ' _ "$(id -u)" "$(id -g)" "$PATH" "$work/home" "$GITHUB_SHA" "$PKR_SOURCE_TREE" "$work/public.env" "$work/runtime-review.sh"
           python3 scripts/verify-cloudflare-production-output.py .cloudflare/output/v1 "$GITHUB_SHA" "$PKR_SOURCE_TREE" > "$RUNNER_TEMP/pkr-production-output-review.json"
+          cmp "$work/pre-runtime-output.json" "$RUNNER_TEMP/pkr-production-output-review.json"
+          cp "$work/runtime-review.json" "$RUNNER_TEMP/pkr-production-runtime-review.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -79,5 +137,6 @@ jobs:
             ${{ runner.temp }}/pkr-production-review.json
             ${{ runner.temp }}/pkr-production-review-audit.json
             ${{ runner.temp }}/pkr-production-output-review.json
+            ${{ runner.temp }}/pkr-production-runtime-review.json
           retention-days: 14
           if-no-files-found: error
