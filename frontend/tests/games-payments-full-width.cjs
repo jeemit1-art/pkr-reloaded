@@ -11,8 +11,8 @@ const {BASE,API,room,createFixture,initialStorage}=require('../scripts/launch-fi
 const sizes=[390,768,1024,1280,1440,1668,2200];
 const routes=[
  {name:'games',url:'/events/'+room.id+'?tab=games',root:'.pkr-app.pkr-event',shell:'.pkr-app.pkr-event > .v5-games-page-frame',ready:'[data-testid="private-club-games"]'},
- {name:'payments-overview',url:'/payments?room='+room.id,root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-gn-payments',ready:'[data-testid="private-club-cashier"]'},
- {name:'payments-ledger',url:'/payments?room='+room.id+'&paymentsView=ledger',root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-gn-payment-ledger',ready:'.pkr-gn-payment-ledger .pkr-vnext-insights'},
+ {name:'payments-overview',url:'/payments?room='+room.id,root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-gn-payments',ready:'.hub-records'},
+ {name:'payments-ledger',url:'/payments?room='+room.id+'&paymentsView=ledger',root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-payment-hub',ready:'[data-payment-section="reconciliation"] .hub-records'},
 ];
 const out=path.resolve(__dirname,'../../artifacts/games-payments-width');
 fs.mkdirSync(out,{recursive:true});
@@ -71,7 +71,7 @@ async function verify(engine){
      const rect=bounds(root),inner=bounds(shell),sidebar=document.querySelector('.pkr-primary-sidebar:not(.pkr-clubhouse-top)');
      const sidebarBox=sidebar&&getComputedStyle(sidebar).display!=='none'?
       sidebar.getBoundingClientRect().toJSON():null;
-     const section=name==='payments-overview'?bounds('.pkr-gn-payment-sections'):null;
+     const section=name==='payments-overview'?bounds('.hub-tabs'):null;
      const cards=name==='games'?document.querySelector('[data-pkr-scheduled-list]'):
       name==='payments-overview'?document.querySelector('.pkr-gn-payment-list'):null;
      const grid=cards?getComputedStyle(cards).gridTemplateColumns:'';

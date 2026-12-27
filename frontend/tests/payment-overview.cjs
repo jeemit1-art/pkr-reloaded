@@ -72,3 +72,27 @@ assert.equal(canTakePaymentAction(owed,'record_paid',{...member,canManage:true})
 assert.equal(canTakePaymentAction({...owed,game:{...owed.game,status:'active'}},'sent',member),false);
 assert.equal(canTakePaymentAction(owed,'record_paid',{...member,memberId:null,canManage:true}),false);
 console.log('PASS: payment overview exact total-to-record groups, identity isolation, queries, Brisbane dates, search and payer/recipient/manager gates.');
+
+const {paymentWorkspaceView,workspacePaymentRows,paymentParticipantBalances,samePaymentRecord}=exposed;
+const workspace=(q,manager=true)=>paymentWorkspaceView(new URLSearchParams(q),manager);
+const ids=(q,manager=true)=>workspacePaymentRows(records,'member',workspace(q,manager),query(q)).map(r=>r.transfer.id).sort();
+assert.deepEqual(ids('paymentSection=outstanding'),['owed']);
+assert.deepEqual(ids('paymentSection=confirmations'),['incoming']);
+assert.deepEqual(ids('paymentSection=history'),['paid']);
+assert.deepEqual(ids('paymentSection=history&paymentStatus=all'),['incoming','legacy','owed','paid']);
+assert.equal(workspace('paymentsView=ledger').section,'reconciliation');
+assert.equal(workspace('paymentsView=ledger',false).section,'history');
+assert.equal(workspace('paymentSection=reconciliation&paymentsScope=club',false).scope,'mine');
+assert.equal(workspace('paymentSection=reconciliation&paymentsScope=club',false).section,'history');
+assert.deepEqual(ids('paymentSection=reconciliation&paymentsScope=club&paymentPlayer=another-sam'),['unrelated']);
+assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').payable,2500);
+assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').receivable,2500);
+assert(samePaymentRecord(owed,owed));
+assert(!samePaymentRecord(owed,{...owed,transfer:{...owed.transfer,amount:1}}));
+assert(!samePaymentRecord(owed,{...owed,transfer:{...owed.transfer,to:'other'}}));
+console.log('PASS canonical Payments navigation, access, record identity and exact player balances');
+
+assert.deepEqual(ids('payments=outstanding&paymentsScope=club'),['incoming','owed','unrelated']);
+assert.deepEqual(ids('payments=outstanding&paymentGroup=receive'),['incoming']);
+assert.deepEqual(ids('paymentSection=outstanding&paymentOpen=all&paymentGroup=receive'),['incoming']);
+assert.equal(workspace('paymentsView=ledger&payments=paid').status,'paid');

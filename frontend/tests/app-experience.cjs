@@ -19,6 +19,7 @@ let selectedLayout='command',layoutWrites=0,simulateMember=false;
 function fixture(url,method,body){
  if(method==='OPTIONS')return {};
  if(method==='PUT'&&url.pathname==='/events/test-room/dashboard-layout'){
+  assert.equal(simulateMember,false,'A member must never write the shared layout');
   const data=JSON.parse(body||'{}');
   assert(['command','live'].includes(data.layout));
   assert.deepEqual(Object.keys(data),['layout']);
@@ -29,6 +30,8 @@ function fixture(url,method,body){
    return {refresh_token:'a'.repeat(64),expires_in:45*86400}; // synthetic old-member enrolment
  if(method!=='GET')throw new Error('Unexpected API write: '+method+' '+url.pathname);
  const p=url.pathname;
+ if(p==='/invitations/v1/capabilities')return {error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};
+ if(/^\/games\/(test-finished|test-old)\/settlement-control$/.test(p))return {game_id:p.split('/')[2],enabled:true};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
  if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
@@ -89,10 +92,29 @@ async function gotoFixturePage(page,url,options={}){
  await page.goto(url,{...options,waitUntil:'networkidle'});
 }
 async function selectRoomLayoutFromSettings(page,mode){
+ // Exercise the real Account navigation; personal appearance is not the shared club setting.
  await gotoFixturePage(page,BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
- const choices=page.getByRole('group',{name:'Poker room appearance choices'});
- await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
- await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
+ const account=page.getByTestId('account-redesign');
+ await account.locator('#settings-panel-appearance').waitFor({state:'visible'});
+ assert.equal(await account.getByTestId('pkr-room-appearance').count(),0);
+ await account.getByRole('button',{name:'Open club settings',exact:true}).click();
+ await account.locator('#settings-panel-club').waitFor({state:'visible'});
+ assert.equal(new URL(page.url()).hash,'#settings-club');
+ const shared=account.getByTestId('pkr-room-appearance');
+ const choices=shared.getByRole('group',{name:'Poker room appearance choices'});
+ await choices.locator('button[aria-pressed="true"]').waitFor();
+ const choice=choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')});
+ await choice.click();
+ await shared.getByRole('status').filter({hasText:(mode==='live'?'Live Poker':'Command Centre')+' saved for this club'}).waitFor();
+ assert.equal(await choice.getAttribute('aria-pressed'),'true');
+ assert.equal(await shared.getAttribute('data-layout'),mode);
+ // Validate the new normal Home as well as the retained detailed dashboard.
+ await shared.getByRole('link',{name:'View dashboard',exact:true}).click();
+ const home=page.getByTestId('private-club-host-home');
+ await home.locator('xpath=self::*[@data-shared-layout="'+mode+'"]').waitFor({state:'visible'});
+ const geometry=await home.evaluate(el=>Object.fromEntries(['game','summary','records'].map(k=>[k,el.querySelector('[data-testid="shared-layout-'+k+'"]').getBoundingClientRect().top])));
+ assert(geometry.game<geometry.summary&&geometry.game<geometry.records,'Approved game hero must remain first');
+ assert(mode==='live'?geometry.records<geometry.summary:geometry.summary<geometry.records,JSON.stringify(geometry));
  await gotoFixturePage(page,BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
 }
@@ -112,7 +134,7 @@ async function run(){
     const req=route.request(),url=new URL(req.url());
     if(url.origin===BASE)return route.continue();
     if(url.origin!==API)return route.abort();
-    try{const data=fixture(url,req.method(),req.postData());await route.fulfill({status:data.error?404:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify(data)});}
+    try{const data=fixture(url,req.method(),req.postData());await route.fulfill({status:data.code==='INVITATIONS_NOT_READY'?503:data.error?404:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,PUT,POST,OPTIONS'},body:JSON.stringify(data)});}
     catch(error){unexpected.push(error.message);await route.abort();}
    });
    try{
@@ -263,13 +285,12 @@ async function run(){
       // and Account; navigation must never reset the selected room's design.
       for(const [route,surface] of [
         ['/results?room=test-room','[data-testid="private-club-results"]'],
-        ['/payments?room=test-room','.pkr-vnext-insights'],
+        ['/payments?room=test-room&paymentsScope=club','.hub-records'],
         ['/events/test-room?tab=games','[data-testid="private-club-games"]'],
         ['/events/test-room?tab=members','[data-testid="private-club-players"]'],
-        ['/account#settings-appearance','#pkr-account-room-appearance']
+        ['/account#settings-club','#pkr-account-room-appearance']
       ]){
         await gotoFixturePage(page,BASE+route,{waitUntil:'domcontentloaded'});
-        if(route.startsWith('/payments'))await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
         await page.locator(surface).first().waitFor({state:'visible',timeout:15000});
         await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
         const applied=await page.locator(surface).first().evaluate(el=>{
@@ -322,18 +343,27 @@ async function run(){
     if(height>=700){
       await page.getByRole('button',{name:/View full payment schedule/}).click();
       await page.waitForURL(url=>url.pathname==='/payments'&&url.searchParams.get('room')==='test-room'&&url.searchParams.get('paymentsView')==='ledger'&&url.searchParams.get('payments')==='outstanding');
-      await page.locator('[data-payment-section="ledger"]').waitFor();
-      await page.locator('#pkr-insights-room').waitFor();
-      await page.getByTestId('current-outstanding').filter({hasText:'$100'}).waitFor();
-      assert.equal(await page.locator('#pkr-insights-room').inputValue(),'test-room');
-      assert.equal(await page.locator('.pkr-settlement-record-filters button.active').getAttribute('aria-pressed'),'true');
-      assert.match(await page.locator('.pkr-settlement-record-filters button.active').innerText(),/Outstanding/);
-      await page.locator('#pkr-settlement .pkr-vnext-data-table tbody tr').first().waitFor();
-      assert.equal(await page.locator('#pkr-settlement .pkr-vnext-data-table tbody tr').count(),2);
-      await page.locator('.pkr-settlement-record-filters button').filter({hasText:'Paid'}).click();
-      await page.locator('#pkr-settlement .pkr-vnext-data-table tbody tr').first().waitFor();
-      assert.equal(await page.locator('#pkr-settlement .pkr-vnext-data-table tbody tr').count(),1);
-      assert.equal(await page.locator('#pkr-settlement [data-testid="settlement-partial-note"]').count(),0);
+      // The legacy schedule URL now opens the consolidated host reconciliation workspace.
+      // The saved ledger must still reconcile exactly to the two due and one paid transfers.
+      const ledger=page.locator('[data-payment-section="reconciliation"]');
+      await ledger.locator('.hub-records').waitFor();
+      assert.equal(await ledger.getByLabel('Club',{exact:true}).inputValue(),'test-room');
+      assert.equal(await ledger.getByRole('button',{name:'Club payments',exact:true}).getAttribute('aria-pressed'),'true');
+      assert.equal(await ledger.getByRole('button',{name:'Reconciliation',exact:true}).getAttribute('aria-pressed'),'true');
+      await ledger.locator('.hub-summary-title strong').filter({hasText:'$100'}).waitFor();
+      const rows=ledger.locator('[data-payment-record]');
+      const status=ledger.locator('.hub-filters').getByLabel('Status',{exact:true});
+      await status.selectOption('owed');
+      await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='owed');
+      await ledger.locator('[data-payment-record="test-finished:pending"]').waitFor();
+      await page.waitForFunction(()=>document.querySelectorAll('[data-payment-record]').length===2);
+      assert.deepEqual((await rows.evaluateAll(items=>items.map(item=>item.getAttribute('data-payment-record')))).sort(),['test-finished:pending','test-old:old-pending']);
+      await status.selectOption('paid');
+      await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='paid');
+      await ledger.locator('[data-payment-record="test-finished:paid"]').waitFor();
+      await page.waitForFunction(()=>document.querySelectorAll('[data-payment-record]').length===1);
+      assert.equal(await rows.count(),1);
+      assert.equal(await ledger.locator('.hub-notice.warning').count(),0);
       if(name==='phone'||name==='desktop'||name==='tablet')
         await page.screenshot({path:path.join(output,engine+'-'+name+'-paid-schedule.png'),fullPage:false});
     }
@@ -399,13 +429,13 @@ async function run(){
       assert(await page.getByRole('group',{name:'Settled games by month'}).isVisible(),
         'Saved game activity trend must remain visible');
       await page.screenshot({path:path.join(output,'chromium-phone-results-insights-unified.png'),fullPage:false});
-      await gotoFixturePage(page,BASE+'/payments?room=test-room&payments=outstanding',{waitUntil:'domcontentloaded'});
+      await gotoFixturePage(page,BASE+'/payments?room=test-room&payments=outstanding&paymentsScope=club',{waitUntil:'domcontentloaded'});
       await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
       await page.getByRole('heading',{name:'Payments',exact:true}).waitFor();
       await page.getByRole('button',{name:/Private reminder/}).first().waitFor();
       await gotoFixturePage(page,BASE+'/account#settings-notifications',{waitUntil:'domcontentloaded'});
-      await page.getByRole('heading',{name:'Account',exact:true}).waitFor();
-      await page.getByRole('heading',{name:'Notifications for this club'}).waitFor();
+      await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
+      await page.getByRole('heading',{name:'Device & club alerts',exact:true}).waitFor();
       await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
       const gamesView=page.getByTestId('private-club-games');
       await gamesView.waitFor({state:'visible',timeout:15000});
@@ -430,6 +460,7 @@ async function run(){
     const unexpectedReal=unexpected.filter(message=>
       !(engine==='webkit'&&message.includes('Fetch API cannot load')&&
         message.includes('/join-requests due to access control checks')));
+    assert.equal(layoutWrites,2,'Only the two deliberate host layout changes may be saved');
     assert.deepEqual(unexpectedReal,[]);console.log('PASS',engine,name);
    }catch(error){errors.push(engine+' '+name+': '+error.stack);await page.screenshot({path:path.join(output,engine+'-'+name+'-failure.png')}).catch(()=>{});}
    finally{await context.close();}

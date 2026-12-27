@@ -1,0 +1,120 @@
+name: PKR protected existing branded invitation update
+on:
+  push:
+    branches: [release/pkr-store-beta-preflight-20261211, release-request/pkr-invitations-staging-20261228, release-request/pkr-invitation-diagnostics-20261228, release-request/pkr-cloudflare-browser-repair-20261228, release-request/pkr-consolidated-regression-20261228]
+    paths: ['.github/pkr-branded-invitation-update.json']
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact verified protected staging release SHA
+        required: true
+        type: string
+      release_request:
+        description: Reviewed existing staging identities and migration digest (non-secret JSON)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          for f in frontend/tests/app-experience.cjs frontend/tests/game-night-polish.cjs frontend/tests/unified-player-access.cjs frontend/tests/five-page-workspace.cjs frontend/tests/viewport-smoke.cjs frontend/scripts/capture-launch-gallery.cjs frontend/tests/organised-service-workspaces.cjs; do node --check "$f"; done
+          python3 frontend/tests/branded-invitation-update.py
+  prepare:
+    needs: [regression]
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.expected_commit == github.sha))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.review.outputs.sha }}
+      run: ${{ steps.review.outputs.run }}
+      artifact: ${{ steps.review.outputs.artifact }}
+      digest: ${{ steps.review.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify protected request and independently restore exact branded package
+        id: review
+        env:
+          CI: 'true'
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
+        run: |
+          python3 frontend/tests/branded-invitation-update.py
+          python3 frontend/scripts/update-branded-stage-invitations.py prepare --workspace "$RUNNER_TEMP/pkr-branded-review"
+  publish:
+    needs: [prepare]
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.expected_commit == github.sha))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: pkr-offline-staging
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-offline-staging-deploy
+      cancel-in-progress: false
+    env:
+      CI: 'true'
+      EXPECTED_COMMIT: ${{ needs.prepare.outputs.sha }}
+      BUILD_RUN_ID: ${{ needs.prepare.outputs.run }}
+      BUILD_ARTIFACT_ID: ${{ needs.prepare.outputs.artifact }}
+      BUILD_ARCHIVE_SHA256: ${{ needs.prepare.outputs.digest }}
+      PKR_STAGE_FRONTEND_RELEASE_ENABLED: ${{ vars.PKR_STAGE_FRONTEND_RELEASE_ENABLED }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install exact reviewed dependencies without provider credentials
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/pkr-cloudflare-candidate.branded-tools"
+          mkdir "$tools"
+          git archive HEAD | tar -x -C "$tools"
+          (
+            cd "$tools/frontend"
+            node scripts/cloudflare-build-config.cjs stage-branded-env > "$tools/staging.env"
+            source "$tools/staging.env"
+            node scripts/patch-cloudflare-dependencies.cjs
+            rm package-lock.json
+            python3 scripts/restore-cloudflare-reviewed-lock.py
+            node scripts/patch-cloudflare-dependencies.cjs verify
+            npm ci --no-audit --no-fund
+            node -e 'if(require("./node_modules/cf/package.json").version!=="1.4.0")throw Error("Unreviewed CLI")'
+          )
+      - name: Install exact isolated Worker dependencies before providing credentials
+        working-directory: worker
+        run: npm ci --no-audit --no-fund
+      - name: Rehearse actual isolated database, migrate disabled, publish existing pair and activate
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+          PKR_STAGE_GITHUB_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkr-branded-diagnostics"
+          python3 frontend/scripts/update-branded-stage-invitations.py publish --workspace "$RUNNER_TEMP/pkr-branded-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.branded-tools/frontend/node_modules/.bin/cf" | tee "$RUNNER_TEMP/pkr-branded-diagnostics/checkpoints.txt"
+      - name: Retain non-secret release and rollback evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-branded-invitation-update-evidence
+          path: |
+            ${{ runner.temp }}/pkr-branded-publish/rollout-evidence.json
+            ${{ runner.temp }}/pkr-branded-diagnostics/checkpoints.txt
+          retention-days: 14
+          if-no-files-found: ignore

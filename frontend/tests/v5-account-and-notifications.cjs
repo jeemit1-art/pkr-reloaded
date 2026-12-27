@@ -44,7 +44,9 @@ async function scenario(browser,role,theme,width,engine){
   assert.deepEqual(await nav.getByRole('button').allTextContents(),['My profile','Appearance','Security & devices','Notifications','Subscription','Privacy & support',role==='member'?'My club':'Club settings']);
   assert(await account.getByRole('heading',{name:user.name,exact:true}).isVisible());
   const tabsFit=await nav.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('button')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-1&&x.right<=r.right+1&&x.height>=44})});assert(tabsFit,'Every account section must be visible, not horizontally clipped');
-  await account.getByText('Alex at the table',{exact:true}).waitFor();await capture('my-profile');
+  await account.getByText('Alex at the table',{exact:true}).waitFor();
+  const paint=await account.locator('button.pa-primary:visible').evaluateAll(buttons=>buttons.map(b=>({label:b.textContent,colour:getComputedStyle(b).color,fill:getComputedStyle(b).webkitTextFillColor,background:getComputedStyle(b).backgroundColor})));assert(paint.length>=2);for(const b of paint){assert.equal(b.background,'rgb(199, 255, 58)',b.label);assert.equal(b.colour,'rgb(11, 13, 20)',b.label);assert.equal(b.fill,'rgb(11, 13, 20)',b.label)}
+  await capture('my-profile');
   assert(await account.getByRole('button',{name:'View my poker record',exact:true}).isVisible());
   assert(await account.getByRole('button',{name:'My settlements',exact:true}).isVisible());
   await account.getByRole('button',{name:'Edit club player details',exact:true}).click();

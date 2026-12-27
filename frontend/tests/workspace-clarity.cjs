@@ -27,3 +27,5 @@ const dual=read('src/components/RoomDashboardDual.tsx'),player=read('src/compone
 assert(!dual.includes('pkr-privateclub-original-host')&&!player.includes('className="gn-player-next"'),'No duplicate hidden Home session surfaces');
 assert(dual.includes('Back to Home overview')&&dual.includes("stored==='full'?'full':'night'"),'Explicit full dashboard preference preserved and reversible');
 assert(player.includes('<PlayerGameNightAccess')&&player.includes('<PlayerSessionCard')&&player.includes('My settlement payments'),'Player RSVP, underlying records and payment controls retained');
+
+assert.equal(go('Payments','other','/payments','games','?paymentSection=reconciliation&paymentsScope=club&paymentPlayer=old'),'/payments?room=other&paymentSection=reconciliation');

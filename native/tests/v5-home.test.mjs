@@ -72,7 +72,8 @@ test('shared club layout changes normal native Home and uses confirmed server se
  assert(app.includes("screen==='home'||showAccount&&accountView==='club'"));
  assert(app.includes('const saved=await getDashboardLayout(room.id)')&&app.includes('saved.layout!==v'));
  assert(app.includes('label="View dashboard"')&&app.includes("room.role!=='host'"));
- assert(home.includes("command=p.clubLayout==='command'")&&!home.includes("command=full&&"));
- assert(home.indexOf('{command&&summary}')<home.indexOf('testID="shared-layout-game"'));
- assert(home.indexOf('{!command&&summary}')>home.indexOf('testID="shared-layout-game"'));
+ assert(home.includes("command=p.clubLayout!=='live'")&&!home.includes("command=full&&"));
+ assert(home.indexOf('testID="shared-layout-game"')<home.indexOf('{command&&summary}'));
+ assert(home.indexOf('{command&&summary}')<home.indexOf('testID="shared-layout-records"'));
+ assert(home.indexOf('{!command&&summary}')>home.indexOf('testID="shared-layout-records"'));
 });

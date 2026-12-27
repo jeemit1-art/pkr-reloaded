@@ -86,8 +86,9 @@ const view=fs.readFileSync(path.join(root,'src/components/FinancialIntegrityRevi
 const api=fs.readFileSync(path.join(root,'src/lib/api.ts'),'utf8');
 assert(page.includes("room?.role==='host'&&integrityOpen&&"),'Host-only review must fail closed');
 assert(page.includes("aria-expanded={integrityOpen}"),'Host review must be disclosed on demand');
-assert(page.includes("<FinancialIntegrityReview key={selectedRoom} roomId={selectedRoom}/>"),
+assert(page.includes("<FinancialIntegrityReview key={roomId} roomId={roomId}/>"),
  'Review must stay room-scoped and unmounted until opened');
+assert(page.includes("ledgerState?.roomId===roomId&&ledgerState.memberId===memberId"),'Never display stale records from another club or account');
 assert(view.includes("api.games.list(roomId,'settled')"),'Use authenticated room-scoped saved game list');
 assert(view.includes("api.games.get(game.id)"),'Use existing authenticated saved game API');
 assert(view.includes("start+=4"),'Bound batch size to prevent full-room request fan-out');

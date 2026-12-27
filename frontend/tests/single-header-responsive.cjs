@@ -31,6 +31,10 @@ const fixtures=(u,method,withRecords=false)=>{
  if(method==='OPTIONS')return {};
  if(method==='POST'&&p==='/auth/device-session/start')return {refresh_token:'a'.repeat(64),expires_in:3888000};
  if(method!=='GET')return {error:'Unexpected synthetic API mutation: '+method+' '+p};
+ // Real public capability contract, followed by the two authenticated empty lists.
+ if(p==='/invitations/v1/capabilities')return {enabled:true};
+ if(p==='/invitations/v1/my-games')return {games:[]};
+ if(p==='/invitations/v1/my-invitations')return {items:[]};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
  if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
@@ -270,12 +274,17 @@ async function installedNavigation(page,size,returnOffset,engineName){
 
  // These links explicitly opt out of route scroll resets. Keep the clicked
  // link inside the padded scrollport so native focus need not move it first.
- for(const label of ['Ledger & tools','Overview']){
+ for(const label of ['History','Outstanding']){
   await page.evaluate(()=>document.body.scrollTo({top:0,behavior:'instant'}));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const section=label==='Ledger & tools'?page.getByRole('button',{name:'Reconciliation',exact:true}):page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:label,exact:true});
-  const target=await section.evaluate(element=>Math.floor(Math.min(12,
-   element.getBoundingClientRect().top-parseFloat(getComputedStyle(document.body).scrollPaddingTop)-2)));
+  const section=page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:label,exact:true});
+  const target=await section.evaluate(element=>{
+   const r=element.getBoundingClientRect(),body=document.body;
+   const footer=document.querySelector('.pkr-primary-bottom-nav').getBoundingClientRect();
+   const minimum=Math.max(3,Math.ceil(r.bottom-footer.top+12));
+   const maximum=Math.floor(r.top-parseFloat(getComputedStyle(body).scrollPaddingTop)-2);
+   return Math.min(maximum,Math.max(12,minimum),body.scrollHeight-body.clientHeight);
+  });
   assert(target>=3,'The section link needs a measurable non-zero offset inside the padded scrollport');
   await page.evaluate(top=>document.body.scrollTo({top,behavior:'instant'}),target);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -286,12 +295,11 @@ async function installedNavigation(page,size,returnOffset,engineName){
   assert(Math.abs((await stationaryRoot(page,'Before payment '+label+' navigation')).body-target)<=1,
    'The section-link test must begin at its measured non-zero offset');
   await section.click();
-  await page.waitForURL(url=>url.searchParams.get('paymentsView')===(label==='Overview'?'overview':'ledger'));
-  const sectionName=label==='Overview'?'overview':'ledger';
+  const sectionName=label==='History'?'history':'outstanding';
+  await page.waitForURL(url=>url.searchParams.get('paymentSection')===sectionName);
   await page.locator('.pkr-gn-payment-workspace[data-payment-section="'+sectionName+'"]').waitFor();
-  await page.locator(sectionName==='ledger'?
-   'main[aria-label="Payments and settlements"] [aria-label="My settlement payments"][aria-busy="false"]':
-   'main[aria-label="Payments overview"] .pkr-gn-payment-totals[aria-busy="false"]').waitFor();
+  await page.locator('.pkr-payment-hub .hub-records').waitFor();
+  await page.locator('.pkr-payment-hub .hub-metrics[aria-busy="false"]').waitFor();
   await page.waitForLoadState('networkidle',{timeout:10000});
   assert(Math.abs((await stationaryRoot(page,'Payment '+label+' navigation')).body-target)<=1,
    'Payment section links with scroll=false must preserve the current offset');
@@ -328,12 +336,9 @@ async function check(engine,size){
   await page.route('**/*.workers.dev/**',async route=>{
    const url=new URL(route.request().url()),method=route.request().method();
    if(url.origin!==API){problems.push('Unexpected Worker origin');await route.abort();return;}
-   // Exercise the responsive account header against the supported disabled
-   // invitation service, retaining strict errors for all unknown requests.
-   const invitationUnavailable=method==='GET'&&url.pathname==='/invitations/v1/capabilities';
-   const data=invitationUnavailable?{error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'}:fixtures(url,method,!!size.containedScenario),bad=!invitationUnavailable&&!!data.error;
+   const data=fixtures(url,method,!!size.containedScenario),bad=!!data.error;
    if(bad)problems.push(data.error);
-   await route.fulfill({status:invitationUnavailable?503:bad?404:200,contentType:'application/json',
+   await route.fulfill({status:bad?404:200,contentType:'application/json',
      headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true',
        'access-control-allow-headers':'Content-Type,Authorization',
        'access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS'},

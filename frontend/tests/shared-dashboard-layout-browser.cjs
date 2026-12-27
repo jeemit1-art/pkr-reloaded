@@ -22,8 +22,8 @@ async function run(engine,width,role){
  const home=page.getByTestId(role==='member'?'private-club-player-home':'private-club-host-home');
  async function check(mode){
   await home.waitFor();await home.locator('xpath=self::*[@data-shared-layout="'+mode+'"]').waitFor();
-  const geometry=await home.evaluate(el=>({summary:el.querySelector('[data-testid="shared-layout-summary"]').getBoundingClientRect().top,game:el.querySelector('[data-testid="shared-layout-game"]').getBoundingClientRect().top,width:innerWidth,scroll:document.documentElement.scrollWidth,queues:[...el.querySelectorAll('.queue-row')].map(x=>x.innerText)}));
-  assert(mode==='command'?geometry.summary<geometry.game:geometry.game<geometry.summary,JSON.stringify(geometry));assert(geometry.scroll<=geometry.width+4);
+  const geometry=await home.evaluate(el=>({summary:el.querySelector('[data-testid="shared-layout-summary"]').getBoundingClientRect().top,game:el.querySelector('[data-testid="shared-layout-game"]').getBoundingClientRect().top,records:el.querySelector('[data-testid="shared-layout-records"]').getBoundingClientRect().top,width:innerWidth,scroll:document.documentElement.scrollWidth,queues:[...el.querySelectorAll('.queue-row')].map(x=>x.innerText)}));
+  assert(geometry.game<geometry.summary&&geometry.game<geometry.records,'Approved game hero must precede the summaries and records '+JSON.stringify(geometry));assert(mode==='command'?geometry.summary<geometry.records:geometry.records<geometry.summary,JSON.stringify(geometry));assert(geometry.scroll<=geometry.width+4);
   assert.equal(await home.getByTestId('shared-layout-summary').count(),1);
   if(mode==='live')assert.match(geometry.queues[0],/RSVP|Upcoming games/);
   await page.screenshot({path:out+'/'+engine.name()+'-'+role+'-'+width+'-'+mode+'.png',fullPage:true,animations:'disabled'});
