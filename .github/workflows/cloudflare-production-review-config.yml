@@ -23,6 +23,7 @@ jobs:
           node frontend/scripts/compile-cloudflare-production-review.cjs --self-test
           python3 frontend/scripts/verify-cloudflare-production-output.py --self-test
           node worker/scripts/review-cloudflare-production-rollback.cjs --self-test
+          python3 frontend/scripts/check-production-review-receipt.py --self-test
       - name: Produce exact-source public-only review configuration
         run: |
           node frontend/scripts/prepare-cloudflare-production-review.cjs --review > "$RUNNER_TEMP/pkr-production-review.json"
@@ -130,6 +131,18 @@ jobs:
           python3 scripts/verify-cloudflare-production-output.py .cloudflare/output/v1 "$GITHUB_SHA" "$PKR_SOURCE_TREE" > "$RUNNER_TEMP/pkr-production-output-review.json"
           cmp "$work/pre-runtime-output.json" "$RUNNER_TEMP/pkr-production-output-review.json"
           cp "$work/runtime-review.json" "$RUNNER_TEMP/pkr-production-runtime-review.json"
+      - name: Bind successful offline reviews to exact source and run
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 frontend/scripts/check-production-review-receipt.py "$RUNNER_TEMP" "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" > "$RUNNER_TEMP/pkr-production-review-receipt.tmp"
+          mv "$RUNNER_TEMP/pkr-production-review-receipt.tmp" "$RUNNER_TEMP/pkr-production-review-receipt.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-complete-offline-review-receipt
+          path: ${{ runner.temp }}/pkr-production-review-receipt.json
+          retention-days: 14
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
