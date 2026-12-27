@@ -12,7 +12,7 @@ assert(room.includes('<PrivateClubGamesLobby'),'Main Games tab must render redes
 for(const name of ['data-pkr-workspace-heading','p.navigation','data-pkr-session','StartGameButton','data-pkr-manage-game',"p.view==='current'"]){
  assert(games.includes(name),'Missing interactive game-night component '+name);
 }
-assert(room.includes("useState<'current'|'history'>('current')")&&room.includes("url.searchParams.set('gamesView','history')"),'Current and history views must be stateful');
+assert(room.includes("useState<'current'|'history'|'tools'>('current')")&&room.includes("url.searchParams.set('gamesView','history')"),'Current, history and hosting views must be stateful');
 assert(!games.includes('pkr-cf-hero-metrics')&&!games.includes('pkr-cf-explore'),'Duplicate game filters and footer navigation must not return');
 assert(games.includes('StartGameButton'),'Host start remains a primary action');
 for(const action of ['onQuickSeat','onRsvpSettings','onCancel','onDelete','onWatch','onRsvp','onShare','onOpenTable']){
