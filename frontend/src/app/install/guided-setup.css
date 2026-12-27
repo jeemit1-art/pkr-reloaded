@@ -143,10 +143,10 @@
  .pkr-setup-notice,.pkr-setup-action-feedback{display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border:1px solid var(--setup-line);border-radius:8px;background:var(--setup-field);color:var(--setup-text);font-size:14px;overflow-wrap:anywhere}
  .pkr-setup-notice p{margin:0;color:var(--setup-text);min-width:0}
  .pkr-setup-notice>svg{flex-shrink:0;color:var(--setup-accent)}
- @media(min-width:1100px){
-  html:has(.pkr-primary-sidebar) .pkr-setup-modern{box-sizing:border-box!important;margin-left:218px!important;margin-right:0!important;width:calc(100% - 218px)!important;max-width:calc(100% - 218px)!important;}
+ @media(min-width:801px){
+  html:has(.v5-side) .pkr-setup-modern{box-sizing:border-box!important;margin-left:var(--pkr-v5-side-width)!important;margin-right:0!important;width:calc(100% - var(--pkr-v5-side-width))!important;max-width:calc(100% - var(--pkr-v5-side-width))!important;}
  }
- @media(max-width:1000px){
+ @media(max-width:1100px){
   .pkr-setup-layout{grid-template-columns:minmax(0,1fr);}
   .pkr-setup-sidebar{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
  }
