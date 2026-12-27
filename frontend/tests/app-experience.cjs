@@ -354,11 +354,14 @@ async function run(){
       const rows=ledger.locator('[data-payment-record]');
       const status=ledger.locator('.hub-filters').getByLabel('Status',{exact:true});
       await status.selectOption('owed');
-      await rows.first().waitFor();
+      await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='owed');
+      await ledger.locator('[data-payment-record="test-finished:pending"]').waitFor();
       await page.waitForFunction(()=>document.querySelectorAll('[data-payment-record]').length===2);
       assert.deepEqual((await rows.evaluateAll(items=>items.map(item=>item.getAttribute('data-payment-record')))).sort(),['test-finished:pending','test-old:old-pending']);
       await status.selectOption('paid');
+      await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='paid');
       await ledger.locator('[data-payment-record="test-finished:paid"]').waitFor();
+      await page.waitForFunction(()=>document.querySelectorAll('[data-payment-record]').length===1);
       assert.equal(await rows.count(),1);
       assert.equal(await ledger.locator('.hub-notice.warning').count(),0);
       if(name==='phone'||name==='desktop'||name==='tablet')

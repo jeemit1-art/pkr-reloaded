@@ -56,6 +56,7 @@ function fixture(state,url,method,body){
   state.layout=value.layout;state.layoutWrites++;return {event_id:room.id,layout:state.layout,updated_at:now};
  }
  if(method!=='GET')throw new Error('Unexpected API mutation: '+method+' '+p);
+ if(p==='/invitations/v1/capabilities')return {enabled:false};
  const transfers=allTransfers.filter(item=>!state.noOwnPay||item.id!=='polish-own-pay');
  // Account-based room appearance now mounts the notification inbox and its
  // personal preference endpoints. Keep those requests synthetic, not blocked.
@@ -450,12 +451,18 @@ async function checkPayments(page,state,label){
  assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).locator('strong').innerText(),'$23');
  // A summary deliberately clears narrower search/date/status filters so its rows reconcile to its amount.
  await page.getByRole('searchbox',{name:'Search player'}).fill('nobody');
+ await page.waitForURL(url=>url.searchParams.get('paymentSearch')==='nobody');
+ await page.getByRole('heading',{name:'No matching payments',exact:true}).waitFor();
  await totals.getByRole('button',{name:'View underlying records: To pay',exact:true}).click();
+ await page.waitForURL(url=>url.searchParams.get('paymentGroup')==='pay'&&!url.searchParams.has('paymentSearch'));
  await page.getByRole('heading',{name:'Outstanding payments',exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('select[aria-label="Direction"]')?.value==='pay');
+ assert.equal(await page.getByLabel('Direction',{exact:true}).inputValue(),'pay');
  assert.equal(new URL(page.url()).searchParams.get('paymentGroup'),'pay');
  assert.equal(await page.getByRole('searchbox',{name:'Search player'}).inputValue(),'');
  await assertAmounts(['$12']);assert.doesNotMatch(await page.locator('.pkr-gn-payment-list').innerText(),/Taylor Reed/);
  await totals.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();
+ await page.waitForURL(url=>url.searchParams.get('paymentSection')==='confirmations');
  await page.getByRole('heading',{name:'Awaiting confirmation',exact:true}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('paymentSection'),'confirmations');
  await assertAmounts(['$23']);assert.match(await page.locator('.pkr-gn-payment-list').innerText(),/Casey Brooks/);
@@ -480,10 +487,12 @@ async function checkPayments(page,state,label){
  await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).waitFor({state:'visible',timeout:10000});
  assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).locator('strong').innerText(),'$59','Club amount must agree with saved records before drill-down');
  await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).click();
+ await page.waitForURL(url=>url.searchParams.get('paymentSection')==='outstanding');
  await page.getByRole('heading',{name:'Outstanding payments',exact:true}).waitFor();
  assert.deepEqual((await page.locator('.hub-record .hub-record-amount').allTextContents()).sort(),['$12','$47']);
  assert.equal(await totals.getByRole('button',{name:'View underlying records: Awaiting payment',exact:true}).locator('strong').innerText(),'$59');
  await totals.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();
+ await page.waitForURL(url=>url.searchParams.get('paymentSection')==='confirmations');
  await page.getByRole('heading',{name:'Awaiting confirmation',exact:true}).waitFor();
  await assertAmounts(['$23']);
  state.noOwnPay=true;
@@ -664,7 +673,7 @@ async function checkSettledResultShare(page,state,label){
 
 async function checkPersonalAppearance(page,state,label){
  const original=page.viewportSize();
- await gotoFixturePage(page,BASE+'/account#settings-club');
+ await gotoFixturePage(page,BASE+'/account#settings-appearance');
  const appearance=page.getByTestId('personal-appearance');
  await appearance.waitFor({state:'visible'});
  assert.match(await appearance.innerText(),/Appearance/);
@@ -685,7 +694,7 @@ async function checkPersonalAppearance(page,state,label){
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'light','Saved light preference must use branded paper surfaces');
  assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Saved Noir mode must not create a new variant');
  const routes=[
-  ['/account#settings-club','.pkr-account-page','.pkr-personal-appearance h2'],
+  ['/account#settings-appearance','.pkr-account-page','.pkr-personal-appearance h2'],
   ['/dashboard?home=night','.pkr-app.pkr-dashboard','[data-workspace="host-home"] [data-pkr-workspace-heading] h1'],
   ['/events/'+room.id+'?tab=games','.pkr-app.pkr-event','[data-workspace="games"] [data-pkr-workspace-heading] h1'],
   ['/events/'+room.id+'?tab=members','.pkr-app.pkr-event','[data-testid="private-club-players"] h1'],
@@ -753,7 +762,7 @@ async function checkPersonalAppearance(page,state,label){
   }
  }
  await page.setViewportSize(original);
- await gotoFixturePage(page,BASE+'/account#settings-club');
+ await gotoFixturePage(page,BASE+'/account#settings-appearance');
  assert.equal(await appearance.locator('[data-style-option]').count(),0);
 }
 

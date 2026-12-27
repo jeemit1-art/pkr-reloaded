@@ -222,12 +222,12 @@ export default function GameNightPayments(){
   [{label:'Awaiting payment',rows:payable,tone:'loss',section:'outstanding' as const,direction:undefined,status:'all' as const},{label:'Awaiting confirmation',rows:confirmation,tone:'warn',section:'confirmations' as const,direction:undefined,status:'payer_claimed' as const},{label:'Reported not received',rows:disputed,tone:'warn',section:'reconciliation' as const,direction:undefined,status:'not_received' as const},{label:'Confirmed paid',rows:paid,tone:'gain',section:'history' as const,direction:undefined,status:'paid' as const}];
  return <div className="pkr-gn-payment-workspace pkr-payment-hub-shell" data-payment-section={section}>
   <main className="pkr-gn-payments pkr-ed-workspace v5-reference pkr-payment-hub" aria-label="Payments workspace" aria-busy={loading||busy}>
-   <header className="pkr-no-payments-hero hub-heading" data-testid="private-club-cashier">
+   <header className="pkr-no-payments-hero hub-heading" data-testid="private-club-cashier" data-pkr-workspace-heading="true">
     <div><span className="hub-eyebrow">{room?.name||'Your poker club'}</span><h1>Payments</h1><p>Settlement records and confirmations</p></div>
     <button type="button" onClick={refresh} disabled={busy||loading||(!roomId&&!accountError)} aria-label="Refresh records">↻ Refresh</button>
    </header>
    <div className="hub-context">
-    {rooms.length>0&&<label>Club<select value={roomId} disabled={busy} onChange={e=>chooseRoom(e.target.value)}>{!roomId&&<option value="">Choose an authorised club</option>}{rooms.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
+    {rooms.length>0&&<label>Club<select aria-label="Club" value={roomId} disabled={busy} onChange={e=>chooseRoom(e.target.value)}>{!roomId&&<option value="">Choose an authorised club</option>}{rooms.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
     {canManage&&<div className="hub-scope" role="group" aria-label="Payment scope">{(['mine','club'] as const).map(s=><button type="button" key={s} aria-pressed={scope===s} disabled={busy} onClick={()=>switchScope(s)}>{s==='mine'?'My payments':'Club payments'}</button>)}</div>}
     <span className="hub-read-status">AUD · {loading?'Checking records':partial?'Partial records':ready?'Records loaded':'Not available'}</span>
    </div>
@@ -258,8 +258,8 @@ export default function GameNightPayments(){
      <div className="hub-record-heading"><div><h2 ref={recordsHeading} tabIndex={-1}>{section==='confirmations'?'Awaiting confirmation':section==='history'?'Payment history':section==='reconciliation'?'Club settlement records':'Outstanding payments'}</h2><p aria-live="polite">{visible.length} {visible.length===1?'record':'records'}{view.playerId?' · selected player':''}</p></div>{hasFilters&&<button type="button" disabled={busy} onClick={()=>updateQuery(clear)}>Clear filters</button>}</div>
      <div className="hub-filters">
       <label>Search player<input type="search" value={query.search} disabled={busy} placeholder="Search a player" onChange={e=>updateQuery({paymentSearch:e.target.value})}/></label>
-      {(section==='outstanding'||section==='confirmations')&&scope==='mine'&&<label>Direction<select value={view.direction} disabled={busy} onChange={e=>updateQuery({paymentGroup:e.target.value})}><option value="all">All</option><option value="pay">To pay</option><option value="receive">To receive</option></select></label>}
-      {section!=='confirmations'&&<label>Status<select value={view.status} disabled={busy} onChange={e=>updateQuery({paymentStatus:e.target.value})}>{statusOptions.map(s=><option value={s} key={s}>{labels[s]}</option>)}</select></label>}
+      {(section==='outstanding'||section==='confirmations')&&scope==='mine'&&<label>Direction<select aria-label="Direction" value={view.direction} disabled={busy} onChange={e=>updateQuery({paymentGroup:e.target.value})}><option value="all">All</option><option value="pay">To pay</option><option value="receive">To receive</option></select></label>}
+      {section!=='confirmations'&&<label>Status<select aria-label="Status" value={view.status} disabled={busy} onChange={e=>updateQuery({paymentStatus:e.target.value})}>{statusOptions.map(s=><option value={s} key={s}>{labels[s]}</option>)}</select></label>}
       <details className="hub-date-filters"><summary>Date filters{(query.from||query.to)&&' · applied'}</summary><div><label>Game date from<input type="date" value={query.from} max={query.to||undefined} disabled={busy} onChange={e=>updateQuery({paymentFrom:e.target.value})}/></label><label>Game date to<input type="date" value={query.to} min={query.from||undefined} disabled={busy} onChange={e=>updateQuery({paymentTo:e.target.value})}/></label></div></details>
      </div>
      {invalidRange&&<p role="alert" className="hub-notice warning">The start date must be on or before the end date.</p>}

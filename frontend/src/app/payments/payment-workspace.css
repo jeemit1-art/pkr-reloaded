@@ -132,3 +132,17 @@ dialog.pkr-payment-hub-dialog{position:fixed!important;inset:auto!important;top:
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric.gain strong{color:var(--v5-gain)!important;-webkit-text-fill-color:var(--v5-gain)!important}
  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub .hub-metric.warn strong{color:var(--v5-warn)!important;-webkit-text-fill-color:var(--v5-warn)!important}
 }
+
+/* The consolidated heading is an editorial page heading, not the retired
+   dark feature masthead. Keep this guard in the same leading editorial layer. */
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub-shell .pkr-payment-hub > header.hub-heading.pkr-no-payments-hero {
+  background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;padding:0!important;color:var(--v5-ink)!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub-shell .pkr-payment-hub > header.hub-heading.pkr-no-payments-hero h1 {
+  color:var(--v5-ink)!important;-webkit-text-fill-color:var(--v5-ink)!important;text-shadow:none!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub-shell .pkr-payment-hub > header.hub-heading.pkr-no-payments-hero :is(p,.hub-eyebrow) {
+  color:var(--v5-muted)!important;-webkit-text-fill-color:var(--v5-muted)!important;
+ }
+}
