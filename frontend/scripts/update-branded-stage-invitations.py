@@ -40,6 +40,8 @@ VINEXT_REPAIR=BOOTSTRAP|{"frontend/src/components/GameNightPayments.tsx","fronte
 
 PRIVATE_RESTORE_REPAIR=BOOTSTRAP|{"worker/scripts/stage_diagnostics.py"}
 
+GAMES_REGRESSION_REPAIR=BOOTSTRAP|{"frontend/tests/private-club-browser.cjs","frontend/tests/casino-browser.cjs","frontend/tests/smart-host-browser.cjs",".github/workflows/three-workstreams-release-verification.yml"}
+
 def validate_request(q,sha,digest):
     require(isinstance(q,dict),"Invalid staging request")
     extra={"migration_sha256","allow_database_migration","activate_invitations"}
@@ -69,7 +71,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
         parent=git("rev-parse","HEAD^")
         require(pub.SHA.fullmatch(parent),"Invalid protected request parent")
         paths=set(git("diff","--name-only",parent,sha).splitlines())
-        require(paths in ({FILE},BOOTSTRAP,DIAGNOSTICS_REPAIR,BROWSER_REPAIR,CONSOLIDATED_REPAIR,VINEXT_REPAIR,PRIVATE_RESTORE_REPAIR),"Only the reviewed request and exact bootstrap, diagnostic or consolidated regression repair may change")
+        require(paths in ({FILE},BOOTSTRAP,DIAGNOSTICS_REPAIR,BROWSER_REPAIR,CONSOLIDATED_REPAIR,VINEXT_REPAIR,PRIVATE_RESTORE_REPAIR,GAMES_REGRESSION_REPAIR),"Only the reviewed request and exact bootstrap, diagnostic or consolidated regression repair may change")
         require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==pub.REF
                 and all(event.get(k) is False for k in ("forced","deleted","created")),
                 "Stale or unexpected protected push")

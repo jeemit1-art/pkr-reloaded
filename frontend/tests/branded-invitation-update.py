@@ -213,4 +213,9 @@ class Guard(unittest.TestCase):
             with self.assertRaises(r.ReadFailure) as caught:r.export_api(Path(tmp)/"export.sql",open_url=deny)
             self.assertEqual(caught.exception.status,403)
             self.assertNotIn("PRIVATE_PROVIDER_DETAIL",str(caught.exception))
+    def test_exact_games_regression_repair_scope(self):
+        identity,_=self.push_context(lambda e,v,q,p:p.update(r.GAMES_REGRESSION_REPAIR))
+        self.assertEqual(identity["sha"],"c"*40)
+        with self.assertRaises(ValueError):
+            self.push_context(lambda e,v,q,p:p.update(r.GAMES_REGRESSION_REPAIR|{"frontend/src/app/games/[id]/play/page.tsx"}))
 if __name__=="__main__":unittest.main()

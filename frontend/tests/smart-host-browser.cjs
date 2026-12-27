@@ -52,9 +52,15 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    const syncPlanning=assistant.getByLabel('Cross-device planning sync');await syncPlanning.getByRole('button',{name:'Check cloud copy'}).click();await wait(syncPlanning.getByText('No cloud copy yet'));await syncPlanning.getByRole('button',{name:'Save device copy to cloud'}).click();await syncPlanning.getByRole('button',{name:'Confirm save'}).click();await wait(syncPlanning.getByText('Cloud copy saved. Other signed-in devices can load it.'));
    await assistant.getByRole('checkbox',{name:/Invitations shared/}).uncheck();await syncPlanning.getByRole('button',{name:'Load cloud copy'}).click();await syncPlanning.getByRole('button',{name:'Confirm load'}).click();assert(await assistant.getByRole('checkbox',{name:/Invitations shared/}).isChecked());
    await page.reload();await wait(assistant);await assistant.getByRole('button',{name:'Show preparation checklist'}).click();assert(await assistant.getByRole('checkbox',{name:/Invitations shared/}).isChecked());
-   await page.goto(BASE+'/events/'+room.id+'?tab=games');const tools=page.getByRole('region',{name:'Host planning tools'});const disclosure=page.locator('#pkr-host-tools-disclosure');await wait(disclosure.locator('summary'));assert.equal(await disclosure.evaluate(e=>e.open),false,'Advanced tools start collapsed');
-   await disclosure.locator('summary').click();await wait(tools);assert.equal(await tools.count(),1);assert(await disclosure.evaluate(e=>e.open));
-   assert(await disclosure.locator('summary').evaluate(el=>document.activeElement===el||el.parentElement.contains(document.activeElement)),'Hosting disclosure retains accessible focus');
+   await page.goto(BASE+'/events/'+room.id+'?tab=games');const tools=page.getByRole('region',{name:'Host planning tools'});
+   await wait(page.getByTestId('private-club-games'));
+   const hostTabs=page.getByRole('navigation',{name:'Games sections'}),hosting=hostTabs.getByRole('button',{name:'Hosting tools',exact:true});
+   assert.equal(await tools.count(),0,'Advanced tools stay off Overview until deliberately opened');
+   await hosting.click();await page.waitForURL(url=>url.searchParams.get('gamesView')==='tools');
+   await wait(tools);assert.equal(await tools.count(),1);
+   assert.equal(await hostTabs.getByRole('button',{name:'Hosting tools',exact:true}).getAttribute('aria-current'),'page','Hosting destination is selected');
+   assert.equal(await page.getByTestId('private-club-games').count(),0,'Do not duplicate Overview behind the host tools');
+   for(const label of [/Chip inventory/,/Practice mode/,/Historical import/])assert.equal(await tools.getByRole('button',{name:label}).getAttribute('aria-expanded'),'false','Advanced tool panels start collapsed');
    await tools.getByRole('button',{name:/Chip inventory/}).click();const inventory=tools.getByRole('region',{name:'Physical chip inventory'});await wait(inventory);
    await inventory.getByLabel('available denomination 1',{exact:true}).fill('1');await visibleText(inventory,/at least one denomination is short/);await inventory.getByRole('button',{name:'Save chip set'}).click();await visibleText(inventory,/Chip set saved on this device/);await geometry();
    await tools.getByRole('button',{name:/Practice mode/}).click();const practice=tools.getByRole('region',{name:'Practice game'});await practice.getByRole('button',{name:'Start practice'}).click();
@@ -75,7 +81,9 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    await official.getByRole('button',{name:'Close official import'}).click();
    await upload(csv);await wait(archive.getByText(/Duplicate reference session IDs/));await archive.getByRole('checkbox').check();assert(await archive.getByRole('button',{name:'Save reference archive'}).isDisabled());
    await tools.getByRole('button',{name:'Game templates & scheduling'}).click();const dialog=page.getByRole('dialog',{name:'Schedule a game',exact:true});await wait(dialog);
-   await dialog.locator('details').filter({hasText:'Game templates'}).locator('summary').click();
+   const templateDisclosure=dialog.locator('details').filter({hasText:'Game templates'});
+   await wait(templateDisclosure.locator('summary'));
+   assert(await templateDisclosure.evaluate(e=>e.open),'The dedicated templates shortcut opens the template panel immediately');
    const templates=dialog.getByRole('region',{name:'Reusable game templates'});await wait(templates);
    const venue=dialog.getByPlaceholder("e.g. Mike's place");await venue.fill('Example venue');await templates.getByPlaceholder('e.g. Friday cash game').fill('Friday template');await templates.getByRole('button',{name:'Save template'}).click();await visibleText(templates,/Template saved/);await venue.fill('Changed venue');await templates.getByRole('button',{name:'Apply',exact:true}).click();assert.equal(await venue.inputValue(),'Example venue');
    await page.goto(BASE+'/games/'+settled[0].id);await page.getByRole('navigation',{name:'Game record sections'}).getByRole('button',{name:'Activity',exact:true}).click();const recap=page.getByTestId('game-night-recap');await wait(recap);await visibleText(recap,/Saved results are reconciled/);await recap.getByRole('button',{name:/Hand records/}).click();await wait(recap.getByText('1 non-voided hand records · 1 voided. Only recorded hands are counted.'));await recap.getByRole('button',{name:'Recorded activity',exact:true}).click();await visibleText(recap,/Session created|Player result saved|RSVP record/);await geometry();
@@ -90,17 +98,21 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    const performance=page.getByRole('region',{name:'My game performance'});await performance.getByRole('button',{name:'Explore results'}).click();await wait(performance.getByText('Verified games'));assert.equal(await performance.locator('.pkr-smart-record-row').count(),5);await performance.getByRole('button',{name:'Last 10 games'}).click();await wait(performance.locator('.pkr-smart-record-row').nth(9));assert.equal(await performance.locator('.pkr-smart-record-row').count(),10);await geometry();
    await page.goto(BASE+'/events/'+room.id+'?tab=games');await wait(page.getByTestId('private-club-games'));assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0);
    assert.equal(await page.locator('#pkr-host-tools-disclosure').count(),0,'Member must not receive host-only controls');
+   assert.equal(await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'Hosting tools',exact:true}).count(),0);
+   await page.goto(BASE+'/events/'+room.id+'?tab=games&gamesView=tools');await wait(page.getByTestId('private-club-games'));
+   assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),0,'Direct host-tool URL must not expose tools to members');
    if(theme==='dark'&&width===390){
     fixture.state.role='host';
     // The current brand provider intentionally paints Private Club. Exercise
     // the retained CSS fallback directly, not a nonexistent user theme switch.
     await page.goto(BASE+'/events/'+room.id+'?tab=games');
     await wait(page.getByTestId('private-club-games'));
-    await wait(page.locator('#pkr-host-tools-disclosure summary'));
+    const legacyHosting=page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'Hosting tools',exact:true});
+    await wait(legacyHosting);
     await page.evaluate(()=>document.documentElement.setAttribute('data-pkr-personal-style','standard'));
     await wait(page.getByTestId('private-club-games'));
     assert.equal(await page.locator('.pkr-pc-old-games').count(),0,'Legacy preferences must not revive a second Games layout');
-    await page.locator('#pkr-host-tools-disclosure summary').click();
+    await legacyHosting.click();await page.waitForURL(url=>url.searchParams.get('gamesView')==='tools');
     await wait(page.getByRole('region',{name:'Host planning tools'}));
     assert.equal(await page.getByRole('region',{name:'Host planning tools'}).count(),1);
     await geometry();
