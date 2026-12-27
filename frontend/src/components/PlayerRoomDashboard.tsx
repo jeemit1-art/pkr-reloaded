@@ -23,7 +23,7 @@ const CLUB_TOOLS_AVAILABLE=process.env.NEXT_PUBLIC_PKR_CLUB_PLANNING_V1==='1'||
 type Props={
   room:Event;games:Game[];history?:Game[];leaders?:LeaderboardEntry[];
   memberId?:string|null;memberName?:string|null;
-  onMyProfile?:()=>void;showAllPayments?:boolean;paymentsOnly?:boolean;
+  onMyProfile?:()=>void;showAllPayments?:boolean;paymentsOnly?:boolean;focused?:boolean;
 };
 
 function downloadCalendar(game:Game,room:Event){
@@ -53,7 +53,7 @@ function statusText(status:string|undefined,isPayer:boolean){
 }
 
 export default function PlayerRoomDashboard({
-  room,games,history=emptyGames,leaders=emptyLeaders,memberId,memberName,onMyProfile,showAllPayments=false,paymentsOnly=false,
+  room,games,history=emptyGames,leaders=emptyLeaders,memberId,memberName,onMyProfile,showAllPayments=false,paymentsOnly=false,focused=false,
 }:Props){
   const router=useRouter();
   const [ledgerSnapshot,setLedgerSnapshot]=useState<LedgerSnapshot|null>(null);
@@ -154,12 +154,14 @@ export default function PlayerRoomDashboard({
     ?'/games/live/'+encodeURIComponent(next.live_token)
     :'/games/'+encodeURIComponent(next.id));};
 
-  return <section className={'pkr-player-home pkr-game-night-player'+(paymentsOnly?' payments-only':'')}
-    data-testid="player-dashboard" aria-label={paymentsOnly?'My payments':'Player dashboard'}>
-    {!paymentsOnly&&<PrivateClubPlayerHome room={room} next={next} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
+  const approvedHome=<PrivateClubPlayerHome room={room} next={next} upcoming={upcoming.filter(g=>g.id!==next?.id&&!isLiveGame(g))} history={settled} onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))} paymentLabel={memberId&&ledger?outstandingAmount(owedCents):'—'} paymentCaption={ledgerError?'Records unavailable':!ledger?'Checking records…':paymentsIncomplete?'Partial history — review records':'Your outstanding payments'} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
       onGame={()=>next?openGame(next):goTab('games')} onLive={goLive} onRsvp={goRsvp}
       onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))} onGames={()=>goTab('games')} onRefresh={()=>setGameRefresh(value=>value+1)}
-      onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')}/>}
+      onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')}/>;
+  if(focused&&!paymentsOnly)return <section data-testid="player-dashboard" aria-label="Player dashboard">{approvedHome}</section>;
+  return <section className={'pkr-player-home pkr-game-night-player'+(paymentsOnly?' payments-only':'')}
+    data-testid="player-dashboard" aria-label={paymentsOnly?'My payments':'Player dashboard'}>
+    {!paymentsOnly&&approvedHome}
 
     {!paymentsOnly&&next&&['scheduled','lobby'].includes(next.status)&&<div id="pkr-player-rsvp">
       <PlayerGameNightAccess key={room.id+':'+next.id+':'+(memberId||'')} game={next} memberName={memberName||''}/>

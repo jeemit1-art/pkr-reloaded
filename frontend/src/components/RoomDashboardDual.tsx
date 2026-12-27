@@ -42,6 +42,7 @@ type Props={
   onRefreshData?:()=>void;
   refreshing?:boolean;
   refreshError?:string;
+  homeMode?:'night'|'full';pendingApprovals?:number;onApprovals?:()=>void;onHomeModeChange?:(mode:'night'|'full')=>void;
 };
 const money=(cents:number|null|undefined)=>Number.isSafeInteger(cents)?fmt(cents as number):'—';
 const shortName=(name:string)=>name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('').toUpperCase();
@@ -70,7 +71,7 @@ function PlayerAvatar({name,image,size='normal'}:{name:string;image?:string|null
 export default function RoomDashboardDual({
   room,games,history=[],leaders=[],members=[],viewerIsHost,viewerCanManageGames,
   onCreateGame,onInvite,onScan,onMembers,onHistory,
-  onRefreshData,refreshing,refreshError,viewerId,
+  onRefreshData,refreshing,refreshError,viewerId,homeMode,pendingApprovals,onApprovals,onHomeModeChange,
 }:Props){
   const router=useRouter();
   const canManageGames=viewerCanManageGames??viewerIsHost;
@@ -83,7 +84,8 @@ export default function RoomDashboardDual({
   const [ledgerError,setLedgerError]=useState(false);
   const [profiles,setProfiles]=useState<RoomPlayerProfile[]>([]);
   const [clock,setClock]=useState(()=>Date.now());
-  const [homeView,setHomeView]=useState<'night'|'full'>('night');
+  const [savedHomeView,setHomeView]=useState<'night'|'full'>('night');
+  const homeView=homeMode??savedHomeView;
   const [hostActionRequest,setHostActionRequest]=useState(0);
   const [refreshKey,setRefreshKey]=useState(0);
   // Focused Home is the default for a new preference. Retain explicit saved full
@@ -96,7 +98,7 @@ export default function RoomDashboardDual({
     }catch{setHomeView('night');}
   },[]);
   const selectHomeView=(next:'night'|'full')=>{
-    setHomeView(next);
+    setHomeView(next);onHomeModeChange?.(next);
     try{localStorage.setItem('pkr_home_view:v2',next);}catch{}
   };
   useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
@@ -252,7 +254,7 @@ export default function RoomDashboardDual({
 
   const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...history,...games]} onSchedule={goCreate} actionRequest={hostActionRequest}/>:null;
   return <>
-    {canManageGames&&viewerId&&<nav className="pkr-smart-actions" aria-label="Host workspace shortcuts" style={{margin:'0 0 12px'}}>
+    {homeView==='full'&&canManageGames&&viewerId&&<nav className="pkr-smart-actions" aria-label="Host workspace shortcuts" style={{margin:'0 0 12px'}}>
       <button className="pkr-smart-button" type="button" aria-controls="pkr-host-assistant" onClick={()=>{
         setHostActionRequest(v=>v+1);
         requestAnimationFrame(()=>{
@@ -262,8 +264,8 @@ export default function RoomDashboardDual({
       }}><PkrGlyph name="check" size={18}/> Host action centre</button>
       <button className="pkr-smart-button" type="button" onClick={()=>router.push('/events/'+encodeURIComponent(room.id)+'?tab=games#pkr-host-tools')}><PkrGlyph name="table" size={18}/> Hosting tools</button>
     </nav>}
-    {homeView==='night'&&<div className="pkr-privateclub-host-surface">
-      <PrivateClubHostHome room={room} featured={featured} active={!!active}
+    {homeView==='night'&&<div>
+      <PrivateClubHostHome room={room} featured={featured} active={!!active} pendingApprovals={pendingApprovals} onApprovals={onApprovals} totalBuyins={totalBuyins}
        upcoming={current.filter(g=>!isLiveGame(g)&&g.id!==featured?.id)} history={settlements}
        onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))}
        going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}
@@ -278,7 +280,6 @@ export default function RoomDashboardDual({
        onAccount={goNotificationSettings} onRoom={openRoom} refreshing={refreshing}
        refreshError={refreshError} onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/>
     </div>}
-    {homeView==='night'&&smartHost}
     {homeView==='full'&&<div style={{display:'flex',justifyContent:'flex-end',margin:'0 0 12px'}}><button type="button" className="btn btn-ghost" onClick={()=>selectHomeView('night')}>Back to Home overview</button></div>}
     <section hidden={homeView!=='full'} className={'pkr-dual-root pkr-dual-'+layout} data-testid="dual-dashboard"
     data-layout={layout} data-room-id={room.id} aria-label="Poker room dashboard">
