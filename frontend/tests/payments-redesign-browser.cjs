@@ -39,7 +39,20 @@ const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scri
   await page.getByRole('button',{name:'View ledger →',exact:true}).click();await row('out').waitFor();assert.equal(await row('foreign').count(),0);
   if(role!=='member'){
    await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
-   await row('foreign').waitFor();await row('foreign').locator('input[type=checkbox]').check();await page.getByRole('button',{name:'Record selected paid',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+   await row('foreign').waitFor();
+   // Select an exact status via native history on both supported runtime
+   // implementations. The visible ledger must update without a reload.
+   const status=page.locator('.hub-filters').getByLabel('Status',{exact:true});
+   const ids=async expected=>{
+    await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.hub-records [data-payment-record]')].map(el=>el.getAttribute('data-payment-record')).sort())===JSON.stringify(expected),expected.slice().sort());
+   };
+   await status.selectOption('paid');await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='paid');
+   await ids([game.id+':paid']);assert.equal(await status.inputValue(),'paid');
+   await status.selectOption('owed');await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='owed');
+   await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('.hub-records').waitFor();
+   await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
+   await row('foreign').locator('input[type=checkbox]').check();await page.getByRole('button',{name:'Record selected paid',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
   }else{
    assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
    await page.goto(BASE+'/payments?room='+room.id+'&paymentSection=reconciliation&paymentsScope=club');await page.locator('.hub-records').waitFor();assert.equal(await page.locator('.hub-reconciliation').count(),0);assert.equal(await row('foreign').count(),0);

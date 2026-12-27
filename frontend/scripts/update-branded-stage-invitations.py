@@ -33,6 +33,8 @@ DIAGNOSTICS_REPAIR=BOOTSTRAP|{"worker/scripts/stage_diagnostics.py"}
 BROWSER_REPAIR=BOOTSTRAP|{"frontend/tests/app-experience.cjs"}
 CONSOLIDATED_REPAIR=BOOTSTRAP|{"frontend/src/components/GameNightPayments.tsx","frontend/src/app/payments/payment-workspace.css","frontend/tests/app-experience.cjs","frontend/tests/game-night-polish.cjs","frontend/tests/unified-player-access.cjs","frontend/tests/five-page-workspace.cjs","frontend/tests/viewport-smoke.cjs","frontend/scripts/capture-launch-gallery.cjs","frontend/tests/organised-service-workspaces.cjs"}
 
+VINEXT_REPAIR=BOOTSTRAP|{"frontend/src/components/GameNightPayments.tsx","frontend/tests/app-experience.cjs","frontend/tests/tab-contrast.cjs","frontend/tests/viewport-smoke.cjs","frontend/tests/unified-player-access.cjs","frontend/tests/payments-redesign-browser.cjs",".github/workflows/vinext-query-release-verification.yml"}
+
 def validate_request(q,sha,digest):
     require(isinstance(q,dict),"Invalid staging request")
     extra={"migration_sha256","allow_database_migration","activate_invitations"}
@@ -62,7 +64,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
         parent=git("rev-parse","HEAD^")
         require(pub.SHA.fullmatch(parent),"Invalid protected request parent")
         paths=set(git("diff","--name-only",parent,sha).splitlines())
-        require(paths in ({FILE},BOOTSTRAP,DIAGNOSTICS_REPAIR,BROWSER_REPAIR,CONSOLIDATED_REPAIR),"Only the reviewed request and exact bootstrap, diagnostic or consolidated regression repair may change")
+        require(paths in ({FILE},BOOTSTRAP,DIAGNOSTICS_REPAIR,BROWSER_REPAIR,CONSOLIDATED_REPAIR,VINEXT_REPAIR),"Only the reviewed request and exact bootstrap, diagnostic or consolidated regression repair may change")
         require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==pub.REF
                 and all(event.get(k) is False for k in ("forced","deleted","created")),
                 "Stale or unexpected protected push")

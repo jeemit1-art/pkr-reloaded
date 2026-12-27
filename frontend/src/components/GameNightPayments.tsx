@@ -25,7 +25,18 @@ const eligible=(r:RoomTransferRecord)=>!!r.transfer.id&&r.game.status==='settled
 const message=(e:unknown,fallback:string)=>e instanceof Error?e.message:fallback;
 
 export default function GameNightPayments(){
- const router=useRouter(),params=useSearchParams(),queryString=params.toString();
+ const router=useRouter(),routeQuery=useSearchParams().toString();
+ // Next and the Cloudflare-compatible router do not both notify
+ // useSearchParams after a native history.replaceState. Keep the displayed
+ // query in sync with the real browser URL, including back/forward navigation.
+ // This is presentation state only; it cannot change settlement records.
+ const [queryString,setQueryString]=useState(routeQuery);
+ useEffect(()=>{
+  const sync=()=>setQueryString(new URLSearchParams(window.location.search).toString());
+  sync();window.addEventListener('popstate',sync);
+  return()=>window.removeEventListener('popstate',sync);
+ },[routeQuery]);
+ const params=useMemo(()=>new URLSearchParams(queryString),[queryString]);
  const query=readPaymentOverviewQuery(params);
  const [legacyAnchor,setLegacyAnchor]=useState(false);
  const [rooms,setRooms]=useState<Event[]>([]),[memberId,setMemberId]=useState<string|null>(null),[preferredRoom,setPreferredRoom]=useState('');
@@ -103,7 +114,12 @@ export default function GameNightPayments(){
   const target=url.pathname+url.search;
   if(target===window.location.pathname+window.location.search&&!window.location.hash)return;
   if(navigate){preservePageScrollForNavigation(target);router.push(target,{scroll:false});}
-  else window.history.replaceState(historyStateForQueryUpdate(window.history.state),'',target);
+  else {
+   window.history.replaceState(historyStateForQueryUpdate(window.history.state),'',target);
+   // Apply the same exact URL locally even when the adapter does not emit a
+   // router search-parameter update. No duplicate navigation or API write.
+   setQueryString(url.searchParams.toString());
+  }
   setLegacyAnchor(false);
  }
  function goSection(next:PaymentSection,status?:PaymentStatusFilter,direction?:'pay'|'receive',summary=false){
