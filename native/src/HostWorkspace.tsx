@@ -20,7 +20,7 @@ import {reviewedCashClose,requestId} from './game-tools-logic';
 import {closeSavedCash} from './api';
 import {getGames,getLiveGame,getRoomDetail,createGame,startGame,assignSeat,removeSeat,updateBuyin,updateCashout,getActorHistory,nativeWebOrigin} from './api';
 import type {Room,RoomMember} from './api';
-import {currency,savedDate,verifyGames,type SavedGame} from './records';
+import {currency,savedDate,verifyGames,upcomingGames,gameNeedsReview,type SavedGame} from './records';
 import {verifyLive,canEdit,reviewedPlayer,buyinBody,cashoutBody,totals,scheduleInput,auditChanges,type LiveDetail,type LivePlayer,type AuditRow,type ScheduleInput} from './host-records';
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR request could not be confirmed.';
@@ -148,13 +148,13 @@ function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlaye
   {section==='table'&&<Text style={s.label}>{canSelect?'Select a seat to open its existing controls. ':''}Players contains every full name, entry and saved amount.</Text>}
  </View>;
 }
-export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean}){
+export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false,initialDate=''}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean;initialDate?:string}){
  const {s,palette}=useThemeStyles(styles);
 
  const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(initialGameId),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
  const [draftBlock,setDraftBlock]=useState(true),[handBlock,setHandBlock]=useState(true),[offline,setOffline]=useState(false);
- const [schedule,setSchedule]=useState(initialSchedule),[date,setDate]=useState(''),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
+ const [schedule,setSchedule]=useState(initialSchedule),[date,setDate]=useState(initialDate),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
  const [selected,setSelected]=useState<LivePlayer|null>(null),[count,setCount]=useState(''),[buyIn,setBuyIn]=useState(''),[cash,setCash]=useState(''),[destination,setDestination]=useState<number|null>(null);
  const [newSeat,setNewSeat]=useState<number|null>(null),[newMember,setNewMember]=useState('');
  const [audit,setAudit]=useState(false),[auditRows,setAuditRows]=useState<AuditRow[]>([]),[offset,setOffset]=useState<number|null>(0),[auditError,setAuditError]=useState(''),[auditBusy,setAuditBusy]=useState(false),[showCompleted,setShowCompleted]=useState(false);
@@ -174,7 +174,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
    const list=verifyGames(gs,room.id);
    setMembers(r.members);setGames(list);
    if(initialGameId&&list.some(g=>g.id===initialGameId&&g.status==='settled'))setShowCompleted(true);
-   setGameId(old=>list.some(g=>g.id===old)?old:[...list].sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at).find(open)?.id||'');
+   setGameId(old=>list.some(g=>g.id===old)?old:upcomingGames(list)[0]?.id||'');
   }).catch(e=>{if(active){setError(errorText(e));if(e instanceof OfflineRead){setOffline(true);return}setGames([]);setMembers([]);setGameId('');setDetail(null)}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
  },[room.id,memberId,reload,refreshKey]);
@@ -221,6 +221,12 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
  function editPlayer(p:LivePlayer){setNewSeat(null);setSelected(p);setCount(String(p.buy_ins));setBuyIn(dollars(p.buy_in_total));setCash(dollars(p.cashout));setDestination(p.seat_number)}
  function chooseEmpty(n:number){setSelected(null);setNewSeat(n);setNewMember('')}
  function chooseGame(id:string){if(busy||id===gameId)return;auditRequest.current++;gameRef.current=id;setAuditBusy(false);setDetail(null);setSelected(null);setGameId(id);setError('');setNotice('');setStartPassword('')}
+ function repeatPrevious(){
+  const previous=games.filter(g=>g.status==='settled'&&!g.historical_import&&Number.isInteger(g.seats)&&g.seats>=2&&g.seats<=15&&['cash','tournament'].includes(g.format||'')).sort((a,b)=>b.scheduled_at-a.scheduled_at)[0];
+  if(!previous){setNotice('No previous game has a verified reusable format and seat count. Choose a new setup.');return;}
+  setDate('');setLocation(previous.location||'');setNotes('');setSeats(String(previous.seats));setFormat(previous.format==='tournament'?'tournament':'cash');setPassword('');setSchedule(true);
+  setNotice('Venue, seats and format copied. Review the setup and select a new date. Players, passwords and financial records were not copied.');
+ }
  function prepareSchedule(){
   try{const input=scheduleInput(date,time,location,notes,seats,format,password);
    confirm('Schedule this game?',savedDate(input.scheduled_at)+' · '+input.seats+' seats · '+(input.location||'Venue not recorded')+'. Existing players may be notified.',()=>void run(async()=>{
