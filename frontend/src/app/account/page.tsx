@@ -158,7 +158,7 @@ export default function AccountSettings(){
     <div><h2>{memberName}</h2><p>{room?role+' · '+room.name:user?.email||'No club connected'}</p></div>
    </div><span className="status">{user?'Signed in':'Account unavailable'}</span>
   </section>
-  <nav className="account-tabs" aria-label="Account sections">
+  <nav className="account-tabs" data-pkr-horizontal-scroll="true" aria-label="Account sections">
    {SETTINGS_AREAS.map(item=><button key={item.id} type="button" aria-current={area===item.id?'page':undefined} aria-controls={'settings-panel-'+item.id} onClick={()=>chooseArea(item.id)}>{item.title}</button>)}
   </nav>
   <label className="account-club-choice">Poker club

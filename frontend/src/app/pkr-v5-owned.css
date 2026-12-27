@@ -571,7 +571,7 @@ html[data-pkr-personal-theme=light] .v5-owned-game-detail [data-tone=loss]{color
 
 /* Approved V5 Account: profile banner, five real sections and settings rows.
    Keep the server, device, billing and privacy operations as existing actions. */
-.v5-owned-account-frame,.v5-notifications-frame{display:block;min-width:0;width:auto;max-width:none;margin:0;padding:0;box-sizing:border-box}
+.v5-owned-account-frame,.v5-notifications-frame{display:block;min-width:0;width:auto;max-width:none;margin:0;padding:0;box-sizing:border-box;background:var(--pkr-personal-canvas,#0b0d14)}
  .v5-owned-account,.v5-owned-inbox{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:26px;max-width:1440px;margin:0 auto;padding:34px 35px 48px;background:var(--bg);min-width:0}
 :is(.v5-owned-account,.v5-owned-inbox) h1{font-size:40px;line-height:1.08;font-weight:690;letter-spacing:-.055em;margin:0;color:var(--ink)}
 :is(.v5-owned-account,.v5-owned-inbox) h2{font-size:19px;line-height:1.25;letter-spacing:-.027em;font-weight:650;margin:0}
@@ -872,3 +872,61 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
 @media(min-width:1600px){.v5-games-page-frame{padding-inline:45px}}
 @media(max-width:1100px){.v5-games-page-frame,.v5-games-root{gap:23px}}
 @media(max-width:800px){.v5-games-page-frame{padding:22px 19px 100px}}
+
+/* V5 host table: direct reference presentation bound to the existing
+   verified controller. The engine's actual canvas stays mounted across
+   Table/Players/Activity/Devices, including when offline. */
+#gameScreen.v5-live-workspace .v5-host-title{--bg:#0b0d14;--panel:#121b2b;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--active:#c7ff3a;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;flex:0 0 auto;height:auto;min-height:0;max-height:none;background:var(--bg);color:var(--ink);border:0;padding:12px 19px 4px;align-items:start;font:14px/1.5 var(--font-body),Inter,system-ui,sans-serif}
+#gameScreen.v5-live-workspace .v5-host-back{justify-self:start;display:inline-flex;align-items:center;min-height:36px;padding:0;border:0;background:none;color:#c7ff3a;font-size:12px;font-weight:650}
+#gameScreen.v5-live-workspace .v5-host-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;min-width:0}
+#gameScreen.v5-live-workspace .v5-host-heading-copy{min-width:0;flex:1}
+#gameScreen.v5-live-workspace .v5-host-title .eyebrow{font-size:10px;font-weight:720;letter-spacing:.14em;color:#a5b2c7}
+#gameScreen.v5-live-workspace .v5-host-title h1{font:690 40px/1.08 var(--font-body),Inter,system-ui,sans-serif;letter-spacing:-.055em;margin:6px 0;color:#f5f5ef;overflow-wrap:anywhere}
+#gameScreen.v5-live-workspace .v5-host-title p{font-size:12px;color:#a5b2c7;margin:5px 0 0}
+#gameScreen.v5-live-workspace .v5-host-title .head-actions{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+#gameScreen.v5-live-workspace :is(.v5-host-title,.v5-host-detail) .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:1px solid #29354a;border-radius:8px;background:#121b2b;color:#f5f5ef;padding:9px 12px;font:650 12px/1.4 var(--font-body),Inter,system-ui,sans-serif;white-space:normal}
+#gameScreen.v5-live-workspace .v5-host-tabs{flex:0 0 auto;display:flex;gap:24px;border-bottom:1px solid #29354a;overflow-x:auto;scrollbar-width:none;min-width:0;margin:0 19px}
+#gameScreen.v5-live-workspace .v5-host-tabs button{flex:none;min-height:44px;padding:8px 1px 12px;border:0;border-bottom:2px solid transparent;background:none;color:#a5b2c7;font:650 12px/1.4 var(--font-body),Inter,system-ui,sans-serif;white-space:nowrap}
+#gameScreen.v5-live-workspace .v5-host-tabs button[aria-current=page]{color:#c7ff3a;border-bottom-color:#c7ff3a}
+#gameScreen.v5-live-workspace .v5-host-board{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at center,#1b3142,#101b2c 68%,#0e1725);border-radius:17px}
+#gameScreen.v5-live-workspace :is(.v5-board-head,.v5-board-footer){flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:#c6d3e7;font:500 11px/1.4 var(--font-body),Inter,system-ui,sans-serif;padding:10px 14px;letter-spacing:.025em}
+#gameScreen.v5-live-workspace .v5-board-head .live{color:#72f2b1;font-weight:700;text-transform:uppercase}
+#gameScreen.v5-live-workspace .v5-board-footer{border-top:1px solid #405477}
+#gameScreen.v5-live-workspace .v5-board-footer span{display:flex;gap:7px;align-items:center}
+#gameScreen.v5-live-workspace .v5-host-board-body{display:flex;position:relative;min-width:0;min-height:0;flex:1 1 auto;overflow:hidden}
+#gameScreen.v5-live-workspace .v5-host-board-body>.table-area{flex:1 1 100%;min-width:0;min-height:0;width:100%}
+#gameScreen.v5-live-workspace .v5-host-felt-ring{position:absolute;inset:9%;border:1px dashed #b9dbc255;border-radius:48%;pointer-events:none}
+#gameScreen.v5-live-workspace .v5-host-legacy-name{display:none}
+#gameScreen.v5-live-workspace .v5-host-felt-copy{position:relative;display:grid;justify-items:center;gap:3px;color:#e9f7e9;text-align:center;min-width:0;max-width:100%;font-family:var(--font-body),Inter,system-ui,sans-serif}
+#gameScreen.v5-live-workspace .v5-host-felt-copy svg{color:#b6d6bb;opacity:.6}
+#gameScreen.v5-live-workspace .v5-host-felt-copy>span{font-size:10px;letter-spacing:.13em;font-weight:650}
+#gameScreen.v5-live-workspace .v5-host-felt-copy strong{font-size:clamp(20px,3vw,44px);line-height:1.1;letter-spacing:-.055em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+#gameScreen.v5-live-workspace .v5-host-felt-copy small{font-size:11px;color:#c9e1d5}
+#gameScreen.v5-live-workspace .v5-host-detail{position:absolute;inset:0;z-index:7;overflow-y:auto;overscroll-behavior:contain;background:#0b0d14;color:#f5f5ef;padding:19px;font:14px/1.5 var(--font-body),Inter,system-ui,sans-serif}
+#gameScreen.v5-live-workspace .v5-host-detail>section{display:grid;gap:15px;min-width:0}
+#gameScreen.v5-live-workspace .v5-host-detail h2{font-size:19px;font-weight:650;letter-spacing:-.027em;margin:0}
+#gameScreen.v5-live-workspace .v5-host-detail p{font-size:12px;color:#a5b2c7;margin:4px 0}
+#gameScreen.v5-live-workspace .v5-host-record-list{border-top:1px solid #29354a;min-width:0}
+#gameScreen.v5-live-workspace .v5-host-record-row{display:flex;align-items:center;gap:11px;min-width:0;width:100%;min-height:65px;padding:12px 0;border:0;border-bottom:1px solid #29354a;background:none;color:#f5f5ef;text-align:left;font:14px/1.5 var(--font-body),Inter,system-ui,sans-serif}
+#gameScreen.v5-live-workspace .v5-host-record-row>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+#gameScreen.v5-live-workspace .v5-host-record-row strong{font-size:13px;font-weight:650}
+#gameScreen.v5-live-workspace .v5-host-record-row>strong{max-width:33%;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#gameScreen.v5-live-workspace .v5-host-record-row small{font-size:11px;color:#a5b2c7;overflow-wrap:anywhere}
+#gameScreen.v5-live-workspace .v5-host-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#284358;color:#d7e8fb;flex:none;font-weight:650;font-size:12px}
+#gameScreen.v5-live-workspace .v5-host-detail .pkr-smart-sync{display:grid;gap:14px;border:1px solid #29354a;border-radius:14px;padding:16px;background:#121b2b;color:#f5f5ef}
+#gameScreen.v5-live-workspace .v5-host-detail .pkr-smart-sync>div:first-child{display:grid;gap:6px}
+#gameScreen.v5-live-workspace .v5-host-detail .pkr-smart-sync :is(small,span){font-size:12px;color:#a5b2c7}
+#gameScreen.v5-live-workspace .v5-host-detail .pkr-smart-sync-actions{display:flex;flex-wrap:wrap;gap:8px}
+#gameScreen.v5-live-workspace .v5-host-detail .pkr-smart-sync-actions button{min-height:44px;background:#18243a;border:1px solid #29354a;color:#f5f5ef;border-radius:8px;padding:9px 12px;font-size:12px}
+#gameScreen.v5-live-workspace .v5-host-detail button:disabled{opacity:.5}
+#tournamentSheet.v5-host-tournament{justify-content:flex-end;align-items:stretch}
+#tournamentSheet.v5-host-tournament>.v5-host-tournament-drawer{width:min(480px,100%);height:100%;max-height:100dvh;max-width:100%;border:0;border-left:1px solid #29354a;border-radius:0;display:flex;flex-direction:column;overflow:hidden;background:#0b0d14;color:#f5f5ef;box-shadow:-20px 0 60px #0003;margin:0;padding:0}
+#tournamentSheet.v5-host-tournament .v5-host-drawer-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px;border-bottom:1px solid #29354a;flex:none;background:#0b0d14;color:#f5f5ef;font-family:var(--font-body),Inter,system-ui,sans-serif}
+#tournamentSheet.v5-host-tournament .v5-host-drawer-heading .eyebrow{font-size:10px;letter-spacing:.14em;color:#a5b2c7;font-weight:650}
+#tournamentSheet.v5-host-tournament .v5-host-drawer-heading h2{font-size:21px;font-weight:650;letter-spacing:-.027em;margin:5px 0 0}
+#tournamentSheet.v5-host-tournament .v5-host-drawer-heading button{min-width:44px;min-height:44px;border:1px solid #29354a;border-radius:8px;background:#121b2b;color:#f5f5ef;font-size:19px}
+#tournamentSheet.v5-host-tournament #tournamentBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+@media(min-width:1200px) and (min-height:740px){#gameScreen.v5-live-workspace .v5-host-title{padding:16px 0 0}#gameScreen.v5-live-workspace .v5-host-tabs{margin:0}#gameScreen.v5-live-workspace .v5-host-board{border-radius:16px}}
+@media(max-width:850px){#gameScreen.v5-live-workspace .v5-host-title{padding:9px 13px 3px;gap:3px}#gameScreen.v5-live-workspace .v5-host-title h1{font-size:29px}#gameScreen.v5-live-workspace .v5-host-title .head-actions{gap:6px}#gameScreen.v5-live-workspace .v5-host-title .btn{padding:7px 9px}#gameScreen.v5-live-workspace .v5-host-tabs{margin:0 13px;gap:19px}#gameScreen.v5-live-workspace :is(.v5-board-head,.v5-board-footer){font-size:10px;padding:8px 10px}#gameScreen.v5-live-workspace .v5-host-detail{padding:14px}}
+@media(max-width:390px){#gameScreen.v5-live-workspace .v5-host-title h1{font-size:28px}#gameScreen.v5-live-workspace .v5-host-title .head-actions{width:100%}#gameScreen.v5-live-workspace .v5-host-title .btn{min-height:40px}#gameScreen.v5-live-workspace .v5-host-felt-copy svg{width:25px;height:25px}#gameScreen.v5-live-workspace .v5-host-felt-copy small{font-size:10px}}
+@media(max-height:540px) and (orientation:landscape){#gameScreen.v5-live-workspace .v5-host-title{padding:4px 13px;gap:2px}#gameScreen.v5-live-workspace .v5-host-title h1{font-size:23px;margin:3px 0}#gameScreen.v5-live-workspace .v5-host-back{min-height:28px}#gameScreen.v5-live-workspace .v5-host-title .eyebrow{font-size:9px}#gameScreen.v5-live-workspace .v5-board-footer{display:none}}

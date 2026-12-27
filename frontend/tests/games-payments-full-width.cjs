@@ -10,7 +10,7 @@ const {BASE,API,room,createFixture,initialStorage}=require('../scripts/launch-fi
 
 const sizes=[390,768,1024,1280,1440,1668,2200];
 const routes=[
- {name:'games',url:'/events/'+room.id+'?tab=games',root:'.pkr-app.pkr-event',shell:'.pkr-app.pkr-event > .pkr-content',ready:'[data-testid="private-club-games"]'},
+ {name:'games',url:'/events/'+room.id+'?tab=games',root:'.pkr-app.pkr-event',shell:'.pkr-app.pkr-event > .v5-games-page-frame',ready:'[data-testid="private-club-games"]'},
  {name:'payments-overview',url:'/payments?room='+room.id,root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-gn-payments',ready:'[data-testid="private-club-cashier"]'},
  {name:'payments-ledger',url:'/payments?room='+room.id+'&paymentsView=ledger',root:'.pkr-gn-payment-workspace',shell:'.pkr-gn-payment-workspace > .pkr-gn-payment-ledger',ready:'.pkr-gn-payment-ledger .pkr-vnext-insights'},
 ];

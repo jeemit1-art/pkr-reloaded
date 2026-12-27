@@ -6,7 +6,7 @@ const widths=(process.env.PKR_WIDTHS||'320,390,768,1440,2200').split(',').map(Nu
 const roles=(process.env.PKR_ROLES||'host,member').split(',');
 const themes=(process.env.PKR_THEMES||'dark,light').split(',');
 const out='/tmp/pkr-services-tests';fs.mkdirSync(out,{recursive:true});
-const areas=['profile','appearance','notifications','devices'];
+const areas=['appearance','devices','notifications','profile','privacy'];
 const cases=[];
 (async()=>{
  const browser=await chromium.launch({headless:true});
@@ -42,13 +42,13 @@ const cases=[];
     assert(g.x>=g.side-4&&g.right<=width+4&&g.width>0,'content clipped '+JSON.stringify(g));
    }
    async function area(id){
-    const nav=page.getByRole('navigation',{name:'Account and settings sections'});
+    const nav=page.getByRole('navigation',{name:'Account sections'});
     await nav.locator('button[aria-controls="settings-panel-'+id+'"]').click();
     await page.locator('#settings-panel-'+id).waitFor({state:'visible'});
     for(const other of areas.filter(x=>x!==id))assert(!(await page.locator('#settings-panel-'+other).isVisible()),'Inactive area visible '+other);
     assert.equal(await page.locator('.pkr-settings-content').getAttribute('data-active-area'),id);
-    await fits('.pkr-settings-workspace');await fits('#settings-panel-'+id);
-    const palette=await page.locator('.pkr-organised-account .pkr-primary-page-head').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,pad:parseFloat(getComputedStyle(el).paddingLeft)}));
+    await fits('.v5-owned-account');await fits('#settings-panel-'+id);
+    const palette=await page.locator('.v5-owned-account .page-head').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,pad:parseFloat(getComputedStyle(el).paddingLeft)}));
     assert.equal(palette.bg,'rgba(0, 0, 0, 0)','Account heading must sit directly on the page');
     assert.equal(palette.pad,0,'Account heading should align with the settings content');
     const tab=nav.locator('button[aria-current="page"]');
@@ -57,9 +57,10 @@ const cases=[];
    }
    try{
     await check('account navigation',async()=>{
-     await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});await page.locator('.pkr-settings-workspace').waitFor();
-     await page.locator('#settings-panel-profile').waitFor();await area('profile');
-     assert(await page.getByRole('button',{name:'Sign out',exact:true}).isVisible());
+     await page.goto(BASE+'/account',{waitUntil:'domcontentloaded'});await page.locator('.v5-owned-account').waitFor();
+     await area('profile');
+     await page.getByRole('heading',{name:'Subscription & entitlement'}).waitFor();
+     await area('privacy');assert(await page.getByRole('link',{name:'Manage account deletion'}).isVisible());
      await save('account');
      await area('appearance');await page.getByTestId('personal-appearance').waitFor();await page.getByTestId('pkr-room-appearance').waitFor();
      assert.equal(await page.getByTestId('host-home-settings').isVisible(),role==='host','Host settings permission mismatch');
@@ -70,7 +71,7 @@ const cases=[];
      await advanced.locator('summary').click();await page.getByTestId('notification-style-settings').waitFor();
      await advanced.locator('summary').click();assert(!(await page.getByTestId('notification-style-settings').isVisible()));
      await save('notifications');
-     await area('devices');await page.getByTestId('app-version-settings').waitFor();
+     await area('devices');assert(await page.getByRole('button',{name:'Sign out',exact:true}).isVisible());await page.getByTestId('app-version-settings').waitFor();
      assert(await page.getByRole('button',{name:'Check for updates',exact:true}).isVisible());
      await page.reload({waitUntil:'domcontentloaded'});await page.getByTestId('app-version-settings').waitFor();
      await save('devices');

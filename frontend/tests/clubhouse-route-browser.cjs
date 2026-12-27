@@ -31,7 +31,7 @@ const out='artifacts/clubhouse-routes';fs.mkdirSync(out,{recursive:true});
  const m=await page.evaluate(selector=>{
   const root=document.documentElement,header=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none'),s=getComputedStyle(root),h=header.getBoundingClientRect(),content=document.querySelector(selector)?.getBoundingClientRect();
   const brand=[...header.querySelectorAll('img.pkr-powerplay-lockup')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).visibility!=='hidden');
-  return {mode:root.dataset.pkrPersonalTheme,canvas:s.getPropertyValue('--pkr-personal-canvas').trim(),accent:s.getPropertyValue('--pkr-personal-accent').trim(),width:innerWidth,scroll:root.scrollWidth,headerWidth:h.width,headerTop:h.top,headerBottom:h.bottom,headerRight:h.right,headerPosition:getComputedStyle(header).position,contentTop:content?.top,contentLeft:content?.left,headerPaint:getComputedStyle(header).backgroundColor,brand:!!brand&&brand.complete&&brand.naturalWidth>0,notifications:document.querySelectorAll('.pkr-alert-bell').length};
+  return {mode:root.dataset.pkrPersonalTheme,canvas:s.getPropertyValue('--pkr-personal-canvas').trim(),accent:s.getPropertyValue('--pkr-personal-accent').trim(),width:innerWidth,scroll:root.scrollWidth,headerWidth:h.width,headerTop:h.top,headerBottom:h.bottom,headerRight:h.right,headerPosition:getComputedStyle(header).position,contentTop:content?.top,contentLeft:content?.left,headerPaint:getComputedStyle(header).backgroundColor,brand:!!brand&&brand.complete&&brand.naturalWidth>0,notifications:document.querySelectorAll('[data-pkr-v5-owned="inbox-button"]').length};
  },ready);
  // Capture the first real viewport as well as the scrollable page. A full-page
  // screenshot can bake fixed chrome at the current scroll offset.
@@ -51,15 +51,17 @@ const out='artifacts/clubhouse-routes';fs.mkdirSync(out,{recursive:true});
  assert.equal(m.mode,theme);assert.equal(m.canvas.toUpperCase(),theme==='dark'?'#0B0D14':'#F5F3EC');assert.equal(m.accent.toUpperCase(),theme==='dark'?'#C7FF3A':'#334155');assert(m.brand);assert.equal(m.notifications,1,'One actual notification control');assert.equal(m.headerPosition,'fixed');assert(m.headerTop>=-1&&m.headerTop<=2&&(width<1100?m.contentTop>=m.headerBottom-1:m.contentLeft>=m.headerRight-3),'Navigation must reserve its space '+JSON.stringify(m));assert(m.scroll<=width+3,'Horizontal overflow '+JSON.stringify(m));assert(width<1100?Math.abs(m.headerWidth-width)<=3:m.headerWidth>=160&&m.headerWidth<=320,'Responsive navigation width');assert.deepEqual(jsErrors,[]);
  if(name==='home'){
   const bell=page.getByRole('button',{name:'Notifications (1 unread)',exact:true});await bell.click();
-  const panel=page.getByRole('region',{name:'Your PKR notifications'});await panel.waitFor({state:'visible'});
-  assert(await panel.getByText('Synthetic game reminder',{exact:true}).isVisible(),'Available inbox renders actual fixture record');
+  await page.waitForURL('**/account/notifications');
+  const panel=page.locator('[data-pkr-v5-owned="notification-inbox"]');await panel.waitFor({state:'visible'});
+  await panel.getByText('Synthetic game reminder',{exact:true}).waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-pkr-v5-owned="inbox-button"]').count(),0,'No duplicate notification controller on inbox route');
   await page.screenshot({path:out+'/'+label+'-notifications.png',fullPage:true,animations:'disabled'});
-  await panel.getByRole('button',{name:'Close notifications',exact:true}).click();await panel.waitFor({state:'hidden'});
+  await page.goBack();await page.locator(ready).first().waitFor({state:'visible'});await page.getByRole('button',{name:'Notifications (1 unread)',exact:true}).waitFor({state:'visible'});
  }
  console.log('PASS '+label,JSON.stringify(m));
  }catch(e){errors.push(label+': '+e.message);await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{})}finally{await page.close()}}
  // Independently retain the unavailable-backend behaviour; never expose a fake inbox.
  notificationsEnabled=false;const unavailable=await context.newPage();
- try{const reply=unavailable.waitForResponse(res=>new URL(res.url()).pathname==='/notifications'&&res.request().method()==='GET');await unavailable.goto(BASE+routes[0][1],{waitUntil:'domcontentloaded'});await unavailable.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').waitFor({state:'visible'});const data=await (await reply).json();assert.equal(data.available,false);await unavailable.locator('[data-testid="pkr-notification-centre"]').waitFor({state:'hidden'});assert.equal(await unavailable.locator('.pkr-alert-bell').count(),0,'Unavailable notifications must stay hidden');assert(notificationReads>0);console.log('PASS disabled notifications '+theme+' '+width);}catch(e){errors.push('Disabled notifications '+theme+' '+width+': '+e.message)}finally{await unavailable.close()}
+ try{const reply=unavailable.waitForResponse(res=>new URL(res.url()).pathname==='/notifications'&&res.request().method()==='GET');await unavailable.goto(BASE+routes[0][1],{waitUntil:'domcontentloaded'});await unavailable.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').waitFor({state:'visible'});const data=await (await reply).json();assert.equal(data.available,false);await unavailable.locator('[data-testid="pkr-notification-centre"]').waitFor({state:'hidden'});assert.equal(await unavailable.locator('[data-pkr-v5-owned="inbox-button"]').count(),0,'Unavailable notifications must stay hidden');assert(notificationReads>0);console.log('PASS disabled notifications '+theme+' '+width);}catch(e){errors.push('Disabled notifications '+theme+' '+width+': '+e.message)}finally{await unavailable.close()}
  }finally{await context.close()}
  }}finally{await browser.close()}if(errors.length)throw Error(errors.join('\n'));console.log('PASS route screenshots')})().catch(e=>{console.error(e);process.exitCode=1});

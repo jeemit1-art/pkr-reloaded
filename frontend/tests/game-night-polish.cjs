@@ -359,7 +359,7 @@ async function checkPlayers(page,label){
  await loadedSheet(page);
  const sheet=page.locator('.pkr-record-dialog');
  assert(await sheet.evaluate(element=>element.matches(':modal')),'Record details must be native modal');
- assert.equal(await colour(sheet,'backgroundColor'),'rgb(21, 29, 46)','Record sheets must use the canonical Clubhouse dark surface');
+ assert.equal(await colour(sheet,'backgroundColor'),'rgb(11, 13, 20)','Approved V5 record drawer uses the reference canvas colour');
  assert.equal(await sheet.locator('.pkr-record-row').count(),2);
  for(const [tone,value] of [['positive','+$75'],['negative','-$25']]){
   const amount=sheet.locator('.pkr-record-row b[data-money-tone="'+tone+'"]');
@@ -689,7 +689,7 @@ async function checkPersonalAppearance(page,state,label){
   ['/results?room='+room.id,'.pkr-results-page','[data-testid="private-club-results"] h1'],
   ['/payments?room='+room.id+'&paymentsScope=mine','.pkr-gn-payment-workspace','.pkr-no-payments-hero h1'],
   ['/schedule','.pkr-schedule-page','[data-workspace="calendar"] [data-pkr-workspace-heading] h1'],
-  ['/games/'+finished.id,'.pkr-app.pkr-game-detail','.pkr-casino-game-summary h1,.pkr-casino-game-summary .display']
+  ['/games/'+finished.id,'.pkr-app.pkr-game-detail','[data-pkr-v5-owned="game-detail"] .page-head h1']
  ];
  for(const size of [{width:Math.min(original.width,390),height:original.height},original]){
   await page.setViewportSize(size);
@@ -737,7 +737,7 @@ async function checkPersonalAppearance(page,state,label){
   await page.setViewportSize({width:1668,height:900});
   for(const route of ['/dashboard','/events/'+room.id+'?tab=games']){
    await gotoFixturePage(page,BASE+route);
-   const content=page.locator('.pkr-app .v5-owned-home-frame, .pkr-app .pkr-content').first();
+   const content=page.locator('.pkr-app .v5-owned-home-frame, .pkr-app .v5-games-page-frame, .pkr-app .pkr-content').first();
    await content.waitFor({state:'visible'});
    const sizes=await content.evaluate(node=>({
     width:Math.round(node.getBoundingClientRect().width),

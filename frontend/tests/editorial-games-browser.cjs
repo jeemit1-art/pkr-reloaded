@@ -59,7 +59,8 @@ const output='artifacts/clubhouse-games';fs.mkdirSync(output,{recursive:true});
      const s=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect(),header=el.querySelector('[data-pkr-workspace-heading]');
      const title=header.querySelector('h1'),nav=el.querySelector('.pkr-ed-game-navigation'),action=header.querySelector('[data-pkr-workspace-action="primary"]');
      const feature=el.querySelector('[data-pkr-session][data-live="true"]'),top=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(x=>box(x).width>0&&s(x).display!=='none'),global=document.querySelector('.pkr-primary-sidebar'),mobile=document.querySelector('.pkr-primary-bottom-nav'),brand=top.querySelector('img.pkr-powerplay-lockup'+(document.documentElement.dataset.pkrPersonalTheme==='dark'?'.pkr-powerplay-on-dark':'.pkr-powerplay-on-light'));
-     return {feature:s(feature).backgroundColor,featureImage:s(feature).backgroundImage,featureRadius:s(feature).borderRadius,featureHeight:box(feature).height,brand:!!brand&&brand.complete&&brand.naturalWidth>0,headerWidth:box(top).width,headerPosition:s(top).position,headerTop:box(top).top,globalNav:s(global).display,mobileNav:s(mobile).display,liveLeft:box(el.querySelector('[aria-label="Live games"]')).left,nextLeft:box(el.querySelector('[aria-label="Upcoming games"]')).left,canvas:s(el.closest('.pkr-app.pkr-event')).backgroundColor,titleInk:s(title).webkitTextFillColor,
+     const probe=document.createElement('span');probe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';document.body.appendChild(probe);const expectedFeatureImage=s(probe).backgroundImage;probe.remove();
+     return {feature:s(feature).backgroundColor,featureImage:s(feature).backgroundImage,expectedFeatureImage,featureRadius:s(feature).borderRadius,featureHeight:box(feature).height,brand:!!brand&&brand.complete&&brand.naturalWidth>0,headerWidth:box(top).width,headerPosition:s(top).position,headerTop:box(top).top,globalNav:s(global).display,mobileNav:s(mobile).display,liveLeft:box(el.querySelector('[aria-label="Live games"]')).left,nextLeft:box(el.querySelector('[aria-label="Upcoming games"]')).left,canvas:s(el.closest('.pkr-app.pkr-event')).backgroundColor,titleInk:s(title).webkitTextFillColor,
       tab:s(nav.querySelector('[aria-current="page"]')).webkitTextFillColor,primary:action?{bg:s(action).backgroundColor,ink:s(action).webkitTextFillColor}:null,
       page:document.documentElement.scrollWidth-innerWidth,root:el.scrollWidth-el.clientWidth,headerBg:s(header).backgroundColor,
       headerShadow:s(header).boxShadow,headerBorder:s(header).borderTopWidth,
@@ -73,7 +74,7 @@ const output='artifacts/clubhouse-games';fs.mkdirSync(output,{recursive:true});
     if(role==='host')assert.deepEqual(geometry.primary,{bg:'rgb(199, 255, 58)',ink:'rgb(11, 13, 20)'});
     for(const tap of geometry.tapTargets)assert(tap.width>=44&&tap.height>=44,'RSVP controls must have 44px tap targets');
     assert.equal(geometry.feature,'rgb(24, 36, 58)','Actual branded feature surface');
-    assert.match(geometry.featureImage,/radial-gradient\(ellipse at 88% 35%, rgb\(35, 66, 106\) 0%, rgb\(23, 43, 72\) 34%, rgb\(16, 27, 44\) 68%, rgb\(14, 23, 37\) 100%\)/,'Approved V5 hero gradient from original HTML');
+    assert.equal(geometry.featureImage,geometry.expectedFeatureImage,'Approved V5 hero gradient from original HTML');
     assert(await root.locator('[data-live="true"] .v5-session-art svg').isVisible(),'Approved table illustration must render');
     assert(geometry.brand,'Original wordmark must load');
     assert(geometry.featureHeight>=110,'Live game actions must fit');
