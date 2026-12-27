@@ -12,6 +12,8 @@ export interface Env {
   PKR_NATIVE_GOOGLE?: string;
   // Activated only after the isolated RSVP schema is verified.
   PKR_RSVP_V2?: string;
+  // Staging-first unified invitations; requires independently enabled additive schema.
+  PKR_INVITATIONS_V1?: string;
   // Additive mobile-first private directory; fail-closed until staging migration.
   PKR_PHONE_MEMBERS_V1?: string;
   // Additive multi-room push mapping; enable only after applying 20261026_push_rooms.sql.
