@@ -15,7 +15,7 @@ const money=(n:number|null,signed=false)=>n===null?'—':signed?fmtSign(n):fmt(n
 const tone=(n:number|null)=>n!==null&&n>0?'gain':n!==null&&n<0?'loss':'neutral';
 function Metric({label,value,detail,tone:colour='neutral',onClick}:{label:string;value:string|number;detail?:string;tone?:string;onClick?:()=>void}){
  const inner=<><small>{label}</small><strong data-tone={colour}>{value}</strong>{detail&&<span>{detail}</span>}</>;
- return onClick?<button type="button" className={styles.profileMetric+' v5-profile-metric'} onClick={onClick}>{inner}</button>:<div className={styles.profileMetric+' v5-profile-metric'}>{inner}</div>;
+ return onClick?<button type="button" className="v5-profile-metric" onClick={onClick}>{inner}</button>:<div className="v5-profile-metric">{inner}</div>;
 }
 export default function Page(){return <Suspense fallback={<main className="pkr-primary-page"><p role="status">Loading player profile…</p></main>}><ProfileRoute/></Suspense>;}
 function ProfileRoute(){
@@ -62,7 +62,7 @@ function ProfileRoute(){
     </div>
     <div className="profile-hero-net"><small>Recorded net result</small><strong data-tone={tone(totals.net)}>{money(totals.net,true)}</strong><span>{period==='all'?'All time':period+' days'} · {filtered.length} verified games</span></div>
    </header>
-   <nav className={styles.profileTabs+' v5-owned-profile-tabs'} data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
+   <nav className="v5-owned-profile-tabs" data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
     {(['overview','history','financials','settlements'] as View[]).filter(x=>x!=='settlements'||current.canReviewPayments).map(x=><button key={x} type="button" aria-current={view===x?'page':undefined} onClick={()=>changeView(x)}>{x==='overview'?'Overview':x==='history'?'Game history':x==='financials'?'Financials':'Settlements'}</button>)}
    </nav>
    {view!=='settlements'&&<div className="v5-owned-period-row" data-pkr-v5-owned="profile-period"><span>{period==='all'?'All time':period+' days'} · Linked saved records</span><PeriodControl period={period} onChange={p=>{setPeriod(p);setMonth('');setLimit(25)}}/></div>}
@@ -96,7 +96,7 @@ function ProfileRoute(){
    </>}
    {view==='financials'&&<>
     <div className={styles.sectionHead}><h2 className={styles.sectionTitle}>Recorded game financials</h2></div>
-    <div className={styles.profileMetrics}>
+    <div className="v5-owned-profile-metrics" data-pkr-v5-owned="profile-metrics">
      <Metric label="Total buy-ins" value={money(totals.buyIn)} onClick={()=>changeView('history')}/><Metric label="Cash-outs" value={money(totals.cashOut)} onClick={()=>changeView('history')}/>
      <Metric label="Net result" value={money(totals.net,true)} tone={tone(totals.net)} onClick={()=>changeView('history')}/><Metric label="Buy-in count" value={totals.buyInCount??'—'} onClick={()=>changeView('history')}/>
     </div>
@@ -124,7 +124,7 @@ function ProfileRoute(){
    {view==='settlements'&&current.canReviewPayments&&<WorkspaceSection title="Settlement records" detail="Separate from poker results">
     {paymentError?<div role="alert" className={styles.notice}>{paymentError}<WorkspaceAction onClick={()=>setPaymentRetry(x=>x+1)}>Retry</WorkspaceAction></div>:!payments||!pt?<p role="status">Checking saved payment records…</p>:<>
      {payments.warning&&<p role="status" className={styles.notice}>{payments.warning} Complete totals are withheld.</p>}
-     <div className={styles.profileMetrics}>
+     <div className="v5-owned-profile-metrics" data-pkr-v5-owned="profile-metrics">
       <Metric label="To pay" value={money(pt.toPay)}/><Metric label="To receive" value={money(pt.toReceive)}/><Metric label="Paid" value={money(pt.paid)}/><Metric label="Received" value={money(pt.received)}/>
      </div>
      {payments.rows.slice(0,limit).map(({game,transfer:t},i)=><button key={game.id+':'+(t.id||i)} type="button" className={styles.financeRow} onClick={()=>router.push('/games/'+encodeURIComponent(game.id))}>

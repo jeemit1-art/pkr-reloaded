@@ -137,3 +137,9 @@ html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="
  [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-advanced-filters{flex:1 1 130px;width:auto}
  [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-filter-fields{grid-template-columns:1fr}
 }
+
+/* Results and profiles use their existing canonical V5 row and metric styles.
+   Shared legacy module classes are not attached to these owned nodes. */
+[data-pkr-v5-owned="leader-rows"] [data-pkr-workspace-empty]{display:flex;align-items:center;gap:12px;padding:18px 0;color:var(--muted);font-size:13px}
+[data-pkr-v5-owned="leader-rows"] [data-pkr-workspace-empty] h3{margin:0 0 4px;color:var(--ink);font-size:15px;font-weight:650}
+[data-pkr-v5-owned="leader-rows"] [data-pkr-workspace-empty] p{margin:0;line-height:1.5}
