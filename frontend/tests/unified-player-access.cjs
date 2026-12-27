@@ -32,6 +32,7 @@ async function run(engine){
         requests.push(method+' '+p);
         let data={},status=200;
         if(method==='POST'&&p==='/auth/device-session/start')data={refresh_token:'b'.repeat(64),expires_in:45*86400};
+        else if(method==='GET'&&p==='/invitations/v1/capabilities'){status=503;data={error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};}
         else if(method==='GET'&&p==='/notifications')data={available:false,items:[],unread:0};
         else if(method==='GET'&&p==='/notifications/preferences')data={available:false,preferences:[]};
         else if(method==='GET'&&p==='/notifications/quiet-hours')data={available:false,quiet:null};
