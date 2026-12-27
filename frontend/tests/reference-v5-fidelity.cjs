@@ -35,7 +35,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    for(const name of ['Home','Games','Players','Results','Payments'])assert(await nav.getByRole('button',{name,exact:true}).isVisible(),name+' missing');
    const shell=await page.locator(width>=1100?'.v5-side':'.v5-mobile-topbar').evaluate(e=>({width:e.getBoundingClientRect().width,background:getComputedStyle(e).backgroundColor}));
    assert.equal(shell.background,theme==='dark'?'rgb(14, 20, 32)':'rgb(255, 255, 255)','Reference shell colour');
-   if(width>=1100){assert(Math.abs(shell.width-218)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');}
+   if(width>=1100){assert(Math.abs(shell.width-218)<=2,'Reference sidebar width');const top=await box('.v5-desktop-topbar');assert(Math.abs(top.height-72)<=2,'Reference header height');assert(Math.abs(top.x-218)<=2&&top.y>=-1&&top.y<=2&&Math.abs(top.x+top.width-width)<=3,'Reference top bar geometry');const h=await box('[data-workspace="'+(role==='host'?'host':'player')+'-home"] [data-pkr-workspace-heading]');assert(h.y>=top.y+top.height-2,'Reference desktop content must not sit behind header');}
    const arrangement=await compare('.v5-home-grid .v5-hero','.v5-home-grid .v5-queue',width>=1100);
    if(role==='host')assert.equal(await home.locator('.v5-summary-strip>button').count(),4);
    await snap('home');

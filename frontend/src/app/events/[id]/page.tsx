@@ -707,7 +707,7 @@ export default function EventPage() {
               <p className={ms.caption}>WhatsApp opens on your device; PKR does not automatically send messages to contacts.</p>
               </div></AppDialog>}
               </section>}
-              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><div><h2>Invitation activity</h2><p className={ms.caption}>{phoneContacts.length} saved contacts · {joinRequests.length} awaiting approval</p></div><label className="v5-invite-filter">Show<select aria-label="Filter invitation activity" value={v5InviteFilter} onChange={e=>setV5InviteFilter(e.target.value as 'all'|'active'|'closed')}><option value="all">All</option><option value="active">Active</option><option value="closed">Closed</option></select></label></div>
+              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><div><h2>Invitation activity</h2><p className={ms.caption}>{phoneContacts.length} saved contacts · {joinRequests.length} awaiting approval</p></div><label className="v5-invite-filter">Show<select aria-label="Filter invitation activity" value={v5InviteFilter} onChange={e=>setV5InviteFilter(e.target.value as 'all'|'active'|'closed')}><option value="all">All</option><option value="active">Needs attention</option><option value="closed">Closed</option></select></label></div>
               {phoneContacts.length>0?<div className={ms.contactList}>
                 {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Game invitations for existing members:
                   <select aria-label="Game to invite members to" value={selectedGameId||''}
@@ -732,10 +732,10 @@ export default function EventPage() {
                     // Roster membership, not a stale invite flag, determines Joined.
                     const joined=contact.returning===undefined&&!!contact.user_id&&(event.members||[]).some((member:any)=>member.id===contact.user_id);
                     return {...contact,status:joined?'joined':contact.status};
-                  }).filter(contact=>{const closed=['joined','removed','expired'].includes(contact.status);return v5InviteFilter==='all'||(v5InviteFilter==='closed'?closed:!closed);}).filter(contact=>section==='joined'?contact.status==='joined':section==='former'?contact.status==='removed'||contact.status==='expired':!['joined','removed','expired'].includes(contact.status));
+                  }).filter(contact=>{const closed=['joined','removed'].includes(contact.status);return v5InviteFilter==='all'||(v5InviteFilter==='closed'?closed:!closed);}).filter(contact=>section==='joined'?contact.status==='joined':section==='former'?contact.status==='removed':!['joined','removed'].includes(contact.status));
                   if(!contacts.length)return null;
-                  return <section key={section} aria-label={section==='joined'?'Joined players':section==='former'?'Closed invitations':'Outstanding invitations'} style={{marginTop:14}}>
-                  <h3 style={{fontSize:14,fontWeight:800,marginBottom:6,color:'var(--white)'}}>{section==='joined'?'Joined players':section==='former'?'Closed invitations':'Outstanding invitations'} · {contacts.length}</h3>
+                  return <section key={section} aria-label={section==='joined'?'Joined players':section==='former'?'Former members':'Outstanding invitations'} style={{marginTop:14}}>
+                  <h3 style={{fontSize:14,fontWeight:800,marginBottom:6,color:'var(--white)'}}>{section==='joined'?'Joined players':section==='former'?'Former members':'Outstanding invitations'} · {contacts.length}</h3>
                   {contacts.map(contact=><div key={contact.id} className="v5-invite-row">
                   <div className="v5-invite-identity"><span className="v5-invite-avatar" aria-hidden="true">{contact.display_name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><div><strong>{contact.display_name}</strong>
                     <div style={{fontSize:11,color:'var(--muted)'}}>{contact.phone} · {contact.status==='joined'?'Joined'

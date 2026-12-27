@@ -110,7 +110,7 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
    assert.equal(paint.ticketBorder,'solid',id+' next-game card needs a clear border');
    assert.equal(paint.ticketRadius,'16px',id+' next-game card must match V5 geometry');
    assert.equal(paint.ticketImage,'none',id+' official ticket must not show abstract or gradient casino imagery');
-   assert.equal(paint.nav,'rgb(13, 20, 36)',id+' Power Play navigation must remain opaque');
+   assert.equal(paint.nav,'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
    assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
    assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<1100?Math.abs(paint.navWidth-size.width)<=3:paint.navWidth>=160&&paint.navWidth<=320,id+' responsive navigation width');
  }
