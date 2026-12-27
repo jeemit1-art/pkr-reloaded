@@ -40,3 +40,11 @@ html[data-pkr-personal-theme=light] .pa-account :is(.pa-status,[data-tone=gain])
 .pa-account .pa-club-identity{display:flex;align-items:center;gap:9px;justify-content:flex-end;min-width:0}.pa-account .pa-club-identity .pa-avatar{width:36px;height:36px;font-size:18px}.pa-account .pa-button:focus-visible,.pa-account .pa-nav button:focus-visible{outline:2px solid var(--active);outline-offset:2px}
 
 .pa-account .pkr-experience-choice{display:grid;gap:12px;min-width:0}.pa-account .pkr-experience-choice [role=status]{color:var(--active);font-weight:600}.pa-account .pkr-experience-choice [role=alert]{color:var(--loss,#ff837d)}
+
+/* Explicit foreground paint on Account buttons; retain contrast even when
+ * shared button/text-fill rules are present in the canonical shell. */
+.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary{background:#c7ff3a;border-color:#c7ff3a;color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
+.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg){color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
+.pa-account .pa-nav-label{padding:8px 5px 3px;font-size:10px;letter-spacing:.12em;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.pa-account .pa-profile-edit .pa-button{width:100%}
+@media(max-width:800px){.pa-account .pa-nav-label,.pa-account .pa-nav button .pa-nav-chevron{display:none!important}}
