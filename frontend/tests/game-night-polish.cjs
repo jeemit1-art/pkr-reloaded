@@ -456,7 +456,8 @@ async function checkPayments(page,state,label){
  await totals.getByRole('button',{name:'View underlying records: To pay',exact:true}).click();
  await page.waitForURL(url=>url.searchParams.get('paymentGroup')==='pay'&&!url.searchParams.has('paymentSearch'));
  await page.getByRole('heading',{name:'Outstanding payments',exact:true}).waitFor();
- await page.getByLabel('Direction',{exact:true}).locator('option:checked').filter({hasText:'To pay'}).waitFor({state:'attached'});
+ await page.waitForFunction(()=>document.querySelector('select[aria-label="Direction"]')?.value==='pay');
+ assert.equal(await page.getByLabel('Direction',{exact:true}).inputValue(),'pay');
  assert.equal(new URL(page.url()).searchParams.get('paymentGroup'),'pay');
  assert.equal(await page.getByRole('searchbox',{name:'Search player'}).inputValue(),'');
  await assertAmounts(['$12']);assert.doesNotMatch(await page.locator('.pkr-gn-payment-list').innerText(),/Taylor Reed/);
