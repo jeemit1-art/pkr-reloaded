@@ -1,5 +1,13 @@
 name: PKR native TypeScript, records and bundle checks
 on:
+  push:
+    branches: ['development/pkr-dev-*']
+    paths:
+      - 'native/**'
+      - 'worker/src/**'
+      - 'worker/migrations/**'
+      - 'frontend/src/lib/api.ts'
+      - '.github/workflows/native-check.yml'
   pull_request:
     branches: [main]
   workflow_dispatch:
