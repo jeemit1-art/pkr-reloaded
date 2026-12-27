@@ -11,8 +11,6 @@ import TableSyncStatus from '@/components/TableSyncStatus';
 import {api,type RoomPlayerProfile,type RoomPlayerProfileInput} from '@/lib/api';
 import './player-quick.css';
 
-type HostTableSection='table'|'players'|'activity'|'devices';
-type HostTablePresentation={gameId:string;name:string;format:string;status:string;tvPath:string|null;hand:number|null;dealer:number|null;seats:number;active:number;bank:string;players:{seat:number;name:string;status:string;amount:string;stack:string}[];hands:{id:string;number:number;voided:boolean}[];handTracking:boolean};
 type BankBreakdown = {title:string;summary:string;warning:string;rows:Array<{id:string;name:string;detail:string;value:string}>};
 export default function PlayPage() {
   const params = useParams();
@@ -20,26 +18,6 @@ export default function PlayPage() {
   const gameId = params?.id as string;
   const initialized = useRef(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [liveSection,setLiveSection]=useState<HostTableSection>('table');
-  const [presentation,setPresentation]=useState<HostTablePresentation|null>(null);
-  const display=presentation?.gameId===gameId?presentation:null;
-  useEffect(()=>{
-    setPresentation(null);setLiveSection('table');
-    const receive=(e:Event)=>{
-      const value=(e as CustomEvent<HostTablePresentation>).detail;
-      if(value?.gameId===gameId)setPresentation(value);
-    };
-    window.addEventListener('pkr:v5-live-presentation',receive);
-    return()=>window.removeEventListener('pkr:v5-live-presentation',receive);
-  },[gameId]);
-  function chooseLiveSection(value:HostTableSection){
-    (window as any).closePanel?.();setLiveSection(value);
-    if(value==='table')requestAnimationFrame(()=>{(window as any).renderTable?.()});
-  }
-  function openRecordedSeat(seat:number){
-    setLiveSection('table');
-    requestAnimationFrame(()=>{document.getElementById('seat'+seat)?.click()});
-  }
   const [bankRecords,setBankRecords]=useState<BankBreakdown|null>(null);
   useEffect(()=>{
     const panel=document.getElementById('sidePanel');
@@ -319,7 +297,7 @@ export default function PlayPage() {
       <style>{getApprovedTableChromeCSS()}</style>
 
       {/* ── GAME SCREEN ── */}
-      <div id="gameScreen" className="screen pkr-casino-live-table v5-live-workspace">
+      <div id="gameScreen" className="screen pkr-casino-live-table">
         {quickBankHint!==null&&<div className="pkr-quick-buyin-hint" role="status"
           style={{padding:'12px 16px',margin:'9px 12px',border:'1px solid #8e7136',borderRadius:12,
             background:'#302819',color:'#f4db9b',display:'flex',gap:10,alignItems:'center',justifyContent:'space-between'}}>
@@ -327,22 +305,30 @@ export default function PlayPage() {
           <button type="button" onClick={()=>setQuickBankHint(null)}
             style={{border:'1px solid #b79b68',color:'inherit',background:'transparent',borderRadius:8,padding:'7px 10px'}}>Dismiss</button>
         </div>}
-        <header className="topbar v5-host-title" data-pkr-v5-owned="host-title">
-          <button className="v5-host-back" id="backBtn" aria-label="Back to room" onClick={()=>{
-            try{const c=JSON.parse(localStorage.getItem('pkrCtx')||'null');if(c?.eventId){window.location.href='/events/'+encodeURIComponent(c.eventId)+'?tab=games';return;}}catch{}
-            window.location.href='/dashboard';
-          }}>‹ Back to Games</button>
-          <div className="v5-host-heading">
-            <div className="v5-host-heading-copy"><span className="eyebrow">PRIVATE TABLE · SAVED GAME</span><h1 id="topbarTitle">{display?.name||'The Table'}</h1><p id="topbarGameMeta">{display?display.format+' · '+display.active+' active players · '+display.status:'Checking game records…'}</p><span id="gameCodeBadge" style={{display:'none'}}></span></div>
-            <div className="head-actions">
-              {display?.tvPath&&<button type="button" className="btn" onClick={()=>router.push(display.tvPath!)}><PkrGlyph name="spade" size={17}/> TV display</button>}
-              <button type="button" className="btn" onClick={()=>chooseLiveSection('devices')}><PkrGlyph name="settings" size={17}/> Devices</button>
-            </div>
+        <div className="topbar pkr-approved-topbar">
+          <button className="tb-back" id="backBtn" aria-label="Back to room" onClick={() => {
+            try {
+              const c = JSON.parse(localStorage.getItem('pkrCtx') || 'null');
+              if (c?.eventId) { window.location.href = '/events/' + c.eventId; return; }
+            } catch(e) {}
+            window.location.href = '/dashboard';
+          }}><span aria-hidden="true">‹</span> <span className="pkr-brand-name">PKR</span></button>
+          <div className="pkr-table-identity">
+            <span className="pkr-table-identity-icon" aria-hidden="true"><PkrGlyph name="cards"/></span>
+            <span className="pkr-table-identity-copy">
+              <span className="tb-title" id="topbarTitle">The Table</span>
+              <span className="pkr-table-meta" id="topbarGameMeta" aria-live="off">Poker night</span>
+              <span id="gameCodeBadge" style={{display:'none'}}></span>
+            </span>
           </div>
-        </header>
-        <nav className="v5-host-tabs" data-pkr-v5-owned="host-tabs" data-pkr-horizontal-scroll="true" aria-label="Live table sections">
-          {(['table','players','activity','devices'] as const).map(value=><button key={value} type="button" aria-current={liveSection===value?'page':undefined} onClick={()=>chooseLiveSection(value)}>{value.charAt(0).toUpperCase()+value.slice(1)}</button>)}
-        </nav>
+          <div className="pkr-table-head-actions">
+            <button className="pkr-tools-toggle" type="button" aria-expanded={toolsOpen}
+              aria-haspopup="dialog" aria-label="Open table controls"
+              onClick={() => { setToolsOpen(true); }} title="Table controls">
+              <PkrGlyph name="settings"/><span className="pkr-tools-label">Tools</span>
+            </button>
+          </div>
+        </div>
 
         {/* One accessible, compact tools sheet. Sharing remains in the
             permanent bottom action dock: no duplicate header button. */}
@@ -378,9 +364,7 @@ export default function PlayPage() {
           </div>
         </AppDialog>}
 
-        <aside className="v5-live-console" aria-label="Bank and host controls">
-        {/* One canonical bank summary: the legacy engine still updates its existing IDs. */}
-        <div className="v5-live-bank-heading"><h2>Bank reconciliation</h2><p>Review recorded buy-ins, cash-outs and the bank.</p></div>
+        {/* Bank Bar */}
         <div className="bank-bar pkr-mockup-bank pkr-bank-quickbar" id="bankBar" role="button" tabIndex={0}
           aria-label="Toggle bank summary details" aria-expanded={false}
           onClick={() => (window as any).toggleBank?.()}
@@ -407,27 +391,15 @@ export default function PlayPage() {
           </div>
         </div>
 
-        </aside>
         {/* Table + Side Panel */}
         <div className="pkr-game-table-stage" id="pkrGameTableStage"
           style={{display:'flex',flex:1,overflow:'hidden',minHeight:0}}>
-          <div className="v5-host-board">
-            <div className="v5-board-head" data-pkr-v5-owned="host-board-head"><span className="live">{display?.status||'Saved table'}</span><span>{display?.hand?'HAND '+display.hand:'HAND NOT VERIFIED'}{display?.dealer?' · DEALER '+display.dealer:''}</span></div>
-            <div className="v5-host-board-body">
-          <div className="table-area" id="tableArea" aria-hidden={liveSection!=='table'} style={{visibility:liveSection==='table'?'visible':'hidden'}}><div className="pkr-seat-summary" id="pkrSeatSummary" aria-label="Player balances" hidden></div>
+          <div className="table-area" id="tableArea"><div className="pkr-seat-summary" id="pkrSeatSummary" aria-label="Player balances" hidden></div>
             <div className="table-wrap" id="tableWrap">
               <div id="tableOuter"></div>
-              <div id="tableFelt"><div className="v5-host-felt-ring"/><div id="tableCenter"><div id="tableName" className="v5-host-legacy-name"></div><div id="tableStats" className="v5-host-legacy-name"></div><div className="v5-host-felt-copy" data-pkr-v5-owned="host-felt-copy"><PkrGlyph name="spade" size={35}/><span>{display?.format==='Cash game'?'TABLE BANK':'POKER TABLE'}</span><strong>{display?.format==='Cash game'?display.bank:display?display.players.length+' / '+display.seats:'—'}</strong><small>{display?.format==='Cash game'?'Recorded balance':'Recorded seats'}</small></div></div></div>
+              <div id="tableFelt"><div id="tableCenter"><div id="tableName"></div><div id="tableStats"></div></div></div>
               <div id="seatsContainer"></div>
             </div>
-          </div>
-            {liveSection!=='table'&&<div className="v5-host-detail" data-pkr-v5-owned="host-detail" data-pkr-horizontal-scroll="true">
-              {liveSection==='players'&&<section aria-label="Seated players"><header><h2>Seated players</h2><p>{display?display.players.length+' records':'Checking saved player records…'}</p></header><div className="v5-host-record-list">{display?.players.map(player=><button type="button" className="v5-host-record-row" key={player.seat} onClick={()=>openRecordedSeat(player.seat)}><span className="v5-host-avatar">{player.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]?.toUpperCase()).join('')}</span><span><strong>{player.name}</strong><small>Seat {player.seat} · {player.status}{player.stack?' · '+player.stack:''}</small></span><strong>{player.amount}</strong><PkrGlyph name="chevron-right" size={16}/></button>)}{display&&!display.players.length&&<p>No saved player records.</p>}</div></section>}
-              {liveSection==='activity'&&<section aria-label="Game activity"><header><h2>Game activity</h2><p>Recorded table hands</p></header>{display?.handTracking&&<button type="button" className="btn" onClick={()=>{(window as any).openHandTracker?.()}}><PkrGlyph name="cards" size={17}/> Open hand tracker</button>}<div className="v5-host-record-list">{display?.hands.map(hand=><div key={hand.id} className="v5-host-record-row"><span className="v5-host-avatar"><PkrGlyph name="cards" size={19}/></span><span><strong>Hand {hand.number}</strong><small>{hand.voided?'Voided saved hand':'Saved hand record'}</small></span></div>)}{!display?.hands.length&&<p>{display?'No verified hand records available in this view.':'Checking hand records…'}</p>}</div></section>}
-              {liveSection==='devices'&&<section aria-label="Devices and recovery"><header><h2>Devices &amp; recovery</h2><p>Existing device journal and recovery controls</p></header><TableSyncStatus gameId={gameId} onReview={()=>{(window as any).pkrReviewPendingEdits?.()}}/></section>}
-            </div>}
-            </div>
-            <div className="v5-board-footer" data-pkr-v5-owned="host-board-footer"><span><PkrGlyph name="users" size={16}/> {display?display.players.length+'/'+display.seats+' seated':'Checking seats'}</span><span><PkrGlyph name="shield-check" size={16}/> Saved table records</span></div>
           </div>
           <button type="button" id="playerPanelScrim" className="pkr-player-panel-scrim"
             aria-label="Close player details" onClick={() => (window as any).closePanel?.()} />
@@ -442,11 +414,8 @@ export default function PlayPage() {
           </div>
         </div>
 
-        <aside className="v5-live-controls" aria-label="Host actions">
-        <div className="v5-live-actions-heading"><h2>Host actions</h2><p>Choose an action or select a seat.</p></div>
         {/* Bottom Tab Bar */}
         <div className="game-tabs pkr-approved-game-dock" aria-label="Game actions">
-          <button className="game-tab pkr-tools-toggle" type="button" aria-expanded={toolsOpen} aria-haspopup="dialog" aria-label="Open table controls" onClick={()=>setToolsOpen(true)}><span className="game-tab-icon" aria-hidden="true"><PkrGlyph name="settings"/></span><span>Tools</span></button>
           <button className="game-tab" id="publishBtn" onClick={() => (window as any).openPublish?.()}><span className="game-tab-icon" aria-hidden="true"><span className="pkr-game-night-classic-icon">⇧</span><svg className="pkr-game-night-icon" style={{display:'none'}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7"/></svg></span><span>Share</span></button>
           <button className="game-tab" id="lbInGameBtn" onClick={() => (window as any).openLeaderboard?.()}><span className="game-tab-icon" aria-hidden="true"><span className="pkr-game-night-classic-icon">🏆</span><svg className="pkr-game-night-icon" style={{display:'none'}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 20V11m7 9V4m7 16v-6"/></svg></span><span>Leaderboard</span></button>
           <button className="game-tab" id="settleBtn" onClick={() => (window as any).openSettleUp?.()}><span className="game-tab-icon" aria-hidden="true"><span className="pkr-game-night-classic-icon">💵</span><svg className="pkr-game-night-icon" style={{display:'none'}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg></span><span>Settle Up</span></button>
@@ -454,7 +423,6 @@ export default function PlayPage() {
           <button className="game-tab" id="handTrackerBtn" onClick={() => (window as any).openHandTracker?.()} style={{display:'none'}}><span className="game-tab-icon" aria-hidden="true"><PkrGlyph name="cards"/></span><span>Hands</span></button>
           <button className="game-tab red" id="endGameBtn" onClick={() => (window as any).endGame?.()}><span className="game-tab-icon" aria-hidden="true"><span className="pkr-game-night-classic-icon">⚑</span><svg className="pkr-game-night-icon" style={{display:'none'}} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M6 21V4m0 0c4-3 8 3 12 0v9c-4 3-8-3-12 0"/></svg></span><span>End Game</span></button>
         </div>
-        </aside>
       </div>
 
       {/* ── ASSIGN OVERLAY ── */}
@@ -519,9 +487,9 @@ export default function PlayPage() {
       {/* ── PUBLISH SHEET ── */}
 
       {/* ── TOURNAMENT SHEET ── */}
-      <div className="sheet v5-host-tournament" id="tournamentSheet" aria-label="Tournament controls">
-        <div className="sheet-box v5-host-tournament-drawer">
-          <div className="sheet-hdr v5-host-drawer-heading" data-pkr-v5-owned="host-tournament-heading"><div><span className="eyebrow">SAVED TOURNAMENT</span><h2>Tournament controls</h2></div><button className="panel-close" aria-label="Close tournament controls" onClick={() => (window as any).closeTournament?.()}>✕</button></div>
+      <div className="sheet" id="tournamentSheet">
+        <div className="sheet-box">
+          <div className="sheet-hdr"><h2><PkrGlyph name="trophy"/> Tournament</h2><button className="panel-close" onClick={() => (window as any).closeTournament?.()}>✕</button></div>
           <div className="sheet-body" id="tournamentBody" style={{padding:'16px'}} suppressHydrationWarning></div>
         </div>
       </div>
@@ -996,7 +964,6 @@ function pkrRepairLegacyAveragedBanks(local, server, unit) {
 
 // ── State ──
 var state = { game: null, players: {} };
-var _pkrV5ServerGame=null;
 window.state = state;
 
 function loadState() {
@@ -2164,7 +2131,6 @@ function renderTable() {
   // table canvas vertically and scroll it. Never overlap or silently hide seats.
   var minimumHeight=wideTable?(count>=10?520:460):Math.max(420,Math.max(1,maxSide)*(cardHeight+10)+40);
   var H=Math.max(availableHeight,minimumHeight);
-  if(tabletPortrait)H=Math.max(H,Math.ceil(Math.min(W*.47,380)*1.56/.72));
   var summary=document.getElementById('pkrSeatSummary');
   area.classList.remove('pkr-table-summary-on');
   if(summary){summary.hidden=true;summary.replaceChildren();}
@@ -2205,28 +2171,9 @@ function renderTable() {
   if(name)name.textContent=state.game.name;
   var caption=active+' active · '+players.length+' seated';
   if(stats)stats.textContent=players.length?caption:'';
-  if(meta&&!meta.closest('[data-pkr-v5-owned="host-title"]'))meta.textContent=caption;
+  if(meta)meta.textContent=caption;
   buildSeats(count,tW,tH,cx,cy,wideTable,displaySeatRows,{width:W,height:H,cardWidth:cardWidth,cardHeight:cardHeight,mode:mode,compact:compact,mobileRail:mobileRail,tightWide:tightWide,hasStacks:hasStacks,seatRadiusY:seatRadiusY,avatarSize:avatarSize,nameSize:nameSize,bankSize:bankSize,resultSize:resultSize});
   updateBank();updateSaveResultsBtn();
-  publishV5TablePresentation(count,active,displaySeatRows);
-}
-function publishV5TablePresentation(count,active,chipRows){
-  if(typeof window.dispatchEvent!=='function'||typeof CustomEvent==='undefined')return;
-  var ctx=getPkrCtx();if(!ctx||!ctx.gameId||!state.game)return;
-  var verified=_pkrV5ServerGame&&_pkrV5ServerGame.id===ctx.gameId?_pkrV5ServerGame:null;
-  var format=verified&&verified.format,formatLabel=format==='cash'?'Cash game':format==='tournament'||format==='rebuy'||format==='freezeout'?'Tournament':'Format not verified';
-  var sync=typeof window.pkrGetSyncStatus==='function'?window.pkrGetSyncStatus():null;
-  var status=window._pkrResultsSaved?'Settled':verified&&verified.status==='active'?(sync&&!sync.online?'Offline · saved table':'Live'):verified&&verified.status?String(verified.status):'Saved table';
-  var rows=[];
-  for(var i=1;i<=count;i++){
-    var p=state.players['seat'+i];if(!p||!p.name)continue;
-    var cashed=(p.transactions||[]).some(function(t){return t.type==='cashout';});
-    var eliminated=(state.game.eliminated_player_ids||[]).indexOf(p.userId||p.user_id)>=0;
-    rows.push({seat:i,name:String(pkrSeatDisplayName(p)||p.name),status:cashed?'Cashed out':eliminated?'Eliminated':pBuyin(p)>0?'In play':'Seated',amount:format==='cash'?(cashed?fmtNet(pNet(p)):fmt(pBuyin(p))+' in'):seatStackText(chipRows['seat'+i])||'Not verified',stack:format==='cash'&&state.game.hand_tracking?seatStackText(chipRows['seat'+i]):''});
-  }
-  var hand=Number(state.game.current_hand_no),dealer=Number(state.game.currentDealerSeat);
-  var bank=document.getElementById('bbBankQuick');
-  window.dispatchEvent(new CustomEvent('pkr:v5-live-presentation',{detail:{gameId:ctx.gameId,name:String(state.game.name||'The Table'),format:formatLabel,status:status,tvPath:verified&&formatLabel==='Tournament'?'/games/'+encodeURIComponent(ctx.gameId)+'/tv':verified&&verified.liveToken?'/games/live/'+encodeURIComponent(verified.liveToken):null,hand:Number.isSafeInteger(hand)&&hand>0?hand:null,dealer:Number.isSafeInteger(dealer)&&dealer>0?dealer:null,seats:count,active:active,bank:bank?bank.textContent:'—',players:rows,hands:(_pkrSeatHands||[]).filter(function(h){return h&&Number.isSafeInteger(h.hand_no);}).map(function(h){return {id:String(h.id||h.hand_no),number:h.hand_no,voided:!!h.voided};}),handTracking:!!state.game.hand_tracking}}));
 }
 window.renderTable = renderTable;
 function pkrSeatMoney(n,signed){var text=signed?fmtNet(n):fmt(n);return text.endsWith('.00')?text.slice(0,-3):text;}
@@ -3582,9 +3529,6 @@ if (ctx && ctx.gameId) {
   // Fetch live game from PKR to build/sync state
   pkrApi('/games/' + ctx.gameId).then(function(game) {
     if (_pkrTableDisposed || !game) return;
-    // A display-only verified record. Do not persist, replace or alter
-    // the underlying game, hand, clock or financial state.
-    if(game&&game.id===ctx.gameId)_pkrV5ServerGame={id:game.id,format:game.format,status:game.status,liveToken:game.live_token||null};
     // Restore the server-confirmed saved state after a device refresh.
     if(game.status==='settled')window._pkrResultsSaved=true;
     // Load event members and determine isHost
@@ -3691,7 +3635,7 @@ if (ctx && ctx.gameId) {
     }
     // Update topbar title
     var titleEl = document.getElementById('topbarTitle');
-    if (titleEl && state.game && !titleEl.closest('[data-pkr-v5-owned="host-title"]')) titleEl.textContent = state.game.name;
+    if (titleEl && state.game) titleEl.textContent = state.game.name;
     var htBtn2  = document.getElementById('handTrackerBtn');
     var trkBtn2 = document.getElementById('trackHandsBtn');
     if (htBtn2)  htBtn2.style.display  = (state.game && state.game.hand_tracking) ? '' : 'none';
@@ -3931,6 +3875,62 @@ function getApprovedTableChromeCSS():string {
   --pkr-chrome-gold:#F2B84B;
   --pkr-chrome-cream:#EAF0F2;
   --pkr-chrome-muted:#9FB0B9;
+}
+#gameScreen.pkr-casino-live-table .pkr-approved-topbar{
+  height:65px!important;min-height:65px!important;max-height:65px;
+  background:linear-gradient(110deg,#0A1114,#111E21 80%)!important;
+  border-bottom:0!important;box-shadow:none!important;
+  display:flex;gap:10px;align-items:center;padding:8px 12px;
+  flex-shrink:0;position:relative;z-index:25;min-width:0;
+}
+#gameScreen.pkr-casino-live-table .pkr-approved-topbar .tb-back{
+  height:44px!important;min-height:44px;
+  padding:0 13px!important;margin:0;gap:8px;
+  border:1px solid #17644F!important;border-radius:30px!important;
+  background:linear-gradient(120deg,#071A16,#0D2420)!important;
+  color:var(--pkr-chrome-green)!important;line-height:1;
+  font-size:25px!important;font-weight:500;white-space:nowrap;
+}
+#gameScreen.pkr-casino-live-table .pkr-brand-name{
+  font-family:Georgia,serif;font-size:22px;font-weight:700;letter-spacing:.02em;
+}
+#gameScreen.pkr-casino-live-table .pkr-table-identity{
+  flex:1;min-width:0;display:flex;align-items:center;gap:9px;
+  border-left:1px solid #38434A;padding-left:10px;
+}
+#gameScreen.pkr-casino-live-table .pkr-table-identity-icon{
+  font-size:22px;line-height:1;flex:0 0 24px;
+}
+#gameScreen.pkr-casino-live-table .pkr-table-identity-copy{
+  min-width:0;display:flex;flex-direction:column;gap:2px;
+}
+#gameScreen.pkr-casino-live-table .tb-title{
+  display:block;padding:0!important;color:var(--pkr-chrome-cream)!important;
+  font:700 16px/1.2 var(--font-head),Inter,sans-serif!important;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#gameScreen.pkr-casino-live-table .pkr-table-meta{
+  display:block;color:var(--pkr-chrome-muted);
+  font:500 11px/1.35 var(--font-body),Inter,sans-serif;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#gameScreen.pkr-casino-live-table .pkr-table-head-actions{
+  flex:0 0 auto;display:flex;gap:7px;align-items:center;
+}
+#gameScreen.pkr-casino-live-table .topbar button.share-btn,
+#gameScreen.pkr-casino-live-table .topbar.pkr-approved-topbar button.pkr-tools-toggle{
+  display:flex;align-items:center;justify-content:center;
+  height:44px!important;width:44px!important;min-width:44px!important;
+  padding:0!important;margin:0!important;border:1px solid #365963!important;
+  border-radius:16px!important;background:#102226!important;
+  color:var(--pkr-chrome-cream)!important;line-height:1!important;
+  font:700 25px/1 var(--font-body),Inter,sans-serif!important;
+  box-shadow:none!important;letter-spacing:0!important;
+}
+#gameScreen.pkr-casino-live-table .topbar.pkr-approved-topbar button.pkr-tools-toggle span{transform:translateY(-3px);font-size:22px}
+#gameScreen.pkr-casino-live-table .topbar button.share-btn:hover,
+#gameScreen.pkr-casino-live-table .topbar.pkr-approved-topbar button.pkr-tools-toggle:hover{
+  background:#183F35!important;border-color:#3DDC97!important;
 }
 #gameScreen.pkr-casino-live-table #pkr-table-tools.pkr-approved-tools{
   position:absolute!important;right:12px;top:65px;left:auto;

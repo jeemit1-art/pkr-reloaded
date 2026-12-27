@@ -2,8 +2,8 @@
    PKR EXCLUSIVE PAINT COMPILED
    Approved V5 non-gameplay typography and Players ownership.
    No selectors target the live engine, member live view or tournament TV.
-   Keep every existing gameplay stylesheet and route unchanged. */
-html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="tournament-tv"])) :is(
+   Gameplay presentation is restored independently to the pre-V5 baseline. */
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) :is(
 [data-pkr-v5-owned="home"],[data-pkr-v5-owned="games"],[data-pkr-v5-owned="players-workspace"],
 [data-pkr-v5-owned="players-heading"],[data-pkr-v5-owned="players-tabs"],[data-pkr-v5-owned="directory-tools"],[data-pkr-v5-owned="directory"],
 [data-pkr-v5-owned="invite-intro"],[data-pkr-v5-owned="invite-dialog"],[data-pkr-v5-owned="invite-filter"],
@@ -76,12 +76,12 @@ html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="
 [data-pkr-v5-owned="players-workspace"] .v5-invite-avatar{width:38px;height:38px;flex:none;display:grid;place-items:center;background:#284358;color:#d7e8fb;border-radius:50%;font-size:12px;font-weight:650}
 [data-pkr-v5-owned="players-workspace"] :is(.v5-invite-row>button,.v5-invite-row>a){min-height:44px}
 @layer pkr-editorial{
- html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="tournament-tv"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]{background:var(--v5-bg)!important;background-image:none!important}
- html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="tournament-tv"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:35px!important;max-width:1510px!important;margin-inline:auto!important}
- @media(min-width:1600px){html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="tournament-tv"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:45px!important}}
- @media(max-width:1100px){html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="tournament-tv"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:24px!important}}
- @media(max-width:800px){html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="tournament-tv"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:19px!important}}
- @media(max-width:360px){html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="tournament-tv"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:14px!important}}
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]{background:var(--v5-bg)!important;background-image:none!important}
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:35px!important;max-width:1510px!important;margin-inline:auto!important}
+ @media(min-width:1600px){html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:45px!important}}
+ @media(max-width:1100px){html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:24px!important}}
+ @media(max-width:800px){html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:19px!important}}
+ @media(max-width:360px){html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-app.pkr-event[data-pkr-pre-game="players"]>.v5-players-frame{padding-inline:14px!important}}
 }
 @media(max-width:1100px){
  [data-pkr-v5-owned="players-workspace"]{gap:23px}
