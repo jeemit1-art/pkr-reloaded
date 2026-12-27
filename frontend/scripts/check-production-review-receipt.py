@@ -143,14 +143,15 @@ def read_reports(directory):
         hashes[key] = hashlib.sha256(raw).hexdigest()
     return reports, hashes
 
-def verify_release_review(directory, source, tree, run_id, run_attempt):
+def verify_downloaded_review(directory, source, tree, run_id, run_attempt, source_ref):
     """Recheck downloaded evidence offline, using independently obtained run identity.
 
     Extract both GitHub review artifacts into one private directory first.
     This validates consistency of the bytes, not GitHub provenance, protected
     environment approval, provider state, or authority to deploy.
     """
-    context = dict(GITHUB_REPOSITORY=REPO, GITHUB_REF=RELEASE_BRANCH,
+    require(source_ref in REVIEW_BRANCHES, "Unrecognised review source ref")
+    context = dict(GITHUB_REPOSITORY=REPO, GITHUB_REF=source_ref,
                    GITHUB_EVENT_NAME="push", GITHUB_SHA=source,
                    GITHUB_RUN_ID=run_id, GITHUB_RUN_ATTEMPT=run_attempt)
     reports, hashes = read_reports(directory)
@@ -164,15 +165,20 @@ def verify_release_review(directory, source, tree, run_id, run_attempt):
     # Compare canonical JSON rather than Python's bool/int equivalence.
     require(json.dumps(actual, sort_keys=True, separators=(",", ":")) ==
             json.dumps(expected, sort_keys=True, separators=(",", ":")),
-            "Downloaded receipt does not match exact protected-release review evidence")
+            "Downloaded receipt does not match exact review evidence")
     return {"schema": 1, "sourceSha": source, "sourceTree": tree,
-            "sourceRef": RELEASE_BRANCH, "runId": int(run_id),
+            "sourceRef": source_ref, "runId": int(run_id),
             "runAttempt": int(run_attempt),
             "downloadedEvidenceConsistent": True,
             "reviewArchiveSha256": expected["reviewArchiveSha256"],
             "githubProvenanceAuthenticated": False,
             "providerAttestationsAuthenticated": False,
             "publicationAuthorised": False, "commercialApproval": False}
+
+
+def verify_release_review(directory, source, tree, run_id, run_attempt):
+    """Protected-release-only wrapper; development evidence is not eligible."""
+    return verify_downloaded_review(directory, source, tree, run_id, run_attempt, RELEASE_BRANCH)
 
 
 def self_test():

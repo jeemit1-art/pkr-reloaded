@@ -140,7 +140,7 @@ jobs:
           mv "$RUNNER_TEMP/pkr-production-review-receipt.tmp" "$RUNNER_TEMP/pkr-production-review-receipt.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: pkr-cloudflare-complete-offline-review-receipt
+          name: pkr-cloudflare-complete-offline-review-receipt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/pkr-production-review-receipt.json
             ${{ runner.temp }}/pkr-cloudflare-production-review-only.tar.gz
@@ -149,11 +149,54 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: pkr-cloudflare-production-review-only
+          name: pkr-cloudflare-production-review-only-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/pkr-production-review.json
             ${{ runner.temp }}/pkr-production-review-audit.json
             ${{ runner.temp }}/pkr-production-output-review.json
             ${{ runner.temp }}/pkr-production-runtime-review.json
           retention-days: 14
+          if-no-files-found: error
+
+  downloaded-review-integrity:
+    needs: production-review-config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test downloaded evidence rejection fixtures
+        run: python3 frontend/scripts/verify-downloaded-production-review.py --self-test
+      - name: Retrieve exact-run artifact metadata and original ZIP bytes (read-only)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = jeemit1-art/pkr-reloaded
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/pkr-downloaded-review"
+          cd "$RUNNER_TEMP/pkr-downloaded-review"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > artifacts.json
+          env -u GH_TOKEN python3 "$GITHUB_WORKSPACE/frontend/scripts/verify-downloaded-production-review.py" --select "$PWD" > ids.txt
+          mapfile -t ids < ids.txt
+          test "${#ids[@]}" -eq 2
+          for id in "${ids[@]}"; do [[ "$id" =~ ^[1-9][0-9]*$ ]]; done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${ids[0]}/zip" > complete.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${ids[1]}/zip" > reports.zip
+      - name: Independently restore downloaded archive and recheck output identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 frontend/scripts/verify-downloaded-production-review.py --verify "$RUNNER_TEMP/pkr-downloaded-review" "$(git rev-parse HEAD^{tree})" > "$RUNNER_TEMP/pkr-downloaded-review-result.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-cloudflare-downloaded-review-integrity-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pkr-downloaded-review-result.json
+          retention-days: 7
           if-no-files-found: error
