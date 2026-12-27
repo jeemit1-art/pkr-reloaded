@@ -232,6 +232,19 @@ export default function GamePage() {
           <p className="form-note">A settled result is not proof that payments have been made.</p>
           <button type="button" className="btn" onClick={()=>router.push('/payments?room='+encodeURIComponent(game.event_id)+(isHost?'':'&paymentsScope=mine'))}>Open payment workspace</button>
         </section>}
+        {/* Preserve guarded mutations and their existing confirmation dialogs.
+            They are deliberately separate from everyday Game Hub actions. */}
+        {isHost && game.status!=='cancelled' && !game.historical_import && (
+          <details className="hub-management" data-testid="hub-management">
+            <summary>Additional host actions</summary>
+            <p className="form-note">These actions affect saved session records. Review carefully before proceeding.</p>
+            <div className="head-actions">
+              {game.status==='settled'&&<button className="btn hub-danger" type="button" onClick={()=>setConfirm('unsettle')}>↩ Unsettle</button>}
+              {game.status!=='settled'&&<button className="btn hub-danger" type="button" onClick={()=>setConfirm('cancel')}>Cancel Game</button>}
+              <button className="btn hub-danger" type="button" onClick={()=>setConfirm('delete')}>Delete Game</button>
+            </div>
+          </details>
+        )}
        </div>
        {saved&&detailView==='activity'&&<GameRecap key={game.id} game={game} isHost={isHost} viewerId={viewerId} onShare={()=>setShowResultsShare(true)}/>}
        {saved&&detailView==='settlements'&&<>
@@ -262,19 +275,7 @@ export default function GamePage() {
         )}
 
        </>}
-        {/* Preserve guarded mutations and their existing confirmation dialogs.
-            They are deliberately separate from everyday Game Hub actions. */}
-        {isHost && game.status!=='cancelled' && !game.historical_import && (
-          <details className="v5-owned-game-detail hub-management" data-pkr-v5-owned="game-detail" data-testid="hub-management">
-            <summary>Additional host actions</summary>
-            <p className="form-note">These actions affect saved session records. Review carefully before proceeding.</p>
-            <div className="head-actions">
-              {game.status==='settled'&&<button className="btn hub-danger" type="button" onClick={()=>setConfirm('unsettle')}>↩ Unsettle</button>}
-              {game.status!=='settled'&&<button className="btn hub-danger" type="button" onClick={()=>setConfirm('cancel')}>Cancel Game</button>}
-              <button className="btn hub-danger" type="button" onClick={()=>setConfirm('delete')}>Delete Game</button>
-            </div>
-          </details>
-        )}
+
 
       </main>
 

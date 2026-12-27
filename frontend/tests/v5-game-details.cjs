@@ -26,6 +26,7 @@ async function run(browser,role,theme,width){
   await page.goto(BASE+'/games/'+upcoming.id);
   const detail=page.getByTestId('v5-game-detail');
   await detail.waitFor();
+  assert.equal(await page.locator('[data-pkr-v5-owned="game-detail"]').count(),1,'Game Hub must have one owned page root');
   const plan=detail.getByLabel('Saved seating plan');await plan.waitFor();
   assert.equal(await plan.locator('.v5-plan-seat').count(),upcoming.seats);
   assert.equal(await plan.locator('.occupied').count(),playersFor(upcoming).length);
@@ -43,7 +44,11 @@ async function run(browser,role,theme,width){
   assert.equal(await detail.locator('.saved-results .result-row').count(),0);
   await detail.getByLabel('Find a player').fill('');
   if(role==='member')assert.equal(await page.getByTestId('hub-management').count(),0);
-  else assert.equal(await page.getByTestId('hub-management').evaluate(el=>el.open),false);
+  else {
+    const management=detail.getByTestId('hub-management');
+    await management.waitFor();
+    assert.equal(await management.evaluate(el=>el.open),false,'Guarded host actions must remain collapsed inside the single page');
+  }
   await capture('scheduled');
   await detail.getByRole('navigation',{name:'Scheduled game sections'}).getByRole('button',{name:'Attendance',exact:true}).click();
   const response=page.locator('[data-pkr-v5-owned="rsvp-response"]');await response.waitFor();
@@ -57,6 +62,13 @@ async function run(browser,role,theme,width){
   assert(await response.getByRole('button',{name:/Confirm my RSVP/}).isEnabled());await capture('attendance-selection');
   await page.goto(BASE+'/games/'+settled[0].id);
   await detail.waitFor();const tabs=detail.getByRole('navigation',{name:'Game record sections'});await tabs.waitFor();
+  assert.equal(await page.locator('[data-pkr-v5-owned="game-detail"]').count(),1);
+  const shareAction=detail.getByRole('button',{name:'Share group-safe results',exact:true});
+  if(role==='member')assert.equal(await shareAction.count(),0,'Members cannot open host-only group sharing');
+  else {
+    await shareAction.waitFor();
+    assert.equal(await shareAction.count(),1,'Exactly one canonical group results action');
+  }
   const totals=detail.getByLabel('Saved financial totals');await totals.waitFor();
   const amounts=await totals.locator('strong').allTextContents(),players=playersFor(settled[0]);
   assert.equal(Number(amounts[0]),players.length);

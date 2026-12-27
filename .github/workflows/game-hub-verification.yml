@@ -1,7 +1,7 @@
 name: PKR Game Hub web and native verification
 on:
   push:
-    branches: [development/pkr-dev-game-hub-20261227]
+    branches: [development/pkr-dev-game-hub-20261227, fix/pkr-game-hub-release-20261227]
     paths: ['frontend/**','native/**','.github/workflows/game-hub-verification.yml']
 permissions:
   contents: read
@@ -24,6 +24,10 @@ jobs:
           set -euo pipefail
           base=7b2c86ff9daf52c46c496c6fd9dd9760486e41ec
           git diff --exit-code "$base" HEAD -- 'frontend/src/app/games/[id]/play' 'frontend/src/app/games/[id]/tv' frontend/src/components/MemberLiveTable.tsx frontend/src/components/member-live-table.css frontend/src/app/pkr-gameplay-reference.css frontend/src/app/pkr-theme-a-table.css worker native/src/LivePlay.tsx native/src/TournamentWorkspace.tsx native/src/host-records.ts native/src/settlement-review.ts native/src/api.ts
+          if test "$GITHUB_REF_NAME" = 'fix/pkr-game-hub-release-20261227'; then
+            git diff --exit-code 7dd94a74ef7a779e1242364198d8bc56bfd15f82 HEAD -- native worker
+            git diff --name-only 7dd94a74ef7a779e1242364198d8bc56bfd15f82 HEAD | python3 -c 'import sys; allowed={"frontend/src/app/games/[id]/page.tsx","frontend/src/components/GameHubWorkspace.tsx","frontend/src/app/pkr-v5-owned.css","frontend/tests/v5-game-details.cjs",".github/workflows/game-hub-verification.yml"}; assert set(sys.stdin.read().splitlines()) <= allowed, "Release fix must be strictly web-only"'
+          fi
           git show "$base:frontend/src/app/pkr-v5-owned.css" > /tmp/pkr-previous-owned.css
           python3 - <<'PY'
           from pathlib import Path
@@ -71,7 +75,7 @@ jobs:
         working-directory: frontend
         run: |
           failed=0
-          for suite in game-hub-browser v5-game-details scheduled-game-start-browser seat-table-experience; do
+          for suite in game-hub-browser v5-game-details game-night-polish viewport-smoke scheduled-game-start-browser seat-table-experience; do
             bash scripts/ci-playwright.sh run "tests/$suite.cjs" || failed=1
           done
           exit "$failed"
@@ -85,6 +89,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   native-game-hub:
+    # The explicit release-fix branch is web-only; verify the original native suite on its development branch.
+    if: github.ref_name != 'fix/pkr-game-hub-release-20261227'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
