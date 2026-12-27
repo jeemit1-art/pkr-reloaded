@@ -22,6 +22,18 @@ LABELS=frozenset((
     "branded_attach_api","branded_attach_frontend","branded_public_checks","branded_preflight",
     "branded_cli","branded_head","branded_settings_match",
     "branded_existing_api_health","branded_hosted_frontend_suite","branded_legacy_api_suite",
+    "invitation_api_publish",
+    "invitation_context",
+    "invitation_exact_candidate",
+    "invitation_frontend_dry_run",
+    "invitation_frontend_publish",
+    "invitation_migrate_disabled",
+    "invitation_migration_rehearsal",
+    "invitation_post_migration_restore",
+    "invitation_private_restore",
+    "invitation_publish",
+    "invitation_restore_package",
+    "invitation_worker_dry_run",
 ))
 CODES=frozenset(("REJECTED","INVALID_DATA","IO_ERROR","TIMEOUT","COMMAND_FAILED","UNEXPECTED"))
 class ReadFailure(RuntimeError):
