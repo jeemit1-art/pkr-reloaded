@@ -244,7 +244,7 @@ export default function GameNightPayments(){
     </div>
     <div className="v5-payment-read-status"><span>AUD · {loading?'Checking records':partial?'Partial records':ready?'Records up to date':'Payment records'}</span><button type="button" className="pkr-pc-cashier-refresh" disabled={loading||busy||(!selectedRoom&&!accountError)} onClick={refresh} aria-label="Refresh records" title="Refresh records"><PaymentIcon name="refresh"/><span className="v5-payment-refresh-label">Refresh records</span></button></div>
    </div>
-  <section className="v5-balance-feature v5-owned-balance" data-pkr-v5-owned="payment-balance" aria-label="Open settlement obligations"><div><span className="v5-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(outstandingRoomTransfers(records))}</strong><p>{ready?outstandingRoomTransfers(records).length+' open transfer records · not net profit':'Checking saved records'}</p></div><div className="v5-balance-actions"><button type="button" className="v5-primary-btn" onClick={()=>{updateQuery({payments:'all',paymentGroup:null,paymentStatus:null,paymentSearch:null,paymentFrom:null,paymentTo:null});}} disabled={!ready}>View ledger →</button><button type="button" className="v5-outline-btn" disabled={!selectedRoom} onClick={paymentTools}>Reconcile</button></div></section>
+  <section className="v5-balance-feature v5-owned-balance" data-pkr-v5-owned="payment-balance" aria-label="Open settlement obligations"><div><span className="v5-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(outstandingRoomTransfers(records))}</strong><p>{ready?outstandingRoomTransfers(records).length+' open transfer records · not net profit':'Checking saved records'}</p></div><div className="v5-balance-actions"><button type="button" className="v5-primary-btn" onClick={()=>{updateQuery({payments:'all',paymentGroup:null,paymentStatus:null,paymentSearch:null,paymentFrom:null,paymentTo:null});}} disabled={!ready}>View ledger →</button></div></section>
   <section className="pkr-gn-payment-totals" aria-label={scope==='mine'?'Your open payments':'Club open payments'} aria-busy={loading}>
    {groups.map(group=><button type="button" className={'pkr-gn-payment-total is-'+group.tone} key={group.label}
      disabled={!ready} onClick={()=>showSummary(group.tone)} aria-pressed={query.group===group.tone}
@@ -266,11 +266,12 @@ export default function GameNightPayments(){
    </div>
   </div>}
 
-  <section className="pkr-payment-record-panel v5-payment-record-panel" aria-label="Payment records">
+  <section className="pkr-payment-record-panel v5-payment-record-panel" data-pkr-v5-owned="payment-records" aria-label="Payment records">
    <div className="pkr-payment-record-controls">
     <div className="pkr-gn-payment-filters v5-owned-tabs" data-pkr-v5-owned="payment-tabs" data-pkr-horizontal-scroll="true" role="group" aria-label="Payment records">
      {([{id:'balances',label:'Balances',filter:'outstanding',group:null,status:null},{id:'pay',label:groups[0].label,filter:'outstanding',group:'pay',status:null},{id:'receive',label:groups[1].label,filter:'outstanding',group:'receive',status:null},{id:'ledger',label:'Ledger',filter:'all',group:null,status:null},{id:'disputes',label:'Disputes',filter:'all',group:null,status:'not_received'}] as const).map(tab=>{const selected=tab.id==='disputes'?query.status==='not_received':query.status==='not_received'?false:tab.id==='pay'||tab.id==='receive'?query.group===tab.group:tab.id==='balances'?query.group==='all'&&query.filter==='outstanding':query.group==='all'&&query.filter!=='outstanding';return <button type="button" className="tab" key={tab.id} aria-pressed={selected} aria-current={selected?'page':undefined} onClick={()=>updateQuery({payments:tab.filter,paymentGroup:tab.group,paymentStatus:tab.status})}>{tab.label}</button>})}
     </div>
+  {ready&&<div className="pkr-gn-payment-list-heading"><h2 id="pkr-gn-payment-records-heading" ref={recordsHeading} tabIndex={-1}>{selectedGroup?selectedGroup.label+' — underlying records':query.filter==='outstanding'?'Still to settle':query.filter==='paid'?'Payment history':'All payment records'}</h2><span aria-live="polite">{visible.length+' '+(visible.length===1?'record':'records')}{hasFilters?' found':''}</span></div>}
   {ready&&<section className="pkr-gn-payment-search-tools v5-owned-payment-search" data-pkr-v5-owned="payment-search" aria-label="Find payments">
    <label className="pkr-gn-payment-search-label">{scope==='mine'?'Counterparty':'Player name'}<span><PaymentIcon name="search"/><input type="search" value={query.search} placeholder="Search a player" onChange={event=>updateQuery({paymentSearch:event.target.value})}/></span></label>
    <label className="pkr-gn-payment-status-filter">Status<select aria-label="Status" value={query.status} onChange={event=>{const value=event.target.value;updateQuery({paymentStatus:value==='all'?null:value,payments:value==='paid'?'paid':value==='legacy'||value==='not_received'?'all':query.filter==='paid'?'all':query.filter})}}>{statusOptions.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
@@ -291,7 +292,6 @@ export default function GameNightPayments(){
    accountError||ledgerError?<div className="pkr-gn-payment-empty" role="alert"><h2>Payments could not be loaded</h2><p>{accountError||ledgerError}</p><button type="button" className="pkr-gn-payment-primary" onClick={refresh}>Try again</button></div>:
    !rooms.length?<div className="pkr-gn-payment-empty"><h2>No poker club yet</h2><p>Your payment records will appear after a game is settled.</p><button type="button" className="pkr-gn-payment-primary" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:
    ready&&<>
-    <div className="pkr-gn-payment-list-heading"><h2 id="pkr-gn-payment-records-heading" ref={recordsHeading} tabIndex={-1}>{selectedGroup?selectedGroup.label+' — underlying records':query.filter==='outstanding'?'Still to settle':query.filter==='paid'?'Payment history':'All payment records'}</h2><span aria-live="polite">{visible.length+' '+(visible.length===1?'record':'records')}{hasFilters?' found':''}</span></div>
     {visible.length?<div className="pkr-gn-payment-list">
      {visible.slice(0,visibleLimit).map(row=>{
       const {transfer}=row;
@@ -327,8 +327,11 @@ export default function GameNightPayments(){
     </div>:<div className="pkr-gn-payment-empty"><span className="pkr-gn-payment-empty-icon"><PaymentIcon name={query.filter==='outstanding'&&!partial&&!hasSearchFilters?'check':'receipt'}/></span><h2>{emptyTitle}</h2><p>{hasSearchFilters?'Try another player, date range or payment status.':query.filter==='outstanding'?(partial?'Review the unavailable or historical records before treating these payments as settled.':selectedGroup?'There are no open payment records contributing to this total.':'There are no outstanding payments in these records.'):'Saved payment records will appear here after games are settled.'}</p></div>}
     {visible.length>visibleLimit&&<button type="button" className="pkr-gn-payment-secondary pkr-gn-payment-show-more" onClick={()=>setVisibleLimit(value=>value+20)}>Show more payments · {visible.length-visibleLimit} remaining</button>}
     <p className="pkr-gn-payment-footnote">Pay outside PKR. Mark the payment as sent, then the recipient confirms receipt. PKR records the status only.</p>
-    <section className="pkr-payment-support" aria-label="Related payment tools">
-     <div className="pkr-payment-section-head"><div><h2>Related tools</h2><p>Review the ledger, export records or check historical data.</p></div></div>
+    </>}
+  </section>
+
+  {ready&&<section className="pkr-payment-support v5-payment-utilities" aria-label="Related payment tools">
+     <details className="v5-payment-tools-disclosure" data-pkr-v5-owned="payment-tools-disclosure"><summary>Related tools</summary>
     <div className="pkr-gn-payment-tools">
      <button type="button" className="pkr-gn-payment-tools-link" onClick={paymentTools}><span><PaymentIcon name="receipt"/>Ledger &amp; tools</span><PaymentIcon name="arrow"/></button>
      <button type="button" className="pkr-gn-payment-tools-link" onClick={()=>router.push('/results?room='+encodeURIComponent(selectedRoom))}><span>Results &amp; history</span><PaymentIcon name="arrow"/></button>
@@ -340,12 +343,11 @@ export default function GameNightPayments(){
       <PaymentIcon name="arrow"/>
      </button>}
     </div>
+    </details>
     {room?.role==='host'&&integrityOpen&&<div id="pkr-host-integrity-panel">
       <FinancialIntegrityReview key={selectedRoom} roomId={selectedRoom}/>
     </div>}
-    </section>
-   </>}
-  </section>
+    </section>}
 
   {selectedAction&&<AppDialog className="pkr-gn-payment-dialog" aria-labelledby="pkr-gn-payment-dialog-title" onDismiss={()=>{if(!busy)setSelectedAction(null);}}
    onClick={event=>{if(event.target===event.currentTarget&&!busy)setSelectedAction(null);}}>

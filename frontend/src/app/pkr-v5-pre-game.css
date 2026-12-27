@@ -9,7 +9,7 @@ html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="
 [data-pkr-v5-owned="invite-intro"],[data-pkr-v5-owned="invite-dialog"],[data-pkr-v5-owned="invite-filter"],
 [data-workspace="player-profile"],[data-pkr-v5-owned="profile-banner"],[data-pkr-v5-owned="profile-tabs"],[data-pkr-v5-owned="profile-period"],[data-pkr-v5-owned="profile-metrics"],[data-pkr-v5-owned="profile-activity"],[data-pkr-v5-owned="profile-recent"],
 [data-pkr-v5-owned="results-tabs"],[data-pkr-v5-owned="result-metrics"],[data-pkr-v5-owned="leader-rows"],[data-workspace="results-standings"],
-[data-pkr-v5-owned="payment-summary"],[data-pkr-v5-owned="payment-balance"],[data-pkr-v5-owned="payment-tabs"],[data-pkr-v5-owned="payment-search"],[data-pkr-v5-owned="payment-transfer"],
+[data-pkr-v5-owned="payment-summary"],[data-pkr-v5-owned="payment-records"],[data-pkr-v5-owned="payment-tools-disclosure"],[data-pkr-v5-owned="payment-balance"],[data-pkr-v5-owned="payment-tabs"],[data-pkr-v5-owned="payment-search"],[data-pkr-v5-owned="payment-transfer"],
 [data-pkr-v5-owned="calendar"],[data-pkr-v5-owned="schedule-page"],[data-pkr-v5-owned="schedule-dialog"],[data-pkr-v5-owned="game-detail"],
 [data-pkr-v5-owned="rsvp-head"],[data-pkr-v5-owned="rsvp-response"],[data-pkr-v5-owned="rsvp-people"],
 [data-pkr-v5-owned="account"],[data-pkr-v5-owned="account-frame"]){
@@ -95,3 +95,45 @@ html:not(:has(#gameScreen,[data-pkr-v5-owned="member-live"],[data-pkr-v5-owned="
  [data-pkr-v5-owned="players-workspace"] .v5-person-avatar{width:37px;height:37px}
 }
 @media(max-width:360px){[data-pkr-v5-owned="players-workspace"] .v5-owned-directory .v5-person-row{gap:6px}[data-pkr-v5-owned="players-workspace"] .v5-person-avatar{width:32px;height:32px}}
+
+/* Payments overview: own the whole record section, not isolated cards.
+   The legacy ledger, integrity review and confirmation dialog retain their
+   existing styles and controllers; no gameplay or shared engine selectors. */
+:is([data-pkr-v5-owned="payment-records"],[data-pkr-v5-owned="payment-tools-disclosure"]){
+ --bg:var(--v5-bg,#0b0d14);--panel:var(--v5-panel,#121b2b);--raised:var(--v5-raised,#18243a);--line:var(--v5-line,#29354a);--ink:var(--v5-ink,#f5f5ef);--muted:var(--v5-muted,#a5b2c7);--active:var(--v5-active,#c7ff3a);--accent:var(--v5-accent,#c7ff3a);--onaccent:var(--v5-onaccent,#0b0d14);
+ min-width:0;color:var(--ink);font:14px/1.5 var(--v5-ui-font);background:transparent;border:0;box-shadow:none
+}
+[data-pkr-v5-owned="payment-records"]{display:grid;gap:18px;width:100%;padding:0;margin:0}
+[data-pkr-v5-owned="payment-records"],[data-pkr-v5-owned="payment-records"] *{box-sizing:border-box}
+[data-pkr-v5-owned="payment-records"] .pkr-payment-record-controls{display:grid;gap:18px;min-width:0}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-list-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0;margin:0;padding:0;background:none;border:0}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-list-heading h2{margin:0;font:650 19px/1.25 var(--v5-ui-font);letter-spacing:-.027em;color:var(--ink)}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-list-heading>span{font-size:12px;color:var(--muted)}
+[data-pkr-v5-owned="payment-records"] .v5-owned-payment-search{display:flex;align-items:end;gap:12px;margin:0;min-width:0}
+[data-pkr-v5-owned="payment-records"] .v5-owned-payment-search label{font-size:12px;flex:0 1 auto}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-search-label{flex:0 1 330px!important;width:330px;max-width:100%}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-status-filter{flex:0 1 210px!important;width:210px;max-width:100%}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-advanced-filters{flex:0 1 156px;width:156px;max-width:100%}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-advanced-filters[open]{flex-basis:100%;width:100%}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-filter-fields{grid-template-columns:repeat(2,minmax(0,210px))}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-list{display:grid;gap:0;min-width:0;border-top:1px solid var(--line)}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-empty{display:grid;justify-items:start;gap:6px;padding:18px 0;border-block:1px solid var(--line);background:none;border-radius:0;box-shadow:none;text-align:left}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-empty-icon{display:none}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-empty h2{margin:0;color:var(--ink);font:650 16px/1.35 var(--v5-ui-font)}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-empty p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+[data-pkr-v5-owned="payment-records"] :is(.pkr-gn-payment-empty button,.pkr-gn-payment-show-more){display:inline-flex;justify-self:start;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:640 13px/1.4 var(--v5-ui-font);cursor:pointer}
+[data-pkr-v5-owned="payment-records"] .pkr-gn-payment-footnote{max-width:72ch;margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+[data-pkr-v5-owned="payment-records"] :is(button,input,select,summary):focus-visible,[data-pkr-v5-owned="payment-tools-disclosure"] :is(button,summary):focus-visible{outline:2px solid var(--active);outline-offset:3px}
+[data-pkr-v5-owned="payment-tools-disclosure"]{margin:0;padding:0;border-block:1px solid var(--line)}
+[data-pkr-v5-owned="payment-tools-disclosure"] summary{padding:13px 0;min-height:44px;font:650 14px/1.4 var(--v5-ui-font);cursor:pointer}
+[data-pkr-v5-owned="payment-tools-disclosure"] .pkr-gn-payment-tools{display:grid;grid-template-columns:1fr;gap:0}
+[data-pkr-v5-owned="payment-tools-disclosure"] .pkr-gn-payment-tools-link{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--ink);font:550 13px/1.4 var(--v5-ui-font);cursor:pointer;text-align:left}
+[data-pkr-v5-owned="payment-tools-disclosure"] .pkr-gn-payment-tools-link>span{display:flex;align-items:center;gap:9px}
+[data-pkr-v5-owned="payment-tools-disclosure"] .pkr-gn-payment-tools-link svg{width:17px;height:17px;flex:none;color:var(--muted)}
+@media(max-width:800px){
+ [data-pkr-v5-owned="payment-records"],[data-pkr-v5-owned="payment-records"] .pkr-payment-record-controls{gap:16px}
+ [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-search-label{flex-basis:100%!important;width:100%}
+ [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-status-filter{flex:1 1 150px!important;width:auto}
+ [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-advanced-filters{flex:1 1 130px;width:auto}
+ [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-filter-fields{grid-template-columns:1fr}
+}
