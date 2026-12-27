@@ -179,3 +179,12 @@ export function verifyManagerPaid(before:ManagerPaymentRow,response:{ok:boolean;
   throw Error('The saved payment does not match your confirmation. Refresh its current status before retrying.');
  return data;
 }
+
+/** Presentation-only classification, consistent with the web Games hub. */
+export function gameNeedsReview(game:Pick<SavedGame,'status'|'scheduled_at'>,now=Math.floor(Date.now()/1000)){
+ const day=86400;return game.status==='active'?game.scheduled_at<now-2*day:['scheduled','lobby'].includes(game.status)&&game.scheduled_at<now-day;
+}
+export function isCurrentGame(game:Pick<SavedGame,'status'|'scheduled_at'>,now=Math.floor(Date.now()/1000)){
+ return ['scheduled','lobby','active'].includes(game.status)&&!gameNeedsReview(game,now);
+}
+export function upcomingGames(games:SavedGame[]){return games.filter(g=>isCurrentGame(g)).sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')||a.scheduled_at-b.scheduled_at);}
