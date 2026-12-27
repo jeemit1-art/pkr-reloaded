@@ -4,6 +4,7 @@ import {useRouter} from 'next/navigation';
 import {api,fmtDate,type Event,type Game} from '@/lib/api';
 import {isCurrentGame,isLiveGame,isUnfinishedGame,gameStatusLabel} from '@/lib/game-status';
 import GamesSectionTabs from '@/components/GamesSectionTabs';
+import {downloadGameCalendar} from '@/lib/game-hub';
 import StartGameButton from '@/components/StartGameButton';
 import PkrGlyph from '@/components/PkrGlyph';
 
@@ -33,7 +34,7 @@ function MonthGrid({month,day,items,changeMonth,chooseDay}:{month:string;day:str
 export default function SchedulePage(){
  const router=useRouter();
  const [items,setItems]=useState<Scheduled[]>([]),[availableRooms,setAvailableRooms]=useState<Event[]>([]);
- const [loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[calendarError,setCalendarError]=useState('');
  const [roomId,setRoomId]=useState('all'),[filter,setFilter]=useState<Filter>('all'),[search,setSearch]=useState('');
  const [month,setMonth]=useState(()=>localDay(Date.now()).slice(0,7)),[selectedDay,setSelectedDay]=useState('');
  useEffect(()=>{
@@ -62,8 +63,9 @@ export default function SchedulePage(){
  const rooms=availableRooms;
  const selectedRoom=rooms.find(r=>r.id===roomId)||(roomId==='all'&&rooms.length===1?rooms[0]:undefined);
  const canSchedule=!!selectedRoom&&(selectedRoom.role==='host'||selectedRoom.role==='cohost');
- const current=items.filter(({game})=>isCurrentGame(game));
- const unfinished=items.filter(({game})=>isUnfinishedGame(game));
+ const scoped=items.filter(({room})=>roomId==='all'||room.id===roomId);
+ const current=scoped.filter(({game})=>isCurrentGame(game));
+ const unfinished=scoped.filter(({game})=>isUnfinishedGame(game));
  const live=current.filter(({game})=>isLiveGame(game)).length;
  const matches=useMemo(()=>items.filter(({room,game})=>
    (roomId==='all'||room.id===roomId)&&
@@ -76,9 +78,9 @@ export default function SchedulePage(){
 
  return <main className="pkr-schedule-page v5-owned-schedule-page" data-pkr-v5-owned="schedule-page" data-workspace="calendar">
   <div className="v5-schedule-frame">
-   <header className="v5-owned-heading"><div className="page-head" data-pkr-workspace-heading><div><div className="eyebrow">{selectedRoom?.name||'Your poker clubs'}</div><h1>Games</h1><p>Schedule, seating and attendance.</p></div>{canSchedule&&selectedRoom&&<div className="head-actions"><button type="button" className="btn primary" data-pkr-workspace-action="primary" onClick={()=>router.push('/events/'+encodeURIComponent(selectedRoom.id)+'?tab=games&newGame=1')}><PkrGlyph name="schedule" size={17}/> Schedule game</button></div>}</div></header>
-   <GamesSectionTabs roomId={selectedRoom?.id||''} active="calendar"/>
-   {error&&<p role="alert" className="pkr-vnext-warning">{error}</p>}
+   <header className="v5-owned-heading"><div className="page-head" data-pkr-workspace-heading><div><div className="eyebrow">{selectedRoom?.name||'Your poker clubs'}</div><h1>Games</h1><p>Schedule, seating and attendance.</p></div>{canSchedule&&selectedRoom&&<div className="head-actions"><button type="button" className="btn primary" data-pkr-workspace-action="primary" onClick={()=>router.push('/events/'+encodeURIComponent(selectedRoom.id)+'?tab=games&newGame=1'+(selectedDay?'&date='+encodeURIComponent(selectedDay):''))}><PkrGlyph name="schedule" size={17}/> Schedule game</button></div>}</div></header>
+   <GamesSectionTabs roomId={selectedRoom?.id||''} active="calendar" showTools={canSchedule}/>
+   {error&&<p role="alert" className="pkr-vnext-warning">{error}</p>}{calendarError&&<p role="alert" className="pkr-vnext-warning">{calendarError}</p>}
    {!loading&&<MonthGrid month={month} day={selectedDay} items={matches} changeMonth={m=>{setMonth(m);setSelectedDay('')}} chooseDay={setSelectedDay}/>}
    <div className="pkr-schedule-counts" aria-label="Saved game status totals"><span><strong>{current.length}</strong> upcoming &amp; live</span><span><strong>{live}</strong> live now</span><span><strong>{unfinished.length}</strong> unfinished</span></div>
    <section className="pkr-schedule-toolbar" aria-label="Schedule filters">
@@ -117,6 +119,7 @@ export default function SchedulePage(){
           <span className={isUnfinishedGame(game)?'pkr-unfinished-label':'pkr-game-status'}>{isLiveGame(game)?'● LIVE TABLE':gameStatusLabel(game)}</span>
          </div>
          <div className="pkr-game-actions">
+           {isCurrentGame(game)&&game.status!=='active'&&<button type="button" className="btn btn-outline" onClick={()=>{setCalendarError('');try{downloadGameCalendar(game,room.name)}catch{setCalendarError('Calendar export could not be prepared. Try again.')}}}>Add to calendar</button>}
            {!isUnfinishedGame(game)&&<StartGameButton key={game.id} gameId={game.id} status={game.status} canManage={room.role==='host'||room.role==='cohost'}/>}
            <button type="button" onClick={()=>router.push('/games/'+game.id)}>
              Game details →
