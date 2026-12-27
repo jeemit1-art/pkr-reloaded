@@ -328,6 +328,12 @@ async function check(engine,size){
   await page.route('**/*.workers.dev/**',async route=>{
    const url=new URL(route.request().url()),method=route.request().method();
    if(url.origin!==API){problems.push('Unexpected Worker origin');await route.abort();return;}
+   // This legacy navigation fixture represents an environment before invitation activation.
+   // Only the exact read-only capability probe may return the disabled response.
+   // Any invitation read or write beyond that remains an unexpected API request.
+   if(method==='GET'&&url.pathname==='/invitations/v1/capabilities'){
+    await route.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify({error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'})});return;
+   }
    const data=fixtures(url,method,!!size.containedScenario),bad=!!data.error;
    if(bad)problems.push(data.error);
    await route.fulfill({status:bad?404:200,contentType:'application/json',

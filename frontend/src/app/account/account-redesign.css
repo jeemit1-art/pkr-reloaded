@@ -43,8 +43,8 @@ html[data-pkr-personal-theme=light] .pa-account :is(.pa-status,[data-tone=gain])
 
 /* Explicit foreground paint on Account buttons; retain contrast even when
  * shared button/text-fill rules are present in the canonical shell. */
-.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary{background:#c7ff3a;border-color:#c7ff3a;color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
-.v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg){color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
+html body [data-pkr-v5-owned="account"].v5-owned-account.pa-account :is(button,a).pa-button.pa-primary{background:#c7ff3a!important;background-image:none!important;border-color:#c7ff3a!important;color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
+html body [data-pkr-v5-owned="account"].v5-owned-account.pa-account :is(button,a).pa-button.pa-primary :is(span,strong,svg){color:#0b0d14!important;-webkit-text-fill-color:#0b0d14!important}
 .pa-account .pa-nav-label{padding:8px 5px 3px;font-size:10px;letter-spacing:.12em;font-weight:700;text-transform:uppercase;color:var(--muted)}
 .pa-account .pa-profile-edit .pa-button{width:100%}
 @media(max-width:800px){.pa-account .pa-nav-label,.pa-account .pa-nav button .pa-nav-chevron{display:none!important}}
