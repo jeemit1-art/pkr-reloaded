@@ -28,7 +28,7 @@ html[data-pkr-personal-theme="light"] :is(.v5-owned-home,.v5-owned-games){--bg:#
 :is(.v5-owned-home,.v5-owned-games) .section{min-width:0}
 :is(.v5-owned-home,.v5-owned-games) .home-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(255px,.85fr);gap:21px;align-items:stretch}
 :is(.v5-owned-home,.v5-owned-games) .hero{position:relative;overflow:hidden;isolation:isolate;border:1px solid #34466a;background:#18243a radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%);color:#f5f5ef;border-radius:17px;min-width:0;min-height:301px;padding:24px;display:flex;flex-direction:column;justify-content:space-between}
-:is(.v5-owned-home,.v5-owned-games) .hero:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(120deg,transparent 0,transparent 25px,#c7ff3a04 26px,transparent 27px);z-index:-1}
+:is(.v5-owned-home,.v5-owned-games) .hero:before{content:none}
 :is(.v5-owned-home,.v5-owned-games) .hero-inner{position:relative;z-index:2;max-width:61%}
 :is(.v5-owned-home,.v5-owned-games) .hero-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:11px;color:#c6d3e7}
 :is(.v5-owned-home,.v5-owned-games) .live,:is(.v5-owned-home,.v5-owned-games) .hero-state{display:inline-flex;gap:6px;align-items:center;font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:750;color:#72f2b1}
