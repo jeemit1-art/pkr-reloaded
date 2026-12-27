@@ -90,8 +90,11 @@ export function OfflineClock({gameId,roomId,memberId,connected,onChanged}:{gameI
   {connected&&!!gameId&&<Action label={r?'Refresh recovery from server':'Prepare tournament clock'} secondary disabled={busy} onPress={()=>Alert.alert('Prepare from the saved clock?',r?'This replaces your local clock for this tournament. Review any differences first.':'Keep a local copy of the running or paused clock for up to 12 hours.',[{text:'Cancel'},{text:'Prepare',onPress:()=>void run(prepare)}])}/>}
   {records.length>1&&records.map((item,i)=><Action key={item.id} label={'Tournament '+(i+1)+' · '+new Date(item.at).toLocaleTimeString('en-AU')} secondary={selected!==item.id} disabled={busy} onPress={()=>setSelected(item.id)}/>)}
   {r&&p&&<View style={{gap:8}}>
-   <Text style={{color:palette.ink,fontWeight:'800',fontSize:22}}>Stage {p.level} · {stamp(p.remaining)}</Text>
-   <Text style={{color:palette.ink}}>{r.levels[p.level-1][5]?'Break':r.levels[p.level-1][1]+' / '+r.levels[p.level-1][2]+' · Ante '+r.levels[p.level-1][3]} · {p.finished?'End of structure':p.status}</Text>
+   <View testID="v5-native-tournament-clock" style={{gap:5,paddingVertical:6}}>
+    <Text style={{fontSize:10,fontWeight:'700',letterSpacing:1.1,color:palette.muted}}>{r.levels[p.level-1][5]?'BREAK':'LEVEL '+p.level} · DEVICE ONLY</Text>
+    <Text style={{color:palette.ink,fontWeight:'700',fontSize:40,lineHeight:45,letterSpacing:-1.5,fontVariant:['tabular-nums']}}>{stamp(p.remaining)}</Text>
+    <Text style={{color:palette.muted,fontSize:12}}>{r.levels[p.level-1][5]?'Break':'Blinds '+r.levels[p.level-1][1]+' / '+r.levels[p.level-1][2]+' · Ante '+r.levels[p.level-1][3]} · {p.finished?'End of structure':p.status}</Text>
+   </View>
    <Text style={{color:palette.muted}}>Original saved stage {r.base[1]} · {r.base[0]} · Recovery expires {new Date(r.at+offlineLifetime).toLocaleTimeString('en-AU')}</Text>
    <Action label={p.status==='running'?'Pause local clock':'Resume local clock'} disabled={busy||(p.finished&&p.status==='paused')} onPress={()=>void run(()=>change(r,p.status==='running'?'pause':'resume'))}/>
    <Action label="Next local blind stage" secondary disabled={busy||p.level===r.levels.length} onPress={()=>void run(()=>change(r,'next'))}/>

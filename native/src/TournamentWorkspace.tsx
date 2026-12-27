@@ -89,7 +89,7 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
   {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   {!!notice&&<Small>{notice}</Small>}
   {open&&view&&<>
-   <Text style={s.title}>{view.game_status} · Clock {view.state_status}</Text>
+   <View testID="v5-native-tournament-review" style={s.statusStrip}><Text style={s.statusLabel}>Saved game</Text><Text style={s.title}>{view.game_status} · Clock {view.state_status}</Text></View>
    {view.setup_allowed&&form?<View style={s.record}>
     <Text style={s.title}>Saved configuration</Text>
     <Field label="Starting chips" value={form.chips} change={v=>change('chips',v)} disabled={off}/>
@@ -122,4 +122,4 @@ export default function TournamentWorkspace({game,members,disabled,onChanged}:{g
   </>}
  </Panel>
 }
-const styles=(palette:Palette)=>StyleSheet.create({title:{fontSize:17,fontWeight:'800',color:palette.ink},body:{fontSize:14,lineHeight:21,color:palette.muted},label:{fontSize:13,fontWeight:'700',color:palette.ink},record:{borderWidth:1,borderColor:palette.line,borderRadius:12,padding:12,gap:9},input:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:10,padding:11,backgroundColor:palette.bg,color:palette.ink,fontSize:15},error:{backgroundColor:palette.soft,color:palette.negative,padding:12,borderRadius:10},wrap:{flexDirection:'row',flexWrap:'wrap',gap:7}});
+const styles=(palette:Palette)=>StyleSheet.create({title:{fontSize:19,fontWeight:'700',color:palette.ink,letterSpacing:-.5},body:{fontSize:14,lineHeight:21,color:palette.muted},label:{fontSize:13,fontWeight:'700',color:palette.ink},record:{borderBottomWidth:1,borderColor:palette.line,paddingVertical:14,gap:12},statusStrip:{borderBottomWidth:1,borderColor:palette.line,paddingVertical:12,gap:5},statusLabel:{fontSize:10,fontWeight:'700',letterSpacing:1,color:palette.muted},input:{minHeight:48,borderWidth:1,borderColor:palette.line,borderRadius:8,padding:11,backgroundColor:palette.bg,color:palette.ink,fontSize:15},error:{backgroundColor:palette.soft,color:palette.negative,padding:12,borderRadius:10},wrap:{flexDirection:'row',flexWrap:'wrap',gap:7}});

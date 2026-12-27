@@ -43,10 +43,11 @@ export function V5SectionTabs<T extends string>({label,value,options,disabled=fa
  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={s.v5TabScroll} contentContainerStyle={s.v5Tabs}>{options.map(option=><Pressable key={option.id} accessibilityRole="tab" accessibilityState={{selected:option.id===value,disabled}} disabled={disabled} onPress={()=>onChange(option.id)} style={[s.v5Tab,option.id===value&&s.v5TabSelected]}><Text style={[s.v5TabText,option.id===value&&s.v5TabTextSelected]}>{option.label}</Text></Pressable>)}</ScrollView>;
 }
 const dayText=(t:number,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-AU',{...options,timeZone:'Australia/Brisbane'}).format(new Date(t*1000));
-function V5Avatar({name,url}:{name:string;url?:string|null}){
+function V5Avatar({name,url,emoji,large=false}:{name:string;url?:string|null;emoji?:string|null;large?:boolean}){
  const {s}=useThemeStyles(styles);const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[url]);
- return <View style={s.v5Avatar}><Text style={s.v5AvatarText}>{name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')||'?'}</Text>{url&&!failed&&<Image source={{uri:url}} style={{position:'absolute',width:38,height:38,borderRadius:19}} onError={()=>setFailed(true)}/>}</View>;
+ const size=large?64:38;
+ return <View style={[s.v5Avatar,{width:size,height:size,borderRadius:size/2}]}><Text style={[s.v5AvatarText,large&&{fontSize:22}]}>{emoji||name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')||'?'}</Text>{url&&!failed&&<Image source={{uri:url}} style={{position:'absolute',width:size,height:size,borderRadius:size/2}} onError={()=>setFailed(true)}/>}</View>;
 }
 function V5Heading({title,caption}:{title:string;caption?:string}){const {s}=useThemeStyles(styles);return <View><Text accessibilityRole="header" style={s.v5Heading}>{title}</Text>{caption&&<Text style={s.v5Caption}>{caption}</Text>}</View>}
 export function V5SessionFeature({game,club,confirmed,disabled,onOpen}:{game:SavedGame;club:string;confirmed?:number;disabled:boolean;onOpen:()=>void}){
@@ -101,11 +102,15 @@ export async function openWebWorkspace(roomId:string,gameId?:string){
  try{await Linking.openURL(url)}catch{Alert.alert('Could not open PKR','Open mypkr.app in your browser and sign in there.')}
 }
 
-export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId='',presentation='profile'}:{player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string;presentation?:'profile'|'overview'|'history'}){
+type ProfileSection='overview'|'history'|'financials'|'settlements';
+type ProfileIdentity={viewerId:string;club?:string;role?:string;avatarUrl?:string|null;avatarEmoji?:string|null};
+export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId='',presentation='profile',identity}:{player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string;presentation?:'profile'|'overview'|'history';identity?:ProfileIdentity}){
  const {s,palette}=useThemeStyles(styles);
 
  const [mode,setMode]=useState<'my'|'club'>(initialGameId||presentation==='history'?'club':'my'),[limit,setLimit]=useState(5),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
+ const [profileTab,setProfileTab]=useState<ProfileSection>('overview'),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
+ const isProfile=presentation==='profile'&&mode==='my',ownSettlements=!!identity&&identity.viewerId===memberId;
  const [detailId,setDetailId]=useState(initialGameId),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[historyError,setHistoryError]=useState('');
  useEffect(()=>{
@@ -149,24 +154,73 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
   getSavedGame(detailId).then(d=>verifyDetail(d,roomId,detailId)).then(d=>{if(active)setDetail(d)}).catch(e=>{if(active)setDetailError(errorText(e))});
   return()=>{active=false};
  },[roomId,detailId,reload,refreshKey]);
+ function profileNavigate(value:ProfileSection){if(value==='settlements'&&!ownSettlements)return;setProfileTab(value);setDetailId('');setDetail(null);setDetailError('');if(value==='history'){setQuery('');setResultFilter('all');setMonth('')}}
+ function historyFilter(value:'all'|'profit'|'loss'|'even',key=''){profileNavigate('history');setResultFilter(value);setMonth(key)}
  function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const net=state?.personal.reduce((sum,r)=>sum+(r.player.net as number),0);
  const verified=!!state&&!historyError&&!state.missing&&state.personal.length>0;
- const financialTotal=(key:'buy_in_total'|'cashout')=>{if(!verified||!state||state.personal.some(r=>!isCents(r.player[key])))return '—';const amount=state.personal.reduce((n,r)=>n+(r.player[key] as number),0);return isCents(amount)?currency(amount):'—';};
+ const rows=state?.personal||[];
+ const sumRecords=(key:'buy_in_total'|'cashout'|'net',subset=rows)=>{
+  if(!verified||!subset.length||subset.some(r=>!isCents(r.player[key])))return null;
+  const n=subset.reduce((n,r)=>n+(r.player[key] as number),0);return isCents(n)?n:null;
+ };
+ const financialTotal=(key:'buy_in_total'|'cashout')=>currency(sumRecords(key));
+ const positives=rows.filter(r=>(r.player.net as number)>0),losses=rows.filter(r=>(r.player.net as number)<0),evens=rows.filter(r=>r.player.net===0);
+ const name=player||state?.leaders.find(l=>l.user_id===memberId)?.display_name||'My player information';
+ const ranks=state?.leaders.filter(l=>!l.identity_review_required&&isCents(l.total_net)).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name))||[];
+ const rank=ranks.findIndex(l=>l.user_id===memberId)+1;
+ const monthOf=(g:SavedGame)=>{const d=v5CalendarDate(g.scheduled_at);return d.year+'-'+String(d.month+1).padStart(2,'0')};
+ const monthTitle=(key:string)=>new Intl.DateTimeFormat('en-AU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
+ const filtered=rows.filter(r=>(!month||monthOf(r.game)===month)&&(!query.trim()||((r.game.location||'')+' '+savedDate(r.game.scheduled_at)).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(resultFilter==='all'||(resultFilter==='profit'?(r.player.net as number)>0:resultFilter==='loss'?(r.player.net as number)<0:r.player.net===0)));
+ const metric=(label:string,value:string,description:string,run:()=>void,tone?:number|null)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label+', '+value+', '+description} onPress={run} style={s.profileMetric}><Text style={s.v5Caption}>{label}</Text><Text style={[s.profileMetricValue,tone!=null&&{color:tone<0?palette.negative:tone>0?palette.positive:palette.ink}]}>{value}</Text><Text style={s.v5Caption}>{description}</Text></Pressable>;
+ const amounts=(buy:unknown,cashout:unknown,net:unknown)=><View style={s.profileAmounts}><View><Text style={s.v5Caption}>Buy-ins</Text><Text style={s.profileMoney}>{currency(buy)}</Text></View><View><Text style={s.v5Caption}>Cash-out</Text><Text style={s.profileMoney}>{currency(cashout)}</Text></View><View><Text style={s.v5Caption}>Net</Text><Amount value={net} sign/></View></View>;
+ const recordRows=(list:typeof rows)=><View style={s.v5List}>{list.map(r=><Pressable key={r.game.id} accessibilityRole="button" onPress={()=>setDetailId(r.game.id)} style={s.profileRecord}><View style={s.grow}><Text style={s.rowTitle}>{r.game.location||'Venue not recorded'}</Text><Small>{savedDate(r.game.scheduled_at)}</Small></View>{amounts(r.player.buy_in_total,r.player.cashout,r.player.net)}<V5NativeIcon name="chevron" size={16}/></Pressable>)}{!list.length&&<Small>No saved records for this selection.</Small>}</View>;
  return <>
   <View style={s.v5Section} testID="v5-native-results">
-   <V5Heading title={presentation==='history'?'Saved sessions':player?player+' · results':'My performance'} caption="Verified results from settled games."/>
-   <Small>Verified results from your club. Select a saved game to inspect the original amounts.</Small>
-   {presentation==='profile'&&<V5SectionTabs<'my'|'club'> label="Saved results view" value={mode} options={[{id:'my',label:player?'Player history':'My performance'},{id:'club',label:'Club results'}]} onChange={changeMode}/>}
-   {mode==='my'&&<View style={s.wrap}>{[5,10,20].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:limit===n}} onPress={()=>{if(limit!==n){setState(null);setLoading(true);setLimit(n);setDetailId('');}}} style={[s.pill,limit===n?s.selected:null]}><Text style={[s.pillText,limit===n?s.selectedText:null]}>Last {n}</Text></Pressable>)}</View>}
-   {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
+   {isProfile?<View style={s.profileBanner} testID="v5-native-profile">
+    <View style={s.profileIdentity}><V5Avatar name={name} url={identity?.avatarUrl} emoji={identity?.avatarEmoji} large/><View style={s.grow}>{rank>0&&<Text style={s.profileRank}>Rank #{rank} · All-time</Text>}<Text accessibilityRole="header" style={s.profileName}>{name}</Text><Text style={s.v5SessionCaption}>{[identity?.role,identity?.club].filter(Boolean).join(' · ')||'Linked club records'}</Text></View></View>
+    <View style={s.profileNet}><Text style={s.v5SessionCaption}>Recorded net result</Text><Text style={[s.profileNetValue,{color:verified&&isCents(net)?net<0?'#FF837D':net>0?'#47D6A1':'#F5F5EF':'#F5F5EF'}]}>{verified&&isCents(net)?currency(net,true):'—'}</Text><Text style={s.v5SessionCaption}>Last {limit} · {state?rows.length+' verified games':'Checking saved records'}</Text></View>
+   </View>:<V5Heading title={presentation==='history'?'Saved sessions':player?player+' · results':'My performance'} caption="Verified results from settled games."/>}
+   {isProfile&&<V5SectionTabs<ProfileSection> label="Player profile sections" value={profileTab} options={[{id:'overview',label:'Overview'},{id:'history',label:'Game history'},{id:'financials',label:'Financials'},...(ownSettlements?[{id:'settlements' as const,label:'Settlements'}]:[])]} onChange={profileNavigate}/>}
+   {presentation==='profile'&&mode==='club'&&<Action label="Return to player profile" secondary onPress={()=>changeMode('my')}/>}
+   {mode==='my'&&(!isProfile||profileTab!=='settlements')&&<View style={s.profilePeriod}><Text style={s.v5Caption}>Selected linked records</Text><View style={s.wrap}>{[5,10,20].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:limit===n}} onPress={()=>{if(limit!==n){setState(null);setLoading(true);setLimit(n);setDetailId('');setMonth('')}}} style={[s.v5Segment,limit===n&&s.v5SegmentSelected]}><Text style={[s.v5TabText,limit===n&&s.v5TabTextSelected]}>Last {n}</Text></Pressable>)}</View></View>}
+   {isProfile&&profileTab==='settlements'&&ownSettlements?<><V5Heading title="Settlement position" caption="Your authorised saved transfer records · all recorded sessions"/><PaymentsWorkspace key={'profile-payments:'+roomId+':'+memberId} roomId={roomId} memberId={memberId} refreshKey={refreshKey}/></>:loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
     {mode==='my'&&<>
      {!!historyError&&<Small>{historyError}</Small>}
      {state.missing>0&&<Text accessibilityRole="alert" style={s.errorText}>{state.missing} linked game(s) could not be verified. The combined result is withheld.</Text>}
-     <View style={s.stats}><Stat label="Verified games" value={String(state.personal.length)}/><Stat label="Recorded net" value={!historyError&&!state.missing&&state.personal.length&&isCents(net)?currency(net,true):'—'}/></View>
-     <View style={s.stats}><Stat label="Recorded buy-ins" value={financialTotal('buy_in_total')}/><Stat label="Recorded cash-outs" value={financialTotal('cashout')}/><Stat label="Profitable games" value={verified?String(state.personal.filter(r=>(r.player.net as number)>0).length):'—'}/><Stat label="Average per game" value={verified&&isCents(net)?currency(Math.round(net/state.personal.length),true):'—'}/></View>
-     {state.personal.map(r=><Pressable key={r.game.id} accessibilityRole="button" onPress={()=>setDetailId(r.game.id)} style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{savedDate(r.game.scheduled_at)}</Text><Small>{r.game.location||'Venue not recorded'}</Small></View><Amount value={r.player.net} sign/></Pressable>)}
-     {!state.personal.length&&!historyError&&<Small>No verified results in this selection.</Small>}
+     {isProfile&&profileTab==='overview'?<>
+      <View style={s.profileMetrics}>
+       {metric('Games played',verified?String(rows.length):'—','Selected verified games',()=>historyFilter('all'))}
+       {metric('Profitable games',verified?Math.round(positives.length/rows.length*100)+'%':'—',verified?positives.length+' positive games':'Not verified',()=>historyFilter('profit'))}
+       {metric('Total buy-ins',financialTotal('buy_in_total'),'Saved buy-in records',()=>profileNavigate('financials'))}
+       {metric('Total cash-outs',financialTotal('cashout'),'Saved cash-out records',()=>profileNavigate('financials'))}
+       {metric('Average net / game',verified&&isCents(net)?currency(Math.round(net/rows.length),true):'—','Open game breakdown',()=>historyFilter('all'),net)}
+       {metric('Biggest win',verified&&positives.length?currency(Math.max(...positives.map(r=>r.player.net as number)),true):'—','View positive records',()=>historyFilter('profit'),1)}
+       {metric('Biggest loss',verified&&losses.length?currency(Math.min(...losses.map(r=>r.player.net as number)),true):'—','View negative records',()=>historyFilter('loss'),-1)}
+       {metric('Break-even games',verified?String(evens.length):'—','Open matching records',()=>historyFilter('even'))}
+      </View>
+      <V5Heading title="Player activity" caption="Linked club records"/>
+      <View style={s.v5List}>{[['Club membership',identity?.role||'Not recorded'],['Last played',rows[0]?savedDate(rows[0].game.scheduled_at):'Not verified'],['All-time games',rank>0&&isCents(ranks[rank-1]?.games_played)?String(ranks[rank-1].games_played):'Not verified'],['Selected profitable games',verified?String(positives.length):'—'],['Selected loss-making games',verified?String(losses.length):'—']].map(([label,value])=><View key={label} style={s.row}><Text style={[s.v5Caption,s.grow]}>{label}</Text><Text style={[s.rowTitle,{textAlign:'right',maxWidth:'62%'}]}>{value}</Text></View>)}</View>
+      <View style={s.v5CalendarHead}><V5Heading title="Recent game records" caption="Select a session to inspect its saved figures"/><Pressable accessibilityRole="button" onPress={()=>historyFilter('all')} style={s.v5Link}><Text style={s.v5TabTextSelected}>All history ›</Text></Pressable></View>
+      {recordRows(rows.slice(0,4))}
+     </>:isProfile&&profileTab==='history'?<>
+      <V5Heading title="Saved game history" caption={filtered.length+' matching saved records'}/>
+      <TextInput accessibilityLabel="Search player games" placeholder="Search games or dates" placeholderTextColor={palette.muted} value={query} onChangeText={setQuery} style={s.v5Search}/>
+      <View style={s.wrap}>{(['all','profit','loss','even'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:resultFilter===value}} onPress={()=>setResultFilter(value)} style={[s.v5Segment,resultFilter===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,resultFilter===value&&s.v5TabTextSelected]}>{({all:'All',profit:'Profitable',loss:'Losses',even:'Break-even'})[value]}</Text></Pressable>)}</View>
+      {month&&<Action label={'Clear '+monthTitle(month)+' filter'} secondary onPress={()=>setMonth('')}/>}
+      {recordRows(filtered)}
+      <Action label="Club results" secondary onPress={()=>changeMode('club')}/>
+     </>:isProfile&&profileTab==='financials'?<>
+      <V5Heading title="Game financials" caption="Saved buy-ins and cash-outs, not payment transfers"/>
+      <View style={s.profileMetrics}>{metric('Total buy-ins',financialTotal('buy_in_total'),'Saved entries',()=>historyFilter('all'))}{metric('Total cash-outs',financialTotal('cashout'),'Underlying sessions',()=>historyFilter('all'))}{metric('Net result',verified&&isCents(net)?currency(net,true):'—','Recorded settled results',()=>historyFilter('all'),net)}</View>
+      <V5Heading title="Monthly statement" caption="Select a month for its game records"/>
+      <View style={s.v5List}>{[...new Set(rows.map(r=>monthOf(r.game)))].map(key=>{const group=rows.filter(r=>monthOf(r.game)===key);return <Pressable key={key} accessibilityRole="button" onPress={()=>historyFilter('all',key)} style={s.profileRecord}><View style={s.grow}><Text style={s.rowTitle}>{monthTitle(key)}</Text><Small>{group.length} verified games</Small></View>{amounts(sumRecords('buy_in_total',group),sumRecords('cashout',group),sumRecords('net',group))}<V5NativeIcon name="chevron" size={16}/></Pressable>})}</View>
+      <Small>Game results and payment transfers are different. A positive result does not establish that money has been received. Unverified amounts are not estimated.</Small>
+     </>:<>
+      <View style={s.stats}><Stat label="Verified games" value={String(rows.length)}/><Stat label="Recorded net" value={verified&&isCents(net)?currency(net,true):'—'}/></View>
+      <View style={s.stats}><Stat label="Recorded buy-ins" value={financialTotal('buy_in_total')}/><Stat label="Recorded cash-outs" value={financialTotal('cashout')}/><Stat label="Profitable games" value={verified?String(positives.length):'—'}/><Stat label="Average per game" value={verified&&isCents(net)?currency(Math.round(net/rows.length),true):'—'}/></View>
+      {recordRows(rows)}
+     </>}
      <Small>Only account-linked saved records are counted. No automatic name matching.</Small>
     </>}
     {mode==='club'&&(state.games.length?state.games.slice(0,clubLimit).map(g=><Pressable key={g.id} accessibilityRole="button" onPress={()=>setDetailId(g.id)} style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{savedDate(g.scheduled_at)}</Text><Small>{g.location||'Venue not recorded'}{g.historical_import?' · Imported history':''}</Small></View><Text style={s.link}>View ›</Text></Pressable>):<Small>No completed games yet.</Small>)}
@@ -265,6 +319,9 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  const visibleMembers=(members||[]).filter(m=>(!query.trim()||m.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost')));
  const orderedLeaders=(leaders||[]).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name));
  const visibleLeaders=preview?orderedLeaders.slice(0,5):orderedLeaders.filter(l=>l.display_name.toLocaleLowerCase().includes(rankQuery.trim().toLocaleLowerCase()));
+ const selectedMember=showPlayers?members?.find(m=>m.id===focus):undefined,selectedLeader=showStandings?leaders?.find(l=>l.user_id===leaderFocus):undefined;
+ if(selectedMember)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Players</Text></Pressable><MemberCard key={room.id+':'+selectedMember.id} member={selectedMember} room={room} viewer={viewer} refreshKey={refreshKey}/></View>;
+ if(selectedLeader)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setLeaderFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Results</Text></Pressable><ResultsWorkspace key={room.id+':'+selectedLeader.user_id} roomId={room.id} memberId={selectedLeader.user_id} refreshKey={refreshKey} player={selectedLeader.display_name} identity={{viewerId:viewer,club:room.name}}/></View>;
  return <>
   {showPlayers&&<View style={s.v5Section} testID="v5-native-directory">
    <V5Heading title="Club directory" caption={members?members.length+' approved members · Select a player for details':'Checking approved members'}/>
@@ -274,13 +331,12 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.v5Row}>
      <V5Avatar name={m.name} url={m.avatar_url}/><View style={s.grow}><Text style={s.rowTitle}>{m.name}</Text><Small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
     </Pressable>
-    {focus===m.id&&<MemberCard member={m} room={room} viewer={viewer} refreshKey={refreshKey}/>}
    </View>)}{!visibleMembers.length&&<Small>No members match this selection.</Small>}</View>}
   </View>}
   {showStandings&&<View style={s.v5Section} testID="v5-native-standings">
    <View style={s.v5CalendarHead}><V5Heading title="Club leaderboard" caption="All-time saved standings"/>{preview&&onAllStandings&&<Pressable accessibilityRole="button" onPress={onAllStandings} style={s.v5Link}><Text style={s.v5TabTextSelected}>All players ›</Text></Pressable>}</View>
    {!preview&&<TextInput accessibilityLabel="Search standings by player" value={rankQuery} onChangeText={setRankQuery} placeholder="Search players" placeholderTextColor={palette.muted} style={s.v5Search}/>}
-   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!visibleLeaders.length?<Small>No verified standings to show.</Small>:<View style={s.v5List}>{visibleLeaders.map(l=><View key={l.user_id}><Pressable style={s.v5Row} accessibilityRole="button" accessibilityState={{expanded:leaderFocus===l.user_id}} onPress={()=>setLeaderFocus(leaderFocus===l.user_id?'':l.user_id)}><Text style={[s.v5Rank,orderedLeaders[0]?.user_id===l.user_id&&s.v5RankFirst]}>{String(orderedLeaders.findIndex(x=>x.user_id===l.user_id)+1).padStart(2,'0')}</Text><V5Avatar name={l.display_name}/><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} games · {l.games_won} profitable</Small></View><Amount value={l.total_net} sign/><V5NativeIcon name="chevron" size={16}/></Pressable>{leaderFocus===l.user_id&&<ResultsWorkspace key={room.id+':'+l.user_id} roomId={room.id} memberId={l.user_id} refreshKey={refreshKey} player={l.display_name}/>}</View>)}</View>}
+   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!visibleLeaders.length?<Small>No verified standings to show.</Small>:<View style={s.v5List}>{visibleLeaders.map(l=><View key={l.user_id}><Pressable style={s.v5Row} accessibilityRole="button" accessibilityState={{expanded:leaderFocus===l.user_id}} onPress={()=>setLeaderFocus(leaderFocus===l.user_id?'':l.user_id)}><Text style={[s.v5Rank,orderedLeaders[0]?.user_id===l.user_id&&s.v5RankFirst]}>{String(orderedLeaders.findIndex(x=>x.user_id===l.user_id)+1).padStart(2,'0')}</Text><V5Avatar name={l.display_name}/><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} games · {l.games_won} profitable</Small></View><Amount value={l.total_net} sign/><V5NativeIcon name="chevron" size={16}/></Pressable></View>)}</View>}
    <Small>Entries requiring identity review are excluded. Historical results only.</Small>
   </View>}
   {section==='all'&&(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">
@@ -291,6 +347,18 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
 }
 
 const styles=(palette:Palette)=>StyleSheet.create({
+ profileBanner:{backgroundColor:'#18243A',borderColor:'#34466A',borderWidth:1,borderRadius:16,padding:19,gap:18},
+ profileIdentity:{flexDirection:'row',alignItems:'center',gap:14,minWidth:0},
+ profileRank:{fontSize:11,color:'#C6D3E7',fontWeight:'600'},
+ profileName:{fontSize:28,lineHeight:32,fontWeight:'700',color:'#F5F5EF',letterSpacing:-1},
+ profileNet:{gap:3,minWidth:0},profileNetValue:{fontSize:34,lineHeight:40,fontWeight:'700',letterSpacing:-1.3,fontVariant:['tabular-nums']},
+ profilePeriod:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:12},
+ profileMetrics:{flexDirection:'row',flexWrap:'wrap',borderTopWidth:1,borderBottomWidth:1,borderColor:palette.line},
+ profileMetric:{width:'50%',minHeight:98,borderBottomWidth:1,borderRightWidth:1,borderColor:palette.line,paddingVertical:15,paddingHorizontal:12,gap:6},
+ profileMetricValue:{fontSize:22,lineHeight:27,fontWeight:'600',color:palette.ink,fontVariant:['tabular-nums']},
+ profileRecord:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:10,minHeight:75,borderBottomWidth:1,borderColor:palette.line,paddingVertical:12},
+ profileAmounts:{flexDirection:'row',alignItems:'center',gap:12,flexWrap:'wrap',minWidth:0},profileMoney:{fontSize:12,fontWeight:'600',color:palette.ink,fontVariant:['tabular-nums']},
+
  v5TabScroll:{flexGrow:0,borderBottomWidth:1,borderColor:palette.line},v5Tabs:{flexDirection:'row',gap:23,alignItems:'stretch'},
  v5Tab:{minHeight:44,paddingVertical:10,justifyContent:'center',borderBottomWidth:2,borderBottomColor:'transparent'},v5TabSelected:{borderBottomColor:palette.accentOnSurface},
  v5TabText:{fontSize:12,fontWeight:'600',color:palette.muted},v5TabTextSelected:{fontSize:12,fontWeight:'700',color:palette.accentOnSurface},

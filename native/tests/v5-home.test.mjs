@@ -41,3 +41,12 @@ test('native reference workspaces keep real controls, sections, and Brisbane cal
  for(let year=2024;year<=2032;year++)for(let month=0;month<12;month++){const cells=cal.v5CalendarCells(year,month);assert.equal(cells.length%7,0);assert.equal(cells.filter(x=>x!==null).length,new Date(Date.UTC(year,month+1,0)).getUTCDate());assert.equal(cells.indexOf(1),(new Date(Date.UTC(year,month,1)).getUTCDay()+6)%7)}
  assert.deepEqual(cal.v5CalendarDate(Date.parse('2026-12-31T14:00:00Z')/1000),{year:2027,month:0,day:1});
 });
+
+test('native profile binds reference sections to verified player records and restricts settlements to own identity',()=>{
+ const src=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8'),profile=fs.readFileSync(new URL('../src/MemberCard.tsx',import.meta.url),'utf8');
+ for(const marker of ['testID="v5-native-profile"','label="Player profile sections"',"label:'Overview'","label:'Game history'","label:'Financials'","label:'Settlements'",'identity.viewerId===memberId','personalResult(r.value,roomId,game.id,selection.refs.get(game.id))','verifyDetail(d,roomId,detailId)','sumRecords','Monthly statement','Back to Players','Back to Results'])assert(src.includes(marker),marker);
+ assert(profile.includes('viewerId:viewer')&&profile.includes('sameProfile(saved,current)')&&profile.includes('putProfile(room.id,draft)'));
+ const review=fs.readFileSync(new URL('../src/TournamentWorkspace.tsx',import.meta.url),'utf8'),clock=fs.readFileSync(new URL('../src/OfflineClock.tsx',import.meta.url),'utf8');
+ assert(review.includes('testID="v5-native-tournament-review"')&&review.includes('verifyTournamentReview')&&review.includes('finaliseReviewed'));
+ assert(clock.includes('testID="v5-native-tournament-clock"')&&clock.includes('stamp(p.remaining)')&&clock.includes('assertIndependentWritable'));
+});
