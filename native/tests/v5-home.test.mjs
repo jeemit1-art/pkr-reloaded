@@ -57,3 +57,9 @@ test('native reference profile periods, chart, tablet shell and management desti
  for(const marker of ['personalGamesForPeriod(self[0],memberId,games,roomId,period)','testID="v5-native-performance"','testID="v5-native-club-payments"','verifiedManagerLedger(ledger,roomId,memberId,fresh)','getRoomDetail(roomId)','verifyPaymentUpdate'])assert(work.includes(marker),marker);
  assert.equal((app.match(/<HostWorkspace\b/g)||[]).length,1);
 });
+
+test('native club management binds the existing host-only payment-status API with exact receipt verification',()=>{
+ const source=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8'),api=fs.readFileSync(new URL('../src/api.ts',import.meta.url),'utf8');
+ for(const marker of ['getMe(),getRoomDetail(roomId)','managerPaidCandidate(expected,ledger,roomId,memberId,roster)','recordManagerPaid(current.game.id,current.transfer.id)','verifyManagerPaid(current,response,saved,roomId,memberId,fresh)','Record this as paid?','e instanceof UnconfirmedWrite','canRecordManagerPaid(row)&&!own'])assert(source.includes(marker),marker);
+ assert(api.includes("+'/status',{method:'PUT',body:{status:'paid'},retry:false}"));
+});

@@ -142,3 +142,40 @@ export function verifiedManagerLedger(ledger:Ledger,roomId:string,memberId:strin
  return {items,historicalGames:checked.historicalGames,unverified:items.filter(r=>r.transfer.status==='legacy').length,
   outstanding:sum(['owed','not_received','payer_claimed']),awaitingPayment:sum(['owed','not_received']),awaitingReceipt:sum(['payer_claimed']),confirmed:sum(['paid']),disputed:sum(['not_received'])};
 }
+
+
+type ManagerPaymentRow=ReturnType<typeof verifiedManagerLedger>['items'][number];
+type ManagerRoster=Parameters<typeof verifiedManagerLedger>[3];
+export function canRecordManagerPaid(row:ManagerPaymentRow){
+ const {game,transfer:t}=row;
+ return game.status==='settled'&&!historyUnknown(game)&&t.game_id===game.id&&
+  validId(t.id)&&validId(t.from)&&validId(t.to)&&t.from!==t.to&&isCents(t.amount)&&t.amount>0&&
+  ['owed','payer_claimed','not_received'].includes(t.status);
+}
+function sameManagerPayment(a:ManagerPaymentRow,b:ManagerPaymentRow){
+ const x=a.transfer,y=b.transfer;
+ return a.game.id===b.game.id&&a.game.event_id===b.game.event_id&&a.game.results_token===b.game.results_token&&
+  x.id===y.id&&x.game_id===y.game_id&&x.from===y.from&&x.to===y.to&&x.amount===y.amount;
+}
+/** Re-read the actual authorised room ledger before an existing host override.
+ * A stale amount, participant, game, result token or status cannot be approved. */
+export function managerPaidCandidate(expected:ManagerPaymentRow,ledger:Ledger,roomId:string,memberId:string,roster:ManagerRoster){
+ const data=verifiedManagerLedger(ledger,roomId,memberId,roster);
+ const current=data.items.find(r=>r.transfer.id===expected.transfer.id);
+ if(!current||expected.game.event_id!==roomId||!canRecordManagerPaid(expected)||!canRecordManagerPaid(current)||
+  !sameManagerPayment(expected,current)||expected.transfer.status!==current.transfer.status||
+  expected.transfer.paid_at!==current.transfer.paid_at)
+  throw Error('The saved payment changed. Review the latest record before confirming.');
+ return current;
+}
+/** A successful or uncertain API response is never a synthetic paid record.
+ * Verify the exact persisted transfer and actual receipt timestamp. */
+export function verifyManagerPaid(before:ManagerPaymentRow,response:{ok:boolean;status:PaymentState}|null,ledger:Ledger,roomId:string,memberId:string,roster:ManagerRoster){
+ const data=verifiedManagerLedger(ledger,roomId,memberId,roster);
+ const after=data.items.find(r=>r.transfer.id===before.transfer.id);
+ if(!canRecordManagerPaid(before)||!after||!sameManagerPayment(before,after)||after.transfer.status!=='paid'||
+  !isCents(after.transfer.paid_at)||after.transfer.paid_at<=0||
+  (response!==null&&(response?.ok!==true||response.status!=='paid')))
+  throw Error('The saved payment does not match your confirmation. Refresh its current status before retrying.');
+ return data;
+}

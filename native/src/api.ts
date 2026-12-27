@@ -319,6 +319,7 @@ export const getLeaders=(roomId:string)=>raw<Leader[]>('/events/'+encodeURICompo
 export const getRoomLedger=(roomId:string)=>raw<Ledger>('/events/'+encodeURIComponent(roomId)+'/settlement-ledger');
 export const getSettlementControl=(gameId:string)=>raw<SettlementControl>('/games/'+encodeURIComponent(gameId)+'/settlement-control');
 export const respondToPayment=(gameId:string,transferId:string,action:PaymentAction)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/respond',{method:'POST',body:{action}});
+export const recordManagerPaid=(gameId:string,transferId:string)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid'},retry:false});
 export const getRsvp=(gameId:string)=>
   raw<RsvpBoard>('/games/'+encodeURIComponent(gameId)+'/rsvp-board');
 export const saveRsvp=(gameId:string,body:{

@@ -1075,7 +1075,8 @@ html[data-pkr-personal-theme="light"] .v5-owned-schedule-page :is(.pkr-unfinishe
 .v5-owned-payment-summary .pkr-no-payments-hero{background:transparent;border:0;padding:0;margin:0}
 .v5-owned-payment-summary .v5-payment-scope-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;min-width:0}
 .v5-owned-payment-summary .v5-payment-context,.v5-owned-payment-summary .v5-payment-read-status{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
-.v5-owned-payment-summary .v5-payment-read-status,.v5-owned-payment-summary .pkr-gn-payment-view-label{font-size:11px;color:var(--muted);margin:0}
+.v5-owned-payment-summary .v5-payment-read-status,.v5-owned-payment-summary .pkr-gn-payment-view-label{font-size:12px;color:var(--muted);margin:0}
+.v5-owned-payment-summary .v5-payment-read-status{gap:5px;flex-wrap:nowrap}
 .v5-owned-payment-summary .pkr-gn-payment-room-label{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);min-width:0}
 .v5-owned-payment-summary .pkr-gn-payment-room-label select{min-height:38px;max-width:240px;padding:6px 9px;font-size:12px}
 .v5-owned-payment-summary .pkr-gn-payment-scope{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);padding:3px;border-radius:8px}
@@ -1125,6 +1126,10 @@ html[data-pkr-personal-theme="light"] .v5-owned-payment-search .pkr-gn-payment-a
 html[data-pkr-personal-theme="light"] .v5-owned-payment-transfer .pkr-gn-payment-status.is-paid{color:#097647}
 @media(max-width:800px){
  .v5-owned-payment-summary{gap:23px}
+ .v5-owned-payment-summary .v5-payment-scope-row{gap:8px}
+ .v5-owned-payment-summary .v5-payment-read-status{font-size:11px;margin-inline-start:auto}
+ .v5-owned-payment-summary .pkr-pc-cashier-refresh{justify-content:center;min-width:38px;min-height:42px}
+ .v5-owned-payment-summary .v5-payment-refresh-label{display:none}
  .v5-owned-payment-summary .pkr-gn-payment-totals{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:15px;padding:15px 0}
  .v5-owned-payment-summary .pkr-gn-payment-total{padding:0 12px}
  .v5-owned-payment-summary .pkr-gn-payment-total:nth-child(odd){padding-left:0}

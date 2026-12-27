@@ -108,3 +108,26 @@ test('V5 trend preserves the reference axis geometry and refuses unsafe totals',
  assert.equal(v5TrendGeometry([],true),null);assert.equal(v5TrendGeometry([{date:1,net:NaN}],true),null);
  assert.equal(v5TrendGeometry([{date:1,net:Number.MAX_SAFE_INTEGER},{date:2,net:1}],true),null);
 });
+
+import {canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid} from '../src/records.ts';
+test('native manager confirmation uses the existing eligible transfer and never assumes paid',()=>{
+ const roster={id:'club',members:[{id:'member',role:'cohost'}]},t={...transfer('t','third','fourth','owed',2500),paid_at:null};
+ const ledger={games:[game('game')],transfers:[t]},row=verifiedManagerLedger(ledger,'club','member',roster).items[0];
+ assert(canRecordManagerPaid(row));assert.deepEqual(managerPaidCandidate(row,ledger,'club','member',roster),row);
+ const withTransfer=patch=>({...ledger,transfers:[{...t,...patch}]});
+ for(const patch of [{id:'other'},{amount:2501},{from:'other'},{to:'other'},{status:'paid'},{status:'legacy'},{status:'payer_claimed'},{paid_at:123}])
+  assert.throws(()=>managerPaidCandidate(row,withTransfer(patch),'club','member',roster));
+ assert.throws(()=>managerPaidCandidate(row,{...ledger,games:[game('game','club',{results_token:'changed'})]},'club','member',roster));
+ assert.throws(()=>managerPaidCandidate(row,ledger,'club','member',{id:'club',members:[{id:'member',role:'member'}]}));
+ const saved=withTransfer({status:'paid',paid_at:123});
+ assert.equal(verifyManagerPaid(row,{ok:true,status:'paid'},saved,'club','member',roster).confirmed,2500);
+ assert.equal(verifyManagerPaid(row,null,saved,'club','member',roster).confirmed,2500);
+ for(const patch of [{paid_at:null},{paid_at:0},{status:'owed'},{amount:5000},{to:'other'}])
+  assert.throws(()=>verifyManagerPaid(row,{ok:true,status:'paid'},{...ledger,transfers:[{...saved.transfers[0],...patch}]},'club','member',roster));
+ assert.throws(()=>verifyManagerPaid(row,{ok:false,status:'paid'},saved,'club','member',roster));
+ assert.throws(()=>verifyManagerPaid(row,{ok:true,status:'owed'},saved,'club','member',roster));
+ assert.throws(()=>verifyManagerPaid(row,null,ledger,'club','member',roster));
+ assert.throws(()=>verifyManagerPaid(row,null,saved,'club','member',{id:'club',members:[]}));
+ for(const status of ['paid','legacy'])assert.equal(canRecordManagerPaid({...row,transfer:{...t,status}}),false);
+ assert.equal(canRecordManagerPaid({...row,game:{...row.game,historical_import:true}}),false);
+});
