@@ -1,0 +1,130 @@
+name: PKR unified invitations verification (isolated)
+on:
+  push:
+    branches: [development/pkr-invitation-system-20261227]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pkr-unified-invitations-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  worker-invitations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Verify transactional migration on disposable SQLite
+        working-directory: worker
+        run: python3 scripts/test-invitation-system.py
+      - run: npm ci --no-audit --no-fund
+        working-directory: worker
+      - name: Type-check and run isolated API and existing regressions
+        working-directory: worker
+        run: |
+          npm run typecheck
+          npm test
+  web-invitations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify local QR reference and shared encoder
+        run: |
+          cmp frontend/src/lib/invitation-qr.ts native/src/invitation-qr.ts
+          node --experimental-strip-types --test frontend/tests/invitation-qr.test.mjs
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - name: Build and type-check once
+        working-directory: frontend
+        run: npm run build
+      - name: Verify isolated browser runtime
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
+      - name: Start loopback application
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 >/tmp/pkr-invitation.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-invitation.log
+          exit 1
+      - name: Verify new invitation flow and existing game regression
+        working-directory: frontend
+        run: |
+          failed=0
+          for suite in unified-invitations-browser member-access-guidance v5-game-details scheduled-game-start-browser seat-table-experience; do
+            bash scripts/ci-playwright.sh run "tests/$suite.cjs" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-invitation-browser-evidence
+          path: frontend/artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
+  native-invitations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify existing native records and reviewed lock
+        working-directory: native
+        run: |
+          npm test
+          bash scripts/prepare-reviewed-lock.sh
+          npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
+      - name: Type-check native screens and SDK
+        working-directory: native
+        run: |
+          npm run typecheck
+          npx --no-install expo install --check
+          npm audit --omit=dev --audit-level=high
+      - name: Build unsigned iOS and Android bundles
+        working-directory: native
+        run: |
+          npx --no-install expo export --platform ios --output-dir "${RUNNER_TEMP}/pkr-native-ios" --clear
+          npx --no-install expo export --platform android --output-dir "${RUNNER_TEMP}/pkr-native-android" --clear
+          node scripts/native-build-evidence.mjs bundles "$RUNNER_TEMP/pkr-native-bundle-evidence.json" "$RUNNER_TEMP/pkr-native-ios" "$RUNNER_TEMP/pkr-native-android"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: game-hub-native-bundle-evidence
+          path: ${{ runner.temp }}/pkr-native-bundle-evidence.json
+          if-no-files-found: error
+          retention-days: 14
