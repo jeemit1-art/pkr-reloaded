@@ -7,7 +7,7 @@ import {V5NativeIcon} from './V5Home';
 import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,getMe,nativeWebOrigin,nativeEnvironment} from './api';
 import type {Room,RoomMember} from './api';
-import {verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid} from './records';
+import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction,ProfilePeriod} from './records';
 import {v5TrendGeometry} from './v5-performance';
 import NativeGameHub from './NativeGameHub';
@@ -64,7 +64,7 @@ export function V5SessionFeature({game,club,confirmed,disabled,onOpen}:{game:Sav
  </View>;
 }
 export function V5SavedGameList({title,games,empty,disabled=false,onSelect}:{title:string;games:SavedGame[];empty:string;disabled?:boolean;onSelect:(id:string)=>void}){
- const {s}=useThemeStyles(styles);return <View style={s.v5Section}><V5Heading title={title} caption={games.length+' saved records'}/><View style={s.v5List}>{games.length?games.map(g=><Pressable key={g.id} accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={()=>onSelect(g.id)} style={s.v5Row}><View style={s.v5Date}><Text style={s.v5DateDay}>{dayText(g.scheduled_at,{day:'2-digit'})}</Text><Text style={s.v5Caption}>{dayText(g.scheduled_at,{month:'short'})}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{g.location?.trim()||'Venue not recorded'}</Text><Small>{savedDate(g.scheduled_at)}</Small></View><Text style={s.status}>{g.status==='settled'?'Settled':g.status==='active'?'Live':g.status==='lobby'?'Lobby':'Scheduled'}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>):<Small>{empty}</Small>}</View></View>;
+ const {s}=useThemeStyles(styles);return <View style={s.v5Section}><V5Heading title={title} caption={games.length+' saved records'}/><View style={s.v5List}>{games.length?games.map(g=><Pressable key={g.id} accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={()=>onSelect(g.id)} style={s.v5Row}><View style={s.v5Date}><Text style={s.v5DateDay}>{dayText(g.scheduled_at,{day:'2-digit'})}</Text><Text style={s.v5Caption}>{dayText(g.scheduled_at,{month:'short'})}</Text></View><View style={s.grow}><Text style={s.rowTitle}>{g.location?.trim()||'Venue not recorded'}</Text><Small>{savedDate(g.scheduled_at)}</Small></View><Text style={s.status}>{gameNeedsReview(g)?'Needs review':g.status==='settled'?'Settled':g.status==='active'?'Live':g.status==='lobby'?'Lobby':'Scheduled'}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>):<Small>{empty}</Small>}</View></View>;
 }
 export function v5CalendarDate(epoch:number){
  const pieces=new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Brisbane',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(epoch*1000));
@@ -76,7 +76,7 @@ export function v5CalendarCells(year:number,month:number){
  const count=new Date(Date.UTC(year,month+1,0)).getUTCDate();
  return Array.from({length:Math.ceil((first+count)/7)*7},(_,i)=>i>=first&&i<first+count?i-first+1:null);
 }
-export function V5Calendar({games,onSelect,onSchedule,disabled=false}:{games:SavedGame[];onSelect:(id:string)=>void;onSchedule?:()=>void;disabled?:boolean}){
+export function V5Calendar({games,onSelect,onSchedule,disabled=false}:{games:SavedGame[];onSelect:(id:string)=>void;onSchedule?:(day?:string)=>void;disabled?:boolean}){
  const {s,palette}=useThemeStyles(styles),today=v5CalendarDate(Math.floor(Date.now()/1000));
  const [month,setMonth]=useState({year:today.year,month:today.month}),[selected,setSelected]=useState<number|null>(null);
  const cells=v5CalendarCells(month.year,month.month);
@@ -86,7 +86,7 @@ export function V5Calendar({games,onSelect,onSchedule,disabled=false}:{games:Sav
  const move=(n:number)=>{const d=new Date(Date.UTC(month.year,month.month+n,1));setMonth({year:d.getUTCFullYear(),month:d.getUTCMonth()});setSelected(null)};
  const monthTitle=new Intl.DateTimeFormat('en-AU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(month.year,month.month,1)));
  return <View style={s.v5Section} testID="v5-native-calendar">
-  <View style={s.v5CalendarHead}><V5Heading title={monthTitle} caption="Recorded games and upcoming sessions"/>{onSchedule&&<Action label="Schedule game" disabled={disabled} onPress={onSchedule}/>}</View>
+  <View style={s.v5CalendarHead}><V5Heading title={monthTitle} caption="Recorded games and upcoming sessions"/>{onSchedule&&<Action label={selected===null?'Schedule game':'Schedule selected day'} disabled={disabled} onPress={()=>onSchedule(selected===null?undefined:[month.year,String(month.month+1).padStart(2,'0'),String(selected).padStart(2,'0')].join('-'))}/>}</View>
   <View style={s.wrap}><Action label="Previous month" secondary onPress={()=>move(-1)} disabled={disabled}/><Action label="Today" secondary onPress={()=>{setMonth({year:today.year,month:today.month});setSelected(null)}} disabled={disabled}/><Action label="Next month" secondary onPress={()=>move(1)} disabled={disabled}/></View>
   <View style={s.v5CalendarGrid}>{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><View key={d} style={s.v5CalendarCell}><Text style={s.v5CalendarLabel}>{d}</Text></View>)}{cells.map((day,i)=>{const records=day===null?[]:current.filter(x=>x.date.day===day);return <View key={'d'+i} style={s.v5CalendarCell}>{day!==null&&<Pressable accessibilityRole="button" accessibilityState={{selected:selected===day,disabled}} accessibilityLabel={day+' '+monthTitle+', '+records.length+' games'} disabled={disabled} onPress={()=>setSelected(v=>v===day?null:day)} style={[s.v5CalendarDay,selected===day&&s.v5CalendarSelected]}><Text style={[s.v5CalendarNumber,selected===day&&{color:palette.accentOnSurface}]}>{day}</Text>{!!records.length&&<View style={s.v5CalendarMarker}><Text style={s.v5CalendarCount}>{records.length}</Text></View>}</Pressable>}</View>})}</View>
   {selected!==null&&<Action label="Clear selected day" secondary onPress={()=>setSelected(null)}/>}
@@ -95,6 +95,12 @@ export function V5Calendar({games,onSelect,onSchedule,disabled=false}:{games:Sav
 }
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Could not verify the saved records.';
+
+export async function openGamePlanning(roomId:string,view:'tools'|'schedule'|'rsvps'|'calendar'){
+ if(nativeEnvironment==='unconfigured'){Alert.alert('PKR is not configured','Use an approved native build.');return;}
+ const query=view==='tools'?'tab=games&gamesView=tools':view==='schedule'?'tab=games&newGame=1':view==='calendar'?'tab=games&gamesView=calendar':'tab=games&gamesView=rsvps';
+ try{await Linking.openURL(nativeWebOrigin+'/events/'+encodeURIComponent(roomId)+'?'+query)}catch{Alert.alert('Could not open PKR','Open mypkr.app in your browser and sign in there.')}
+}
 
 export async function openWebWorkspace(roomId:string,gameId?:string){
  // No bearer token, invitation or transfer code is ever appended. The website
