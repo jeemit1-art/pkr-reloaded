@@ -1,0 +1,49 @@
+export type InviteScope='club'|'game'|'both';
+export type InviteAudience='account'|'email'|'phone'|'group';
+export type InvitationItem={id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;role:'member'|'cohost';audience:InviteAudience;recipient?:string;recipient_id?:string|null;masked_phone?:string;recipient_email?:string;scheduled_at:number|null;expires_at:number;state:string;accepted:number;max_uses:number;share_count:number;created_at:number};
+export type InviteCreate={scope:InviteScope;game_id?:string|null;role:'member'|'cohost';audience:InviteAudience;recipient_id?:string;recipient_name?:string;email?:string;phone?:string;max_uses?:number;expires_hours?:number;request_id:string};
+export type ShareInvite={ok:boolean;request_id?:string;invitation?:InvitationItem;url?:string;message?:string;whatsapp_url?:string;email?:string|null;error?:string};
+export type Claim={invitation_id:string;user_id:string;status:string;player:string;email:string;scope:InviteScope;game_id:string|null;recipient_name:string};
+export type InvitationCentreData={unlinked:{id:string;game_id:string;display_name:string;status:string;seat_number:number|null;source:'modern'|'legacy'}[];guest_accounts:{game_id:string;id:string;name:string}[];phone_claims:{invitation_id:string;requested_name:string;recovery:number;status:string;scope:InviteScope;game_id:string|null;recipient_name:string}[];items:InvitationItem[];members:{id:string;name:string;role:string}[];games:{id:string;scheduled_at:number;status:string;location:string|null;seats:number}[];claims:Claim[];activity:{invitation_id:string;action:string;created_at:number}[];attendance:{game_id:string;user_id:string;id:string;display_name:string;status:string;choice_value:string;seat_number:number|null}[]};
+export type InvitePreview={club:string;scope:InviteScope;scheduled_at:number|null;state:string;expires_at:number;requires_sign_in:boolean;phone_claim_supported?:boolean;approval_required:boolean};
+export type PhoneClaimResult={status:string;token?:string;access?:InviteAccess;error?:string};
+export type InviteAccess={event_id:string;game_id:string|null;club_access:boolean;game_access:boolean;role:string;destination:'club'|'game'|null};
+export type InviteClaim={status:string;access?:InviteAccess|null;invitation?:InvitationItem};
+export type GuestGame={id:string;event_id:string;club:string;scheduled_at:number;status:string;location?:string|null;notes?:string|null;seats?:number};
+export type GuestGameData={game:GuestGame;club_access:boolean;choices:{value:string;label:string;status:'yes'|'no'|'maybe'}[];mine:{id:string;display_name:string;status:string;arrival_option:string;seat_number:number|null}|null;available:number;occupied:number[];waitlist:{status:string;expires_at:number|null}|null;result:{display_name:string;seat_number:number|null;buy_in_total:number|null;cashout:number|null;net:number|null}|null;transfers:{id:string;direction:'pay'|'receive';amount:number;status:string}[]};
+export type Inbox={items:{id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;scheduled_at:number|null;status:string;expires_at:number;revoked_at:number|null}[]};
+export const scopeText=(scope:InviteScope)=>scope==='club'?'Club membership':scope==='game'?'One game only':'Club and game';
+export const inviteDate=(value:number|null|undefined)=>value?new Date(value*1000).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'}):'';
+export const displayMoney=(value:number|null|undefined)=>typeof value==='number'?new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(value/100):'Not recorded';
+
+
+import {invitationRequest,nativeEnvironment,nativeWebOrigin} from './api';
+const PREFIX='/invitations/v1';
+export const inviteApi={
+ phoneRequest:(token:string,device_claim:string,display_name:string)=>invitationRequest<PhoneClaimResult>(PREFIX+'/phone/'+encodeURIComponent(token)+'/request','POST',{device_claim,display_name,confirm:'USE_ORIGINAL_OR_APPROVED_NEW_ACCOUNT'},true),
+ phoneComplete:(token:string,device_claim:string)=>invitationRequest<PhoneClaimResult>(PREFIX+'/phone/'+encodeURIComponent(token)+'/complete','POST',{device_claim},true),
+ capabilities:()=>invitationRequest<{enabled:boolean}>(PREFIX+'/capabilities','GET',undefined,true),
+ preview:(token:string)=>invitationRequest<InvitePreview>(PREFIX+'/preview/'+encodeURIComponent(token),'GET',undefined,true),
+ claim:(token:string,accept=false)=>invitationRequest<InviteClaim>(PREFIX+'/claim/'+encodeURIComponent(token),accept?'POST':'GET'),
+ centre:(id:string)=>invitationRequest<InvitationCentreData>(PREFIX+'/clubs/'+encodeURIComponent(id)),
+ create:(id:string,invitations:InviteCreate[])=>invitationRequest<{results:ShareInvite[]}>(PREFIX+'/clubs/'+encodeURIComponent(id),'POST',{invitations}),
+ hostAction:(id:string,invite:string,action:'share'|'revoke'|'decide'|'reissue'|'phone-decision',body?:unknown)=>invitationRequest<ShareInvite&PkrAction>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invite)+'/'+action,'POST',body||{}),
+ inbox:()=>invitationRequest<Inbox>(PREFIX+'/my-invitations'),
+ myGames:()=>invitationRequest<{games:GuestGame[]}>(PREFIX+'/my-games'),
+ game:(id:string)=>invitationRequest<GuestGameData>(PREFIX+'/games/'+encodeURIComponent(id)),
+ respond:(id:string,arrival_option:string,seat_number:number|null)=>invitationRequest<PkrAction>(PREFIX+'/games/'+encodeURIComponent(id)+'/rsvp','POST',{arrival_option,seat_number}),
+ waitlist:(id:string,action:'join'|'withdraw')=>invitationRequest<PkrAction>(PREFIX+'/games/'+encodeURIComponent(id)+'/waitlist','POST',{action}),
+ revokeAccess:(id:string,user_id:string)=>invitationRequest<PkrAction>(PREFIX+'/games/'+encodeURIComponent(id)+'/revoke-access','POST',{user_id}),
+ matchRsvp:(id:string,user_id:string,rsvp_id:string)=>invitationRequest<PkrAction>(PREFIX+'/games/'+encodeURIComponent(id)+'/match-rsvp','POST',{user_id,rsvp_id,confirm:'MATCH_VERIFIED_PLAYER'}),
+};
+type PkrAction={ok:boolean;status?:string};
+export function invitationToken(input:string,environment=nativeEnvironment):string|null{
+ const value=input.trim();
+ if(environment==='unconfigured')return null;
+ if(/^[a-f0-9]{64}$/.test(value))return value;
+ const scheme=environment==='staging'?'pkr-test':'pkr';
+ const exact=new RegExp('^'+scheme+'://invite/([a-f0-9]{64})$').exec(value);
+ if(exact)return exact[1];
+ try{const u=new URL(value);const origins=environment==='staging'?['https://staging.mypkr.app','https://pkr-reloaded-frontend-staging.jeemit1.workers.dev']:['https://mypkr.app'];if(!origins.includes(u.origin)||u.username||u.password||u.search||u.hash)return null;return /^\/invitations\/accept\/([a-f0-9]{64})$/.exec(u.pathname)?.[1]||null}catch{return null}
+}
+export const invitationQrUrl=(token:string)=>nativeWebOrigin+'/invitations/qr#'+token;

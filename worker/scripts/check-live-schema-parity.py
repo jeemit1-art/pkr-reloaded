@@ -3,12 +3,12 @@
 from pathlib import Path
 import sqlite3
 from hosting_parity_guard import compile_candidate,original_columns,private_record_snapshot,require_records_preserved
+from invitation_migration_rehearsal import rehearse
 ROOT=Path(__file__).resolve().parents[1]
 for profile in ("staging","production"):
     db=sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript((ROOT/"tests/fixtures"/("hosting-parity-"+profile+"-schema.sql")).read_text())
-    print(profile+" observed schema:",compile_candidate(db,True))
     # Seed a representative existing user, game and financial record; the
     # reviewed billing migrations may add tables but cannot alter old records.
     db.execute("INSERT INTO users(id,google_sub,email,name,plan) VALUES(?,?,?,?,?)",("u","synthetic","u@example.invalid","Synthetic","lifetime"))
@@ -18,6 +18,10 @@ for profile in ("staging","production"):
     db.execute("INSERT INTO game_players(game_id,user_id,display_name,buy_ins,buy_in_total,cashout) VALUES(?,?,?,?,?,?)",("g","u","Synthetic",1,2000,1900))
     original=original_columns(db)
     before=private_record_snapshot(db,original)
+    # Original observed metadata remains unmodified. Only disposable copies are upgraded.
+    rehearse(db)
+    require_records_preserved(db,original,before)
+    print(profile+' disposable invitation migration and original-record preservation:',compile_candidate(db,True))
     for _ in range(2):
         for name in ("20261225_billing_checkout_attempts.sql","20261225_billing_lifecycle.sql"):
             db.executescript((ROOT/"migrations"/name).read_text())

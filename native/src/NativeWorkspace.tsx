@@ -132,13 +132,13 @@ function V5Performance({rows,complete,title,onRecords}:{rows:{game:SavedGame;pla
 
 type ProfileSection='overview'|'history'|'financials'|'settlements';
 type ProfileIdentity={viewerId:string;club?:string;role?:string;avatarUrl?:string|null;avatarEmoji?:string|null};
-export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId='',presentation='profile',identity}:{player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string;presentation?:'profile'|'overview'|'history';identity?:ProfileIdentity}){
+export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId='',presentation='profile',identity,initialProfileTab='overview'}:{player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string;presentation?:'profile'|'overview'|'history';identity?:ProfileIdentity;initialProfileTab?:ProfileSection}){
  const {s,palette}=useThemeStyles(styles);
 
  const [mode,setMode]=useState<'my'|'club'>(initialGameId||presentation==='history'?'club':'my'),[limit,setLimit]=useState(20),[period,setPeriod]=useState<ProfilePeriod>('all'),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
  const periodLabel=period==='all'?'All time':period+' days';
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
- const [profileTab,setProfileTab]=useState<ProfileSection>('overview'),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
+ const [profileTab,setProfileTab]=useState<ProfileSection>(initialProfileTab==='settlements'&&identity?.viewerId!==memberId?'overview':initialProfileTab),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
  const isProfile=presentation==='profile'&&mode==='my',ownSettlements=!!identity&&identity.viewerId===memberId;
  const [detailId,setDetailId]=useState(initialGameId),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[historyError,setHistoryError]=useState('');

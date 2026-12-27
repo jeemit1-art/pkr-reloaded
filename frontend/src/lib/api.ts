@@ -505,6 +505,7 @@ export interface RsvpReplyChoice {
   status:'yes'|'maybe'|'no';
 }
 export interface RsvpBoardData {
+  account_bound?:boolean;my_rsvp_id?:string|null;my_name?:string;
   game:{id:string;scheduled_at:number;location:string|null;seats:number;status:string};
   event:{id:string;name:string};
   options:string[];
@@ -514,7 +515,7 @@ export interface RsvpBoardData {
   version:number;
 }
 export interface RsvpBoardReceipt {
-  ok:boolean;id?:string;edit_token?:string;status:string;arrival_option:string;seat_number:number|null;
+  ok:boolean;id?:string;edit_token?:string;account_bound?:boolean;status:string;arrival_option:string;seat_number:number|null;
 }
 
 

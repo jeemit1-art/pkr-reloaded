@@ -7,6 +7,7 @@ import type { Env } from '../types';
 import { authMiddleware, requireEventRole, generateId } from '../middleware';
 import { sendPushToModerators } from '../push';
 import {syncWaitlistAfterRsvp} from './club-planning';
+import {invitationsReady,accountRsvp} from '../invitation-system';
 
 const board = new Hono<{Bindings:Env}>();
 const DEFAULT_TIMES = ['19:00','20:00','21:00'];
@@ -61,7 +62,7 @@ function normaliseAnswers(value:unknown):RsvpAnswerChoice[]|null{
   if(BASE_ANSWERS.some(reply=>!values.has(reply.value)))return null;
   return choices;
 }
-function decodeSettings(value:unknown):{times:string[];answers:RsvpAnswerChoice[]}{
+export function decodeSettings(value:unknown):{times:string[];answers:RsvpAnswerChoice[]}{
   let parsed:unknown;
   try{parsed=JSON.parse(String(value));}catch{return {times:DEFAULT_TIMES,answers:[...BASE_ANSWERS]};}
   if(Array.isArray(parsed))return {
@@ -138,8 +139,13 @@ board.get('/games/:id/rsvp-board',authMiddleware,async(c)=>{
         list.push({id:row.id,display_name:row.display_name,status:row.status as any,
           arrival_option:'',seat_number:null,updated_at:row.created_at});
     }
+    const accountBound=await invitationsReady(c.env);
+    if(c.env.PKR_INVITATIONS_V1==='1'&&!accountBound)return notReady(c);
+    const mine=accountBound?await c.env.DB.prepare('SELECT rsvp_id FROM game_rsvp_member_links WHERE game_id=? AND user_id=?').bind(game.id,c.get('userId')).first<{rsvp_id:string}>():null;
+    const myAccount=accountBound?await c.env.DB.prepare('SELECT name FROM users WHERE id=?').bind(c.get('userId')).first<{name:string}>():null;
     c.header('Cache-Control','no-store, private');
     return c.json({
+      ...(accountBound?{account_bound:true,my_rsvp_id:mine?.rsvp_id||null,my_name:myAccount?.name||''}:{}),
       game:{id:game.id,scheduled_at:game.scheduled_at,location:game.location,
         seats:game.seats,status:game.status},
       event:{id:game.event_id,name:game.event_name||'Poker night'},
@@ -204,6 +210,14 @@ board.post('/games/:id/rsvp-board',authMiddleware,async(c)=>{
     display_name?:unknown; arrival_option?:unknown; seat_number?:unknown;
     edit_token?:unknown;
   }|null;
+  const unified=await invitationsReady(c.env);
+  if(c.env.PKR_INVITATIONS_V1==='1'&&!unified)return notReady(c);
+  if(unified){
+    const settings=await c.env.DB.prepare('SELECT options_json FROM game_rsvp_arrivals WHERE game_id=?').bind(game.id).first<{options_json:string}>();
+    const result=await accountRsvp(c.env,game,c.get('userId'),body,decodeSettings(settings?.options_json||''));
+    c.header('Cache-Control','no-store, private');
+    return c.json(result.body,result.status as 200|400|403|409);
+  }
   const name=typeof body?.display_name==='string'?body.display_name.trim():'';
   if(name.length<2||name.length>60||/[\u0000-\u001f<>]/.test(name))
     return c.json({error:'Enter a player name between 2 and 60 characters'},400);

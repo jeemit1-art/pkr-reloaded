@@ -17,6 +17,7 @@ export default function PrivacyWorkspace(){
  }
  return <Panel title="Privacy & account" kicker="YOUR DATA">
   <Text style={s.body}>Manage your account and request deletion of your personal data. Shared game and settlement history requires a retention review.</Text>
+  <Action label="Terms of Service" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/terms').catch(()=>setNotice('Could not open Terms of Service.'))}/>
   <Action label="Privacy information" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/privacy').catch(()=>setNotice('Could not open privacy information.'))}/>
   <Action label="Responsible use & independent help" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/responsible-use').catch(()=>setNotice('Could not open responsible use information.'))}/>
   <Action label={open?'Refresh deletion status':'Manage account deletion'} secondary disabled={busy} onPress={()=>{setOpen(true);void load()}}/>

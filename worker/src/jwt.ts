@@ -11,7 +11,7 @@ async function hmacSign(data: string, secret: string): Promise<string> {
 }
 
 function b64url(obj: object): string {
-  return btoa(JSON.stringify(obj)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+  return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(obj)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
 }
 
 export async function signJWT(payload: Omit<JWTPayload,'iat'|'exp'>, secret: string): Promise<string> {
@@ -28,7 +28,10 @@ export async function verifyJWT(token: string, secret: string): Promise<JWTPaylo
     const [header, body, sig] = token.split('.');
     const expected = await hmacSign(`${header}.${body}`, secret);
     if (sig !== expected) return null;
-    const payload: JWTPayload = JSON.parse(atob(body.replace(/-/g,'+').replace(/_/g,'/')));
+    const bytes=atob(body.replace(/-/g,'+').replace(/_/g,'/'));
+    let json:string;
+    try{json=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(Uint8Array.from(bytes,c=>c.charCodeAt(0)))}catch{json=bytes}
+    const payload: JWTPayload=JSON.parse(json);
     if (payload.exp < Math.floor(Date.now()/1000)) return null;
     return payload;
   } catch { return null; }

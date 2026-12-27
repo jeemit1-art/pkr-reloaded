@@ -16,6 +16,7 @@ export type RoomMember={id:string;name:string;role:string;avatar_url?:string|nul
 export type RoomDetail=Room&{members:RoomMember[]};
 export type SettlementControl={reminders_enabled:boolean;game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
 export type RsvpBoard={
+  account_bound?:boolean;my_rsvp_id?:string|null;my_name?:string;
   game:{id:string;status:string;seats:number;scheduled_at:number;location:string|null};
   event:{id:string;name:string};
   options:string[];
@@ -322,9 +323,13 @@ export const respondToPayment=(gameId:string,transferId:string,action:PaymentAct
 export const recordManagerPaid=(gameId:string,transferId:string)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid'},retry:false});
 export const getRsvp=(gameId:string)=>
   raw<RsvpBoard>('/games/'+encodeURIComponent(gameId)+'/rsvp-board');
+export function invitationRequest<T>(path:string,method:'GET'|'POST'='GET',body?:unknown,publicRead=false){
+  if(!path.startsWith('/invitations/v1/'))return Promise.reject(Error('Invalid invitation API path'));
+  return raw<T>(path,{method,body,...(publicRead?{token:'',retry:false}:{})});
+}
 export const saveRsvp=(gameId:string,body:{
   display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string
-})=>raw<{ok:boolean;edit_token?:string}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
+})=>raw<{ok:boolean;edit_token?:string;account_bound?:boolean}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
   method:'POST',body
 });
 export const getJoinRequests=(roomId:string)=>
@@ -442,3 +447,9 @@ export const putProfile=(room:string,p:Profile)=>raw<{ok:boolean;profile:Profile
 export const broadcast=(game:string,reminders_enabled:boolean)=>raw<{ok:boolean;push_accepted:number;recipients_without_accepted_push:number}>(gamePath(game)+'/settlement-control/broadcast',{method:'POST',body:{reminders_enabled},retry:false});
 export const reminders=(game:string,enabled:boolean)=>raw<{ok:boolean;reminders_enabled:boolean}>(gamePath(game)+'/settlement-control/reminders',{method:'PUT',body:{enabled},retry:false});
 export const reopenCash=(game:string,token:string)=>raw<{ok:boolean;game_id:string}>(gamePath(game)+'/reopen-reviewed',{method:'POST',body:{results_token:token},retry:false});
+
+export type AccountDashboardLayout='command'|'live';
+export type AccountDashboardRecord={event_id:string;layout:AccountDashboardLayout;updated_at?:number};
+export const getDashboardLayout=(roomId:string)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout');
+export const putDashboardLayout=(roomId:string,layout:AccountDashboardLayout)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout',{method:'PUT',body:{layout},retry:false});
+export const getPushRegistrations=(roomId:string)=>raw<{members:{user_id:string;device_count:number}[];definition:string}>('/events/'+encodeURIComponent(roomId)+'/push-registrations');
