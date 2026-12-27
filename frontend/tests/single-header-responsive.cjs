@@ -31,6 +31,10 @@ const fixtures=(u,method,withRecords=false)=>{
  if(method==='OPTIONS')return {};
  if(method==='POST'&&p==='/auth/device-session/start')return {refresh_token:'a'.repeat(64),expires_in:3888000};
  if(method!=='GET')return {error:'Unexpected synthetic API mutation: '+method+' '+p};
+ // Real public capability contract, followed by the two authenticated empty lists.
+ if(p==='/invitations/v1/capabilities')return {enabled:true};
+ if(p==='/invitations/v1/my-games')return {games:[]};
+ if(p==='/invitations/v1/my-invitations')return {items:[]};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
  if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
@@ -274,8 +278,13 @@ async function installedNavigation(page,size,returnOffset,engineName){
   await page.evaluate(()=>document.body.scrollTo({top:0,behavior:'instant'}));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const section=page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:label,exact:true});
-  const target=await section.evaluate(element=>Math.floor(Math.min(12,
-   element.getBoundingClientRect().top-parseFloat(getComputedStyle(document.body).scrollPaddingTop)-2)));
+  const target=await section.evaluate(element=>{
+   const r=element.getBoundingClientRect(),body=document.body;
+   const footer=document.querySelector('.pkr-primary-bottom-nav').getBoundingClientRect();
+   const minimum=Math.max(3,Math.ceil(r.bottom-footer.top+12));
+   const maximum=Math.floor(r.top-parseFloat(getComputedStyle(body).scrollPaddingTop)-2);
+   return Math.min(maximum,Math.max(12,minimum),body.scrollHeight-body.clientHeight);
+  });
   assert(target>=3,'The section link needs a measurable non-zero offset inside the padded scrollport');
   await page.evaluate(top=>document.body.scrollTo({top,behavior:'instant'}),target);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

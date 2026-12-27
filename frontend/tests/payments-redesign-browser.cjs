@@ -5,7 +5,7 @@ const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scri
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{for(const role of ['host','cohost','member']){
-  const context=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block'}),fixture=createFixture();fixture.state.role=role;
+  const context=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block'}),fixture=createFixture();fixture.state.role=role;fixture.state.invitationsEnabled=true;
   const game=settled[0],other='launch-player-1',third='launch-player-2',writes=[];
   const record=(id,from,to,status)=>({id,game_id:game.id,from,to,from_name:from===user.id?'Alex Morgan':'Jordan Lee',to_name:to===user.id?'Alex Morgan':'Jordan Lee',status,amount:2500,paid_at:status==='paid'?game.scheduled_at+3600:null});
   const transfers=[record('out',user.id,other,'owed'),record('in',other,user.id,'payer_claimed'),record('paid',other,user.id,'paid'),record('foreign',third,other,'owed')];
@@ -27,6 +27,11 @@ const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scri
   const row=id=>page.locator('[data-payment-record="'+game.id+':'+id+'"]');
   const section=name=>page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name,exact:true});
   await row('out').waitFor();assert.equal(await row('foreign').count(),0);
+   const tabGeometry=await page.locator('.hub-tabs').evaluate(nav=>{
+    const b=nav.getBoundingClientRect(),head=document.querySelector('.pkr-primary-mobile-utility').getBoundingClientRect(),footer=document.querySelector('.pkr-primary-bottom-nav').getBoundingClientRect();
+    return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,header:head.bottom,footer:footer.top,width:innerWidth,buttons:[...nav.querySelectorAll('button')].map(el=>{const x=el.getBoundingClientRect();return {inside:x.left>=b.left-1&&x.right<=b.right+1,hit:el.contains(document.elementFromPoint(x.left+x.width/2,x.top+x.height/2)),height:x.height}})};
+   });
+   assert(tabGeometry.top>=tabGeometry.header-1&&tabGeometry.bottom<=tabGeometry.footer+1&&tabGeometry.buttons.every(b=>b.inside&&b.hit&&b.height>=44),'Mobile tabs must be reachable before scrolling: '+JSON.stringify(tabGeometry));
   await row('out').getByRole('button',{name:'Mark as sent',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(writes.length,0);
   await page.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();await row('in').waitFor();assert.equal(await row('out').count(),0);
   await row('in').getByRole('button',{name:'Confirm received',exact:true}).waitFor();

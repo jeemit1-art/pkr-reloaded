@@ -5,7 +5,7 @@ const {BASE,API,room,upcoming,initialStorage,createFixture}=require('../scripts/
 const token='a'.repeat(64),game={id:upcoming.id,event_id:room.id,club:room.name,scheduled_at:Math.floor(Date.now()/1000)+7200,status:'scheduled',location:'Private game location',seats:9};
 const out='artifacts/unified-invitations';fs.mkdirSync(out,{recursive:true});
 (async()=>{for(const engine of [chromium,webkit]){const browser=await engine.launch({headless:true});try{for(const width of [390,1440]){
- const fixture=createFixture();fixture.state.role='host';let mine=null,accepted=false,created=false;
+ const fixture=createFixture();fixture.state.role='host';let mine=null,accepted=false,created=false,capabilityEnabled=true;const disabledReads=[];
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',locale:'en-AU'});
  await context.addInitScript(stored=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club')},initialStorage);
  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();
@@ -14,7 +14,8 @@ const out='artifacts/unified-invitations';fs.mkdirSync(out,{recursive:true});
   const p=url.pathname.replace(/^\/invitations\/v1/,'');const isInvite=url.pathname.startsWith('/invitations/v1/');
   if(isInvite){
    const item={id:'test-invite',event_id:room.id,game_id:game.id,club:room.name,scope:'game',role:'member',audience:'phone',recipient:'Fixture New Player',expires_at:game.scheduled_at,state:'active',accepted:0,max_uses:1,share_count:0,created_at:game.scheduled_at-3600};
-   if(p==='/capabilities')return send({enabled:true});
+   if(p==='/capabilities')return send({enabled:capabilityEnabled});
+   if(!capabilityEnabled){disabledReads.push(req.method()+' '+p);return send({error:'Invitation service disabled'},503);}
    if(p==='/clubs/'+room.id&&req.method()==='GET')return send({items:created?[item]:[],members:[],games:[game],claims:[],activity:[],attendance:[],unlinked:[],guest_accounts:[],phone_claims:[]});
    if(p==='/clubs/'+room.id&&req.method()==='POST'){const b=req.postDataJSON().invitations[0];assert.equal(b.scope,'game');assert.equal(b.game_id,game.id);assert.equal(b.audience,'phone');assert.equal(b.role,'member');created=true;const link='https://staging.mypkr.app/invitations/accept/'+token;return send({results:[{ok:true,request_id:b.request_id,invitation:item,url:link,message:'Private game invitation',whatsapp_url:'https://wa.me/?text='+encodeURIComponent(link)}]},201)}
    if(p==='/preview/'+token)return send({club:room.name,scope:'game',scheduled_at:game.scheduled_at,state:'active',expires_at:game.scheduled_at,requires_sign_in:true,approval_required:false});
@@ -47,5 +48,13 @@ const out='artifacts/unified-invitations';fs.mkdirSync(out,{recursive:true});
   assert.equal(await guest.getByRole('link',{name:'Open full club game'}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth<=4),true);assert.deepEqual(errors,[]);
   await page.screenshot({path:out+'/'+engine.name()+'-'+width+'-guest.png',fullPage:true});
+  // A disabled feature must not fetch protected lists or expose a stale draft.
+  await page.goto('about:blank');accepted=false;capabilityEnabled=false;
+  await page.goto(BASE+'/events/'+room.id+'?tab=members&view=invite',{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'New player invitation',exact:true}).waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.equal(await page.getByTestId('unified-invitation-centre').count(),0);
+  assert.deepEqual(disabledReads,[],'Disabled invitation capability must prevent protected service reads');
+  assert.deepEqual(errors,[]);
  }finally{await context.close()}
 }}finally{await browser.close()}}console.log('PASS unified invitation host, QR, acceptance, guest-only RSVP and responsive browser flow')})().catch(e=>{console.error(e);process.exitCode=1});

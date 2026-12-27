@@ -30,7 +30,7 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
  const [selected,setSelected]=useState<string[]>([]),[search,setSearch]=useState(''),[name,setName]=useState(''),[contact,setContact]=useState(''),[role,setRole]=useState<'member'|'cohost'>('member'),[limit,setLimit]=useState('10'),[hours,setHours]=useState(48),[filter,setFilter]=useState('all'),[shares,setShares]=useState<ShareInvite[]>([]);
  const retry=useRef<InviteCreate[]|null>(null),active=useRef(true);const [qr,setQr]=useState('');
  const [match,setMatch]=useState(''),[matchUser,setMatchUser]=useState('');
- const refresh=useCallback(async()=>{try{const d=await inviteApi.centre(clubId);if(active.current)setData(d)}catch(e){if(active.current)a.setError(message(e))}},[clubId]);
+ const refresh=useCallback(async()=>{try{const capability=await inviteApi.capabilities();if(!active.current)return;if(capability.enabled!==true){setData(null);a.setError('The invitation service is not enabled in this environment.');return}const d=await inviteApi.centre(clubId);if(active.current){setData(d);a.setError('')}}catch(e){if(active.current){setData(null);a.setError(message(e))}}},[clubId]);
  useEffect(()=>{active.current=true;void refresh();const t=setInterval(()=>{if(!a.lock.current)void refresh()},15000);return()=>{active.current=false;clearInterval(t)}},[refresh]);
  useEffect(()=>{if(initialGame){setScope('game');setGame(initialGame);setRole('member')}},[initialGame]);
  const reset=()=>{retry.current=null;setShares([]);setQr('');a.setError('')};
@@ -83,12 +83,12 @@ export function NativeInvitationInbox({accountId,accountName,pendingToken,onToke
  const [input,setInput]=useState(''),[enabled,setEnabled]=useState(false),[items,setItems]=useState<Inbox['items']>([]),[games,setGames]=useState<GuestGame[]>([]),[preview,setPreview]=useState<InvitePreview|null>(null),[claim,setClaim]=useState<InviteClaim|null>(null),[game,setGame]=useState('');
  const alive=useRef(true),revision=useRef(0);
  const refresh=useCallback(async()=>{const r=++revision.current;try{
-  await inviteApi.capabilities();const [i,g]=await Promise.all([inviteApi.inbox(),inviteApi.myGames()]);
+  const capability=await inviteApi.capabilities();if(!alive.current||revision.current!==r)return;if(capability.enabled!==true){setEnabled(false);setItems([]);setGames([]);setPreview(null);setClaim(null);if(pendingToken)a.setError('The invitation service is not enabled in this environment.');return}const [i,g]=await Promise.all([inviteApi.inbox(),inviteApi.myGames()]);
   if(!alive.current||revision.current!==r)return;setEnabled(true);setItems(i.items);setGames(g.games);
   if(pendingToken){const p=await inviteApi.preview(pendingToken);if(!alive.current||revision.current!==r)return;setPreview(p);const c=await inviteApi.claim(pendingToken);if(alive.current&&revision.current===r)setClaim(c)}
- }catch(e){if(alive.current&&revision.current===r&&pendingToken)a.setError(message(e))}},[pendingToken,accountId]);
+ }catch(e){if(alive.current&&revision.current===r){setEnabled(false);setItems([]);setGames([]);setPreview(null);setClaim(null);if(pendingToken)a.setError(message(e))}}},[pendingToken,accountId]);
  useEffect(()=>{alive.current=true;setPreview(null);setClaim(null);void refresh();const t=setInterval(()=>{if(!a.lock.current)void refresh()},12000);return()=>{alive.current=false;revision.current++;clearInterval(t)}},[refresh]);
- async function accept(){await a.act(async()=>{const c=await inviteApi.claim(pendingToken,true);if(!alive.current)return;setClaim(c);if(c.status==='accepted')onRefreshAccount();await refresh()})}
+ async function accept(){if(!enabled||!pendingToken)return;await a.act(async()=>{const c=await inviteApi.claim(pendingToken,true);if(!alive.current)return;setClaim(c);if(c.status==='accepted')onRefreshAccount();await refresh()})}
  if(!enabled&&!pendingToken)return null;
  return <View style={s.stack} testID="native-invitation-inbox">
  <Panel title="My invitations"><Note>Signed in as {accountName}. Use your original PKR account; invitations do not create a second profile.</Note><TextField label="Paste a private invitation link" value={input} onChange={setInput} disabled={a.busy}/><Action label="Open invitation" secondary disabled={!input.trim()||a.busy} onPress={()=>{const t=invitationToken(input);if(t){setInput('');onToken(t)}else a.setError('Use an invitation from this PKR environment.')}}/>

@@ -10,8 +10,8 @@ export default function InvitationCentre({clubId,initialGame='',onAvailability}:
  const retry=useRef<InviteCreate[]|null>(null),inFlight=useRef(false);
  const [match,setMatch]=useState(''),[matchUser,setMatchUser]=useState('');
  const refresh=useCallback(async()=>{
-  try{const result=await inviteApi.centre(clubId);setData(result);setEnabled(true);onAvailability?.(true);setError('')}
-  catch(e){if(e instanceof InvitationError&&(e.status===503||e.status===404)){setEnabled(false);onAvailability?.(false)}else setError(e instanceof Error?e.message:'Unable to load invitations.')}
+  try{const capability=await inviteApi.capabilities();if(capability.enabled!==true){setData(null);setEnabled(false);onAvailability?.(false);setError('');return}const result=await inviteApi.centre(clubId);setData(result);setEnabled(true);onAvailability?.(true);setError('')}
+  catch(e){setData(null);setEnabled(false);onAvailability?.(false);if(e instanceof InvitationError&&(e.status===503||e.status===404)){setError('')}else setError(e instanceof Error?e.message:'Unable to load invitations.')}
  },[clubId,onAvailability]);
  useEffect(()=>{setData(null);setShares([]);setSelected([]);retry.current=null;void refresh();},[refresh]);
  useEffect(()=>{if(initialGame){setScope('game');setGame(initialGame);setRole('member')}},[initialGame]);

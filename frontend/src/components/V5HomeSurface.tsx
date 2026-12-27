@@ -42,13 +42,12 @@ function GameRow({game,roomName,settled,onOpen}:{game:Game;roomName:string;settl
 /** Direct approved V5 Home presentation. All records and actions are supplied
  * by existing authorised controllers; no demonstration state or writes. */
 export default function V5HomeSurface(p:V5HomeProps){
- const player=p.role==='Player',command=p.sharedLayout==='command';
+ const player=p.role==='Player',command=p.sharedLayout!=='live';
  const summary=<section className="summary-strip v5-summary-strip" aria-label="Club overview" data-testid="shared-layout-summary">{p.metrics.map(m=><MetricButton key={m.label} metric={m}/>)}</section>;
  const queue=p.sharedLayout==='live'?[...p.queue].sort((a,b)=>Number(b.icon==='calendar')-Number(a.icon==='calendar')):p.queue;
  return <section data-pkr-v5-owned="home" className="v5-owned-home v5-reference v5-home" data-testid={player?'private-club-player-home':'private-club-host-home'} data-workspace={player?'player-home':'host-home'} data-shared-layout={p.sharedLayout||'unavailable'} aria-label={player?'PKR player home':'PKR game night host home'}>
   <header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{p.roomName} · {p.role}</div><h1>Game night</h1><p>{p.sharedLayout==='command'?'Command Centre · Club records and next actions':p.sharedLayout==='live'?'Live Poker · Games, seating and attendance':'Your club, games and next actions.'}</p></div><div className="head-actions"><Button action={p.headingAction} kind="primary"/></div></header>
   {p.error&&<div className="notice" role="alert"><span>{p.error}</span><Button action={{label:'Try again',run:p.onRetry}} kind="link"/></div>}
-  {command&&summary}
   <div className="home-grid v5-home-grid" data-testid="shared-layout-game">
    <article className="hero v5-hero" data-pkr-workspace-feature="true" aria-label={p.game?'Next game details':'Next game'} aria-busy={p.loading}>
     <div className="hero-inner v5-hero-inner"><div className="hero-head v5-hero-head"><span className={p.live?'live':'hero-state'}>{p.heroStatus}</span>{p.heroMeta&&<span>{p.heroMeta}</span>}</div>
@@ -62,8 +61,8 @@ export default function V5HomeSurface(p:V5HomeProps){
     {queue.map(item=><button key={item.title} type="button" className="queue-row v5-queue-row" onClick={item.run} aria-label={item.label}><span className={'queue-icon '+(item.tone||'')}><Icon name={item.icon}/></span><span><strong>{item.title}</strong><small>{item.detail}</small></span><Icon name="chevron"/></button>)}
    </section>
   </div>
-  {!command&&summary}
-  <div className="split home-records v5-home-records">
+  {command&&summary}
+  <div className="split home-records v5-home-records" data-testid="shared-layout-records">
    <section className="section"><header className="section-heading"><div><h2>Coming up</h2><p>Your next scheduled games</p></div><Button kind="link" action={{label:'Calendar',run:p.onCalendar,icon:'arrow'}}/></header>
     <div className="list">{p.upcoming.slice(0,2).map(g=><GameRow key={g.id} game={g} roomName={p.roomName} settled={false} onOpen={()=>p.onOpenRecord(g.id)}/>)}{!p.upcoming.length&&<p className="empty">{p.loading?'Checking scheduled games…':'No further scheduled games.'}</p>}</div>
    </section>
@@ -71,5 +70,6 @@ export default function V5HomeSurface(p:V5HomeProps){
     <div className="list">{p.history.slice(0,2).map(g=><GameRow key={g.id} game={g} roomName={p.roomName} settled onOpen={()=>p.onOpenRecord(g.id)}/>)}{!p.history.length&&<p className="empty">No saved settled games.</p>}</div>
    </section>
   </div>
+  {!command&&summary}
  </section>;
 }

@@ -89,3 +89,20 @@ dialog.pkr-payment-hub-dialog{position:fixed!important;inset:auto!important;top:
  .hub-record-actions>button{flex:1 1 auto}.hub-record-actions>small{flex:1 1 100%}
  .hub-footer{padding-bottom:12px}
 }
+
+/* The new payment workspace owns its rows, including ultrawide displays.
+   Layer this guard ahead of the legacy personal workspace card grid. */
+@layer pkr-editorial {
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub-shell .pkr-payment-hub .hub-list {
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:stretch!important;gap:0!important;
+ }
+ html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub-shell .hub-record {width:100%!important;max-width:none!important;min-width:0!important}
+ @media(max-width:800px){
+  html.pkr-game-night[data-pkr-personal-theme]:not(:has(#gameScreen)) .pkr-payment-hub-shell .pkr-payment-hub {gap:14px!important}
+  .pkr-payment-hub .hub-heading{order:-3}
+  .pkr-payment-hub .hub-context{order:-2}
+  .pkr-payment-hub .hub-tabs{order:-1;display:flex!important;flex-wrap:wrap!important;gap:0 8px!important;overflow:visible!important;width:100%!important}
+  .pkr-payment-hub .hub-tabs button{flex:1 1 110px!important;justify-content:center!important;white-space:normal!important;min-width:0!important;min-height:44px!important;scroll-margin-block:12px}
+  .pkr-payment-hub .hub-tabs button span{flex:none}
+ }
+}
