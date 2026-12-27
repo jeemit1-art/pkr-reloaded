@@ -321,7 +321,8 @@ async function run(){
     assert.equal(await page.locator('.pkr-dual-root .pkr-room-outstanding-row').count(),2);
     if(height>=700){
       await page.getByRole('button',{name:/View full payment schedule/}).click();
-      await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
+      await page.waitForURL(url=>url.pathname==='/payments'&&url.searchParams.get('room')==='test-room'&&url.searchParams.get('paymentsView')==='ledger'&&url.searchParams.get('payments')==='outstanding');
+      await page.locator('[data-payment-section="ledger"]').waitFor();
       await page.locator('#pkr-insights-room').waitFor();
       await page.getByTestId('current-outstanding').filter({hasText:'$100'}).waitFor();
       assert.equal(await page.locator('#pkr-insights-room').inputValue(),'test-room');

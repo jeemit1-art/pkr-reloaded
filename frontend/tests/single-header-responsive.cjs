@@ -163,10 +163,19 @@ async function installedNavigation(page,size,returnOffset,engineName){
  },accountOffset,{timeout:8000});
  await unobscuredAction(signOut,'The restored last Account action');
  await stationaryRoot(page,'Account refresh restoration');
- await page.goBack();
- for(let entry=0;entry<5&&new URL(page.url()).pathname==='/account';entry++){
-  await page.waitForLoadState('domcontentloaded');
-  await page.goBack({waitUntil:'domcontentloaded'});
+ // Account tabs intentionally create history entries. Traverse one actual
+ // URL change at a time; a second Go Back before the first SPA popstate
+ // has committed can skip Dashboard and leave the application's origin.
+ for(let entry=0;entry<6&&new URL(page.url()).pathname==='/account';entry++){
+  const previous=page.url();
+  await Promise.all([page.waitForURL(url=>url.href!==previous,{waitUntil:'domcontentloaded'}),page.evaluate(()=>history.back())]);
+  const next=new URL(page.url());
+  assert.equal(next.origin,BASE,'Back must not skip the originating app');
+  assert(['/account','/dashboard'].includes(next.pathname),'Unexpected back destination '+next.href);
+  if(next.pathname==='/account'){
+   const area=next.hash.slice(1)||'settings-appearance';
+   await page.waitForFunction(id=>{const active=document.querySelector('nav[aria-label="Account sections"] [aria-current="page"],nav[aria-label="Account sections"] [aria-pressed="true"]');return !!active&&!!document.getElementById(id)},area);
+  }
  }
  await page.waitForURL(url=>url.pathname==='/dashboard');
  await page.getByTestId('player-dashboard').waitFor();

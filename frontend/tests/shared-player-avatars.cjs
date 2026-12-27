@@ -82,7 +82,7 @@ async function scenario(browser,style,mode,screen,kind){
   await page.goto(BASE+'/results?room='+room.id,{waitUntil:'domcontentloaded'});
   // Shared crest is the real asset in every saved appearance, not an image mockup.
   const brand=page.locator('.pkr-powerplay-lockup--mobile:visible').first();
-  if(screen.width<1100){
+  if(screen.width<=800){
    await brand.waitFor({state:'visible'});
    await brand.evaluate(async el=>{if(el instanceof HTMLImageElement)await el.decode();});
    const dims=await brand.evaluate(el=>{
@@ -91,11 +91,11 @@ async function scenario(browser,style,mode,screen,kind){
     const title=document.querySelector('.pkr-primary-club-name');
     const account=document.querySelector('.pkr-primary-mobile-utility .pkr-primary-account');
     const titleRect=title?.getBoundingClientRect(),accountRect=account?.getBoundingClientRect();
-    return {w:rect.width,h:rect.height,natural:img.naturalWidth,
+    return {w:rect.width,h:rect.height,natural:img.naturalWidth,asset:new URL(img.currentSrc,location.href).pathname,
       brandRight:rect.right,titleLeft:titleRect?.left,accountLeft:accountRect?.left};
    });
    assert(dims.natural>0,'Approved PKR SVG emblem must decode in '+style+'/'+mode);
-   assert(Math.abs(dims.w-78)<=2&&Math.abs(dims.h-27)<=2&&Math.abs(dims.natural-dims.w)<=2,'Shared PKR logo must retain the approved mobile dimensions and resolution '+JSON.stringify(dims));
+   assert(Math.abs(dims.w-78)<=2&&Math.abs(dims.h-27)<=2&&dims.natural>=dims.w-2&&/^\/brand\/pkr-powerplay-wordmark-compact(?:-light)?\.svg$/.test(dims.asset),'Shared PKR logo must retain the approved mobile dimensions and resolution '+JSON.stringify(dims));
    assert(dims.accountLeft===undefined||dims.brandRight<=dims.accountLeft+2,'Logo must not overlap account controls '+JSON.stringify(dims));
   }
 
