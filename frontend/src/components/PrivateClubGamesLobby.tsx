@@ -11,7 +11,7 @@ import {downloadGameCalendar} from '@/lib/game-hub';
 import {isLiveGame,isCurrentGame} from '@/lib/game-status';
 
 type Props={
- navigation:ReactNode;view:'current'|'history';onView:(view:'current'|'history')=>void;onHostingTools?:()=>void;onTemplate?:()=>void;onRepeat?:(id:string)=>void;loading?:boolean;loadError?:string;onRetry?:()=>void;
+ navigation:ReactNode;view:'current'|'history';onView:(view:'current'|'history')=>void;onHostingTools?:(tool?:'chips'|'practice')=>void;onTemplate?:()=>void;onRepeat?:(id:string)=>void;loading?:boolean;loadError?:string;onRetry?:()=>void;
  roomId:string;userId?:string;club:string;games:Game[];upcoming:Game[];unfinished:Game[];settled:Game[];
  isHost:boolean;isOwner:boolean;
  onSchedule:()=>void;onGame:(id:string)=>void;onOpenTable:(id:string)=>void;
@@ -39,7 +39,7 @@ export default function PrivateClubGamesLobby(p:Props){
  const [attendanceRetry,setAttendanceRetry]=useState(0);
  const [calendarError,setCalendarError]=useState('');
  useEffect(()=>{
-  if(!featuredId)return;
+  if(!featuredId||p.view!=='current')return;
   let active=true;
   setAttendance({id:featuredId,board:null,error:false,loading:true});
   api.games.rsvpBoard(featuredId).then(board=>{
@@ -47,7 +47,7 @@ export default function PrivateClubGamesLobby(p:Props){
    if(active)setAttendance({id:featuredId,board,error:false,loading:false});
   }).catch(()=>{if(active)setAttendance({id:featuredId,board:null,error:true,loading:false})});
   return()=>{active=false};
- },[featuredId,p.roomId,attendanceRetry]);
+ },[featuredId,p.roomId,attendanceRetry,p.view]);
  const board=attendance.id===featuredId?attendance.board:null;
  const confirmed=board?.guests.filter(r=>r.status==='yes').length;
  const interested=board?.guests.filter(r=>r.status==='maybe').length;
@@ -106,7 +106,7 @@ export default function PrivateClubGamesLobby(p:Props){
     {p.isHost&&<section className="section" aria-label="Hosting tools"><header className="section-heading"><div><h2>Hosting tools</h2><p>Prepare and reuse your game setup.</p></div>{p.onHostingTools&&btn('All tools',p.onHostingTools,'link','chevron-right')}</header><div className="v5-games-quick-grid">
      {p.onTemplate&&<button type="button" onClick={p.onTemplate}><PkrGlyph name="copy" size={22}/><strong>Game templates</strong><small>Reuse saved settings</small></button>}
      <button type="button" onClick={()=>featured&&!isLiveGame(featured)?p.onRsvp(featured.id):p.onCalendar()}><PkrGlyph name="table" size={22}/><strong>Seating plan</strong><small>{featured&&!isLiveGame(featured)?'Review player reservations':'Choose an upcoming session'}</small></button>
-     {p.onHostingTools&&<><button type="button" onClick={p.onHostingTools}><PkrGlyph name="table" size={22}/><strong>Chip inventory</strong><small>Prepare physical chips</small></button><button type="button" onClick={p.onHostingTools}><PkrGlyph name="help" size={22}/><strong>Practice mode</strong><small>Learn without real records</small></button></>}
+     {p.onHostingTools&&<><button type="button" onClick={()=>p.onHostingTools?.('chips')}><PkrGlyph name="table" size={22}/><strong>Chip inventory</strong><small>Prepare physical chips</small></button><button type="button" onClick={()=>p.onHostingTools?.('practice')}><PkrGlyph name="help" size={22}/><strong>Practice mode</strong><small>Learn without real records</small></button></>}
     </div></section>}
     <section className="section" aria-label="Upcoming games"><header className="section-heading"><div><h2>Upcoming sessions</h2><p>{scheduled.length} scheduled</p></div>{btn('Calendar',p.onCalendar,'link','schedule')}</header>
      <div className="list" data-pkr-scheduled-list="true" aria-label="Scheduled session records">{scheduled.filter(g=>g.id!==featured?.id).map(g=>row(g))}{!scheduled.filter(g=>g.id!==featured?.id).length&&!p.loading&&!p.loadError&&<p className="empty">{featured?'No additional scheduled games.':'Your upcoming sessions will appear here.'}</p>}</div>
@@ -116,6 +116,6 @@ export default function PrivateClubGamesLobby(p:Props){
     {p.isHost&&p.onShareClub&&<div className="head-actions">{btn('Share club',p.onShareClub,'link','share')}</div>}
    </>}
   </div>
-  {p.view==='history'&&<GamesArchive key={p.roomId+':history'} roomId={p.roomId} initialFilter="all" compact completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>}
+  {p.view==='history'&&p.loading&&<p role="status">Checking saved games…</p>}{p.view==='history'&&p.loadError&&<p role="alert">{p.loadError} {p.onRetry&&btn('Retry',p.onRetry)}</p>}{p.view==='history'&&!p.loading&&!p.loadError&&<GamesArchive key={p.roomId+':history'} roomId={p.roomId} initialFilter="all" compact completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>}
  </section>;
 }
