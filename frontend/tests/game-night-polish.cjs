@@ -667,14 +667,15 @@ async function checkPersonalAppearance(page,state,label){
  await gotoFixturePage(page,BASE+'/account#settings-appearance');
  const appearance=page.getByTestId('personal-appearance');
  await appearance.waitFor({state:'visible'});
- assert.match(await appearance.innerText(),/PKR identity/);
+ assert.match(await appearance.innerText(),/Appearance/);
  assert.match(await appearance.innerText(),/PKR Power Play is the shared product identity/);
  assert.equal(await appearance.locator('[data-style-option]').count(),0,'One approved PKR identity, no casino picker');
- const identity=appearance.locator('img:visible');
+ assert.equal(await appearance.locator('img:visible').count(),0,'No duplicate identity in settings');
+ const identity=page.locator('.v5-brand img:visible');
  await identity.waitFor({state:'visible'});
  assert.equal(await identity.count(),1,'One visible approved PKR identity');
  const mark=await identity.evaluate(async img=>{await img.decode();const r=img.getBoundingClientRect();return {src:img.getAttribute('src'),intrinsic:img.naturalWidth,width:r.width,height:r.height};});
- assert(/pkr-(?:night-logo|powerplay-logo(?:-light)?)\.svg$/.test(mark.src||'')&&mark.intrinsic>0&&mark.width>=76&&mark.height>=26,'Readable original PKR logo');
+ assert(/pkr-powerplay-wordmark-compact(?:-light)?\.svg$/.test(mark.src||'')&&mark.intrinsic>0&&mark.width>=76&&mark.height>=26,'Readable original PKR logo');
  await page.evaluate(()=>{
   localStorage.setItem('pkr_personal_appearance_v1','light');
   localStorage.setItem('pkr_personal_visual_style_v1','noir');

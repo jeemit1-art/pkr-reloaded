@@ -13,7 +13,7 @@ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tour
 [data-pkr-v5-owned="calendar"],[data-pkr-v5-owned="schedule-page"],[data-pkr-v5-owned="schedule-dialog"],[data-pkr-v5-owned="game-detail"],
 [data-pkr-v5-owned="rsvp-head"],[data-pkr-v5-owned="rsvp-response"],[data-pkr-v5-owned="rsvp-people"],
 [data-pkr-v5-owned="account"],[data-pkr-v5-owned="account-frame"]){
- --v5-ui-font:var(--font-body),Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+ --v5-ui-font:var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);
  --font-display:var(--v5-ui-font);--font:var(--v5-ui-font);
  font-family:var(--v5-ui-font);letter-spacing:normal;text-transform:none;-webkit-font-smoothing:antialiased
 }

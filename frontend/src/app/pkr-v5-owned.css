@@ -1,7 +1,7 @@
 /* PKR CANONICAL V5 OWNED SURFACE */
 /* PKR EXCLUSIVE PAINT COMPILED — exact reference tokens, never recolour. */
 /* Approved pkr-powerplay-experience-v5(1).html SHA-256 470bd920268f20cb79681223c783eaccedc6d3366a79a377b2b6c0d263d981cf. */
-:is(.v5-owned-home,.v5-owned-games){--bg:#0b0d14;--nav:#0e1420;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--accent:#c7ff3a;--active:#c7ff3a;--onaccent:#0b0d14;--gain:#47d6a1;--loss:#ff837d;--warn:#f0c58a;--blue:#47b9ff;--hover:#202e43;--font:var(--font-body),Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--r:14px;color-scheme:dark;display:grid;gap:26px;max-width:1440px;margin:0 auto;padding:34px 35px 48px;min-width:0;font:14px/1.5 var(--font);background:var(--bg);color:var(--ink)}
+:is(.v5-owned-home,.v5-owned-games){--bg:#0b0d14;--nav:#0e1420;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--accent:#c7ff3a;--active:#c7ff3a;--onaccent:#0b0d14;--gain:#47d6a1;--loss:#ff837d;--warn:#f0c58a;--blue:#47b9ff;--hover:#202e43;--font:var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);--r:14px;color-scheme:dark;display:grid;gap:26px;max-width:1440px;margin:0 auto;padding:34px 35px 48px;min-width:0;font:14px/1.5 var(--font);background:var(--bg);color:var(--ink)}
 html[data-pkr-personal-theme="light"] :is(.v5-owned-home,.v5-owned-games){--bg:#f5f3ec;--nav:#fff;--panel:#fff;--raised:#e9edf4;--line:#d1d9e5;--ink:#122039;--muted:#465b77;--dim:#596b85;--active:#334155;--gain:#097647;--loss:#b92740;--warn:#85510e;--blue:#1164ac;--hover:#e9edf4;color-scheme:light}
 :is(.v5-owned-home,.v5-owned-games),:is(.v5-owned-home,.v5-owned-games) *,:is(.v5-owned-home,.v5-owned-games) *::before,:is(.v5-owned-home,.v5-owned-games) *::after{box-sizing:border-box}
 :is(.v5-owned-home,.v5-owned-games) h1,:is(.v5-owned-home,.v5-owned-games) h2,:is(.v5-owned-home,.v5-owned-games) h3,:is(.v5-owned-home,.v5-owned-games) p{margin:0}
@@ -166,7 +166,7 @@ html[data-pkr-personal-theme="light"] :is(.v5-owned-home,.v5-owned-games){--bg:#
 @media(prefers-reduced-motion:reduce){:is(.v5-owned-home,.v5-owned-games),:is(.v5-owned-home,.v5-owned-games) *,:is(.v5-owned-home,.v5-owned-games) *::before,:is(.v5-owned-home,.v5-owned-games) *::after{scroll-behavior:auto;transition:none;animation:none}}
 
 /* Canonical secondary navigation and calendar, direct V5 declarations. */
-:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox){--bg:#0b0d14;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--active:#c7ff3a;--accent:#c7ff3a;--onaccent:#0b0d14;--hover:#202e43;color-scheme:dark;color:var(--ink);font:14px/1.5 var(--font-body),Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-width:0}
+:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox){--bg:#0b0d14;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--active:#c7ff3a;--accent:#c7ff3a;--onaccent:#0b0d14;--hover:#202e43;color-scheme:dark;color:var(--ink);font:14px/1.5 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);min-width:0}
 html[data-pkr-personal-theme="light"] :is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox){--bg:#f5f3ec;--panel:#fff;--raised:#e9edf4;--line:#d1d9e5;--ink:#122039;--muted:#465b77;--dim:#596b85;--active:#334155;--hover:#e9edf4;color-scheme:light}
 :is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox),:is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox) *{box-sizing:border-box}
 :is(.v5-owned-tabs,.v5-owned-calendar,.v5-owned-preferences,.v5-owned-heading,.v5-owned-schedule-page,.v5-owned-payment-summary,.v5-owned-payment-search,.v5-owned-payment-transfer,.v5-owned-metrics,.v5-owned-leaders,.v5-owned-room-standings,.v5-owned-profile-tabs,.v5-owned-balance,.v5-owned-game-detail,.v5-owned-rsvp-head,.v5-owned-rsvp-response,.v5-owned-rsvp-people,.v5-owned-schedule-dialog,.v5-owned-directory,.v5-owned-directory-tools,.v5-owned-invite-intro,.v5-owned-invite-dialog,.v5-owned-invite-filter,.v5-owned-profile-banner,.v5-owned-period-row,.v5-owned-profile-metrics,.v5-owned-profile-activity,.v5-owned-profile-recent,.v5-owned-archive,.v5-owned-account,.v5-owned-inbox,.v5-owned-record-drawer,.v5-shell-inbox) :is(button,a){font:inherit;cursor:pointer;color:inherit;text-decoration:none}
@@ -202,7 +202,9 @@ html[data-pkr-personal-theme="light"] :is(.v5-owned-tabs,.v5-owned-calendar,.v5-
 .v5-owned-games .hero .v5-session-art{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .v5-owned-games .hero .hero-inner{z-index:2}
 .v5-owned-games .hero .hero-state{color:#c6d3e7}
-.v5-owned-games .game-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;padding:0 0 12px;border-bottom:1px solid var(--line);min-width:0}
+.v5-owned-games .v5-session-row{border-bottom:1px solid var(--line)}
+.v5-owned-games .v5-session-row>.record-row{border-bottom:0}
+.v5-owned-games .game-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;padding:0 0 12px;min-width:0;--red:var(--loss)}
 .v5-owned-games .game-tools .btn{min-height:43px;padding:10px 15px;white-space:normal}
 .v5-owned-games .game-tools .btn.link{min-height:38px;padding:0}
 .v5-owned-games .game-tools details{min-width:0;max-width:100%}
@@ -211,7 +213,6 @@ html[data-pkr-personal-theme="light"] :is(.v5-owned-tabs,.v5-owned-calendar,.v5-
 .v5-owned-games .game-tools .menu{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0}
 .v5-owned-games .game-tools input{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit;max-width:100%}
 .v5-owned-games .game-tools button[data-pkr-destructive="true"]{color:var(--loss)}
-.v5-owned-games .game-tools{--red:var(--loss)}
 .v5-owned-games .notice .btn{flex:none}
 @media(max-width:1100px){.v5-owned-games{padding:0}}
 @media(max-width:800px){.v5-owned-games{padding:0}.v5-owned-tabs{gap:21px}.v5-owned-tabs .tab{min-height:44px}.v5-owned-calendar .v5-calendar-grid>button{min-height:47px;padding:4px}.v5-owned-calendar .v5-calendar-grid>button small{font-size:8px}.v5-owned-preferences .pkr-personal-home-options{grid-template-columns:1fr}}
@@ -273,7 +274,7 @@ html[data-pkr-personal-theme=light] :is(.v5-owned-metrics,.v5-owned-leaders) str
    Details remain a separate authorised control, not a nested button. */
 .v5-owned-directory-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .v5-owned-directory-tools .v5-directory-search{min-width:0;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:0 12px;flex:0 1 330px;color:var(--muted);min-height:43px}
-.v5-owned-directory-tools .v5-directory-search input{background:transparent;border:0;color:var(--ink);width:100%;min-width:0;font:13px/1.5 Inter,system-ui,sans-serif;min-height:43px}
+.v5-owned-directory-tools .v5-directory-search input{background:transparent;border:0;color:var(--ink);width:100%;min-width:0;font:13px/1.5 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);min-height:43px}
 .v5-owned-directory-tools .v5-directory-search input::placeholder{color:var(--muted)}
 .v5-owned-directory-tools .v5-directory-filters{display:flex;border:1px solid var(--line);border-radius:8px;padding:3px;gap:2px;background:var(--panel)}
 .v5-owned-directory-tools .v5-directory-filters button{border:0;background:transparent;color:var(--muted);padding:7px 11px;font-size:12px;font-weight:600;border-radius:5px;white-space:nowrap;min-height:44px}
@@ -324,7 +325,7 @@ html[data-pkr-personal-theme=light] :is(.v5-owned-directory,.v5-owned-profile-me
 .v5-owned-invite-dialog p{color:var(--muted);font-size:12px;line-height:1.6;margin:0}
 .v5-owned-invite-dialog .invite-form{display:grid;gap:15px;min-width:0}
 .v5-owned-invite-dialog .invite-form label{display:grid;gap:6px;color:var(--muted);font-size:13px;min-width:0}
-.v5-owned-invite-dialog .invite-form :is(input,select),.v5-owned-invite-filter select{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-height:48px;padding:10px 12px;font:16px/1.4 Inter,system-ui,sans-serif}
+.v5-owned-invite-dialog .invite-form :is(input,select),.v5-owned-invite-filter select{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);min-height:48px;padding:10px 12px;font:16px/1.4 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif)}
 .v5-owned-invite-dialog input::placeholder{color:var(--muted)}
 .v5-owned-invite-dialog :is(input,select,summary):focus-visible{outline:2px solid var(--active);outline-offset:2px}
 .v5-owned-invite-dialog .btn:disabled,.v5-owned-invite-dialog button:disabled{opacity:.5;cursor:not-allowed}
@@ -547,7 +548,7 @@ html[data-pkr-personal-theme=light] .v5-owned-game-detail [data-tone=loss]{color
 .v5-owned-schedule-dialog p{font-size:12px;line-height:1.55;color:var(--muted)}
 .v5-owned-schedule-dialog .pkr-create-game-form{display:grid;gap:17px;min-width:0}
 .v5-owned-schedule-dialog .lbl{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
-.v5-owned-schedule-dialog :is(input,select,textarea){width:100%;min-width:0;min-height:48px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:16px/1.4 Inter,system-ui,sans-serif;box-sizing:border-box}
+.v5-owned-schedule-dialog :is(input,select,textarea){width:100%;min-width:0;min-height:48px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:16px/1.4 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);box-sizing:border-box}
 .v5-owned-schedule-dialog input::placeholder{color:var(--muted)}
 .v5-owned-schedule-dialog :is(input,select,summary):focus-visible{outline:2px solid var(--active);outline-offset:2px}
 .v5-owned-schedule-dialog .pkr-create-game-details{border-block:1px solid var(--line);padding:12px 0;min-width:0}
@@ -588,11 +589,12 @@ html[data-pkr-personal-theme=light] .v5-owned-game-detail [data-tone=loss]{color
 .v5-owned-account .account-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .v5-owned-account .status{font-size:11px;color:var(--muted);background:var(--raised);border-radius:5px;padding:5px 9px;white-space:normal;text-align:center;max-width:160px}
 .v5-owned-account .profile-banner .status{background:#23354e;color:#d3dfef}
-:is(.v5-owned-account .account-tabs,.v5-owned-inbox .inbox-tabs){display:flex;gap:24px;border-bottom:1px solid var(--line);overflow:auto;scrollbar-width:none;min-width:0}
+:is(.v5-owned-account .account-tabs,.v5-owned-inbox .inbox-tabs){display:flex;gap:18px 24px;border-bottom:1px solid var(--line);min-width:0;flex-wrap:wrap}
+.v5-owned-account .page-head .eyebrow{font-size:10px;font-weight:720;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:9px}
 :is(.v5-owned-account .account-tabs,.v5-owned-inbox .inbox-tabs) button{background:none;border:0;border-bottom:2px solid transparent;min-height:44px;padding:8px 1px 12px;color:var(--muted);font-size:12px;font-weight:650;white-space:nowrap}
 :is(.v5-owned-account .account-tabs,.v5-owned-inbox .inbox-tabs) button:is([aria-current=page],[aria-pressed=true]){color:var(--active);border-bottom-color:var(--active)}
 .v5-owned-account .account-club-choice{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--muted)}
-.v5-owned-account select,.v5-owned-account input:not([type=checkbox]),.v5-owned-account textarea,.v5-owned-record-drawer input{min-width:0;max-width:100%;min-height:44px;padding:10px 12px;font:16px/1.4 Inter,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.v5-owned-account select,.v5-owned-account input:not([type=checkbox]),.v5-owned-account textarea,.v5-owned-record-drawer input{min-width:0;max-width:100%;min-height:44px;padding:10px 12px;font:16px/1.4 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px}
 .v5-owned-account input[type=checkbox]{appearance:auto;accent-color:#809d29;width:19px;height:19px;flex:none}
 .v5-owned-account .account-club-choice select{width:min(360px,75%);font-size:13px}
 .v5-owned-account .pkr-settings-content{display:block;min-width:0}
@@ -613,17 +615,14 @@ html[data-pkr-personal-theme=light] .v5-owned-game-detail [data-tone=loss]{color
 .v5-owned-account .account-kv>*{font-size:13px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .v5-owned-account .account-kv>span{color:var(--muted)}
 .v5-owned-account .account-kv>strong{text-align:right;font-weight:650}
-.v5-owned-account .pkr-no-brand-identity{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-.v5-owned-account .pkr-no-brand-identity img{max-width:180px;height:auto}
-.v5-owned-account .pkr-no-brand-identity .pkr-powerplay-on-light{display:none}
-html[data-pkr-personal-theme=light] .v5-owned-account .pkr-no-brand-identity .pkr-powerplay-on-dark{display:none}
-html[data-pkr-personal-theme=light] .v5-owned-account .pkr-no-brand-identity .pkr-powerplay-on-light{display:block}
-.v5-owned-account .pkr-no-brand-identity span{font-size:10px;letter-spacing:.14em;font-weight:700;color:var(--muted)}
-.v5-owned-account .pkr-no-mode-choices{display:flex;align-items:stretch;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:8px;width:max-content;max-width:100%}
-.v5-owned-account .pkr-no-mode-choices button{display:grid;gap:4px;text-align:left;padding:7px 11px;min-height:44px;border:0;border-radius:5px;background:none;min-width:0}
+.v5-owned-account .pkr-no-appearance{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:0 0 20px}
+.v5-owned-account .pkr-appearance-copy{display:grid;gap:5px;flex:1 1 200px;min-width:0}
+.v5-owned-account .pkr-appearance-copy h2{font-size:14px;letter-spacing:0}
+.v5-owned-account .pkr-no-mode-choices{display:flex;align-items:stretch;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:8px;width:max-content;max-width:100%;flex:none}
+.v5-owned-account .pkr-no-mode-choices button{display:flex;align-items:center;justify-content:center;padding:8px 12px;min-height:44px;border:0;border-radius:5px;background:none;min-width:0;white-space:normal}
 .v5-owned-account .pkr-no-mode-choices button[aria-pressed=true]{background:var(--raised)}
 .v5-owned-account .pkr-no-mode-choices strong,.v5-owned-account .pkr-experience-choice-options strong{font-size:12px;font-weight:650}
-.v5-owned-account .pkr-no-mode-choices small,.v5-owned-account .pkr-experience-choice-options small{font-size:11px;line-height:1.35;color:var(--muted)}
+.v5-owned-account .pkr-experience-choice-options small{font-size:11px;line-height:1.35;color:var(--muted)}
 .v5-owned-account .pkr-experience-choice{display:grid;gap:12px}
 .v5-owned-account .pkr-experience-choice-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .v5-owned-account .pkr-experience-choice-options button{display:grid;gap:5px;min-width:0;text-align:left;border:1px solid var(--line);padding:12px;border-radius:8px;background:var(--panel);color:var(--ink)}
@@ -721,20 +720,22 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
  .v5-owned-account,.v5-owned-inbox{padding:22px 19px 100px;gap:23px}
  :is(.v5-owned-account,.v5-owned-inbox) h1{font-size:32px}
  .v5-owned-account .profile-banner{padding:19px;gap:17px;grid-template-columns:minmax(0,1fr)}
- .v5-owned-account .profile-banner .status{justify-self:start}
+ .v5-owned-account .profile-banner .status{justify-self:stretch;max-width:none;text-align:left}
  .v5-owned-account .account-avatar{width:54px;height:54px;font-size:19px}
- .v5-owned-account .account-tabs,.v5-owned-inbox .inbox-tabs{gap:18px}
+ .v5-owned-account .account-tabs,.v5-owned-inbox .inbox-tabs{gap:0 12px}
+ .v5-owned-account .account-tabs button{flex:1 0 auto;white-space:normal;text-align:center;padding-inline:5px}
  .v5-owned-account .settings-row{flex-wrap:wrap}
  .v5-owned-account .settings-row>div:first-child{flex:1 1 180px}
  .v5-owned-account .settings-row>.pkr-primary-outline{flex:0 1 auto}
- .v5-owned-account .pkr-no-mode-choices{width:100%}
+ .v5-owned-account .pkr-no-mode-choices{width:max-content;max-width:100%}
  .v5-owned-account .pkr-no-mode-choices button{flex:1}
  .v5-owned-inbox .notification-row{gap:8px;flex-wrap:wrap}
  .v5-owned-inbox .notification-content{flex-basis:120px}
  .v5-owned-inbox .notification-actions{margin-left:44px;justify-content:flex-start}
  .v5-owned-record-drawer{padding:18px;padding-top:max(20px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));gap:12px}
 }
-@media(max-width:360px){.v5-owned-account .pkr-no-mode-choices button{padding:7px 5px}.v5-owned-account .pkr-no-mode-choices small{font-size:10px}.v5-shell-inbox{width:32px;height:36px}}
+@media(max-width:600px){.v5-owned-account .pkr-no-appearance{flex-wrap:nowrap;align-items:center}.v5-owned-account .pkr-appearance-copy{flex:1 1 auto}.v5-owned-account .pkr-no-mode-choices{flex-direction:column}.v5-owned-account .pkr-no-mode-choices button{min-height:44px;padding:8px 12px}}
+@media(max-width:360px){.v5-owned-account .pkr-no-mode-choices button{padding:7px 8px}.v5-shell-inbox{width:32px;height:36px}}
 @media(prefers-reduced-motion:reduce){.v5-owned-record-drawer{transition:none}}
 
 .v5-owned-leaders{container-type:inline-size}
@@ -763,7 +764,7 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
 .v5-owned-room-standings .eyebrow{font-size:10px;color:var(--muted);letter-spacing:.14em;font-weight:720}
 .v5-owned-room-standings .leader-toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;min-width:0}
 .v5-owned-room-standings .leader-toolbar>label:not(.check){display:grid;gap:6px;flex:1 1 190px;min-width:0;font-size:12px;color:var(--muted)}
-.v5-owned-room-standings .leader-toolbar :is(input[type=search],select){min-width:0;width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:16px/1.4 var(--font-body),Inter,system-ui,sans-serif}
+.v5-owned-room-standings .leader-toolbar :is(input[type=search],select){min-width:0;width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:16px/1.4 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif)}
 .v5-owned-room-standings .leader-toolbar .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:12px}
 .v5-owned-room-standings .leader-toolbar input[type=checkbox]{appearance:auto;accent-color:#809d29;width:19px;height:19px}
 .v5-owned-room-standings .btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:12px}
@@ -780,7 +781,7 @@ html[data-pkr-personal-theme=light] .v5-owned-record-drawer [data-money-tone=neg
 @media(min-width:1600px){:root{--pkr-v5-side-width:238px}}
 :is(.v5-side,.v5-desktop-topbar,.v5-mobile-topbar,.v5-bottomnav){
  --bg:#0b0d14;--nav:#0e1420;--panel:#121b2b;--raised:#18243a;--line:#29354a;--ink:#f5f5ef;--muted:#a5b2c7;--dim:#8999b3;--accent:#c7ff3a;--active:#c7ff3a;--hover:#202e43;
- font:14px/1.5 var(--font-body),Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:var(--ink);color-scheme:dark;
+ font:14px/1.5 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);color:var(--ink);color-scheme:dark;
 }
 html[data-pkr-personal-theme="light"] :is(.v5-side,.v5-desktop-topbar,.v5-mobile-topbar,.v5-bottomnav){--bg:#f5f3ec;--nav:#fff;--panel:#fff;--raised:#e9edf4;--line:#d1d9e5;--ink:#122039;--muted:#465b77;--dim:#596b85;--active:#334155;--hover:#e9edf4;color-scheme:light}
 :is(.v5-side,.v5-desktop-topbar,.v5-mobile-topbar,.v5-bottomnav),:is(.v5-side,.v5-desktop-topbar,.v5-mobile-topbar,.v5-bottomnav) *{box-sizing:border-box}
@@ -798,7 +799,7 @@ html[data-pkr-personal-theme="light"] :is(.v5-side,.v5-desktop-topbar,.v5-mobile
 .v5-club-copy strong,.v5-club-copy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v5-club-copy strong{font-size:12px;font-weight:650;color:var(--ink)}
 .v5-club-copy small{font-size:10px;color:var(--muted)}
-.v5-club-copy select{display:block;width:100%;min-width:0;min-height:32px;margin-top:4px;color:var(--ink);font:11px/1.4 var(--font-body),Inter,system-ui,sans-serif;background:var(--panel);border:0;padding:3px 0;cursor:pointer}
+.v5-club-copy select{display:block;width:100%;min-width:0;min-height:32px;margin-top:4px;color:var(--ink);font:11px/1.4 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);background:var(--panel);border:0;padding:3px 0;cursor:pointer}
 .v5-side .v5-club-open{width:15px;flex:none;min-height:32px;display:grid;place-items:center;color:var(--muted)}
 .v5-side>nav{display:grid;gap:0}
 .v5-navlabel{font-size:10px;letter-spacing:.14em;color:var(--dim);font-weight:650;margin:0 10px 9px}
@@ -863,8 +864,9 @@ html[data-pkr-personal-theme="light"] :is(.v5-side,.v5-mobile-topbar) .pkr-power
 .v5-owned-schedule-page .pkr-schedule-counts{display:flex;align-items:center;gap:17px;flex-wrap:wrap;border-block:1px solid var(--line);padding:11px 0;color:var(--muted);font-size:12px}
 .v5-owned-schedule-page .pkr-schedule-counts strong{color:var(--ink);font-weight:650}
 .v5-owned-schedule-page .pkr-schedule-toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;min-width:0}
-.v5-owned-schedule-page .pkr-schedule-toolbar label{display:grid;gap:5px;font-size:11px;color:var(--muted);flex:1 1 150px;min-width:0}
-.v5-owned-schedule-page :is(input,select),.v5-owned-payment-search :is(input,select),.v5-owned-payment-summary select{font:16px/1.4 var(--font-body),Inter,system-ui,sans-serif;min-height:44px;width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:9px 12px}
+.v5-owned-schedule-page .pkr-schedule-toolbar label{display:grid;gap:5px;font-size:12px;color:var(--muted);flex:0 1 210px;min-width:0;max-width:100%}
+.v5-owned-schedule-page .pkr-schedule-toolbar label:first-child{flex:0 1 330px}
+.v5-owned-schedule-page :is(input,select),.v5-owned-payment-search :is(input,select),.v5-owned-payment-summary select{font:16px/1.4 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);min-height:44px;width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:9px 12px}
 .v5-owned-schedule-page :is(.pkr-schedule-toolbar,.pkr-game-actions,.pkr-schedule-empty) button,.v5-owned-payment-transfer button,.v5-owned-payment-search button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:43px;padding:10px 15px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:12px;font-weight:640;white-space:normal;cursor:pointer}
 .v5-owned-schedule-page .pkr-game-actions .btn-primary,.v5-owned-schedule-page .pkr-schedule-empty .btn-primary,.v5-owned-payment-transfer .pkr-gn-payment-primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:710}
 .v5-owned-schedule-page .btn.link{background:none;border:0;color:var(--active);padding:0;min-height:38px}
@@ -888,7 +890,7 @@ html[data-pkr-personal-theme="light"] .v5-owned-schedule-page :is(.pkr-unfinishe
 .v5-owned-schedule-page .pkr-schedule-empty button{justify-self:start}
 @media(min-width:1600px){.v5-schedule-frame{padding-inline:45px}}
 @media(max-width:1100px){.v5-schedule-frame{padding:28px 24px 44px;gap:23px}}
-@media(max-width:800px){.v5-schedule-frame{padding:22px 19px 100px}.v5-owned-schedule-page .pkr-game-actions>button{min-height:43px;padding:9px 12px}.v5-owned-schedule-page .pkr-schedule-toolbar{gap:10px}}
+@media(max-width:800px){.v5-schedule-frame{padding:22px 19px 100px}.v5-owned-schedule-page .pkr-game-actions>button{min-height:43px;padding:9px 12px}.v5-owned-schedule-page .pkr-schedule-toolbar{gap:10px}.v5-owned-schedule-page .pkr-schedule-toolbar label{flex:1 1 140px}.v5-owned-schedule-page .pkr-schedule-toolbar label:first-child{flex:1 1 100%}}
 @media(max-width:360px){.v5-schedule-frame{padding-inline:14px}}
 /* Direct V5 Payments status strip, balance and four-metric summary.
    Real permission-scoped totals and saved-record actions remain. */
@@ -903,7 +905,7 @@ html[data-pkr-personal-theme="light"] .v5-owned-schedule-page :is(.pkr-unfinishe
 .v5-owned-payment-summary .pkr-gn-payment-scope{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);padding:3px;border-radius:8px}
 .v5-owned-payment-summary .pkr-gn-payment-scope button{border:0;border-radius:5px;background:none;color:var(--muted);font-size:11px;font-weight:600;padding:7px 11px;white-space:nowrap;min-height:34px;cursor:pointer}
 .v5-owned-payment-summary .pkr-gn-payment-scope button[aria-pressed="true"]{background:var(--raised);color:var(--ink)}
-.v5-owned-payment-summary .pkr-pc-cashier-refresh{display:flex;align-items:center;gap:6px;border:0;background:none;padding:0;color:var(--active);font:650 11px/1.4 var(--font-body),Inter,system-ui,sans-serif;min-height:38px}
+.v5-owned-payment-summary .pkr-pc-cashier-refresh{display:flex;align-items:center;gap:6px;border:0;background:none;padding:0;color:var(--active);font:650 11px/1.4 var(--v5-font,var(--font-body),Inter,system-ui,sans-serif);min-height:38px}
 .v5-owned-payment-summary .pkr-pc-cashier-refresh svg{width:15px;height:15px}
 .v5-owned-payment-summary .pkr-gn-payment-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:19px 0;border-block:1px solid var(--line);gap:0;min-width:0}
 .v5-owned-payment-summary .pkr-gn-payment-total{display:grid;gap:5px;text-align:left;min-width:0;padding:0 20px;border:0;border-right:1px solid var(--line);background:none;color:var(--ink);font:inherit;cursor:pointer}

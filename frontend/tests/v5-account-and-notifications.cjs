@@ -38,6 +38,8 @@ async function scenario(browser,role,theme,width){
   const nav=account.getByRole('navigation',{name:'Account sections'});
   assert.deepEqual(await nav.getByRole('button').allTextContents(),['Preferences','Security & devices','Notifications','Subscription','Privacy']);
   assert(await account.getByRole('heading',{name:user.name,exact:true}).isVisible());
+  const tabsFit=await nav.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('button')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-1&&x.right<=r.right+1&&x.height>=44})});assert(tabsFit,'Every account section must be visible, not horizontally clipped');
+  const appearance=account.getByTestId('personal-appearance');assert.equal(await appearance.locator('img:visible').count(),0);assert.equal(await appearance.getByRole('group',{name:'PKR colour mode'}).getByRole('button').count(),3);
   await capture('preferences');
   const bell=page.locator('[data-pkr-inbox-slot="'+(width>=1100?'desktop':'mobile')+'"] button');await bell.waitFor();
   assert.equal(await page.locator('[data-pkr-v5-owned="inbox-button"]').count(),1);
