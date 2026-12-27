@@ -9,8 +9,36 @@ export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('pkr_token');
 }
+// A Home Screen installation can restore its access token without navigating.
+// Native storage events do not notify the document that performs the write.
+// Notify presentation subscribers only after the real credential is stored;
+// never expose token values in event payloads.
+const SESSION_CHANGED='pkr:session-changed';
 export function saveToken(token: string) {
-  if (typeof window !== 'undefined') localStorage.setItem('pkr_token', token);
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('pkr_token', token);
+    window.dispatchEvent(new globalThis.Event(SESSION_CHANGED));
+  }
+}
+export function hasAuthSession():boolean {
+  try{return Boolean(getToken());}catch{return false;}
+}
+export function subscribeAuthSession(onChange:()=>void):()=>void {
+  if(typeof window==='undefined')return ()=>{};
+  const storage=(event:StorageEvent)=>{if(event.key==='pkr_token'||event.key===null)onChange();};
+  const resume=()=>{if(document.visibilityState==='visible')onChange();};
+  window.addEventListener(SESSION_CHANGED,onChange);
+  window.addEventListener('storage',storage);
+  window.addEventListener('pageshow',onChange);
+  window.addEventListener('focus',resume);
+  document.addEventListener('visibilitychange',resume);
+  return()=>{
+    window.removeEventListener(SESSION_CHANGED,onChange);
+    window.removeEventListener('storage',storage);
+    window.removeEventListener('pageshow',onChange);
+    window.removeEventListener('focus',resume);
+    document.removeEventListener('visibilitychange',resume);
+  };
 }
 const deviceKey='pkr_approved_device_refresh_v1';
 // The current installation retains an approved device credential for a limited
@@ -85,6 +113,7 @@ export function clearToken() {
   try{sessionStorage.removeItem('pkr_host_plan_intent');sessionStorage.removeItem('pkr_host_plan_intent_v2')}catch{}
   const credential=localStorage.getItem(deviceKey);
   localStorage.removeItem(deviceKey);
+  window.dispatchEvent(new globalThis.Event(SESSION_CHANGED));
   if(credential)void fetch(API+'/auth/device-session/revoke',{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({refresh_token:credential}),

@@ -118,8 +118,136 @@ async function selectRoomLayoutFromSettings(page,mode){
  await gotoFixturePage(page,BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
 }
+
+// Exercise the exact gap missed by fixtures that pre-seed an access token:
+// first render of a Home Screen installation with only a saved approved device.
+async function checkMobileSessionRecovery(engine,type){
+ const browser=await type.launch({headless:true});
+ const label=engine==='webkit'?'ios-installed':'android-installed';
+ selectedLayout='live';simulateMember=false;simulateMissingSettledGames=false;layoutWrites=0;
+ let context,page,allowRenew;
+ const resume=new Promise(resolve=>{allowRenew=resolve;});
+ let renewalStarted;
+ const started=new Promise(resolve=>{renewalStarted=resolve;});
+ let renewals=0;
+ const problems=[];
+ try{
+  context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,
+    colorScheme:'dark',serviceWorkers:'block',userAgent:engine==='webkit'
+      ?'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+      :'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'});
+  await context.addInitScript(({ios,room})=>{
+   if(!sessionStorage.getItem('synthetic-mobile-recovery-seeded')){
+    localStorage.removeItem('pkr_token');
+    localStorage.setItem('pkr_approved_device_refresh_v1','b'.repeat(64));
+    localStorage.setItem('pkr_preferred_room',room);
+    localStorage.setItem('pkr_push_desired_'+room,'off');
+    localStorage.setItem('pkr_personal_visual_style_v1','standard');
+    sessionStorage.setItem('synthetic-mobile-recovery-seeded','1');
+   }
+   if(ios)Object.defineProperty(navigator,'standalone',{configurable:true,get:()=>true});
+   else{
+    const original=window.matchMedia.bind(window);
+    window.matchMedia=query=>{
+     const result=original(query);
+     if(query.trim()==='(display-mode: standalone)')Object.defineProperty(result,'matches',{configurable:true,get:()=>true});
+     return result;
+    };
+   }
+  },{ios:engine==='webkit',room:room.id});
+  page=await context.newPage();page.setDefaultTimeout(18000);
+  page.on('pageerror',error=>problems.push('Client runtime error: '+error.message));
+  await context.route('**/*',async route=>{
+   const req=route.request(),url=new URL(req.url()),method=req.method();
+   if(url.origin===BASE)return route.continue();
+   if(url.origin!==API)return route.abort();
+   try{
+    let data;
+    if(method==='POST'&&url.pathname==='/auth/device-session/renew'){
+     assert.deepEqual(JSON.parse(req.postData()),{refresh_token:'b'.repeat(64)});
+     assert.equal(req.headers().authorization,undefined,'Recovery starts without an access token');
+     renewals++;renewalStarted();await resume;
+     data={token:'synthetic-restored-mobile-session',refresh_token:'c'.repeat(64)};
+    }else if(method==='GET'&&url.pathname==='/invitations/v1/capabilities'){
+     data={enabled:true,account_rsvp:true};
+    }else if(method==='GET'&&url.pathname==='/invitations/v1/my-games'){
+     data={games:[]};
+    }else if(method==='GET'&&url.pathname==='/invitations/v1/my-invitations'){
+     data={items:[]};
+    }else{
+     data=fixture(url,method,req.postData());
+    }
+    await route.fulfill({status:data.code==='INVITATIONS_NOT_READY'?503:data.error?404:200,
+     contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true',
+      'access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,PUT,POST,OPTIONS'},
+     body:JSON.stringify(data)});
+   }catch(error){problems.push(error.message);await route.abort().catch(()=>{});}
+  });
+  await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
+  await Promise.race([started,new Promise((_,reject)=>setTimeout(()=>reject(Error('Approved device did not request renewal')),12000))]);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('pkr_token')),null);
+  assert.equal(await page.locator('.pkr-primary-bottom-nav').count(),0,'No authenticated shell before sign-in');
+  allowRenew();
+  const home=page.getByTestId('private-club-host-home');
+  await home.waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.documentElement.classList.contains('pkr-installed'));
+  const bottom=page.locator('.pkr-primary-bottom-nav'),top=page.locator('.pkr-primary-mobile-utility');
+  await bottom.waitFor({state:'visible'});
+  await top.waitFor({state:'visible'});
+  await top.getByRole('button',{name:'View poker clubs',exact:true}).filter({hasText:room.name}).waitFor();
+  await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
+  assert.equal(new URL(page.url()).pathname,'/dashboard','Recovery must not depend on another route or reload');
+  assert.equal(renewals,1,'One approved device renewal');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('pkr_token')),'synthetic-restored-mobile-session');
+  await page.waitForLoadState('networkidle',{timeout:12000});
+  const assertShell=async()=>{
+   for(const name of ['Home','Games','Players','Results','Payments']){
+    const button=bottom.getByRole('button',{name,exact:true});
+    assert.equal(await button.count(),1);
+    await hitVisible(button);
+    const box=await button.boundingBox();assert(box&&box.width>=44&&box.height>=44,name+' touch target too small');
+   }
+   await hitVisible(top.getByRole('button',{name:'Account, notifications and installation',exact:true}));
+  };
+  await assertShell();
+  await page.screenshot({path:path.join(output,label+'-recovered-home.png'),fullPage:false});
+  for(const [name,route,marker] of [
+   ['Games','/events/'+room.id,'[data-testid="private-club-games"]'],
+   ['Players','/events/'+room.id,'[data-testid="private-club-players"]'],
+   ['Results','/results','[data-testid="private-club-results"]'],
+   ['Payments','/payments','.hub-records'],
+   ['Home','/dashboard','[data-testid="private-club-host-home"]']
+  ]){
+   const button=bottom.getByRole('button',{name,exact:true});
+   await hitVisible(button);await button.tap();
+   await page.waitForURL(url=>url.pathname===route&&(name==='Players'?url.searchParams.get('tab')==='members':true));
+   await page.locator(marker).first().waitFor({state:'visible'});
+   await page.waitForLoadState('networkidle',{timeout:12000});
+   await page.waitForFunction(label=>[...document.querySelectorAll('.pkr-primary-bottom-nav button[aria-current="page"]')].some(b=>b.textContent.trim()===label),name);
+   await assertShell();
+  }
+  await top.getByRole('button',{name:'Account, notifications and installation',exact:true}).tap();
+  await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor({state:'visible'});
+  assert.equal(new URL(page.url()).pathname,'/account');
+  await assertShell();
+  // Reload is useful, but must not be required to make the shell appear.
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
+  await bottom.waitFor({state:'visible'});await assertShell();
+  assert.equal(renewals,1,'A persisted recovered credential must survive reload');
+  assert.equal(layoutWrites,0,'Navigation does not write shared club preferences');
+  assert.deepEqual(problems,[]);
+  console.log('PASS '+label+' approved-device recovery, visible touch navigation, all five destinations and Account');
+ }catch(error){
+  if(page&&!page.isClosed())await page.screenshot({path:path.join(output,label+'-session-recovery-failure.png'),fullPage:false}).catch(()=>{});
+  throw error;
+ }finally{allowRenew();await context?.close();await browser.close();}
+}
+
 async function run(){
  const errors=[];
+ for(const [engine,type] of [['chromium',chromium],['webkit',webkit]])await checkMobileSessionRecovery(engine,type);
+ if(process.argv.includes('--mobile-session-recovery-only'))return;
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
   const browser=await type.launch({headless:true});
   try{for(const [name,width,height] of engine==='webkit'?sizes.filter(x=>['phone','short-phone','landscape'].includes(x[0])):sizes){

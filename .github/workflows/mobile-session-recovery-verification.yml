@@ -1,0 +1,90 @@
+name: PKR mobile PWA session recovery verification (no deployment)
+on:
+  push:
+    branches: [fix/pkr-mobile-session-navigation-20261228]
+permissions:
+  contents: read
+concurrency:
+  group: pkr-mobile-session-recovery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  next-affected-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify session source and unchanged gameplay, then build once
+        run: |
+          git diff --exit-code 77744e2d6f6f9666d6442e601dcb9865b8b07305 HEAD -- worker native 'frontend/src/app/games/[id]/play' 'frontend/src/app/games/[id]/tv' frontend/src/components/MemberLiveTable.tsx
+          cd frontend
+          npm ci --no-audit --no-fund
+          node tests/page-scroll.cjs
+          npm run build
+      - name: Install pinned test client and use preinstalled browsers
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
+      - name: Start exact local Next staging build
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-repair-next.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-repair-next.log
+          exit 1
+      - name: Verify recovered installed sessions and existing responsive shell
+        working-directory: frontend
+        run: |
+          bash scripts/ci-playwright.sh run tests/app-experience.cjs --mobile-session-recovery-only
+          bash scripts/ci-playwright.sh run tests/single-header-responsive.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-mobile-session-recovery-browser-evidence
+          path: |
+            artifacts/app-experience/
+            artifacts/single-header-responsive/
+          if-no-files-found: ignore
+          retention-days: 7
+  branded-cloudflare-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/cloudflare/package-lock.json
+      - name: Build and verify actual Cloudflare-compatible runtime before merging
+        run: bash frontend/scripts/build-cloudflare-candidate.sh branded
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-mobile-session-recovery-cloudflare-evidence
+          path: ${{ runner.temp }}/pkr-cloudflare-review-branded
+          retention-days: 7
+          if-no-files-found: ignore
