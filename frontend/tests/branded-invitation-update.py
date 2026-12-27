@@ -218,4 +218,30 @@ class Guard(unittest.TestCase):
         self.assertEqual(identity["sha"],"c"*40)
         with self.assertRaises(ValueError):
             self.push_context(lambda e,v,q,p:p.update(r.GAMES_REGRESSION_REPAIR|{"frontend/src/app/games/[id]/play/page.tsx"}))
+    def test_inventory_matches_all_59_tables_under_d1_compound_select_limit(self):
+        db=sqlite3.connect(":memory:")
+        remote=sqlite3.connect(":memory:")
+        calls=[]
+        def read(sql):
+            remote.row_factory=sqlite3.Row
+            terms=sql.count(" UNION ALL ")+1
+            if terms>5:raise r.ReadFailure(400)
+            if "COUNT(*) AS row_count" in sql:calls.append(terms)
+            return [dict(row) for row in remote.execute(sql)]
+        try:
+            for i in range(59):
+                # Include quoted identifiers and populated/empty tables.
+                name='t_%02d'%i if i!=58 else 'z"quoted\'table'
+                quoted='"'+name.replace('"','""')+'"'
+                for conn in (db,remote):
+                    conn.execute("CREATE TABLE "+quoted+"(id INTEGER PRIMARY KEY)")
+                    conn.executemany("INSERT INTO "+quoted+" VALUES(?)",[(j,) for j in range(i%4)])
+            with patch.object(r,"read_sql",side_effect=read):
+                r.verify_export_inventory(db)
+                self.assertEqual(calls,[5]*11+[4])
+                # The final batch must remain covered and any mismatch must stop.
+                remote.execute('INSERT INTO "t_57" VALUES(999)')
+                with self.assertRaises(ValueError):r.verify_export_inventory(db)
+        finally:
+            db.close();remote.close()
 if __name__=="__main__":unittest.main()

@@ -1,7 +1,7 @@
 name: PKR protected existing branded invitation update
 on:
   push:
-    branches: [release/pkr-store-beta-preflight-20261211, release-request/pkr-invitations-staging-20261228, release-request/pkr-invitation-diagnostics-20261228, release-request/pkr-cloudflare-browser-repair-20261228, release-request/pkr-consolidated-regression-20261228, release-request/pkr-vinext-query-regression-20261228, release-request/pkr-private-restore-repair-20261228, release-request/pkr-three-workstreams-staging-20261228]
+    branches: [release/pkr-store-beta-preflight-20261211, release-request/pkr-invitations-staging-20261228, release-request/pkr-invitation-diagnostics-20261228, release-request/pkr-cloudflare-browser-repair-20261228, release-request/pkr-consolidated-regression-20261228, release-request/pkr-vinext-query-regression-20261228, release-request/pkr-private-restore-repair-20261228, release-request/pkr-three-workstreams-staging-20261228, release-request/pkr-d1-count-verification-20261228]
     paths: ['.github/pkr-branded-invitation-update.json']
   workflow_dispatch:
     inputs:
