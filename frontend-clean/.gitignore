@@ -4,3 +4,4 @@
 /*.tsbuildinfo
 /artifacts/
 /.env*
+/app/workspace.css

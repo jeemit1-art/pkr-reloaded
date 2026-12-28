@@ -2,10 +2,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.join(__dirname,'..');
 const layout=fs.readFileSync(path.join(root,'app/layout.tsx'),'utf8'),css=fs.readFileSync(path.join(root,'app/workspace.css'),'utf8'),workspace=fs.readFileSync(path.join(root,'app/workspace.tsx'),'utf8');
 assert.deepEqual([...layout.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)].map(m=>m[1]),['./workspace.css']);
-assert(!css.includes('!important'));assert(!/@import\b/.test(css));
+require('node:child_process').execFileSync(process.execPath,[path.join(root,'scripts/reference-css.cjs'),'--check'],{stdio:'inherit'});
+assert(!/@import\b/.test(css));
 for(const value of ['--bg:#0b0f17','--panel:#141d2a','--bg:#f4f6f8','grid-template-columns:222px minmax(0,1fr)','grid-template-rows:64px minmax(0,1fr)','max-width:1240px','min-height:266px','min-height:236px','@container pkr (max-width:820px)'])assert(css.includes(value),value);
 const cleanFiles=fs.readdirSync(path.join(root,'app'),{recursive:true}).filter(p=>/\.tsx?$/.test(p));
 const allowed=['@domain/api','@domain/game-status','@domain/room-payment-schedule'];
 for(const name of cleanFiles){const source=fs.readFileSync(path.join(root,'app',name),'utf8');for(const importPath of [...source.matchAll(/from ['"](@domain\/[^'"]+)['"]/g)].map(m=>m[1]))assert(allowed.includes(importPath),importPath);assert(!/from ['"].*(components\/|pkr-v5|legacy|@\/)/.test(source),name);if(name!=='layout.tsx')assert(!/import\s+['"][^'"]+\.css['"]/.test(source),name)}
-for(const value of ['.payment-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))','.segment{display:inline-flex','.payment-row{gap:9px}'])assert(css.includes(value),value);
+for(const value of ['.payment-summary{display:grid;grid-template-columns:1fr 1fr','.segment{display:inline-flex','.payment-row{gap:9px}','.account-grid{display:grid;grid-template-columns:220px minmax(0,1fr)','.tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))','.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))'])assert(css.includes(value),value);
 console.log('PASS clean design boundary, exact reference dimensions and shared domain allowlist');

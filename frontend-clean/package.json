@@ -7,7 +7,11 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/ownership.cjs"
+    "test": "node tests/ownership.cjs",
+    "predev": "node scripts/reference-css.cjs",
+    "prebuild": "node scripts/reference-css.cjs",
+    "pretest": "node scripts/reference-css.cjs",
+    "pretypecheck": "node scripts/reference-css.cjs"
   },
   "dependencies": {
     "date-fns": "^3.6.0",

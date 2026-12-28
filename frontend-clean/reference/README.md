@@ -1,0 +1,29 @@
+# Approved visual source and exact-source contract
+Owner-provided PKR-Power-Play-Workspace-Preview(1).html SHA-256:
+53b8aa2f94144f04ee909fad75d34607293646a7b92d97646779936302125771
+
+The original style element is retained losslessly as approved-style.css.gz.b64.
+Uncompressed style bytes SHA-256:
+0510af7374b176c003d8f5f0f68e88d321d05e63c4dbcfa9b82711660b4d7def
+
+Every dev/build/test regenerates app/workspace.css from that exact source plus
+the explicit runtime-adaptations.css. The preview's original selectors remain
+unmodified, including its reduced-motion rule. The app does not mount the
+preview toolbar, phone frame, mock records or sample-save interactions.
+Runtime adaptations: full viewport height without preview toolbar; local Inter
+font asset; actual links and account photographs; accessible focus; native
+dialog instead of the example overlay; unavailable-chart/record states; calendar
+multi-event cells; long names; narrow-width controls. No historical styles or
+theme compilers are imported. The original preview data must never become real
+account data. Structural and computed-style checks are not pixel equality:
+authenticated screenshot review and native parity are mandatory before release.
+
+## Acceptance scope
+Home: hero, attention, summary, two record lists and invitation inbox.
+Games: overview metrics, calendar, invitations, history and hosting tools.
+Players: Directory, Invitations, Approvals, player details.
+Results: Overview, Standings, Game records; period selector, summary and chart.
+Payments: personal/club scope, tabs, verified summaries, filters, reconciliation.
+Account: seven reference areas, desktop settings index, responsive settings panel.
+Existing action handoffs, incomplete data and chart limitations are disclosed
+in the application. This batch is not a complete functional migration.
