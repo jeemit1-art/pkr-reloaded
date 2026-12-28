@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const base='4111aaca7962f6343fd4425c047fd60127b1ad53';
 const git=(args)=>execFileSync('git',args,{encoding:'utf8'});
 const changed=git(['diff','--name-only',base,'HEAD','--','native']).trim().split('\n').filter(Boolean);
-const allowed=new Set(['native/App.tsx','native/src/theme.tsx','native/src/theme-tokens.ts','native/src/reference-presentation.ts','native/src/V5Home.tsx','native/src/NativeWorkspace.tsx','native/src/NativeAccount.tsx','native/README.md','native/scripts/check-clean-native-boundary.mjs','native/tests/reference-presentation.test.mjs']);
+const allowed=new Set(['native/App.tsx','native/src/theme.tsx','native/src/theme-tokens.ts','native/src/reference-presentation.ts','native/src/V5Home.tsx','native/src/NativeWorkspace.tsx','native/src/NativeAccount.tsx','native/README.md','native/scripts/check-clean-native-boundary.mjs','native/tests/reference-presentation.test.mjs','native/src/native-pregame-records.ts','native/src/NativePreGameDesk.tsx','native/src/api.ts','native/tests/native-pregame.test.mjs']);
 assert(changed.every(p=>allowed.has(p)),'Unexpected native runtime change: '+changed.filter(p=>!allowed.has(p)).join(', '));
 const before=git(['show',base+':native/App.tsx']),after=readFileSync('native/App.tsx','utf8');
 const begin="<View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>";
@@ -22,3 +22,7 @@ const current=readFileSync('native/src/NativeWorkspace.tsx','utf8');
 const oldStyles=original.slice(original.indexOf('const styles=(palette:Palette)=>StyleSheet.create({')).trim();
 assert(current.includes(oldStyles.replace('const styles=','const originalStyles=')),'Original shared control styles changed');
 console.log('PASS protected native source allowlist, original session JSX, original palette and original shared styles');
+
+const oldApi=git(['show',base+':native/src/api.ts']),newApi=readFileSync('native/src/api.ts','utf8');
+assert(newApi.startsWith(oldApi),'Existing native API/gameplay transport changed');
+assert(!readFileSync('native/src/NativePreGameDesk.tsx','utf8').includes('<HostWorkspace'),'Pre-game desk must not recreate active gameplay');

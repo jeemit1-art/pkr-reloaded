@@ -27,6 +27,7 @@ import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation} from './src/NativeInvitations';
 import {NativePlanningTools,NativeRsvpPolicy} from './src/NativePlanningTools';
+import {NativePreGameDesk} from './src/NativePreGameDesk';
 import {inviteApi,invitationToken} from './src/invitation-api';
 import {AccountLayout,AccountHeading,AccountRow,AccountPortrait,AccountText,AccountChoice,AccountRecordSummary,type AccountView} from './src/NativeAccount';
 import {MemberCard} from './src/MemberCard';
@@ -456,7 +457,7 @@ function Workspace(){
        <Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/>
        <Body>Use the scheduler to save or apply a game template. Chip inventory and practice are built into PKR.</Body>
        <Action label="Game templates" secondary onPress={()=>goGames('sessions','',true)}/>
-      </Panel><NativePlanningTools key={scope} roomId={room.id}/></>}
+      </Panel><NativePreGameDesk key={'pregame:'+scope+':'+requestedGame} room={room} memberId={me.id} games={currentSnapshot.games} initialGameId={requestedGame} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}} onSession={id=>goGames('sessions',id)}/><NativePlanningTools key={scope} roomId={room.id}/></>}
       {gameView==='history'&&<ResultsWorkspace key={'games-history:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history"/>}
       {gameView==='rsvps'&&<>
        {!board&&!currentSnapshot.rsvpError&&<Panel title="RSVPs & Sharing"><Body>{loading?'Checking the next session…':roomError?'Game records are unavailable.':game?.status==='active'?'The current session is already in progress.':'No RSVP board is available for the next session.'}</Body><Action label="Return to sessions" secondary onPress={()=>setGameView('sessions')}/></Panel>}
@@ -470,6 +471,7 @@ function Workspace(){
         <Action label={busy?'Saving…':'Save RSVP'} disabled={busy||!choice||!choiceStatus} onPress={()=>void saveResponse()}/>
        </>}
       </Panel>}
+      {!!game&&canManage&&['scheduled','lobby'].includes(game.status)&&<Action label="Manage scheduled session, seats and RSVP choices" secondary disabled={busy} onPress={()=>goGames('tools',game.id)}/>}
       {!!board&&canManage&&!!board.planning&&!!game&&['scheduled','lobby'].includes(game.status)&&<NativeRsvpPolicy key={scope+':'+game.id} gameId={game.id} scheduledAt={game.scheduled_at} planning={board.planning} onSaved={()=>loadRoom(scope,true)}/>}
        {!!board&&<Panel title="Who’s coming">{canManage&&<Action label="Preview WhatsApp RSVP update" secondary disabled={busy} onPress={()=>void shareAttendance()}/>}{board.guests.length?board.guests.map(g=><Row key={g.id} label={g.display_name} value={(g.status==='no'?'Not coming':choices.find(c=>c.value===g.arrival_option)?.label||g.arrival_option)+(g.seat_number?' · Seat '+g.seat_number:'')}/>):<Body>No responses yet.</Body>}</Panel>}
        {!!game&&['scheduled','lobby'].includes(game.status)&&!canManage&&<GamePlanningWorkspace key={'planning:'+scope+':'+game.id} gameId={game.id} status={game.status} memberId={me.id} manager={false} refreshKey={refreshKey}/>}

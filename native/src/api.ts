@@ -469,3 +469,9 @@ export const getHostPlanning=(roomId:string,kind:'templates'|'chips')=>raw<HostP
 export const saveHostPlanning=(roomId:string,kind:'templates'|'chips',expected_revision:number,data:unknown)=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind,{method:'PUT',body:{expected_revision,data},retry:false});
 
 export const setRsvpPolicy=(gameId:string,policy:RsvpPlanningPolicy)=>raw<{ok:boolean;planning:RsvpPlanning}>('/games/'+encodeURIComponent(gameId)+'/rsvp-policy',{method:'PUT',body:policy,retry:false});
+
+// Isolated native pre-game desk only. Existing gameplay API exports above
+// remain unchanged. These writes are never automatically retried.
+export const getNativePreGame=(id:string)=>raw<import('./native-pregame-records').PreGameDetail>(gamePath(id));
+export const editNativePreGame=(id:string,body:Partial<import('./native-pregame-records').SessionEdit>)=>raw<import('./native-pregame-records').PreGameDetail>(gamePath(id),{method:'PUT',body,retry:false});
+export const saveNativePreGameChoices=(id:string,body:import('./native-pregame-records').Choices)=>raw<import('./native-pregame-records').Choices&{ok:boolean}>(gamePath(id)+'/rsvp-arrivals',{method:'PUT',body,retry:false});
