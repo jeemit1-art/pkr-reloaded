@@ -20,7 +20,7 @@ authenticated screenshot review and native parity are mandatory before release.
 
 ## Acceptance scope
 Home: hero, attention, summary, two record lists and invitation inbox.
-Games: overview metrics, calendar, invitations, history and hosting tools.
+Games: overview metrics, calendar, invitations, history, hosting tools and the reference five-tab game hub, including verified RSVP policy edits.
 Players: Directory, Invitations, Approvals, player details.
 Results: Overview, Standings, Game records; period selector, summary and chart.
 Payments: personal/club scope, tabs, verified summaries, filters, reconciliation, authorised individual confirmations and host status corrections.

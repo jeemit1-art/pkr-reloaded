@@ -36,3 +36,6 @@ a:focus-visible{outline:2px solid #8dbb34;outline-offset:3px}
 
 /* Runtime forms: reference input rules are for full-width text fields. Native checkboxes keep their actual control size. */
 input.workspace-checkbox{width:22px;height:22px;min-width:22px;min-height:22px;accent-color:var(--accent);flex:none;cursor:pointer;padding:0}
+
+/* Calendar entries are now actual in-app buttons instead of legacy links. */
+.calendar .day button{color:var(--green);font-size:10px;overflow-wrap:anywhere;text-align:left;min-width:0;padding:4px 0}
