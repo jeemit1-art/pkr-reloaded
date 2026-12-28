@@ -219,6 +219,13 @@ async function checkMobileSessionRecovery(engine,type){
   assert(paint.image.startsWith('radial-gradient(')&&!paint.image.includes('repeating-linear-gradient'),JSON.stringify(paint));
   assert.equal(paint.stripe,'none','Legacy hero stripe must not reach the refined workspace');
   assert(paint.contained&&!paint.overflow,'The feature artwork and workspace must fit the mobile viewport '+JSON.stringify(paint));
+  const attention=await home.locator('.queue').evaluate(el=>{
+   const q=el.getBoundingClientRect(),rows=[...el.querySelectorAll('.queue-row')];
+   return rows.every((row,i)=>{const r=row.getBoundingClientRect(),copy=row.children[1],c=copy.getBoundingClientRect(),a=row.lastElementChild.getBoundingClientRect();
+    return Math.abs(r.width-q.width)<=3&&r.height>=44&&copy.scrollWidth<=copy.clientWidth+2&&c.right<=a.left+1&&c.bottom<=r.bottom+1&&(i===0||r.top>=rows[i-1].getBoundingClientRect().bottom+3);
+   });
+  });
+  assert(attention,'Mobile attention cards must be stacked and fully readable');
   await page.screenshot({path:path.join(output,label+'-recovered-home.png'),fullPage:false});
   const inbox=page.getByTestId('home-invitation-toggle');
   await inbox.waitFor({state:'visible'});

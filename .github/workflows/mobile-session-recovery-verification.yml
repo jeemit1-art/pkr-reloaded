@@ -57,11 +57,18 @@ jobs:
       - name: Verify recovered installed sessions and existing responsive shell
         working-directory: frontend
         run: |
-          bash scripts/ci-playwright.sh run tests/app-experience.cjs --mobile-session-recovery-only
-          bash scripts/ci-playwright.sh run tests/single-header-responsive.cjs
-          bash scripts/ci-playwright.sh run tests/five-page-workspace.cjs
-          bash scripts/ci-playwright.sh run tests/reference-v5-fidelity.cjs
-          bash scripts/ci-playwright.sh run tests/private-club-browser.cjs
+          failed=0
+          for suite in app-experience single-header-responsive five-page-workspace reference-v5-fidelity private-club-browser; do
+            echo "::group::$suite"
+            args=()
+            if [ "$suite" = app-experience ]; then args+=(--mobile-session-recovery-only); fi
+            if ! bash scripts/ci-playwright.sh run "tests/$suite.cjs" "${args[@]}"; then
+              echo "::error::Browser suite failed: $suite"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -69,7 +76,7 @@ jobs:
           path: |
             artifacts/app-experience/
             artifacts/single-header-responsive/
-            frontend/artifacts/reference-v5/
+            artifacts/reference-v5/
             /tmp/pkr-five-pages/
           if-no-files-found: ignore
           retention-days: 7
