@@ -37,10 +37,17 @@ def verify(root, source, tree):
         raise ValueError("Unexpected additional output")
     if not (root/"workers/default/bundle/index.js").is_file():
         raise ValueError("Missing Worker entry module")
+    proof_count=0
     for row in rows:
+        # A staging-only review mount must never leak into the production package.
+        if "pkr-review" in Path(row["path"]).parts or row["path"].endswith("/review-proof.json") or row["path"]=="review-proof.json":
+            raise ValueError("Staging review assets in production output")
         if row["path"].endswith("/release-proof.json") or row["path"]=="release-proof.json":
+            proof_count+=1
             if row["bytes"]>4096 or read(root/row["path"])!={"schema":1,"commit":source,"environment":"production","api_origin":API}:
                 raise ValueError("Mismatched production proof")
+    if proof_count==0:
+        raise ValueError("Missing exact production release proof")
     return {"schema":1,"sourceSha":source,"sourceTree":tree,"target":TARGET,
             "productionBuildExecuted":True,"outputValidated":True,"files":rows,
             "localRuntimeVerified":False,"remoteDeployment":False,"commercialApproval":False,
@@ -172,6 +179,12 @@ def self_test():
         worker.write_text(json.dumps(config))
         p.write_text(json.dumps({**proof,"commit":"c"*40}));rejects()
         p.write_text(json.dumps(proof))
+        p.unlink();rejects();p.write_text(json.dumps(proof))
+        review=bundle/"pkr-review";review.mkdir()
+        (review/"index.html").write_text("staging only");rejects()
+        (review/"index.html").unlink();review.rmdir()
+        (bundle/"review-proof.json").write_text("{}");rejects()
+        (bundle/"review-proof.json").unlink()
         (bundle/".env").write_text("fictional");rejects()
         (bundle/".env").unlink()
         (bundle/"linked").symlink_to(p);rejects()

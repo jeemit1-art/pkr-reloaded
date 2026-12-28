@@ -1,6 +1,10 @@
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
+import {isReferencePalette,referenceLayout} from './reference-presentation';
 import {MemberCard} from './MemberCard';
+import {checkedRoom,checkedProfiles} from './native-player-admin';
+import type {Profile} from './club-tools';
+import {profiles as readNativeProfiles} from './api';
 import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {V5NativeIcon} from './V5Home';
@@ -17,7 +21,8 @@ import {nativePaymentRows,initialFilters,validDates,rowKey,isOpen,nativePlayerBa
 export function Panel({title,kicker,children}:React.PropsWithChildren<{title:string;kicker?:string}>){
  const {s,palette}=useThemeStyles(styles);
 
- return <View style={s.panel}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
+ const {width}=useWindowDimensions();
+ return <View style={[s.panel,isReferencePalette(palette)&&{padding:referenceLayout(width).panelPadding,borderRadius:13}]}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
 }
 export function Action({label,onPress,secondary=false,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){
  const {s,palette}=useThemeStyles(styles);
@@ -47,16 +52,17 @@ export function V5SectionTabs<T extends string>({label,value,options,disabled=fa
 }
 const dayText=(t:number,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-AU',{...options,timeZone:'Australia/Brisbane'}).format(new Date(t*1000));
 function V5Avatar({name,url,emoji,large=false}:{name:string;url?:string|null;emoji?:string|null;large?:boolean}){
- const {s}=useThemeStyles(styles);const [failed,setFailed]=useState(false);
- useEffect(()=>setFailed(false),[url]);
- const size=large?64:38;
- return <View style={[s.v5Avatar,{width:size,height:size,borderRadius:size/2}]}><Text style={[s.v5AvatarText,large&&{fontSize:22}]}>{emoji||name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')||'?'}</Text>{url&&!failed&&<Image source={{uri:url}} style={{position:'absolute',width:size,height:size,borderRadius:size/2}} onError={()=>setFailed(true)}/>}</View>;
+ const {s,palette}=useThemeStyles(styles),reference=isReferencePalette(palette);const [failed,setFailed]=useState(false),[loaded,setLoaded]=useState<string|null>(null);
+ useEffect(()=>{setFailed(false);setLoaded(null)},[url]);
+ const size=large?(reference?61:64):38;
+ return <View style={[s.v5Avatar,{width:size,height:size,borderRadius:size/2}]}><Text style={[s.v5AvatarText,large&&{fontSize:22},reference&&url&&loaded===url&&!failed?{opacity:0}:null]}>{emoji||name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')||'?'}</Text>{url&&!failed&&<Image key={url} source={{uri:url}} style={{position:'absolute',width:size,height:size,borderRadius:size/2,...(reference?{opacity:loaded===url?1:0}:{})}} onLoad={()=>setLoaded(url)} onError={()=>{setFailed(true);setLoaded(null)}}/>}</View>;
 }
 function V5Heading({title,caption}:{title:string;caption?:string}){const {s}=useThemeStyles(styles);return <View><Text accessibilityRole="header" style={s.v5Heading}>{title}</Text>{caption&&<Text style={s.v5Caption}>{caption}</Text>}</View>}
 export function V5SessionFeature({game,club,confirmed,disabled,onOpen}:{game:SavedGame;club:string;confirmed?:number;disabled:boolean;onOpen:()=>void}){
- const {s}=useThemeStyles(styles);
+ const {s,palette}=useThemeStyles(styles);const reference=isReferencePalette(palette)&&game.status!=='active';
  return <View style={s.v5Session} testID="v5-native-session-feature">
-  <Image accessible={false} resizeMode="contain" source={require('../assets/v5-table-art.png')} style={{position:'absolute',right:12,top:12,width:'32%',height:140,opacity:.85}}/>
+  {reference&&<Image accessible={false} resizeMode="stretch" source={require('../assets/reference-hero-background.png')} style={{position:'absolute',left:0,right:0,top:0,bottom:0,width:'100%',height:'100%'}}/>}
+  <Image accessible={false} resizeMode="contain" source={reference?require('../assets/reference-table-art.png'):require('../assets/v5-table-art.png')} style={{position:'absolute',right:reference?10:12,top:12,width:reference?'36%':'32%',height:140,opacity:reference?1:.85}}/>
   <View style={s.v5SessionContent}><View style={s.v5SessionMeta}><Text style={s.v5SessionStatus}>{game.status==='active'?'LIVE NOW':game.status==='lobby'?'LOBBY':'SCHEDULED'}</Text><Text style={s.v5SessionDate}>{dayText(game.scheduled_at,{weekday:'short',day:'numeric',month:'short'})}</Text></View>
    <Text style={s.v5SessionTitle}>{game.location?.trim()||club}</Text><Text style={s.v5SessionCaption}>{club} · Scheduled {dayText(game.scheduled_at,{hour:'numeric',minute:'2-digit'})}</Text>
    <View style={s.v5SessionStats}><View><Text style={s.v5SessionValue}>{confirmed===undefined?'—':confirmed}</Text><Text style={s.v5SessionCaption}>Confirmed RSVPs</Text></View><View><Text style={s.v5SessionValue}>{game.seats>0?game.seats:'—'}</Text><Text style={s.v5SessionCaption}>Table seats</Text></View></View>
@@ -544,24 +550,26 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
 
  const [focus,setFocus]=useState(''),[leaderFocus,setLeaderFocus]=useState('');
  const [query,setQuery]=useState(''),[roleFilter,setRoleFilter]=useState<'all'|'admins'|'players'>('all'),[rankQuery,setRankQuery]=useState('');
+ const [directoryProfiles,setDirectoryProfiles]=useState<Profile[]>([]);
  const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const showPlayers=section!=='standings',showStandings=section!=='players';
  useEffect(()=>{
-  let active=true;setMembers(null);setLeaders(null);setError('');
-  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null)]).then(([r,ls])=>{
+  let active=true;setMembers(null);setLeaders(null);setDirectoryProfiles([]);setError('');
+  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null),showPlayers?getMe():Promise.resolve(null),showPlayers?readNativeProfiles(room.id).catch(()=>null):Promise.resolve(null)]).then(([r,ls,me,pr])=>{
    if(!active)return;
    if(showPlayers&&(!r||r.id!==room.id||!Array.isArray(r.members)))throw Error('Club member records could not be verified.');
    if(showStandings&&!Array.isArray(ls))throw Error('Club standings could not be verified.');
-   if(r)setMembers(r.members);
+   if(r&&me){const a=checkedRoom(r,me,room.id,viewer);setMembers(a.room.members);if(pr)setDirectoryProfiles(checkedProfiles(pr.profiles,viewer,false).map(p=>({...p,phone:null,private_notes:null,preferred_contact:'none'})))}
    if(ls)setLeaders(ls.filter(l=>!l.identity_review_required&&isCents(l.games_played)&&l.games_played>=0&&isCents(l.total_net)));
   }).catch(e=>{if(active)setError(errorText(e))});
   return()=>{active=false};
- },[room.id,refreshKey,reload,showPlayers,showStandings]);
- const visibleMembers=(members||[]).filter(m=>(!query.trim()||m.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost')));
+ },[room.id,viewer,refreshKey,reload,showPlayers,showStandings]);
+ const profileFor=(id:string)=>directoryProfiles.find(p=>p.profile_key==='member:'+id);
+ const visibleMembers=(members||[]).filter(m=>(!query.trim()||(m.name+' '+(profileFor(m.id)?.screen_name||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost')));
  const orderedLeaders=(leaders||[]).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name));
  const visibleLeaders=preview?orderedLeaders.slice(0,5):orderedLeaders.filter(l=>l.display_name.toLocaleLowerCase().includes(rankQuery.trim().toLocaleLowerCase()));
  const selectedMember=showPlayers?members?.find(m=>m.id===focus):undefined,selectedLeader=showStandings?leaders?.find(l=>l.user_id===leaderFocus):undefined;
- if(selectedMember)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Players</Text></Pressable><MemberCard key={room.id+':'+selectedMember.id} member={selectedMember} room={room} viewer={viewer} refreshKey={refreshKey}/></View>;
+ if(selectedMember)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Players</Text></Pressable><MemberCard key={room.id+':'+selectedMember.id} member={selectedMember} room={room} viewer={viewer} refreshKey={refreshKey} onRosterChanged={()=>{setFocus('');setReload(x=>x+1)}}/></View>;
  if(selectedLeader)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setLeaderFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Results</Text></Pressable><ResultsWorkspace key={room.id+':'+selectedLeader.user_id} roomId={room.id} memberId={selectedLeader.user_id} refreshKey={refreshKey} player={selectedLeader.display_name} identity={{viewerId:viewer,club:room.name}}/></View>;
  return <>
   {showPlayers&&<View style={s.v5Section} testID="v5-native-directory">
@@ -570,7 +578,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
    <View style={s.wrap}>{(['all','admins','players'] as const).map(role=><Pressable key={role} accessibilityRole="button" accessibilityState={{selected:role===roleFilter}} onPress={()=>setRoleFilter(role)} style={[s.v5Segment,role===roleFilter&&s.v5SegmentSelected]}><Text style={[s.v5TabText,role===roleFilter&&s.v5TabTextSelected]}>{role==='all'?'All':role==='admins'?'Admins':'Players'}</Text></Pressable>)}</View>
    {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:<View style={s.v5List}>{visibleMembers.map(m=><View key={m.id}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.v5Row}>
-     <V5Avatar name={m.name} url={m.avatar_url}/><View style={s.grow}><Text style={s.rowTitle}>{m.name}</Text><Small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
+     <V5Avatar name={profileFor(m.id)?.screen_name||m.name} url={profileFor(m.id)?.avatar_data||(!profileFor(m.id)?.avatar_emoji?m.avatar_url:null)} emoji={profileFor(m.id)?.avatar_emoji}/><View style={s.grow}><Text style={s.rowTitle}>{profileFor(m.id)?.screen_name||m.name}</Text>{!!profileFor(m.id)?.screen_name&&profileFor(m.id)?.screen_name!==m.name&&<Small>{m.name}</Small>}<Small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
     </Pressable>
    </View>)}{!visibleMembers.length&&<Small>No members match this selection.</Small>}</View>}
   </View>}
@@ -587,7 +595,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  </>;
 }
 
-const styles=(palette:Palette)=>StyleSheet.create({
+const originalStyles=(palette:Palette)=>StyleSheet.create({
  paymentFilters:{gap:9,minWidth:0},
  managerTransfer:{gap:6,paddingBottom:10,minWidth:0},managerPaidAction:{alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:10,borderRadius:8,borderWidth:1,borderColor:palette.line},
  performancePanel:{backgroundColor:palette.paper,borderColor:palette.line,borderWidth:1,borderRadius:14,padding:17,gap:12,minWidth:0},
@@ -654,3 +662,10 @@ const styles=(palette:Palette)=>StyleSheet.create({
  rank:{width:30,height:30,alignItems:'center',justifyContent:'center',borderRadius:9,backgroundColor:palette.bg},
  rankText:{color:palette.ink,fontWeight:'800',fontSize:13}
 });
+
+// Shared controls are also used by gameplay. Only change their appearance
+// when the enclosing scope explicitly selects the reference palette.
+const styles=(p:Palette)=>{
+ const base=originalStyles(p);if(!isReferencePalette(p))return base;
+ return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:13,padding:17},heading:{...base.heading,fontSize:18},action:{...base.action,borderRadius:9},actionText:{...base.actionText,fontSize:13},secondary:{...base.secondary,backgroundColor:p.raised},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:69},v5Tabs:{...base.v5Tabs,gap:4},v5Tab:{...base.v5Tab,paddingHorizontal:9},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
+};

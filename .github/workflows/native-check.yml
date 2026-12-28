@@ -1,7 +1,7 @@
 name: PKR native TypeScript, records and bundle checks
 on:
   push:
-    branches: ['development/pkr-dev-*']
+    branches: ['development/pkr-dev-*', 'development/pkr-clean-room-rebuild-20261228', 'development/pkr-reference-acceptance-20261228']
     paths:
       - 'native/**'
       - 'worker/src/**'
@@ -31,12 +31,17 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          # Required for the clean-room protected baseline comparison.
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
       - name: Test native records with fictional data (no API or credentials)
         working-directory: native
         run: npm test
+      - name: Prove protected native presentation boundary for clean-room branch
+        if: github.ref == 'refs/heads/development/pkr-clean-room-rebuild-20261228'
+        run: node native/scripts/check-clean-native-boundary.mjs
       - name: Verify committed reviewed native dependency lock
         working-directory: native
         run: bash scripts/prepare-reviewed-lock.sh
@@ -45,6 +50,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           node scripts/verify-reviewed-lock.mjs
+          node scripts/check-reference-artwork.mjs
+          node scripts/check-reference-fonts.mjs
       - name: Verify installed Expo SDK dependencies
         working-directory: native
         run: npx --no-install expo install --check

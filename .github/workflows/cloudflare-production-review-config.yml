@@ -99,6 +99,8 @@ jobs:
             assert.match(robots,/Sitemap:\s*https:\/\/mypkr\.app\/sitemap\.xml/i);
             assert(!/^Disallow:\s*\/\s*$/im.test(robots),'Production robots must not use staging blanket block');
             for(const path of ['/dashboard','/games/','/invite/','/phone-invite/','/mobile-login'])assert(robots.includes('Disallow: '+path),'Missing robots exclusion: '+path);
+            // Staging-only review assets must never be publicly served by production.
+            for(const path of ['/pkr-review/index.html','/pkr-review/review-proof.json'])await get(path,404);
             await get('/definitely-not-a-pkr-route-20261225',404);
             fs.writeFileSync(process.argv[2],JSON.stringify({schema:1,sourceSha:process.env.GITHUB_SHA,sourceTree:process.env.PKR_SOURCE_TREE,localHttpSmokePassed:true,origin,publicRoutes,privateRoutes,assets,remoteDeployment:false,authenticatedAcceptance:false,commercialApproval:false},null,2)+'\n',{flag:'wx'});
           })().catch(e=>{console.error(e.message);process.exitCode=1;});
