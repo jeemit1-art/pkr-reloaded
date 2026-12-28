@@ -204,7 +204,7 @@ async function checkCompactHomeActions(page,label){
    });
    assert(!geometry.overflow,'Host Home overflow at '+width+': '+JSON.stringify(geometry));
    assert.equal(geometry.hero,'rgba(0, 0, 0, 0)','Host heading must not be boxed');
-   assert.equal(geometry.ticket,'rgb(24, 36, 58)','Approved game pass must sit flush on the page');
+   assert.equal(geometry.ticket,'rgb(20, 33, 41)','Refined game pass must retain its exact felt/slate surface');
    assert.equal(geometry.ticketBorder,'solid','Flush game pass must retain a clear section divider');
    assert(geometry.buttons.every(b=>b.width>90&&b.height>=43&&b.left>=-1&&b.right<=width+2&&!b.clip),'Approved Home actions must remain tappable '+width+' '+JSON.stringify(geometry));
    if(width===430)await screenshot(page,label+'-night-is-on-home-430');
@@ -625,7 +625,7 @@ async function checkCompactHomeEmptyAndUpcoming(page,state,label){
   await count.waitFor({state:'visible'});
   await readable(ticket.locator('[data-pkr-feature-title]'),'PKR game pass title');
   const heading=await colour(ticket,'backgroundColor');
-  assert.equal(heading,'rgb(24, 36, 58)','Upcoming game ticket should flow directly onto the approved PKR canvas');
+  assert.equal(heading,'rgb(20, 33, 41)','Upcoming game ticket must retain its exact refined felt/slate surface');
   const confirmed=(await count.locator('strong').innerText()).trim();
   assert.match(confirmed,/^0\s*\/\s*\d+$/,'Real RSVP count must show zero, never fictional players');
   const nav=page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').first();

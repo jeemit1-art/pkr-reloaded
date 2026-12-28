@@ -56,7 +56,7 @@ function V5Heading({title,caption}:{title:string;caption?:string}){const {s}=use
 export function V5SessionFeature({game,club,confirmed,disabled,onOpen}:{game:SavedGame;club:string;confirmed?:number;disabled:boolean;onOpen:()=>void}){
  const {s}=useThemeStyles(styles);
  return <View style={s.v5Session} testID="v5-native-session-feature">
-  <Image accessible={false} resizeMode="contain" source={require('../assets/v5-table-art.png')} style={{position:'absolute',right:-44,top:22,width:230,height:192,opacity:.54}}/>
+  <Image accessible={false} resizeMode="contain" source={require('../assets/v5-table-art.png')} style={{position:'absolute',right:12,top:12,width:'32%',height:140,opacity:.85}}/>
   <View style={s.v5SessionContent}><View style={s.v5SessionMeta}><Text style={s.v5SessionStatus}>{game.status==='active'?'LIVE NOW':game.status==='lobby'?'LOBBY':'SCHEDULED'}</Text><Text style={s.v5SessionDate}>{dayText(game.scheduled_at,{weekday:'short',day:'numeric',month:'short'})}</Text></View>
    <Text style={s.v5SessionTitle}>{game.location?.trim()||club}</Text><Text style={s.v5SessionCaption}>{club} · Scheduled {dayText(game.scheduled_at,{hour:'numeric',minute:'2-digit'})}</Text>
    <View style={s.v5SessionStats}><View><Text style={s.v5SessionValue}>{confirmed===undefined?'—':confirmed}</Text><Text style={s.v5SessionCaption}>Confirmed RSVPs</Text></View><View><Text style={s.v5SessionValue}>{game.seats>0?game.seats:'—'}</Text><Text style={s.v5SessionCaption}>Table seats</Text></View></View>
@@ -594,7 +594,7 @@ const styles=(palette:Palette)=>StyleSheet.create({
  performanceTotal:{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',gap:8},
  performanceValue:{fontSize:29,lineHeight:35,fontWeight:'700',letterSpacing:-1.45,fontVariant:['tabular-nums']},
 
- profileBanner:{backgroundColor:'#18243A',borderColor:'#34466A',borderWidth:1,borderRadius:16,padding:19,gap:18},
+ profileBanner:{backgroundColor:'#142129',borderColor:'#354B43',borderWidth:1,borderRadius:16,padding:19,gap:18},
  profileIdentity:{flexDirection:'row',alignItems:'center',gap:14,minWidth:0},
  profileRank:{fontSize:11,color:'#C6D3E7',fontWeight:'600'},
  profileName:{fontSize:28,lineHeight:32,fontWeight:'700',color:'#F5F5EF',letterSpacing:-1},
@@ -609,7 +609,7 @@ const styles=(palette:Palette)=>StyleSheet.create({
  v5TabScroll:{flexGrow:0,borderBottomWidth:1,borderColor:palette.line},v5Tabs:{flexDirection:'row',gap:23,alignItems:'stretch'},
  v5Tab:{minHeight:44,paddingVertical:10,justifyContent:'center',borderBottomWidth:2,borderBottomColor:'transparent'},v5TabSelected:{borderBottomColor:palette.accentOnSurface},
  v5TabText:{fontSize:12,fontWeight:'600',color:palette.muted},v5TabTextSelected:{fontSize:12,fontWeight:'700',color:palette.accentOnSurface},
- v5Section:{gap:17,minWidth:0},v5Heading:{fontSize:19,lineHeight:24,fontWeight:'700',letterSpacing:-.5,color:palette.ink},v5Caption:{fontSize:11,lineHeight:16,color:palette.muted},
+ v5Section:{gap:20,minWidth:0},v5Heading:{fontSize:19,lineHeight:24,fontWeight:'700',letterSpacing:-.5,color:palette.ink},v5Caption:{fontSize:12,lineHeight:18,color:palette.muted},
  v5List:{borderTopWidth:1,borderColor:palette.line,minWidth:0},v5Row:{minHeight:72,flexDirection:'row',alignItems:'center',gap:10,paddingVertical:12,borderBottomWidth:1,borderColor:palette.line},
  v5Avatar:{width:38,height:38,borderRadius:19,backgroundColor:'#284358',borderWidth:1,borderColor:'#59718C',alignItems:'center',justifyContent:'center',overflow:'hidden'},v5AvatarText:{color:'#D7E8FB',fontSize:12,fontWeight:'600'},
  v5Rank:{width:24,fontSize:12,color:palette.muted,fontVariant:['tabular-nums']},v5RankFirst:{color:palette.accentOnSurface,fontWeight:'700'},
@@ -619,8 +619,8 @@ const styles=(palette:Palette)=>StyleSheet.create({
  v5Date:{width:48,minHeight:48,alignItems:'center',justifyContent:'center',gap:1,borderWidth:1,borderColor:palette.line,borderRadius:9,backgroundColor:palette.paper},v5DateDay:{fontSize:18,fontWeight:'700',color:palette.ink},
  v5CalendarHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap'},
  v5CalendarGrid:{flexDirection:'row',flexWrap:'wrap'},v5CalendarCell:{width:'14.285714%',padding:2},v5CalendarLabel:{textAlign:'center',fontSize:10,paddingVertical:8,color:palette.muted},v5CalendarDay:{borderWidth:1,borderColor:palette.line,borderRadius:8,backgroundColor:palette.paper,minHeight:48,padding:4,gap:4},v5CalendarSelected:{borderColor:palette.accentOnSurface,backgroundColor:palette.raised},v5CalendarNumber:{fontSize:12,fontWeight:'600',color:palette.ink},v5CalendarMarker:{alignSelf:'flex-start',borderRadius:6,paddingHorizontal:5,paddingVertical:1,backgroundColor:palette.raised},v5CalendarCount:{fontSize:10,color:palette.ink,fontWeight:'600'},
- v5Session:{position:'relative',borderWidth:1,borderColor:'#34466A',backgroundColor:'#18243A',borderRadius:14,padding:19,gap:17,overflow:'hidden'},v5SessionContent:{maxWidth:'74%',gap:7},v5SessionMeta:{flexDirection:'row',gap:7,alignItems:'center',flexWrap:'wrap'},v5SessionStatus:{color:'#C6D3E7',fontSize:10,fontWeight:'700',letterSpacing:.8},v5SessionDate:{color:'#C6D3E7',fontSize:11},v5SessionTitle:{color:'#F5F5EF',fontSize:29,lineHeight:32,fontWeight:'700',letterSpacing:-1},v5SessionCaption:{color:'#C6D3E7',fontSize:11,lineHeight:17},v5SessionStats:{flexDirection:'row',gap:18,flexWrap:'wrap',marginTop:9},v5SessionValue:{color:'#F5F5EF',fontSize:22,fontWeight:'700',fontVariant:['tabular-nums'],letterSpacing:-.6},v5SessionAction:{flexDirection:'row',justifyContent:'space-between',gap:10,alignSelf:'flex-start',borderRadius:8},
- v5Balance:{backgroundColor:'#18243A',borderWidth:1,borderColor:'#34466A',borderRadius:16,padding:19,gap:11},v5BalanceValue:{color:'#F5F5EF',fontSize:36,lineHeight:40,letterSpacing:-1.6,fontWeight:'700',fontVariant:['tabular-nums']},v5BalanceMetrics:{flexDirection:'row',flexWrap:'wrap',gap:13},
+ v5Session:{position:'relative',borderWidth:1,borderColor:'#354B43',backgroundColor:'#142129',borderRadius:14,padding:19,gap:17,overflow:'hidden'},v5SessionContent:{maxWidth:'65%',gap:7},v5SessionMeta:{flexDirection:'row',gap:7,alignItems:'center',flexWrap:'wrap'},v5SessionStatus:{color:'#C6D3E7',fontSize:10,fontWeight:'700',letterSpacing:.8},v5SessionDate:{color:'#C6D3E7',fontSize:11},v5SessionTitle:{color:'#F5F5EF',fontSize:29,lineHeight:32,fontWeight:'700',letterSpacing:-1},v5SessionCaption:{color:'#C6D3E7',fontSize:11,lineHeight:17},v5SessionStats:{flexDirection:'row',gap:18,flexWrap:'wrap',marginTop:9},v5SessionValue:{color:'#F5F5EF',fontSize:22,fontWeight:'700',fontVariant:['tabular-nums'],letterSpacing:-.6},v5SessionAction:{flexDirection:'row',justifyContent:'space-between',gap:10,alignSelf:'flex-start',borderRadius:8},
+ v5Balance:{backgroundColor:'#142129',borderWidth:1,borderColor:'#354B43',borderRadius:16,padding:19,gap:11},v5BalanceValue:{color:'#F5F5EF',fontSize:36,lineHeight:40,letterSpacing:-1.6,fontWeight:'700',fontVariant:['tabular-nums']},v5BalanceMetrics:{flexDirection:'row',flexWrap:'wrap',gap:13},
 
  panel:{backgroundColor:palette.paper,borderColor:palette.line,borderWidth:1,borderRadius:14,padding:19,gap:12},
  kicker:{fontSize:11,fontWeight:'800',letterSpacing:1.4,color:palette.muted},

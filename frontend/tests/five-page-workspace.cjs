@@ -65,7 +65,36 @@ const failures=[];const metrics=[];
     const issues=[];
     if(brightSurfaces.length)issues.push('Retired electric blue surface '+brightSurfaces.slice(0,5).join(', '));
     if(m.theme!==theme||!m.layer)issues.push('appearance/layer missing');
-    if(m.scroll>width+4||m.bodyScroll>width+4)issues.push('document overflow '+m.scroll+'/'+m.bodyScroll);
+    if(m.scroll>width+4||m.bodyScroll>width+4){
+     const overflow=await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(el=>{
+      const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+      return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&(r.right>innerWidth+4||r.left< -4||el.scrollWidth>el.clientWidth+4)&&!el.closest('svg,[aria-hidden="true"]');
+     }).slice(0,20).map(el=>({element:el.tagName,cls:typeof el.className==='string'?el.className.slice(0,90):'',right:Math.round(el.getBoundingClientRect().right),width:el.clientWidth,scroll:el.scrollWidth})));
+     issues.push('document overflow '+m.scroll+'/'+m.bodyScroll+' '+JSON.stringify(overflow));
+    }
+    if((name==='home'||name==='games')&&role==='host'&&width<=800){
+     const headingAction=await page.locator(marker).locator('[data-pkr-workspace-heading]').first().evaluate(el=>{
+      const a=el.querySelector('.head-actions [data-pkr-workspace-action="primary"]');
+      if(!a)return null;
+      const r=a.getBoundingClientRect(),h=el.getBoundingClientRect(),copy=el.firstElementChild.getBoundingClientRect();
+      return {width:r.width,height:r.height,inside:r.left>=h.left-1&&r.right<=h.right+1&&r.top>=h.top-1&&r.bottom<=h.bottom+1,
+       separate:r.left>=copy.right-1,contentFits:a.scrollWidth<=a.clientWidth+2};
+     });
+     if(!headingAction||headingAction.width<115.5||headingAction.height<44||headingAction.height>60||!headingAction.inside||!headingAction.separate||!headingAction.contentFits)
+      issues.push('Host heading action must fit its own touchable 116px slot '+JSON.stringify(headingAction));
+    }
+    if(name==='home'&&width<=800){
+     const queue=await page.locator(marker).locator('.queue').evaluate(el=>{
+      const q=el.getBoundingClientRect();
+      return {width:q.width,rows:[...el.querySelectorAll('.queue-row')].map(row=>{
+       const r=row.getBoundingClientRect(),copy=row.children[1],c=copy.getBoundingClientRect(),arrow=row.lastElementChild.getBoundingClientRect();
+       return {top:r.top,bottom:r.bottom,width:r.width,height:r.height,inside:r.left>=q.left-1&&r.right<=q.right+1,
+        copyFits:copy.scrollWidth<=copy.clientWidth+2&&c.left>=r.left&&c.right<=arrow.left+1&&c.bottom<=r.bottom+1};
+      })};
+     });
+     if(queue.rows.some((r,i)=>!r.inside||!r.copyFits||r.height<44||Math.abs(r.width-queue.width)>3||(i>0&&r.top<queue.rows[i-1].bottom+3)))
+      issues.push('Mobile attention cards must be full width, stacked, readable and non-overlapping '+JSON.stringify(queue));
+    }
     if(!m.root||!m.shell)issues.push('page shell missing');
     else{const workspace=m.root;const inset=name==='home'?m.shell:workspace;if(inset.left<m.side-3||inset.right>width+3)issues.push('sidebar/viewport overlap '+JSON.stringify({inset,sidebar:m.side}));const target=Math.min(width-m.side,1420);if(workspace.width<target*.95)issues.push('workspace too narrow '+Math.round(workspace.width));if(m.shell.width<target*.85)issues.push('shell too narrow '+Math.round(m.shell.width)+'/'+target);}
     // The Players directory is intentionally a flush editorial heading, not
@@ -95,7 +124,7 @@ const failures=[];const metrics=[];
     if(!m.brandLoaded||!m.brandRatio||Math.abs(m.brand.width/m.brand.height-m.brandRatio)>.16)issues.push('Original wordmark missing or distorted '+JSON.stringify({box:m.brand,intrinsicRatio:m.brandRatio,loaded:m.brandLoaded}));
     if(errors.length)issues.push('page error '+errors.slice(0,1).join());
     if(issues.length){failures.push({label,issues});console.log('FAIL '+label+': '+issues.join('; '));}else console.log('PASS '+label+' root '+Math.round(m.root.width)+'px'+(m.hero?' hero '+m.hero.heading+' '+m.hero.bg:'')+' tabs '+m.tabs.length);
-    if(role==='host'&&[390,1440].includes(width)&&name!=='ledger')await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'}).catch(()=>{});
+    if((role==='host'&&[320,390,1440].includes(width)&&name!=='ledger')||issues.length)await page.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'}).catch(()=>{});
    }catch(e){failures.push({label,issues:[e.message.slice(0,280)]});console.log('FAIL '+label+' '+e.message.slice(0,250))}
    finally{await page.close()}
   }

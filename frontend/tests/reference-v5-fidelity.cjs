@@ -48,9 +48,9 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
     assert.equal(await home.locator('.v5-summary-strip>button').count(),4,'Both role summaries retain four real record actions');
     assert.equal(await page.locator('nav[aria-label="Host workspace shortcuts"]:visible').count(),0,'Legacy host shortcuts belong in full overview');
    }
-   const heroPaint=await home.locator('.v5-hero').evaluate(el=>{const probe=document.createElement('span');probe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%)';document.body.appendChild(probe);const actual=getComputedStyle(el).backgroundImage,expected=getComputedStyle(probe).backgroundImage;probe.remove();return {actual,expected}});
+   const heroPaint=await home.locator('.v5-hero').evaluate(el=>{const probe=document.createElement('span');probe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#21493f 0%,#172e31 38%,#142129 72%,#101923 100%)';document.body.appendChild(probe);const actual=getComputedStyle(el).backgroundImage,expected=getComputedStyle(probe).backgroundImage;probe.remove();return {actual,expected}});
    assert(heroPaint.expected.startsWith('radial-gradient('),'Approved reference gradient must parse');
-   assert.equal(heroPaint.actual,heroPaint.expected,'Reference Home hero paint '+JSON.stringify(heroPaint));
+   assert.equal(heroPaint.actual,heroPaint.expected,'Refined Power Play Home hero paint '+JSON.stringify(heroPaint));
    if(role==='host')assert.equal(await home.locator('.v5-summary-strip>button').count(),4);
    await page.getByRole('region',{name:'My invitations and guest games'}).waitFor();
    assert((await box('.pkr-home-invitation-inbox')).y>=(await box('.v5-home-grid')).y+(await box('.v5-home-grid')).height-2,'Invitation inbox must not displace the approved Home hero');
