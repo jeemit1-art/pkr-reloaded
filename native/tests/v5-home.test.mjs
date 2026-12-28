@@ -48,7 +48,9 @@ test('native reference workspaces keep real controls, sections, and Brisbane cal
 test('native profile binds reference sections to verified player records and restricts settlements to own identity',()=>{
  const src=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8'),profile=fs.readFileSync(new URL('../src/MemberCard.tsx',import.meta.url),'utf8');
  for(const marker of ['testID="v5-native-profile"','label="Player profile sections"',"label:'Overview'","label:'Game history'","label:'Financials'","label:'Settlements'",'identity.viewerId===memberId','personalResult(r.value,roomId,game.id,selection.refs.get(game.id))','verifyDetail(d,roomId,detailId)','sumRecords','Monthly statement','Back to Players','Back to Results'])assert(src.includes(marker),marker);
- assert(profile.includes('viewerId:viewer')&&profile.includes('sameProfile(saved,current)')&&profile.includes('putProfile(room.id,draft)'));
+ assert(profile.includes('viewerId:viewer')&&profile.includes('sameProfile(saved,current)'));
+ assert(profile.includes('cleanProfile(draft,member.id,manager)')&&profile.includes('putProfile(room.id,next)')&&profile.includes('sameProfileFields(next,reply.profile)')&&profile.includes('sameProfileFields(next,current)')&&profile.includes('current.updated_at<=saved.updated_at'));
+ assert(profile.indexOf('cleanProfile(draft,member.id,manager)')<profile.indexOf('putProfile(room.id,next)'),'Save must use reviewed, normalised profile values');
  const review=fs.readFileSync(new URL('../src/TournamentWorkspace.tsx',import.meta.url),'utf8'),clock=fs.readFileSync(new URL('../src/OfflineClock.tsx',import.meta.url),'utf8');
  assert(review.includes('testID="v5-native-tournament-review"')&&review.includes('verifyTournamentReview')&&review.includes('finaliseReviewed'));
  assert(clock.includes('testID="v5-native-tournament-clock"')&&clock.includes('stamp(p.remaining)')&&clock.includes('assertIndependentWritable'));
