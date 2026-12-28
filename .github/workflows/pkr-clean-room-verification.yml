@@ -42,19 +42,33 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:3000 >/dev/null
-          node tests/browser.cjs
-          node tests/browser-actions.cjs
-          node tests/browser-schedule.cjs
-          node tests/browser-invitations.cjs
-          node tests/browser-entry.cjs
-          node tests/browser-reports.cjs
-          node tests/browser-player-admin.cjs
-          node tests/browser-host-tools.cjs
-          node tests/browser-payment-tools.cjs
-          node tests/browser-account.cjs
-          node tests/browser-pregame.cjs
-          node tests/browser-notifications.cjs
-          node tests/browser-phone-recovery.cjs
+          failures=0
+          for suite in \
+            tests/browser.cjs \
+            tests/browser-actions.cjs \
+            tests/browser-schedule.cjs \
+            tests/browser-invitations.cjs \
+            tests/browser-entry.cjs \
+            tests/browser-reports.cjs \
+            tests/browser-player-admin.cjs \
+            tests/browser-host-tools.cjs \
+            tests/browser-payment-tools.cjs \
+            tests/browser-account.cjs \
+            tests/browser-pregame.cjs \
+            tests/browser-notifications.cjs \
+            tests/browser-phone-recovery.cjs
+          do
+            echo "::group::Browser suite: $suite"
+            if node "$suite"; then
+              echo "PASS suite: $suite"
+            else
+              failures=$((failures+1))
+              echo "::error title=Browser suite failed::$suite"
+            fi
+            echo "::endgroup::"
+          done
+          echo "Failed browser suites: $failures"
+          test "$failures" -eq 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
