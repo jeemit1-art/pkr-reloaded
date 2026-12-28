@@ -1,0 +1,29 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..');
+const layout=fs.readFileSync(path.join(root,'app/layout.tsx'),'utf8'),css=fs.readFileSync(path.join(root,'app/workspace.css'),'utf8'),workspace=fs.readFileSync(path.join(root,'app/workspace.tsx'),'utf8');
+assert.deepEqual([...layout.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)].map(m=>m[1]),['./workspace.css']);
+require('node:child_process').execFileSync(process.execPath,[path.join(root,'scripts/reference-css.cjs'),'--check'],{stdio:'inherit'});
+assert(!/@import\b/.test(css));
+for(const value of ['--bg:#0b0f17','--panel:#141d2a','--bg:#f4f6f8','grid-template-columns:222px minmax(0,1fr)','grid-template-rows:64px minmax(0,1fr)','max-width:1240px','min-height:266px','min-height:236px','@container pkr (max-width:820px)'])assert(css.includes(value),value);
+const cleanFiles=fs.readdirSync(path.join(root,'app'),{recursive:true}).filter(p=>/\.tsx?$/.test(p));
+const allowed=['@domain/api','@domain/game-status','@domain/room-payment-schedule','@domain/payment-overview','@domain/game-hub','@domain/smart-host','@domain/invitation-api','@domain/invitation-qr','@domain/historical-review','@domain/whatsapp-sharing','@domain/billing-journey'];
+for(const name of cleanFiles){const source=fs.readFileSync(path.join(root,'app',name),'utf8');for(const importPath of [...source.matchAll(/from ['"](@domain\/[^'"]+)['"]/g)].map(m=>m[1]))assert(allowed.includes(importPath),importPath);assert(!/from ['"].*(components\/|pkr-v5|legacy|@\/)/.test(source),name);if(name!=='layout.tsx')assert(!/import\s+['"][^'"]+\.css['"]/.test(source),name)}
+for(const value of ['.payment-summary{display:grid;grid-template-columns:1fr 1fr','.segment{display:inline-flex','.payment-row{gap:9px}','.account-grid{display:grid;grid-template-columns:220px minmax(0,1fr)','.tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))','.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))'])assert(css.includes(value),value);
+console.log('PASS clean design boundary, exact reference dimensions and shared domain allowlist');
+
+// The hashes are of the actual approved HTML SVG functions with only generated
+// IDs and embedded role/label/class attributes normalised for standalone files.
+const sha=name=>require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root,'public',name))).digest('hex');
+assert.equal(sha('brand.svg'),'6ea2a5fcfb8053da16da28c9f65b84008918f39c3a76b24c4c7dcdd6e0eccbe4');
+assert.equal(sha('reference-table.svg'),'5f2cfa1e33db27dd94fbbaffd7d17b6ed39d50a480456800e3c8fa2317e8f393');
+assert(workspace.includes("import {referenceTableSvg} from './reference-table-svg'"));
+assert(workspace.includes('dangerouslySetInnerHTML={{__html:referenceTableSvg}}'));
+assert(!workspace.includes('src="/reference-table.svg"'));
+const svgSource=fs.readFileSync(path.join(root,'public/reference-table.svg'),'utf8');
+const artModule=fs.readFileSync(path.join(root,'app/reference-table-svg.ts'),'utf8');
+assert.equal(artModule,'// Generated only from the SHA-256 verified approved artwork.\nexport const referenceTableSvg = '+JSON.stringify(svgSource)+';\n');
+for(const rule of ['.bottom .nav-btn[aria-current=page]{background:transparent}','.segment[aria-label="Payment scope"],.segment[aria-label="Results period"]{justify-self:stretch;width:100%}','.hero .table-art>svg{display:block;width:100%;height:100%}'])assert(css.includes(rule),rule);
+const avatar=fs.readFileSync(path.join(root,'app/workspace-avatar.tsx'),'utf8');assert(avatar.includes('key={src}')&&avatar.includes("state==='loaded'?'hidden':'visible'")&&avatar.includes("setState('failed')"));
+console.log('PASS approved standalone artwork and avatar fallback contract');
+
+assert(css.includes('html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparent;color:#496a16}'),'Light mobile selection must override desktop specificity');

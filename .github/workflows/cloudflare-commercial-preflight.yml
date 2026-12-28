@@ -2,11 +2,7 @@ name: PKR Cloudflare coordinated release preflight (offline)
 on:
   push:
     branches: [development/pkr-cloudflare-commercial-preflight-20261227]
-    paths:
-      - 'worker/scripts/check-cloudflare-commercial-staging.py'
-      - 'worker/scripts/check-commercial-release.py'
-      - 'worker/scripts/test-commercial-release.py'
-      - '.github/workflows/cloudflare-commercial-preflight.yml'
+    # Recheck every exact development head, including a release-base sync.
   pull_request:
     branches: [main, release/pkr-store-beta-preflight-20261211]
     paths:
@@ -14,6 +10,12 @@ on:
       - 'worker/scripts/check-commercial-release.py'
       - 'worker/scripts/test-commercial-release.py'
       - '.github/workflows/cloudflare-commercial-preflight.yml'
+      - '.github/pkr-branded-frontend-update.json'
+      - 'frontend/scripts/publish-branded-stage.py'
+      - 'frontend/scripts/publish-cloudflare-stage.py'
+      - 'frontend/scripts/prepare-cloudflare-stage-request.py'
+      - 'worker/scripts/deploy-offline-staging.py'
+      - 'worker/scripts/deploy-settlement-v2-production.py'
 permissions:
   contents: read
 jobs:

@@ -469,3 +469,24 @@ export const getHostPlanning=(roomId:string,kind:'templates'|'chips')=>raw<HostP
 export const saveHostPlanning=(roomId:string,kind:'templates'|'chips',expected_revision:number,data:unknown)=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind,{method:'PUT',body:{expected_revision,data},retry:false});
 
 export const setRsvpPolicy=(gameId:string,policy:RsvpPlanningPolicy)=>raw<{ok:boolean;planning:RsvpPlanning}>('/games/'+encodeURIComponent(gameId)+'/rsvp-policy',{method:'PUT',body:policy,retry:false});
+
+// Isolated native pre-game desk only. Existing gameplay API exports above
+// remain unchanged. These writes are never automatically retried.
+export const getNativePreGame=(id:string)=>raw<import('./native-pregame-records').PreGameDetail>(gamePath(id));
+export const editNativePreGame=(id:string,body:Partial<import('./native-pregame-records').SessionEdit>)=>raw<import('./native-pregame-records').PreGameDetail>(gamePath(id),{method:'PUT',body,retry:false});
+export const saveNativePreGameChoices=(id:string,body:import('./native-pregame-records').Choices)=>raw<import('./native-pregame-records').Choices&{ok:boolean}>(gamePath(id)+'/rsvp-arrivals',{method:'PUT',body,retry:false});
+
+// Historical review/import only: explicit host authority, no financial
+// transfer creation, no automatic replay of a POST.
+export const getNativeHistoricalDetail=(gameId:string)=>raw<import('./native-history').HistoryDetail>(gamePath(gameId));
+export const getNativeHistory=(roomId:string)=>raw<import('./native-history').HistoryGame[]>('/events/'+encodeURIComponent(roomId)+'/history');
+export const previewNativeHistory=(roomId:string,session:import('./native-history').HistoricalInput)=>raw<import('./native-history').HistoricalPreview>('/events/'+encodeURIComponent(roomId)+'/historical-imports/preview',{method:'POST',body:session,retry:false});
+export const importNativeHistory=(roomId:string,session:import('./native-history').HistoricalInput,preview_hash:string)=>raw<{ok:boolean;game_id:string;already_imported:boolean}>('/events/'+encodeURIComponent(roomId)+'/historical-imports',{method:'POST',body:{session,preview_hash,confirm:'IMPORT_REVIEWED_HISTORY'},retry:false});
+
+export const nativePlayerNames=(room:string)=>raw<import('./native-player-admin').HistoryName[]>('/events/'+encodeURIComponent(room)+'/players');
+export const nativeHistoryLinks=(room:string)=>raw<{merges:import('./native-player-admin').HistoryLink[]}>('/events/'+encodeURIComponent(room)+'/players/merges');
+export const nativeHiddenNames=(room:string)=>raw<{hidden_names:string[]}>('/events/'+encodeURIComponent(room)+'/historical-player-visibility');
+export const nativeLinkHistories=(room:string,from:Leader,to:Leader)=>raw<{ok:boolean;merge:import('./native-player-admin').HistoryLink;leaders:Leader[]}>('/events/'+encodeURIComponent(room)+'/players/merge',{method:'POST',body:{from_user_id:from.user_id,to_user_id:to.user_id,from_games:from.games_played,to_games:to.games_played,from_net:from.total_net,to_net:to.total_net,confirm_same_person:true},retry:false});
+export const nativeUndoHistory=(room:string,from:string)=>raw<{ok:boolean;leaders:Leader[]}>('/events/'+encodeURIComponent(room)+'/players/merge/'+encodeURIComponent(from),{method:'DELETE',retry:false});
+export const nativeSetHistoryVisibility=(room:string,name:string,hidden:boolean)=>raw<{hidden_names:string[]}>('/events/'+encodeURIComponent(room)+'/historical-player-visibility',{method:'PUT',body:{name,hidden},retry:false});
+export const nativeRemoveMember=(room:string,member:string)=>raw<{ok:boolean}>('/events/'+encodeURIComponent(room)+'/members/'+encodeURIComponent(member),{method:'DELETE',retry:false});
