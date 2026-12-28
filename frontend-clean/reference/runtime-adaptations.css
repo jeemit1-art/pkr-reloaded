@@ -39,3 +39,9 @@ input.workspace-checkbox{width:22px;height:22px;min-width:22px;min-height:22px;a
 
 /* Calendar entries are now actual in-app buttons instead of legacy links. */
 .calendar .day button{color:var(--green);font-size:10px;overflow-wrap:anywhere;text-align:left;min-width:0;padding:4px 0}
+
+/* Runtime native dialog reproduces the approved preview overlay. */
+.schedule-dialog{margin:auto;color:var(--ink);width:min(calc(100% - 32px),520px)}
+.schedule-dialog::backdrop{background:#050a14aa;backdrop-filter:blur(4px)}
+.schedule-dialog summary{min-height:44px;padding:10px 0;cursor:pointer}
+@media(max-width:820px){.schedule-dialog{margin:auto auto 8px;width:calc(100% - 16px);max-height:calc(100dvh - 24px)}.schedule-dialog .input{font-size:16px}}

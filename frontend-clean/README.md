@@ -14,3 +14,6 @@ From frontend-clean, npm ci, npm test, npm run build. CI tests the actual render
 
 ### Game hub
 The reference five-tab hub now opens from Home, game rows and calendar. It uses saved session, attendance, ledger and role-restricted activity records. Host/co-host RSVP policy edits verify current access, session, policy and saved result. Unchanged live gameplay is an explicit handoff. Scheduling, invitation creation, direct RSVP/seat management, full player-history and audit drilldowns still require migration.
+
+### Schedule and templates
+The approved scheduling dialog now creates single and 2–4 weekly/fortnightly sessions with original entitlement checks, format, seats, optional password/notes, starting chips and RSVP settings. All returned session IDs and dates are verified against saved records and RSVP policy. Uncertain requests require a schedule review, never automatic retry. Template apply/save/remove and explicit cloud revision sync use existing scoped storage; no password or date is persisted in a template. Storage on a separate origin is not copied. Full tournament configuration, direct RSVP/seating and other advanced host tools remain outstanding.

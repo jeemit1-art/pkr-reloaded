@@ -44,6 +44,7 @@ jobs:
           curl -fsS http://127.0.0.1:3000 >/dev/null
           node tests/browser.cjs
           node tests/browser-actions.cjs
+          node tests/browser-schedule.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

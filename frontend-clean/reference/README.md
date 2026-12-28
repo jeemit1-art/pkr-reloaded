@@ -27,3 +27,5 @@ Payments: personal/club scope, tabs, verified summaries, filters, reconciliation
 Account: seven reference areas, desktop settings index, responsive settings panel, saved host dashboard preference, alert categories and quiet hours.
 Existing action handoffs, incomplete data and chart limitations are disclosed
 in the application. This batch is not a complete functional migration.
+
+Scheduling uses the reference .dialog, .dialog-head, .dialog-body, .form and .field structure. Real sessions require a Brisbane date/time and venue (the backend has no separate game title). Operational settings, explicit review and saved-record verification are required adaptations. Existing scoped template storage and revision-protected cloud sync use the shared parser. The approved stylesheet bytes remain unchanged.
