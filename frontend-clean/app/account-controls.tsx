@@ -3,6 +3,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {api,clearToken,hasAuthSession,hasApprovedDeviceCredential,rememberApprovedDevice,fmtDate,type User,type EventDetail} from '@domain/api';
 import {billingAccessLabel} from '@domain/billing-journey';
 import {MemberProfile} from './player-admin';
+import {releaseReviewPushBeforeLogout} from './push-connection';
 
 const staging='https://staging.mypkr.app';
 const codePattern=/^[A-HJ-NP-Z2-9]{16}$/;
@@ -34,6 +35,7 @@ export function DeviceSecurity({memberId}:{memberId:string}){
     if(!codePattern.test(r.code)||!whole(r.expires_in)||r.expires_in<1||r.expires_in>300)throw Error('The transfer code could not be verified.');
     await ownAccount(memberId);if(active.current){setCode({value:r.code,until:started+r.expires_in*1000});setRemaining(Math.max(0,Math.ceil((started+r.expires_in*1000-Date.now())/1000)))}
    }else{
+    await releaseReviewPushBeforeLogout(memberId);
     const ack=await api.auth.logout() as {ok?:boolean};
     if(!ack?.ok)throw Error('Server sign-out could not be confirmed.');
     // Existing shared helper also clears the local renewal credential and
