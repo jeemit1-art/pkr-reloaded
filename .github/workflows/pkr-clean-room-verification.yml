@@ -56,7 +56,8 @@ jobs:
             tests/browser-account.cjs \
             tests/browser-pregame.cjs \
             tests/browser-notifications.cjs \
-            tests/browser-phone-recovery.cjs
+            tests/browser-phone-recovery.cjs \
+            tests/browser-pwa.cjs
           do
             echo "::group::Browser suite: $suite"
             if node "$suite"; then
