@@ -2,6 +2,9 @@ import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import {isReferencePalette,referenceLayout} from './reference-presentation';
 import {MemberCard} from './MemberCard';
+import {checkedRoom,checkedProfiles} from './native-player-admin';
+import type {Profile} from './club-tools';
+import {profiles as readNativeProfiles} from './api';
 import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {V5NativeIcon} from './V5Home';
@@ -546,24 +549,26 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
 
  const [focus,setFocus]=useState(''),[leaderFocus,setLeaderFocus]=useState('');
  const [query,setQuery]=useState(''),[roleFilter,setRoleFilter]=useState<'all'|'admins'|'players'>('all'),[rankQuery,setRankQuery]=useState('');
+ const [directoryProfiles,setDirectoryProfiles]=useState<Profile[]>([]);
  const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const showPlayers=section!=='standings',showStandings=section!=='players';
  useEffect(()=>{
-  let active=true;setMembers(null);setLeaders(null);setError('');
-  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null)]).then(([r,ls])=>{
+  let active=true;setMembers(null);setLeaders(null);setDirectoryProfiles([]);setError('');
+  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null),showPlayers?getMe():Promise.resolve(null),showPlayers?readNativeProfiles(room.id).catch(()=>null):Promise.resolve(null)]).then(([r,ls,me,pr])=>{
    if(!active)return;
    if(showPlayers&&(!r||r.id!==room.id||!Array.isArray(r.members)))throw Error('Club member records could not be verified.');
    if(showStandings&&!Array.isArray(ls))throw Error('Club standings could not be verified.');
-   if(r)setMembers(r.members);
+   if(r&&me){const a=checkedRoom(r,me,room.id,viewer);setMembers(a.room.members);if(pr)setDirectoryProfiles(checkedProfiles(pr.profiles,viewer,false).map(p=>({...p,phone:null,private_notes:null,preferred_contact:'none'})))}
    if(ls)setLeaders(ls.filter(l=>!l.identity_review_required&&isCents(l.games_played)&&l.games_played>=0&&isCents(l.total_net)));
   }).catch(e=>{if(active)setError(errorText(e))});
   return()=>{active=false};
- },[room.id,refreshKey,reload,showPlayers,showStandings]);
- const visibleMembers=(members||[]).filter(m=>(!query.trim()||m.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost')));
+ },[room.id,viewer,refreshKey,reload,showPlayers,showStandings]);
+ const profileFor=(id:string)=>directoryProfiles.find(p=>p.profile_key==='member:'+id);
+ const visibleMembers=(members||[]).filter(m=>(!query.trim()||(m.name+' '+(profileFor(m.id)?.screen_name||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost')));
  const orderedLeaders=(leaders||[]).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name));
  const visibleLeaders=preview?orderedLeaders.slice(0,5):orderedLeaders.filter(l=>l.display_name.toLocaleLowerCase().includes(rankQuery.trim().toLocaleLowerCase()));
  const selectedMember=showPlayers?members?.find(m=>m.id===focus):undefined,selectedLeader=showStandings?leaders?.find(l=>l.user_id===leaderFocus):undefined;
- if(selectedMember)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Players</Text></Pressable><MemberCard key={room.id+':'+selectedMember.id} member={selectedMember} room={room} viewer={viewer} refreshKey={refreshKey}/></View>;
+ if(selectedMember)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Players</Text></Pressable><MemberCard key={room.id+':'+selectedMember.id} member={selectedMember} room={room} viewer={viewer} refreshKey={refreshKey} onRosterChanged={()=>{setFocus('');setReload(x=>x+1)}}/></View>;
  if(selectedLeader)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setLeaderFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Results</Text></Pressable><ResultsWorkspace key={room.id+':'+selectedLeader.user_id} roomId={room.id} memberId={selectedLeader.user_id} refreshKey={refreshKey} player={selectedLeader.display_name} identity={{viewerId:viewer,club:room.name}}/></View>;
  return <>
   {showPlayers&&<View style={s.v5Section} testID="v5-native-directory">
@@ -572,7 +577,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
    <View style={s.wrap}>{(['all','admins','players'] as const).map(role=><Pressable key={role} accessibilityRole="button" accessibilityState={{selected:role===roleFilter}} onPress={()=>setRoleFilter(role)} style={[s.v5Segment,role===roleFilter&&s.v5SegmentSelected]}><Text style={[s.v5TabText,role===roleFilter&&s.v5TabTextSelected]}>{role==='all'?'All':role==='admins'?'Admins':'Players'}</Text></Pressable>)}</View>
    {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:<View style={s.v5List}>{visibleMembers.map(m=><View key={m.id}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.v5Row}>
-     <V5Avatar name={m.name} url={m.avatar_url}/><View style={s.grow}><Text style={s.rowTitle}>{m.name}</Text><Small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
+     <V5Avatar name={profileFor(m.id)?.screen_name||m.name} url={profileFor(m.id)?.avatar_data||(!profileFor(m.id)?.avatar_emoji?m.avatar_url:null)} emoji={profileFor(m.id)?.avatar_emoji}/><View style={s.grow}><Text style={s.rowTitle}>{profileFor(m.id)?.screen_name||m.name}</Text>{!!profileFor(m.id)?.screen_name&&profileFor(m.id)?.screen_name!==m.name&&<Small>{m.name}</Small>}<Small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
     </Pressable>
    </View>)}{!visibleMembers.length&&<Small>No members match this selection.</Small>}</View>}
   </View>}
