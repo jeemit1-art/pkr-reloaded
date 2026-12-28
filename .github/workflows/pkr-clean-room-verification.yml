@@ -54,6 +54,7 @@ jobs:
           node tests/browser-account.cjs
           node tests/browser-pregame.cjs
           node tests/browser-notifications.cjs
+          node tests/browser-phone-recovery.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
