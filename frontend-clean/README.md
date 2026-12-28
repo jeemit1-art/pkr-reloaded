@@ -70,3 +70,6 @@ Native historical reference storage now supports explicit device-only save, reop
 
 ### Native photo and document selection candidate
 A separate source overlay under `native-picker-candidate` implements the system photo picker, local bounded JPEG resize, profile draft preview and bounded CSV document selection. A read-only workflow resolves the Expo-compatible dependency candidate, validates and audits it, applies the overlay only to the temporary runner checkout and exports both platforms. The existing reviewed dependency lock remains untouched. This feature is **not active in the normal native build** until candidate evidence is independently reviewed and promoted. Physical device and permission acceptance remain outstanding.
+
+### Native picker candidate promoted to development
+The successful picker candidate's exact source overlay and byte-verified dependency lock are integrated into the normal native app. Native selection/crop/preview and local CSV review are now part of the development build. Independent release dependency review, platform binary permission inspection and physical iPhone/Android tests remain outstanding; store signing is explicitly blocked until these are recorded. No production or staging deployment.

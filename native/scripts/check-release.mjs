@@ -32,6 +32,9 @@ if(app.extra?.eas?.projectId&&app.extra.eas.projectId!==id)fail('EAS project ID 
 const lockPath=path.join(root,'package-lock.json');
 if(!fs.existsSync(lockPath))fail('Commit the reviewed native package-lock.json before store signing.');
 try{verifyAt(root);}catch(e){fail(e.message);}
+// Development verification is not independent store-release approval.
+const lockReview=JSON.parse(fs.readFileSync(path.join(root,'package-lock.review.json'),'utf8'));
+if(lockReview.reviewStatus==='development-verified-release-review-pending')fail('Independent native picker dependency review and physical-device permission acceptance must be recorded before store signing.');
 if(hasGitCheckout){
  try{
   const tracked=execFileSync('git',['ls-files','--error-unmatch','package-lock.json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();

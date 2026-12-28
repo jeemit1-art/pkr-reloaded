@@ -20,9 +20,18 @@ def extract_reviewed_lock(archive,review):
         raise ValueError("Reviewed archive digest mismatch")
     with zipfile.ZipFile(archive) as z:
         entries=z.infolist()
-        if len(entries)!=1 or entries[0].filename!="package-lock.json" or entries[0].is_dir() or entries[0].file_size!=review["lockBytes"]:
-            raise ValueError("Unexpected lock archive structure")
-        data=z.read(entries[0])
+        if review.get("archiveFormat")=="picker-candidate-bundle":
+            expected={"package-lock.json","package.json","lock-delta.json","candidate-evidence.json","config.json"}
+            if len(entries)!=len(expected) or {e.filename for e in entries}!=expected or any(e.is_dir() or e.file_size>1_000_000 for e in entries):
+                raise ValueError("Unexpected candidate archive structure")
+            lock_entry=next(e for e in entries if e.filename=="package-lock.json")
+        else:
+            if len(entries)!=1 or entries[0].filename!="package-lock.json":
+                raise ValueError("Unexpected lock archive structure")
+            lock_entry=entries[0]
+        if lock_entry.is_dir() or lock_entry.file_size!=review["lockBytes"]:
+            raise ValueError("Unexpected reviewed lock entry")
+        data=z.read(lock_entry)
     if len(data)!=review["lockBytes"] or digest(data)!=review["lockSha256"]:
         raise ValueError("Reviewed lock digest mismatch")
     return data

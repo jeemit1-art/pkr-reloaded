@@ -6,6 +6,7 @@ import {profiles,putProfile,getMe,getRoomDetail,nativeRemoveMember,type Room,typ
 import {avatars,sameProfile,type Profile} from './club-tools';
 import {checkedRoom,memberProfile,cleanProfile,sameProfileFields,checkRemoval} from './native-player-admin';
 import {ResultsWorkspace,Action} from './NativeWorkspace';
+import {pickProfileAvatar} from './native-source-pickers';
 
 export function MemberCard({room,member,viewer,refreshKey,detailsOnly=false,onRosterChanged}:{room:Room;member:RoomMember;viewer:string;refreshKey:number;detailsOnly?:boolean;onRosterChanged?:()=>void}){
  const {palette}=useTheme();
@@ -18,6 +19,19 @@ export function MemberCard({room,member,viewer,refreshKey,detailsOnly=false,onRo
  async function access(){const [r,me]=await Promise.all([getRoomDetail(room.id),getMe()]);const a=checkedRoom(r,me,room.id,viewer);if(!a.room.members.some(m=>m.id===member.id&&m.role===member.role)||a.manager!==manager)throw Error('Saved membership changed. Return to the player directory.');return a}
  async function read(){const a=await access(),list=await profiles(room.id);return memberProfile(list.profiles,viewer,a.manager,member.id)}
  async function remove(){if(!canRemove||!removing||!confirmed||lock.current)return;lock.current=true;setBusy(true);setNote('');try{const a=await access();checkRemoval(a.room,viewer,member);if(!live.current)return;const ack=await nativeRemoveMember(room.id,member.id);const [r,me]=await Promise.all([getRoomDetail(room.id),getMe()]);const after=checkedRoom(r,me,room.id,viewer);if(!ack.ok||after.role!=='host'||after.room.members.some(m=>m.id===member.id))throw Error('Membership removal was not verified.');if(live.current){setRemoved(true);setSaved(undefined);setDraft(undefined);setNote('Club membership removed and verified. Historical records remain unchanged. Separate guest access may need review.');onRosterChanged?.()}}catch(e){if(live.current){setSaved(undefined);setDraft(undefined);setNote((e instanceof Error?e.message:'Membership removal unverified.')+' Refresh the directory before retrying.')}}finally{lock.current=false;if(live.current){setBusy(false);setRemoving(false);setConfirmed(false)}}}
+ async function choosePhoto(){
+  if(!editable||!editing||!saved||!draft||lock.current||removed)return;
+  lock.current=true;setBusy(true);setNote('');
+  try{
+   await access();if(!live.current)return;
+   const avatar=await pickProfileAvatar();
+   if(!avatar||!live.current)return;
+   // The picker may remain open while membership or the saved profile changes.
+   const current=await read();if(!sameProfile(saved,current))throw Error('Saved profile changed while selecting the photo. Reload before editing.');
+   if(live.current){setDraft(d=>d?{...d,avatar_data:avatar,avatar_emoji:null}:d);setNote('Photo prepared locally. Review and save the club profile to apply it.')}
+  }catch(e){if(live.current)setNote(e instanceof Error?e.message:'Photo selection unavailable.')}
+  finally{lock.current=false;if(live.current)setBusy(false)}
+ }
  async function update(save:boolean){
   if(lock.current)return;
   lock.current=true;setBusy(true);setNote('');
@@ -54,7 +68,9 @@ export function MemberCard({room,member,viewer,refreshKey,detailsOnly=false,onRo
   {detailsOnly&&!editing&&saved&&<View style={{gap:12}}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>{saved.avatar_data?<Image source={{uri:saved.avatar_data}} style={{width:48,height:48,borderRadius:24}}/>:saved.avatar_emoji?<Text style={{fontSize:32}}>{saved.avatar_emoji}</Text>:null}<View style={{flex:1}}><Text style={{color:palette.ink,fontSize:16,fontWeight:'700'}}>{saved.screen_name||member.name}</Text><Text style={{color:palette.muted,fontSize:12}}>Screen name · {room.name}</Text></View></View><Text style={{color:palette.muted}}>Contact preference: {saved.preferred_contact==='none'?'None selected':saved.preferred_contact==='whatsapp'?'WhatsApp':saved.preferred_contact.toUpperCase()}</Text><Text style={{color:palette.muted}}>Your original linked player identity and game records are unchanged.</Text></View>}
   {editable&&saved&&draft&&!removing&&!removed&&(editing?<View style={{gap:10}}>
    {field('screen_name','Club screen name',40)}
-   <Text style={{color:palette.muted}}>Select a preset to replace your current avatar.</Text>
+   <Text style={{color:palette.muted}}>Choose a photo from this device or select a preset. Photos are reduced locally before an explicit profile save.</Text>
+   {!!draft.avatar_data&&<Image source={{uri:draft.avatar_data}} style={{width:88,height:88,borderRadius:44}} accessibilityLabel="Unsaved profile photo preview"/>}
+   <Action label="Choose profile photo" secondary disabled={busy} onPress={()=>void choosePhoto()}/>
    <View style={{flexDirection:'row',flexWrap:'wrap'}}>{avatars.map(a=><Pressable key={a} disabled={busy} accessibilityRole="button" accessibilityLabel={'Avatar '+a} accessibilityState={{selected:draft.avatar_emoji===a}} onPress={()=>setDraft({...draft,avatar_data:null,avatar_emoji:a})} style={{padding:10,backgroundColor:draft.avatar_emoji===a?palette.accent:palette.bg}}><Text style={{fontSize:23}}>{a}</Text></Pressable>)}</View>
    <Action label="Use default avatar" secondary disabled={busy} onPress={()=>setDraft({...draft,avatar_data:null,avatar_emoji:null})}/>
    {field('phone','Mobile · visible to this member and club managers',25)}

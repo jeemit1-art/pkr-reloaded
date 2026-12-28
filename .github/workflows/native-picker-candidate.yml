@@ -1,14 +1,13 @@
 name: PKR native picker dependency candidate (no release)
 on:
-  push:
-    branches: ['development/pkr-clean-room-rebuild-20261228']
-    paths:
-      - 'native-picker-candidate/**'
-      - '.github/workflows/native-picker-candidate.yml'
+  # Integrated pickers now use native-check.yml.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   candidate:
+    # Only the exact original candidate checkout may re-run this workflow.
+    if: github.sha == '8471db048e47080c6ebe43c390bedfe291902083'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

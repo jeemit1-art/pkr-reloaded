@@ -2,13 +2,32 @@
   "schema": 1,
   "repository": "jeemit1-art/pkr-reloaded",
   "repositoryId": 1172349094,
-  "runId": 51714615086,
-  "sourceSha": "bba92d288eaa0688b94f9a5eef46b7c82f056749",
-  "artifactId": 17820776252,
-  "artifactName": "pkr-native-reviewed-dependency-lock",
-  "archiveSha256": "4194575b741c6f29c9f13f58ab7e51eb0a31466d8bbecb05ee28f0321f094cb1",
-  "lockSha256": "76c4d977687af2b76d152471642bad745d2b4b13e166dbd37aba52d97b23515d",
-  "lockGitBlob": "4ec5adf19204a7fe194807a35a04d0f1dd8fc31e",
-  "lockBytes": 251362,
-  "artifactExpiresAt": "2027-01-08T03:09:49Z"
+  "runId": 52230168897,
+  "sourceSha": "8471db048e47080c6ebe43c390bedfe291902083",
+  "artifactId": 18023567264,
+  "artifactName": "pkr-native-picker-unapproved-candidate",
+  "archiveSha256": "68213e499b24d587e279fc98529a155dcbc23b0b7b9b93ffd7a4a1e70033df16",
+  "archiveFormat": "picker-candidate-bundle",
+  "lockSha256": "2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed",
+  "lockGitBlob": "fe6e80828788f2018ebf595e668e6b3b6908222b",
+  "lockBytes": 253209,
+  "artifactExpiresAt": "2027-01-11T05:16:53Z",
+  "reviewStatus": "development-verified-release-review-pending",
+  "baseLockSha256": "76c4d977687af2b76d152471642bad745d2b4b13e166dbd37aba52d97b23515d",
+  "reviewEvidence": {
+    "candidateJob": 161515931201,
+    "deltaSha256": "3792a71f4993f0a31238b420f47f760f0334fa8f5622a72ce5c4f6b74d356e06",
+    "nativeTestsPassed": 171,
+    "highOrCriticalAuditFindings": 0,
+    "moderateAuditFindings": 3,
+    "addedPackages": {
+      "expo-document-picker": "58.0.5",
+      "expo-file-system": "58.0.18",
+      "expo-image-manipulator": "58.0.16",
+      "expo-image-picker": "58.0.10",
+      "expo-image-loader": "58.0.3"
+    },
+    "independentReleaseReview": false,
+    "physicalDeviceAcceptance": false
+  }
 }
