@@ -13,7 +13,7 @@ preview toolbar, phone frame, mock records or sample-save interactions.
 Runtime adaptations: full viewport height without preview toolbar; local Inter
 font asset; actual links and account photographs; accessible focus; native
 dialog instead of the example overlay; unavailable-chart/record states; calendar
-multi-event cells; long names; narrow-width controls. No historical styles or
+multi-event cells; long names; narrow-width controls and actual checkbox sizing. No historical styles or
 theme compilers are imported. The original preview data must never become real
 account data. Structural and computed-style checks are not pixel equality:
 authenticated screenshot review and native parity are mandatory before release.
@@ -23,7 +23,7 @@ Home: hero, attention, summary, two record lists and invitation inbox.
 Games: overview metrics, calendar, invitations, history and hosting tools.
 Players: Directory, Invitations, Approvals, player details.
 Results: Overview, Standings, Game records; period selector, summary and chart.
-Payments: personal/club scope, tabs, verified summaries, filters, reconciliation.
-Account: seven reference areas, desktop settings index, responsive settings panel.
+Payments: personal/club scope, tabs, verified summaries, filters, reconciliation, authorised individual confirmations and host status corrections.
+Account: seven reference areas, desktop settings index, responsive settings panel, saved host dashboard preference, alert categories and quiet hours.
 Existing action handoffs, incomplete data and chart limitations are disclosed
 in the application. This batch is not a complete functional migration.

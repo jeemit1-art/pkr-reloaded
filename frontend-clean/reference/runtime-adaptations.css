@@ -33,3 +33,6 @@ a:focus-visible{outline:2px solid #8dbb34;outline-offset:3px}
 @container pkr (max-width:820px){.chart-unavailable{min-height:160px}.calendar .day,.calendar .blank{min-height:45px;padding:4px}}
 /* A non-preview application must retain touch targets even at 320px. */
 @container pkr (max-width:360px){.payment-row .amount{font-size:14px}.payment-row>.tile-icon{width:30px;height:30px}.payment-row{gap:6px}}
+
+/* Runtime forms: reference input rules are for full-width text fields. Native checkboxes keep their actual control size. */
+input.workspace-checkbox{width:22px;height:22px;min-width:22px;min-height:22px;accent-color:var(--accent);flex:none;cursor:pointer;padding:0}
