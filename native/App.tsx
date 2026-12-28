@@ -2,7 +2,8 @@ import {OfflineTable,clearOffline} from './src/OfflineTable';
 import {OfflineRead} from './src/api';
 import {ThemeProvider,Wordmark,Hero,AppearanceControl} from './src/theme';
 import V5Home,{V5NativeIcon} from './src/V5Home';
-import {useTheme,useThemeStyles} from './src/theme';
+import {useTheme,useThemeStyles,ReferencePresentation} from './src/theme';
+import {keepOriginalPresentation,presentationPalette,referenceLayout} from './src/reference-presentation';
 import type {Palette} from './src/theme-tokens';
 import {attendance} from './src/club-tools';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
@@ -68,7 +69,7 @@ function Row({label,value}:{label:string;value:string}){
 }
 export default function App(){return <ThemeProvider><Workspace/></ThemeProvider>}
 function Workspace(){
- const {s,palette}=useThemeStyles(styles);const {mode,preference,choose:chooseAppearance,ready:appearanceReady,storageError:appearanceStorageError}=useTheme();
+ const {mode,preference,choose:chooseAppearance,ready:appearanceReady,storageError:appearanceStorageError}=useTheme();
 
  const [lost,setLost]=useState(false);
  const [membership,setMembership]=useState<Membership|null>(null),[membershipVerified,setMembershipVerified]=useState(false),[membershipChecking,setMembershipChecking]=useState(false);
@@ -138,9 +139,12 @@ function Workspace(){
   catch(e){if(clubLayoutScope.current===scope){setClubLayoutError(errorText(e));setClubLayout(null)}}finally{clubLayoutLock.current=false;setLayoutBusy(false)}
  }
 
- const wide=!!account&&rooms.length>0&&windowWidth>800;
- const sideWidth=windowWidth>=1600?238:windowWidth>1100?218:190;
  const isHost=room?.role==='host',canManage=isHost||room?.role==='cohost';
+ const originalPresentation=keepOriginalPresentation(lost,screen,gameView,canManage),layout=referenceLayout(windowWidth);
+ const palette=presentationPalette(mode,!originalPresentation);
+ const s=useMemo(()=>originalPresentation?styles(palette):referenceShellStyles(palette,windowWidth),[palette,windowWidth,originalPresentation]);
+ const wide=!!account&&rooms.length>0&&(originalPresentation?windowWidth>800:windowWidth>820);
+ const sideWidth=originalPresentation?(windowWidth>=1600?238:windowWidth>1100?218:190):layout.sidebar;
  const currentSnapshot=snapshot.key===scope?snapshot:emptySnapshot;
  const requestedGame=selectionScope.current===scope?gameSelection:'';
  const requestedResult=selectionScope.current===scope?resultSelection:'';
@@ -379,18 +383,18 @@ function Workspace(){
  }
  function selectRoom(id:string){if(actionLock.current||id===selected)return;roomRequest.current++;setSelected(id);setScreen('home');selectionScope.current='';setGameSelection('');setResultSelection('');setScheduleRequested(false);setGameView('sessions');setPeopleView('directory');setResultView('overview');setPaymentScope('club-records');setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  const navigationItems=<>{tabs.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:screen===t.id,disabled:busy}} disabled={busy} accessibilityLabel={t.label} onPress={()=>{if(t.id==='games'&&screen!=='games')goGames();else if(t.id==='results')goResults();else if(t.id==='players')goPeople();else {setScreen(t.id);setMessage('')}}} style={[wide?s.sideNavItem:s.navItem,screen===t.id?(wide?s.sideNavSelected:s.navSelected):null]}>{screen===t.id&&<View style={wide?s.sideNavIndicator:s.navIndicator}/>}<V5NativeIcon name={t.glyph} size={21} colour={screen===t.id?palette.selectedInk:palette.chromeMuted}/><Text style={[wide?s.sideNavLabel:s.navLabel,screen===t.id?s.navTextSelected:null]}>{t.label}{t.id==='players'&&isHost&&!roomError&&!currentSnapshot.requestError&&currentSnapshot.requests.length?' · '+currentSnapshot.requests.length:''}</Text></Pressable>)}</>;
- return <SafeAreaView style={s.page}>
+ return <ReferencePresentation enabled={!originalPresentation}><SafeAreaView style={s.page}>
   <StatusBar barStyle={mode==='light'?'dark-content':'light-content'}/>
   <View style={s.nativeShell}>
-   {wide&&<View testID="v5-native-sidebar" style={[s.sidebar,{width:sideWidth,paddingHorizontal:windowWidth<=1100?13:18}]}><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.sidebarContent}>
-    <Pressable accessibilityRole="button" accessibilityLabel="PKR Home" disabled={busy} onPress={()=>{setScreen('home');setMessage('')}}><Wordmark width={105}/></Pressable>
+   {wide&&<View testID="v5-native-sidebar" style={[s.sidebar,{width:sideWidth,paddingHorizontal:originalPresentation?(windowWidth<=1100?13:18):14}]}><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.sidebarContent}>
+    <Pressable accessibilityRole="button" accessibilityLabel="PKR Home" disabled={busy} onPress={()=>{setScreen('home');setMessage('')}}><Wordmark width={originalPresentation?105:layout.brandWidth}/></Pressable>
     <View style={s.sidebarClub}><View style={s.sidebarClubIcon}><V5NativeIcon name="cards" size={19} colour="#C7FF3A"/></View><View style={s.sidebarClubCopy}><Text style={s.sidebarClubName}>{room?.name||'Private club'}</Text><Text style={s.sidebarCaption}>{room?.role==='host'?'Host':room?.role==='cohost'?'Co-host':'Player'}</Text></View></View>
     {rooms.length>1&&<View style={{gap:5}}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy} onPress={()=>selectRoom(r.id)}/>)}</View>}
     <View style={s.sidebarNavigation}><Text style={s.sidebarLabel}>WORKSPACE</Text>{navigationItems}</View>
     <View style={s.sidebarFoot}><Pressable accessibilityRole="button" onPress={()=>openAccount()} disabled={busy} style={s.sideNavItem}><V5NativeIcon name="settings" size={19}/><Text style={s.sideNavLabel}>Account &amp; settings</Text></Pressable><Text style={s.sidebarCaption}>PKR · Private club management</Text></View>
    </ScrollView></View>}
    <View style={s.nativeMain}>
-  <View style={[s.header,wide&&s.headerWide]}>{wide?<Text numberOfLines={1} style={[s.headerClub,s.headerBreadcrumb]}>{room?.name||'Private club'} › {showAccount?'Account':tabs.find(t=>t.id===screen)?.label||'Home'}</Text>:<><Pressable accessibilityRole="button" accessibilityLabel="PKR Home" disabled={busy} onPress={()=>{setScreen('home');setMessage('')}}><Wordmark width={78}/></Pressable>{!!account&&<Text style={s.headerClub} numberOfLines={1}>{room?.name||'Private club'}</Text>}</>}<View style={s.headerActions}>
+  <View style={[s.header,wide&&s.headerWide]}>{wide?<Text numberOfLines={1} style={[s.headerClub,s.headerBreadcrumb]}>{room?.name||'Private club'} › {showAccount?'Account':tabs.find(t=>t.id===screen)?.label||'Home'}</Text>:<><Pressable accessibilityRole="button" accessibilityLabel="PKR Home" disabled={busy} onPress={()=>{setScreen('home');setMessage('')}}><Wordmark width={originalPresentation?78:layout.brandWidth}/></Pressable>{!!account&&<Text style={s.headerClub} numberOfLines={1}>{room?.name||'Private club'}</Text>}</>}<View style={s.headerActions}>
    <Pressable accessibilityRole="button" accessibilityLabel={'Switch appearance, '+preference} onPress={()=>chooseAppearance(preference==='dark'?'light':preference==='light'?'system':'dark')} style={s.headerIcon}><V5NativeIcon name={mode==='dark'?'sun':'moon'} size={18}/></Pressable>
    {!!account&&<><Pressable accessibilityRole="button" accessibilityLabel="Notifications" disabled={busy} onPress={()=>openAccount('inbox')} style={s.headerIcon}><V5NativeIcon name="bell" size={18}/></Pressable>
    <Pressable accessibilityRole="button" accessibilityLabel="Account and notification settings" accessibilityState={{selected:screen==='account',disabled:busy}} disabled={busy} onPress={()=>openAccount()} style={s.headerIcon}><View style={s.headerAvatar}>{me?.avatar_url?<Image source={{uri:me.avatar_url}} style={{width:33,height:33}}/>:<Text style={s.headerAvatarText}>{(me?.name||'PKR').trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</Text>}</View></Pressable></>}
@@ -417,7 +421,7 @@ function Workspace(){
     {!!pendingInvite&&<NativePhoneInvitation key={pendingInvite} token={pendingInvite} onSignedIn={()=>void loadAccount()}/>}
     {!!message&&<Text accessibilityRole="alert" style={s.message}>{message}</Text>}
    </ScrollView>:
-   <ScrollView style={s.nativeScroll} contentContainerStyle={[s.body,wide&&{paddingHorizontal:windowWidth<=1100?24:35,paddingTop:windowWidth<=1100?28:34}]} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.accentOnSurface} refreshing={refreshing} onRefresh={refresh}/>}>
+   <ScrollView style={s.nativeScroll} contentContainerStyle={[s.body,wide&&originalPresentation&&{paddingHorizontal:windowWidth<=1100?24:35,paddingTop:windowWidth<=1100?28:34}]} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl tintColor={palette.accentOnSurface} refreshing={refreshing} onRefresh={refresh}/>}>
     {!showAccount&&screen!=='home'&&room&&<View style={s.v5PageHeading}><View style={s.accountIdentityCopy}><Text style={s.kicker}>{room.name.toUpperCase()}</Text><Text accessibilityRole="header" style={s.v5PageTitle}>{screen==='games'?'Games':screen==='players'?'Players':screen==='results'?'Results':'Payments'}</Text><Text style={s.accountCaption}>{screen==='games'?'Live tables, upcoming nights and saved games.':screen==='players'?'Your club members and their performance.':screen==='results'?'Club standings, performance and saved records.':'Balances, settlements and underlying records.'}</Text></View>{screen==='players'&&isHost&&peopleView==='directory'&&<Action label="Invite player" disabled={busy} onPress={()=>setPeopleView('invitations')}/>}</View>}
     {!wide&&rooms.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.roomTabs} contentContainerStyle={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={r.id===selected} disabled={busy} onPress={()=>selectRoom(r.id)}/>)}</ScrollView>}
     {!!me&&(inviteEnabled||pendingInvite)&&(screen==='home'||screen==='account'||screen==='players'||!room)&&!(screen==='home'&&room&&!pendingInvite)&&<NativeInvitationInbox key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{selectRoom(id);void loadAccount()}} onRefreshAccount={()=>void loadAccount()}/>}
@@ -429,7 +433,7 @@ function Workspace(){
       <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>(o.id!=='tools'||canManage)&&(o.id!=='history'||gameView==='history'))} disabled={busy} onChange={setGameView}/>
       {/* Keep the host session mounted during intra-Games navigation so drafts
           and live/offline controls are not reset by an RSVP/calendar tap. */}
-      <View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>
+      <ReferencePresentation enabled={false}><View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>
        {!!roomError&&<Text accessibilityRole="alert" style={s.message}>{roomError}</Text>}
        {canManage?<>{!loading&&!roomError&&(!game||game.status!=='active')&&<Panel title={game?'Prepare the next game':'Plan your first game'} kicker="GAME NIGHT">
         <Body>{game?savedDate(game.scheduled_at)+' · '+(game.location||'Venue to be confirmed'):'Schedule a session, invite members and organise seats in one place.'}</Body>
@@ -444,7 +448,7 @@ function Workspace(){
         {game?.status==='active'&&<><LiveWorkspace key={scope+':'+game.id} roomId={room.id} gameId={game.id} memberId={me.id} refreshKey={refreshKey}/><GamePlanningWorkspace key={'live-planning:'+scope+':'+game.id} gameId={game.id} status={game.status} memberId={me.id} manager={false} refreshKey={refreshKey}/></>}
        </>}
        {!loading&&!roomError&&(!game||game.status!=='active')&&<><V5SavedGameList title="Recent games" games={settled.slice(0,3)} disabled={busy} onSelect={goResults} empty="Completed games will appear here."/><Action label="View game history" secondary onPress={()=>setGameView('history')}/></>}
-      </View>
+      </View></ReferencePresentation>
       {gameView==='tools'&&canManage&&<><Panel title="Hosting tools" kicker="GAME PREPARATION">
        <Body>Organise the next session, review attendance and plan future dates.</Body>
        <Action label="Schedule a game" onPress={()=>goGames('sessions','',true)}/>
@@ -560,7 +564,7 @@ function Workspace(){
   {!wide&&!!account&&rooms.length>0&&<View style={s.bottomNav}>{navigationItems}</View>}
   </View>
  </View>
- </SafeAreaView>;
+ </SafeAreaView></ReferencePresentation>;
 }
 const styles=(palette:Palette)=>StyleSheet.create({
  nativeShell:{flex:1,flexDirection:'row',minWidth:0},nativeMain:{flex:1,minWidth:0},nativeScroll:{flex:1,backgroundColor:palette.bg},
@@ -626,3 +630,12 @@ const styles=(palette:Palette)=>StyleSheet.create({
  navGlyph:{fontSize:20,fontWeight:'800',color:palette.chromeMuted},navLabel:{fontSize:11,fontWeight:'700',color:palette.chromeMuted,textAlign:'center'},
  navTextSelected:{color:palette.selectedInk}
 });
+
+// Reference shell only. Original game/session shell styles above are unchanged.
+function referenceShellStyles(p:Palette,width:number){
+ const base=styles(p),l=referenceLayout(width);
+ return {...base,...StyleSheet.create({
+ sidebar:{...base.sidebar,paddingTop:23,paddingBottom:23},sidebarContent:{...base.sidebarContent,gap:22},sidebarNavigation:{...base.sidebarNavigation,gap:4},sideNavItem:{...base.sideNavItem,height:47,borderRadius:9,paddingHorizontal:11},sidebarClubIcon:{...base.sidebarClubIcon,width:34,height:34,backgroundColor:'#203e36'},sidebarClub:{...base.sidebarClub,borderRadius:11},headerWide:{...base.headerWide,minHeight:64,paddingHorizontal:25},header:{...base.header,minHeight:l.headerHeight,paddingHorizontal:l.headerPadding,backgroundColor:p.chrome,gap:l.mobile?5:12},headerIcon:{...base.headerIcon,width:44,minHeight:44},headerAvatar:{...base.headerAvatar,width:34,height:34,borderRadius:17,backgroundColor:'#2d465a'},headerActions:{...base.headerActions,gap:l.mobile?0:8},
+ body:{...base.body,width:'100%' as const,maxWidth:1240+2*l.contentPadding,alignSelf:'center' as const,paddingHorizontal:l.contentPadding,paddingTop:l.topPadding,paddingBottom:l.bottomPadding,gap:l.gap},v5PageTitle:{...base.v5PageTitle,fontSize:l.titleSize,lineHeight:Math.ceil(l.titleSize*1.12),letterSpacing:-l.titleSize*.045},headline:{...base.headline,fontSize:l.titleSize,lineHeight:Math.ceil(l.titleSize*1.12),fontWeight:'700' as const},accountCaption:{...base.accountCaption,fontSize:l.mobile?12:13},field:{...base.field,minHeight:44,borderColor:p.line,borderRadius:9},choice:{...base.choice,borderRadius:9},choiceSelected:{...base.choiceSelected,backgroundColor:p.selected,borderColor:p.line},choiceTextSelected:{...base.choiceTextSelected,color:p.selectedInk},bottomNav:{...base.bottomNav,minHeight:l.bottomHeight,paddingHorizontal:3,paddingVertical:3,gap:0},navItem:{...base.navItem,minHeight:52,borderRadius:8,gap:4},navLabel:{...base.navLabel,fontSize:10},navIndicator:{...base.navIndicator,backgroundColor:'transparent'},row:{...base.row,minHeight:l.rowHeight,gap:l.mobile?8:12}
+ })};
+}

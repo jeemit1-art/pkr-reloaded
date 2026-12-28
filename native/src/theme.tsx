@@ -2,6 +2,7 @@ import React,{createContext,useContext,useEffect,useMemo,useRef,useState} from '
 import {Image,Pressable,StyleSheet,Text,View,useColorScheme} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {brand,palettes,validAppearance,resolveAppearance,type Appearance,type Mode,type Palette} from './theme-tokens';
+import {presentationPalette} from './reference-presentation';
 const KEY='pkr_native_appearance_v1';
 type ContextValue={palette:Palette;mode:Mode;preference:Appearance;choose:(v:Appearance)=>void;ready:boolean;storageError:boolean};
 const ThemeContext=createContext<ContextValue>({palette:palettes.dark,mode:'dark',preference:'dark',choose:()=>{},ready:false,storageError:false});
@@ -17,6 +18,13 @@ export function ThemeProvider({children}:React.PropsWithChildren){
  return <ThemeContext.Provider value={{palette:palettes[mode],mode,preference,choose,ready,storageError}}>{children}</ThemeContext.Provider>;
 }
 export function useTheme(){return useContext(ThemeContext)}
+// This provider keeps its identity when the scope changes. No additional
+// appearance preference, component remount or game-state reset is introduced.
+export function ReferencePresentation({enabled,children}:React.PropsWithChildren<{enabled:boolean}>){
+ const inherited=useTheme();
+ const value=useMemo(()=>({...inherited,palette:presentationPalette(inherited.mode,enabled)}),[inherited,enabled]);
+ return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
 export function useThemeStyles<S>(factory:(p:Palette)=>S){const {palette}=useTheme();const s=useMemo(()=>factory(palette),[factory,palette]);return {palette,s}}
 export function Wordmark({width=136,alwaysDark=false}:{width?:number;alwaysDark?:boolean}){
  const {mode}=useTheme();

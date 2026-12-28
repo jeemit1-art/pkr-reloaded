@@ -1,0 +1,24 @@
+// Scope proof for this clean-room branch only. Never relax original gameplay checks.
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const base='4111aaca7962f6343fd4425c047fd60127b1ad53';
+const git=(args)=>execFileSync('git',args,{encoding:'utf8'});
+const changed=git(['diff','--name-only',base,'HEAD','--','native']).trim().split('\n').filter(Boolean);
+const allowed=new Set(['native/App.tsx','native/src/theme.tsx','native/src/theme-tokens.ts','native/src/reference-presentation.ts','native/src/V5Home.tsx','native/src/NativeWorkspace.tsx','native/src/NativeAccount.tsx','native/README.md','native/scripts/check-clean-native-boundary.mjs','native/tests/reference-presentation.test.mjs']);
+assert(changed.every(p=>allowed.has(p)),'Unexpected native runtime change: '+changed.filter(p=>!allowed.has(p)).join(', '));
+const before=git(['show',base+':native/App.tsx']),after=readFileSync('native/App.tsx','utf8');
+const begin="<View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>";
+const end="{gameView==='tools'&&canManage&&<>";
+function session(source){const i=source.indexOf(begin),j=source.indexOf(end,i);assert(i>=0&&j>i);return source.slice(i,j).replace('</ReferencePresentation>','').trim()}
+assert.equal(session(after),session(before),'Original mounted game/session contents changed');
+const originalStyle=before.slice(before.indexOf('const styles=(palette:Palette)=>StyleSheet.create({'));
+assert(after.includes(originalStyle.trim()),'Original shell style definition changed');
+const oldPalette=git(['show',base+':native/src/theme-tokens.ts']);
+const newPalette=readFileSync('native/src/theme-tokens.ts','utf8');
+assert.equal(newPalette.replace('// Structural type for the separate non-game reference palette; values above are unchanged.\nexport type Palette=Record<keyof typeof palettes[Mode],string>;','export type Palette=typeof palettes[Mode];'),oldPalette,'Original gameplay palette values changed');
+const original=git(['show',base+':native/src/NativeWorkspace.tsx']);
+const current=readFileSync('native/src/NativeWorkspace.tsx','utf8');
+const oldStyles=original.slice(original.indexOf('const styles=(palette:Palette)=>StyleSheet.create({')).trim();
+assert(current.includes(oldStyles.replace('const styles=','const originalStyles=')),'Original shared control styles changed');
+console.log('PASS protected native source allowlist, original session JSX, original palette and original shared styles');

@@ -1,5 +1,6 @@
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
+import {isReferencePalette,referenceLayout} from './reference-presentation';
 import {MemberCard} from './MemberCard';
 import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
@@ -17,7 +18,8 @@ import {nativePaymentRows,initialFilters,validDates,rowKey,isOpen,nativePlayerBa
 export function Panel({title,kicker,children}:React.PropsWithChildren<{title:string;kicker?:string}>){
  const {s,palette}=useThemeStyles(styles);
 
- return <View style={s.panel}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
+ const {width}=useWindowDimensions();
+ return <View style={[s.panel,isReferencePalette(palette)&&{padding:referenceLayout(width).panelPadding,borderRadius:13}]}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
 }
 export function Action({label,onPress,secondary=false,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){
  const {s,palette}=useThemeStyles(styles);
@@ -587,7 +589,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  </>;
 }
 
-const styles=(palette:Palette)=>StyleSheet.create({
+const originalStyles=(palette:Palette)=>StyleSheet.create({
  paymentFilters:{gap:9,minWidth:0},
  managerTransfer:{gap:6,paddingBottom:10,minWidth:0},managerPaidAction:{alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:10,borderRadius:8,borderWidth:1,borderColor:palette.line},
  performancePanel:{backgroundColor:palette.paper,borderColor:palette.line,borderWidth:1,borderRadius:14,padding:17,gap:12,minWidth:0},
@@ -654,3 +656,10 @@ const styles=(palette:Palette)=>StyleSheet.create({
  rank:{width:30,height:30,alignItems:'center',justifyContent:'center',borderRadius:9,backgroundColor:palette.bg},
  rankText:{color:palette.ink,fontWeight:'800',fontSize:13}
 });
+
+// Shared controls are also used by gameplay. Only change their appearance
+// when the enclosing scope explicitly selects the reference palette.
+const styles=(p:Palette)=>{
+ const base=originalStyles(p);if(!isReferencePalette(p))return base;
+ return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:13,padding:17},heading:{...base.heading,fontSize:18},action:{...base.action,borderRadius:9},actionText:{...base.actionText,fontSize:13},secondary:{...base.secondary,backgroundColor:p.raised},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:69},v5Tabs:{...base.v5Tabs,gap:12},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
+};

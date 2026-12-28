@@ -1,7 +1,7 @@
 name: PKR native TypeScript, records and bundle checks
 on:
   push:
-    branches: ['development/pkr-dev-*']
+    branches: ['development/pkr-dev-*', 'development/pkr-clean-room-rebuild-20261228']
     paths:
       - 'native/**'
       - 'worker/src/**'
@@ -37,6 +37,9 @@ jobs:
       - name: Test native records with fictional data (no API or credentials)
         working-directory: native
         run: npm test
+      - name: Prove protected native presentation boundary for clean-room branch
+        if: github.ref == 'refs/heads/development/pkr-clean-room-rebuild-20261228'
+        run: node native/scripts/check-clean-native-boundary.mjs
       - name: Verify committed reviewed native dependency lock
         working-directory: native
         run: bash scripts/prepare-reviewed-lock.sh

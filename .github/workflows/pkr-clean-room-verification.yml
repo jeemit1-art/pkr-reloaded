@@ -29,7 +29,9 @@ jobs:
           cache-dependency-path: frontend-clean/package-lock.json
       - name: Prove existing runtime and gameplay are untouched
         working-directory: .
-        run: git diff --exit-code 4111aaca7962f6343fd4425c047fd60127b1ad53 HEAD -- frontend native worker
+        run: |
+          git diff --exit-code 4111aaca7962f6343fd4425c047fd60127b1ad53 HEAD -- frontend worker
+          node native/scripts/check-clean-native-boundary.mjs
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
