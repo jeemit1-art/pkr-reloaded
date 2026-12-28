@@ -11,3 +11,7 @@ Owner direction, 28 December 2026: retain the approved Power Play identity and e
 ## Narrow mobile correction
 
 Review of the actual 390px installed dashboard screenshot showed the attention cards retaining three tablet grid tracks and overlapping copy. Set an explicit single track below 800px, constrain icon/copy/chevron within each full-width action, allow long labels to wrap, and constrain header and feature actions at 320px. Browser tests require the full row width, readable copy, non-overlapping bounds, and no page overflow in both appearance modes. Every visual suite now runs even if an earlier suite fails.
+
+## Empty Games heading correction
+
+The 110 responsive cases, all 12 reference journeys and both installed-session browser tests passed in 52201367361. The empty Games CTA was still 101px wide. Reserve a dedicated 116px action column in the narrow shared Home/Games header; allow the heading copy to wrap independently and keep the original 44–60px height and 116px minimum width assertion. Check both Home and Games header action geometry in the main responsive matrix, including the existing populated and separate empty-state tests. No unrelated app or live-game changes.

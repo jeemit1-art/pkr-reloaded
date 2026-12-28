@@ -72,6 +72,17 @@ const failures=[];const metrics=[];
      }).slice(0,20).map(el=>({element:el.tagName,cls:typeof el.className==='string'?el.className.slice(0,90):'',right:Math.round(el.getBoundingClientRect().right),width:el.clientWidth,scroll:el.scrollWidth})));
      issues.push('document overflow '+m.scroll+'/'+m.bodyScroll+' '+JSON.stringify(overflow));
     }
+    if((name==='home'||name==='games')&&role==='host'&&width<=800){
+     const headingAction=await page.locator(marker).locator('[data-pkr-workspace-heading]').first().evaluate(el=>{
+      const a=el.querySelector('.head-actions [data-pkr-workspace-action="primary"]');
+      if(!a)return null;
+      const r=a.getBoundingClientRect(),h=el.getBoundingClientRect(),copy=el.firstElementChild.getBoundingClientRect();
+      return {width:r.width,height:r.height,inside:r.left>=h.left-1&&r.right<=h.right+1&&r.top>=h.top-1&&r.bottom<=h.bottom+1,
+       separate:r.left>=copy.right-1,contentFits:a.scrollWidth<=a.clientWidth+2};
+     });
+     if(!headingAction||headingAction.width<115.5||headingAction.height<44||headingAction.height>60||!headingAction.inside||!headingAction.separate||!headingAction.contentFits)
+      issues.push('Host heading action must fit its own touchable 116px slot '+JSON.stringify(headingAction));
+    }
     if(name==='home'&&width<=800){
      const queue=await page.locator(marker).locator('.queue').evaluate(el=>{
       const q=el.getBoundingClientRect();
