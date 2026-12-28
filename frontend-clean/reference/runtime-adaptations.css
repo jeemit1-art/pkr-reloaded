@@ -105,6 +105,7 @@ input.workspace-checkbox{width:22px;height:22px;min-width:22px;min-height:22px;a
 /* Rendered acceptance corrections against the approved HTML, 390/768/1440 px.
    The bottom navigation shares the desktop button class for behaviour only. */
 .bottom .nav-btn[aria-current=page]{background:transparent}
+html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparent;color:#496a16}
 .segment[aria-label="Payment scope"],.segment[aria-label="Results period"]{justify-self:stretch;width:100%}
 .report-period{justify-items:stretch}
 .hero .table-art>svg{display:block;width:100%;height:100%}
