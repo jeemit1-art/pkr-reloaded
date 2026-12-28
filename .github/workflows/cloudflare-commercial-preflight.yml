@@ -4,11 +4,15 @@ on:
     branches: [development/pkr-cloudflare-commercial-preflight-20261227]
     paths:
       - 'worker/scripts/check-cloudflare-commercial-staging.py'
+      - 'worker/scripts/check-commercial-release.py'
+      - 'worker/scripts/test-commercial-release.py'
       - '.github/workflows/cloudflare-commercial-preflight.yml'
   pull_request:
     branches: [main, release/pkr-store-beta-preflight-20261211]
     paths:
       - 'worker/scripts/check-cloudflare-commercial-staging.py'
+      - 'worker/scripts/check-commercial-release.py'
+      - 'worker/scripts/test-commercial-release.py'
       - '.github/workflows/cloudflare-commercial-preflight.yml'
 permissions:
   contents: read
@@ -22,3 +26,5 @@ jobs:
           persist-credentials: false
       - name: Verify strict staging proof and fail-closed synthetic cases
         run: python3 worker/scripts/check-cloudflare-commercial-staging.py --self-test
+      - name: Verify existing production entry gate with fictional records only
+        run: python3 worker/scripts/test-commercial-release.py

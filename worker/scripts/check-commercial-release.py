@@ -9,6 +9,8 @@ import time
 
 STAGING="https://pkr-reloaded-worker-staging.jeemit1.workers.dev/health"
 PRODUCTION="https://pkr-reloaded-worker.jeemit1.workers.dev/health"
+STAGE_REF="refs/heads/release/pkr-store-beta-preflight-20261211"
+MAIN_REF="refs/heads/main"
 PILOT=("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")
 
 def require(value,message):
@@ -34,6 +36,8 @@ def verify_staging(data,accepted):
             "Staging is not serving the accepted exact commit")
     require(all(data.get("offline_pilot",{}).get(k) is True for k in PILOT),
             "Staging pilot capability checks are incomplete")
+    require(data.get("features",{}).get("new_paid_checkout_configured") is False,
+            "Staging must explicitly report new paid checkout held")
 
 def verify_production(data,expected):
     require(data.get("ok") is True and data.get("environment")=="production" and
@@ -44,6 +48,12 @@ def verify_production(data,expected):
     require(data.get("features",{}).get("new_paid_checkout_configured") is False,
             "New paid checkout must remain held during coordinated rollout")
 
+def verify_refs(git_fn,expected,accepted):
+    require(git_fn("ls-remote","origin",MAIN_REF).split()==[expected,MAIN_REF],
+            "A newer main head exists; do not release an outdated queue")
+    require(git_fn("ls-remote","origin",STAGE_REF).split()==[accepted,STAGE_REF],
+            "Accepted staging is not the current release branch head")
+
 def verify_candidate(env,git_fn,health_fn):
     require(env.get("GITHUB_REPOSITORY")=="jeemit1-art/pkr-reloaded" and
             env.get("GITHUB_REF")=="refs/heads/main" and
@@ -51,11 +61,14 @@ def verify_candidate(env,git_fn,health_fn):
     expected=exact_sha(env.get("GITHUB_SHA"))
     accepted=exact_sha(env.get("PKR_ACCEPTED_STAGE_SHA"))
     require(git_fn("rev-parse","HEAD")==expected,"Checked-out production SHA differs")
-    require(git_fn("ls-remote","origin","refs/heads/main").split()==[expected,"refs/heads/main"],"A newer main head exists; do not release an outdated queue")
+    verify_refs(git_fn,expected,accepted)
     require(not git_fn("status","--porcelain","--untracked-files=no"),"Tracked checkout is dirty")
     verify_staging(health_fn(STAGING),accepted)
-    require(git_fn("rev-parse",expected+"^{tree}")==git_fn("rev-parse",accepted+"^{tree}"),
+    tree=exact_sha(git_fn("rev-parse",expected+"^{tree}"))
+    require(tree==exact_sha(git_fn("rev-parse",accepted+"^{tree}")),
             "Production source tree differs from accepted staging")
+    # Reject a ref that advanced while the hosted proof was being collected.
+    verify_refs(git_fn,expected,accepted)
     return expected
 
 def main():
