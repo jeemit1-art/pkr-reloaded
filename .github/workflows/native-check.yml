@@ -9,7 +9,7 @@ on:
       - 'frontend/src/lib/api.ts'
       - '.github/workflows/native-check.yml'
   pull_request:
-    branches: [main]
+    branches: [main, release/pkr-store-beta-preflight-20261211]
   workflow_dispatch:
     inputs:
       build_ios_simulator:

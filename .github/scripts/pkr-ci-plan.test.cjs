@@ -17,3 +17,13 @@ const good={event:{before:parent,after:head,ref,forced:false,created:false,delet
 assert.equal(brandedOnly(good),true);
 for(const bad of [{ref:'refs/heads/main'},{protectedRef:'false'},{repository:'other/repo'},{apiChanged:true},{apiChanged:undefined},{changed:['.github/pkr-branded-frontend-update.json','frontend/src/app/page.tsx']},{changed:['.github/pkr-stage-publish-request.json']},{event:{...good.event,forced:true}},{event:{...good.event,before:head}},{request:{...request,allow_production:true}},{request:{...request,allow_api_publish:true}},{request:{...request,allow_billing:true}},{request:{...request,allow_domain_changes:true}},{request:{...request,requires_environment_review:false}},{request:{...request,target:'pkr-reloaded-frontend'}},{request:{...request,base_sha:head}}])assert.equal(brandedOnly({...good,...bad}),false,JSON.stringify(bad));
 console.log('PASS conservative affected-scope selection, full fallback, exact branded-only release selection and unchanged protected scope');
+
+// Staging must run the same core pre-merge checks as main, without path filters.
+const workflowFs=require('node:fs'),workflowPath=require('node:path');
+for(const name of ["responsive-browser.yml","native-check.yml","frontend-security-audit.yml","staging-isolation.yml"]){
+ const yaml=workflowFs.readFileSync(workflowPath.join(__dirname,'../workflows',name),'utf8');
+ const block=yaml.match(/^  pull_request:\n((?:    [^\n]*\n)+)/m);
+ assert.ok(block,name+' missing pull_request trigger');
+ assert.equal(block[1].trim(),'branches: [main, release/pkr-store-beta-preflight-20261211]',name+' must run on both target branches without path filtering');
+}
+console.log('PASS main and staging core PR trigger coverage');

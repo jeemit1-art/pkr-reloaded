@@ -4,7 +4,7 @@ on:
   push:
     branches: [release/pkr-store-beta-preflight-20261211]
   pull_request:
-    branches: [main]
+    branches: [main, release/pkr-store-beta-preflight-20261211]
   workflow_dispatch:
     inputs:
       deploy_offline_staging:
