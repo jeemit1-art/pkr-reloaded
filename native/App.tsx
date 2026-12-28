@@ -28,6 +28,7 @@ import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspa
 import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation} from './src/NativeInvitations';
 import {NativePlanningTools,NativeRsvpPolicy} from './src/NativePlanningTools';
 import {NativePreGameDesk} from './src/NativePreGameDesk';
+import {NativeHistoryDesk} from './src/NativeHistoryDesk';
 import {inviteApi,invitationToken} from './src/invitation-api';
 import {AccountLayout,AccountHeading,AccountRow,AccountPortrait,AccountText,AccountChoice,AccountRecordSummary,type AccountView} from './src/NativeAccount';
 import {MemberCard} from './src/MemberCard';
@@ -457,7 +458,7 @@ function Workspace(){
        <Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/>
        <Body>Use the scheduler to save or apply a game template. Chip inventory and practice are built into PKR.</Body>
        <Action label="Game templates" secondary onPress={()=>goGames('sessions','',true)}/>
-      </Panel><NativePreGameDesk key={'pregame:'+scope+':'+requestedGame} room={room} memberId={me.id} games={currentSnapshot.games} initialGameId={requestedGame} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}} onSession={id=>goGames('sessions',id)}/><NativePlanningTools key={scope} roomId={room.id}/></>}
+      </Panel><NativePreGameDesk key={'pregame:'+scope+':'+requestedGame} room={room} memberId={me.id} games={currentSnapshot.games} initialGameId={requestedGame} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}} onSession={id=>goGames('sessions',id)}/><NativePlanningTools key={scope} roomId={room.id}/><NativeHistoryDesk key={'history-review:'+scope} room={room} memberId={me.id} host={isHost} disabled={busy||loading||!!roomError} onSaved={id=>{setRefreshKey(k=>k+1);void loadRoom(scope,true);goResults(id)}}/></>}
       {gameView==='history'&&<ResultsWorkspace key={'games-history:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history"/>}
       {gameView==='rsvps'&&<>
        {!board&&!currentSnapshot.rsvpError&&<Panel title="RSVPs & Sharing"><Body>{loading?'Checking the next session…':roomError?'Game records are unavailable.':game?.status==='active'?'The current session is already in progress.':'No RSVP board is available for the next session.'}</Body><Action label="Return to sessions" secondary onPress={()=>setGameView('sessions')}/></Panel>}

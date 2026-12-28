@@ -475,3 +475,10 @@ export const setRsvpPolicy=(gameId:string,policy:RsvpPlanningPolicy)=>raw<{ok:bo
 export const getNativePreGame=(id:string)=>raw<import('./native-pregame-records').PreGameDetail>(gamePath(id));
 export const editNativePreGame=(id:string,body:Partial<import('./native-pregame-records').SessionEdit>)=>raw<import('./native-pregame-records').PreGameDetail>(gamePath(id),{method:'PUT',body,retry:false});
 export const saveNativePreGameChoices=(id:string,body:import('./native-pregame-records').Choices)=>raw<import('./native-pregame-records').Choices&{ok:boolean}>(gamePath(id)+'/rsvp-arrivals',{method:'PUT',body,retry:false});
+
+// Historical review/import only: explicit host authority, no financial
+// transfer creation, no automatic replay of a POST.
+export const getNativeHistoricalDetail=(gameId:string)=>raw<import('./native-history').HistoryDetail>(gamePath(gameId));
+export const getNativeHistory=(roomId:string)=>raw<import('./native-history').HistoryGame[]>('/events/'+encodeURIComponent(roomId)+'/history');
+export const previewNativeHistory=(roomId:string,session:import('./native-history').HistoricalInput)=>raw<import('./native-history').HistoricalPreview>('/events/'+encodeURIComponent(roomId)+'/historical-imports/preview',{method:'POST',body:session,retry:false});
+export const importNativeHistory=(roomId:string,session:import('./native-history').HistoricalInput,preview_hash:string)=>raw<{ok:boolean;game_id:string;already_imported:boolean}>('/events/'+encodeURIComponent(roomId)+'/historical-imports',{method:'POST',body:{session,preview_hash,confirm:'IMPORT_REVIEWED_HISTORY'},retry:false});
