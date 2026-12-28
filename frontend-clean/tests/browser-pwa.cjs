@@ -1,4 +1,4 @@
-const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');const origin='http://127.0.0.1:3000',out='artifacts';fs.mkdirSync(out,{recursive:true});
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),http=require('node:http');const origin='http://127.0.0.1:3000',out='artifacts';fs.mkdirSync(out,{recursive:true});
 // Exercise actual worker handlers in an isolated VM without a push provider.
 const handlers={},shows=[],opened=[],network=[];
 const worker={location:{origin},addEventListener:(name,fn)=>handlers[name]=fn,clients:{claim:async()=>{},openWindow:async url=>{opened.push(url)}},registration:{showNotification:async(...args)=>{shows.push(args)}}};
@@ -12,6 +12,33 @@ vm.runInNewContext(fs.readFileSync('public/pkr-clean-sw.js','utf8'),{self:worker
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/install');await page.getByRole('heading',{name:'Install and reconnect',exact:true}).waitFor();const manifest=await page.getAttribute('link[rel="manifest"]','href');assert.equal(manifest,'/pkr-clean.webmanifest');const response=await context.request.get(origin+manifest);assert(response.ok());const data=await response.json();assert.equal(data.start_url,'/');assert.equal(data.display,'standalone');for(const icon of data.icons){const image=await context.request.get(origin+icon.src);assert(image.ok());const png=await image.body();assert.equal(png.readUInt32BE(16),Number(icon.sizes.split('x')[0]));assert.equal(png.readUInt32BE(20),Number(icon.sizes.split('x')[1]))}
  assert.equal(await page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration('/'))),false);
  await page.getByRole('button',{name:'Prepare this browser for installation'}).click();await page.getByText('Clean workspace worker active',{exact:true}).waitFor();const status=await page.evaluate(async()=>{const r=await navigator.serviceWorker.ready;return {path:new URL(r.active.scriptURL).pathname,scope:r.scope,cache:await caches.keys()}});assert.equal(status.path,'/pkr-clean-sw.js');assert.equal(status.scope,origin+'/');assert.deepEqual(status.cache,[]);await page.screenshot({path:out+'/pwa-install-390.png'});assert.deepEqual(errors,[]);
- await context.setOffline(true);const offline=await page.goto(origin+'/');assert.equal(offline.status(),503);await page.getByRole('heading',{name:'Connection required',exact:true}).waitFor();assert.equal(await page.getByText('No cached private data is available.',{exact:false}).count(),1);await page.screenshot({path:out+'/pwa-offline-390.png'});await context.setOffline(false);console.log('PASS manifest, original icons, isolated worker, private push payload and offline safeguards')
- }finally{await context.close()}}finally{await browser.close()}
+ // Verify that the actual app is controlled, not merely that registration exists.
+ await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated'&&new URL(navigator.serviceWorker.controller.scriptURL).pathname==='/pkr-clean-sw.js');
+ console.log('PASS app manifest, original icons, explicit registration and actual controlling worker');
+ }finally{await context.close()}
+ // Browser emulation of offline mode does not necessarily disable networking
+ // inside a service worker. Use a separate real HTTP origin and make its
+ // transport fail, while keeping the exact production candidate worker intact.
+ let fail=false,requests=0,failedRequests=0;
+ const fixture=http.createServer((req,res)=>{
+   if(req.url==='/pkr-clean-sw.js'){res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store','Service-Worker-Allowed':'/'});res.end(fs.readFileSync('public/pkr-clean-sw.js'));return}
+   if(req.url==='/'){requests++;if(fail){failedRequests++;req.socket.destroy();return}res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});res.end('<!doctype html><html><h1>Online fixture</h1></html>');return}
+   res.writeHead(404);res.end();
+ });
+ await new Promise((resolve,reject)=>{fixture.once('error',reject);fixture.listen(0,'127.0.0.1',resolve)});
+ const fixtureOrigin='http://127.0.0.1:'+fixture.address().port;
+ const isolated=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});try{
+   const page=await isolated.newPage();await page.goto(fixtureOrigin+'/');await page.getByRole('heading',{name:'Online fixture',exact:true}).waitFor();
+   await page.evaluate(async()=>{await navigator.serviceWorker.register('/pkr-clean-sw.js',{scope:'/',updateViaCache:'none'});await navigator.serviceWorker.ready});
+   await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
+   const online=await page.goto(fixtureOrigin+'/');assert.equal(online.status(),200);assert.equal(online.fromServiceWorker(),true,'Online root must be served through the actual worker');
+   const before=requests;fail=true;
+   const offline=await page.goto(fixtureOrigin+'/');assert.equal(offline.fromServiceWorker(),true,'Offline page must come from the worker');assert.equal(offline.status(),503);assert(failedRequests>0&&requests>before,'The worker must attempt a real failed network request');
+   await page.getByRole('heading',{name:'Connection required',exact:true}).waitFor();assert.equal(await page.getByText('No cached private data is available.',{exact:false}).count(),1);
+   assert.equal(await page.getByRole('heading',{name:'Online fixture',exact:true}).count(),0);assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
+   await page.screenshot({path:out+'/pwa-offline-390.png'});
+   fail=false;await page.getByRole('link',{name:'Reconnect to PKR'}).click();await page.getByRole('heading',{name:'Online fixture',exact:true}).waitFor();
+   console.log('PASS real worker transport failure, no private cache, offline message and online recovery');
+ }finally{await isolated.close();await new Promise(resolve=>fixture.close(resolve))}
+ }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
