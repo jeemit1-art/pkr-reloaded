@@ -29,3 +29,13 @@ for(const mode of ['dark','light']){
 
 // Render original V5 artwork with the existing reviewed asset tool.
 await import('./prepare-v5-assets.mjs');
+
+// Separate reference-only images. Never overwrite the original game art.
+const reference=path.resolve(root,'../frontend-clean/public');
+for(const [name,input,width,height] of [['reference-wordmark','brand.svg',1110,385],['reference-table-art','reference-table.svg',1320,990],['reference-hero-background','reference-hero.svg',1500,750]]){
+ const svg=fs.readFileSync(path.join(reference,input),'utf8');
+ const art=new Resvg(svg,{fitTo:{mode:'width',value:width}}).render();
+ if(art.width!==width||art.height!==height)throw Error('Reference artwork dimensions changed: '+name);
+ fs.writeFileSync(path.join(assets,name+'.png'),art.asPng());
+}
+console.log('Prepared canonical reference-only wordmark, table and hero artwork.');

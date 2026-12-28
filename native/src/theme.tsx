@@ -2,7 +2,7 @@ import React,{createContext,useContext,useEffect,useMemo,useRef,useState} from '
 import {Image,Pressable,StyleSheet,Text,View,useColorScheme} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {brand,palettes,validAppearance,resolveAppearance,type Appearance,type Mode,type Palette} from './theme-tokens';
-import {presentationPalette} from './reference-presentation';
+import {presentationPalette,isReferencePalette} from './reference-presentation';
 const KEY='pkr_native_appearance_v1';
 type ContextValue={palette:Palette;mode:Mode;preference:Appearance;choose:(v:Appearance)=>void;ready:boolean;storageError:boolean};
 const ThemeContext=createContext<ContextValue>({palette:palettes.dark,mode:'dark',preference:'dark',choose:()=>{},ready:false,storageError:false});
@@ -27,9 +27,10 @@ export function ReferencePresentation({enabled,children}:React.PropsWithChildren
 }
 export function useThemeStyles<S>(factory:(p:Palette)=>S){const {palette}=useTheme();const s=useMemo(()=>factory(palette),[factory,palette]);return {palette,s}}
 export function Wordmark({width=136,alwaysDark=false}:{width?:number;alwaysDark?:boolean}){
- const {mode}=useTheme();
+ const {mode,palette}=useTheme();
  const light=mode==='light'&&!alwaysDark;
- return <Image accessible accessibilityLabel="PKR" accessibilityRole="image" resizeMode="contain" source={light?require('../assets/pkr-wordmark-light.png'):require('../assets/pkr-wordmark-dark.png')} style={{width,height:width*385/1110}}/>;
+ const reference=isReferencePalette(palette)&&!alwaysDark;
+ return <Image accessible accessibilityLabel="PKR" accessibilityRole="image" resizeMode="contain" source={reference?require('../assets/reference-wordmark.png'):light?require('../assets/pkr-wordmark-light.png'):require('../assets/pkr-wordmark-dark.png')} style={{width,height:width*385/1110}}/>;
 }
 export function AppearanceControl(){
  const {palette,preference,choose,ready,storageError}=useTheme(),[open,setOpen]=useState(false);

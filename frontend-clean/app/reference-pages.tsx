@@ -1,4 +1,5 @@
 'use client';
+import {Avatar} from './workspace-avatar';
 import {useState,type ReactNode} from 'react';
 import {fmt,type User,type Game,type EventDetail,type EventMember,type LeaderboardEntry} from '@domain/api';
 import {ClubLayoutControl,NotificationPreferences} from './settings-controls';
@@ -22,7 +23,7 @@ function Icon({name}:{name:Glyph}){return <svg className="ico" viewBox="0 0 24 2
 function Head({title,sub,action}:{title:string;sub?:string;action?:ReactNode}){return <header className="section-head"><div><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{action}</header>}
 function Link({to,children,primary=false}:{to:string;children:ReactNode;primary?:boolean}){return <a href={to} className={'btn'+(primary?' primary':'')}>{children}</a>}
 function Metric({name,value,sub,run}:{name:string;value:ReactNode;sub:string;run?:()=>void}){const body=<><span className="metric-label">{name}</span><span className="value">{value}</span><small>{sub}</small></>;return run?<button className="metric" onClick={run}>{body}</button>:<div className="metric">{body}</div>}
-function Avatar({name,src,emoji}:{name:string;src?:string|null;emoji?:string|null}){return <span className="avatar">{emoji||name.trim().split(/\s+/).slice(0,2).map(n=>Array.from(n)[0]).join('').toUpperCase()}{src&&<img src={src} alt="" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.hidden=true}}/>}</span>}
+
 function Kv({rows}:{rows:[string,ReactNode][]}){return <div className="kv">{rows.map(([name,value])=><div key={name}><span>{name}</span><b>{value}</b></div>)}</div>}
 function ActionRow({icon,title,sub,to,run}:{icon:Glyph;title:string;sub:string;to?:string;run?:()=>void}){const body=<><span className="tile-icon"><Icon name={icon}/></span><span><strong>{title}</strong><small>{sub}</small></span><Icon name="chevron"/></>;return to?<a className="queue-row" href={to}>{body}</a>:<button className="queue-row" onClick={run}>{body}</button>}
 export function ReferenceTabs({label,values,current,change}:{label:string;values:string[];current:string;change:(s:string)=>void}){return <nav className="tabs" role="tablist" aria-label={label}>{values.map(t=><button key={t} role="tab" aria-selected={current===t} onClick={()=>change(t)}>{t}</button>)}</nav>}

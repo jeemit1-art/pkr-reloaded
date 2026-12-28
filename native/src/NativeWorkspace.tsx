@@ -59,9 +59,10 @@ function V5Avatar({name,url,emoji,large=false}:{name:string;url?:string|null;emo
 }
 function V5Heading({title,caption}:{title:string;caption?:string}){const {s}=useThemeStyles(styles);return <View><Text accessibilityRole="header" style={s.v5Heading}>{title}</Text>{caption&&<Text style={s.v5Caption}>{caption}</Text>}</View>}
 export function V5SessionFeature({game,club,confirmed,disabled,onOpen}:{game:SavedGame;club:string;confirmed?:number;disabled:boolean;onOpen:()=>void}){
- const {s}=useThemeStyles(styles);
+ const {s,palette}=useThemeStyles(styles);const reference=isReferencePalette(palette)&&game.status!=='active';
  return <View style={s.v5Session} testID="v5-native-session-feature">
-  <Image accessible={false} resizeMode="contain" source={require('../assets/v5-table-art.png')} style={{position:'absolute',right:12,top:12,width:'32%',height:140,opacity:.85}}/>
+  {reference&&<Image accessible={false} resizeMode="stretch" source={require('../assets/reference-hero-background.png')} style={{position:'absolute',left:0,right:0,top:0,bottom:0,width:'100%',height:'100%'}}/>}
+  <Image accessible={false} resizeMode="contain" source={reference?require('../assets/reference-table-art.png'):require('../assets/v5-table-art.png')} style={{position:'absolute',right:reference?10:12,top:12,width:reference?'36%':'32%',height:140,opacity:reference?1:.85}}/>
   <View style={s.v5SessionContent}><View style={s.v5SessionMeta}><Text style={s.v5SessionStatus}>{game.status==='active'?'LIVE NOW':game.status==='lobby'?'LOBBY':'SCHEDULED'}</Text><Text style={s.v5SessionDate}>{dayText(game.scheduled_at,{weekday:'short',day:'numeric',month:'short'})}</Text></View>
    <Text style={s.v5SessionTitle}>{game.location?.trim()||club}</Text><Text style={s.v5SessionCaption}>{club} · Scheduled {dayText(game.scheduled_at,{hour:'numeric',minute:'2-digit'})}</Text>
    <View style={s.v5SessionStats}><View><Text style={s.v5SessionValue}>{confirmed===undefined?'—':confirmed}</Text><Text style={s.v5SessionCaption}>Confirmed RSVPs</Text></View><View><Text style={s.v5SessionValue}>{game.seats>0?game.seats:'—'}</Text><Text style={s.v5SessionCaption}>Table seats</Text></View></View>

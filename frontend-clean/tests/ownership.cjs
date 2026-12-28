@@ -10,3 +10,12 @@ const allowed=['@domain/api','@domain/game-status','@domain/room-payment-schedul
 for(const name of cleanFiles){const source=fs.readFileSync(path.join(root,'app',name),'utf8');for(const importPath of [...source.matchAll(/from ['"](@domain\/[^'"]+)['"]/g)].map(m=>m[1]))assert(allowed.includes(importPath),importPath);assert(!/from ['"].*(components\/|pkr-v5|legacy|@\/)/.test(source),name);if(name!=='layout.tsx')assert(!/import\s+['"][^'"]+\.css['"]/.test(source),name)}
 for(const value of ['.payment-summary{display:grid;grid-template-columns:1fr 1fr','.segment{display:inline-flex','.payment-row{gap:9px}','.account-grid{display:grid;grid-template-columns:220px minmax(0,1fr)','.tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))','.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))'])assert(css.includes(value),value);
 console.log('PASS clean design boundary, exact reference dimensions and shared domain allowlist');
+
+// The hashes are of the actual approved HTML SVG functions with only generated
+// IDs and embedded role/label/class attributes normalised for standalone files.
+const sha=name=>require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root,'public',name))).digest('hex');
+assert.equal(sha('brand.svg'),'6ea2a5fcfb8053da16da28c9f65b84008918f39c3a76b24c4c7dcdd6e0eccbe4');
+assert.equal(sha('reference-table.svg'),'5f2cfa1e33db27dd94fbbaffd7d17b6ed39d50a480456800e3c8fa2317e8f393');
+assert(workspace.includes('src="/reference-table.svg"'));
+const avatar=fs.readFileSync(path.join(root,'app/workspace-avatar.tsx'),'utf8');assert(avatar.includes('key={src}')&&avatar.includes("state==='loaded'?'hidden':'visible'")&&avatar.includes("setState('failed')"));
+console.log('PASS approved standalone artwork and avatar fallback contract');
