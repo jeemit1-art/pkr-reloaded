@@ -1,0 +1,68 @@
+name: PKR native exact Inter font candidate (no release)
+on:
+  push:
+    branches: ['development/pkr-clean-room-rebuild-20261228']
+    paths:
+      - 'native-font-candidate/**'
+      - '.github/workflows/native-reference-font-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Validate exact original lock and pure regressions
+        working-directory: native
+        run: |
+          bash scripts/prepare-reviewed-lock.sh
+          npm test
+          npm ci --no-audit --no-fund
+          node scripts/check-reference-artwork.mjs
+      - name: Resolve direct access to the existing exact Expo font package
+        working-directory: native
+        run: |
+          node -e "const p=require('./package-lock.json').packages['node_modules/expo/node_modules/expo-font'];if(!p||p.version!=='58.0.12')throw Error('Unexpected original Expo font version');"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact expo-font@58.0.12
+      - name: Verify only the existing font package was relocated
+        run: node native-font-candidate/check-lock.mjs
+      - name: Derive exact static Inter weights from the committed web font
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pkr-font-tools"
+          "$RUNNER_TEMP/pkr-font-tools/bin/pip" install --disable-pip-version-check --only-binary=:all: fonttools==4.63.0 brotli==1.2.0
+          "$RUNNER_TEMP/pkr-font-tools/bin/python" native-font-candidate/prepare-fonts.py
+          cp native/assets/reference-fonts/manifest.json "$RUNNER_TEMP/pkr-font-candidate/font-manifest.json"
+      - name: Apply scoped native typography candidate
+        run: node native-font-candidate/apply-candidate.mjs
+      - name: Install candidate and verify font scope
+        working-directory: native
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install expo install --check
+          npm run typecheck
+          node --experimental-strip-types --test tests/reference-font.test.mjs
+          npm audit --omit=dev --audit-level=high
+      - name: Build unsigned iOS candidate
+        working-directory: native
+        run: npx --no-install expo export --platform ios --output-dir "$RUNNER_TEMP/pkr-font-ios" --clear
+      - name: Build unsigned Android candidate
+        working-directory: native
+        run: npx --no-install expo export --platform android --output-dir "$RUNNER_TEMP/pkr-font-android" --clear
+      - name: Retain candidate lock and font generation evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-inter-unapproved-candidate
+          path: ${{ runner.temp }}/pkr-font-candidate/
+          retention-days: 14
+          if-no-files-found: error
