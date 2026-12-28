@@ -14,6 +14,7 @@ jobs:
     env:
       CI: 'true'
       NEXT_PUBLIC_API_URL: http://127.0.0.1:8787
+      NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN: http://127.0.0.1:3000
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -58,7 +59,8 @@ jobs:
             tests/browser-notifications.cjs \
             tests/browser-phone-recovery.cjs \
             tests/browser-pwa.cjs \
-            tests/browser-push.cjs
+            tests/browser-push.cjs \
+            tests/browser-google.cjs
           do
             echo "::group::Browser suite: $suite"
             if node "$suite"; then

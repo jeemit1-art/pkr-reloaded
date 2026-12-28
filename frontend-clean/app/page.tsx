@@ -1,2 +1,3 @@
 import Workspace from './workspace';
-export default function Page(){return <Workspace/>}
+import {GoogleReturnGate} from './google-return';
+export default function Page(){return <GoogleReturnGate><Workspace/></GoogleReturnGate>}
