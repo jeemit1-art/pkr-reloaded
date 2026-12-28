@@ -73,3 +73,6 @@ A separate source overlay under `native-picker-candidate` implements the system 
 
 ### Native picker candidate promoted to development
 The successful picker candidate's exact source overlay and byte-verified dependency lock are integrated into the normal native app. Native selection/crop/preview and local CSV review are now part of the development build. Independent release dependency review, platform binary permission inspection and physical iPhone/Android tests remain outstanding; store signing is explicitly blocked until these are recorded. No production or staging deployment.
+
+### Shared reference artwork
+Canonical approved wordmark/table SVGs now serve the clean web app and generate separate native reference PNGs. The native hero uses the reference green gradient. Web image fallbacks use a single avatar cell and mobile header actions retain 44px targets. The approved CSS source and original gameplay art are untouched. The native font family still requires its separate verified integration.

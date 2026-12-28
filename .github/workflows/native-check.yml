@@ -50,6 +50,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           node scripts/verify-reviewed-lock.mjs
+          node scripts/check-reference-artwork.mjs
       - name: Verify installed Expo SDK dependencies
         working-directory: native
         run: npx --no-install expo install --check
