@@ -51,6 +51,7 @@ jobs:
           node tests/browser-player-admin.cjs
           node tests/browser-host-tools.cjs
           node tests/browser-payment-tools.cjs
+          node tests/browser-account.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
