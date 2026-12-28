@@ -58,4 +58,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(u.context(env,git,read)[0]["sha"],sha)
         def changed(*args):return "worker/src/index.ts" if "--" in args else git(*args)
         with self.assertRaises(ValueError):u.context(env,changed,read)
+    def test_current_branded_api_health(self):
+        sha=q["previous_api"]["sha"]
+        good={"ok":True,"environment":"staging","staging_commit":sha,"release_commit":sha,
+              "offline_pilot":{k:True for k in ("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")},
+              "features":{"new_paid_checkout_configured":False}}
+        def read(kind):
+            self.assertEqual(kind,"branded-api-health")
+            return good,{}
+        u.branded_health(sha,read)
+        for patch in ({"release_commit":"f"*40},{"environment":"production"},{"offline_pilot":{}},{"features":{"new_paid_checkout_configured":True}}):
+            with self.assertRaises(ValueError):u.branded_health(sha,lambda kind:({**good,**patch},{}))
+    def test_branded_probe_checks_active_invitations_without_credentials(self):
+        calls=[]
+        u.verify_branded_api(q["previous_api"]["sha"],lambda command,cwd,**kw:calls.append((command,cwd,kw)))
+        self.assertEqual(len(calls),1)
+        command,cwd,kw=calls[0]
+        self.assertEqual(command[:2],["node","-e"])
+        self.assertEqual(command[-1],q["previous_api"]["sha"])
+        self.assertIn("origin:'https://staging.mypkr.app',apiOrigin:'https://api-staging.mypkr.app'",command[2])
+        self.assertIn("assert.equal(b.enabled,true)",command[2])
+        self.assertIn("assert.equal(anon.status,401)",command[2])
+        self.assertEqual(kw,{"timeout":180})
+    def test_exact_pair_repair_scope(self):
+        self.assertEqual(u.BRANDED_PAIR_REPAIR,{u.FILE,u.WORKFLOW,"frontend/scripts/update-branded-stage-frontend.py","frontend/tests/branded-frontend-update.py","docs/PKR_BRANDED_FRONTEND_UPDATE.md"})
+        self.assertNotIn("worker/src/index.ts",u.BRANDED_PAIR_REPAIR)
 if __name__=="__main__":unittest.main()

@@ -19,6 +19,7 @@ WORKFLOW=".github/workflows/branded-frontend-update.yml"
 BOOTSTRAP={FILE,WORKFLOW,"frontend/scripts/update-branded-stage-frontend.py",
            "frontend/tests/branded-frontend-update.py","frontend/scripts/build-cloudflare-candidate.sh",
            "docs/PKR_BRANDED_FRONTEND_UPDATE.md"}
+BRANDED_PAIR_REPAIR=BOOTSTRAP-{"frontend/scripts/build-cloudflare-candidate.sh"}
 PROD="pkr-reloaded-worker"
 
 def context(env,git=pub.git,read=pub.read_request_json):
@@ -32,7 +33,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
     parent=git("rev-parse","HEAD^")
     require(pub.SHA.fullmatch(parent),"Invalid request parent")
     paths=set(git("diff","--name-only",parent,sha).splitlines())
-    require(paths in ({FILE},BOOTSTRAP),"Only reviewed update request/control files allowed")
+    require(paths in ({FILE},BOOTSTRAP,BRANDED_PAIR_REPAIR),"Only reviewed update request/control files allowed")
     event=read(env.get("GITHUB_EVENT_PATH",""))
     require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==pub.REF
             and all(event.get(k) is False for k in ("forced","deleted","created"))
@@ -88,6 +89,32 @@ def api_baseline(q):
             and all(settings.get(k)=="1" for k in m.backend.FLAGS),"Isolated staging API baseline differs")
     return settings
 
+def branded_health(commit,read=pub.diag.read_public_json):
+    require(pub.SHA.fullmatch(commit),"Exact API release required")
+    data,_=read("branded-api-health")
+    require(data.get("ok") is True and data.get("environment")=="staging" and data.get("staging_commit")==commit
+            and data.get("release_commit")==commit,"Branded staging exact-commit health mismatch")
+    require(all(data.get("offline_pilot",{}).get(k) is True for k in
+                ("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")),"Offline pilot features not confirmed")
+    require(data.get("features",{}).get("new_paid_checkout_configured") is False,"Paid acquisition must remain disabled")
+
+BRANDED_API_PROBE="""const assert=require('node:assert/strict');
+const {verifyBackend}=require('./frontend/scripts/check-hosted-cloudflare-stage.cjs');
+(async()=>{
+ await verifyBackend({sha:process.argv[1],origin:'https://staging.mypkr.app',apiOrigin:'https://api-staging.mypkr.app'});
+ const read=route=>fetch('https://api-staging.mypkr.app/invitations/v1'+route,{redirect:'manual',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000)});
+ const r=await read('/capabilities');assert.equal(r.status,200);assert.match(r.headers.get('cache-control')||'',/no-store/i);
+ const b=await r.json();assert.equal(b.enabled,true);assert.equal(b.account_rsvp,true);
+ const anon=await read('/my-games');assert.equal(anon.status,401);assert.match(anon.headers.get('cache-control')||'',/no-store/i);await anon.body?.cancel();
+})().catch(()=>{process.exitCode=1});"""
+
+def verify_branded_api(commit,run=m.cli_command):
+    require(pub.SHA.fullmatch(commit),"Exact API release required")
+    # The active API accepts the branded origin and deliberately rejects legacy
+    # origin access. Keep the same identity, auth, CORS, OAuth and paid-checkout
+    # safeguards; also ensure the already activated invitation service stays live.
+    run(["node","-e",BRANDED_API_PROBE,commit],ROOT,timeout=180)
+
 def proof(sha):
     return {"schema":1,"commit":sha,"environment":"staging","api_origin":pub.pack.BRANDED_API}
 
@@ -113,7 +140,8 @@ def publish(identity,q,project,output,work,cli,token):
     before=phase("branded_api_settings",api_baseline,q)
     m.backend.schema()
     phase("hosted_frontend_proof",verify_frontend,q["previous_frontend"]["sha"])
-    phase("branded_previous_health",m.backend.health,q["previous_api"]["sha"])
+    phase("branded_previous_health",branded_health,q["previous_api"]["sha"])
+    phase("branded_existing_api_health",verify_branded_api,q["previous_api"]["sha"])
     m.backend.verify_cloudflare_frontend(q["legacy_frontend"]["sha"])
     evidence={"schema":1,**identity,"target":m.TARGET,"previous_frontend":q["previous_frontend"],
               "previous_api":q["previous_api"],"legacy_frontend":q["legacy_frontend"],"production":q["production"],
@@ -136,12 +164,12 @@ def publish(identity,q,project,output,work,cli,token):
     phase("branded_public_checks",verify_frontend,identity["sha"],q["previous_frontend"]["sha"])
     phase("branded_hosted_frontend_suite",m.cli_command,
           ["node","frontend/scripts/check-hosted-cloudflare-stage.cjs","--branded",identity["sha"],str(output),q["previous_api"]["sha"]],ROOT,timeout=360)
-    phase("branded_legacy_api_suite",m.cli_command,["node","-e",
-          "require('./frontend/scripts/check-hosted-cloudflare-stage.cjs').verifyBackend({sha:process.argv[1]}).catch(()=>{process.exitCode=1})",q["previous_api"]["sha"]],ROOT,timeout=180)
+    phase("branded_previous_health",branded_health,q["previous_api"]["sha"])
+    phase("branded_existing_api_health",verify_branded_api,q["previous_api"]["sha"])
     m.backend.verify_cloudflare_frontend(q["legacy_frontend"]["sha"])
     inventory(q,new)
     require(api_baseline(q)==before,"API settings changed")
-    evidence.update(state="public_staging_verified",hostedRuntimeAccepted=True);m.save(ep,evidence)
+    evidence.update(state="public_staging_verified",hostedRuntimeAccepted=True,invitationPolicyEnabled=True);m.save(ep,evidence)
     print("PASS frontend-only branded update. Existing API, data bindings, domains and production retained.",flush=True)
 
 def main():

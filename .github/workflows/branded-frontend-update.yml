@@ -1,7 +1,7 @@
 name: PKR protected branded frontend update
 on:
   push:
-    branches: [release/pkr-store-beta-preflight-20261211, release-request/pkr-start-game-frontend-20261226]
+    branches: [release/pkr-store-beta-preflight-20261211, release-request/pkr-start-game-frontend-20261226, release-request/pkr-workspace-frontend-20261228]
     paths: ['.github/pkr-branded-frontend-update.json']
 permissions:
   contents: read
@@ -13,7 +13,25 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
       - run: python3 frontend/tests/branded-frontend-update.py
+      - name: Read-only exact live branded API and frontend baseline
+        run: |
+          python3 - <<'PY'
+          import importlib.util,json
+          from pathlib import Path
+          p=Path("frontend/scripts/update-branded-stage-frontend.py")
+          spec=importlib.util.spec_from_file_location("review",p)
+          u=importlib.util.module_from_spec(spec);spec.loader.exec_module(u)
+          q=json.loads(Path(u.FILE).read_text())
+          u.validate_request(q,q["base_sha"])
+          u.verify_frontend(q["previous_frontend"]["sha"])
+          u.branded_health(q["previous_api"]["sha"])
+          u.verify_branded_api(q["previous_api"]["sha"])
+          print("PASS exact live branded baseline and already activated invitations; no provider credentials or mutations")
+          PY
   prepare:
     needs: [regression]
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && github.event_name == 'push'
