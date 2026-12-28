@@ -20,17 +20,18 @@ function Metric({label,value,detail,tone:colour='neutral',onClick}:{label:string
 export default function Page(){return <Suspense fallback={<main className="pkr-primary-page"><p role="status">Loading player profile…</p></main>}><ProfileRoute/></Suspense>;}
 function ProfileRoute(){
  const params=useParams(),query=useSearchParams(),router=useRouter();
- const id=typeof params.id==='string'?params.id:'',roomId=query.get('room')||'',back=query.get('from')==='players'?'/events/'+encodeURIComponent(roomId)+'?tab=members':'/results?room='+encodeURIComponent(roomId);
+ const id=typeof params.id==='string'?params.id:'',roomId=query.get('room')||'',back=query.get('from')==='account'?'/account?room='+encodeURIComponent(roomId)+'#settings-my-profile':query.get('from')==='players'?'/events/'+encodeURIComponent(roomId)+'?tab=members':'/results?room='+encodeURIComponent(roomId);
  const [data,setData]=useState<PlayerProfileData|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[view,setView]=useState<View>('overview');
  const [period,setPeriod]=useState<Period>('all'),[search,setSearch]=useState(''),[month,setMonth]=useState(''),[limit,setLimit]=useState(25);
  const [payments,setPayments]=useState<ProfilePayments|null>(null),[paymentError,setPaymentError]=useState(''),[paymentRetry,setPaymentRetry]=useState(0);
  const avatarSources=useRoomPlayerAvatarSources(data?.roomId===roomId?roomId:'');
  useEffect(()=>{
-  const controller=new AbortController();setData(null);setError('');setPayments(null);setPaymentError('');setView(query.get('view')==='history'?'history':'overview');setPeriod(query.get('period')==='30'?'30':query.get('period')==='90'?'90':'all');setMonth(query.get('month')||'');setSearch('');setLimit(25);
+  const controller=new AbortController();setData(null);setError('');setPayments(null);setPaymentError('');setView(query.get('view')==='history'?'history':query.get('view')==='financials'?'financials':query.get('view')==='settlements'?'settlements':'overview');setPeriod(query.get('period')==='30'?'30':query.get('period')==='90'?'90':'all');setMonth(query.get('month')||'');setSearch('');setLimit(25);
   loadPlayerProfile(roomId,id,controller.signal).then(d=>{if(!controller.signal.aborted)setData(d)}).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Player records unavailable.')});
   return()=>controller.abort();
  },[roomId,id,retry]);
  const current=data?.roomId===roomId&&(id==='me'?data.playerId===data.viewerId:data.playerId===id)?data:null;
+ useEffect(()=>{if(current&&view==='settlements'&&!current.canReviewPayments)setView('overview')},[current,view]);
  useEffect(()=>{
   if(view!=='settlements'||!current?.canReviewPayments)return;
   const controller=new AbortController();setPayments(null);setPaymentError('');
@@ -54,7 +55,7 @@ function ProfileRoute(){
   const link=document.createElement('a');link.href=url;link.download='PKR-player-records.csv';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1500);
  }
  return <main className="pkr-primary-page v5-reference v5-player-profile" aria-label="Player profile"><div className={'pkr-primary-page-inner '+styles.root} data-workspace="player-profile">
-  <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>router.push(back)}>‹ Back to {query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
+  <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>router.push(back)}>‹ Back to {query.get('from')==='account'?'My profile':query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
   {!current?<div>{error?<div role="alert" className={styles.notice}><span>{error}</span><WorkspaceAction onClick={()=>setRetry(v=>v+1)}>Try again</WorkspaceAction></div>:<p role="status">Checking player and saved records…</p>}</div>:<>
    <header className="v5-owned-profile-banner profile-banner" data-pkr-v5-owned="profile-banner">
     <div className="profile-head"><RoomPlayerAvatar player={{user_id:current.playerId,display_name:current.name,identity_review_required:current.leader?.identity_review_required}} sources={avatarSources} className="profile-avatar"/>

@@ -26,6 +26,8 @@ async function run(engine){
           else response=member;
         }else if(req.method()==='GET'&&url.pathname==='/notifications')response={available:false,items:[],unread:0};
         else if(req.method()==='GET'&&url.pathname==='/events')response=[];
+        // Legacy recovery must still work when unified invitations are disabled.
+        else if(req.method()==='GET'&&url.pathname==='/invitations/v1/capabilities'){status=503;response={error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};}
         else if(req.method()==='POST'&&url.pathname==='/auth/device-session/start'){
           response={refresh_token:'a'.repeat(64),expires_in:45*86400};
         }else if(req.method()==='POST'&&url.pathname==='/auth/transfer/redeem'){
@@ -62,6 +64,7 @@ async function run(engine){
         await page.waitForURL('**/dashboard',{timeout:15000});
         assert(requests.includes('POST /auth/transfer/redeem'),'transfer must use secure server code');
       }
+      assert(!requests.some(x=>x.includes('/invitations/v1/')&&x!=='GET /invitations/v1/capabilities'),'disabled invitations must not load personal invitations or make writes during recovery');
       assert.deepEqual(errors,[],'no JS errors or unexpected network writes');
       console.log('PASS '+engine.name()+' '+variant+' returning-member access');
       await context.close();

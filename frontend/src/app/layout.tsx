@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import AppExperience from '@/components/AppExperience';
 import Script from 'next/script';
 // Canonical workspace layer is declared first to isolate legacy important paint.
+import './pkr-workspace-refinement.css';
 import './pkr-editorial.css';
 import './pkr-smart-workflows.css';
 import './pkr-design-system.css';
@@ -72,7 +73,9 @@ import './pkr-full-width-pages.css';
 import './pkr-workspace-clarity.css';
 import './pkr-v5-reference.css';
 import './pkr-v5-owned.css';
+import './pkr-unified-invitations.css';
 import './pkr-v5-pre-game.css';
+import './account/account-redesign.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 

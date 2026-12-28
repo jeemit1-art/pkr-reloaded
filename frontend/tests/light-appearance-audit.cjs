@@ -8,8 +8,11 @@ const routes=[
  ['players','/events/'+room.id+'?tab=members','[data-testid="private-club-players"]'],
  ['results','/results?room='+room.id,'[data-testid="private-club-results"]'],
  ['payments','/payments?room='+room.id,'.pkr-no-payments-hero'],
- ['ledger','/payments?room='+room.id+'&paymentsView=ledger','#pkr-settlement'],
+ ['ledger','/payments?room='+room.id+'&paymentsView=ledger','.hub-reconciliation'],
+ ['my-profile','/account#settings-my-profile','#settings-panel-my-profile'],
  ['profile','/account#settings-profile','#settings-panel-profile'],
+ ['club-settings','/account#settings-club','#settings-panel-club'],
+ ['privacy','/account#settings-privacy','#settings-panel-privacy'],
  ['appearance','/account#settings-appearance','#settings-panel-appearance'],
  ['notifications','/account#settings-notifications','#settings-panel-notifications'],
  ['devices','/account#settings-devices','#settings-panel-devices'],
@@ -46,7 +49,7 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};const send=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});if(req.method()==='OPTIONS')return send({});if(url.pathname==='/notifications/preferences')return send({available:true,preferences:[{category:'game',enabled:true},{category:'payment',enabled:true}]});if(url.pathname==='/notifications/quiet-hours')return send({available:true,quiet:null});try{return send(fixture.resolve(url,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}});
  for(const [name,url,ready] of routes){if(role==='member'&&name==='ledger'||process.env.PKR_ROUTE&&!process.env.PKR_ROUTE.split(',').includes(name))continue;
   const page=await context.newPage();page.setDefaultTimeout(5000);const label=[theme,role,width,name].join(' ');
-  try{await page.goto(BASE+url,{waitUntil:'domcontentloaded'});await page.locator(typeof ready==='function'?ready(role):ready).first().waitFor({state:'visible'});await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(120);
+  try{await page.goto(BASE+url,{waitUntil:'domcontentloaded'});await page.locator(typeof ready==='function'?ready(role):ready).first().waitFor({state:'visible'});await page.evaluate(()=>document.fonts.ready);if(name==='payments'||name==='ledger'){await page.locator('.pkr-payment-hub[aria-busy="false"] .hub-metrics[aria-busy="false"]').waitFor();await page.getByRole('button',{name:'View ledger →',exact:true}).waitFor({state:'visible'});await page.waitForFunction(()=>{const b=document.querySelector('.hub-summary-title button');return b&&!b.disabled&&getComputedStyle(b).opacity==='1'});}await page.waitForTimeout(120);
    const result=await page.evaluate(audit);reports.push({label,...result});console.log(label+' '+result.total+' failures, '+result.issues.length+' patterns, overflow '+result.overflow);
     if(result.total)console.error('CONTRAST_DIAGNOSTICS '+JSON.stringify({label,issues:result.issues}));
    if(process.env.PKR_STATES==='1'){
@@ -59,9 +62,9 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
     }
     if(name==='results'){await state('record-dialog',page.getByRole('button',{name:'View underlying records: Completed games',exact:true}),()=>page.locator('dialog.pkr-record-dialog[open]').waitFor({timeout:3000}));}
     if(name==='ledger'){
-     await state('player-balances',page.getByRole('tab',{name:'Player Balances',exact:true}));
-     await state('payment-status',page.getByRole('tab',{name:'Payment Status',exact:true}));
-     await state('expanded-reports','.pkr-ledger-report-details>summary');
+     await state('player-balances',page.getByRole('button',{name:'Player balances',exact:true}));
+     await state('payment-status',page.getByRole('button',{name:/Disputed payments/}));
+     await state('expanded-reports',page.getByRole('button',{name:'Saved game integrity review',exact:true}));
     }
     if(name==='players'&&role==='host'){
      await state('invitation',page.getByRole('button',{name:'Invitations',exact:true}));
@@ -71,8 +74,8 @@ try{for(const theme of themes)for(const role of roles)for(const width of widths)
      await state('completed-games',page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}));
     }
     if(name==='payments'){
-     await state('payment-history',page.getByRole('group',{name:'Payment records'}).getByRole('button',{name:/History/}));
-     await state('advanced-filters','.pkr-gn-payment-advanced-filters>summary');
+     await state('payment-history',page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'History',exact:true}));
+     await state('advanced-filters','.hub-date-filters>summary');
     }
     if(name==='notifications')await state('advanced-notifications','.pkr-settings-advanced>summary');
    }

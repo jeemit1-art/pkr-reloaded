@@ -28,7 +28,7 @@ html[data-pkr-personal-theme="light"] :is(.v5-owned-home,.v5-owned-games){--bg:#
 :is(.v5-owned-home,.v5-owned-games) .section{min-width:0}
 :is(.v5-owned-home,.v5-owned-games) .home-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(255px,.85fr);gap:21px;align-items:stretch}
 :is(.v5-owned-home,.v5-owned-games) .hero{position:relative;overflow:hidden;isolation:isolate;border:1px solid #34466a;background:#18243a radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%);color:#f5f5ef;border-radius:17px;min-width:0;min-height:301px;padding:24px;display:flex;flex-direction:column;justify-content:space-between}
-:is(.v5-owned-home,.v5-owned-games) .hero:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(120deg,transparent 0,transparent 25px,#c7ff3a04 26px,transparent 27px);z-index:-1}
+:is(.v5-owned-home,.v5-owned-games) .hero:before{content:none}
 :is(.v5-owned-home,.v5-owned-games) .hero-inner{position:relative;z-index:2;max-width:61%}
 :is(.v5-owned-home,.v5-owned-games) .hero-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:11px;color:#c6d3e7}
 :is(.v5-owned-home,.v5-owned-games) .live,:is(.v5-owned-home,.v5-owned-games) .hero-state{display:inline-flex;gap:6px;align-items:center;font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:750;color:#72f2b1}
@@ -1051,3 +1051,22 @@ html[data-pkr-personal-theme=light] .v5-owned-game-detail .hub-danger{color:#b92
 
 /* Host actions belong to the single owned Game Hub; keep the separate guarded disclosure. */
 .v5-owned-game-detail .hub-management{display:block;border-top:1px solid var(--line);padding-top:12px;min-width:0}
+
+/* Games planning hub — owned V5 surfaces only; no gameplay selectors. */
+.v5-owned-games .v5-games-plan,.v5-owned-games .v5-games-attendance{display:grid;gap:14px;padding:20px;border:1px solid var(--line);background:var(--panel);border-radius:var(--r)}
+.v5-owned-games .v5-games-plan h2{margin:6px 0}
+.v5-owned-games .v5-games-plan p,.v5-owned-games .v5-games-footnote{color:var(--muted);font-size:13px}
+.v5-owned-games .v5-games-plan .head-actions{align-items:stretch}
+.v5-owned-games .v5-games-steps{display:flex;flex-wrap:wrap;gap:8px 18px;border-top:1px solid var(--line);padding-top:12px;font-size:12px;color:var(--muted)}
+.v5-owned-games .v5-games-attendance .section-heading{margin-bottom:0}
+.v5-owned-games .v5-games-metrics,.v5-owned-games .v5-games-quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.v5-owned-games .v5-games-metrics>div,.v5-owned-games .v5-games-quick-grid>button{display:grid;gap:5px;text-align:left;padding:12px;border:1px solid var(--line);background:var(--raised);border-radius:10px;min-width:0}
+.v5-owned-games .v5-games-metrics strong{font-size:22px;line-height:1.2}
+.v5-owned-games .v5-games-quick-grid>button{min-height:94px}
+.v5-owned-games .v5-games-quick-grid>button:hover{background:var(--hover)}
+.v5-owned-games .v5-games-quick-grid>button svg{color:var(--active)}
+.v5-owned-games .v5-games-quick-grid>button strong{font-size:14px}
+.v5-owned-games .v5-games-seat-preview{display:flex;flex-wrap:wrap;gap:7px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.v5-owned-games .v5-games-seat-preview span{display:grid;place-items:center;width:34px;height:34px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);font-weight:650}
+.v5-owned-games .v5-games-seat-preview span[data-assigned=true]{border-style:solid;border-color:var(--gain);color:var(--gain)}
+@media(max-width:720px){.v5-owned-games .v5-games-metrics,.v5-owned-games .v5-games-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.v5-owned-games .v5-games-plan,.v5-owned-games .v5-games-attendance{padding:14px}.v5-owned-games .v5-games-plan .head-actions .btn{flex:1 1 auto;white-space:normal}.v5-owned-games .v5-games-attendance .section-heading{flex-wrap:wrap}}

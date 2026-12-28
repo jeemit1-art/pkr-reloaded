@@ -1,0 +1,170 @@
+name: PKR consolidated non-gameplay workspace and PWA verification (no deployment)
+on:
+  push:
+    branches: [fix/pkr-mobile-session-navigation-20261228]
+permissions:
+  contents: read
+concurrency:
+  group: pkr-mobile-session-recovery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  next-affected-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify session source and unchanged gameplay, then build once
+        run: |
+          git diff --exit-code 77744e2d6f6f9666d6442e601dcb9865b8b07305 HEAD -- worker 'frontend/src/app/games/[id]/play' 'frontend/src/app/games/[id]/tv' frontend/src/components/MemberLiveTable.tsx frontend/src/app/pkr-gameplay-reference.css frontend/src/app/game-night-live.css
+          git diff --exit-code 77744e2d6f6f9666d6442e601dcb9865b8b07305 HEAD -- native ':(exclude)native/App.tsx' ':(exclude)native/src/V5Home.tsx' ':(exclude)native/src/NativeWorkspace.tsx' ':(exclude)native/src/NativeAccount.tsx' ':(exclude)native/src/NativeInvitations.tsx'
+          cd frontend
+          npm ci --no-audit --no-fund
+          node tests/page-scroll.cjs
+          node tests/workspace-refinement-source.cjs
+          node tests/v5-owned-isolation.cjs
+          node tests/gameplay-safety.cjs
+          npm run build
+      - name: Install pinned test client and use preinstalled browsers
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
+      - name: Start exact local Next staging build
+        working-directory: frontend
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-repair-next.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/pkr-repair-next.log
+          exit 1
+      - name: Verify recovered installed sessions and existing responsive shell
+        working-directory: frontend
+        run: |
+          failed=0
+          for suite in app-experience single-header-responsive five-page-workspace reference-v5-fidelity private-club-browser; do
+            echo "::group::$suite"
+            args=()
+            if [ "$suite" = app-experience ]; then args+=(--mobile-session-recovery-only); fi
+            if ! bash scripts/ci-playwright.sh run "tests/$suite.cjs" "${args[@]}"; then
+              echo "::error::Browser suite failed: $suite"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-mobile-session-recovery-browser-evidence
+          path: |
+            artifacts/app-experience/
+            artifacts/single-header-responsive/
+            artifacts/reference-v5/
+            /tmp/pkr-five-pages/
+          if-no-files-found: ignore
+          retention-days: 7
+  branded-cloudflare-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/cloudflare/package-lock.json
+      - name: Build and verify actual Cloudflare-compatible runtime before merging
+        run: bash frontend/scripts/build-cloudflare-candidate.sh branded
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-mobile-session-recovery-cloudflare-evidence
+          path: ${{ runner.temp }}/pkr-cloudflare-review-branded
+          retention-days: 7
+          if-no-files-found: ignore
+
+  native-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Test native records with fictional data (no API or credentials)
+        working-directory: native
+        run: npm test
+      - name: Verify committed reviewed native dependency lock
+        working-directory: native
+        run: bash scripts/prepare-reviewed-lock.sh
+      - name: Clean install from reviewed lock
+        working-directory: native
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
+      - name: Verify installed Expo SDK dependencies
+        working-directory: native
+        run: npx --no-install expo install --check
+      - name: Type-check genuine React Native screens
+        working-directory: native
+        run: npm run typecheck
+      - name: Native dependency security check
+        working-directory: native
+        run: npm audit --omit=dev --audit-level=high
+      - name: Validate app config (no signing)
+        working-directory: native
+        run: npx --no-install expo config --type public --json > "${RUNNER_TEMP}/pkr-native-public-config.json"
+      - name: Build iOS JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform ios --output-dir "${RUNNER_TEMP}/pkr-native-ios" --clear
+      - name: Build Android JavaScript bundle for isolated staging
+        working-directory: native
+        run: npx --no-install expo export --platform android --output-dir "${RUNNER_TEMP}/pkr-native-android" --clear
+      - name: Verify source and record unsigned bundle evidence
+        working-directory: native
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/native-build-evidence.mjs bundles "$RUNNER_TEMP/pkr-native-bundle-evidence.json" "$RUNNER_TEMP/pkr-native-ios" "$RUNNER_TEMP/pkr-native-android"
+      - name: Retain unsigned bundle evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-unsigned-bundle-evidence
+          path: ${{ runner.temp }}/pkr-native-bundle-evidence.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain committed dependency lock for build evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-native-reviewed-dependency-lock
+          path: native/package-lock.json
+          retention-days: 14
+          if-no-files-found: error

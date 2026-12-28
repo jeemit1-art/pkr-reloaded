@@ -41,7 +41,7 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club','Older casino preference must not change design');
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),mode==='light'?'light':'dark','Stored colour mode must be honoured without changing the official PKR brand');
   const nav=games.locator('.pkr-ed-game-navigation button');
-  assert.equal(await nav.count(),4,'One navigation for Sessions, History, RSVPs and Calendar');
+  assert.equal(await nav.count(),role==='host'?4:3,'One overview, RSVP and calendar navigation, with Hosting tools only for hosts');
   const visual=await page.evaluate(()=>{
    const hero=document.querySelector('[data-pkr-v5-owned="games"]>[data-pkr-workspace-heading]'),title=hero?.querySelector('h1');
    const metrics=[...document.querySelectorAll('.pkr-cf-hero-metrics button')];
@@ -59,10 +59,11 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
     metrics:metrics.map(el=>el.innerText.trim()),
     art:art.length,
     issues:buttons.flatMap(el=>{const r=el.getBoundingClientRect();
-     const tab=el.matches('.v5-owned-tabs .tab'),link=el.matches('.btn.link'),compactHeader=innerWidth<=800&&!!el.closest('.page-head .head-actions');
-     // The original reference explicitly uses 38px quiet links, 39px
-     // compact heading actions, 43px buttons and 43/44px intrinsic tabs.
-     const minHeight=tab?(innerWidth<=800?44:43):compactHeader?39:link?38:43;
+     const tab=el.matches('.v5-owned-tabs .tab'),link=el.matches('.btn.link');
+     // The refinement requires 44px header actions at every viewport;
+     // preserve the original quiet-link and tab geometry outside that scope.
+     const headerAction=!!el.closest('.page-head .head-actions');
+     const minHeight=tab?(innerWidth<=800?44:43):headerAction?44:link?38:43;
      const minWidth=tab?parseFloat(getComputedStyle(el).fontSize)*2:44;
      return r.width<minWidth||r.height<minHeight-0.5||r.left< -2||r.right>innerWidth+2||el.scrollWidth>el.clientWidth+4||el.scrollHeight>el.clientHeight+4?
       [{name:el.textContent?.trim().slice(0,45),width:r.width,height:r.height,minHeight,minWidth,left:r.left,right:r.right}]:[];
@@ -76,7 +77,9 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
   assert.equal(visual.art,0,'No casino props or illustrated poker-table scenery');
   assert.equal(visual.issues.length,0,'All Game buttons remain readable: '+JSON.stringify(visual.issues));
   assert.equal(visual.metrics.length,0,'Duplicate header counts must not return');
-  assert.deepEqual(await nav.evaluateAll(items=>items.map(el=>el.getAttribute('aria-label'))),['Sessions','History','RSVPs & Sharing','Calendar']);
+  assert.deepEqual(await nav.evaluateAll(items=>items.map(el=>el.getAttribute('aria-label'))),role==='host'?['Overview','RSVPs & Sharing','Calendar','Hosting tools']:['Overview','RSVPs & Sharing','Calendar']);
+  assert(await games.getByRole('button',{name:'View game history',exact:true}).isVisible(),'The saved history remains discoverable on Overview');
+  if(role!=='host')assert.equal(await page.getByRole('region',{name:'Hosting tools',exact:true}).count(),0,'No host tools for members');
   assert.equal(await games.locator('.pkr-ed-game-navigation>button[aria-current="page"]').count(),1,'One selected destination');
   const image=engine+'-'+viewport.name+'-'+style+'-'+role+(empty?'-empty':'')+'.png';
   await page.screenshot({path:path.join(output,image),fullPage:false});
@@ -86,13 +89,18 @@ async function runOne(browser,engine,viewport,{style='private-club',role='host',
    assert.equal(await emptyBlock.locator('img').count(),0,'Empty state should not repeat navigation branding');
    assert((await emptyBlock.locator('p').innerText()).trim().length>0,'Approved empty state gives a meaningful next step');
    assert(await emptyBlock.getByRole('heading',{name:'No upcoming games',exact:true}).isVisible(),'Clear empty-state message');
+   const emptyAction=emptyBlock.getByRole('button',{name:role==='host'?'Schedule a game':'Open calendar',exact:true});
+   await emptyAction.waitFor();assert(await emptyAction.isEnabled(),'The new empty state has an operable primary action');
+   if(role==='host')assert(await emptyBlock.getByRole('button',{name:'Use a saved template',exact:true}).isVisible());
+   else assert.equal(await emptyBlock.getByRole('button',{name:'Use a saved template',exact:true}).count(),0);
+   assert(await emptyBlock.locator('svg').evaluateAll(nodes=>nodes.every(node=>node.closest('button'))),'Only functional action icons in the empty state');
    const action=role==='host'?games.locator('[data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]'):games.getByRole('region',{name:'Upcoming games',exact:true}).getByRole('button',{name:'Calendar',exact:true});
    await action.waitFor({state:'visible'});
    const button=await action.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,height:el.getBoundingClientRect().height}));
    if(role==='host'){assert.equal(button.bg,'rgb(199, 255, 58)','Primary action uses mode-aware sage');assert.equal(button.ink,'rgb(11, 13, 20)','Primary action has readable ink');}
    else{assert.equal(button.bg,'rgba(0, 0, 0, 0)','Member calendar is a quiet secondary action');assert.equal(button.ink,mode==='light'?'rgb(51, 65, 85)':'rgb(199, 255, 58)','Member action has readable dark text');}
-   const expectedHeight=role==='host'?(viewport.width<=800?39:43):38;
-   assert(Math.abs(button.height-expectedHeight)<=1,'Exact approved empty-state action height: '+JSON.stringify(button));
+   if(role==='host')assert(button.height>=44&&button.height<=60,'Refined empty-state host action must have a 44–60px touch target: '+JSON.stringify(button));
+   else assert(Math.abs(button.height-38)<=1,'Original quiet calendar action height: '+JSON.stringify(button));
    await action.click();
    if(role==='host')await page.getByRole('heading',{name:'Schedule a game',exact:true}).waitFor({state:'visible'});
    else await page.waitForURL(url=>url.pathname==='/schedule',{timeout:12000});

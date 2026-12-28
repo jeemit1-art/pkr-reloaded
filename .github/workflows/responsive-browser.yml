@@ -8,6 +8,7 @@ on:
       - development/pkr-editorial-workspace-20261226
       - development/pkr-clubhouse-approved-20261226
       - fix/pkr-v5-staging-regressions-20261227
+      - fix/pkr-consolidated-refinement-regressions-20261228
       - development/pkr-v5-reference-fidelity-20261227
       - development/pkr-v5-direct-rebuild-20261227
       - development/pkr-v5-pre-game-only-20261227

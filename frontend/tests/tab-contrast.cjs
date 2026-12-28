@@ -8,9 +8,9 @@ const active='.active,.is-active,[aria-current="page"],[aria-pressed="true"],[ar
 const results=[];
 const cases=[
  {name:'Results',path:'/results?room='+room.id,groups:[{selector:'.pkr-section-tabs',labels:['Overview','Standings','History','Insights'],strict:4}]},
- {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-ed-game-navigation',labels:['Sessions','History','RSVPs','Calendar'],strict:4}]},
+ {name:'Games',path:'/events/'+room.id+'?tab=games',groups:[{selector:'.pkr-ed-game-navigation',labels:['Overview','RSVPs','Calendar','Hosting tools']}]},
  {name:'Players',path:'/events/'+room.id+'?tab=members',groups:[{selector:'[aria-label="Members quick actions"]',labels:['Directory','Invitations','Approvals']},{selector:'[aria-label="Filter members by role"]',labels:['All','Admins','Players']}]},
- {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.pkr-gn-payment-scope',host:true},{selector:'.pkr-gn-payment-filters'}]},
+ {name:'Payments',path:'/payments?room='+room.id,groups:[{selector:'.hub-scope',host:true,labels:['My payments','Club payments'],strict:2},{selector:'.hub-tabs',labels:['Outstanding','Confirmations','History','Reconciliation']}]},
 ];
 (async()=>{const browser=await chromium.launch({headless:true});
 try{
@@ -28,10 +28,9 @@ try{
    try{
     await page.goto(BASE+c.path,{waitUntil:'domcontentloaded'});
     if(c.name==='Payments'){
-      await page.getByRole('button',{name:'Reconciliation',exact:true}).click();
-      await page.locator('[data-payment-section="ledger"]').waitFor();
-      await page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:'Overview',exact:true}).click();
-      await page.locator('[data-payment-section="overview"]').waitFor();
+      await page.locator('.hub-records').waitFor();
+      assert.equal(await page.getByRole('button',{name:'Reconciliation',exact:true}).count(),0,'Personal scope must not expose club reconciliation');
+      assert.equal(await page.getByRole('group',{name:'Payment scope'}).count(),role==='host'?1:0);
     }
     for(const g of c.groups){
      if(g.host&&role!=='host')continue;
@@ -43,6 +42,8 @@ try{
      await nav.waitFor({state:'visible'});
      const options=nav.locator(':scope > :is(button,a)');
      const count=await options.count();if(g.strict)assert.equal(count,g.strict);
+     if(c.name==='Games')assert.equal(count,role==='host'?4:3,'Hosting tools are host-only; History is opened from the Overview records');
+     if(c.name==='Payments'&&g.selector==='.hub-tabs')assert.equal(count,role==='host'?4:3,'Only club managers can access reconciliation');
      assert(count>0,'Empty tab group '+g.selector);
      async function check(){
       const states=await options.evaluateAll((els,active)=>els.map(el=>{
@@ -64,16 +65,18 @@ try{
        if(s.selected){
         const inactive=states.filter(x=>!x.selected);
         if(inactive.length)assert(inactive.every(x=>x.fill!==s.fill||x.underline!==s.underline||x.background!==s.background),'Selected control must be visibly distinct '+JSON.stringify(s));
-        if(g.selector==='.pkr-gn-payment-scope')assert.equal(s.background,theme==='light'?'rgb(233, 237, 244)':'rgb(24, 36, 58)','Selected reference segment fill');
+        if(g.selector==='.hub-scope')assert.equal(s.background,theme==='light'?'rgb(233, 237, 244)':'rgb(24, 36, 58)','Selected reference segment fill');
         else if(g.selector!=='[aria-label="Filter members by role"]')assert(s.underlineWidth>=2&&s.underlineStyle==='solid','Selected tab underline must actually be visible '+JSON.stringify(s));
        }
        for(const counter of s.counters)assert.equal(counter.filter,'none','Counter filter');
       }
      }
      await check();
-     const selectors=g.labels?g.labels.map(name=>options.filter({hasText:name}).first()):Array.from({length:count},(_,i)=>options.nth(i));
+     const labels=c.name==='Games'&&role!=='host'?g.labels.filter(name=>name!=='Hosting tools'):c.name==='Payments'&&g.selector==='.hub-tabs'&&role==='member'?g.labels.filter(name=>name!=='Reconciliation'):g.labels;
+     const selectors=labels?labels.map(name=>options.filter({hasText:name}).first()):Array.from({length:count},(_,i)=>options.nth(i));
      for(const option of selectors){
-      if(!await option.isVisible()||!await option.isEnabled())continue;
+      if(c.name==='Payments'||c.name==='Games'){await option.waitFor({state:'visible'});assert(await option.isEnabled(),c.name+' tab must be operable');}
+      else if(!await option.isVisible()||!await option.isEnabled())continue;
       const caption=(await option.innerText()).trim();
       await option.click();
       if(c.name==='Games'&&caption.startsWith('Calendar')){
@@ -84,6 +87,16 @@ try{
       await option.evaluate(e=>new Promise(resolve=>{if(e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'))return resolve(true);let done=false;const observer=new MutationObserver(()=>{if(e.matches('.active,.is-active,[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]')||!e.isConnected){done=true;observer.disconnect();resolve(true)}});observer.observe(e,{attributes:true});setTimeout(()=>{if(!done){observer.disconnect();resolve(false)}},2500)})).catch(()=>{});
       await nav.locator(':scope > :is(button,a):is('+active+')').first().waitFor({state:'visible'});
       assert(await option.evaluate((e,selector)=>e.matches(selector),active),'Clicked tab must become selected');
+      await check();
+      if(c.name==='Payments'&&g.selector==='.hub-scope'&&caption==='Club payments')await page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'Reconciliation',exact:true}).waitFor();
+      if(c.name==='Payments'&&g.selector==='.hub-tabs'&&caption==='Reconciliation')await page.locator('.hub-reconciliation').waitFor();
+     }
+     if(c.name==='Games'){
+      await page.goto(BASE+c.path,{waitUntil:'domcontentloaded'});
+      await page.getByRole('button',{name:'View game history',exact:true}).click();
+      await page.getByTestId('games-history-workspace').waitFor();
+      await nav.getByRole('button',{name:'History',exact:true}).waitFor({state:'visible'});
+      assert.equal(await nav.getByRole('button',{name:'History',exact:true}).getAttribute('aria-current'),'page');
       await check();
      }
      if(g.back){await options.filter({hasText:g.back}).first().click();await page.locator('.pkr-gn-payment-filters').waitFor();}

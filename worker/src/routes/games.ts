@@ -1,3 +1,4 @@
+import {policyInput,deadlineAt,seriesCount} from '../game-planning-policy';
 import {tournamentEntriesEvidence} from '../tournament-hand-evidence';
 import {reopenGuard,receiptsSQL,matchReceipts,type PaidRecord} from '../reopen-cash';
 import {financialBatch,financialWrite} from '../financial-audit';
@@ -10,6 +11,7 @@ import { sendPushToEvent, sendPushToPlayer } from '../push';
 import { minimumTransfers, prepareSettlementPositions, SettlementValidationError } from '../settle';
 import { clientSafeGame } from '../public-data';
 import {planStartSeating, type ExistingGameSeat, type ConfirmedRsvp} from '../game-start-seating';
+import {invitationsReady,hasGameAccess} from '../invitation-system';
 import {computeRoomLeaderboard} from '../player-leaderboard';
 import {reviewedCashPositions} from '../reviewed-cash-close';
 import {validatedTournamentPreset} from '../club-extras-utils';
@@ -95,8 +97,14 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     return c.json({error:'Starting chips must be a whole number from 100 to 1,000,000,000'},400);
   if (!Number.isSafeInteger(scheduled_at) || scheduled_at <= 0)
     return c.json({error:'A valid scheduled date and time are required'},400);
-  if (repeat != null && !['none','weekly','fortnightly'].includes(repeat))
-    return c.json({error:'Invalid recurrence. Choose once, weekly or fortnightly.'},400);
+  const count=seriesCount(repeat,body.repeat_count);
+  if(count===null)return c.json({error:'Choose one game or 2–4 weekly or fortnightly sessions.'},400);
+  const planning=policyInput(body);
+  if(!planning)return c.json({error:'Choose a valid RSVP deadline (0–168 hours) and reminder options.'},400);
+  const cutoff=deadlineAt(planning,scheduled_at);
+  if(cutoff!==null&&cutoff<=Math.floor(Date.now()/1000))return c.json({error:'The RSVP deadline must be in the future.'},400);
+  const hasPlanning=['rsvp_deadline_hours','reminder_day','reminder_soon','reminder_deadline'].some(key=>body[key]!==undefined);
+  if(hasPlanning&&c.env.PKR_RSVP_V2!=='1')return c.json({error:'RSVP planning is not activated for this room yet.',code:'RSVP_BOARD_NOT_READY'},503);
 
   // ── Plan gate: check seat limit ──────────────────────────────────────────
   // Entitlements belong to the event owner; a paid co-host must not unlock
@@ -134,12 +142,11 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
   }
   // ─────────────────────────────────────────────────────────────────────────
 
-  // Materialise a bounded four-session series for weekly/fortnightly.
-  // No new DB columns, no changes to existing games, and one notification only.
+  // Materialise a bounded 2–4-session series atomically, with independent game state.
   const gapDays = repeat==='weekly'?7:repeat==='fortnightly'?14:0;
-  const count = gapDays?4:1;
+  const seriesId=count>1?generateId():null;
   const sessions=Array.from({length:count},(_,i)=>({
-    id:generateId(),liveToken:generateId(),scheduledAt:scheduled_at+i*gapDays*86400,
+    id:generateId(),liveToken:generateId(),scheduledAt:scheduled_at+i*gapDays*86400,index:i+1,
   }));
   const statements=sessions.flatMap(session=>{
     const actions:D1PreparedStatement[]=[c.env.DB.prepare(
@@ -148,7 +155,7 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     if(c.env.PKR_RSVP_V2==='1'){
       actions.push(c.env.DB.prepare(
         'INSERT INTO game_rsvp_arrivals(game_id,options_json) VALUES(?,?)'
-      ).bind(session.id,JSON.stringify(arrivalTimes)));
+      ).bind(session.id,JSON.stringify(hasPlanning||seriesId?{times:arrivalTimes,...planning,...(seriesId?{series_id:seriesId,series_index:session.index,series_count:count}:{})}:arrivalTimes)));
     }
     if(tournamentMode){
       actions.push(c.env.DB.prepare(
@@ -182,7 +189,7 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     data:{gameId:first.id,eventId,type:'game_scheduled',scheduled_at,location:location||null},
   }));
   const game=await c.env.DB.prepare("SELECT g.*,CASE WHEN EXISTS(SELECT 1 FROM tournament_state t WHERE t.game_id=g.id) THEN 'tournament' ELSE 'cash' END AS format FROM games g WHERE g.id=?").bind(first.id).first();
-  return c.json(game ? clientSafeGame(game) : null,201);
+  return c.json(game ? {...clientSafeGame(game),...(seriesId?{series_id:seriesId,series_games:sessions.map(s=>({id:s.id,scheduled_at:s.scheduledAt}))}:{})} : null,201);
 });
 
 /* ── Get single game (with players + rsvps) ── */
@@ -481,6 +488,13 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
       "SELECT id,display_name,whatsapp FROM game_rsvps WHERE game_id=? AND status='yes' ORDER BY created_at ASC,id ASC"
     ).bind(gameId).all<ConfirmedRsvp>()).results;
     let confirmed:ConfirmedRsvp[]=legacy;
+    const accountBound=await invitationsReady(c.env);
+    if(c.env.PKR_INVITATIONS_V1==='1'&&!accountBound)return c.json({error:'Invitation identity verification is not available. Retry before starting.'},503);
+    const linkedIdentities=new Map<string,string>();
+    if(accountBound){
+      const links=await c.env.DB.prepare('SELECT l.rsvp_id,l.user_id FROM game_rsvp_member_links l WHERE l.game_id=?').bind(gameId).all<{rsvp_id:string;user_id:string}>();
+      for(const link of links.results)if(await hasGameAccess(c.env,gameId,link.user_id))linkedIdentities.set(link.rsvp_id,link.user_id);else linkedIdentities.set(link.rsvp_id,'');
+    }
     if(c.env.PKR_RSVP_V2==='1'){
       // V2 attendance takes precedence over legacy name-only responses.
       // A V2 'not coming' must never be resurrected by an old yes RSVP.
@@ -489,10 +503,11 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
       ).bind(gameId).all<ConfirmedRsvp & {status:'yes'|'no'}>()).results;
       const replaced=new Set(modern.map(r=>r.display_name.trim().toLowerCase()));
       confirmed=[
-        ...modern.filter(r=>r.status==='yes').map(r=>({id:r.id,display_name:r.display_name,seat_number:r.seat_number})),
+        ...modern.filter(r=>r.status==='yes'&&(!linkedIdentities.has(r.id)||!!linkedIdentities.get(r.id))).map(r=>({id:r.id,display_name:r.display_name,seat_number:r.seat_number})),
         ...legacy.filter(r=>!replaced.has(r.display_name.trim().toLowerCase())),
       ];
     }
+    if(accountBound){for(const r of confirmed){const linked=linkedIdentities.get(r.id);if(linked&&existing.some(p=>p.display_name.trim().toLowerCase()===r.display_name.trim().toLowerCase()&&p.user_id!==linked))return c.json({error:'A confirmed RSVP belongs to a different account than an existing seat. Review player identity before starting.',code:'INVITATION_IDENTITY_CONFLICT'},409);}}
     const plan=planStartSeating(game.seats,existing,confirmed);
     // Only the winning start transaction may allocate seats.
     // Activate LAST, after guarded seating operations, within the D1 batch.
@@ -505,7 +520,7 @@ games.post('/games/:id/start', authMiddleware, async (c) => {
       ).bind(move.seat_number,gameId,move.user_id,gameId,move.seat_number,gameId));
     }
     for(const player of plan.newPlayers){
-      const approvedId=(await existingApprovedPlayerId(c.env.DB,game.event_id,player.display_name))
+      const approvedId=linkedIdentities.get(player.id)||(await existingApprovedPlayerId(c.env.DB,game.event_id,player.display_name))
         ||(await verifiedRoomPlayerId(c.env.DB,game.event_id,player.display_name));
       const userId=approvedId||'rsvp_'+player.id;
       // A late seat collision retains the RSVP with NULL seat, never displacing another player.
@@ -577,7 +592,7 @@ games.post('/games/:id/seat', authMiddleware, async (c) => {
     const member=await c.env.DB.prepare(
       'SELECT user_id FROM event_members WHERE event_id=? AND user_id=?'
     ).bind(game.event_id,requestedUserId).first();
-    if(!member)return c.json({error:'Selected player is not an approved member of this poker room'},403);
+    if(!member&&!(await invitationsReady(c.env)&&await hasGameAccess(c.env,gameId,requestedUserId)))return c.json({error:'Selected player has no approved access to this game'},403);
   }
   const hasExpected=!!body&&Object.prototype.hasOwnProperty.call(body,'expected_seat_number');
   const expected=body?.expected_seat_number;

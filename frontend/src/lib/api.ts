@@ -9,8 +9,36 @@ export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('pkr_token');
 }
+// A Home Screen installation can restore its access token without navigating.
+// Native storage events do not notify the document that performs the write.
+// Notify presentation subscribers only after the real credential is stored;
+// never expose token values in event payloads.
+const SESSION_CHANGED='pkr:session-changed';
 export function saveToken(token: string) {
-  if (typeof window !== 'undefined') localStorage.setItem('pkr_token', token);
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('pkr_token', token);
+    window.dispatchEvent(new globalThis.Event(SESSION_CHANGED));
+  }
+}
+export function hasAuthSession():boolean {
+  try{return Boolean(getToken());}catch{return false;}
+}
+export function subscribeAuthSession(onChange:()=>void):()=>void {
+  if(typeof window==='undefined')return ()=>{};
+  const storage=(event:StorageEvent)=>{if(event.key==='pkr_token'||event.key===null)onChange();};
+  const resume=()=>{if(document.visibilityState==='visible')onChange();};
+  window.addEventListener(SESSION_CHANGED,onChange);
+  window.addEventListener('storage',storage);
+  window.addEventListener('pageshow',onChange);
+  window.addEventListener('focus',resume);
+  document.addEventListener('visibilitychange',resume);
+  return()=>{
+    window.removeEventListener(SESSION_CHANGED,onChange);
+    window.removeEventListener('storage',storage);
+    window.removeEventListener('pageshow',onChange);
+    window.removeEventListener('focus',resume);
+    document.removeEventListener('visibilitychange',resume);
+  };
 }
 const deviceKey='pkr_approved_device_refresh_v1';
 // The current installation retains an approved device credential for a limited
@@ -85,6 +113,7 @@ export function clearToken() {
   try{sessionStorage.removeItem('pkr_host_plan_intent');sessionStorage.removeItem('pkr_host_plan_intent_v2')}catch{}
   const credential=localStorage.getItem(deviceKey);
   localStorage.removeItem(deviceKey);
+  window.dispatchEvent(new globalThis.Event(SESSION_CHANGED));
   if(credential)void fetch(API+'/auth/device-session/revoke',{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({refresh_token:credential}),
@@ -283,6 +312,7 @@ export const api = {
     start:    (id:string,password?:string) => req<{ok:boolean}>(`/games/${encodeURIComponent(id)}/start`,{method:'POST',body:JSON.stringify({password:password||''})}),
     rsvp:     (id:string,d:any)   => pub<{ok:boolean;rsvps:Rsvp[]}>(`/games/${id}/rsvp`,{method:'POST',body:JSON.stringify(d)}),
     rsvpBoard:(id:string)=>req<RsvpBoardData>('/games/'+id+'/rsvp-board'),
+    setRsvpPolicy:(id:string,policy:RsvpPlanningPolicy)=>req<{ok:boolean;planning:RsvpPlanning}>('/games/'+encodeURIComponent(id)+'/rsvp-policy',{method:'PUT',body:JSON.stringify(policy)}),
     submitRsvpBoard:(id:string,body:{display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string})=>
       req<RsvpBoardReceipt>('/games/'+id+'/rsvp-board',{method:'POST',body:JSON.stringify(body)}),
     setRsvpTimes:(id:string,options:string[],responses?:RsvpReplyChoice[])=>
@@ -504,7 +534,11 @@ export interface RsvpReplyChoice {
   label:string;
   status:'yes'|'maybe'|'no';
 }
+export type RsvpPlanningPolicy={rsvp_deadline_hours:number;reminder_day:boolean;reminder_soon:boolean;reminder_deadline:boolean};
+export type RsvpPlanning=RsvpPlanningPolicy&{deadline_at:number|null;deadline_closed:boolean};
 export interface RsvpBoardData {
+  planning?:RsvpPlanning;
+  account_bound?:boolean;my_rsvp_id?:string|null;my_name?:string;
   game:{id:string;scheduled_at:number;location:string|null;seats:number;status:string};
   event:{id:string;name:string};
   options:string[];
@@ -514,7 +548,7 @@ export interface RsvpBoardData {
   version:number;
 }
 export interface RsvpBoardReceipt {
-  ok:boolean;id?:string;edit_token?:string;status:string;arrival_option:string;seat_number:number|null;
+  ok:boolean;id?:string;edit_token?:string;account_bound?:boolean;status:string;arrival_option:string;seat_number:number|null;
 }
 
 

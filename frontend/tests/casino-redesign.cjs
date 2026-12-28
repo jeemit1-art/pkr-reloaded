@@ -12,7 +12,7 @@ assert(room.includes('<PrivateClubGamesLobby'),'Main Games tab must render redes
 for(const name of ['data-pkr-workspace-heading','p.navigation','data-pkr-session','StartGameButton','data-pkr-manage-game',"p.view==='current'"]){
  assert(games.includes(name),'Missing interactive game-night component '+name);
 }
-assert(room.includes("useState<'current'|'history'>('current')")&&room.includes("url.searchParams.set('gamesView','history')"),'Current and history views must be stateful');
+assert(room.includes("useState<'current'|'history'|'tools'>('current')")&&room.includes("url.searchParams.set('gamesView','history')"),'Current, history and hosting views must be stateful');
 assert(!games.includes('pkr-cf-hero-metrics')&&!games.includes('pkr-cf-explore'),'Duplicate game filters and footer navigation must not return');
 assert(games.includes('StartGameButton'),'Host start remains a primary action');
 for(const action of ['onQuickSeat','onRsvpSettings','onCancel','onDelete','onWatch','onRsvp','onShare','onOpenTable']){
@@ -26,3 +26,22 @@ assert(!games.includes('pkr-cf-hero-photo'),'No scenic hero image in active Game
 assert(!games.includes('pkr-no-ticket-index'),'Decorative numbered ticket must not return');
 assert(css.includes('@media(max-width:359px)'),'Smallest phone layout missing');
 console.log('PASS PKR Games: official cards, interactive real games, host permissions and no casino imagery');
+
+
+const ts=require('typescript');
+const moduleUnderTest={exports:{}};
+new Function('module','exports',ts.transpileModule(read('src/lib/game-hub.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(moduleUnderTest,moduleUnderTest.exports);
+const {gameCalendarText}=moduleUnderTest.exports;
+const when=Date.parse('2027-01-05T19:00:00+10:00')/1000;
+const event={id:'session_test',scheduled_at:when,status:'scheduled',location:'Room; 2, Brisbane\r\nATTENDEE:evil@example.com',password:'secret-value',live_token:'private-token',notes:'private-note'};
+const ics=gameCalendarText(event,'Club '+('é'.repeat(90)),when-3600);
+assert(ics.includes('DTSTART:20270105T090000Z'),'Calendar export must use the saved time in UTC');
+assert(ics.includes('DTSTAMP:20270105T080000Z'));
+assert(!ics.includes('\r\nATTENDEE:')&&!ics.includes('secret-value')&&!ics.includes('private-token')&&!ics.includes('private-note'),'Calendar properties and private fields must not leak');
+assert(ics.split('\r\n').every(line=>Buffer.byteLength(line,'utf8')<=75),'Calendar lines must fold by octet length');
+assert(!ics.includes('DTEND:'),'Do not invent a session duration');
+assert.throws(()=>gameCalendarText({...event,status:'settled'},'Club',when));
+assert.throws(()=>gameCalendarText({...event,scheduled_at:NaN},'Club',when));
+assert.throws(()=>gameCalendarText({...event,id:'x\nBEGIN:VEVENT'},'Club',when));
+assert(room.includes("gamesView','tools'")||room.includes("gamesView',view"),'Hosting workspace must be routable');
+console.log('PASS PKR Games calendar: saved timestamps, escaped properties, no secrets, folded UTF-8 and invalid records rejected');

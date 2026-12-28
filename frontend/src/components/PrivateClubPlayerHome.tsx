@@ -1,13 +1,13 @@
 'use client';
-import type {Event,Game} from '@/lib/api';
+import type {Event,Game,RoomDashboardLayout} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
 import V5HomeSurface from './V5HomeSurface';
-type Props={room:Event;next:Game|null;loading:boolean;error:string;upcomingCount:number;onGame:()=>void;onLive:()=>void;onRsvp:()=>void;onCalendar:()=>void;onGames:()=>void;onRefresh:()=>void;onResults:()=>void;onPayments:()=>void;onMembers:()=>void;upcoming?:Game[];history?:Game[];paymentLabel?:string;paymentCaption?:string;liveSeats?:number|null;liveBuyins?:string;onOpenRecord?:(id:string)=>void};
+type Props={sharedLayout?:RoomDashboardLayout|null;room:Event;next:Game|null;loading:boolean;error:string;upcomingCount:number;onGame:()=>void;onLive:()=>void;onRsvp:()=>void;onCalendar:()=>void;onGames:()=>void;onRefresh:()=>void;onResults:()=>void;onPayments:()=>void;onMembers:()=>void;upcoming?:Game[];history?:Game[];paymentLabel?:string;paymentCaption?:string;liveSeats?:number|null;liveBuyins?:string;onOpenRecord?:(id:string)=>void};
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
 const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 export default function PrivateClubPlayerHome(p:Props){
  const game=p.next,live=!!game&&isLiveGame(game),next=p.upcoming?.[0]||(!live?game:null);
- return <V5HomeSurface roomName={p.room.name} role="Player" game={game} live={live} loading={p.loading} error={p.error}
+ return <V5HomeSurface sharedLayout={p.sharedLayout} roomName={p.room.name} role="Player" game={game} live={live} loading={p.loading} error={p.error}
   headingAction={{label:'View games',icon:'arrow',run:p.onGames}}
   primaryAction={{label:live?'Watch live table':game?'My RSVP':'View calendar',icon:live?'arrow':'calendar',run:game?live?p.onLive:p.onRsvp:p.onCalendar,disabled:p.loading&&!game}}
   secondaryAction={game?{label:'Game details',icon:'cards',run:p.onGame}:undefined}

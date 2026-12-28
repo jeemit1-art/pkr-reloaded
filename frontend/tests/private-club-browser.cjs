@@ -95,10 +95,15 @@ async function runHost(browser,device){
   await page.screenshot({path:path.join(output,'games-'+name+'.png')});
   assert.equal(await page.locator('[data-pkr-session][data-live="true"]').count(),1,'Live game is directly visible');
   assert.equal(await page.getByTestId('games-history-workspace').count(),0,'History stays off Current');
-  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).click();
+  await page.getByRole('button',{name:'View game history',exact:true}).click();
+  await page.waitForURL(url=>url.searchParams.get('gamesView')==='history');
+  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'History',exact:true}).and(page.locator('[aria-current="page"]')).waitFor();
   await page.getByTestId('games-history-workspace').locator('.pkr-ds-history-row').first().waitFor({state:'visible'});
    assert((await page.getByTestId('games-history-workspace').locator('.pkr-ds-history-row').count())>=1,'Completed must display saved games');
-  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'Sessions',exact:true}).click();
+  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'Overview',exact:true}).click();
+  await page.waitForURL(url=>!url.searchParams.has('gamesView'));
+  await page.getByRole('navigation',{name:'Games sections'}).getByRole('button',{name:'Overview',exact:true}).and(page.locator('[aria-current="page"]')).waitFor();
+  assert.equal(await page.getByTestId('games-history-workspace').count(),0,'History must close when returning to Overview');
   const going=page.getByRole('button',{name:/Going/}).first();
   await going.waitFor({state:'visible'});
   await going.click();
@@ -161,7 +166,10 @@ async function runEmptyHost(browser,width=390,height=844){
   await page.evaluate(()=>document.fonts.ready);
   const empty=page.locator('[data-pkr-empty-state="games"]');await empty.waitFor();
   assert((await empty.locator('p').innerText()).trim().length>0,'Approved empty state explains the next step');
-  assert.equal(await empty.locator('img,svg').count(),0,'Approved empty state contains no duplicate logo or invented illustration');
+  assert.equal(await empty.locator('img').count(),0,'Empty state contains no duplicate logo or invented illustration');
+  assert(await empty.locator('svg').evaluateAll(nodes=>nodes.every(node=>node.closest('button'))),'Only functional action icons are permitted in the empty state');
+  assert(await empty.getByRole('button',{name:'Schedule a game',exact:true}).isVisible(),'Empty host workspace must provide a schedule action');
+  assert(await empty.getByRole('button',{name:'Use a saved template',exact:true}).isVisible(),'Empty host workspace must provide reusable setup');
   const compactLogo=page.locator('.pkr-powerplay-lockup--mobile:visible,.pkr-powerplay-lockup--sidebar:visible');
   await verifyBrandMark(page,'Games','.pkr-powerplay-lockup--mobile:visible,.pkr-powerplay-lockup--sidebar:visible');
   const compactBounds=await compactLogo.boundingBox();
@@ -180,7 +188,7 @@ async function runEmptyHost(browser,width=390,height=844){
   assert.equal(computed.image,'none','Do not use gradient imagery for buttons');
   assert.equal(computed.ink,'rgb(11, 13, 20)','Dark solid ink is required on a light CTA');
   assert(/Inter|bodyFont/i.test(computed.font),'Use crisp bundled UI typography: '+JSON.stringify(computed));
-  assert(Math.abs(computed.height-(width<=800?39:43))<=1&&computed.width>=116,'Approved heading action dimensions: '+JSON.stringify(computed));
+  assert(computed.height>=44&&computed.height<=60&&computed.width>=116,'Approved heading action dimensions: '+JSON.stringify(computed));
   await button.scrollIntoViewIfNeeded();
   const fold=await page.evaluate(()=>{
    const btn=document.querySelector('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]')?.getBoundingClientRect();

@@ -7,6 +7,8 @@ import {authMiddleware,requireEventRole,generateId} from '../middleware';
 import {sendPushToAccount,sendPushToModerators} from '../push';
 import {resolvePlayerLeaderboard,type SettledPlayerRow} from '../player-leaderboard';
 import {scoreSeasonRows,validDateOptions,validLeaguePoints,type LeaguePoints} from '../club-planning-utils';
+import {invitationsReady,advanceInvitationWaitlist} from '../invitation-system';
+import {rsvpDeadlineGuard} from '../game-planning-policy';
 
 const club=new Hono<{Bindings:Env}>();
 const on=(env:Env)=>env.PKR_CLUB_PLANNING_V1==='1';
@@ -31,12 +33,16 @@ async function gameFor(env:Env,gameId:string){
     .bind(gameId).first<GameRow>();
 }
 const isOpen=(game:GameRow)=>game.status==='scheduled'||game.status==='lobby';
+async function waitlistOpen(env:Env,game:GameRow){
+  return isOpen(game)&&!!await env.DB.prepare("SELECT g.id FROM games g WHERE g.id=? AND g.status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('g')).bind(game.id).first();
+}
 async function gameMember(c:any,gameId:string,minRole:'member'|'cohost'|'host'='member'){
   const game=await gameFor(c.env,gameId);
   if(!game)return null;
   return await requireEventRole(c,game.event_id,minRole)?game:null;
 }
 async function capacity(env:Env,gameId:string,seats:number):Promise<{filled:number;available:number}>{
+  if(await invitationsReady(env)){const count=await env.DB.prepare('SELECT filled FROM pkr_invitation_capacity WHERE game_id=?').bind(gameId).first<{filled:number}>();const filled=Math.max(0,Number(count?.filled||0));return {filled,available:Math.max(0,seats-filled)}}
   // A manually seated player and that player's RSVP count once. A confirmed
   // unassigned RSVP still occupies a place, so offers cannot overbook them.
   const result=await env.DB.prepare(
@@ -163,8 +169,9 @@ club.post('/events/:id/date-polls/:pollId/close',authMiddleware,async c=>{
 // reservation; the real RSVP board owns the exclusive seat guarantee.
 export async function offerNextWaitlisted(env:Env,gameId:string){
   if(!on(env)||env.PKR_RSVP_V2!=='1')return null;
+  if(await invitationsReady(env))return advanceInvitationWaitlist(env,gameId).catch(()=>null);
   const game=await gameFor(env,gameId);
-  if(!game||!isOpen(game))return null;
+  if(!game||!await waitlistOpen(env,game))return null;
   try{
     // Removing room membership revokes outstanding availability offers.
     await env.DB.prepare(
@@ -188,7 +195,7 @@ export async function offerNextWaitlisted(env:Env,gameId:string){
       "(SELECT COUNT(*) FROM game_rsvp_guests g WHERE g.game_id=? AND g.status='yes' "+
       "AND NOT EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id=g.game_id "+
       "AND LOWER(TRIM(gp.display_name))=LOWER(TRIM(g.display_name))))) "+
-      "<(SELECT seats FROM games WHERE id=? AND status IN ('scheduled','lobby'))"
+      "<(SELECT seats FROM games g WHERE id=? AND status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('g')+")"
     ).bind(gameId,gameId,game.event_id,gameId,gameId,gameId,gameId).run();
     if(!changed.meta.changes)return null;
     const offered=await env.DB.prepare(
@@ -227,21 +234,22 @@ club.get('/games/:id/waitlist',authMiddleware,async c=>{
   const game=await gameMember(c,requiredRouteParam(c.req.param('id')));
   if(!game)return c.json({error:'Room membership required'},403);
   try{
+    const accountInvites=await invitationsReady(c.env);
+    if(accountInvites)await advanceInvitationWaitlist(c.env,game.id).catch(()=>{});
     const [availability,mine,count,isManager]=await Promise.all([
       capacity(c.env,game.id,game.seats),
       c.env.DB.prepare('SELECT status,expires_at FROM game_waitlist WHERE game_id=? AND user_id=?')
         .bind(game.id,c.get('userId')).first<{status:WaitStatus;expires_at:number|null}>(),
-      c.env.DB.prepare("SELECT COUNT(*) AS count FROM game_waitlist w WHERE game_id=? AND status='waiting' AND EXISTS (SELECT 1 FROM event_members em WHERE em.event_id=? AND em.user_id=w.user_id)")
-        .bind(game.id,game.event_id).first<{count:number}>(),
+      (accountInvites?c.env.DB.prepare("SELECT COUNT(*) AS count FROM game_waitlist w WHERE game_id=? AND status='waiting'").bind(game.id):c.env.DB.prepare("SELECT COUNT(*) AS count FROM game_waitlist w WHERE game_id=? AND status='waiting' AND EXISTS (SELECT 1 FROM event_members em WHERE em.event_id=? AND em.user_id=w.user_id)").bind(game.id,game.event_id)).first<{count:number}>(),
       requireEventRole(c,game.event_id,'cohost'),
     ]);
-    const list=isManager?await c.env.DB.prepare(
+    const list=isManager?await (accountInvites?c.env.DB.prepare(
+      "SELECT w.user_id,u.name AS display_name,w.status,w.created_at,w.expires_at FROM game_waitlist w JOIN users u ON u.id=w.user_id WHERE w.game_id=? AND w.status IN ('waiting','offered') ORDER BY CASE w.status WHEN 'offered' THEN 0 ELSE 1 END,w.created_at LIMIT 40").bind(game.id):c.env.DB.prepare(
       "SELECT w.user_id,u.name AS display_name,w.status,w.created_at,w.expires_at "+
       "FROM game_waitlist w JOIN users u ON u.id=w.user_id JOIN event_members em ON em.event_id=? AND em.user_id=w.user_id WHERE w.game_id=? AND "+
-      "w.status IN ('waiting','offered') ORDER BY CASE w.status WHEN 'offered' THEN 0 ELSE 1 END,w.created_at LIMIT 40"
-    ).bind(game.event_id,game.id).all<WaitRow>():{results:[] as WaitRow[]};
+      "w.status IN ('waiting','offered') ORDER BY CASE w.status WHEN 'offered' THEN 0 ELSE 1 END,w.created_at LIMIT 40").bind(game.event_id,game.id)).all<WaitRow>():{results:[] as WaitRow[]};
     c.header('Cache-Control','private, no-store');
-    return c.json({game_id:game.id,open:isOpen(game),
+    return c.json({game_id:game.id,open:await waitlistOpen(c.env,game),
       seats:game.seats,filled:availability.filled,available:availability.available,
       waiting:Number(count?.count||0),my_status:mine?.status==='offered'&&Number(mine.expires_at||0)<=now()?'expired':mine?.status||null,
       my_offer_expires_at:mine?.expires_at||null,
@@ -253,16 +261,14 @@ club.post('/games/:id/waitlist',authMiddleware,async c=>{
   if(!on(c.env)||c.env.PKR_RSVP_V2!=='1')return unavailable(c);
   const game=await gameMember(c,requiredRouteParam(c.req.param('id')));
   if(!game)return c.json({error:'Room membership required'},403);
-  if(!isOpen(game))return c.json({error:'Waitlist is closed for this game'},409);
+  if(!await waitlistOpen(c.env,game))return c.json({error:'Waitlist is closed for this game'},409);
   try{
     const free=await capacity(c.env,game.id,game.seats);
     if(free.available>0)return c.json({error:'There is an available place. Please RSVP directly.'},409);
     const user=await c.env.DB.prepare('SELECT name FROM users WHERE id=?')
       .bind(c.get('userId')).first<{name:string}>();
     if(!user)return c.json({error:'Member account not found'},403);
-    const already=await c.env.DB.prepare(
-      "SELECT id FROM game_rsvp_guests WHERE game_id=? AND status='yes' AND display_name=? COLLATE NOCASE"
-    ).bind(game.id,user.name).first();
+    const already=await (await invitationsReady(c.env)?c.env.DB.prepare("SELECT r.id FROM game_rsvp_member_links l JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE l.game_id=? AND l.user_id=? AND r.status='yes'").bind(game.id,c.get('userId')):c.env.DB.prepare("SELECT id FROM game_rsvp_guests WHERE game_id=? AND status='yes' AND display_name=? COLLATE NOCASE").bind(game.id,user.name)).first();
     const seated=await c.env.DB.prepare(
       'SELECT user_id FROM game_players WHERE game_id=? AND user_id=?'
     ).bind(game.id,c.get('userId')).first();
@@ -272,12 +278,13 @@ club.post('/games/:id/waitlist',authMiddleware,async c=>{
     ).bind(game.id,c.get('userId')).first<{status:WaitStatus}>();
     if(prior?.status==='waiting'||prior?.status==='offered')
       return c.json({ok:true,status:prior.status,existing:true});
-    await c.env.DB.prepare(
-      "INSERT INTO game_waitlist(game_id,user_id,status) VALUES(?,?,'waiting') "+
+    const joined=await c.env.DB.prepare(
+      "INSERT INTO game_waitlist(game_id,user_id,status) SELECT g.id,?,'waiting' FROM games g WHERE g.id=? AND g.status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('g')+" "+
       "ON CONFLICT(game_id,user_id) DO UPDATE SET status='waiting',"+
       "created_at=unixepoch(),offered_at=NULL,expires_at=NULL,updated_at=unixepoch() "+
       "WHERE game_waitlist.status IN ('claimed','expired','withdrawn')"
-    ).bind(game.id,c.get('userId')).run();
+    ).bind(c.get('userId'),game.id).run();
+    if(!joined.meta.changes)return c.json({error:'Waitlist changed or closed. Refresh the game.'},409);
     return c.json({ok:true,status:'waiting'},201);
   }catch(e){return fail(c,e);}
 });

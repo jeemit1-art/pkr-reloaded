@@ -7,7 +7,7 @@ const routes=[
  ['players','/events/'+room.id+'?tab=members','[data-testid="private-club-players"]'],
  ['results','/results?room='+room.id,'[data-testid="private-club-results"]'],
  ['payments','/payments?room='+room.id,'[data-testid="private-club-cashier"]'],
- ['ledger','/payments?room='+room.id+'&paymentsView=ledger','.pkr-gn-payment-ledger'],
+ ['ledger','/payments?room='+room.id+'&paymentsView=ledger','[data-payment-section="reconciliation"] .pkr-payment-hub'],
  ['calendar','/schedule?room='+room.id,'.pkr-schedule-page'],
  ['account','/account','.pkr-account-page'],
  ['game-details','/games/'+upcoming.id,'.pkr-game-detail'],
@@ -27,7 +27,7 @@ const out='artifacts/clubhouse-routes';fs.mkdirSync(out,{recursive:true});
  if(req.method()!=='GET')return route.fulfill({status:403,headers,body:'Read-only visual review'});
  try{const data=url.pathname==='/notifications'?(++notificationReads,{available:notificationsEnabled,items:notificationsEnabled?[sampleAlert]:[],unread:notificationsEnabled?1:0}):fixture.resolve(url,req.method(),req.postData());return route.fulfill({status:200,contentType:'application/json',headers,body:JSON.stringify(data)})}catch(e){return route.fulfill({status:404,headers,contentType:'application/json',body:JSON.stringify({error:String(e)})})}});
  try{for(const [name,url,ready] of routes){const page=await context.newPage(),jsErrors=[];page.on('pageerror',e=>jsErrors.push(e.message));page.setDefaultTimeout(14000);
- const label=theme+'-'+width+'-'+name;try{await page.clock.setFixedTime(new Date(FIXED_TIME));await page.goto(BASE+url,{waitUntil:'domcontentloaded'});await page.locator(ready).first().waitFor({state:'visible'});if(name==='ledger')await page.locator('.pkr-gn-payment-ledger .pkr-vnext-insights-top').waitFor({state:'visible'});await page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').waitFor({state:'visible'});await page.getByRole('button',{name:'Notifications (1 unread)',exact:true}).waitFor({state:'visible'});await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))});
+ const label=theme+'-'+width+'-'+name;try{await page.clock.setFixedTime(new Date(FIXED_TIME));await page.goto(BASE+url,{waitUntil:'domcontentloaded'});await page.locator(ready).first().waitFor({state:'visible'});if(name==='ledger')await page.locator('.hub-reconciliation').waitFor({state:'visible'});await page.locator('.pkr-primary-mobile-utility:visible,.pkr-primary-sidebar:visible').waitFor({state:'visible'});await page.getByRole('button',{name:'Notifications (1 unread)',exact:true}).waitFor({state:'visible'});await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))});
  const m=await page.evaluate(selector=>{
   const root=document.documentElement,header=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none'),s=getComputedStyle(root),h=header.getBoundingClientRect(),content=document.querySelector(selector)?.getBoundingClientRect();
   const brand=[...header.querySelectorAll('img.pkr-powerplay-lockup')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).visibility!=='hidden');

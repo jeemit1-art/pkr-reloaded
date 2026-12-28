@@ -1,0 +1,63 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scripts/launch-fixture.cjs');
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{for(const role of ['host','cohost','member']){
+  const context=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block'}),fixture=createFixture();fixture.state.role=role;fixture.state.invitationsEnabled=true;
+  const game=settled[0],other='launch-player-1',third='launch-player-2',writes=[];
+  const record=(id,from,to,status)=>({id,game_id:game.id,from,to,from_name:from===user.id?'Alex Morgan':'Jordan Lee',to_name:to===user.id?'Alex Morgan':'Jordan Lee',status,amount:2500,paid_at:status==='paid'?game.scheduled_at+3600:null});
+  const transfers=[record('out',user.id,other,'owed'),record('in',other,user.id,'payer_claimed'),record('paid',other,user.id,'paid'),record('foreign',third,other,'owed')];
+  await context.addInitScript(storage=>Object.entries(storage).forEach(([k,v])=>localStorage.setItem(k,v)),initialStorage);
+  await context.route('**/*',async route=>{
+   const req=route.request(),url=new URL(req.url()),method=req.method(),p=url.pathname;
+   if(url.origin===BASE)return route.continue();if(url.origin!==API)return route.abort();
+   try{
+    let value;
+    if(method==='GET'&&p==='/events/'+room.id+'/settlement-ledger')value={games:[game],transfers};
+    else if(method==='GET'&&p==='/games/'+game.id+'/settlement-control')value={game_id:game.id,enabled:true};
+    else if(method==='GET'||method==='OPTIONS'||p==='/auth/device-session/start')value=fixture.resolve(url,method,req.postData());
+    else {writes.push({method,p});throw Error('No writes allowed in navigation and cancel test');}
+    return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(value)});
+   }catch(e){return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:e.message})});}
+  });
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(17000);
+  await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.hub-records').waitFor();
+  const row=id=>page.locator('[data-payment-record="'+game.id+':'+id+'"]');
+  const section=name=>page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name,exact:true});
+  await row('out').waitFor();assert.equal(await row('foreign').count(),0);
+   const tabGeometry=await page.locator('.hub-tabs').evaluate(nav=>{
+    const b=nav.getBoundingClientRect(),head=document.querySelector('.pkr-primary-mobile-utility').getBoundingClientRect(),footer=document.querySelector('.pkr-primary-bottom-nav').getBoundingClientRect();
+    return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,header:head.bottom,footer:footer.top,width:innerWidth,buttons:[...nav.querySelectorAll('button')].map(el=>{const x=el.getBoundingClientRect();return {inside:x.left>=b.left-1&&x.right<=b.right+1,hit:el.contains(document.elementFromPoint(x.left+x.width/2,x.top+x.height/2)),height:x.height}})};
+   });
+   assert(tabGeometry.top>=tabGeometry.header-1&&tabGeometry.bottom<=tabGeometry.footer+1&&tabGeometry.buttons.every(b=>b.inside&&b.hit&&b.height>=44),'Mobile tabs must be reachable before scrolling: '+JSON.stringify(tabGeometry));
+  await row('out').getByRole('button',{name:'Mark as sent',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(writes.length,0);
+  await page.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();await row('in').waitFor();assert.equal(await row('out').count(),0);
+  await row('in').getByRole('button',{name:'Confirm received',exact:true}).waitFor();
+  await section('History').click();await row('paid').waitFor();assert.equal(await row('foreign').count(),0);
+  await page.getByRole('button',{name:'View ledger →',exact:true}).click();await row('out').waitFor();assert.equal(await row('foreign').count(),0);
+  if(role!=='member'){
+   await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
+   await row('foreign').waitFor();
+   // Select an exact status via native history on both supported runtime
+   // implementations. The visible ledger must update without a reload.
+   const status=page.locator('.hub-filters').getByLabel('Status',{exact:true});
+   const ids=async expected=>{
+    await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.hub-records [data-payment-record]')].map(el=>el.getAttribute('data-payment-record')).sort())===JSON.stringify(expected),expected.slice().sort());
+   };
+   await status.selectOption('paid');await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='paid');
+   await ids([game.id+':paid']);assert.equal(await status.inputValue(),'paid');
+   await status.selectOption('owed');await page.waitForURL(url=>url.searchParams.get('paymentStatus')==='owed');
+   await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
+   await page.reload({waitUntil:'domcontentloaded'});await page.locator('.hub-records').waitFor();
+   await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
+   await row('foreign').locator('input[type=checkbox]').check();await page.getByRole('button',{name:'Record selected paid',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  }else{
+   assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
+   await page.goto(BASE+'/payments?room='+room.id+'&paymentSection=reconciliation&paymentsScope=club');await page.locator('.hub-records').waitFor();assert.equal(await page.locator('.hub-reconciliation').count(),0);assert.equal(await row('foreign').count(),0);
+  }
+  assert.equal(await page.locator('.pkr-vnext-insights').count(),0);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  await context.close();console.log('PASS unified payment navigation and cancellation: '+role);
+ }}finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -56,6 +56,7 @@ async function run(engine,width,height){
   }
  };
  const accountReady=async()=>{
+  if(new URL(page.url()).hash==='#settings-appearance'){await page.getByTestId('personal-appearance').locator('button[aria-pressed="true"]').waitFor({state:'visible'});await page.getByRole('link',{name:'Open complete overview',exact:true}).waitFor();await settle();return;}
   const saved=page.getByTestId('pkr-room-appearance');
   await saved.locator('button[aria-pressed="true"]').waitFor({state:'visible'});
   assert.equal(await saved.getAttribute('data-room-id'),room.id,'Settings loaded the selected fictional club');
@@ -83,7 +84,7 @@ async function run(engine,width,height){
    await notice.waitFor({state:'detached'});
   // Existing failed-renewal account retains its billing path even as a free-tier host.
   await settle();person={...person,plan:'trial',is_active:false};
-  await visit('/account');
+  await visit('/account#pkr-account-room-appearance');
   await accountReady();
   await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name:'Subscription',exact:true}).click();
   await page.getByRole('button',{name:/Billing, invoices & cancellation/}).waitFor();

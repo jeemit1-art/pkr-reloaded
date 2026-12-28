@@ -7,13 +7,17 @@ billing, or attest commercial/device/legal acceptance.
 """
 import argparse
 import copy
+import contextlib
+import io
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import unittest
+from unittest import mock
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -140,6 +144,14 @@ def run(candidate, expected):
             "authenticatedAcceptance": False, "commercialApproval": False,
             "productionMutation": False, "paidCheckoutEnabled": False}
 
+def write_receipt(candidate, expected):
+    # Existing backend phase diagnostics write to stdout. Keep stdout a
+    # single machine-readable receipt; send diagnostics to stderr instead.
+    with contextlib.redirect_stdout(sys.stderr):
+        result = run(candidate, expected)
+    print(json.dumps(result, indent=2))
+
+
 class SyntheticTests(unittest.TestCase):
     def setUp(self):
         self.sha = "a" * 40
@@ -152,6 +164,43 @@ class SyntheticTests(unittest.TestCase):
                                  "versionId": "22222222-2222-2222-2222-222222222222"},
                     "api": {"deploymentId": "33333333-3333-3333-3333-333333333333",
                             "versionId": "44444444-4444-4444-4444-444444444444"}}
+
+    def test_receipt_is_json_only_with_backend_diagnostics(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        receipt = {"candidate": self.sha, "commercialApproval": False}
+        def diagnostic_run(candidate, expected):
+            self.assertEqual(candidate, self.sha)
+            self.assertEqual(expected, self.ids)
+            print("PKR_STAGE_CHECK worker_settings PASS")
+            return receipt
+        with mock.patch(__name__ + ".run", side_effect=diagnostic_run), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            write_receipt(self.sha, self.ids)
+        self.assertEqual(json.loads(stdout.getvalue()), receipt)
+        self.assertIn("PKR_STAGE_CHECK worker_settings PASS", stderr.getvalue())
+
+    def test_failed_run_emits_no_receipt(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        def failed_run(*args):
+            print("PKR_STAGE_CHECK worker_settings FAIL")
+            raise RuntimeError("Rejected")
+        with mock.patch(__name__ + ".run", side_effect=failed_run), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            with self.assertRaises(RuntimeError):
+                write_receipt(self.sha, self.ids)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("FAIL", stderr.getvalue())
+
+    def test_current_publisher_contract(self):
+        # Imports the actual candidate's helpers without credentials or network.
+        m = load_existing()
+        self.assertEqual(m.DOMAINS, {"staging.mypkr.app": m.TARGET,
+                                     "api-staging.mypkr.app": m.API})
+        self.assertEqual(m.backend.BRANDED_FRONTEND, FRONTEND)
+        for name in ("current", "cloud", "result", "domain_map", "active"):
+            self.assertTrue(callable(getattr(m, name)))
+        self.assertTrue(callable(m.backend.settings))
+        self.assertTrue(callable(m.backend.health))
 
     def test_exact_pair(self):
         verify_public(self.sha, self.proof, "no-store, max-age=0", self.health)
@@ -200,7 +249,7 @@ def main():
     require(a.reviewed_deployments.stat().st_size <= 4096, "Deployment receipt too large")
     expected = json.loads(a.reviewed_deployments.read_text())
     require(isinstance(expected, dict) and set(expected) == {"frontend", "api"}, "Incomplete reviewed deployment IDs")
-    print(json.dumps(run(a.candidate, expected), indent=2))
+    write_receipt(a.candidate, expected)
     return 0
 
 if __name__ == "__main__":

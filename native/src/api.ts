@@ -15,7 +15,11 @@ export type Game=SavedGame;
 export type RoomMember={id:string;name:string;role:string;avatar_url?:string|null};
 export type RoomDetail=Room&{members:RoomMember[]};
 export type SettlementControl={reminders_enabled:boolean;game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
+export type RsvpPlanningPolicy={rsvp_deadline_hours:number;reminder_day:boolean;reminder_soon:boolean;reminder_deadline:boolean};
+export type RsvpPlanning=RsvpPlanningPolicy&{deadline_at:number|null;deadline_closed:boolean};
 export type RsvpBoard={
+  planning?:RsvpPlanning;
+  account_bound?:boolean;my_rsvp_id?:string|null;my_name?:string;
   game:{id:string;status:string;seats:number;scheduled_at:number;location:string|null};
   event:{id:string;name:string};
   options:string[];
@@ -322,9 +326,13 @@ export const respondToPayment=(gameId:string,transferId:string,action:PaymentAct
 export const recordManagerPaid=(gameId:string,transferId:string)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid'},retry:false});
 export const getRsvp=(gameId:string)=>
   raw<RsvpBoard>('/games/'+encodeURIComponent(gameId)+'/rsvp-board');
+export function invitationRequest<T>(path:string,method:'GET'|'POST'='GET',body?:unknown,publicRead=false){
+  if(!path.startsWith('/invitations/v1/'))return Promise.reject(Error('Invalid invitation API path'));
+  return raw<T>(path,{method,body,...(publicRead?{token:'',retry:false}:{})});
+}
 export const saveRsvp=(gameId:string,body:{
   display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string
-})=>raw<{ok:boolean;edit_token?:string}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
+})=>raw<{ok:boolean;edit_token?:string;account_bound?:boolean}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
   method:'POST',body
 });
 export const getJoinRequests=(roomId:string)=>
@@ -442,3 +450,22 @@ export const putProfile=(room:string,p:Profile)=>raw<{ok:boolean;profile:Profile
 export const broadcast=(game:string,reminders_enabled:boolean)=>raw<{ok:boolean;push_accepted:number;recipients_without_accepted_push:number}>(gamePath(game)+'/settlement-control/broadcast',{method:'POST',body:{reminders_enabled},retry:false});
 export const reminders=(game:string,enabled:boolean)=>raw<{ok:boolean;reminders_enabled:boolean}>(gamePath(game)+'/settlement-control/reminders',{method:'PUT',body:{enabled},retry:false});
 export const reopenCash=(game:string,token:string)=>raw<{ok:boolean;game_id:string}>(gamePath(game)+'/reopen-reviewed',{method:'POST',body:{results_token:token},retry:false});
+
+export type AccountDashboardLayout='command'|'live';
+export type AccountDashboardRecord={event_id:string;layout:AccountDashboardLayout;updated_at?:number};
+export const getDashboardLayout=(roomId:string)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout');
+export const putDashboardLayout=(roomId:string,layout:AccountDashboardLayout)=>raw<AccountDashboardRecord>('/events/'+encodeURIComponent(roomId)+'/dashboard-layout',{method:'PUT',body:{layout},retry:false});
+export const getPushRegistrations=(roomId:string)=>raw<{members:{user_id:string;device_count:number}[];definition:string}>('/events/'+encodeURIComponent(roomId)+'/push-registrations');
+
+// Reuse existing authorised payment routes; never automatically retry financial writes.
+export const recordManagerPaymentStatus=(gameId:string,transferId:string,status:'owed'|'paid'|'not_received')=>
+ raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status},retry:false});
+export const bulkManagerPaymentStatus=(gameId:string,ids:string[],status:'owed'|'paid')=>
+ raw<{ok:boolean;status:PaymentState;updated:number}>('/games/'+encodeURIComponent(gameId)+'/transfers/bulk-status',{method:'POST',body:{ids,status},retry:false});
+export const getPrivatePaymentContacts=(roomId:string)=>raw<{contacts:{user_id?:string|null;phone:string;status:string}[]}>('/events/'+encodeURIComponent(roomId)+'/phone-contacts');
+
+export type HostPlanningRecord={event_id:string;kind:string;revision:number;updated_at:number|null;data:unknown};
+export const getHostPlanning=(roomId:string,kind:'templates'|'chips')=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind);
+export const saveHostPlanning=(roomId:string,kind:'templates'|'chips',expected_revision:number,data:unknown)=>raw<HostPlanningRecord>('/events/'+encodeURIComponent(roomId)+'/host-planning/'+kind,{method:'PUT',body:{expected_revision,data},retry:false});
+
+export const setRsvpPolicy=(gameId:string,policy:RsvpPlanningPolicy)=>raw<{ok:boolean;planning:RsvpPlanning}>('/games/'+encodeURIComponent(gameId)+'/rsvp-policy',{method:'PUT',body:policy,retry:false});

@@ -10,7 +10,7 @@ const categories:readonly {id:NoticeCategory;label:string}[]=[{id:'game',label:'
 const validCategory=(x:string):x is NoticeCategory=>categories.some(c=>c.id===x);
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Notification records unavailable.';
 const hour=(s:string)=>/^\d{1,2}$/.test(s)&&Number(s)>=0&&Number(s)<=23;
-export default function NotificationWorkspace({roomId,refreshKey,onOpen}:{roomId:string;refreshKey:number;onOpen:(category:NoticeCategory)=>void}){
+export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='all',canManage=true}:{roomId:string;refreshKey:number;onOpen:(category:NoticeCategory)=>void;mode?:'all'|'inbox'|'preferences';canManage?:boolean}){
  const {s,palette}=useThemeStyles(styles);
 
  const [items,setItems]=useState<Notice[]|null>(null),[prefs,setPrefs]=useState<NoticePreferences|null>(null),[quiet,setQuiet]=useState<QuietHours|null>(null);
@@ -41,7 +41,7 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen}:{roomId
   void run(()=>saveQuietHours(roomId,enabled?{enabled:true,start_hour:Number(start),end_hour:Number(end),timezone}:{enabled:false}),'Quiet hours updated.');
  }
  return <>
-  <Panel title="Notification centre" kicker="YOUR CLUB INBOX">
+  {mode!=='preferences'&&<Panel title="Notification centre" kicker="YOUR CLUB INBOX">
    <Text style={s.body}>Saved notifications for this club. Quiet or missed device notifications can still appear here.</Text>
    {loading?<ActivityIndicator color={palette.accentOnSurface}/>:error?<Text accessibilityRole="alert" style={s.warning}>{error}</Text>:!available?<Text style={s.body}>The inbox is not enabled in this environment.</Text>:<>
     <Text style={s.count}>{items?.filter(i=>i.read_at==null).length||0} unread in the latest {items?.length||0} records</Text>
@@ -53,9 +53,10 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen}:{roomId
    </>}
    {!!notice&&<Text style={s.warning}>{notice}</Text>}
    <Action label="Refresh inbox" secondary disabled={busy} onPress={()=>setReload(v=>v+1)}/>
-  </Panel>
-  {available&&prefs&&<Panel title="Club notification preferences">
-   {categories.map(c=><View key={c.id} style={s.pref}><Text style={s.prefText}>{c.label}</Text><Switch accessibilityLabel={c.label} value={prefs.preferences.find(p=>p.category===c.id)?.enabled!==false} disabled={busy||loading} onValueChange={v=>void run(()=>saveNoticePreference(roomId,c.id,v),c.label+' preference updated.')}/></View>)}
+  </Panel>}
+  {mode!=='inbox'&&(loading?<ActivityIndicator color={palette.accentOnSurface}/>:error?<Text accessibilityRole="alert" style={s.warning}>{error}</Text>:!available?<Text style={s.body}>Notification preferences are not enabled in this environment.</Text>:null)}
+  {mode!=='inbox'&&available&&prefs&&<Panel title="Club notification preferences">
+   {categories.filter(c=>c.id!=='host'||canManage).map(c=><View key={c.id} style={s.pref}><Text style={s.prefText}>{c.label}</Text><Switch accessibilityLabel={c.label} value={prefs.preferences.find(p=>p.category===c.id)?.enabled===true} disabled={busy||loading||!prefs.preferences.some(p=>p.category===c.id)} onValueChange={v=>void run(()=>saveNoticePreference(roomId,c.id,v),c.label+' preference updated.')}/></View>)}
    <View style={s.pref}><Text style={s.prefText}>Quiet hours</Text><Switch accessibilityLabel="Quiet hours" value={enabled} disabled={busy} onValueChange={setEnabled}/></View>
    {enabled&&<>
     <Text style={s.body}>Notifications within this window remain in your inbox. Times use the selected timezone.</Text>
@@ -64,7 +65,7 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen}:{roomId
     <Text style={s.caption}>Timezone</Text><TextInput accessibilityLabel="Quiet hours timezone" value={timezone} onChangeText={setTimezone} autoCapitalize="none" autoCorrect={false} editable={!busy} style={s.field}/>
    </>}
    {quiet&&<Text style={s.body}>Saved: {String(quiet.start_hour).padStart(2,'0')}:00 – {String(quiet.end_hour).padStart(2,'0')}:00 · {quiet.timezone}</Text>}
-   <Action label="Save quiet hours" disabled={busy||loading} onPress={quietSave}/>
+   <Action label="Save quiet hours" disabled={busy||loading} onPress={quietSave}/>{mode==='preferences'&&!!notice&&<Text accessibilityRole="alert" style={s.warning}>{notice}</Text>}
   </Panel>}
  </>;
 }
