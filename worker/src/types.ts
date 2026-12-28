@@ -4,6 +4,9 @@ export interface Env {
   DB: D1Database;
   FRONTEND_URL: string;
   PKR_ENV?: 'production' | 'staging';
+  // Explicit opt-in only after exact published Floot origin and schema verification.
+  PKR_FLOOT_GOOGLE?: string;
+  PKR_FLOOT_ORIGIN?: string;
   // Activated only after the isolated RSVP schema is verified.
   PKR_RSVP_V2?: string;
   // Additive mobile-first private directory; fail-closed until staging migration.
