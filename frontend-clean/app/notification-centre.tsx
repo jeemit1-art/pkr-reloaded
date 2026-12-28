@@ -16,7 +16,7 @@ const validText=(v:unknown,max:number)=>typeof v==='string'&&v.length<=max;
 async function readInbox(memberId:string):Promise<Inbox>{
  const token=getToken();if(!token)throw Error('Sign in to your original account.');
  const [me,rooms,raw]=await Promise.all([api.auth.me(),api.events.list(),api.notifications.list()]);
- if(me.id!==memberId||getToken()!==token||!Array.isArray(rooms)||rooms.some(r=>!id(r.id)||!validText(r.name,300)||!['host','cohost','member'].includes(r.role))||new Set(rooms.map(r=>r.id)).size!==rooms.length)throw Error('Account or approved clubs changed.');
+ if(me.id!==memberId||getToken()!==token||!Array.isArray(rooms)||rooms.some(r=>!id(r.id)||!validText(r.name,300)||!['host','cohost','member'].includes(r.role??''))||new Set(rooms.map(r=>r.id)).size!==rooms.length)throw Error('Account or approved clubs changed.');
  if(typeof raw.available!=='boolean'||!count(raw.unread)||!Array.isArray(raw.items)||raw.items.length>100||!raw.available&&(raw.items.length!==0||raw.unread!==0))throw Error('Saved notification register could not be verified.');
  const seen=new Set<string>();
  for(const n of raw.items){
@@ -53,7 +53,7 @@ export async function resolveAlert(n:PkrNotification,rooms:Event[]):Promise<Aler
  if(event){
   if(event[1]!==room.id)throw Error('The alert points to a different club.');
   const tab=url.searchParams.get('tab');
-  if(n.category==='host'&&['host','cohost'].includes(room.role))return route('Players','Approvals');
+  if(n.category==='host'&&['host','cohost'].includes(room.role??''))return route('Players','Approvals');
   if(tab==='members')return route('Players','Directory');
   if(tab==='games')return route('Games');
   return route('Home');
