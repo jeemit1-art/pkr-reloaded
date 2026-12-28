@@ -52,10 +52,10 @@ export function V5SectionTabs<T extends string>({label,value,options,disabled=fa
 }
 const dayText=(t:number,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-AU',{...options,timeZone:'Australia/Brisbane'}).format(new Date(t*1000));
 function V5Avatar({name,url,emoji,large=false}:{name:string;url?:string|null;emoji?:string|null;large?:boolean}){
- const {s}=useThemeStyles(styles);const [failed,setFailed]=useState(false);
- useEffect(()=>setFailed(false),[url]);
- const size=large?64:38;
- return <View style={[s.v5Avatar,{width:size,height:size,borderRadius:size/2}]}><Text style={[s.v5AvatarText,large&&{fontSize:22}]}>{emoji||name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')||'?'}</Text>{url&&!failed&&<Image source={{uri:url}} style={{position:'absolute',width:size,height:size,borderRadius:size/2}} onError={()=>setFailed(true)}/>}</View>;
+ const {s,palette}=useThemeStyles(styles),reference=isReferencePalette(palette);const [failed,setFailed]=useState(false),[loaded,setLoaded]=useState<string|null>(null);
+ useEffect(()=>{setFailed(false);setLoaded(null)},[url]);
+ const size=large?(reference?61:64):38;
+ return <View style={[s.v5Avatar,{width:size,height:size,borderRadius:size/2}]}><Text style={[s.v5AvatarText,large&&{fontSize:22},reference&&url&&loaded===url&&!failed?{opacity:0}:null]}>{emoji||name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')||'?'}</Text>{url&&!failed&&<Image key={url} source={{uri:url}} style={{position:'absolute',width:size,height:size,borderRadius:size/2,...(reference?{opacity:loaded===url?1:0}:{})}} onLoad={()=>setLoaded(url)} onError={()=>{setFailed(true);setLoaded(null)}}/>}</View>;
 }
 function V5Heading({title,caption}:{title:string;caption?:string}){const {s}=useThemeStyles(styles);return <View><Text accessibilityRole="header" style={s.v5Heading}>{title}</Text>{caption&&<Text style={s.v5Caption}>{caption}</Text>}</View>}
 export function V5SessionFeature({game,club,confirmed,disabled,onOpen}:{game:SavedGame;club:string;confirmed?:number;disabled:boolean;onOpen:()=>void}){
@@ -667,5 +667,5 @@ const originalStyles=(palette:Palette)=>StyleSheet.create({
 // when the enclosing scope explicitly selects the reference palette.
 const styles=(p:Palette)=>{
  const base=originalStyles(p);if(!isReferencePalette(p))return base;
- return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:13,padding:17},heading:{...base.heading,fontSize:18},action:{...base.action,borderRadius:9},actionText:{...base.actionText,fontSize:13},secondary:{...base.secondary,backgroundColor:p.raised},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:69},v5Tabs:{...base.v5Tabs,gap:12},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
+ return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:13,padding:17},heading:{...base.heading,fontSize:18},action:{...base.action,borderRadius:9},actionText:{...base.actionText,fontSize:13},secondary:{...base.secondary,backgroundColor:p.raised},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:69},v5Tabs:{...base.v5Tabs,gap:4},v5Tab:{...base.v5Tab,paddingHorizontal:9},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
 };

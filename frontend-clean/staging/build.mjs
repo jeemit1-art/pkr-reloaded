@@ -1,6 +1,7 @@
 // Credential-free, branded-staging-only compilation into a separate static
 // document. Uses the existing audited frontend Vite/React dependency graph.
 import assert from 'node:assert/strict';
+import {installDashboardHandoff} from './install-dashboard-handoff.mjs';
 import {readFileSync,writeFileSync,existsSync,copyFileSync,mkdirSync,realpathSync,readdirSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -24,12 +25,14 @@ for(const key of ['NEXT_PUBLIC_PKR_CLUB_PLANNING_V1','NEXT_PUBLIC_PKR_CLUB_EXTRA
 await build({configFile:false,root,base:'/pkr-review/',publicDir:false,plugins:[react()],resolve:{alias:[{find:'@domain',replacement:join(front,'src/lib')},{find:'@/lib',replacement:join(front,'src/lib')},...['react','react-dom','date-fns','swr'].map(name=>({find:name,replacement:join(front,'node_modules',name)}))],dedupe:['react','react-dom']},define:{'process.env':JSON.stringify(env)},css:{postcss:{plugins:[]}},build:{outDir:out,emptyOutDir:false,sourcemap:false,assetsInlineLimit:0}});
 copyFileSync(join(clean,'public/brand.svg'),join(out,'brand.svg'));
 copyFileSync(join(clean,'public/pkr-icon-192.png'),join(out,'icon.png'));
-const proof={schema:1,commit:process.env.GITHUB_SHA,environment:'staging',api_origin:env.NEXT_PUBLIC_API_URL,entry:'/pkr-review/index.html',runtime:'actual-clean-workspace',sharedOrigin:true,gameplay:'existing',serviceWorkerMigration:false,billing:false};
+const proof={schema:1,commit:process.env.GITHUB_SHA,environment:'staging',api_origin:env.NEXT_PUBLIC_API_URL,entry:'/pkr-review/index.html',runtime:'actual-clean-workspace',sharedOrigin:true,gameplay:'existing',serviceWorkerMigration:false,billing:false,defaultDashboard:true,manifestStartUrl:'/dashboard'};
 writeFileSync(join(out,'review-proof.json'),JSON.stringify(proof,null,2)+'\n',{flag:'wx'});
 const html=readFileSync(join(out,'index.html'),'utf8');
 assert(html.includes('/pkr-review/assets/')&&html.includes('Staging review')&&html.includes('noindex'));
 assert(!html.includes('src="/entry.tsx"')&&!html.includes('manifest='));
 const headers=join(front,'public/_headers'),old=readFileSync(headers,'utf8');assert(!old.includes('/pkr-review/'));
 writeFileSync(headers,old+'\n/pkr-review/*\n  Cache-Control: no-store, max-age=0\n  X-Robots-Tag: noindex, nofollow, noarchive\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n');
+execFileSync(process.execPath,['--experimental-strip-types','--test',join(root,'dashboard-handoff.test.mjs')],{cwd:front,stdio:'inherit'});
+installDashboardHandoff(front,root);
 copyFileSync(join(root,'browser.cjs'),join(front,'tests/pkr-staging-review.cjs'));
 console.log('PASS staging review static package, reviewed dependency graph and original runtime isolation');

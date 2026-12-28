@@ -21,3 +21,6 @@ before a protected release request. The review URL becomes available only
 after the protected staging publication succeeds. The full default workspace
 switch, live Google return migration, PWA migration, device acceptance and
 commercial launch remain separate acceptance gates.
+
+### Consolidated staging reference acceptance
+The compact staging marker no longer consumes content height. The branded build now applies a reversible dashboard handoff after existing authentication, only on the exact HTTPS staging origin and only for an ordinary online dashboard with verified membership in an active club. Original OAuth redemption remains first; pending plan intents, other query/hash journeys, legacy escape, no-club state, offline and every other route retain the existing application. Existing PWA manifest ID, start URL and scope remain unchanged; its next ordinary online launch opens the redesigned workspace. The review page links the same manifest and never installs a second service worker. Explicit legacy access is `/dashboard?workspace=legacy`. A virtual-staging-origin browser test uses local compiled assets and blocked fictional API traffic, not a production or real club login. This is source and synthetic browser acceptance, not physical-device or authenticated live acceptance.
