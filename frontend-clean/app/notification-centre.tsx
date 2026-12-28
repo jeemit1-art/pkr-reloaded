@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {api,fmtDate,getToken,type PkrNotification,type Event} from '@domain/api';
 import {verifyAccess} from './verified-actions';
 import {PushEnrollment} from './push-enrollment';
+import {sameOriginReview} from './review-scope';
 
 type Area='Home'|'Games'|'Players'|'Results'|'Payments'|'Account';
 export type AlertDestination={roomId:string;section:Area;tab?:string;gameId?:string};
@@ -117,5 +118,6 @@ export function DeviceDelivery({roomId,memberId}:{roomId:string;memberId:string}
   }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Device delivery check unavailable.')}
   finally{lock.current=false;if(alive.current)setBusy(false)}
  }
+ if(sameOriginReview)return <section className="panel"><header className="section-head"><div><h2>Device delivery</h2><p>Existing staging installation retained</p></div></header><p className="notice">Saved notifications are available in this workspace. Review push enrolment and service-worker replacement are disabled on the shared staging origin.</p><a className="btn" href="/install">Existing installation guide</a><a className="btn link" href="/account">Existing device notification controls</a></section>;
  return <><section className="panel"><header className="section-head"><div><h2>Device delivery</h2><p>Current installation and notification readiness</p></div></header><p className="muted">The saved inbox works independently of system push. No permission prompt, service-worker replacement, subscription or test push is initiated by this check.</p><button className="btn" disabled={busy} onClick={()=>void inspect()}>Check device notification readiness</button>{result&&<div className="kv"><div><span>Browser permission</span><b>{result.permission}</b></div><div><span>Installation</span><b>{result.installed?'Standalone':'Browser'}</b></div><div><span>Service worker</span><b>{result.worker}</b></div><div><span>Club push registration</span><b>{result.status}</b></div></div>}{error&&<p role="alert" className="notice">{error}</p>}<p className="notice">Install the isolated PWA first. Use the explicit review connection controls below. Real-device notification delivery still requires integration acceptance. Existing approved push settings remain available in the original app.</p><a className="btn" href="/install">Open installation and reconnect guide</a><a className="btn link" href="https://staging.mypkr.app/account">Open existing device notification controls</a></section><PushEnrollment key={memberId+':'+roomId} roomId={roomId} memberId={memberId}/></>
 }

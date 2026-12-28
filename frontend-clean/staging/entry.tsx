@@ -1,0 +1,17 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import Workspace from '../app/workspace';
+import {sameOriginReview,reviewPath} from '../app/review-scope';
+import '../app/workspace.css';
+import './font.css';
+const mount=document.getElementById('pkr-review-root');
+if(!mount)throw Error('Staging review mount missing');
+const origin=window.location.origin,query=new URLSearchParams(location.search);
+const allowed=origin==='https://staging.mypkr.app'||origin==='http://127.0.0.1:3000';
+const validQuery=Array.from(query.keys()).every(k=>['room','alerts'].includes(k));
+if(!sameOriginReview||!allowed||location.pathname!==reviewPath||!validQuery){
+ // No authentication code redemption, token transfer or API requests on an
+ // unexpected origin/path. Never persist the incoming query.
+ if(location.search)history.replaceState(null,'',location.pathname);
+ createRoot(mount).render(<main className="access"><section className="panel"><h1>Staging review unavailable</h1><p>Open the protected staging review directly. No account records were loaded.</p><a className="btn" href="https://staging.mypkr.app/pkr-review/index.html">Open staging review</a></section></main>);
+}else createRoot(mount).render(<Workspace/>);

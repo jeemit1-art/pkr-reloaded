@@ -63,6 +63,11 @@ node scripts/cloudflare-build-config.cjs stage-config
 # Run all existing prebuild gates and generate the identical app/brand
 # assets and source metadata as the Next.js/Vercel build.
 npm run prebuild
+# Add the separately scoped review document to the branded staging assets only.
+# The normal runtime and all of its routes remain unchanged.
+if [ "$profile" = branded ] && [ -f ../frontend-clean/staging/build.mjs ]; then
+  node ../frontend-clean/staging/build.mjs
+fi
 # Retain the exact reviewed dependency graph even if audit or build fails.
 cp package.json package-lock.json cloudflare.config.ts "$out/"
 for file in vite.config.ts next.config.mjs postcss.config.cjs tailwind.config.cjs tsconfig.json; do
@@ -96,6 +101,12 @@ node scripts/check-public-legal.cjs http://127.0.0.1:3000 | tee "$out/public-leg
 for suite in commercial-journey-browser app-experience app-release-updates scheduled-game-start-browser; do
   bash scripts/ci-playwright.sh run "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"
 done
+# Acceptance of the actual compiled same-origin review mount, with synthetic API fixtures.
+if [ "$profile" = branded ] && [ -f tests/pkr-staging-review.cjs ]; then
+  bash scripts/ci-playwright.sh run tests/pkr-staging-review.cjs 2>&1 | tee "$out/pkr-staging-review.txt"
+  mkdir -p "$out/staging-review-screens"
+  cp artifacts/staging-review/*.png "$out/staging-review-screens/"
+fi
 node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const branded=process.env.PKR_PACKAGE_PROFILE==="branded";const dir=process.env.RUNNER_TEMP+"/pkr-cloudflare-review"+(branded?"-branded":"");const hash=name=>crypto.createHash("sha256").update(fs.readFileSync(dir+"/"+name)).digest("hex");const proof={schema:1,sourceSha:process.env.GITHUB_SHA,prHeadSha:process.env.PKR_PR_HEAD_SHA||process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,adapter:"vinext@1.4.9",target:branded?"pkr-reloaded-frontend-branded-staging":"pkr-reloaded-frontend-staging",lockSha256:hash("package-lock.json"),configSha256:hash("cloudflare.config.ts"),localRuntimeVerified:true,syntheticBrowserSuites:["commercial-journey-browser","app-experience","app-release-updates"],remoteDeployment:false,commercialApproval:false,...(branded?{stageProfile:"branded",apiOrigin:"https://api-staging.mypkr.app"}:{})};fs.writeFileSync(dir+"/candidate-evidence.json",JSON.stringify(proof,null,2)+"\n")'
 # Build once and validate the exact prebuilt output without credentials.
 # The audited cf CLI is already present in the restored lock; do not fetch
