@@ -2,13 +2,43 @@
   "schema": 1,
   "repository": "jeemit1-art/pkr-reloaded",
   "repositoryId": 1172349094,
-  "runId": 51714615086,
-  "sourceSha": "bba92d288eaa0688b94f9a5eef46b7c82f056749",
-  "artifactId": 17820776252,
-  "artifactName": "pkr-native-reviewed-dependency-lock",
-  "archiveSha256": "4194575b741c6f29c9f13f58ab7e51eb0a31466d8bbecb05ee28f0321f094cb1",
-  "lockSha256": "76c4d977687af2b76d152471642bad745d2b4b13e166dbd37aba52d97b23515d",
-  "lockGitBlob": "4ec5adf19204a7fe194807a35a04d0f1dd8fc31e",
-  "lockBytes": 251362,
-  "artifactExpiresAt": "2027-01-08T03:09:49Z"
+  "runId": 52232678320,
+  "sourceSha": "8f848ff2869a5f93a8d42e180d87cdd96ae19b8c",
+  "artifactId": 18025071318,
+  "artifactName": "pkr-native-inter-unapproved-candidate",
+  "archiveSha256": "19644630b24d1df99c382743edf1f7cadee9d18a7f75756c97c08de882809918",
+  "archiveFormat": "font-candidate-bundle",
+  "lockSha256": "b33f690c5f954050698eda250a4438ccc433348742639d23f01c73b76da0aacc",
+  "lockGitBlob": "43904c39cf749540dabb4fa50cc5eb8e89e41d11",
+  "lockBytes": 253223,
+  "artifactExpiresAt": "2027-01-11T05:36:41Z",
+  "reviewStatus": "development-verified-release-review-pending",
+  "baseLockSha256": "2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed",
+  "reviewEvidence": {
+    "candidateJob": 161523866430,
+    "deltaSha256": "6645f2cf608ee49b978ae6d57bd354d3ec0e42231a668aea7453a8ffd9a15758",
+    "nativeTestsPassed": 175,
+    "highOrCriticalAuditFindings": 0,
+    "moderateAuditFindings": 3,
+    "addedPackages": {
+      "expo-document-picker": "58.0.5",
+      "expo-file-system": "58.0.18",
+      "expo-image-manipulator": "58.0.16",
+      "expo-image-picker": "58.0.10",
+      "expo-image-loader": "58.0.3"
+    },
+    "independentReleaseReview": false,
+    "physicalDeviceAcceptance": false,
+    "additionalFontTestsPassed": 2,
+    "relocatedExistingPackage": {
+      "expo-font": "58.0.12"
+    },
+    "fontManifestSha256": "054addc6790ba2a19d6b71e3608681e327212b29814ebf6b72e239838bf2619f",
+    "priorPickerReview": {
+      "runId": 52230168897,
+      "sourceSha": "8471db048e47080c6ebe43c390bedfe291902083",
+      "lockSha256": "2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed",
+      "artifactId": 18023567264
+    }
+  }
 }

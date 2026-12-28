@@ -1,0 +1,84 @@
+name: PKR clean-room workspace verification (no deployment)
+on:
+  push:
+    branches: [development/pkr-clean-room-rebuild-20261228]
+permissions:
+  contents: read
+jobs:
+  clean-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend-clean
+    env:
+      CI: 'true'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8787
+      NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          # The isolation proof compares against the original protected staging commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-clean/package-lock.json
+      - name: Prove existing runtime and gameplay are untouched
+        working-directory: .
+        run: |
+          git diff --exit-code 4111aaca7962f6343fd4425c047fd60127b1ad53 HEAD -- frontend worker ':!frontend/scripts/build-cloudflare-candidate.sh'
+          node frontend-clean/staging/check-protected-build.cjs
+          node native/scripts/check-clean-native-boundary.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx --no-install playwright install chromium
+      - name: Test real clean workspace with isolated read-only and mutation fixtures
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-clean-room.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          failures=0
+          for suite in \
+            tests/browser.cjs \
+            tests/browser-actions.cjs \
+            tests/browser-schedule.cjs \
+            tests/browser-invitations.cjs \
+            tests/browser-entry.cjs \
+            tests/browser-reports.cjs \
+            tests/browser-player-admin.cjs \
+            tests/browser-host-tools.cjs \
+            tests/browser-payment-tools.cjs \
+            tests/browser-account.cjs \
+            tests/browser-pregame.cjs \
+            tests/browser-notifications.cjs \
+            tests/browser-phone-recovery.cjs \
+            tests/browser-pwa.cjs \
+            tests/browser-push.cjs \
+            tests/browser-google.cjs
+          do
+            echo "::group::Browser suite: $suite"
+            if node "$suite"; then
+              echo "PASS suite: $suite"
+            else
+              failures=$((failures+1))
+              echo "::error title=Browser suite failed::$suite"
+            fi
+            echo "::endgroup::"
+          done
+          echo "Failed browser suites: $failures"
+          test "$failures" -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-clean-room-rendered-evidence
+          path: frontend-clean/artifacts/
+          if-no-files-found: ignore

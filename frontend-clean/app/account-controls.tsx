@@ -1,0 +1,82 @@
+'use client';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {api,clearToken,hasAuthSession,hasApprovedDeviceCredential,rememberApprovedDevice,fmtDate,type User,type EventDetail} from '@domain/api';
+import {billingAccessLabel} from '@domain/billing-journey';
+import {MemberProfile} from './player-admin';
+import {releaseReviewPushBeforeLogout} from './push-connection';
+import {sameOriginReview} from './review-scope';
+
+const staging='https://staging.mypkr.app';
+const codePattern=/^[A-HJ-NP-Z2-9]{16}$/;
+const whole=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
+export async function ownAccount(id:string){const me=await api.auth.me();if(!id||me.id!==id)throw Error('The signed-in account changed. Reopen account settings.');return me}
+function Panel({title,sub,children}:{title:string;sub?:string;children:ReactNode}){return <section className="panel"><header className="section-head"><div><h2>{title}</h2>{sub&&<p>{sub}</p>}</div></header>{children}</section>}
+function useActive(){const active=useRef(false);useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);return active}
+export function AccountProfile({user,room,manager}:{user:User;room:EventDetail;manager:boolean}){
+ const [edit,setEdit]=useState(false),[alias,setAlias]=useState<string|null>(null);
+ const player=room.members?.find(m=>m.id===user.id);
+ return <><Panel title="Personal details" sub="Your original sign-in identity is preserved."><div className="kv"><div><span>Display name</span><b>{user.name}</b></div><div><span>Linked email</span><b>{user.email||'Approved account'}</b></div>{alias&&<div><span>Club screen name</span><b>{alias}</b></div>}</div><p className="muted">Changing a club screen name does not change your original account, result ownership or membership. Contact support to review a linked email or account identity.</p>{player&&<button className="btn primary" aria-expanded={edit} onClick={()=>setEdit(v=>!v)}>{edit?'Close player editor':'Edit my club profile'}</button>}</Panel>{edit&&player&&<MemberProfile key={room.id+':'+user.id} roomId={room.id} memberId={user.id} player={player} manager={manager} host={false} onSaved={p=>setAlias(p.screen_name)} onRoster={()=>{}}/>}</>
+}
+export function DeviceSecurity({memberId}:{memberId:string}){
+ const active=useActive(),lock=useRef(false);
+ const [ready,setReady]=useState(false),[approved,setApproved]=useState(false),[installed,setInstalled]=useState(false),[busy,setBusy]=useState(false),[pending,setPending]=useState<'remember'|'transfer'|'logout'|null>(null),[confirm,setConfirm]=useState(false),[code,setCode]=useState<{value:string;until:number}|null>(null),[remaining,setRemaining]=useState(0),[notice,setNotice]=useState(''),[error,setError]=useState(''),[retry,setRetry]=useState(0);
+ useEffect(()=>{let live=true;setReady(false);setError('');void ownAccount(memberId).then(()=>{if(live){setReady(true);setApproved(hasApprovedDeviceCredential());setInstalled(window.matchMedia('(display-mode: standalone)').matches||(navigator as Navigator&{standalone?:boolean}).standalone===true)}}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Current account unavailable.')});return()=>{live=false}},[memberId,retry]);
+ useEffect(()=>{if(!code)return;const tick=()=>{const left=Math.max(0,Math.ceil((code.until-Date.now())/1000));setRemaining(left);if(!left)setCode(null)};tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer)},[code]);
+ function choose(next:typeof pending){setPending(next);setConfirm(false);setCode(null);setError('');setNotice('')}
+ async function apply(){
+  if(!ready||!pending||!confirm||lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');
+  try{
+   await ownAccount(memberId);if(!active.current)return;
+   if(pending==='remember'){
+    if(hasApprovedDeviceCredential())throw Error('This device already has a saved approval. Recheck its status.');
+    if(!await rememberApprovedDevice()||!hasApprovedDeviceCredential())throw Error('Device approval could not be confirmed.');
+    await ownAccount(memberId);if(active.current){setApproved(true);setNotice('A device renewal credential is saved for this installation.')}
+   }else if(pending==='transfer'){
+    const started=Date.now(),r=await api.auth.transferStart();
+    if(!codePattern.test(r.code)||!whole(r.expires_in)||r.expires_in<1||r.expires_in>300)throw Error('The transfer code could not be verified.');
+    await ownAccount(memberId);if(active.current){setCode({value:r.code,until:started+r.expires_in*1000});setRemaining(Math.max(0,Math.ceil((started+r.expires_in*1000-Date.now())/1000)))}
+   }else{
+    if(sameOriginReview)throw Error('Sign out using the existing staging application to preserve its device cleanup.');
+    await releaseReviewPushBeforeLogout(memberId);
+    const ack=await api.auth.logout() as {ok?:boolean};
+    if(!ack?.ok)throw Error('Server sign-out could not be confirmed.');
+    // Existing shared helper also clears the local renewal credential and
+    // requests its revocation. It does not attest to remote/all-device logout.
+    clearToken();window.location.replace('/mobile-login');return;
+   }
+   if(active.current){setPending(null);setConfirm(false)}
+  }catch(e){if(active.current){setPending(null);setConfirm(false);setError((e instanceof Error?e.message:'Account action could not be verified.')+' Recheck the saved account before retrying.');setReady(false)}}
+  finally{lock.current=false;if(active.current)setBusy(false)}
+ }
+ return <><Panel title="Approved devices" sub="Current installation only; PKR does not expose an all-device inventory.">{ready?<div className="kv"><div><span>Current session</span><b>Account verified</b></div><div><span>Installation</span><b>{installed?'Standalone app':'Browser'}</b></div><div><span>Saved device renewal</span><b>{approved?'Credential present':'Not saved'}</b></div><div><span>Biometric unlock</span><b>Not enabled on web</b></div></div>:!error?<p role="status">Checking your current session…</p>:null}<p className="muted">Use device approval only on your own private device. A stored renewal credential is not proof that every other device is authorised.</p><div className="actions"><button className="btn" disabled={busy} onClick={()=>{choose(null);setRetry(n=>n+1)}}>Recheck device</button>{ready&&!approved&&<button className="btn primary" disabled={busy||!!pending} onClick={()=>choose('remember')}>Approve this device</button>}</div><a className="btn link" href="/install">Installation and reconnect guide</a></Panel><Panel title="Restore your account on another device" sub="Use a short-lived private code from this signed-in account."><p>On your new device, open PKR and choose restore using a transfer code. Do not share a code with another person, and do not create a duplicate account.</p><button className="btn" disabled={!ready||busy||!!pending||!!code} onClick={()=>choose('transfer')}>Generate transfer code</button>{code&&remaining>0&&<div className="notice"><label className="field"><span>Private transfer code</span><input className="transfer-code" aria-label="Private transfer code" autoComplete="off" readOnly value={code.value.match(/.{4}/g)?.join('-')||code.value}/></label><p>Expires in {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}. Keep this code private.</p><button className="btn" onClick={()=>setCode(null)}>Hide transfer code</button><small>Hiding the code does not revoke it on the server. It will expire automatically.</small></div>}<a className="btn link" href="/mobile-login?help=recover">Original-account recovery guide</a></Panel><Panel title="Account security" sub="Sign out of this installation."><p>Synchronise saved changes and finish any active game work first. This does not claim to sign you out of other devices or revoke every token.</p>{sameOriginReview?<a className="btn" href="/account">Open existing sign-out controls</a>:<button className="btn" disabled={!ready||busy||!!pending} onClick={()=>choose('logout')}>Sign out</button>}</Panel>{pending&&<Panel title={pending==='remember'?'Confirm device approval':pending==='transfer'?'Confirm transfer code':'Confirm sign-out'}><label className="row"><span className="copy">{pending==='remember'?'This is my private device and I want PKR to retain a renewal credential.':pending==='transfer'?'I will use this code only to restore my own account.':'My game changes are synchronised and I want to sign out of this installation.'}</span><input type="checkbox" className="workspace-checkbox" aria-label="Confirm account security action" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/></label><div className="actions"><button className="btn primary" disabled={!confirm||busy} onClick={()=>void apply()}>Confirm {pending==='remember'?'device approval':pending==='transfer'?'transfer code':'sign-out'}</button><button className="btn" disabled={busy} onClick={()=>choose(null)}>Cancel</button></div></Panel>}{notice&&<p role="status" className="notice">{notice}</p>}{error&&<p role="alert" className="notice">{error}</p>}</>
+}
+type Deletion=Awaited<ReturnType<typeof api.auth.deletionRequest>>['request'];
+function checkedRequest(r:Deletion){if(r!==null&&(!r||typeof r.id!=='string'||!r.id||typeof r.status!=='string'||!r.status||!whole(r.requested_at)||!whole(r.updated_at)||r.requested_at<0||r.updated_at<r.requested_at))throw Error('Saved deletion request unavailable.');return r}
+export function PrivacyControls({memberId}:{memberId:string}){
+ const active=useActive(),lock=useRef(false);
+ const [request,setRequest]=useState<Deletion>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0),[confirm,setConfirm]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+ async function read(){await ownAccount(memberId);return checkedRequest((await api.auth.deletionRequest()).request)}
+ useEffect(()=>{let live=true;setReady(false);setConfirm(false);setError('');void read().then(r=>{if(live){setRequest(r);setReady(true)}}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Privacy service unavailable.')});return()=>{live=false}},[memberId,retry]);
+ async function submit(){
+  if(!ready||!confirm||request&&request.status!=='cancelled'||lock.current)return;
+  lock.current=true;setBusy(true);setError('');setNotice('');
+  try{const before=await read();if(JSON.stringify(before)!==JSON.stringify(request))throw Error('Deletion request status changed. Refresh before proceeding.');if(!active.current)return;
+   const ack=checkedRequest((await api.auth.requestDeletion()).request);if(!ack||!['requested','processing'].includes(ack.status))throw Error('Request acknowledgement unavailable.');
+   const saved=await read();if(!saved||saved.id!==ack.id||!['requested','processing'].includes(saved.status))throw Error('Saved deletion request could not be verified.');
+   if(active.current){setRequest(saved);setConfirm(false);setNotice('Account deletion requested and verified in the saved request register. Deletion is not yet confirmed complete.')}
+  }catch(e){if(active.current){setReady(false);setConfirm(false);setError((e instanceof Error?e.message:'Request unavailable.')+' Refresh the saved request before retrying. The server may already have received it.')}}
+  finally{lock.current=false;if(active.current)setBusy(false)}
+ }
+ return <><Panel title="Privacy and account data" sub="Your records and account rights."><div className="rows">{[['Privacy policy','/privacy'],['Terms of service','/terms'],['Responsible use','/responsible-use'],['Help and account recovery','/support']].map(([label,path])=><a className="row" key={path} href={staging+path}><span className="copy"><strong>{label}</strong><small>Published PKR information</small></span><span className="pill">View</span></a>)}</div><p>For access to personal data or corrections to your original account, contact PKR support. Shared game, settlement and audit records may be retained where legally required.</p></Panel><Panel title="Account deletion" sub="A request for verified processing, separate from subscription cancellation."><p>Synchronise your records and manage any existing subscription before requesting deletion. A request does not confirm cancellation or immediate erasure.</p>{ready?<><p>{request?'Current request: '+request.status:'No deletion request is currently recorded.'}</p>{request&&<p className="muted">Requested {fmtDate(request.requested_at)} · updated {fmtDate(request.updated_at)}</p>}{sameOriginReview?<p className="muted">Account deletion requests remain in the <a className="btn link" href="/account/deletion">existing staging account controls</a>.</p>:(!request||request.status==='cancelled')&&<><label className="row"><span className="copy">I am requesting deletion of my own PKR account and personal data.</span><input type="checkbox" className="workspace-checkbox" aria-label="Confirm own account deletion" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/></label><button className="btn" disabled={!confirm||busy} onClick={()=>void submit()}>Request account deletion</button></>}</>:!error?<p role="status">Checking deletion request status…</p>:null}<button className="btn" disabled={busy} onClick={()=>{setNotice('');setRetry(n=>n+1)}}>Refresh deletion status</button>{notice&&<p role="status" className="notice">{notice}</p>}{error&&<p role="alert" className="notice">{error}</p>}</Panel></>
+}
+export function SubscriptionControls({memberId}:{memberId:string}){
+ const active=useActive(),lock=useRef(false),[person,setPerson]=useState<User|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[portal,setPortal]=useState('');
+ useEffect(()=>{let live=true;setPerson(null);setPortal('');setError('');void ownAccount(memberId).then(v=>{if(!['trial','starter','pro','lifetime'].includes(v.plan)||typeof v.is_active!=='boolean')throw Error('Saved plan could not be verified.');if(live)setPerson(v)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Saved subscription unavailable.')});return()=>{live=false}},[memberId,retry]);
+ async function manage(){
+  if(sameOriginReview||!person||lock.current||!person.billing_portal_available&&!person.has_payment)return;lock.current=true;setBusy(true);setError('');setPortal('');
+  try{const fresh=await ownAccount(memberId);if(!fresh.billing_portal_available&&!fresh.has_payment)throw Error('No existing billing portal is recorded.');if(!active.current)return;const r=await api.billing.portal(),url=new URL(r.url);if(url.protocol!=='https:'||url.hostname!=='billing.stripe.com'||url.username||url.password||url.port)throw Error('The original billing provider URL could not be verified.');if(active.current)setPortal(url.href)}
+  catch(e){if(active.current)setError(e instanceof Error?e.message:'Existing subscription management unavailable.')}
+  finally{lock.current=false;if(active.current)setBusy(false)}
+ }
+ return <Panel title="Subscription and entitlement" sub="Saved access and original billing provider.">{person?<><h3>{billingAccessLabel(person)}</h3><p className="muted">Existing entitlement is not changed by this screen. Do not buy another subscription to recover access.</p>{sameOriginReview?<p className="muted">Billing is not enabled from this review page. Existing staging entitlement is shown for reference.</p>:person.billing_portal_available||person.has_payment?<button className="btn" disabled={busy} onClick={()=>void manage()}>Prepare existing billing portal</button>:<a className="btn link" href={staging+'/support'}>Subscription help</a>}{portal&&<><p>The existing provider link is ready. Opening it may return to the live PKR dashboard.</p><a className="btn primary" href={portal} target="_blank" rel="noopener noreferrer">Open existing billing portal</a></>}</>:!error?<p role="status">Checking saved entitlement…</p>:null}<button className="btn link" disabled={busy} onClick={()=>setRetry(n=>n+1)}>Refresh saved entitlement</button>{error&&<p role="alert" className="notice">{error}</p>}</Panel>
+}
