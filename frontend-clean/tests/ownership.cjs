@@ -27,3 +27,12 @@ const avatar=fs.readFileSync(path.join(root,'app/workspace-avatar.tsx'),'utf8');
 console.log('PASS approved standalone artwork and avatar fallback contract');
 
 assert(css.includes('html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparent;color:#496a16}'),'Light mobile selection must override desktop specificity');
+
+// Exact reference acceptance corrections; no legacy CSS imports or new data paths.
+assert(workspace.includes("...(tab==='History'?['History']:[])"));
+assert(!workspace.includes('className="staging-review-banner"'));
+assert(css.includes('.field>input[type=file]::file-selector-button'));
+assert(css.includes('.reference-tabs[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}'));
+const payments=fs.readFileSync(path.join(root,'app/payments.tsx'),'utf8');assert(payments.indexOf('data-testid="clean-payment-rows"')<payments.indexOf('className="ledger-tools"'));
+const results=fs.readFileSync(path.join(root,'app/performance.tsx'),'utf8');assert(results.includes("useState<Period>('Season')"));
+console.log('PASS consolidated reference form, navigation and ledger hierarchy contracts');
