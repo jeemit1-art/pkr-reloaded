@@ -13,7 +13,7 @@ html[data-pkr-personal-theme="light"]{--v5-bg:#f5f3ec;--v5-nav:#fff;--v5-panel:#
 .v5-desktop-topbar{display:none}
 .v5-home-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(255px,.85fr);gap:21px;align-items:stretch;min-width:0}
 .v5-hero{position:relative;overflow:hidden;isolation:isolate;min-width:0;min-height:301px;padding:24px;display:flex!important;flex-direction:column;justify-content:space-between;border:1px solid #34466a;border-radius:17px;background:#18243a radial-gradient(ellipse at 88% 35%,#23426a 0%,#172b48 34%,#101b2c 68%,#0e1725 100%);color:#f5f5ef;box-shadow:none}
-.v5-hero:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(120deg,transparent 0,transparent 25px,#c7ff3a04 26px,transparent 27px);z-index:-1}
+.v5-hero:before{content:none}
 .v5-hero-inner{position:relative;z-index:2;max-width:61%;min-width:0}
 .v5-hero-head{justify-content:flex-start!important;font-size:11px;gap:12px!important;color:#c6d3e7}
 .v5-hero-copy{min-width:0}.v5-hero [data-pkr-feature-title]{font:700 34px/1.07 var(--v5-font);letter-spacing:-.05em;margin:16px 0 8px;max-width:340px;overflow-wrap:anywhere}

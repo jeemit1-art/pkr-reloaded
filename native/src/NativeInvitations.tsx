@@ -78,7 +78,7 @@ export function NativeInvitationCentre({clubId,initialGame=''}:{clubId:string;in
  {i.scope==='game'&&i.game_id&&data.claims.filter(c=>c.invitation_id===i.id&&c.status==='accepted').map(c=><Action key={c.user_id} label={'Revoke '+c.player+"'s game access"} secondary disabled={a.busy} onPress={()=>Alert.alert('Revoke guest access?','Only before the game starts. Existing financial history is retained.',[{text:'Cancel',style:'cancel'},{text:'Revoke',style:'destructive',onPress:()=>void a.act(async()=>{await inviteApi.revokeAccess(i.game_id!,c.user_id);await refresh()})}])}/>)}</View></View>)}
  <Action label="Refresh invitations" secondary disabled={a.busy} onPress={()=>void refresh()}/></Panel></View>
 }
-export function NativeInvitationInbox({accountId,accountName,pendingToken,onToken,onClose,onClub,onRefreshAccount}:{accountId:string;accountName:string;pendingToken:string;onToken:(t:string)=>void;onClose:()=>void;onClub:(id:string)=>void;onRefreshAccount:()=>void}){
+export function NativeInvitationInbox({accountId,accountName,pendingToken,onToken,onClose,onClub,onRefreshAccount,compact=false}:{accountId:string;accountName:string;pendingToken:string;onToken:(t:string)=>void;onClose:()=>void;onClub:(id:string)=>void;onRefreshAccount:()=>void;compact?:boolean}){
  const {s}=useThemeStyles(styles),a=useActions();
  const [input,setInput]=useState(''),[enabled,setEnabled]=useState(false),[items,setItems]=useState<Inbox['items']>([]),[games,setGames]=useState<GuestGame[]>([]),[preview,setPreview]=useState<InvitePreview|null>(null),[claim,setClaim]=useState<InviteClaim|null>(null),[game,setGame]=useState('');
  const alive=useRef(true),revision=useRef(0);
@@ -89,16 +89,19 @@ export function NativeInvitationInbox({accountId,accountName,pendingToken,onToke
  }catch(e){if(alive.current&&revision.current===r){setEnabled(false);setItems([]);setGames([]);setPreview(null);setClaim(null);if(pendingToken)a.setError(message(e))}}},[pendingToken,accountId]);
  useEffect(()=>{alive.current=true;setPreview(null);setClaim(null);void refresh();const t=setInterval(()=>{if(!a.lock.current)void refresh()},12000);return()=>{alive.current=false;revision.current++;clearInterval(t)}},[refresh]);
  async function accept(){if(!enabled||!pendingToken)return;await a.act(async()=>{const c=await inviteApi.claim(pendingToken,true);if(!alive.current)return;setClaim(c);if(c.status==='accepted')onRefreshAccount();await refresh()})}
+ const [expanded,setExpanded]=useState(false);
  if(!enabled&&!pendingToken)return null;
+ const open=!compact||!!pendingToken||expanded||!!game;
  return <View style={s.stack} testID="native-invitation-inbox">
- <Panel title="My invitations"><Note>Signed in as {accountName}. Use your original PKR account; invitations do not create a second profile.</Note><TextField label="Paste a private invitation link" value={input} onChange={setInput} disabled={a.busy}/><Action label="Open invitation" secondary disabled={!input.trim()||a.busy} onPress={()=>{const t=invitationToken(input);if(t){setInput('');onToken(t)}else a.setError('Use an invitation from this PKR environment.')}}/>
+ {compact&&!pendingToken&&<Pressable accessibilityRole="button" accessibilityLabel="My invitations" accessibilityState={{expanded:open}} onPress={()=>setExpanded(v=>!v)} style={s.choice}><Text style={s.label}>My invitations {open?'⌃':'⌄'}</Text><Note>{items.filter(i=>i.status==='pending'&&!i.revoked_at&&i.expires_at>Date.now()/1000).length} awaiting approval · {games.length} guest games</Note></Pressable>}
+ {open&&<Panel title="My invitations"><Note>Signed in as {accountName}. Use your original PKR account; invitations do not create a second profile.</Note><TextField label="Paste a private invitation link" value={input} onChange={setInput} disabled={a.busy}/><Action label="Open invitation" secondary disabled={!input.trim()||a.busy} onPress={()=>{const t=invitationToken(input);if(t){setInput('');onToken(t)}else a.setError('Use an invitation from this PKR environment.')}}/>
  {pendingToken&&<View style={s.row}><Text style={s.label}>{preview?.club||'Private invitation'}</Text>{preview&&<Note>{scopeText(preview.scope)} · {inviteDate(preview.scheduled_at)} · {preview.state}</Note>}
  {claim?.status==='accepted'?<>{claim.access?.destination==='game'&&claim.access.game_id?<Action label="Open game & RSVP" onPress={()=>{setGame(claim.access!.game_id!);onClose()}}/>:claim.access?.destination==='club'?<Action label="Open my club" onPress={()=>{onClub(claim.access!.event_id);onClose()}}/>:<Note>Accepted earlier, but access is no longer active. Contact the host.</Note>}</>:claim?.status==='pending'?<><Note>Request saved. Waiting for host approval; check from any signed-in device.</Note><Action label="Check approval" secondary onPress={()=>void refresh()}/></>:claim?.status==='declined'?<Note>Declined. Ask the host for a new invitation.</Note>:preview?.state==='active'&&claim?<Action label={preview.approval_required?'Request approval':'Accept invitation'} disabled={a.busy} onPress={()=>void accept()}/>:<Note>{preview?'Invitation unavailable or closed.':'Checking invitation…'}</Note>}
  <Action label="Close invitation" secondary onPress={onClose}/></View>}
  {items.filter(i=>i.status==='pending').map(i=><Note key={i.id}>{i.club} · {scopeText(i.scope)} · {i.revoked_at||i.expires_at<=Date.now()/1000?'Closed':'Awaiting approval'}</Note>)}
  {items.filter(i=>i.status==='accepted'&&i.scope!=='game').map(i=><Action key={i.id} label={i.club+(i.game_id?' · Open invited game':' · Open club')} secondary onPress={()=>i.game_id?setGame(i.game_id):onClub(i.event_id)}/>)}
  {games.map(g=><Action key={g.id} label={g.club+' · '+inviteDate(g.scheduled_at)+' · '+g.status} secondary onPress={()=>setGame(g.id)}/>)}
- <ErrorNote error={a.error}/><Action label="Refresh invitations" secondary onPress={()=>void refresh()}/></Panel>
+ <ErrorNote error={a.error}/><Action label="Refresh invitations" secondary onPress={()=>void refresh()}/></Panel>}
  {!!game&&<NativeInvitedGame key={accountId+':'+game} gameId={game} onClose={()=>setGame('')}/>}</View>
 }
 function NativeInvitedGame({gameId,onClose}:{gameId:string;onClose:()=>void}){

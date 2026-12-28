@@ -2,7 +2,8 @@
 
 import {useEffect,useState,type ReactNode} from 'react';
 import {usePathname,useRouter} from 'next/navigation';
-import {api,type Event,type User,getToken} from '@/lib/api';
+import {api,type Event,type User} from '@/lib/api';
+import {useAuthSession} from '@/lib/use-auth-session';
 import {scrollPageTo} from '@/lib/page-scroll';
 import {clubDestination} from '@/lib/workspace-route';
 import NotificationCentre from '@/components/NotificationCentre';
@@ -47,7 +48,7 @@ export default function PersistentNavigation(){
  const nextMode=resolvedMode==='dark'?'light':resolvedMode==='light'?'system':'dark';
  const [rooms,setRooms]=useState<Event[]>([]);
  const [account,setAccount]=useState<User|null>(null);
- const [hasSession,setHasSession]=useState(false);
+ const hasSession=useAuthSession();
  useEffect(()=>{let active=true;if(!hasSession){setAccount(null);return;}api.auth.me().then(user=>{if(active)setAccount(user)}).catch(()=>{if(active)setAccount(null)});return()=>{active=false};},[hasSession,pathname]);
  const [gameRoomId,setGameRoomId]=useState<string|null>(null);
  const [preferredRoom,setPreferredRoom]=useState('');
@@ -57,7 +58,6 @@ export default function PersistentNavigation(){
  const inGameplay=/^\/games\/[^/]+\/(play|tv)\/?$/.test(pathname);
  const allowed=/^\/(instant|dashboard|results|payments|account|insights|schedule|events\/[^/]+|games\/[^/]+|install)(\/|$)/.test(pathname)
    && !/^\/games\/live\//.test(pathname)&&!inGameplay;
- useEffect(()=>{setHasSession(Boolean(getToken()));},[pathname]);
  useEffect(()=>{
   const sync=()=>{try{setPreferredRoom(localStorage.getItem('pkr_preferred_room')||'')}catch{}};
   sync();window.addEventListener('pkr:room-changed',sync);
@@ -84,7 +84,8 @@ export default function PersistentNavigation(){
   return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('pkr:select-room-tab',changed)};
  },[pathname]);
  useEffect(()=>{
-  if(!allowed||!hasSession)return;
+  if(!hasSession){setRooms([]);return;}
+  if(!allowed)return;
   let alive=true;
   api.events.list().then(list=>{if(alive)setRooms(list)}).catch(()=>{});
   return()=>{alive=false};

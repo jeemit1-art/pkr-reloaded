@@ -595,7 +595,7 @@ function DashboardInner() {
         </section>}
 
         {/* Invitations remain accessible without moving the approved V5 Home hero. */}
-        {user&&<div className="pkr-home-invitation-inbox" style={focused?{maxWidth:1440,margin:'0 auto',paddingInline:'clamp(16px,2.6vw,36px)'}:undefined}><InvitationInbox key={user.id} accountId={user.id}/></div>}
+        {user&&<div id="my-invitations" className="pkr-home-invitation-inbox" style={focused?{maxWidth:1440,margin:'0 auto',paddingInline:'clamp(16px,2.6vw,36px)'}:undefined}><InvitationInbox key={user.id} accountId={user.id} compact={!!featuredRoom}/></div>}
         {!focused&&<section className="pkr-list-head" id="pkr-rooms" aria-label="Your poker rooms">
           <div>
             
