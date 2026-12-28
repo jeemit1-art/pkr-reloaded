@@ -24,6 +24,9 @@
     "paths": {
       "@domain/*": [
         "../frontend/src/lib/*"
+      ],
+      "@/lib/*": [
+        "../frontend/src/lib/*"
       ]
     }
   },
