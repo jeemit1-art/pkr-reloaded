@@ -53,3 +53,7 @@ input.workspace-checkbox{width:22px;height:22px;min-width:22px;min-height:22px;a
 .private-entry .panel{min-width:0}
 .private-qr{display:grid;justify-items:center;gap:10px;text-align:center}
 .private-qr svg{display:block;max-width:100%;height:auto;background:white}
+
+/* Reports retain the original chart, panel, metric and segmented controls. */
+.report-period{display:grid;gap:6px;justify-items:start}
+.chart-legend strong{font-size:26px}

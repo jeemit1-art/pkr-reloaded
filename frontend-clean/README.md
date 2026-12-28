@@ -23,3 +23,6 @@ The clean Players centre now uses the existing unified invitation API for host-o
 
 ### Private invitation entry
 Added isolated signed-in invitation acceptance, identity/scope verification, pending-approval refresh, guest-only game attendance/waitlist and saved personal game records, local QR rendering and authorised club deep links. No guest access becomes membership by client inference. The original authentication and phone enrolment/recovery routes remain in use until PWA/native and origin-cutover verification. No legacy UI/CSS or gameplay files changed.
+
+### Verified performance and player records
+Added the original chart layout, all-time/current-month/rolling-six-month results, standings, account-linked game history, personal/manager financial breakdown and exact-ID player payment records. All settled details are read using bounded concurrent authenticated calls; each source player row is reconciled to the server identity references, count, wins and net. Ambiguous identity, missing records and inconsistent saved arithmetic withhold consolidated totals. Missing historical buy-in/cash-out values remain unknown. No saved game/transfer is mutated. The six-month season definition is documented, rather than inventing tournament-season records. Standings and account profile open the clean player profile; historical nonmembers do not gain club access.
