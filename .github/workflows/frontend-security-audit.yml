@@ -2,7 +2,7 @@ name: PKR frontend dependency security gate
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, release/pkr-store-beta-preflight-20261211]
   workflow_dispatch:
 
 permissions:
