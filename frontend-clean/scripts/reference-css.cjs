@@ -11,3 +11,11 @@ const dest=path.join(root,'app/workspace.css');
 if(process.argv.includes('--check')){if(!fs.existsSync(dest)||!fs.readFileSync(dest).equals(output))throw Error('Generated workspace CSS differs from the approved stylesheet and recorded adapters');}
 else fs.writeFileSync(dest,output);
 console.log('PASS original HTML stylesheet SHA-256 '+hash);
+
+const table=fs.readFileSync(path.join(root,'public/reference-table.svg'),'utf8');
+if(crypto.createHash('sha256').update(table).digest('hex')!=='5f2cfa1e33db27dd94fbbaffd7d17b6ed39d50a480456800e3c8fa2317e8f393')throw Error('Approved table artwork fingerprint mismatch');
+const art='// Generated only from the SHA-256 verified approved artwork.\nexport const referenceTableSvg = '+JSON.stringify(table)+';\n';
+const artDest=path.join(root,'app/reference-table-svg.ts');
+if(process.argv.includes('--check')){if(!fs.existsSync(artDest)||fs.readFileSync(artDest,'utf8')!==art)throw Error('Generated reference table artwork differs');}
+else fs.writeFileSync(artDest,art);
+console.log('PASS exact embedded reference table SVG');

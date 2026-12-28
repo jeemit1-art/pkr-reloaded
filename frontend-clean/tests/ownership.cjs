@@ -16,6 +16,12 @@ console.log('PASS clean design boundary, exact reference dimensions and shared d
 const sha=name=>require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(root,'public',name))).digest('hex');
 assert.equal(sha('brand.svg'),'6ea2a5fcfb8053da16da28c9f65b84008918f39c3a76b24c4c7dcdd6e0eccbe4');
 assert.equal(sha('reference-table.svg'),'5f2cfa1e33db27dd94fbbaffd7d17b6ed39d50a480456800e3c8fa2317e8f393');
-assert(workspace.includes('src="/reference-table.svg"'));
+assert(workspace.includes("import {referenceTableSvg} from './reference-table-svg'"));
+assert(workspace.includes('dangerouslySetInnerHTML={{__html:referenceTableSvg}}'));
+assert(!workspace.includes('src="/reference-table.svg"'));
+const svgSource=fs.readFileSync(path.join(root,'public/reference-table.svg'),'utf8');
+const artModule=fs.readFileSync(path.join(root,'app/reference-table-svg.ts'),'utf8');
+assert.equal(artModule,'// Generated only from the SHA-256 verified approved artwork.\nexport const referenceTableSvg = '+JSON.stringify(svgSource)+';\n');
+for(const rule of ['.bottom .nav-btn[aria-current=page]{background:transparent}','.segment[aria-label="Payment scope"],.segment[aria-label="Results period"]{justify-self:stretch;width:100%}','.hero .table-art>svg{display:block;width:100%;height:100%}'])assert(css.includes(rule),rule);
 const avatar=fs.readFileSync(path.join(root,'app/workspace-avatar.tsx'),'utf8');assert(avatar.includes('key={src}')&&avatar.includes("state==='loaded'?'hidden':'visible'")&&avatar.includes("setState('failed')"));
 console.log('PASS approved standalone artwork and avatar fallback contract');

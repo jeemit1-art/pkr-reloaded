@@ -79,3 +79,5 @@ Canonical approved wordmark/table SVGs now serve the clean web app and generate 
 
 ### Native Inter candidate promoted
 The exact verified font package relocation and candidate reference-only typography runtime are active. Native build preparation generates and verifies the 11 static Inter faces against the original successful run manifest. No gameplay or offline presentation changes; original CSS remains intact. Device font loading, inline typography, rendered comparison and independent release review remain outstanding.
+
+First rendered comparison against the supplied HTML identified and corrected mobile selected navigation, full-width payment/results scope controls and intermittent missing artwork. The table is now embedded directly from the immutable SHA-256 verified SVG; no user-provided HTML is injected. Browser screenshot coverage spans six widths and both themes. Final comparison of the new screenshots, integrated staging and native device acceptance remain outstanding.

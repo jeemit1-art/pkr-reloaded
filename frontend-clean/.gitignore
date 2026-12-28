@@ -5,3 +5,5 @@
 /artifacts/
 /.env*
 /app/workspace.css
+
+/app/reference-table-svg.ts

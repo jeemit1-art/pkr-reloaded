@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState,useRef,type ReactNode} from 'react';
 import {Avatar} from './workspace-avatar';
+import {referenceTableSvg} from './reference-table-svg';
 import {api,hasAuthSession,hasApprovedDeviceCredential,renewApprovedDevice,subscribeAuthSession,fmt,type User,type Event,type EventDetail,type Game,type GameDetail,type LeaderboardEntry,type RsvpBoardData} from '@domain/api';
 import {isLiveGame,isCurrentGame,gameStatusLabel} from '@domain/game-status';
 import Payments from './payments';
@@ -23,13 +24,14 @@ const stamp=(ts:number)=>new Date(ts*1000).toLocaleString('en-AU',{day:'numeric'
 const num=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:null;
 function Icon({name}:{name:IconName}){return <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">{icons[name]}</svg>}
 function Action({children,icon,primary=false,onClick,to,quiet=false}:{children:ReactNode;icon?:IconName;primary?:boolean;onClick?:()=>void;to?:string;quiet?:boolean}){const c='btn'+(primary?' primary':quiet?' link':'');const content=<>{icon&&<Icon name={icon}/>} {children}</>;return to?<a className={c} href={to}>{content}</a>:<button type="button" className={c} onClick={onClick}>{content}</button>}
-function Heading({club,title,sub,action}:{club:string;title:string;sub:string;action?:ReactNode}){return <header className="heading"><div><div className="eyebrow">{club}</div><h1>{title}</h1><p>{sub}</p></div>{action}</header>}
+function Heading({club,title,sub,action}:{club:string;title:string;sub:string;action?:ReactNode}){return <header className={'heading'+(title==='Game night'?' home-heading':'')}><div><div className="eyebrow">{club}</div><h1>{title}</h1><p>{sub}</p></div>{action}</header>}
 function Head({title,sub,action}:{title:string;sub?:string;action?:ReactNode}){return <header className="section-head"><div><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{action}</header>}
 
 function Metric({label,value,sub,icon,onClick}:{label:string;value:ReactNode;sub:string;icon:IconName;onClick:()=>void}){return <button className="metric" onClick={onClick}><span className="metric-label">{label}<Icon name={icon}/></span><span className="value">{value}</span><small>{sub}</small></button>}
 function Queue({title,sub,icon,onClick,warn=false}:{title:string;sub:string;icon:IconName;onClick:()=>void;warn?:boolean}){return <button className="queue-row" onClick={onClick}><span className={'tile-icon'+(warn?' warn':'')}><Icon name={icon}/></span><span><strong>{title}</strong><small>{sub}</small></span><Icon name="chevron"/></button>}
 function GameRow({game,club,open}:{game:Game;club:string;open:(id:string)=>void}){return <button type="button" className="row" onClick={()=>open(game.id)}><span className="date"><b>{date(game.scheduled_at,{day:'2-digit'})}</b><small>{date(game.scheduled_at,{month:'short'}).toUpperCase()}</small></span><span className="copy"><strong>{game.location||club}</strong><small>{stamp(game.scheduled_at)}</small></span><span className="end"><span className={'pill'+(isLiveGame(game)?' green':'')}>{gameStatusLabel(game)}</span>{typeof game.player_count==='number'&&<small>{game.player_count} players</small>}</span><Icon name="chevron"/></button>}
-function TableArt(){return <img className="table-art" src="/reference-table.svg" alt="Illustration of a nine-seat poker table"/>}
+// This constant is generated from the fixed, hash-checked source SVG at build time.
+function TableArt(){return <div className="table-art" aria-hidden="true" data-testid="reference-table-art" dangerouslySetInnerHTML={{__html:referenceTableSvg}}/>}
 type RoomData={room:EventDetail;games:Game[];history:Game[];leaders:LeaderboardEntry[]|null;approvals:number|null;layout:'command'|'live'|null};
 type Detail={game:GameDetail|null;board:RsvpBoardData|null};
 function selectSection():Section{const s=decodeURIComponent(window.location.hash.slice(1));return sections.includes(s as Section)?s as Section:'Home'}
