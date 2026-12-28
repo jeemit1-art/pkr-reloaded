@@ -77,3 +77,7 @@ input.workspace-checkbox{width:22px;height:22px;min-width:22px;min-height:22px;a
 .transfer-code{font-family:ui-monospace,monospace;letter-spacing:.06em;overflow-wrap:anywhere}
 .private-entry details summary{min-height:44px;padding:10px 0;cursor:pointer}
 .private-entry textarea[readonly]{width:100%;min-height:140px}
+
+/* Pre-game seating reuses reference metrics rather than the live table. */
+.seat-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.seat-preview .metric{min-width:0;min-height:84px;overflow-wrap:anywhere}
