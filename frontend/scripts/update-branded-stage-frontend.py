@@ -155,7 +155,7 @@ def main():
     require(bool(token),"Scoped GitHub read token required")
     if a.mode=="prepare":
         require(not any(os.environ.get(x) for x in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"Credential-free preparation required")
-        identity,size,outer=phase("branded_ready",m.ready,identity,token,True)
+        identity,size,outer=phase("branded_ready",m.ready,identity,token,True,True)
         identity,_,_=phase("branded_restore",m.verified_package,identity,size,outer,token,a.workspace)
         with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
             for key in ("sha","run","artifact","digest"):f.write(key+"="+identity[key]+"\n")
@@ -163,7 +163,7 @@ def main():
             f.write("### Frontend-only update\nReviewed source "+identity["sha"]+"\n\nExisting branded frontend only. API, domains, production and data untouched. Protected approval required.\n")
         return
     require(a.cli is not None,"Pinned CLI required")
-    identity,size,outer=phase("branded_ready",m.ready,identity,token)
+    identity,size,outer=phase("branded_ready",m.ready,identity,token,False,True)
     require(all(identity[k]==os.environ.get(v) for k,v in (("sha","EXPECTED_COMMIT"),("run","BUILD_RUN_ID"),("artifact","BUILD_ARTIFACT_ID")))
             and pub.HASH.fullmatch(os.environ.get("BUILD_ARCHIVE_SHA256","")),"Approved package identity changed")
     identity,project,output=phase("branded_restore",m.verified_package,identity,size,outer,token,a.workspace,os.environ["BUILD_ARCHIVE_SHA256"])

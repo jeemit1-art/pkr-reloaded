@@ -82,7 +82,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
 def current(sha,token):
     pub.verify_ref(pub.github("/git/ref/heads/"+pub.BRANCH,token),sha)
 
-def ready(identity,token,wait=False):
+def ready(identity,token,wait=False,allow_web_only_apk_reuse=False):
     sha=identity["sha"]
     query=urllib.parse.urlencode({"head_sha":sha,"event":"push","per_page":100})
     deadline=time.monotonic()+(2700 if wait else 0)
@@ -96,7 +96,19 @@ def ready(identity,token,wait=False):
                 require(row.get("conclusion")=="success","A required exact candidate workflow did not pass")
         if set(rows)=={BUILD} and set(checks)==set(pub.release.WORKFLOWS) and all(
                 x.get("status")=="completed" for x in [*rows.values(),*checks.values()]):
-            pub.release.verify_ci(pr,sha)
+            verified=pub.release.verify_ci(pr,sha)
+            from pkr_native_ci import api, full_apk, run_matches, reusable_apk, WORKFLOW as APK_WORKFLOW
+            native_read=api(token)
+            native_id=verified[APK_WORKFLOW]
+            native_run=native_read("/actions/runs/"+str(native_id))
+            require(native_run.get("id")==native_id and run_matches(native_run,sha,("pull_request",)),
+                    "Exact Android workflow identity mismatch")
+            native_proof=full_apk(native_run,native_read)
+            if not native_proof:
+                require(allow_web_only_apk_reuse,"Actual exact Android APK required")
+                native_proof=reusable_apk(sha,native_read,pub.git)
+                require(bool(native_proof),"No verified equivalent prior Android build; full APK required")
+                print("Verified web-only APK reuse: "+json.dumps(native_proof,sort_keys=True),flush=True)
             run=str(rows[BUILD]["id"])
             pub.verify_run(rows[BUILD],{**identity,"run":run},BUILD)
             doc=pub.github("/actions/runs/"+run+"/artifacts?per_page=100",token)
@@ -106,7 +118,11 @@ def ready(identity,token,wait=False):
             size,outer=pub.verify_artifact(doc,result,ARTIFACT)
             return result,size,outer
         require(wait and time.monotonic()<deadline,"Exact release tests are not complete")
-        print("Awaiting required PR checks and branded package.",flush=True)
+        pending=sorted((set(pub.release.WORKFLOWS)-set(checks)) |
+            {path for path,row in checks.items() if row.get("status")!="completed"} |
+            (set([BUILD])-set(rows)) |
+            {path for path,row in rows.items() if row.get("status")!="completed"})
+        print("Awaiting: "+", ".join(path.rsplit("/",1)[-1] for path in pending),flush=True)
         time.sleep(20)
 
 def verified_package(identity,size,outer,token,work,expected_digest=None):

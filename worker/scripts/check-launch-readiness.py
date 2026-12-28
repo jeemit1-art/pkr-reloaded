@@ -85,7 +85,7 @@ def read_runs(stage,token):
     except Exception:
         raise RuntimeError("Could not verify exact-candidate workflow results") from None
 
-def check(env,git_fn,runs_fn,now):
+def check(env,git_fn,runs_fn,now,native_check_fn):
     require(env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REF")=="refs/heads/main"
             and env.get("GITHUB_REF_PROTECTED")=="true","Protected PKR main required")
     main=env.get("GITHUB_SHA");stage=env.get("PKR_ACCEPTED_STAGE_SHA")
@@ -99,11 +99,16 @@ def check(env,git_fn,runs_fn,now):
     try: review=json.loads(raw)
     except ValueError:raise RuntimeError("Invalid private release evidence") from None
     validate_review(review,stage,tree,now)
-    return verify_ci(runs_fn(stage),stage)
+    runs=verify_ci(runs_fn(stage),stage)
+    require(bool(native_check_fn(stage,runs['.github/workflows/native-android-pilot.yml'])),"Exact compiled private Android APK required for commercial release")
+    return runs
 
 if __name__=="__main__":
     try:
-        verified=check(os.environ,git,lambda stage:read_runs(stage,os.environ.get("PKR_RELEASE_READ_TOKEN")),int(time.time()))
+        from pkr_native_ci import api, exact_commercial_apk
+        token=os.environ.get("PKR_RELEASE_READ_TOKEN")
+        verified=check(os.environ,git,lambda stage:read_runs(stage,token),int(time.time()),
+                       lambda stage,run:exact_commercial_apk(stage,run,api(token)))
         print("PASS coordinated rollout evidence format and exact candidate CI; external decisions remain operator-attested.")
         for path,run in verified.items():print(path+": "+str(run))
     except (RuntimeError,ValueError,TypeError,AttributeError,OSError,subprocess.SubprocessError) as exc:

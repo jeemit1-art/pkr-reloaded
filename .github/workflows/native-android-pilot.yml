@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   staging-apk:
     runs-on: ubuntu-latest
@@ -18,13 +19,24 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify native impact and eligible prior private APK
+        id: scope
+        env:
+          PKR_NATIVE_CI_READ_TOKEN: ${{ github.token }}
+        run: |
+          python3 worker/scripts/test-native-ci-policy.py
+          python3 worker/scripts/pkr_native_ci.py
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.scope.outputs.reuse != 'true'
         with:
           node-version: '22'
       - name: Verify committed reviewed native dependency lock
+        if: steps.scope.outputs.reuse != 'true'
         working-directory: native
         run: bash scripts/prepare-reviewed-lock.sh
       - name: Validate native source and isolated configuration
+        if: steps.scope.outputs.reuse != 'true'
         working-directory: native
         run: |
           npm test
@@ -35,11 +47,13 @@ jobs:
           npx --no-install expo config --type public --json > "$RUNNER_TEMP/pkr-pilot-config.json"
           node -e 'const c=require(process.env.RUNNER_TEMP+"/pkr-pilot-config.json");if(c.name!=="PKR Test"||c.android.package!=="app.mypkr.mobile.staging"||c.ios.bundleIdentifier!=="app.mypkr.mobile.staging"||c.extra.environment!=="staging")throw Error("Pilot isolation failed")'
       - name: Generate Android native project
+        if: steps.scope.outputs.reuse != 'true'
         working-directory: native
         run: |
           npx --no-install expo prebuild --platform android --no-install --clean
           node scripts/verify-reviewed-lock.mjs
       - name: Compile standalone Android staging APK
+        if: steps.scope.outputs.reuse != 'true'
         working-directory: native/android
         run: |
           set -euo pipefail
@@ -62,6 +76,7 @@ jobs:
           fi
           ./gradlew --no-daemon --refresh-dependencies -Dorg.gradle.java.installations.auto-download=false :app:assembleRelease
       - name: Sign a disposable staging-only APK and verify package
+        if: steps.scope.outputs.reuse != 'true'
         working-directory: native/android
         run: |
           set -euo pipefail
@@ -89,6 +104,7 @@ jobs:
           sha256sum PKR-Test-staging.apk > SHA256SUMS.txt
           printf 'PKR Test - staging only. This disposable test certificate is not a production signing identity. Uninstall before installing a differently signed pilot. Use approved staging accounts only. Remote push requires separate EAS/FCM configuration.\n' > READ-ME.txt
       - name: Retain signed private staging APK
+        if: steps.scope.outputs.reuse != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PKR-Android-staging-pilot

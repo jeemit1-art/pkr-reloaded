@@ -1,0 +1,21 @@
+name: PKR native build scope policy (offline only)
+on:
+  push:
+    branches: [development/pkr-native-ci-reuse-20261227]
+permissions:
+  contents: read
+jobs:
+  native-scope-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 worker/scripts/test-native-ci-policy.py
+          python3 worker/scripts/test-launch-readiness.py
+          python3 frontend/tests/branded-frontend-update.py
+          python3 frontend/tests/branded-stage-rollout.py
+          python3 frontend/tests/cloudflare-stage-publish.py
+          python3 -m py_compile worker/scripts/pkr_native_ci.py worker/scripts/check-launch-readiness.py frontend/scripts/publish-branded-stage.py frontend/scripts/update-branded-stage-frontend.py

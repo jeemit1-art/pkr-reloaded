@@ -22,7 +22,8 @@ def git(*args):
     return t
 env={"GITHUB_REPOSITORY":m.REPO,"GITHUB_REF":"refs/heads/main","GITHUB_REF_PROTECTED":"true","GITHUB_SHA":a,
      "PKR_ACCEPTED_STAGE_SHA":b,"PKR_COMMERCIAL_RELEASE_EVIDENCE":json.dumps(review)}
-assert len(m.check(env,git,lambda _:inventory(rows),now))==10
+native=lambda stage,run:stage==b and run==next(r['id'] for r in rows if r['path'].endswith('native-android-pilot.yml'))
+assert len(m.check(env,git,lambda _:inventory(rows),now,native))==10
 def reject(fn):
     try:fn()
     except RuntimeError:return
@@ -36,8 +37,9 @@ for key in m.REVIEW_ITEMS:
     bad=deepcopy(review);del bad["reviews"][key]
     reject(lambda:m.validate_review(bad,b,t,now))
 for key,value in [("GITHUB_REF_PROTECTED","false"),("GITHUB_SHA",b),("PKR_ACCEPTED_STAGE_SHA","main"),("PKR_COMMERCIAL_RELEASE_EVIDENCE","{}")]:
-    reject(lambda:m.check({**env,key:value},git,lambda _:inventory(rows),now))
-reject(lambda:m.check(env,lambda *args:"d"*40 if args[-1]==b+"^{tree}" else git(*args),lambda _:inventory(rows),now))
+    reject(lambda:m.check({**env,key:value},git,lambda _:inventory(rows),now,native))
+reject(lambda:m.check(env,lambda *args:"d"*40 if args[-1]==b+"^{tree}" else git(*args),lambda _:inventory(rows),now,native))
+reject(lambda:m.check(env,git,lambda _:inventory(rows),now,lambda stage,run:False))
 reject(lambda:m.verify_ci(inventory(rows[:-1]),b))
 reject(lambda:m.verify_ci({"total_count":1000,"workflow_runs":rows},b))
 for key,value in [("head_sha",a),("head_branch","main"),("event","push"),("head_repository",{"full_name":"other/repo"}),
