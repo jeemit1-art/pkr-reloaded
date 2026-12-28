@@ -39,8 +39,8 @@ export async function resolveAlert(n:PkrNotification,rooms:Event[]):Promise<Aler
  const route=(section:Area,tab?:string):AlertDestination=>({roomId:room.id,section,tab});
  const game=path.match(/^\/games\/([A-Za-z0-9_-]{1,128})(?:\/(rsvp|lobby|play))?$/);
  if(game&&game[1]!=='live'&&game[1]!=='results'){
-  const saved=await api.games.get(game[1],{cache:'no-store'});
-  if(saved.id!==game[1]||saved.event_id!==room.id||!['scheduled','lobby','active','settled','cancelled'].includes(saved.status))throw Error('The saved game could not be verified for this club.');
+  const [saved,list]=await Promise.all([api.games.get(game[1],{cache:'no-store'}),api.games.list(room.id)]);
+  if(saved.id!==game[1]||saved.event_id!==room.id||!Array.isArray(list)||!list.some(g=>g.id===saved.id&&g.event_id===room.id&&g.status===saved.status)||!['scheduled','lobby','active','settled','cancelled'].includes(saved.status))throw Error('The saved game could not be verified for this club.');
   // A live session opens its outside-game summary, never starts gameplay.
   return {...route('Games',game[2]==='rsvp'&&['scheduled','lobby'].includes(saved.status)?'RSVPs & sharing':'Overview'),gameId:saved.id};
  }
