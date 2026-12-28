@@ -3,14 +3,14 @@ import {useEffect,useRef,useState} from 'react';
 import {inviteApi,inviteDate,type GuestGameData} from '@domain/invitation-api';
 import {api,type RsvpBoardData} from '@domain/api';
 import {verifyAccess} from './verified-actions';
-function validate(v:GuestGameData,id:string,room:string){if(v.game?.id!==id||v.game.event_id!==room||v.club_access!==true||!Array.isArray(v.choices)||!Array.isArray(v.occupied)||!Number.isSafeInteger(v.game.seats)||v.game.seats!<2||v.game.seats!>15||!Number.isSafeInteger(v.available)||v.available<0||v.choices.some(c=>!c.value||!['yes','no','maybe'].includes(c.status))||new Set(v.choices.map(c=>c.value)).size!==v.choices.length)throw Error('Attendance records could not be verified.');return v}
+function validate(v:GuestGameData,id:string,room:string,guestOnly:boolean){if(v.game?.id!==id||v.game.event_id!==room||v.club_access!==!guestOnly||!Array.isArray(v.choices)||!Array.isArray(v.occupied)||!Number.isSafeInteger(v.game.seats)||v.game.seats!<2||v.game.seats!>15||!Number.isSafeInteger(v.available)||v.available<0||v.choices.some(c=>!c.value||!['yes','no','maybe'].includes(c.status))||new Set(v.choices.map(c=>c.value)).size!==v.choices.length)throw Error('Attendance records could not be verified.');return v}
 const open=(v:GuestGameData)=>['scheduled','lobby'].includes(v.game.status)&&!!v.planning&&!v.planning.deadline_closed&&(!v.planning.deadline_at||v.planning.deadline_at>Date.now()/1000);
 const savedResponse=(v:GuestGameData)=>JSON.stringify(v.mine?{id:v.mine.id,status:v.mine.status,arrival_option:v.mine.arrival_option,seat_number:v.mine.seat_number}:null);
-export function Attendance({gameId,roomId,memberId,existing,onSaved}:{gameId:string;roomId:string;memberId:string;existing:string;onSaved:(b:RsvpBoardData)=>void}){
+export function Attendance({gameId,roomId,memberId,existing,onSaved,guestOnly=false}:{gameId:string;roomId:string;memberId:string;existing:string;guestOnly?:boolean;onSaved:(b:RsvpBoardData)=>void}){
  const [data,setData]=useState<GuestGameData|null>(null),[choice,setChoice]=useState(''),[seat,setSeat]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0),[ready,setReady]=useState(false);
  const active=useRef(false),lock=useRef(false);
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);
- async function read(){await verifyAccess(roomId,memberId);if(!(await inviteApi.capabilities()).enabled)throw Error('Account RSVP is not enabled.');return validate(await inviteApi.game(gameId),gameId,roomId)}
+ async function read(){if(guestOnly){if((await inviteApi.me()).id!==memberId)throw Error('Account changed.')}else await verifyAccess(roomId,memberId);if(!(await inviteApi.capabilities()).enabled)throw Error('Account RSVP is not enabled.');return validate(await inviteApi.game(gameId),gameId,roomId,guestOnly)}
  function adopt(v:GuestGameData){setData(v);setChoice(v.mine?.arrival_option||'');setSeat(v.mine?.seat_number??null);setReady(true)}
  useEffect(()=>{let live=true;setLoading(true);setReady(false);setData(null);setError('');void read().then(v=>{if(live)adopt(v)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Saved attendance unavailable.')}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[gameId,roomId,memberId,retry]);
  const response=data?.choices.find(c=>c.value===choice),canRespond=!!data&&open(data),waiting=['waiting','offered'].includes(data?.waitlist?.status||'');
@@ -28,7 +28,7 @@ export function Attendance({gameId,roomId,memberId,existing,onSaved}:{gameId:str
    if(!result.ok)throw Error('The update was not acknowledged.');
    const after=await read();
    if(action==='rsvp'&&(!after.mine||after.mine.arrival_option!==choice||after.mine.status!==selected?.status||after.mine.seat_number!==requestedSeat)||action==='join'&&!['waiting','offered'].includes(after.waitlist?.status||'')||action==='withdraw'&&['waiting','offered'].includes(after.waitlist?.status||''))throw Error('Saved attendance could not be verified.');
-   if(active.current){adopt(after);setNotice(action==='rsvp'?'RSVP saved and verified on your account.':action==='join'?'Waitlist entry verified. A seat is not reserved.':'Waitlist withdrawal verified.');void api.games.rsvpBoard(gameId).then(b=>{if(active.current&&b.game.id===gameId&&b.event.id===roomId&&Array.isArray(b.guests)&&Array.isArray(b.players))onSaved(b)}).catch(()=>{})}
+   if(active.current){adopt(after);setNotice(action==='rsvp'?'RSVP saved and verified on your account.':action==='join'?'Waitlist entry verified. A seat is not reserved.':'Waitlist withdrawal verified.');if(!guestOnly)void api.games.rsvpBoard(gameId).then(b=>{if(active.current&&b.game.id===gameId&&b.event.id===roomId&&Array.isArray(b.guests)&&Array.isArray(b.players))onSaved(b)}).catch(()=>{})}
   }catch(e){if(active.current){setReady(false);setError((e instanceof Error?e.message:'Attendance update not verified.')+' Refresh saved attendance before retrying.')}}
   finally{lock.current=false;if(active.current)setBusy(false)}
  }

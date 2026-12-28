@@ -20,3 +20,6 @@ The approved scheduling dialog now creates single and 2–4 weekly/fortnightly s
 
 ### Invitations and attendance
 The clean Players centre now uses the existing unified invitation API for host-only club/game/both invitations (account, email, phone, controlled group), stable retry request IDs, saved-record verification, manual share links, revoke and account/phone approval decisions. Home inbox and member invitations read actual account-scoped records. The in-app game hub now supports account-bound RSVP, optional seat reservation, waitlist join/withdraw, with fresh access and saved response checks. QR rendering, reissue, older contacts/recovery, identity matching, guest-only entry and acceptance remain outstanding. No automatic message sending or gameplay changes. New tests use isolated synthetic records only.
+
+### Private invitation entry
+Added isolated signed-in invitation acceptance, identity/scope verification, pending-approval refresh, guest-only game attendance/waitlist and saved personal game records, local QR rendering and authorised club deep links. No guest access becomes membership by client inference. The original authentication and phone enrolment/recovery routes remain in use until PWA/native and origin-cutover verification. No legacy UI/CSS or gameplay files changed.
