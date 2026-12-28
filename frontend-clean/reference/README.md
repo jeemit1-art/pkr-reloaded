@@ -29,3 +29,5 @@ Existing action handoffs, incomplete data and chart limitations are disclosed
 in the application. This batch is not a complete functional migration.
 
 Scheduling uses the reference .dialog, .dialog-head, .dialog-body, .form and .field structure. Real sessions require a Brisbane date/time and venue (the backend has no separate game title). Operational settings, explicit review and saved-record verification are required adaptations. Existing scoped template storage and revision-protected cloud sync use the shared parser. The approved stylesheet bytes remain unchanged.
+
+Unified invitations, account/phone approval decisions and invitation register reuse reference panels, form controls and status rows without importing old UI. Invitation scope and host-only restrictions use the existing API. Account-bound attendance uses reference two-column choices, buttons and seat selection; no name-only identity assumptions. Legacy invitation recovery, QR, acceptance and guest-only entry remain explicit secure handoffs until migrated.
