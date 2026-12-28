@@ -3,6 +3,7 @@ import {OfflineRead} from './src/api';
 import {ThemeProvider,Wordmark,Hero,AppearanceControl} from './src/theme';
 import V5Home,{V5NativeIcon} from './src/V5Home';
 import {useTheme,useThemeStyles,ReferencePresentation} from './src/theme';
+import {applyReferenceFonts} from './src/reference-fonts';
 import {keepOriginalPresentation,presentationPalette,referenceLayout} from './src/reference-presentation';
 import type {Palette} from './src/theme-tokens';
 import {attendance} from './src/club-tools';
@@ -72,7 +73,7 @@ function Row({label,value}:{label:string;value:string}){
 }
 export default function App(){return <ThemeProvider><Workspace/></ThemeProvider>}
 function Workspace(){
- const {mode,preference,choose:chooseAppearance,ready:appearanceReady,storageError:appearanceStorageError}=useTheme();
+ const {mode,preference,choose:chooseAppearance,ready:appearanceReady,storageError:appearanceStorageError,referenceFontsReady}=useTheme();
 
  const [lost,setLost]=useState(false);
  const [membership,setMembership]=useState<Membership|null>(null),[membershipVerified,setMembershipVerified]=useState(false),[membershipChecking,setMembershipChecking]=useState(false);
@@ -145,7 +146,7 @@ function Workspace(){
  const isHost=room?.role==='host',canManage=isHost||room?.role==='cohost';
  const originalPresentation=keepOriginalPresentation(lost,screen,gameView,canManage),layout=referenceLayout(windowWidth);
  const palette=presentationPalette(mode,!originalPresentation);
- const s=useMemo(()=>originalPresentation?styles(palette):referenceShellStyles(palette,windowWidth),[palette,windowWidth,originalPresentation]);
+ const s=useMemo(()=>originalPresentation?styles(palette):applyReferenceFonts(referenceShellStyles(palette,windowWidth),referenceFontsReady),[palette,windowWidth,originalPresentation,referenceFontsReady]);
  const wide=!!account&&rooms.length>0&&(originalPresentation?windowWidth>800:windowWidth>820);
  const sideWidth=originalPresentation?(windowWidth>=1600?238:windowWidth>1100?218:190):layout.sidebar;
  const currentSnapshot=snapshot.key===scope?snapshot:emptySnapshot;

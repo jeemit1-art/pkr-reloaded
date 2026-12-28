@@ -1,14 +1,12 @@
 name: PKR native exact Inter font candidate (no release)
 on:
-  push:
-    branches: ['development/pkr-clean-room-rebuild-20261228']
-    paths:
-      - 'native-font-candidate/**'
-      - '.github/workflows/native-reference-font-candidate.yml'
+  # Historical candidate. The integrated font is covered by native-check.yml.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   candidate:
+    if: github.sha == '8f848ff2869a5f93a8d42e180d87cdd96ae19b8c'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

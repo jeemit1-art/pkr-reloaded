@@ -20,8 +20,8 @@ def extract_reviewed_lock(archive,review):
         raise ValueError("Reviewed archive digest mismatch")
     with zipfile.ZipFile(archive) as z:
         entries=z.infolist()
-        if review.get("archiveFormat")=="picker-candidate-bundle":
-            expected={"package-lock.json","package.json","lock-delta.json","candidate-evidence.json","config.json"}
+        if review.get("archiveFormat") in ("picker-candidate-bundle","font-candidate-bundle"):
+            expected={"package-lock.json","package.json","lock-delta.json","candidate-evidence.json",("font-manifest.json" if review.get("archiveFormat")=="font-candidate-bundle" else "config.json")}
             if len(entries)!=len(expected) or {e.filename for e in entries}!=expected or any(e.is_dir() or e.file_size>1_000_000 for e in entries):
                 raise ValueError("Unexpected candidate archive structure")
             lock_entry=next(e for e in entries if e.filename=="package-lock.json")

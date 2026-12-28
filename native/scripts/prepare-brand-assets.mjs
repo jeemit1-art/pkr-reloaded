@@ -39,3 +39,6 @@ for(const [name,input,width,height] of [['reference-wordmark','brand.svg',1110,3
  fs.writeFileSync(path.join(assets,name+'.png'),art.asPng());
 }
 console.log('Prepared canonical reference-only wordmark, table and hero artwork.');
+
+// Generate and checksum the exact tested reference fonts; no runtime download.
+await import('./prepare-reference-fonts.mjs');

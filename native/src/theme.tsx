@@ -3,10 +3,12 @@ import {Image,Pressable,StyleSheet,Text,View,useColorScheme} from 'react-native'
 import * as SecureStore from 'expo-secure-store';
 import {brand,palettes,validAppearance,resolveAppearance,type Appearance,type Mode,type Palette} from './theme-tokens';
 import {presentationPalette,isReferencePalette} from './reference-presentation';
+import {applyReferenceFonts,useReferenceFonts} from './reference-fonts';
 const KEY='pkr_native_appearance_v1';
-type ContextValue={palette:Palette;mode:Mode;preference:Appearance;choose:(v:Appearance)=>void;ready:boolean;storageError:boolean};
-const ThemeContext=createContext<ContextValue>({palette:palettes.dark,mode:'dark',preference:'dark',choose:()=>{},ready:false,storageError:false});
+type ContextValue={palette:Palette;mode:Mode;preference:Appearance;choose:(v:Appearance)=>void;ready:boolean;storageError:boolean;referenceFontsReady:boolean};
+const ThemeContext=createContext<ContextValue>({palette:palettes.dark,mode:'dark',preference:'dark',choose:()=>{},ready:false,storageError:false,referenceFontsReady:false});
 export function ThemeProvider({children}:React.PropsWithChildren){
+ const [referenceFontsReady,fontError]=useReferenceFonts();
  const [preference,setPreference]=useState<Appearance>('dark'),[ready,setReady]=useState(false),[storageError,setStorageError]=useState(false);
  const changed=useRef(false),writes=useRef<Promise<unknown>>(Promise.resolve());
  const device=useColorScheme(),mode=resolveAppearance(preference,device);
@@ -15,7 +17,7 @@ export function ThemeProvider({children}:React.PropsWithChildren){
   changed.current=true;setPreference(v);setStorageError(false);
   writes.current=writes.current.catch(()=>{}).then(()=>SecureStore.setItemAsync(KEY,v)).catch(()=>setStorageError(true));
  }
- return <ThemeContext.Provider value={{palette:palettes[mode],mode,preference,choose,ready,storageError}}>{children}</ThemeContext.Provider>;
+ return <ThemeContext.Provider value={{palette:palettes[mode],mode,preference,choose,ready,storageError,referenceFontsReady:referenceFontsReady&&!fontError}}>{children}</ThemeContext.Provider>;
 }
 export function useTheme(){return useContext(ThemeContext)}
 // This provider keeps its identity when the scope changes. No additional
@@ -25,7 +27,7 @@ export function ReferencePresentation({enabled,children}:React.PropsWithChildren
  const value=useMemo(()=>({...inherited,palette:presentationPalette(inherited.mode,enabled)}),[inherited,enabled]);
  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
-export function useThemeStyles<S>(factory:(p:Palette)=>S){const {palette}=useTheme();const s=useMemo(()=>factory(palette),[factory,palette]);return {palette,s}}
+export function useThemeStyles<S>(factory:(p:Palette)=>S){const {palette,referenceFontsReady}=useTheme();const s=useMemo(()=>applyReferenceFonts(factory(palette),referenceFontsReady&&isReferencePalette(palette)),[factory,palette,referenceFontsReady]);return {palette,s}}
 export function Wordmark({width=136,alwaysDark=false}:{width?:number;alwaysDark?:boolean}){
  const {mode,palette}=useTheme();
  const light=mode==='light'&&!alwaysDark;

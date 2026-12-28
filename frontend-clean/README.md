@@ -76,3 +76,6 @@ The successful picker candidate's exact source overlay and byte-verified depende
 
 ### Shared reference artwork
 Canonical approved wordmark/table SVGs now serve the clean web app and generate separate native reference PNGs. The native hero uses the reference green gradient. Web image fallbacks use a single avatar cell and mobile header actions retain 44px targets. The approved CSS source and original gameplay art are untouched. The native font family still requires its separate verified integration.
+
+### Native Inter candidate promoted
+The exact verified font package relocation and candidate reference-only typography runtime are active. Native build preparation generates and verifies the 11 static Inter faces against the original successful run manifest. No gameplay or offline presentation changes; original CSS remains intact. Device font loading, inline typography, rendered comparison and independent release review remain outstanding.
