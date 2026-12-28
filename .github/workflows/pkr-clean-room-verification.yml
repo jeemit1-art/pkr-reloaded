@@ -34,7 +34,7 @@ jobs:
       - run: npm run build
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx --no-install playwright install chromium
-      - name: Test real clean workspace with isolated read-only fixture
+      - name: Test real clean workspace with isolated read-only and mutation fixtures
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/pkr-clean-room.log 2>&1 &
           for attempt in $(seq 1 90); do
@@ -53,6 +53,7 @@ jobs:
           node tests/browser-payment-tools.cjs
           node tests/browser-account.cjs
           node tests/browser-pregame.cjs
+          node tests/browser-notifications.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
