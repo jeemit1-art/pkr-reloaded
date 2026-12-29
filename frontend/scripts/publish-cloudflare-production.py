@@ -2,7 +2,7 @@
 """Exact-main Cloudflare frontend publication and separately approved apex cutover.
 No data writes, billing changes, Vercel promotion or automatic rollback.
 """
-import argparse,hashlib,importlib.util,json,os,re,shutil,stat,subprocess,time,urllib.request,zipfile
+import argparse,hashlib,importlib.util,json,os,re,shutil,stat,subprocess,time,urllib.request,urllib.error,zipfile
 from pathlib import Path
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[1]
 def load(name,path):
@@ -21,6 +21,60 @@ WORKFLOW=".github/workflows/deploy-cloudflare-production.yml"
 BUILD=".github/workflows/production-candidate.yml"
 REPORTS=("dependency-audit.json","runtime-checks.txt","release-proof.json","workspace-proof.json","prebuilt-dry-run.txt","public-legal-checks.txt","brand-runtime-checks.txt")
 FIELDS={"schema","main","tree","stage","run","attempt","artifact","digest","previous_live","previous_api","stage_frontend","stage_api","routing_digest","allow_domain_cutover"}
+# Fixed, non-secret diagnostic labels. Never print exception messages,
+# response bodies, subprocess stderr or private receipt values.
+CHECKS=frozenset(("protected_release_context","prior_receipt_identity","prior_receipt_approvals",
+    "vercel_project_hold","accepted_staging_ci","artifact_metadata","artifact_download",
+    "artifact_unpack","artifact_restore","frontend_dry_run","stage_worker_versions",
+    "stage_frontend_proof","stage_api_health","current_release_identity","routing_inventory",
+    "routing_baseline","production_frontend_absent","live_vercel_proof","production_api_identity",
+    "production_api_bindings","production_backup_receipt"))
+SAFE_CODES=frozenset(("MISSING_TOKEN","WRONG_PROJECT","AUTO_ASSIGNMENT_MISSING","AUTO_ASSIGNMENT_ENABLED",
+    "INVALID_PROVIDER_RESPONSE","ARTIFACT_BYTES_MISMATCH","ARTIFACT_DOWNLOAD_FAILED"))
+class SafeStop(ValueError):
+    def __init__(self,code):
+        if code not in SAFE_CODES:raise ValueError("Unknown safe diagnostic code")
+        super().__init__("Protected check rejected")
+        self.code=code
+def failure_code(exc):
+    if isinstance(exc,SafeStop):return exc.code
+    status=exc.code if isinstance(exc,urllib.error.HTTPError) else exc.status if isinstance(exc,pub.diag.ReadFailure) else None
+    if type(status) is int and 100<=status<=599:return "HTTP_"+str(status)
+    if isinstance(exc,(TimeoutError,subprocess.TimeoutExpired)):return "TIMEOUT"
+    if isinstance(exc,subprocess.CalledProcessError):return "COMMAND_FAILED"
+    if isinstance(exc,(ValueError,KeyError,TypeError,AttributeError)):return "INVALID_OR_REJECTED_DATA"
+    if isinstance(exc,RuntimeError):return "REJECTED"
+    if isinstance(exc,OSError):return "IO_ERROR"
+    return "UNEXPECTED"
+def phase(label,action,*args,**kwargs):
+    if label not in CHECKS:raise ValueError("Unknown diagnostic phase")
+    print("PKR_PRODUCTION_CHECK "+label+" START",flush=True)
+    try:value=action(*args,**kwargs)
+    except Exception as exc:
+        print("PKR_PRODUCTION_CHECK "+label+" FAIL "+failure_code(exc),flush=True)
+        raise
+    print("PKR_PRODUCTION_CHECK "+label+" PASS",flush=True)
+    return value
+
+def vercel_project_hold(token,read=None):
+    # Same exact project and disabled-domain condition as legacy.require_project_hold.
+    # Preserve the HTTP status and distinguish a missing field from true, without
+    # printing the provider's response, request headers or credential.
+    if not token:raise SafeStop("MISSING_TOKEN")
+    if read is None:
+        def read(token):
+            url="https://api.vercel.com/v9/projects/"+legacy.PROJECT+"?teamId="+legacy.TEAM
+            req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,
+                "Accept":"application/json","Cache-Control":"no-cache"})
+            with urllib.request.build_opener(legacy.NoRedirect()).open(req,timeout=25) as r:
+                raw=r.read(1024*1024+1)
+                if r.status!=200 or len(raw)>1024*1024:raise SafeStop("INVALID_PROVIDER_RESPONSE")
+                return json.loads(raw)
+    project=read(token)
+    if not isinstance(project,dict) or project.get("id")!=legacy.PROJECT:raise SafeStop("WRONG_PROJECT")
+    if "autoAssignCustomDomains" not in project:raise SafeStop("AUTO_ASSIGNMENT_MISSING")
+    if project["autoAssignCustomDomains"] is not False:raise SafeStop("AUTO_ASSIGNMENT_ENABLED")
+
 def sha(v):return isinstance(v,str) and pub.SHA.fullmatch(v)
 def digest(v):return isinstance(v,str) and pub.HASH.fullmatch(v)
 def ids(v):return isinstance(v,dict) and set(v)=={"deploymentId","versionId"} and all(isinstance(x,str) and m.UUID.fullmatch(x) for x in v.values())
@@ -61,24 +115,29 @@ def exact_artifact(q,token,read=pub.github):
     require(a.get("id")==int(q["artifact"]) and a.get("expired") is False and a.get("digest")=="sha256:"+q["digest"] and r.get("id")==int(q["run"]) and r.get("head_sha")==q["main"] and r.get("repository_id")==r.get("head_repository_id")==pub.REPO_ID and type(size) is int and 0<size<=211*1024*1024,"Wrong artifact")
     return size
 def restore(q,token,work):
-    size=exact_artifact(q,token);work.mkdir()
+    size=phase("artifact_metadata",exact_artifact,q,token);work.mkdir()
     archive=work/"reviewed.zip"
     # Never forward Cloudflare, Vercel or private review secrets to the download subprocess.
     child={"PATH":os.environ.get("PATH",""),"HOME":os.environ.get("HOME",""),"CI":"true","GH_TOKEN":token}
-    with archive.open("xb") as stream:
-        result=subprocess.run(["gh","api","--method","GET","repos/"+pub.REPO+"/actions/artifacts/"+q["artifact"]+"/zip"],env=child,stdout=stream,stderr=subprocess.DEVNULL,timeout=120)
-    require(result.returncode==0 and archive.stat().st_size==size and p.p.sha256_file(archive)==q["digest"],"Reviewed archive bytes differ")
+    def download():
+        with archive.open("xb") as stream:
+            result=subprocess.run(["gh","api","--method","GET","repos/"+pub.REPO+"/actions/artifacts/"+q["artifact"]+"/zip"],env=child,stdout=stream,stderr=subprocess.DEVNULL,timeout=120)
+        if result.returncode!=0:raise SafeStop("ARTIFACT_DOWNLOAD_FAILED")
+        if archive.stat().st_size!=size or p.p.sha256_file(archive)!=q["digest"]:raise SafeStop("ARTIFACT_BYTES_MISMATCH")
+    phase("artifact_download",download)
     limits={"manifest.json":8*1024*1024,p.ARCHIVE:p.p.MAX_BYTES,**{"reports/"+n:8*1024*1024 for n in REPORTS}}
     package=work/"package";package.mkdir()
-    with zipfile.ZipFile(archive) as z:
-        rows=z.infolist()
-        require(len(rows)==len(limits) and {x.filename for x in rows}==set(limits) and sum(x.file_size for x in rows)<=211*1024*1024,"Unexpected ZIP inventory")
-        for x in rows:
-            require(not x.is_dir() and stat.S_IFMT(x.external_attr>>16) in (0,stat.S_IFREG) and 0<x.file_size<=limits[x.filename],"Unsafe ZIP member")
-            out=package/x.filename;out.parent.mkdir(parents=True,exist_ok=True)
-            with z.open(x) as a,out.open("xb") as b:shutil.copyfileobj(a,b,1024*1024)
+    def unpack():
+        with zipfile.ZipFile(archive) as z:
+            rows=z.infolist()
+            require(len(rows)==len(limits) and {x.filename for x in rows}==set(limits) and sum(x.file_size for x in rows)<=211*1024*1024,"Unexpected ZIP inventory")
+            for x in rows:
+                require(not x.is_dir() and stat.S_IFMT(x.external_attr>>16) in (0,stat.S_IFREG) and 0<x.file_size<=limits[x.filename],"Unsafe ZIP member")
+                out=package/x.filename;out.parent.mkdir(parents=True,exist_ok=True)
+                with z.open(x) as a,out.open("xb") as b:shutil.copyfileobj(a,b,1024*1024)
+    phase("artifact_unpack",unpack)
     output=work/"project/.cloudflare/output/v1"
-    manifest=p.verify(package,output,{"sourceSha":q["main"],"sourceTree":q["tree"],"sourceRef":"refs/heads/main","runId":q["run"],"runAttempt":q["attempt"]})
+    manifest=phase("artifact_restore",p.verify,package,output,{"sourceSha":q["main"],"sourceTree":q["tree"],"sourceRef":"refs/heads/main","runId":q["run"],"runAttempt":q["attempt"]})
     return output.parents[2],manifest["archiveSha256"]
 def public(origin,path):
     require(origin in (LIVE,HOSTED,"https://staging.mypkr.app","https://api-staging.mypkr.app",p.API,health.STAGING.removesuffix("/health")) and path in ("/health","/release-proof.json","/pkr-app/workspace-proof.json"),"Unapproved public origin")
@@ -88,6 +147,7 @@ def public(origin,path):
             body=r.read(1024*1024+1);require(r.status==200 and len(body)<=1024*1024,"Invalid public proof")
             if path!="/health":require("no-store" in r.headers.get("Cache-Control","").lower(),"Cached public proof")
             return json.loads(body)
+    except urllib.error.HTTPError as exc:raise pub.diag.ReadFailure(exc.code) from None
     except Exception:raise ValueError("Public release proof unavailable") from None
 def proof(sha,env,api):return {"schema":1,"commit":sha,"environment":env,"api_origin":api}
 def routing(read=m.cloud):
@@ -106,12 +166,18 @@ def before_routing(q,domains,dns):
     return web[0]
 def stable_nonweb(before,after):
     return [x for x in before if not (x["name"]=="mypkr.app" and x["type"] in ("A","AAAA","CNAME","HTTPS","SVCB","WORKER"))]==[x for x in after if not (x["name"]=="mypkr.app" and x["type"] in ("A","AAAA","CNAME","HTTPS","SVCB","WORKER"))]
-def staged(q):
-    require(m.active(m.cloud,m.TARGET)==q["stage_frontend"] and m.active(m.cloud,m.API)==q["stage_api"],"Accepted staging changed")
+def stage_versions(q,read=m.cloud):
+    require(m.active(read,m.TARGET)==q["stage_frontend"] and m.active(read,m.API)==q["stage_api"],"Accepted staging changed")
+def stage_web(q):
     require(public("https://staging.mypkr.app","/release-proof.json")==proof(q["stage"],"staging","https://api-staging.mypkr.app"),"Staging frontend not exact")
+def stage_api(q):
     data=public("https://api-staging.mypkr.app","/health");health.verify_staging(data,q["stage"]);health.verify_host_features(data)
-def absent():
-    rows=m.result(m.cloud,m.SCRIPTS)
+def staged(q,read=m.cloud):
+    phase("stage_worker_versions",stage_versions,q,read)
+    phase("stage_frontend_proof",stage_web,q)
+    phase("stage_api_health",stage_api,q)
+def absent(read=m.cloud):
+    rows=m.result(read,m.SCRIPTS)
     require(isinstance(rows,list) and len(rows)<100 and not any(r.get("id")==TARGET for r in rows),"Existing production frontend requires independent review")
 def active():
     b=m.result(m.cloud,m.SCRIPTS+"/"+TARGET+"/settings")["bindings"]
@@ -127,19 +193,83 @@ def verify_public(origin,q):
         except ValueError:
             if i==23:raise
             time.sleep(5)
-def main():
-    a=argparse.ArgumentParser();a.add_argument("mode",choices=("prepare","publish"));a.add_argument("--workspace",required=True,type=Path);a.add_argument("--cli",required=True,type=Path);a=a.parse_args()
-    q=context(os.environ);token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
+DIAGNOSTIC_BASE="9acc9852587f7823159f6d2e358e2ea9f861ccad"
+DIAGNOSTIC_TREE="9c1b24f8d4b22fe9383780ea1e3b83ec20e8d9d2"
+def diagnostic_context(env,git=pub.git):
+    require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==pub.REPO
+        and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_REF_PROTECTED")=="true"
+        and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+        and env.get("GITHUB_WORKFLOW_REF")==pub.REPO+"/"+WORKFLOW+"@refs/heads/main"
+        and env.get("PKR_PREFLIGHT_DIAGNOSTIC_ONLY")=="1"
+        and env.get("PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED")=="0"
+        and review.hosting_only(env),"Explicit protected read-only diagnostic with deployment disabled required")
+    head=env.get("GITHUB_SHA")
+    require(sha(head) and git("rev-parse","HEAD")==head
+        and git("ls-remote","origin","refs/heads/main").split()==[head,"refs/heads/main"]
+        and not git("status","--porcelain","--untracked-files=no"),"Protected diagnostic source changed")
+    # Old approved receipt is allowed ONLY in diagnostic mode, never in the
+    # mutating context. Diagnostic checks the same retained package to isolate
+    # the earlier failure without first replacing five approvals and receipts.
+    raw=env.get("PKR_CLOUDFLARE_CUTOVER_RECEIPT","")
+    require(0<len(raw)<=16000,"Reviewed prior receipt required")
+    q=validate(json.loads(raw),DIAGNOSTIC_BASE,review.HOSTING_STAGE,DIAGNOSTIC_TREE)
+    require(review.verify_release_source(env,git,q["main"],q["stage"])==q["tree"],"Reviewed prior source changed")
+    return q
+def get_only(method,path,body=None):
+    require(method=="GET" and body is None,"Diagnostic provider access is GET only")
+    return m.cloud(method,path)
+def require_live_web(q):
+    require(public(LIVE,"/release-proof.json")==proof(q["previous_live"],"production",p.API),"Live Vercel frontend changed")
+def require_prior_api(q,read=m.cloud):
+    api=m.active(read,API);require(api==q["previous_api"],"Production API rollback identity changed");return api
+def verify_bindings(read=m.cloud):
+    host.verify_bindings(m.result(read,m.SCRIPTS+"/"+API+"/settings")["bindings"])
+def diagnose(a):
+    # Never enter production context, M0 capture, a live deploy, a provider PUT,
+    # an authenticated app operation or a database export. Run independent
+    # checks even if one fails, reporting fixed safe codes only.
+    q=phase("prior_receipt_identity",diagnostic_context,os.environ)
+    token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
     require(bool(token) and a.cli.is_absolute() and a.cli.is_file(),"Reviewed CLI and scoped read token required")
-    legacy.require_project_hold(os.environ.get("VERCEL_TOKEN"))
-    review.verify_ci(review.read_runs(q["stage"],token),q["stage"])
+    failed=[]
+    def probe(label,action,*args):
+        try:return True,phase(label,action,*args)
+        except Exception:failed.append(label);return False,None
+    probe("prior_receipt_approvals",review.validate_selected_review,os.environ,q["main"],q["tree"],q["stage"],int(time.time()))
+    probe("production_backup_receipt",m0.validate_receipt,json.loads(os.environ.get("PKR_M0_PRESERVATION_RECEIPT","{}")),q,int(time.time()))
+    probe("vercel_project_hold",vercel_project_hold,os.environ.get("VERCEL_TOKEN"))
+    probe("accepted_staging_ci",lambda:review.verify_ci(review.read_runs(q["stage"],token),q["stage"]))
+    try:
+        project,_=restore(q,token,a.workspace)
+        probe("frontend_dry_run",m.cli_command,[str(a.cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
+    except Exception:failed.append("artifact_restore")
+    probe("stage_worker_versions",stage_versions,q,get_only)
+    probe("stage_frontend_proof",stage_web,q)
+    probe("stage_api_health",stage_api,q)
+    ok,value=probe("routing_inventory",routing,get_only)
+    if ok:probe("routing_baseline",before_routing,q,*value)
+    probe("production_frontend_absent",absent,get_only)
+    probe("live_vercel_proof",require_live_web,q)
+    probe("production_api_identity",require_prior_api,q,get_only)
+    probe("production_api_bindings",verify_bindings,get_only)
+    if failed:raise SystemExit("Read-only preflight identified failed checks; no production changes attempted.")
+    print("PASS read-only prior package and provider preflight; no production approval or write.",flush=True)
+
+def main():
+    a=argparse.ArgumentParser();a.add_argument("mode",choices=("prepare","publish","diagnose"));a.add_argument("--workspace",required=True,type=Path);a.add_argument("--cli",required=True,type=Path);a=a.parse_args()
+    if a.mode=="diagnose":return diagnose(a)
+    require(os.environ.get("PKR_PREFLIGHT_DIAGNOSTIC_ONLY","0")=="0","Diagnostic cannot enter publish mode")
+    q=phase("protected_release_context",context,os.environ);token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
+    require(bool(token) and a.cli.is_absolute() and a.cli.is_file(),"Reviewed CLI and scoped read token required")
+    phase("vercel_project_hold",vercel_project_hold,os.environ.get("VERCEL_TOKEN"))
+    phase("accepted_staging_ci",lambda:review.verify_ci(review.read_runs(q["stage"],token),q["stage"]))
     project,archive=restore(q,token,a.workspace)
     ep=a.workspace/"rollout-evidence.json"
-    m.cli_command([str(a.cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
-    staged(q);current(q);domains,dns=routing();web=before_routing(q,domains,dns);absent()
-    require(public(LIVE,"/release-proof.json")==proof(q["previous_live"],"production",p.API),"Live Vercel frontend changed")
-    api=m.active(m.cloud,API)
-    host.verify_bindings(m.result(m.cloud,m.SCRIPTS+"/"+API+"/settings")["bindings"])
+    phase("frontend_dry_run",m.cli_command,[str(a.cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
+    staged(q);phase("current_release_identity",current,q);domains,dns=phase("routing_inventory",routing);web=phase("routing_baseline",before_routing,q,domains,dns);phase("production_frontend_absent",absent)
+    phase("live_vercel_proof",require_live_web,q)
+    api=phase("production_api_identity",require_prior_api,q) if a.mode=="prepare" else m.active(m.cloud,API)
+    phase("production_api_bindings",verify_bindings)
     e={"schema":1,"main":q["main"],"stage":q["stage"],"archiveSha256":archive,"previousApi":q["previous_api"],"previousLiveSha":q["previous_live"],"previousWebRecord":web,"routingDigest":q["routing_digest"],"state":"preflight","domainChanged":False,"billingChanged":False,"authenticatedAcceptance":False,"hostingMigrationOnly":review.hosting_only(os.environ),"commercialActivationApproved":False}
     if a.mode=="prepare":
         require(api==q["previous_api"],"Production API rollback identity changed")

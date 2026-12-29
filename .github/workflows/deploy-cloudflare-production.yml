@@ -43,6 +43,11 @@ on:
         type: boolean
         default: false
         required: true
+      preflight_diagnostic_only:
+        description: 'Read-only diagnosis of the previous failed preflight; keep deployment switch 0, do not check deploy_production_worker'
+        type: boolean
+        default: false
+        required: true
       hosting_migration_only:
         description: 'Existing service hosting cutover only; separate hosting evidence, no commercial or native approval'
         type: boolean
@@ -108,7 +113,7 @@ jobs:
     # environment reviewers and explicit opt-in are configured. Both paths
     # require accepted staging evidence; the one-time hosting scope permits only
     # the exact pinned release-control delta, never a different runtime.
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.deploy_production_worker && inputs.expected_commit == github.sha && !inputs.reconcile_authorised_legacy && vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED == '1'
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.deploy_production_worker && !inputs.preflight_diagnostic_only && inputs.expected_commit == github.sha && !inputs.reconcile_authorised_legacy && vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED == '1'
     runs-on: ubuntu-24.04
     environment: pkr-production
     permissions:
@@ -298,3 +303,51 @@ jobs:
             ${{ runner.temp }}/pkr-prod-publish/rollout-evidence.json
           retention-days: 30
           if-no-files-found: ignore
+
+
+  preflight-diagnostic:
+    needs: release-safety
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.preflight_diagnostic_only && !inputs.deploy_production_worker && inputs.hosting_migration_only && inputs.expected_commit == github.sha && !inputs.reconcile_authorised_legacy && vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED == '0'
+    runs-on: ubuntu-24.04
+    environment: pkr-production
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+      CI: 'true'
+      PKR_HOSTING_MIGRATION_ONLY: '1'
+      PKR_PREFLIGHT_DIAGNOSTIC_ONLY: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install reviewed CLI without credentials
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/pkr-cloudflare-diagnostic-tools"
+          mkdir "$tools"
+          git archive HEAD | tar -x -C "$tools"
+          cd "$tools/frontend"
+          export PKR_CLOUDFLARE_BUILD=1 PKR_PRODUCTION_CANDIDATE=1 NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE=1 NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW=1 NEXT_PUBLIC_PKR_ENV=production NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker.jeemit1.workers.dev
+          node scripts/patch-cloudflare-dependencies.cjs
+          rm package-lock.json
+          python3 scripts/restore-cloudflare-reviewed-lock.py
+          node scripts/patch-cloudflare-dependencies.cjs verify
+          npm ci --no-audit --no-fund
+          node -e 'if(require("./node_modules/cf/package.json").version!=="1.4.0")throw Error("Unreviewed CLI")'
+      - name: Diagnose prior exact candidate and provider read-only checks
+        env:
+          PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
+          PKR_HOSTING_MIGRATION_EVIDENCE: ${{ secrets.PKR_HOSTING_MIGRATION_EVIDENCE }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-cloudflare-production.py diagnose --workspace "$RUNNER_TEMP/pkr-prod-diagnostic" --cli "$RUNNER_TEMP/pkr-cloudflare-diagnostic-tools/frontend/node_modules/.bin/cf"
