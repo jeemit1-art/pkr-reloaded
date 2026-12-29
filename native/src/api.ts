@@ -496,3 +496,14 @@ export const getNativeExpenses=(room:string)=>raw<import('./native-club-experien
 export const proposeNativeExpense=(room:string,body:import('./native-club-experience-records').ExpenseProposal)=>raw<{ok:boolean;id:string}>(clubPath(room)+'/shared-expenses',{method:'POST',body,retry:false});
 export const respondNativeExpense=(room:string,id:string,status:'accepted'|'declined')=>raw<{ok:boolean;status:'accepted'|'declined'}>(clubPath(room)+'/shared-expenses/'+encodeURIComponent(id)+'/respond',{method:'PUT',body:{status},retry:false});
 export const cancelNativeExpense=(room:string,id:string)=>raw<{ok:boolean}>(clubPath(room)+'/shared-expenses/'+encodeURIComponent(id)+'/cancel',{method:'POST',retry:false});
+
+export type ClubMealChoice='standard'|'vegetarian'|'none';
+export type ClubAnnouncement={id:string;event_id:string;title:string;message:string;created_at:number};
+export type ClubMeal={id:string;event_id:string;scheduled_at:number;location:string|null;my_choice:ClubMealChoice|null;counts?:{standard:number;vegetarian:number;none:number}};
+export type ClubCoordination={event_id:string;member_id:string;manager:boolean;announcements:ClubAnnouncement[];meals:ClubMeal[]};
+
+const coordinationPath=(id:string)=>'/events/'+encodeURIComponent(id)+'/coordination';
+export const getClubCoordination=(id:string)=>raw<ClubCoordination>(coordinationPath(id));
+export const publishClubAnnouncement=(id:string,title:string,message:string)=>raw<{ok:boolean;id:string}>(coordinationPath(id)+'/announcements',{method:'POST',body:{title,message},retry:false});
+export const withdrawClubAnnouncement=(id:string,announcement:string)=>raw<{ok:boolean;id:string}>(coordinationPath(id)+'/announcements/'+encodeURIComponent(announcement)+'/withdraw',{method:'POST',retry:false});
+export const saveClubMeal=(id:string,game:string,choice:ClubMealChoice|null,expected:ClubMealChoice|null)=>raw<{ok:boolean;game_id:string;choice:ClubMealChoice|null}>(coordinationPath(id)+'/meals/'+encodeURIComponent(game),{method:'PUT',body:{choice,expected},retry:false});

@@ -20,6 +20,9 @@ for profile in ("staging","production"):
     before=private_record_snapshot(db,original)
     # Original observed metadata remains unmodified. Only disposable copies are upgraded.
     rehearse(db)
+    # Disposable rehearsal only; hosted databases untouched.
+    for _ in range(2):
+        db.executescript((ROOT/'migrations/20261229_club_coordination.sql').read_text())
     require_records_preserved(db,original,before)
     print(profile+' disposable invitation migration and original-record preservation:',compile_candidate(db,True))
     for _ in range(2):

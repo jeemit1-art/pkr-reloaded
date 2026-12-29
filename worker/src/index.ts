@@ -17,6 +17,7 @@ import tournament from './routes/tournament';
 import analysis   from './routes/analysis';
 import clubPlanning from './routes/club-planning';
 import clubExtras from './routes/club-extras';
+import clubCoordination from './routes/club-coordination';
 import smartHost from './routes/smart-host';
 import historicalImport from './routes/historical-import';
 import payments   from './routes/payments';
@@ -70,6 +71,7 @@ app.route('/',        tournament);
 app.route('/',        analysis);
 app.route('/',        clubPlanning);
 app.route('/',        clubExtras);
+app.route('/',        clubCoordination);
 app.route('/',        smartHost);
 app.route('/',        historicalImport);
 

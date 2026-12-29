@@ -109,6 +109,7 @@ def main():
     connection.executescript((ROOT / 'migrations/20261225_billing_lifecycle.sql').read_text(encoding='utf-8'))
     # Unified invitations: compile against the exact additive migration only on this disposable database.
     connection.executescript((ROOT / 'migrations/20261227_invitation_system.sql').read_text(encoding='utf-8'))
+    connection.executescript((ROOT / 'migrations/20261229_club_coordination.sql').read_text(encoding='utf-8'))
     checked = 0
     dynamic = []
     problems = []

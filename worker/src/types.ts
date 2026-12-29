@@ -31,6 +31,7 @@ export interface Env {
   PKR_CLUB_PLANNING_V1?: string;
   // Both require isolated D1 migration, explicit staging acceptance, and rollout.
   PKR_CLUB_EXTRAS_V1?: string;
+  PKR_CLUB_COORDINATION_V1?: string;
   PKR_FREE_FIRST_GAME_V1?: string;
   PKR_CONTACT_KEY?: string;
   // Hosts manually send personal WhatsApp messages. No messaging provider secrets.
