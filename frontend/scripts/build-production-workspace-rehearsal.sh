@@ -13,7 +13,7 @@ case "${1:-}" in
  "") ;;
  --candidate)
   test "${GITHUB_EVENT_NAME:-}" = push
-  case "$GITHUB_REF" in refs/heads/development/pkr-production-release-engineering-20261229|refs/heads/release/pkr-store-beta-preflight-20261211) ;; *) exit 1;; esac
+  case "$GITHUB_REF" in refs/heads/development/pkr-production-release-engineering-20261229|refs/heads/release/pkr-store-beta-preflight-20261211) ;; refs/heads/main) test "${GITHUB_REF_PROTECTED:-}" = true;; *) exit 1;; esac
   profile=production-candidate
   ;;
  *) exit 1;;

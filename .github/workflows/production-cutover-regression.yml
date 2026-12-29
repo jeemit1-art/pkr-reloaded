@@ -1,0 +1,18 @@
+name: PKR production Cloudflare cutover regression (no deployment)
+on:
+  push:
+    branches: [development/pkr-production-release-engineering-20261229]
+permissions:
+  contents: read
+jobs:
+  cutover-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 frontend/scripts/test-cloudflare-production-cutover.py
+          python3 frontend/scripts/package-production-candidate.py --self-test
+          python3 -m py_compile frontend/scripts/publish-cloudflare-production.py

@@ -14,10 +14,11 @@ TARGET="pkr-reloaded-frontend"
 API="https://pkr-reloaded-worker.jeemit1.workers.dev"
 ARCHIVE="production-build-output-v1.tar.gz"
 REPO="jeemit1-art/pkr-reloaded"
-BRANCHES={"refs/heads/development/pkr-production-release-engineering-20261229","refs/heads/release/pkr-store-beta-preflight-20261211"}
+BRANCHES={"refs/heads/development/pkr-production-release-engineering-20261229","refs/heads/release/pkr-store-beta-preflight-20261211","refs/heads/main"}
 SUITES={(e,r,w) for e in ("chromium","webkit") for r in ("host","member") for w in ("390","1440")}
 def identity(env):
     require(env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_REF") in BRANCHES and env.get("GITHUB_EVENT_NAME")=="push" and env.get("CI")=="true","Exact candidate CI context required")
+    require(env.get("GITHUB_REF")!="refs/heads/main" or env.get("GITHUB_REF_PROTECTED")=="true","Protected main candidate required")
     for k in ("GITHUB_SHA","PKR_SOURCE_TREE"):require(re.fullmatch(r"[a-f0-9]{40}",env.get(k,"")),"Exact source and tree required")
     for k in ("GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT"):require(re.fullmatch(r"[1-9][0-9]*",env.get(k,"")),"Exact workflow run/attempt required")
     require(not any(env.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY","VERCEL_TOKEN","STRIPE_SECRET_KEY","JWT_SECRET","GOOGLE_CLIENT_SECRET")),"Credential-free candidate required")

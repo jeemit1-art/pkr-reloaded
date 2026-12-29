@@ -1,12 +1,12 @@
 name: PKR exact production candidate (no deployment)
 on:
   push:
-    branches: [development/pkr-production-release-engineering-20261229, release/pkr-store-beta-preflight-20261211]
+    branches: [development/pkr-production-release-engineering-20261229, release/pkr-store-beta-preflight-20261211, main]
 permissions:
   contents: read
 jobs:
   build:
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push'
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push' && (github.ref != 'refs/heads/main' || github.ref_protected)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
