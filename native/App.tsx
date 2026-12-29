@@ -26,6 +26,7 @@ import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
 import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
+import {NativeClubExperience} from './src/NativeClubExperience';
 import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation} from './src/NativeInvitations';
 import {NativePlanningTools,NativeRsvpPolicy} from './src/NativePlanningTools';
 import {NativePreGameDesk} from './src/NativePreGameDesk';
@@ -432,6 +433,7 @@ function Workspace(){
     {!room||!me?<Panel title="No approved clubs"><Body>Ask your host to send a personal invitation and join in your browser. Pull to refresh after approval.</Body></Panel>:<>
      {screen==='home'&&<V5Home homeView={homeView} clubLayout={savedClubLayout} key={'v5-home:'+scope} room={room} memberId={me.id} games={currentSnapshot.games} board={board||null} loading={loading} error={roomError} requestError={currentSnapshot.requestError} approvalCount={loading||roomError||currentSnapshot.requestError?null:currentSnapshot.requests.length} refreshKey={refreshKey} busy={busy}
       onSchedule={()=>goGames('sessions','',true)} onGames={()=>goGames()} onSession={(id,section)=>goGames(section||'sessions',id)} onHistory={goResults} onCalendar={()=>goGames('calendar')} onResults={()=>goResults()} onPlayers={()=>goPeople(isHost&&currentSnapshot.requests.length?'approvals':'directory')} onPayments={()=>setScreen('payments')} onRetry={refresh}/>}
+     {screen==='home'&&!originalPresentation&&<NativeClubExperience key={'club-tools-home:'+scope} room={room} memberId={me.id} mode="home" disabled={busy||loading||!!roomError} openClub={id=>{if(rooms.some(r=>r.id===id))selectRoom(id)}}/>}
      {screen==='home'&&inviteEnabled&&!pendingInvite&&<NativeInvitationInbox compact key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{selectRoom(id);void loadAccount()}} onRefreshAccount={()=>void loadAccount()}/>}
      {screen==='games'&&<>
       <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>(o.id!=='tools'||canManage)&&(o.id!=='history'||gameView==='history'))} disabled={busy} onChange={setGameView}/>
@@ -486,11 +488,12 @@ function Workspace(){
      </>}
      {screen==='results'&&<>
       <V5SectionTabs<ResultView> label="Results sections" value={resultView} options={[{id:'overview',label:'Overview'},{id:'standings',label:'Standings'},{id:'history',label:'History'}]} disabled={busy} onChange={value=>{setResultSelection('');setResultView(value)}}/>
-      {resultView==='overview'&&<><ResultsWorkspace key={'results-overview:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="overview"/><ClubWorkspace viewer={me.id} key={'standings-preview:'+scope} room={room} refreshKey={refreshKey} section="standings" preview onAllStandings={()=>setResultView('standings')}/></>}
+      {resultView==='overview'&&<><ResultsWorkspace key={'results-overview:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="overview"/><ClubWorkspace viewer={me.id} key={'standings-preview:'+scope} room={room} refreshKey={refreshKey} section="standings" preview onAllStandings={()=>setResultView('standings')}/>{!originalPresentation&&<NativeClubExperience key={'club-tools-results:'+scope} room={room} memberId={me.id} mode="results" disabled={busy||loading||!!roomError} openClub={id=>{if(rooms.some(r=>r.id===id))selectRoom(id)}}/>}</>}
       {resultView==='history'&&<ResultsWorkspace key={'results:'+scope+':'+requestedResult} initialGameId={requestedResult} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history"/>}
       {resultView==='standings'&&<><ClubWorkspace viewer={me.id} key={'standings:'+scope} room={room} refreshKey={refreshKey} section="standings"/><ClubPlanningWorkspace key={'seasons:'+scope} room={room} refreshKey={refreshKey} section="results"/></>}
      </>}
      {screen==='payments'&&<>{canManage&&<V5SectionTabs<'club-records'|'mine'> label="Payment scope" value={paymentScope} options={[{id:'mine',label:'My payments'},{id:'club-records',label:'Club payments'}]} disabled={busy} onChange={setPaymentScope}/>}{canManage&&paymentScope==='club-records'?<V5ClubPayments key={'club-payments:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} onReviewGame={id=>goGames('sessions',id)}/>:<PaymentsWorkspace key={'payments:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} onReviewGame={id=>goGames('sessions',id)}/>}</>}
+     {screen==='payments'&&!originalPresentation&&<NativeClubExperience key={'club-tools-payments:'+scope} room={room} memberId={me.id} mode="payments" disabled={busy||loading||!!roomError} openClub={id=>{if(rooms.some(r=>r.id===id))selectRoom(id)}}/>}
      {screen==='players'&&<>
       <V5SectionTabs<PeopleView> label="Players sections" value={isHost?peopleView:'directory'} options={isHost?[{id:'directory',label:'Directory'},{id:'invitations',label:'Invitations'},{id:'approvals',label:'Approvals'}]:[{id:'directory',label:'Directory'}]} disabled={busy} onChange={setPeopleView}/>
       {(!isHost||peopleView==='directory')&&<><ClubWorkspace viewer={me.id} key={'club:'+scope} room={room} refreshKey={refreshKey} section="players"/>{isHost&&<NativePlayerAdmin key={'player-admin:'+scope} roomId={room.id} viewer={me.id} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}}/>}{!isHost&&<Panel title="Club access" kicker="INVITATIONS"><Body>Share this link only with already approved members. A new player needs a personal invitation from the host.</Body><Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/></Panel>}{canManage&&<Action label="Game management and member requests" secondary disabled={busy} onPress={()=>goGames('sessions')}/>}</>}
@@ -517,6 +520,7 @@ function Workspace(){
        {room?<><AccountRow title="Club membership" caption={room.name}><AccountText>{room.role==='host'?'Host':room.role==='cohost'?'Co-host':'Player'}</AccountText></AccountRow><MemberCard detailsOnly key={'my-profile:'+scope} room={room} member={{id:me.id,name:me.name,role:room.role||'member',avatar_url:me.avatar_url}} viewer={me.id} refreshKey={refreshKey}/></>:<AccountText>Join an approved poker club to create your player profile.</AccountText>}
       </Panel>
       {room&&<AccountRecordSummary key={'summary:'+scope} room={room} person={me} refreshKey={refreshKey} onOpen={openRecords}/>}
+      {!originalPresentation&&<NativeClubExperience key={'club-tools-account:'+me.id+':'+scope} room={room} memberId={me.id} mode="account" disabled={busy} openClub={id=>{if(rooms.some(r=>r.id===id))selectRoom(id)}}/>}
      </>}
      {accountView==='records'&&<>
       <AccountHeading title="My poker record" caption="Verified results and settlement history for your selected club."/>
