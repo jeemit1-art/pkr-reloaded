@@ -11,3 +11,20 @@ test('production handoff and links are exact and fail closed',()=>{
  assert.equal(verifiedDashboardTarget(e,me,[room],{...e,search:'?code=x'},'production'),null);
  assert(sameWorkspaceLink('https://mypkr.app/invitations/accept/test'));assert.equal(sameWorkspaceLink('https://staging.mypkr.app/invitations/accept/test'),null);assert.equal(sameWorkspaceLink('https://x:m@mypkr.app/'),null);
 });
+
+test('handoff resolves before rendering legacy club widgets and preserves fallback authentication',async()=>{
+ const {patchDashboard}=await import('../staging/install-dashboard-handoff.mjs');
+ const {readFileSync}=await import('node:fs');
+ const original=readFileSync(new URL('../../frontend/src/app/dashboard/page.tsx',import.meta.url),'utf8');
+ const patched=patchDashboard(original);
+ const authenticated=patched.indexOf('const [u,e] = await Promise.all([api.auth.me(), api.events.list()]);');
+ const handoff=patched.indexOf('const handoff=verifiedDashboardTarget(initialWorkspaceEntry,u,e,captureDashboardEntry());');
+ const navigate=patched.indexOf('window.location.replace(handoff);');
+ const pending=patched.indexOf('workspaceNavigationPending=true;');
+ const publish=patched.indexOf('setUser(u); setEvents(e.sort');
+ assert(authenticated>=0&&authenticated<handoff&&handoff<navigate&&navigate<pending&&pending<publish);
+ assert(patched.includes('finally { if(!workspaceNavigationPending)setLoading(false); }'));
+ assert(patched.includes('void ensureApprovedDevice().catch(()=>{});'));
+ assert(patched.includes('getToken()===accountToken&&verifiedDashboardTarget'));
+ assert(patched.includes("router.replace('/mobile-login?help=recover')"));
+});

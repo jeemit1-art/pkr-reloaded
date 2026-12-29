@@ -14,24 +14,34 @@ export function installDashboardHandoff(front,root,profile='staging'){
  const manifest=JSON.parse(readFileSync(join(front,'public/manifest.json'),'utf8'));
  assert.equal(manifest.id,'/dashboard');assert.equal(manifest.start_url,'/dashboard');assert.equal(manifest.scope,'/');
  const original=readFileSync(file,'utf8');
- const parts=[
-  ["import {takePlanIntent,returnKind,withoutQueryKeys} from '@/lib/billing-journey';","\nimport {captureDashboardEntry,verifiedDashboardTarget} from '@/lib/pkr-staging-handoff';"],
-  ["    async function init() {","\n      const initialWorkspaceEntry=captureDashboardEntry();"],
-  ["        void ensureApprovedDevice().catch(()=>{});",`\n        const handoff=verifiedDashboardTarget(initialWorkspaceEntry,u,e,captureDashboardEntry());
-        if(handoff&&getToken()){
-          const accountToken=getToken();
-          // Preserve original device approval. Never forward a bearer or
-          // login code in a URL; use the same origin's existing session.
-          await Promise.race([ensureApprovedDevice().catch(()=>false),new Promise(resolve=>window.setTimeout(resolve,1800))]);
-          if(getToken()===accountToken&&verifiedDashboardTarget(initialWorkspaceEntry,u,e,captureDashboardEntry())===handoff){
-            window.location.replace(handoff);return;
-          }
-        }`]
- ];
- let patched=original;
- for(const [anchor,addition] of parts){assert.equal(patched.split(anchor).length,2,'Unexpected original dashboard contract');patched=patched.replace(anchor,()=>anchor+addition);}
- let reverted=patched;for(const [anchor,addition] of parts)reverted=reverted.replace(anchor+addition,()=>anchor);
- assert.equal(reverted,original,'Unexpected change to original dashboard');
+ const patched=patchDashboard(original);
  copyFileSync(join(root,'dashboard-handoff.ts'),module);writeFileSync(file,patched);
  console.log('PASS exact '+profile+' dashboard handoff; original auth, manifest and gameplay preserved');
+}
+
+export function patchDashboard(original){
+ const changes=[
+  ["import {takePlanIntent,returnKind,withoutQueryKeys} from '@/lib/billing-journey';","import {takePlanIntent,returnKind,withoutQueryKeys} from '@/lib/billing-journey';\nimport {captureDashboardEntry,verifiedDashboardTarget} from '@/lib/pkr-staging-handoff';"],
+  ["    async function init() {","    async function init() {\n      const initialWorkspaceEntry=captureDashboardEntry();\n      let workspaceNavigationPending=false;"],
+  ["        setUser(u); setEvents(e.sort((a:any,b:any) => (a.status==='ended'?1:-1) - (b.status==='ended'?1:-1)));",`        // Decide before committing legacy UI state. In WebKit a full navigation
+        // while the old club dashboard starts fetching can cancel CORS requests.
+        const handoff=verifiedDashboardTarget(initialWorkspaceEntry,u,e,captureDashboardEntry());
+        if(handoff&&getToken()){
+          const accountToken=getToken();
+          // Retain existing device approval, without exposing account credentials.
+          await Promise.race([ensureApprovedDevice().catch(()=>false),new Promise(resolve=>window.setTimeout(resolve,1800))]);
+          if(getToken()===accountToken&&verifiedDashboardTarget(initialWorkspaceEntry,u,e,captureDashboardEntry())===handoff){
+            window.location.replace(handoff);
+            workspaceNavigationPending=true;
+            return;
+          }
+        }
+        setUser(u); setEvents(e.sort((a:any,b:any) => (a.status==='ended'?1:-1) - (b.status==='ended'?1:-1)));`],
+  ["      finally { setLoading(false); }","      finally { if(!workspaceNavigationPending)setLoading(false); }"]
+ ];
+ let patched=original;
+ for(const [before,after] of changes){assert.equal(patched.split(before).length,2,'Unexpected original dashboard contract');patched=patched.replace(before,()=>after);}
+ let reverted=patched;for(const [before,after] of [...changes].reverse()){assert.equal(reverted.split(after).length,2,'Unexpected patched dashboard contract');reverted=reverted.replace(after,()=>before);}
+ assert.equal(reverted,original,'Unexpected change to original dashboard');
+ return patched;
 }
