@@ -1,34 +1,104 @@
 // Every external browser request is intercepted; production is never contacted.
-const assert=require('node:assert/strict'),{chromium,webkit}=require('playwright'),fs=require('node:fs');
+const assert=require('node:assert/strict'),{chromium,webkit}=require('playwright'),fs=require('node:fs'),http=require('node:http'),https=require('node:https'),net=require('node:net'),os=require('node:os'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const origin='http://127.0.0.1:3000',virtual='https://mypkr.app',entry=virtual+'/pkr-app/index.html',api='https://pkr-reloaded-worker.jeemit1.workers.dev';
-const headers={'access-control-allow-origin':virtual,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization,content-type','access-control-max-age':'600','vary':'Origin, Access-Control-Request-Headers, Access-Control-Request-Method'};
+const headers={'access-control-allow-origin':virtual,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization,content-type','cache-control':'no-store','vary':'Origin, Access-Control-Request-Headers, Access-Control-Request-Method'};
+// Use actual TLS and CORS on loopback, rather than intercepting Playwright's
+// WebKit cross-origin response pipeline. Neither origin can contact the internet:
+// this proxy only CONNECTs the two reviewed hostnames to the local fixture.
+// Browser certificate trust is relaxed for this disposable synthetic context ONLY.
+async function localFixture(data,calls,unexpected,unexpectedWrites){
+ const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'pkr-https-fixture-'));
+ const key=path.join(scratch,'key.pem'),cert=path.join(scratch,'cert.pem');
+ const frontendHost=new URL(virtual).host,apiHost=new URL(api).host;
+ const allow=new Set([frontendHost+':443',apiHost+':443']);
+ const sockets=new Set();
+ const track=server=>server.on('connection',socket=>{sockets.add(socket);socket.on('close',()=>sockets.delete(socket));});
+ const listen=server=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',()=>resolve(server.address().port))});
+ let tls,proxy;
+ function blocked(target){unexpected.push(String(target||'missing')); }
+ async function close(){
+  for(const socket of sockets)socket.destroy();
+  for(const server of [proxy,tls])if(server?.listening)await new Promise(resolve=>server.close(resolve));
+  fs.rmSync(scratch,{recursive:true,force:true});
+ }
+ try{
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',key,'-out',cert,'-subj','/CN='+frontendHost,'-addext','subjectAltName=DNS:'+frontendHost+',DNS:'+apiHost],{stdio:'ignore'});
+  fs.chmodSync(key,0o600);
+  tls=https.createServer({key:fs.readFileSync(key),cert:fs.readFileSync(cert)},(req,res)=>{
+   const host=req.headers.host,method=req.method;
+   if(!req.url?.startsWith('/')||req.url.startsWith('//')){blocked(host);res.writeHead(400).end();return;}
+   if(host===frontendHost){
+    if(method!=='GET'&&method!=='HEAD'){unexpectedWrites.push(method+' frontend');res.writeHead(403).end();return;}
+    // Serve the exact compiled local Worker. No forwarded cookies, provider
+    // tokens or third-party destinations; no network except loopback.
+    const upstream=http.request(new URL(origin+req.url),{method,headers:{'accept':req.headers.accept||'*/*','accept-encoding':'identity','user-agent':req.headers['user-agent']||'PKR fixture'}},reply=>{
+     const h={...reply.headers};delete h.connection;delete h['transfer-encoding'];delete h['keep-alive'];
+     if(h.location&&h.location.startsWith(origin+'/'))h.location=virtual+h.location.slice(origin.length);
+     res.writeHead(reply.statusCode,h);reply.pipe(res);
+    });
+    upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end()});res.on('close',()=>upstream.destroy());upstream.end();return;
+   }
+   if(host!==apiHost){blocked(host);res.writeHead(403).end();return;}
+   const u=new URL(api+req.url);
+   if(req.headers.origin!==virtual){blocked('invalid-api-origin');res.writeHead(403).end();return;}
+   if(method==='OPTIONS'){
+    const requested=(req.headers['access-control-request-headers']||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+    if(req.headers['access-control-request-method']!=='GET'||requested.some(h=>!['authorization','content-type'].includes(h))){unexpectedWrites.push('unexpected preflight '+u.pathname);res.writeHead(403,headers).end();return;}
+    res.writeHead(204,headers).end();return;
+   }
+   calls.push(method);
+   if(method!=='GET'){unexpectedWrites.push(method+' '+u.pathname);res.writeHead(403,headers).end();return;}
+   if(req.headers.authorization!=='Bearer fixture-only'){blocked('unexpected-fixture-auth');res.writeHead(401,headers).end();return;}
+   const body=JSON.stringify(data[u.pathname]??{error:'Fixture unavailable'});
+   res.writeHead(u.pathname in data?200:404,{...headers,'content-type':'application/json; charset=utf-8','content-length':Buffer.byteLength(body)}).end(body);
+  });
+  track(tls);const tlsPort=await listen(tls);
+  proxy=http.createServer((req,res)=>{blocked(req.url);res.writeHead(403).end()});
+  track(proxy);
+  proxy.on('connect',(req,socket,head)=>{
+   if(!allow.has(req.url)){blocked(req.url);socket.end('HTTP/1.1 403 Forbidden\\r\\n\\r\\n');return;}
+   const upstream=net.connect(tlsPort,'127.0.0.1',()=>{
+    socket.write('HTTP/1.1 200 Connection Established\\r\\n\\r\\n');
+    if(head.length)upstream.write(head);socket.pipe(upstream);upstream.pipe(socket);
+   });
+   upstream.on('error',()=>socket.destroy());socket.on('error',()=>upstream.destroy());
+   socket.on('close',()=>upstream.destroy());
+  });
+  const proxyPort=await listen(proxy);
+  return {proxy:'http://127.0.0.1:'+proxyPort,close};
+ }catch(e){await close();throw e;}
+}
 (async()=>{
  const proof=await fetch(origin+'/pkr-app/review-proof.json',{redirect:'manual',cache:'no-store'});assert.equal(proof.status,200);const p=await proof.json();assert.equal(p.environment,'production-rehearsal');assert.equal(p.publishable,false);assert.equal(p.commit,process.env.GITHUB_SHA);assert.equal(p.api_origin,api);
  const publicProof=await(await fetch(origin+'/release-proof.json')).json();assert.equal(publicProof.environment,'production-rehearsal');assert.equal(publicProof.commit,p.commit);
  for(const path of ['/games/launch-live/play','/account','/dashboard','/manifest.json'])assert.equal((await fetch(origin+path,{redirect:'manual'})).status,200,path);
  const m=await(await fetch(origin+'/manifest.json')).json();assert.equal(m.id,'/dashboard');assert.equal(m.start_url,'/dashboard');assert.equal(m.scope,'/');
  fs.mkdirSync('artifacts/production-rehearsal',{recursive:true});
- for(const engine of [chromium,webkit]){const browser=await engine.launch();try{for(const role of ['host','member'])for(const width of [390,1440]){
+ for(const engine of [chromium,webkit])for(const role of ['host','member'])for(const width of [390,1440]){
  const now=Math.floor(Date.now()/1000);
    const room={id:'fixture-room',name:'Fixture Poker Club',role,member_count:3,status:'active'},game={id:'fixture-game',event_id:room.id,scheduled_at:now+86400,location:'Fixture session',seats:9,status:'scheduled',player_count:1},saved={...game,id:'settled-game',scheduled_at:now-86400,location:'Saved fixture session',status:'settled'};
-   const secondRoom={...room,id:'fixture-room-two',name:'Fixture Second Club'};
+   const secondRoom={...room,id:'fixture-room-two',name:'Fixture Second Club'};saved.player_count=2;const players=[{game_id:saved.id,user_id:'fixture-user',display_name:'Fixture Host',buy_ins:1,buy_in_total:2000,cashout:1000,net:-1000},{game_id:saved.id,user_id:'player-b',display_name:'Player B',buy_ins:1,buy_in_total:2000,cashout:3000,net:1000}];const leaders=players.map(p=>({user_id:p.user_id,display_name:p.display_name,games_played:1,games_won:p.net>0?1:0,total_net:p.net,source_game_players:[{game_id:saved.id,user_id:p.user_id}]}));const transfer={id:'fixture-transfer',game_id:saved.id,from:'fixture-user',from_name:'Fixture Host',to:'player-b',to_name:'Player B',amount:1000,status:'owed',paid_at:null};
    const user={id:'fixture-user',name:'Fixture Host',email:'fixture@example.invalid',avatar_url:null,plan:'trial',is_active:true,trial_active:true};
    const members=[{id:user.id,name:user.name,role},{id:'player-b',name:'Player B',role:'member'},{id:'player-c',name:'Player C',role:'member'}];
-   const fixture={'/auth/me':user,'/events':[room,secondRoom],'/events/fixture-room-two':{...secondRoom,members},'/events/fixture-room-two/games':[],'/events/fixture-room-two/history':[],'/events/fixture-room-two/leaderboard':[],'/events/fixture-room-two/join-requests':{requests:[]},'/events/fixture-room-two/dashboard-layout':{event_id:secondRoom.id,layout:'command'},'/events/fixture-room':{...room,members},'/events/fixture-room/games':[game,saved],'/events/fixture-room/history':[saved],'/events/fixture-room/leaderboard':[],'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout:'command'},'/events/fixture-room/settlement-ledger':{games:[saved],transfers:[]},'/games/fixture-game':{...game,format:'cash',players:[],rsvps:[],transfers:[]},'/games/fixture-game/rsvp-board':{game,event:room,guests:[],players:[],planning:{rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false}},'/games/settled-game':{...saved,players:[],rsvps:[],transfers:[]}};
- const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
+   const fixture={'/auth/me':user,'/events':[room,secondRoom],'/events/fixture-room-two':{...secondRoom,members},'/events/fixture-room-two/games':[],'/events/fixture-room-two/history':[],'/events/fixture-room-two/leaderboard':[],'/events/fixture-room-two/join-requests':{requests:[]},'/events/fixture-room-two/dashboard-layout':{event_id:secondRoom.id,layout:'command'},'/events/fixture-room':{...room,members},'/events/fixture-room/games':[game,saved],'/events/fixture-room/history':[saved],'/events/fixture-room/leaderboard':leaders,'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout:'command'},'/events/fixture-room/settlement-ledger':{games:[saved],transfers:[transfer]},'/games/fixture-game':{...game,format:'cash',players:[],rsvps:[],transfers:[]},'/games/fixture-game/rsvp-board':{game,event:room,guests:[],players:[],planning:{rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false}},'/games/settled-game':{...saved,players,rsvps:[],transfers:[transfer]}};
  const calls=[],unexpected=[],unexpectedWrites=[];
+ const server=await localFixture(fixture,calls,unexpected,unexpectedWrites);let browser,context;
  try{
- await context.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin===virtual){const response=await r.fetch({url:origin+u.pathname+u.search,maxRedirects:0});return r.fulfill({response});}if(u.origin!==api){unexpected.push(u.origin);return r.abort();}if(r.request().method()==='OPTIONS'){const requested=(r.request().headers()['access-control-request-headers']||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);assert(requested.every(h=>['authorization','content-type'].includes(h)),'Unexpected CORS request headers: '+requested.join(','));return r.fulfill({status:204,headers,body:''});}calls.push(r.request().method());if(r.request().method()!=='GET'){unexpectedWrites.push(r.request().method()+' '+u.pathname);return r.fulfill({status:403,headers,body:'Fixture writes blocked'});}return r.fulfill({status:u.pathname in fixture?200:404,headers,contentType:'application/json',body:JSON.stringify(fixture[u.pathname]||{error:'Fixture unavailable'})});});
+ browser=await engine.launch({proxy:{server:server.proxy}});
+ context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:true});
+ // Real browser network stack uses the loopback fixture for both exact origins.
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(entry);await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();assert.equal(calls.length,0);
  await context.addInitScript(()=>{localStorage.setItem('pkr_token','fixture-only');localStorage.setItem('pkr_approved_device_refresh_v1','fixture-approved-device')});
  await page.goto(virtual+'/dashboard');await page.waitForURL(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  assert.equal(await page.locator(width<=820?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
  const nav=page.locator(width<=820?'.bottom':'.sidebar');
- for(const section of ['Games','Players','Results','Payments']){await nav.getByRole('button',{name:section,exact:true}).click();await page.getByRole('heading',{name:section,exact:true,level:1}).waitFor();await page.waitForLoadState('networkidle');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));const urls=await page.locator('a[href]').evaluateAll(a=>a.map(x=>x.href));assert(!urls.some(x=>x.includes('staging.mypkr.app')||x.includes('api-staging')));await page.screenshot({path:'artifacts/production-rehearsal/'+engine.name()+'-'+role+'-'+width+'-'+section+'.png'});}
+ for(const section of ['Games','Players','Results','Payments']){await nav.getByRole('button',{name:section,exact:true}).click();await page.getByRole('heading',{name:section,exact:true,level:1}).waitFor();if(section==='Results'){await page.getByRole('img',{name:/Cumulative saved net result/}).waitFor();assert.equal(await page.getByText('Results need review',{exact:true}).count(),0);}
+ if(section==='Payments'){await page.getByTestId('clean-payment-rows').getByText('Fixture Host → Player B',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Retry ledger'}).count(),0);}
+ await page.waitForLoadState('networkidle');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));const urls=await page.locator('a[href]').evaluateAll(a=>a.map(x=>x.href));assert(!urls.some(x=>x.includes('staging.mypkr.app')||x.includes('api-staging')));await page.screenshot({path:'artifacts/production-rehearsal/'+engine.name()+'-'+role+'-'+width+'-'+section+'.png'});}
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(unexpectedWrites,[],'No writes expected from returning approved-device fixture');assert(calls.length>0&&calls.every(x=>x==='GET'));
  await page.goto(entry+'?code=unexpected');await page.getByRole('heading',{name:'Workspace unavailable'}).waitFor();assert.equal(new URL(page.url()).search,'');
  console.log('PASS isolated production origin, existing authenticated handoff and responsive workspace',engine.name(),role,width);
- }finally{await context.close();}
- }}finally{await browser.close();}}
+ }finally{if(context)await context.close();if(browser)await browser.close();await server.close();}
+ }
 })().catch(e=>{console.error(e);process.exitCode=1});
