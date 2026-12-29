@@ -4,14 +4,19 @@ import {readFileSync} from 'node:fs';
 import {verifyAt} from '../scripts/verify-reviewed-lock.mjs';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url)),read=n=>readFileSync(new URL('../'+n,import.meta.url),'utf8');
-test('active native build retains the verified picker dependency graph and exact successor font lock',()=>{
+test('active native build retains verified picker and font dependencies plus the exact reviewed security patch',()=>{
  const proof=verifyAt(root),review=JSON.parse(read('package-lock.review.json')),pkg=JSON.parse(read('package.json'));
- assert.equal(proof.lockSha256,'b33f690c5f954050698eda250a4438ccc433348742639d23f01c73b76da0aacc');
- assert.equal(review.baseLockSha256,'2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed');
+ assert.equal(proof.lockSha256,'25a450e61a52d0cc0d5a1952e323b07dad279359ff9d523c4d5f7fec8743a219');
+ assert.equal(review.baseLockSha256,'b33f690c5f954050698eda250a4438ccc433348742639d23f01c73b76da0aacc');
+ assert.deepEqual(review.reviewEvidence.securityPatch,{name:'node-forge',from:'1.4.5',to:'1.5.0'});
+ assert.equal(JSON.parse(read('package-lock.json')).packages['node_modules/node-forge'].version,'1.5.0');
+ assert.equal(review.reviewEvidence.priorFontReview.baseLockSha256,'2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed');
  assert.equal(review.reviewEvidence.priorPickerReview.sourceSha,'8471db048e47080c6ebe43c390bedfe291902083');
- assert.equal(review.sourceSha,'8f848ff2869a5f93a8d42e180d87cdd96ae19b8c');
+ assert.equal(review.sourceSha,'3e9f6f5e211a104e9bfce11836e9f9d5f1a2b931');
+ assert.equal(review.reviewEvidence.priorFontReview.sourceSha,'8f848ff2869a5f93a8d42e180d87cdd96ae19b8c');
  assert.equal(review.reviewEvidence.priorPickerReview.runId,52230168897);
- assert.equal(review.runId,52232678320);
+ assert.equal(review.runId,52424351140);
+ assert.equal(review.reviewEvidence.priorFontReview.runId,52232678320);
  assert.equal(pkg.dependencies['expo-font'],'58.0.12');
  assert.equal(review.reviewStatus,'development-verified-release-review-pending');
  for(const [name,version] of Object.entries({"expo-document-picker":"58.0.5","expo-file-system":"58.0.18","expo-image-manipulator":"58.0.16","expo-image-picker":"58.0.10"}))assert.equal(pkg.dependencies[name],version);
