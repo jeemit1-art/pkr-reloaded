@@ -113,7 +113,7 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  await page.getByRole('button',{name:/Announcements & catering/}).waitFor();
  await nav.getByRole('button',{name:'Games',exact:true}).click();
  await page.getByRole('heading',{name:'Games',exact:true,level:1}).waitFor();
- if(role==='host'){await page.getByRole('button',{name:'Hosting tools',exact:true}).click();await page.getByRole('heading',{name:'Advanced tournament host tools',exact:true}).waitFor();}else assert.equal(await page.getByRole('button',{name:'Hosting tools',exact:true}).count(),0);
+ if(role==='host'){await page.getByRole('tab',{name:'Hosting tools',exact:true}).click();await page.getByRole('heading',{name:'Advanced tournament host tools',exact:true}).waitFor();}else assert.equal(await page.getByRole('tab',{name:'Hosting tools',exact:true}).count(),0);
  await page.waitForLoadState('networkidle');
  for(const section of ['Games','Players','Results','Payments']){await nav.getByRole('button',{name:section,exact:true}).click();await page.getByRole('heading',{name:section,exact:true,level:1}).waitFor();if(section==='Results'){await page.getByRole('img',{name:/Cumulative saved net result/}).waitFor();assert.equal(await page.getByText('Results need review',{exact:true}).count(),0);}
  if(section==='Payments'){await page.getByTestId('clean-payment-rows').getByText('Fixture Host → Player B',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Retry ledger'}).count(),0);}
@@ -121,7 +121,7 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  await page.getByRole('button',{name:'Switch club',exact:true}).filter({visible:true}).click();
  await page.getByRole('button',{name:'Select club Fixture Second Club',exact:true}).click();await page.getByRole('heading',{name:'No upcoming game',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  assert.equal(await page.getByRole('button',{name:/Announcements & catering/}).count(),0);
- if(role==='host'){await nav.getByRole('button',{name:'Games',exact:true}).click();await page.getByRole('button',{name:'Hosting tools',exact:true}).click();assert.equal(await page.getByRole('heading',{name:'Advanced tournament host tools',exact:true}).count(),0);await page.waitForLoadState('networkidle');}
+ if(role==='host'){await nav.getByRole('button',{name:'Games',exact:true}).click();await page.getByRole('tab',{name:'Hosting tools',exact:true}).click();assert.equal(await page.getByRole('heading',{name:'Advanced tournament host tools',exact:true}).count(),0);await page.waitForLoadState('networkidle');}
  if(errors.length||unexpected.length||unexpectedWrites.length){console.error('Synthetic network diagnostics',JSON.stringify({engine:engine.name(),role,width,errors,unexpected,unexpectedWrites,network}));}
  assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);assert.deepEqual(unexpectedWrites,[],'No writes expected from returning approved-device fixture');assert(calls.length>0&&calls.every(x=>x==='GET'));
  await page.goto(entry+'?code=unexpected');await page.getByRole('heading',{name:'Workspace unavailable'}).waitFor();assert.equal(new URL(page.url()).search,'');
