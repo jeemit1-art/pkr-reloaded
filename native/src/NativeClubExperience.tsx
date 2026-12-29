@@ -4,6 +4,7 @@ import {Action,Panel} from './NativeWorkspace';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import * as api from './api';
+import {useHostFeature} from './use-host-feature';
 import type {ClubCoordination,ClubMealChoice,ClubMeal,ClubAnnouncement} from './api';
 import {currency,savedDate,type SavedGame,type SavedDetail} from './records';
 import {activeClubs,checkedGames,personalLedger,consolidatedPersonalClubBalance,type PersonalClubBalance,verifyClubAccess,linkedPlan,personalRows,recordGroups,personalCsv,checkedExpenses,expenseAmount,verifiedProposal,verifyProposalSaved,categories,type Category,type ClubSharedExpense,type ExpenseProposal} from './native-club-experience-records';
@@ -146,7 +147,9 @@ function Support(){
 }
 export function NativeClubExperience({room,memberId,mode,disabled,openClub,openPayments}:{room?:api.Room;memberId:string;mode:Mode;disabled:boolean;openClub:(id:string)=>void;openPayments:(id:string)=>void}){
  const [tool,setTool]=useState<Tool|null>(null);
- const options:Tool[]=mode==='home'?['clubs','expenses','display',...(api.nativeEnvironment==='staging'?['coordination' as const]:[])]:mode==='payments'?['clubs','expenses']:mode==='results'?['records']:room?['clubs','records','support']:['support'];
+ const coordinationEnabled=useHostFeature(room?.id||'',memberId,'coordination');
+ useEffect(()=>{if(tool==='coordination'&&!coordinationEnabled)setTool(null)},[coordinationEnabled,tool]);
+ const options:Tool[]=mode==='home'?['clubs','expenses','display',...(coordinationEnabled?['coordination' as const]:[])]:mode==='payments'?['clubs','expenses']:mode==='results'?['records']:room?['clubs','records','support']:['support'];
  const scope:Scope={roomId:room?.id||'',memberId,manager:room?.role==='host'||room?.role==='cohost'};
  return <Panel title={tool?title[tool]:'Club tools'} kicker="PRIVATE WORKSPACE">{tool?<><Action label="Back to club tools" secondary onPress={()=>setTool(null)}/>{tool==='clubs'?<MyClubs key={memberId} memberId={memberId} disabled={disabled} openClub={id=>{setTool(null);openClub(id)}} openPayments={id=>{setTool(null);openPayments(id)}}/>:tool==='support'?<Support/>:!room?<Copy>Select an approved club first.</Copy>:tool==='expenses'?<Expenses scope={scope}/>:tool==='records'?<Records scope={scope}/>:tool==='coordination'?<Coordination scope={scope}/>:<Companion scope={scope}/>}</>:options.map(v=><Action key={v} label={title[v]} secondary disabled={disabled} onPress={()=>setTool(v)}/>)}</Panel>
 }

@@ -488,7 +488,8 @@ export interface RoomPlayerProfile {
 }
 export type RoomPlayerProfileInput = Omit<RoomPlayerProfile,'updated_at'>;
 
-export interface EventDetail extends Event { members:EventMember[]; }
+export type HostFeatureCapabilities={version:1;custom_tournament:boolean;coordination:boolean;advanced_tournament:boolean};
+export interface EventDetail extends Event { members:EventMember[]; host_features?:HostFeatureCapabilities; }
 export interface EventPlayer { id:string; event_id:string; display_name:string; whatsapp:string|null; games_played:number; }
 export interface Game {
   id:string; event_id:string; scheduled_at:number; location:string|null; notes:string|null;
