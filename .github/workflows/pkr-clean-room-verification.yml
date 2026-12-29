@@ -1,7 +1,7 @@
 name: PKR clean-room workspace verification (no deployment)
 on:
   push:
-    branches: [development/pkr-clean-room-rebuild-20261228, development/pkr-reference-acceptance-20261228, development/pkr-acceptance-club-signout-20261229, development/pkr-club-experience-20261229, development/pkr-first-use-20261229, development/pkr-onboarding-connection-20261229, development/pkr-dev-club-coordination-20261229]
+    branches: [development/pkr-clean-room-rebuild-20261228, development/pkr-reference-acceptance-20261228, development/pkr-acceptance-club-signout-20261229, development/pkr-club-experience-20261229, development/pkr-first-use-20261229, development/pkr-onboarding-connection-20261229, development/pkr-dev-club-coordination-20261229, development/pkr-dev-tournament-create-20261229]
 permissions:
   contents: read
 jobs:
@@ -30,7 +30,9 @@ jobs:
       - name: Prove existing runtime and gameplay are untouched
         working-directory: .
         run: |
-          if [ "$GITHUB_REF" = "refs/heads/development/pkr-dev-club-coordination-20261229" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/development/pkr-dev-tournament-create-20261229" ]; then
+            node frontend-clean/staging/check-tournament-create-boundary.cjs
+          elif [ "$GITHUB_REF" = "refs/heads/development/pkr-dev-club-coordination-20261229" ]; then
             node frontend-clean/staging/check-coordination-boundary.cjs
           else
           git diff --exit-code 4111aaca7962f6343fd4425c047fd60127b1ad53 HEAD -- frontend worker ':!frontend/scripts/build-cloudflare-candidate.sh'
