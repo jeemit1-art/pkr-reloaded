@@ -507,3 +507,5 @@ export const getClubCoordination=(id:string)=>raw<ClubCoordination>(coordination
 export const publishClubAnnouncement=(id:string,title:string,message:string)=>raw<{ok:boolean;id:string}>(coordinationPath(id)+'/announcements',{method:'POST',body:{title,message},retry:false});
 export const withdrawClubAnnouncement=(id:string,announcement:string)=>raw<{ok:boolean;id:string}>(coordinationPath(id)+'/announcements/'+encodeURIComponent(announcement)+'/withdraw',{method:'POST',retry:false});
 export const saveClubMeal=(id:string,game:string,choice:ClubMealChoice|null,expected:ClubMealChoice|null)=>raw<{ok:boolean;game_id:string;choice:ClubMealChoice|null}>(coordinationPath(id)+'/meals/'+encodeURIComponent(game),{method:'PUT',body:{choice,expected},retry:false});
+
+export const getTournamentCreateCapabilities=(id:string)=>raw<{event_id:string;version:number;atomic_configuration:boolean}>(clubPath(id)+'/tournament-create-capabilities');

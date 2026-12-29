@@ -395,6 +395,7 @@ export const api = {
     meal:(id:string,game:string,choice:ClubMealChoice|null,expected:ClubMealChoice|null)=>req<{ok:boolean;game_id:string;choice:ClubMealChoice|null}>('/events/'+encodeURIComponent(id)+'/coordination/meals/'+encodeURIComponent(game),{method:'PUT',body:JSON.stringify({choice,expected})}),
   },
   clubExtras:{
+    tournamentCreateCapabilities:(id:string)=>req<{event_id:string;version:number;atomic_configuration:boolean}>('/events/'+encodeURIComponent(id)+'/tournament-create-capabilities',{cache:'no-store'}),
     expenseList:(id:string)=>req<ClubExpenseList>('/events/'+encodeURIComponent(id)+'/shared-expenses'),
     propose:(id:string,data:{game_id?:string|null;category:'food'|'venue'|'supplies'|'other';
        title:string;notes?:string;amount_cents:number;paid_by_user_id:string;member_ids:string[]})=>

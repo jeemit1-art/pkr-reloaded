@@ -15,6 +15,7 @@ import {invitationsReady,hasGameAccess} from '../invitation-system';
 import {computeRoomLeaderboard} from '../player-leaderboard';
 import {reviewedCashPositions} from '../reviewed-cash-close';
 import {validatedTournamentPreset} from '../club-extras-utils';
+import {tournamentCreation} from '../tournament-creation';
 import {tournamentSnapshotSQL,readTournamentSnapshot,configOf,setupReady,entryReady,reviewedTournamentPositions,reviewReadiness} from '../reviewed-tournament';
 
 const games = new Hono<{ Bindings: Env }>();
@@ -73,6 +74,16 @@ games.get('/events/:eventId/games', authMiddleware, async (c) => {
   return c.json(rows.results.map(clientSafeGame));
 });
 
+// Only the pre-game creation path accepts a reviewed complete structure.
+// A capability check prevents newer clients creating default tournaments on older servers.
+const customTournamentReady=(env:Env)=>env.PKR_ENV==='staging'&&env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'&&env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&env.PKR_RSVP_V2==='1';
+games.get('/events/:eventId/tournament-create-capabilities',authMiddleware,async c=>{
+ const eventId=requiredRouteParam(c.req.param('eventId'));
+ if(!await requireEventRole(c,eventId,'cohost'))return c.json({error:'Forbidden'},403);
+ if(!customTournamentReady(c.env))return c.json({error:'Complete tournament creation is not enabled here.'},503);
+ c.header('Cache-Control','private, no-store');
+ return c.json({event_id:eventId,version:1,atomic_configuration:true});
+});
 games.post('/events/:eventId/games', authMiddleware, async (c) => {
   const eventId = requiredRouteParam(c.req.param('eventId'));
   if (!await requireEventRole(c,eventId,'cohost')) return c.json({error:'Forbidden'},403);
@@ -105,6 +116,11 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
   if(cutoff!==null&&cutoff<=Math.floor(Date.now()/1000))return c.json({error:'The RSVP deadline must be in the future.'},400);
   const hasPlanning=['rsvp_deadline_hours','reminder_day','reminder_soon','reminder_deadline'].some(key=>body[key]!==undefined);
   if(hasPlanning&&c.env.PKR_RSVP_V2!=='1')return c.json({error:'RSVP planning is not activated for this room yet.',code:'RSVP_BOARD_NOT_READY'},503);
+
+  const hasCustom=body.tournament_config!==undefined||body.late_registration_cutoff!==undefined;
+  if(hasCustom&&!customTournamentReady(c.env))return c.json({error:'Complete tournament creation is not enabled here.',code:'TOURNAMENT_CREATE_NOT_READY'},503);
+  const custom=hasCustom?tournamentCreation(body.tournament_config,body.late_registration_cutoff,format,seats??9,count,startingChips):null;
+  if(hasCustom&&(!tournamentMode||!custom))return c.json({error:'Check reviewed tournament stages, cutoffs, entry settings and payout percentages.'},400);
 
   // ── Plan gate: check seat limit ──────────────────────────────────────────
   // Entitlements belong to the event owner; a paid co-host must not unlock
@@ -160,12 +176,14 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     if(tournamentMode){
       actions.push(c.env.DB.prepare(
         'INSERT INTO tournament_state(game_id,status,current_level,starting_chips,buy_in_amount,rebuy_allowed,rebuy_levels,addon_allowed,addon_chips,payout_structure,total_chips_in_play) VALUES(?,?,?,?,?,?,?,?,?,?,0)'
-      ).bind(session.id,'setup',1,startingChips,event.buy_in||0,format==='rebuy'?1:0,4,0,0,JSON.stringify([{place:1,pct:50},{place:2,pct:30},{place:3,pct:20}])));
-      initialTournamentLevels.forEach((level,index)=>{
+      ).bind(session.id,'setup',1,startingChips,custom?custom.config.buy_in_amount:event.buy_in||0,custom?Number(custom.config.rebuy_allowed):format==='rebuy'?1:0,custom?custom.config.rebuy_levels:4,custom?Number(custom.config.addon_allowed):0,custom?custom.config.addon_chips:0,JSON.stringify(custom?custom.config.payout_structure:[{place:1,pct:50},{place:2,pct:30},{place:3,pct:20}])));
+      const stages=custom?custom.config.levels:initialTournamentLevels.map((level,index)=>({level_num:index+1,small_blind:level[0],big_blind:level[1],ante:level[2],duration_secs:level[3],is_break:level[0]===0}));
+      stages.forEach(level=>{
         actions.push(c.env.DB.prepare(
           'INSERT INTO tournament_levels(id,game_id,level_num,small_blind,big_blind,ante,duration_secs,is_break) VALUES(?,?,?,?,?,?,?,?)'
-        ).bind(generateId(),session.id,index+1,level[0],level[1],level[2],level[3],level[0]===0?1:0));
+        ).bind(generateId(),session.id,level.level_num,level.small_blind,level.big_blind,level.ante,level.duration_secs,level.is_break?1:0));
       });
+      if(custom)actions.push(c.env.DB.prepare('INSERT INTO tournament_registration_policy(game_id,cutoff_level,updated_by) VALUES(?,?,?)').bind(session.id,custom.cutoff,c.get('userId')));
     }
     return actions;
   });
