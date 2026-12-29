@@ -10,7 +10,7 @@ function fixture(){
  const queries:{sql:string;args:unknown[]}[]=[],writes:{sql:string;args:unknown[]}[]=[];
  const env={PKR_ENV:'staging',PKR_CLUB_COORDINATION_V1:'1',DB:{prepare(sql:string){return {bind(...args:unknown[]){queries.push({sql,args});return {
  async first(){if(sql.startsWith('SELECT id FROM events'))return {id:'club-a'};if(sql.includes('COUNT(CASE'))return {standard:2,vegetarian:1,none:0};return null},
- async all(){return {results:sql.includes('FROM pkr_club_announcements')?[{id:'a',event_id:'club-a',title:'Club update',message:'Friday night',created_at:1}]:[{id:'game-a',event_id:'club-a',scheduled_at:2000000000,location:null,my_choice:null}]}},
+ async all(){return {results:sql.includes('COUNT(CASE')?[{game_id:'game-a',standard:2,vegetarian:1,none:0}]:sql.includes('FROM pkr_club_announcements')?[{id:'a',event_id:'club-a',title:'Club update',message:'Friday night',created_at:1}]:[{id:'game-a',event_id:'club-a',scheduled_at:2000000000,location:null,my_choice:null}]}},
  async run(){writes.push({sql,args});return {meta:{changes:args.includes('foreign-game')?0:1}}},
  }}}}}} as any;
  return {env,queries,writes};

@@ -37,10 +37,10 @@ coordination.get('/events/:id/coordination',authMiddleware,async c=>{
    c.env.DB.prepare("SELECT id,event_id,title,message,created_at FROM pkr_club_announcements WHERE event_id=? AND withdrawn_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 50").bind(event).all<Announcement>(),
    c.env.DB.prepare("SELECT g.id,g.event_id,g.scheduled_at,g.location,m.choice AS my_choice FROM games g LEFT JOIN pkr_club_meal_choices m ON m.game_id=g.id AND m.event_id=g.event_id AND m.user_id=? WHERE g.event_id=? AND g.status IN ('scheduled','lobby') AND g.scheduled_at>=unixepoch() ORDER BY g.scheduled_at,g.id LIMIT 50").bind(member,event).all<Meal>(),
   ]);
-  const meals=manager?await Promise.all(g.results.map(async game=>{
-   const row=await c.env.DB.prepare("SELECT COUNT(CASE WHEN m.choice='standard' THEN 1 END) AS standard,COUNT(CASE WHEN m.choice='vegetarian' THEN 1 END) AS vegetarian,COUNT(CASE WHEN m.choice='none' THEN 1 END) AS none FROM pkr_club_meal_choices m JOIN event_members em ON em.event_id=m.event_id AND em.user_id=m.user_id WHERE m.event_id=? AND m.game_id=?").bind(event,game.id).first<{standard:number;vegetarian:number;none:number}>();
-   return {...game,counts:row??{standard:0,vegetarian:0,none:0}};
-  })):g.results;
+  // One bounded aggregate query; ordinary members never request counts.
+  const counts=manager?await c.env.DB.prepare("SELECT m.game_id,COUNT(CASE WHEN m.choice='standard' THEN 1 END) AS standard,COUNT(CASE WHEN m.choice='vegetarian' THEN 1 END) AS vegetarian,COUNT(CASE WHEN m.choice='none' THEN 1 END) AS none FROM pkr_club_meal_choices m JOIN event_members em ON em.event_id=m.event_id AND em.user_id=m.user_id JOIN games g ON g.id=m.game_id AND g.event_id=m.event_id WHERE m.event_id=? AND g.status IN ('scheduled','lobby') AND g.scheduled_at>=unixepoch() GROUP BY m.game_id").bind(event).all<{game_id:string;standard:number;vegetarian:number;none:number}>():null;
+  const byGame=new Map(counts?.results.map(row=>[row.game_id,{standard:row.standard,vegetarian:row.vegetarian,none:row.none}])??[]);
+  const meals=manager?g.results.map(game=>({...game,counts:byGame.get(game.id)??{standard:0,vegetarian:0,none:0}})):g.results;
   if(!await approved(c,event)||manager!==await requireEventRole(c,event,'cohost'))return c.json({error:'Club permissions changed. Refresh.'},403);
   c.header('Cache-Control','private, no-store');
   return c.json({event_id:event,member_id:member,manager,announcements:a.results,meals});
