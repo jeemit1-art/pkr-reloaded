@@ -36,3 +36,14 @@ assert(css.includes('.reference-tabs[data-count="4"]{grid-template-columns:repea
 const payments=fs.readFileSync(path.join(root,'app/payments.tsx'),'utf8');assert(payments.indexOf('data-testid="clean-payment-rows"')<payments.indexOf('className="ledger-tools"'));
 const results=fs.readFileSync(path.join(root,'app/performance.tsx'),'utf8');assert(results.includes("useState<Period>('Season')"));
 console.log('PASS consolidated reference form, navigation and ledger hierarchy contracts');
+
+// Owner-reported acceptance defects: no two selectors in layout, no same-club
+// record reset and a directly accessible, acknowledged local sign-out.
+assert.equal((workspace.match(/\{clubOpen&&<ClubSwitcher/g)||[]).length,1);
+assert(!workspace.includes('clubOpen&&<label')&&!workspace.includes('clubOpen&&<section'));
+assert(workspace.includes('setClubOpen(false);if(id===roomId)return;'));
+const account=fs.readFileSync(path.join(root,'app/account-controls.tsx'),'utf8');
+assert(account.includes('async function signOutCurrentAccount')&&account.includes("ack?.ok!==true")&&account.includes("clearToken();window.location.replace('/mobile-login')"));
+assert(account.includes('if(!sameOriginReview)await releaseReviewPushBeforeLogout(memberId)'));
+assert(fs.readFileSync(path.join(root,'app/reference-pages.tsx'),'utf8').includes('<SessionSignOut memberId={user.id}/>'));
+console.log('PASS single club chooser and visible verified session sign-out');
