@@ -2,22 +2,22 @@
   "schema": 1,
   "repository": "jeemit1-art/pkr-reloaded",
   "repositoryId": 1172349094,
-  "runId": 52232678320,
-  "sourceSha": "8f848ff2869a5f93a8d42e180d87cdd96ae19b8c",
-  "artifactId": 18025071318,
-  "artifactName": "pkr-native-inter-unapproved-candidate",
-  "archiveSha256": "19644630b24d1df99c382743edf1f7cadee9d18a7f75756c97c08de882809918",
-  "archiveFormat": "font-candidate-bundle",
-  "lockSha256": "b33f690c5f954050698eda250a4438ccc433348742639d23f01c73b76da0aacc",
-  "lockGitBlob": "43904c39cf749540dabb4fa50cc5eb8e89e41d11",
+  "runId": 52424351140,
+  "sourceSha": "3e9f6f5e211a104e9bfce11836e9f9d5f1a2b931",
+  "artifactId": 18104915495,
+  "artifactName": "pkr-native-security-unapproved-candidate",
+  "archiveSha256": "5d0f285cf3bf8ae8dbeed5e4267933cb412fc389c5cca831fe193273b6047676",
+  "archiveFormat": "security-candidate-bundle",
+  "lockSha256": "25a450e61a52d0cc0d5a1952e323b07dad279359ff9d523c4d5f7fec8743a219",
+  "lockGitBlob": "652beb94b6546a9f695602433ba26cd4692abded",
   "lockBytes": 253223,
-  "artifactExpiresAt": "2027-01-11T05:36:41Z",
+  "artifactExpiresAt": "2027-01-12T01:22:20Z",
   "reviewStatus": "development-verified-release-review-pending",
-  "baseLockSha256": "2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed",
+  "baseLockSha256": "b33f690c5f954050698eda250a4438ccc433348742639d23f01c73b76da0aacc",
   "reviewEvidence": {
-    "candidateJob": 161523866430,
-    "deltaSha256": "6645f2cf608ee49b978ae6d57bd354d3ec0e42231a668aea7453a8ffd9a15758",
-    "nativeTestsPassed": 175,
+    "candidateJob": 162167981501,
+    "deltaSha256": "85f81b51ecf8d35b2931fdcac7ef59c6fde2dd2b138c86c223fa233796701075",
+    "nativeTestsPassed": 178,
     "highOrCriticalAuditFindings": 0,
     "moderateAuditFindings": 3,
     "addedPackages": {
@@ -39,6 +39,19 @@
       "sourceSha": "8471db048e47080c6ebe43c390bedfe291902083",
       "lockSha256": "2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed",
       "artifactId": 18023567264
+    },
+    "auditSha256": "42cce61b45352ab149c423cc16fc80a49167a400f89899955a85da033d8c431e",
+    "securityPatch": {
+      "name": "node-forge",
+      "from": "1.4.5",
+      "to": "1.5.0"
+    },
+    "priorFontReview": {
+      "runId": 52232678320,
+      "sourceSha": "8f848ff2869a5f93a8d42e180d87cdd96ae19b8c",
+      "lockSha256": "b33f690c5f954050698eda250a4438ccc433348742639d23f01c73b76da0aacc",
+      "artifactId": 18025071318,
+      "baseLockSha256": "2922c7888ad5fc91726a6cfaf53ca6133d4e0140468f36f37ad110789be90fed"
     }
   }
 }

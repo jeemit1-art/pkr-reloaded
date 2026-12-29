@@ -40,4 +40,8 @@ for(const name of ['reference-font-policy.ts','reference-fonts.ts'])assert.equal
 const baseFontLock=JSON.parse(git(['show',fontCandidate+':native/package-lock.json'])),newFontLock=JSON.parse(readFileSync('native/package-lock.json','utf8'));
 assert.deepEqual(newFontLock.packages['node_modules/expo-font'],baseFontLock.packages['node_modules/expo/node_modules/expo-font']);
 const expectedFontLock=structuredClone(baseFontLock);expectedFontLock.packages[''].dependencies['expo-font']='58.0.12';expectedFontLock.packages['node_modules/expo-font']=expectedFontLock.packages['node_modules/expo/node_modules/expo-font'];delete expectedFontLock.packages['node_modules/expo/node_modules/expo-font'];
-assert.deepEqual(newFontLock,expectedFontLock,'Font integration changed dependencies beyond existing SDK font relocation');
+assert.equal(expectedFontLock.packages['node_modules/node-forge'].version,'1.4.5');
+const patchedForge={"version":"1.5.0","resolved":"https://registry.npmjs.org/node-forge/-/node-forge-1.5.0.tgz","integrity":"sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==","license":"(BSD-3-Clause OR GPL-2.0)","engines":{"node":">= 6.13.0"}};
+assert.deepEqual(newFontLock.packages['node_modules/node-forge'],patchedForge,'Exact verified node-forge security patch differs');
+expectedFontLock.packages['node_modules/node-forge']=patchedForge;
+assert.deepEqual(newFontLock,expectedFontLock,'Native dependency graph changed beyond verified SDK font relocation and one-package security patch');
