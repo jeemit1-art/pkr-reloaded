@@ -1,8 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {api,fmt,type Event,type ClubSharedExpense,type ClubDatePoll,type ClubLeagueSeason,type Game} from '@domain/api';
+import {api,fmt,type Event,type ClubSharedExpense,type ClubLeagueSeason,type Game} from '@domain/api';
 import {verifyAccess} from './verified-actions';
-import {pollInput,seasonInput,verifyPolls,verifySeasons,verifySeasonResult} from './club-planning-records';
+import {pollInput,seasonInput,verifyPolls,verifySeasons,verifySeasonResult,type DatePoll} from './club-planning-records';
 import {activeClubs,checkedGames,personalLedger,checkedExpenses,expenseAmount,expenseShares,categories,labelDate,type Category} from './club-experience-records';
 import {loadReport,total,type Report} from './report-records';
 export type ExperienceView='clubs'|'polls'|'leagues'|'expenses'|'records'|'display'|'help';
@@ -39,8 +39,8 @@ function Field({label,value,set,disabled,type='text',maxLength}:{label:string;va
 function Polls({scope}:{scope:Scope}){
  const d=useDesk(scope,async()=>verifyPolls(await api.club.polls(scope.roomId),scope.roomId));
  const [title,setTitle]=useState(''),[dates,setDates]=useState(['','']),[closes,setCloses]=useState('');
- const signature=(p:ClubDatePoll)=>[p.id,p.event_id,p.title,p.options,p.closes_at,p.status,p.selected_index,p.my_vote];
- function change(p:ClubDatePoll,action:'vote'|'close',choice:number|null){
+ const signature=(p:DatePoll)=>[p.id,p.event_id,p.title,p.options,p.closes_at,p.status,p.selected_index,p.my_vote];
+ function change(p:DatePoll,action:'vote'|'close',choice:number|null){
   if(action==='vote'&&(choice===null||p.closes_at<=Date.now()/1000))return;
   d.prepare(action==='vote'?'Record your vote for '+labelDate(p.options[choice!])+'?':'Close '+p.title+(choice===null?' without selecting a date?':' and select '+labelDate(p.options[choice])+'? Scheduling remains separate.'),action==='close',async fresh=>{
    const q=fresh.find(x=>x.id===p.id);if(!q||q.status!=='open'||!same(signature(q),signature(p)))throw Error('Poll changed. Review the latest saved poll.');
