@@ -301,7 +301,7 @@ def export_backup_via_api(destination, *, open_url=None, sleep=None):
     print("Full private D1 export downloaded through official Cloudflare API.", flush=True)
 
 
-def preflight_backup():
+def preflight_backup(snapshot_callback=None):
     before = {table: aggregate(table) for table in
               ("settlement_transfers", "game_players")}
     # Cloudflare documents that exporting a database with ANY SQLite virtual
@@ -348,6 +348,7 @@ def preflight_backup():
                     raise Stop("Restored D1 financial totals differ from live totals.")
             original=original_columns(conn)
             original_records=private_record_snapshot(conn,original)
+            if snapshot_callback is not None:snapshot_callback(conn,before)
             # Rehearse this exact additive migration TWICE on the independently
             # restored production export, not only on synthetic staging rows.
             rehearse_profile_migration(conn)
@@ -790,6 +791,8 @@ def main():
         raise Stop("Protected current PKR main required before any production schema change.")
     if os.environ.get("PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA")!=expected_commit:
         raise Stop("Exact production extension schema approval required before any production mutation")
+    from production_preservation_m0 import require_gate
+    require_gate(os.environ)
     feature_vars=release_vars(expected_commit,os.environ)
     verify_target()
     preflight_secrets()

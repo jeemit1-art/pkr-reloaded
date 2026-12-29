@@ -15,6 +15,8 @@ jobs:
       - run: |
           python3 worker/scripts/test-production-extension-schema.py
           python3 worker/scripts/test-production-host-feature-release.py
+          python3 worker/scripts/test-production-preservation-m0.py
+          python3 -m py_compile worker/scripts/check-production-preservation-m0.py
           python3 worker/scripts/check-live-schema-parity.py
           python3 worker/scripts/test-d1-api-export-fallback-ci.py
           python3 worker/scripts/test-d1-export-diagnostic-ci.py

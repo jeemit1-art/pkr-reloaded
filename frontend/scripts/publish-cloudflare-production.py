@@ -11,6 +11,7 @@ p=load("candidate",HERE/"package-production-candidate.py");pub=p.pub
 m=load("provider",HERE/"publish-branded-stage.py")
 review=pub.release
 host=load('host_features',ROOT/'worker/scripts/production_host_feature_release.py')
+m0=load('m0',ROOT/'worker/scripts/production_preservation_m0.py')
 health=load("health",ROOT/"worker/scripts/check-commercial-release.py")
 legacy=load("vercel_hold",ROOT/"worker/scripts/check-frontend-release.py")
 require=p.require
@@ -44,6 +45,7 @@ def context(env):
     # and apex decisions have not been accepted. Detached-only preparation is
     # not an authorisation for this coordinated production workflow.
     require(q["allow_domain_cutover"] is True and env.get("PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA")==q["main"] and env.get("PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA")==q["main"],"Exact frontend and apex approvals required before any mutation")
+    m0.context(env)
     return q
 def exact_artifact(q,token,read=pub.github):
     r=read("/actions/runs/"+q["run"],token)
@@ -141,6 +143,7 @@ def main():
     if a.mode=="prepare":
         require(api==q["previous_api"],"Production API rollback identity changed")
         e["state"]="ready_for_protected_api_release";m.save(ep,e);print("PASS exact main package, accepted staging and rollback baseline; no writes");return
+    m0.require_gate(os.environ,verified=True)
     require(os.environ.get("PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA")==q["main"],"Separate exact frontend approval required")
     data=public(p.API,"/health");health.verify_production(data,q["main"]);health.verify_host_features(data)
     current(q);require(routing()==(domains,dns),"Routing changed");absent()
@@ -155,6 +158,7 @@ def main():
         print("PASS detached Cloudflare production frontend; live Vercel remains");return
     require(os.environ.get("PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA")==q["main"],"Separate exact apex cutover approval required")
     current(q);staged(q);require(routing()==(domains,dns) and active()==version and m.active(m.cloud,API)==api,"Cutover baseline changed")
+    m0.require_gate(os.environ,verified=True)
     e["state"]="apex_attachment_requested";m.save(ep,e)
     # Cloudflare's documented custom-domain migration replaces the existing
     # origin record and provisions TLS. No standalone DNS delete or override.
