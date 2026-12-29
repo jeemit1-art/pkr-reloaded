@@ -83,6 +83,7 @@ jobs:
           python3 worker/scripts/test-reconcile-authorised-legacy-ci.py
           python3 worker/scripts/test-hosting-parity-guard.py
           python3 worker/scripts/check-live-schema-parity.py
+          python3 worker/scripts/test-production-extension-schema.py
           python3 worker/scripts/test-d1-export-diagnostic-ci.py
           python3 worker/scripts/test-d1-api-export-fallback-ci.py
           python3 worker/scripts/test-live-route-retry-ci.py
@@ -157,6 +158,10 @@ jobs:
           python3 scripts/test-owner-legacy-reconciliation.py
           python3 scripts/test-room-profiles-migration.py
           python3 scripts/test-reconcile-authorised-legacy-ci.py
+      - name: Require exact extension schema approval before any database mutation
+        env:
+          PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA }}
+        run: test "$PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA" = "$GITHUB_SHA"
       - name: Verify membership dependencies and prepare additive authenticated push schema
         working-directory: worker
         env:
@@ -167,6 +172,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           PKR_EXPECTED_RELEASE_COMMIT: ${{ github.sha }}
+          PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA }}
         run: python3 scripts/deploy-settlement-v2-production.py
       - name: Activate and verify all live settlement push feature gates
         working-directory: worker
