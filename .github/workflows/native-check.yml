@@ -40,7 +40,7 @@ jobs:
         working-directory: native
         run: npm test
       - name: Prove protected native presentation boundary for clean-room branch
-        if: github.ref == 'refs/heads/development/pkr-clean-room-rebuild-20261228' || github.ref == 'refs/heads/development/pkr-dev-native-club-tools-20261229'
+        if: github.ref == 'refs/heads/development/pkr-clean-room-rebuild-20261228' || github.ref == 'refs/heads/development/pkr-dev-native-club-tools-20261229' || github.ref == 'refs/heads/development/pkr-dev-native-club-balance-integration-20261229'
         run: node native/scripts/check-clean-native-boundary.mjs
       - name: Verify committed reviewed native dependency lock
         working-directory: native

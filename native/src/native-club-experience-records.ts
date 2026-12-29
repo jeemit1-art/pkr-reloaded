@@ -69,25 +69,28 @@ export function checkedGames(rows:Game[],room:string){
  if(!Array.isArray(rows)||rows.length>5000||new Set(rows.map(g=>g?.id)).size!==rows.length||rows.some(g=>!g||!id(g.id)||g.event_id!==room||!int(g.scheduled_at,1)||!['scheduled','lobby','active','settled','cancelled'].includes(g.status)||g.location!=null&&!text(g.location,0,160)))throw Error('Saved game records could not be verified.');
  return rows;
 }
-export function personalLedger(room:string,account:string,history:Game[],all:Game[],saved:RoomLedgerData){
+export type PersonalClubBalance={payable:number;receivable:number;awaiting:number};
+export function personalLedger(room:string,account:string,history:Game[],all:Game[],saved:RoomLedgerData,leaders:Leader[]):PersonalClubBalance|null{
  const expected=checkedGames(all,room).filter(g=>g.status==='settled'),old=checkedGames(history,room);
  if(old.some(g=>g.status!=='settled')||expected.length!==old.length||expected.some(g=>!old.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at)))throw Error('Saved game lists do not reconcile.');
  if(!saved||!Array.isArray(saved.transfers))throw Error('Saved ledger unavailable.');
- verifyLedger(saved,room,account);
- const games=checkedGames(saved.games,room);
+ const projection=verifyLedger(saved,room,account),games=checkedGames(saved.games,room);
  if(games.length!==old.length||games.some(g=>g.status!=='settled'||!old.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at)))throw Error('Saved ledger omitted or changed a game.');
- let owed=0,due=0,incomplete=[...games,...old].some(g=>g.historical_import||g.payment_history==='unverified');
- const seen=new Set<string>();
- for(const t of saved.transfers){
-  if(!t||!id(t.id)||!games.some(g=>g.id===t.game_id)||!id(t.from)||!id(t.to)||t.from===t.to||!int(t.amount)||!['owed','paid','not_received','payer_claimed','legacy'].includes(String(t.status)))throw Error('Invalid saved transfer.');
-  const key=t.game_id+':'+t.id;if(seen.has(key))throw Error('Duplicate saved transfer.');seen.add(key);
-  if(t.from!==account&&t.to!==account)continue;
-  if(t.status==='legacy'){incomplete=true;continue}
-  if(t.status==='paid')continue;
-  if(t.from===account)owed+=t.amount;else due+=t.amount;
-  if(!int(owed)||!int(due))throw Error('Invalid recorded totals.');
+ if([...games,...old,...expected].some(g=>g.historical_import||g.payment_history==='unverified')||projection.historicalGames||projection.unverified)return null;
+ if(!Array.isArray(leaders)||leaders.some(l=>!l||!id(l.user_id)))throw Error('Linked player records could not be verified.');
+ const own=leaders.filter(l=>l.user_id===account);
+ if(own.length>1||own.some(l=>l.identity_review_required||l.source_game_players?.some(ref=>ref.user_id!==account))||(!own.length&&projection.items.length))return null;
+ return {payable:projection.payable,receivable:projection.receivable,awaiting:projection.awaiting};
+}
+export function consolidatedPersonalClubBalance(rows:readonly (PersonalClubBalance|null)[]):PersonalClubBalance|null{
+ if(!rows.length||rows.some(r=>!r))return null;
+ let payable=0,receivable=0,awaiting=0;
+ for(const row of rows){
+  if(!row||![row.payable,row.receivable,row.awaiting].every(v=>int(v)))return null;
+  payable+=row.payable;receivable+=row.receivable;awaiting+=row.awaiting;
+  if(![payable,receivable,awaiting].every(v=>int(v)))return null;
  }
- return incomplete?null:{owed,due};
+ return {payable,receivable,awaiting};
 }
 export function expenseAmount(raw:string){
  if(!/^\d{1,5}(\.\d{1,2})?$/.test(raw.trim()))throw Error('Enter a valid AUD amount.');
