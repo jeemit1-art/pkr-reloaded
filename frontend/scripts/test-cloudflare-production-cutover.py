@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import importlib.util,unittest
+import importlib.util,unittest,io,contextlib,urllib.error,json
 from pathlib import Path
 s=importlib.util.spec_from_file_location("cutover",Path(__file__).with_name("publish-cloudflare-production.py"));p=importlib.util.module_from_spec(s);s.loader.exec_module(p)
 class Migration(unittest.TestCase):
@@ -22,6 +22,43 @@ class Migration(unittest.TestCase):
         p.current(q,git,env)
         with self.assertRaises(RuntimeError):p.current(q,git,{})
         with self.assertRaises(RuntimeError):p.current(q,lambda *x:git(*x)+"\nM\tworker/src/index.ts" if x[0]=="diff" else git(*x),env)
+    def test_safe_diagnostics(self):
+        project={"id":p.legacy.PROJECT,"autoAssignCustomDomains":False}
+        p.vercel_project_hold("fixture",lambda _:project)
+        for row,code in (({"id":p.legacy.PROJECT},"AUTO_ASSIGNMENT_MISSING"),
+                ({**project,"autoAssignCustomDomains":True},"AUTO_ASSIGNMENT_ENABLED"),
+                ({**project,"autoAssignCustomDomains":None},"AUTO_ASSIGNMENT_ENABLED"),
+                ({**project,"id":"other"},"WRONG_PROJECT")):
+            with self.assertRaises(p.SafeStop) as e:p.vercel_project_hold("fixture",lambda _:row)
+            self.assertEqual(p.failure_code(e.exception),code)
+        def fail():
+            raise urllib.error.HTTPError("https://fixture.invalid/secret","403" if False else 403,"SECRET-FIXTURE",{},None)
+        stream=io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            with self.assertRaises(urllib.error.HTTPError):p.phase("vercel_project_hold",fail)
+        self.assertIn("FAIL HTTP_403",stream.getvalue())
+        self.assertNotIn("SECRET-FIXTURE",stream.getvalue())
+        self.assertNotIn("fixture.invalid",stream.getvalue())
+        with self.assertRaises(ValueError):p.get_only("PUT","/not-called",{})
+        with self.assertRaises(ValueError):p.phase("secret-fixture",lambda:None)
+    def test_read_only_context(self):
+        q=self.fixture();q.update(main=p.DIAGNOSTIC_BASE,tree=p.DIAGNOSTIC_TREE,stage=p.review.HOSTING_STAGE)
+        head="9"*40
+        env={"CI":"true","GITHUB_REPOSITORY":p.pub.REPO,"GITHUB_REF":"refs/heads/main","GITHUB_REF_PROTECTED":"true",
+             "GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_WORKFLOW_REF":p.pub.REPO+"/"+p.WORKFLOW+"@refs/heads/main",
+             "GITHUB_SHA":head,"PKR_HOSTING_MIGRATION_ONLY":"1","PKR_PREFLIGHT_DIAGNOSTIC_ONLY":"1",
+             "PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED":"0","PKR_CLOUDFLARE_CUTOVER_RECEIPT":json.dumps(q)}
+        def git(*args):
+            if args[0]=="ls-remote":return q["stage"]+" "+p.STAGE if args[-1]==p.STAGE else head+" refs/heads/main"
+            if args[0]=="status":return ""
+            if args[0]=="diff":return "\n".join(sorted(p.review.HOSTING_CONTROL_DIFF))
+            if args[1]=="HEAD":return head
+            return p.review.HOSTING_STAGE_TREE if args[1]==q["stage"]+"^{tree}" else q["tree"]
+        self.assertEqual(p.diagnostic_context(env,git),q)
+        for changes in ({"PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED":"1"},{"PKR_PREFLIGHT_DIAGNOSTIC_ONLY":"0"},
+            {"GITHUB_REF_PROTECTED":"false"},{"GITHUB_REF":"refs/heads/other"},{"PKR_HOSTING_MIGRATION_ONLY":"0"},
+            {"PKR_CLOUDFLARE_CUTOVER_RECEIPT":json.dumps({**q,"main":head})}):
+            with self.assertRaises((ValueError,RuntimeError)):p.diagnostic_context({**env,**changes},git)
     def test_routing(self):
         q=self.fixture();d={"staging.mypkr.app":{"id":"stage","service":p.m.TARGET,"zone_id":p.m.ZONE}}
         web={"id":"web","name":"mypkr.app","type":"A","content":"216.198.79.1","proxied":False}
