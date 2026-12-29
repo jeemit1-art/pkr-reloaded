@@ -60,7 +60,9 @@ def worker_config(sha,before):
     require(all(before.get(k)=="1" for k in REQUIRED_FLAGS) and before.get("PKR_ENV")=="staging"
             and before.get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0","Preserve existing staging feature flags; paid checkout remains disabled")
     raw=backend.validate_config((backend.ROOT/"wrangler.staging.toml").read_text(),sha,backend.BRANDED_FRONTEND,branded=True)
-    cfg=raw.replace("[vars]\n","[vars]\nPKR_CLUB_COORDINATION_V1 = \"1\"\n",1)
+    # These three live flags were enabled by earlier protected releases and are
+    # deliberately absent from the checked-in baseline. Preserve them explicitly.
+    cfg=raw.replace("[vars]\n","[vars]\nPKR_CLUB_COORDINATION_V1 = \"1\"\nPKR_INVITATIONS_V1 = \"1\"\nPKR_RSVP_V2 = \"1\"\n",1)
     parsed=tomllib.loads(cfg)
     expected={**before,"PKR_RELEASE_COMMIT":sha}
     require(parsed["name"]==m.API and parsed["d1_databases"]==[{"binding":"DB","database_name":r.DB_NAME,"database_id":backend.DB}]
