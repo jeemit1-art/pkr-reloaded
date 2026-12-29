@@ -1,0 +1,32 @@
+name: PKR Cloudflare coordinated release preflight (offline)
+on:
+  push:
+    branches: [development/pkr-cloudflare-commercial-preflight-20261227]
+    # Recheck every exact development head, including a release-base sync.
+  pull_request:
+    branches: [main, release/pkr-store-beta-preflight-20261211]
+    paths:
+      - 'worker/scripts/check-cloudflare-commercial-staging.py'
+      - 'worker/scripts/check-commercial-release.py'
+      - 'worker/scripts/test-commercial-release.py'
+      - '.github/workflows/cloudflare-commercial-preflight.yml'
+      - '.github/pkr-branded-frontend-update.json'
+      - 'frontend/scripts/publish-branded-stage.py'
+      - 'frontend/scripts/publish-cloudflare-stage.py'
+      - 'frontend/scripts/prepare-cloudflare-stage-request.py'
+      - 'worker/scripts/deploy-offline-staging.py'
+      - 'worker/scripts/deploy-settlement-v2-production.py'
+permissions:
+  contents: read
+jobs:
+  synthetic-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify strict staging proof and fail-closed synthetic cases
+        run: python3 worker/scripts/check-cloudflare-commercial-staging.py --self-test
+      - name: Verify existing production entry gate with fictional records only
+        run: python3 worker/scripts/test-commercial-release.py

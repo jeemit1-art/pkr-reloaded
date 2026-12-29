@@ -12,14 +12,15 @@ def load(name):
 
 gate=load("check-commercial-release")
 prod=load("deploy-settlement-v2-production")
-a,b="a"*40,"b"*40
+a,b,t="a"*40,"b"*40,"c"*40
 env={"GITHUB_REPOSITORY":"jeemit1-art/pkr-reloaded","GITHUB_REF":"refs/heads/main",
      "GITHUB_REF_PROTECTED":"true","GITHUB_SHA":a,"PKR_ACCEPTED_STAGE_SHA":b}
 staging={"ok":True,"environment":"staging","service":"pkr-reloaded-worker",
-         "staging_commit":b,"release_commit":b,"offline_pilot":dict.fromkeys(gate.PILOT,True)}
+         "staging_commit":b,"release_commit":b,"offline_pilot":dict.fromkeys(gate.PILOT,True),
+         "features":{"new_paid_checkout_configured":False}}
 def git(*args):
-    if args[0]=="ls-remote": return a+"\trefs/heads/main"
-    return "" if args[0]=="status" else a if args[1]=="HEAD" else "tree"
+    if args[0]=="ls-remote": return (a if args[-1]==gate.MAIN_REF else b)+"\t"+args[-1]
+    return "" if args[0]=="status" else a if args[1]=="HEAD" else t
 assert gate.verify_candidate(env,git,lambda _:staging)==a
 
 def reject(fn):
@@ -32,11 +33,23 @@ for key,value in (("GITHUB_REF_PROTECTED","false"),("GITHUB_REF","refs/heads/rel
                   ("GITHUB_SHA","c"*40)):
     reject(lambda:gate.verify_candidate({**env,key:value},git,lambda _:staging))
 for key,value in (("environment","production"),("release_commit",a),("staging_commit",a),
-                  ("offline_pilot",{}),("ok",False)):
+                  ("offline_pilot",{}),("ok",False),("features",{}),
+                  ("features",{"new_paid_checkout_configured":True}),
+                  ("features",{"new_paid_checkout_configured":0})):
     reject(lambda:gate.verify_candidate(env,git,lambda _:{**staging,key:value}))
 reject(lambda:gate.verify_candidate(env,lambda *x:"different" if x[-1]==b+"^{tree}" else git(*x),lambda _:staging))
 reject(lambda:gate.verify_candidate(env,lambda *x:"M changed" if x[0]=="status" else git(*x),lambda _:staging))
-reject(lambda:gate.verify_candidate(env,lambda *x:b+"\trefs/heads/main" if x[0]=="ls-remote" else git(*x),lambda _:staging))
+reject(lambda:gate.verify_candidate(env,lambda *x:b+"\trefs/heads/main" if x[0]=="ls-remote" and x[-1]==gate.MAIN_REF else git(*x),lambda _:staging))
+reject(lambda:gate.verify_candidate(env,lambda *x:a+"\t"+gate.STAGE_REF if x[0]=="ls-remote" and x[-1]==gate.STAGE_REF else git(*x),lambda _:staging))
+reject(lambda:gate.verify_candidate(env,lambda *x:"not-a-tree" if x[-1].endswith("^{tree}") else git(*x),lambda _:staging))
+for moving_ref in (gate.MAIN_REF,gate.STAGE_REF):
+    seen=[]
+    def moving_git(*args):
+        if args[0]=="ls-remote" and args[-1]==moving_ref:
+            seen.append(args[-1])
+            if len(seen)>1:return "d"*40+"\t"+moving_ref
+        return git(*args)
+    reject(lambda:gate.verify_candidate(env,moving_git,lambda _:staging))
 live={"ok":True,"environment":"production","service":"pkr-reloaded-worker",
       "release_commit":a,"features":{"settlement_v2":True,"new_paid_checkout_configured":False}}
 gate.verify_production(live,a)
