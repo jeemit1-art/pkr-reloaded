@@ -155,3 +155,16 @@ html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparen
 
 
 .entry-logo{display:block;width:104px;height:40px;object-fit:contain;object-position:left center}
+
+/* Acceptance defect: one top-layer club chooser, never extra sidebar/content rows. */
+.club-switch-dialog,.session-signout-dialog{margin:auto;width:min(calc(100% - 32px),520px);max-height:calc(100dvh - 32px);color:var(--ink);overflow:auto}
+.club-switch-dialog::backdrop,.session-signout-dialog::backdrop{background:#050a14aa;backdrop-filter:blur(4px)}
+.club-switch-dialog .dialog-body,.session-signout-dialog .dialog-body{display:grid;gap:14px;min-width:0}
+.club-switch-dialog .club-choice{width:100%;text-align:left;min-height:60px}
+.club-choice .copy{min-width:0;overflow-wrap:anywhere}
+.club-choice .pill{flex:none}
+.account-profile-card .profile-head{flex-wrap:wrap}
+.account-profile-card .profile-head>div{flex:1;min-width:0}
+.account-profile-card .session-signout{margin-inline-start:auto;flex:none;min-height:44px}
+.session-signout-dialog .btn{min-height:44px}
+@media(max-width:820px){.club-switch-dialog,.session-signout-dialog{margin:auto auto max(8px,env(safe-area-inset-bottom));width:calc(100% - 16px);max-height:calc(100dvh - 20px)}}
