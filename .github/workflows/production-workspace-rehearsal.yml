@@ -1,0 +1,28 @@
+name: PKR production workspace rehearsal (no deployment)
+on:
+  push:
+    branches:
+      - development/pkr-production-workspace-rehearsal-20261229
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/development/pkr-production-workspace-rehearsal-20261229'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash frontend/scripts/build-production-workspace-rehearsal.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-workspace-rehearsal-evidence
+          path: ${{ runner.temp }}/pkr-production-workspace-rehearsal
+          retention-days: 14
