@@ -83,6 +83,10 @@ jobs:
           python3 worker/scripts/test-reconcile-authorised-legacy-ci.py
           python3 worker/scripts/test-hosting-parity-guard.py
           python3 worker/scripts/check-live-schema-parity.py
+          python3 worker/scripts/test-production-extension-schema.py
+          python3 worker/scripts/test-production-host-feature-release.py
+          python3 worker/scripts/test-production-preservation-m0.py
+          python3 frontend/scripts/test-cloudflare-production-cutover.py
           python3 worker/scripts/test-d1-export-diagnostic-ci.py
           python3 worker/scripts/test-d1-api-export-fallback-ci.py
           python3 worker/scripts/test-live-route-retry-ci.py
@@ -98,13 +102,13 @@ jobs:
     # Automatic production release remains disabled until the protected branch,
     # environment reviewers and explicit opt-in are configured. Both paths
     # require accepted staging evidence for exactly the same source tree.
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && ((github.event_name == 'push' && vars.PKR_AUTO_PRODUCTION_RELEASE == '1') || (github.event_name == 'workflow_dispatch' && inputs.deploy_production_worker && inputs.expected_commit == github.sha && !inputs.reconcile_authorised_legacy))
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.deploy_production_worker && inputs.expected_commit == github.sha && !inputs.reconcile_authorised_legacy && vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED == '1'
     runs-on: ubuntu-24.04
     environment: pkr-production
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
       CI: 'true'
@@ -132,13 +136,6 @@ jobs:
           PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE }}
           PKR_RELEASE_READ_TOKEN: ${{ github.token }}
         run: python3 worker/scripts/check-launch-readiness.py
-      - name: Confirm accepted staging frontend and production hold
-        env:
-          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
-          PKR_ACCEPTED_STAGE_FRONTEND_ID: ${{ vars.PKR_ACCEPTED_STAGE_FRONTEND_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: python3 worker/scripts/check-frontend-release.py --staging
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -157,21 +154,81 @@ jobs:
           python3 scripts/test-owner-legacy-reconciliation.py
           python3 scripts/test-room-profiles-migration.py
           python3 scripts/test-reconcile-authorised-legacy-ci.py
+      - name: Require exact extension schema approval before any database mutation
+        env:
+          PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA }}
+          PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA }}
+        run: |
+          test "$PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA" = "$GITHUB_SHA"
+          test "$PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA" = "$GITHUB_SHA"
+      - name: Install reviewed Cloudflare frontend CLI without provider credentials
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/pkr-cloudflare-candidate.production-candidate.tools"
+          mkdir "$tools"
+          git archive HEAD | tar -x -C "$tools"
+          cd "$tools/frontend"
+          export PKR_CLOUDFLARE_BUILD=1 PKR_PRODUCTION_CANDIDATE=1 NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE=1 NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW=1 NEXT_PUBLIC_PKR_ENV=production NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker.jeemit1.workers.dev
+          node scripts/patch-cloudflare-dependencies.cjs
+          rm package-lock.json
+          python3 scripts/restore-cloudflare-reviewed-lock.py
+          node scripts/patch-cloudflare-dependencies.cjs verify
+          npm ci --no-audit --no-fund
+          node -e 'if(require("./node_modules/cf/package.json").version!=="1.4.0")throw Error("Unreviewed CLI")'
+      - name: Verify Cloudflare candidate and current production routing before any mutation
+        env:
+          PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
+          PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA }}
+          PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA }}
+          PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA }}
+          PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
+          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-cloudflare-production.py prepare --workspace "$RUNNER_TEMP/pkr-prod-review" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.production-candidate.tools/frontend/node_modules/.bin/cf"
+      - name: M0 fresh independent production backup and original-record snapshot (read only)
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
+        run: python3 scripts/check-production-preservation-m0.py capture
       - name: Verify membership dependencies and prepare additive authenticated push schema
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
         run: python3 scripts/settlement-push-dependencies-ci.py --prepare
       - name: Back up, rehearse settlement + profiles migrations, deploy and verify Worker
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           PKR_EXPECTED_RELEASE_COMMIT: ${{ github.sha }}
+          PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA }}
+          PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
         run: python3 scripts/deploy-settlement-v2-production.py
       - name: Activate and verify all live settlement push feature gates
         working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
         run: python3 scripts/settlement-push-dependencies-ci.py --activate
       - name: Independently audit all settled player identities and amounts (read only)
         working-directory: worker
@@ -181,13 +238,53 @@ jobs:
       - name: Verify exact production release after existing feature activation
         env:
           PKR_EXPECTED_RELEASE_COMMIT: ${{ github.sha }}
+          PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA }}
         run: python3 worker/scripts/check-commercial-release.py --production-health
 
-      - name: Promote only the verified production frontend after the Worker is ready
-        if: vars.PKR_AUTO_FRONTEND_PROMOTION == '1'
+      - name: M0 independently verify all original production rows before apex cutover
+        working-directory: worker
         env:
-          PKR_AUTO_FRONTEND_PROMOTION: ${{ vars.PKR_AUTO_FRONTEND_PROMOTION }}
-          PKR_PRODUCTION_FRONTEND_ID: ${{ vars.PKR_PRODUCTION_FRONTEND_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
+        run: python3 scripts/check-production-preservation-m0.py verify
+      - name: Publish exact Cloudflare production frontend and approved apex cutover
+        env:
+          PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
+          PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA }}
+          PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA }}
+          PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA }}
+          PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
+          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: python3 worker/scripts/check-frontend-release.py --promote
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-cloudflare-production.py publish --workspace "$RUNNER_TEMP/pkr-prod-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.production-candidate.tools/frontend/node_modules/.bin/cf"
+      - name: M0 independently verify original production records after cutover
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
+          PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
+          PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
+          PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
+        run: python3 scripts/check-production-preservation-m0.py verify
+      - name: Remove private M0 comparison state
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/pkr-m0-private"
+      - name: Retain non-secret production migration evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-production-cutover-evidence
+          path: |
+            ${{ runner.temp }}/pkr-prod-review/rollout-evidence.json
+            ${{ runner.temp }}/pkr-prod-publish/rollout-evidence.json
+          retention-days: 30
+          if-no-files-found: ignore

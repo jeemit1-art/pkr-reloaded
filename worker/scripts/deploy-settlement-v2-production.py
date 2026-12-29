@@ -18,7 +18,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from hosting_parity_guard import (compile_candidate,original_columns,private_record_snapshot,require_records_preserved,
-    verify_production_config,verify_production_bindings,preservation_baseline,check_preservation)
+    verify_production_config,verify_production_bindings,preservation_baseline,check_preservation,record_counts,app_tables)
+from production_extension_schema import rehearse as rehearse_extensions,verify_restored as verify_extensions,digest as extension_digest
+from production_host_feature_release import release_vars,policy_snapshot,verify_policy_activation
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "wrangler.toml"
@@ -299,7 +301,7 @@ def export_backup_via_api(destination, *, open_url=None, sleep=None):
     print("Full private D1 export downloaded through official Cloudflare API.", flush=True)
 
 
-def preflight_backup():
+def preflight_backup(snapshot_callback=None):
     before = {table: aggregate(table) for table in
               ("settlement_transfers", "game_players")}
     # Cloudflare documents that exporting a database with ANY SQLite virtual
@@ -346,6 +348,7 @@ def preflight_backup():
                     raise Stop("Restored D1 financial totals differ from live totals.")
             original=original_columns(conn)
             original_records=private_record_snapshot(conn,original)
+            if snapshot_callback is not None:snapshot_callback(conn,before)
             # Rehearse this exact additive migration TWICE on the independently
             # restored production export, not only on synthetic staging rows.
             rehearse_profile_migration(conn)
@@ -360,6 +363,7 @@ def preflight_backup():
                 if not conn.execute('SELECT name FROM sqlite_master WHERE type=\'table\' AND name=?',(table,)).fetchone():
                     raise Stop('Mobile migration rehearsal failed.')
             rehearse_billing_migrations(conn)
+            rehearse_extensions(conn)
             require_records_preserved(conn,original,original_records)
             print("Full original-record preservation and candidate SQL:",compile_candidate(conn),flush=True)
             for table, expected in before.items():
@@ -684,6 +688,95 @@ def rehearse_billing_migrations(conn):
     if conn.execute("SELECT id,plan,stripe_customer_id,stripe_subscription_id,plan_expires_at FROM users ORDER BY id").fetchall()!=before:
         raise Stop("Billing rehearsal changed existing entitlements.")
 
+def restored_extensions(path):
+    # Full private export after all older required migrations are present.
+    # No signed URLs, SQL dumps, digests of customer rows or private data retained.
+    try:
+        wrangler("d1","export",EXPORT_DATABASE_NAME,"--config","wrangler.toml","--remote","--skip-confirmation","--output",str(path))
+    except Stop:
+        path.unlink(missing_ok=True)
+        export_backup_via_api(path)
+    if not path.is_file() or path.is_symlink() or not 4000<path.stat().st_size<512*1024*1024:
+        raise Stop("Full private extension backup unavailable")
+    path.chmod(0o600)
+    db=sqlite3.connect(":memory:")
+    try:
+        db.executescript(path.read_text(encoding="utf-8"))
+        if db.execute("PRAGMA quick_check").fetchone()[0]!="ok" or db.execute("PRAGMA foreign_key_check").fetchall():
+            raise Stop("Independent production extension restore failed")
+        return db
+    except Exception:
+        db.close();raise
+    finally:path.unlink(missing_ok=True)
+
+def apply_extension_schema(expected_commit):
+    # Additional explicit approval of the new schema under the existing
+    # protected commercial gate. No feature flags or invitation policy changed.
+    if os.environ.get("PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA")!=expected_commit:
+        raise Stop("Exact production extension schema approval required before any new migration")
+    verify_target();verify_live_storage()
+    original=preservation_baseline(remote_query)
+    financial={t:aggregate(t) for t in ("settlement_transfers","game_players")}
+    with tempfile.TemporaryDirectory(prefix="pkr-production-extension-private-") as folder:
+        path=Path(folder)
+        bookmark=wrangler("d1","time-travel","info",DB,"--config","wrangler.toml")
+        if not re.search(r"bookmark is\s+['\"]([0-9a-fA-F-]+)['\"]",bookmark):
+            raise Stop("Independent production recovery bookmark required")
+        before=restored_extensions(path/"before.sql")
+        try:
+            counts={t:before.execute('SELECT COUNT(*) FROM "'+t+'"').fetchone()[0] for t in original["tables"]}
+            if counts!=original["counts"]:raise Stop("Private export count mismatch")
+            plan=rehearse_extensions(before)
+        finally:before.close()
+        check_preservation(remote_query,original)
+        if {t:aggregate(t) for t in financial}!=financial:raise Stop("Financial records changed; maintenance window required")
+        for name in plan["missing"]:
+            if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
+                raise Stop("Main moved during extension review")
+            if extension_digest(name)!=plan["digests"][name]:raise Stop("Reviewed extension migration digest changed")
+            check_preservation(remote_query,original)
+            wrangler("d1","execute",DB,"--config","wrangler.toml","--remote","--file","migrations/"+name)
+            check_preservation(remote_query,original)
+            if {t:aggregate(t) for t in financial}!=financial:raise Stop("Financial aggregate drift; stop without retry")
+        after=restored_extensions(path/"after.sql")
+        try:verify_extensions(after,plan)
+        finally:after.close()
+    check_preservation(remote_query,original)
+    verify_live_storage()
+    print("Reviewed production extension schema and all original private records verified; feature activation unchanged.",flush=True)
+
+def activate_reviewed_invitation_policy(expected_commit):
+    # Prior extension rehearsal has verified all three schemas. Only the
+    # single invitation policy bit may change.
+    release_vars(expected_commit,os.environ)
+    verify_target();verify_live_storage()
+    if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
+        raise Stop("Main moved before policy approval")
+    original=preservation_baseline(remote_query)
+    financial={t:aggregate(t) for t in ("settlement_transfers","game_players")}
+    with tempfile.TemporaryDirectory(prefix="pkr-private-policy-") as folder:
+        path=Path(folder)
+        before=restored_extensions(path/"before.sql")
+        try:
+            plan=rehearse_extensions(before)
+            if plan["missing"]:raise Stop("Extension schema missing")
+            baseline=policy_snapshot(before)
+        finally:before.close()
+        check_preservation(remote_query,original)
+        if {t:aggregate(t) for t in financial}!=financial:raise Stop("Financial records changed before policy approval")
+        if remote_query("SELECT id,enabled FROM pkr_invitation_policy")!=[{"id":1,"enabled":baseline["policy"]}]:
+            raise Stop("Invitation policy changed during review")
+        if baseline["policy"]==0:
+            if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
+                raise Stop("Main moved before activation")
+            wrangler("d1","execute",DB,"--config","wrangler.toml","--remote","--command","UPDATE pkr_invitation_policy SET enabled=1 WHERE id=1 AND enabled=0")
+        after=restored_extensions(path/"after.sql")
+        try:verify_policy_activation(after,baseline)
+        finally:after.close()
+    check_preservation(remote_query,original)
+    if {t:aggregate(t) for t in financial}!=financial:raise Stop("Financial data changed during policy activation")
+    print("Approved invitation policy and all other original records verified.",flush=True)
+
 def main():
     expected_commit=os.environ.get("PKR_EXPECTED_RELEASE_COMMIT","")
     if not re.fullmatch(r"[a-f0-9]{40}",expected_commit) or command("git","rev-parse","HEAD").strip()!=expected_commit:
@@ -696,8 +789,14 @@ def main():
         os.environ.get("GITHUB_SHA")!=expected_commit or
         command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]):
         raise Stop("Protected current PKR main required before any production schema change.")
+    if os.environ.get("PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA")!=expected_commit:
+        raise Stop("Exact production extension schema approval required before any production mutation")
+    from production_preservation_m0 import require_gate
+    require_gate(os.environ)
+    feature_vars=release_vars(expected_commit,os.environ)
     verify_target()
     preflight_secrets()
+    if 'PKR_CONTACT_KEY' not in secret_names():raise Stop('Existing private contact credential missing')
     existing=preservation_baseline(remote_query)
     before = preflight_backup()
     check_preservation(remote_query,existing)
@@ -782,6 +881,8 @@ def main():
         raise Stop("Billing schema incomplete; Worker not deployed.")
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during billing schema upgrade; halted.")
+    apply_extension_schema(expected_commit)
+    activate_reviewed_invitation_policy(expected_commit)
     check_preservation(remote_query,existing)
     verify_live_storage()
     # Refuse an outdated queued release before touching Worker code.
@@ -790,7 +891,8 @@ def main():
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars",
              "--var", "PKR_RELEASE_COMMIT:"+expected_commit,
-             "--var", "PKR_STRIPE_NEW_CHECKOUT_V1:0")
+             "--var", "PKR_STRIPE_NEW_CHECKOUT_V1:0",
+             *(arg for k,v in feature_vars.items() for arg in ("--var",k+":"+v)))
     print("Production Worker deployed.", flush=True)
     # A prior disabled flag can exist; explicitly activate the reviewed release.
     wrangler("secret", "put", "PKR_SETTLEMENT_V2",

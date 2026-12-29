@@ -12,6 +12,7 @@ import { minimumTransfers, prepareSettlementPositions, SettlementValidationError
 import { clientSafeGame } from '../public-data';
 import {planStartSeating, type ExistingGameSeat, type ConfirmedRsvp} from '../game-start-seating';
 import {invitationsReady,hasGameAccess} from '../invitation-system';
+import {customTournamentReady} from '../host-feature-release';
 import {computeRoomLeaderboard} from '../player-leaderboard';
 import {reviewedCashPositions} from '../reviewed-cash-close';
 import {validatedTournamentPreset} from '../club-extras-utils';
@@ -76,7 +77,6 @@ games.get('/events/:eventId/games', authMiddleware, async (c) => {
 
 // Only the pre-game creation path accepts a reviewed complete structure.
 // A capability check prevents newer clients creating default tournaments on older servers.
-const customTournamentReady=(env:Env)=>env.PKR_ENV==='staging'&&env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'&&env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&env.PKR_RSVP_V2==='1';
 games.get('/events/:eventId/tournament-create-capabilities',authMiddleware,async c=>{
  const eventId=requiredRouteParam(c.req.param('eventId'));
  if(!await requireEventRole(c,eventId,'cohost'))return c.json({error:'Forbidden'},403);

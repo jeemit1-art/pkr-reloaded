@@ -1,0 +1,23 @@
+name: PKR production extension schema regression (no deployment)
+on:
+  push:
+    branches: [development/pkr-production-release-engineering-20261229]
+permissions:
+  contents: read
+jobs:
+  schema-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 worker/scripts/test-production-extension-schema.py
+          python3 worker/scripts/test-production-host-feature-release.py
+          python3 worker/scripts/test-production-preservation-m0.py
+          python3 -m py_compile worker/scripts/check-production-preservation-m0.py
+          python3 worker/scripts/check-live-schema-parity.py
+          python3 worker/scripts/test-d1-api-export-fallback-ci.py
+          python3 worker/scripts/test-d1-export-diagnostic-ci.py
+          python3 -m py_compile worker/scripts/deploy-settlement-v2-production.py

@@ -1,7 +1,7 @@
 name: PKR native TypeScript, records and bundle checks
 on:
   push:
-    branches: ['development/pkr-dev-*', 'development/pkr-clean-room-rebuild-20261228', 'development/pkr-reference-acceptance-20261228']
+    branches: ['development/pkr-dev-*', 'development/pkr-clean-room-rebuild-20261228', 'development/pkr-reference-acceptance-20261228', 'development/pkr-production-release-engineering-20261229', 'release/pkr-store-beta-preflight-20261211']
     paths:
       - 'native/**'
       - 'worker/src/**'

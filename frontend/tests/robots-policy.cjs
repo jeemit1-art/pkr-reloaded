@@ -19,5 +19,5 @@ assert.equal(prod.host,'https://mypkr.app');
 assert.equal(prod.rules.length,1);
 assert.equal(prod.rules[0].userAgent,'*');
 assert.equal(prod.rules[0].allow,'/');
-for(const route of ['/dashboard','/events/','/games/','/insights','/schedule','/invite/','/phone-invite/','/mobile-login'])assert(prod.rules[0].disallow.includes(route),'Missing private route exclusion '+route);
+for(const route of ['/dashboard','/events/','/games/','/insights','/schedule','/invite/','/phone-invite/','/mobile-login','/invitations/','/invited-games/','/payments','/results','/pkr-app/'])assert(prod.rules[0].disallow.includes(route),'Missing private route exclusion '+route);
 console.log('PASS staging blocks all indexing; production preserves public sitemap and private route exclusions');

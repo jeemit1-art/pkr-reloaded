@@ -28,3 +28,13 @@ assert.deepEqual(createProof(branded,()=>a),{schema:1,commit:a,environment:'stag
 for(const bad of [{PKR_BRANDED_STAGE_BUILD:undefined},{PKR_BRANDED_STAGE_BUILD:'0'},{PKR_CLOUDFLARE_BUILD:undefined},{VERCEL_ENV:'preview'},{NEXT_PUBLIC_PKR_ENV:'production'},{NEXT_PUBLIC_API_URL:'https://api.mypkr.app'},{NEXT_PUBLIC_API_URL:STAGING},{NEXT_PUBLIC_API_URL:'https://api-staging.mypkr.app.evil.test'}])
  assert.throws(()=>validateTarget({...branded,...bad}));
 console.log('PASS exact opt-in branded staging compatibility proof; existing production and publisher gates unchanged');
+
+const rehearsal={CI:'true',PKR_PRODUCTION_REHEARSAL:'1',PKR_CLOUDFLARE_BUILD:'1',NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE:'1',NEXT_PUBLIC_PKR_ENV:'production',NEXT_PUBLIC_API_URL:PRODUCTION,GITHUB_SHA:a};
+assert.deepEqual(createProof(rehearsal,()=>a),{schema:1,commit:a,environment:'production-rehearsal',api_origin:PRODUCTION});
+for(const patch of [{CI:undefined},{PKR_PRODUCTION_REHEARSAL:undefined},{PKR_PRODUCTION_REHEARSAL:'0'},{NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE:undefined},{NEXT_PUBLIC_API_URL:STAGING},{NEXT_PUBLIC_PKR_ENV:'staging'},{VERCEL_ENV:'production'},{PKR_BRANDED_STAGE_BUILD:'1'}])assert.throws(()=>validateTarget({...rehearsal,...patch}));
+console.log('PASS non-publishable production rehearsal proof and exact origin binding');
+
+const candidate={CI:'true',GITHUB_REPOSITORY:'jeemit1-art/pkr-reloaded',GITHUB_SHA:a,PKR_PRODUCTION_CANDIDATE:'1',PKR_CLOUDFLARE_BUILD:'1',NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE:'1',NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW:'1',NEXT_PUBLIC_PKR_ENV:'production',NEXT_PUBLIC_API_URL:PRODUCTION};
+assert.deepEqual(createProof(candidate,()=>a),{schema:1,commit:a,environment:'production',api_origin:PRODUCTION});
+for(const bad of [{CI:undefined},{GITHUB_REPOSITORY:'fictional/other'},{GITHUB_SHA:'main'},{PKR_PRODUCTION_CANDIDATE:undefined},{PKR_PRODUCTION_CANDIDATE:'0'},{PKR_PRODUCTION_REHEARSAL:'1'},{NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE:undefined},{NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW:undefined},{NEXT_PUBLIC_API_URL:STAGING},{PKR_BRANDED_STAGE_BUILD:'1'},{VERCEL_ENV:'production'},{CLOUDFLARE_API_TOKEN:'fixture'}])assert.throws(()=>validateTarget({...candidate,...bad}));
+console.log('PASS explicit credential-free production candidate identity; rehearsal and staging proofs remain separate');
