@@ -490,3 +490,9 @@ export const nativeLinkHistories=(room:string,from:Leader,to:Leader)=>raw<{ok:bo
 export const nativeUndoHistory=(room:string,from:string)=>raw<{ok:boolean;leaders:Leader[]}>('/events/'+encodeURIComponent(room)+'/players/merge/'+encodeURIComponent(from),{method:'DELETE',retry:false});
 export const nativeSetHistoryVisibility=(room:string,name:string,hidden:boolean)=>raw<{hidden_names:string[]}>('/events/'+encodeURIComponent(room)+'/historical-player-visibility',{method:'PUT',body:{name,hidden},retry:false});
 export const nativeRemoveMember=(room:string,member:string)=>raw<{ok:boolean}>('/events/'+encodeURIComponent(room)+'/members/'+encodeURIComponent(member),{method:'DELETE',retry:false});
+
+// Optional native club-expense desk; existing transport remains unchanged.
+export const getNativeExpenses=(room:string)=>raw<import('./native-club-experience-records').ClubExpenseList>(clubPath(room)+'/shared-expenses');
+export const proposeNativeExpense=(room:string,body:import('./native-club-experience-records').ExpenseProposal)=>raw<{ok:boolean;id:string}>(clubPath(room)+'/shared-expenses',{method:'POST',body,retry:false});
+export const respondNativeExpense=(room:string,id:string,status:'accepted'|'declined')=>raw<{ok:boolean;status:'accepted'|'declined'}>(clubPath(room)+'/shared-expenses/'+encodeURIComponent(id)+'/respond',{method:'PUT',body:{status},retry:false});
+export const cancelNativeExpense=(room:string,id:string)=>raw<{ok:boolean}>(clubPath(room)+'/shared-expenses/'+encodeURIComponent(id)+'/cancel',{method:'POST',retry:false});
