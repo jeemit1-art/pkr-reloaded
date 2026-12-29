@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,copyFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
-export function installDashboardHandoff(front,root){
- assert.equal(process.env.CI,'true');assert.equal(process.env.PKR_BRANDED_STAGE_BUILD,'1');
- assert.equal(process.env.NEXT_PUBLIC_PKR_ENV,'staging');assert.equal(process.env.NEXT_PUBLIC_API_URL,'https://api-staging.mypkr.app');
+export function installDashboardHandoff(front,root,profile='staging'){
+ assert.equal(process.env.CI,'true');
+ if(profile==='staging'){assert.equal(process.env.PKR_BRANDED_STAGE_BUILD,'1');assert.equal(process.env.NEXT_PUBLIC_PKR_ENV,'staging');assert.equal(process.env.NEXT_PUBLIC_API_URL,'https://api-staging.mypkr.app');assert(!process.env.NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE)}
+ else{assert.equal(profile,'production-rehearsal');assert.equal(process.env.PKR_PRODUCTION_REHEARSAL,'1');assert.equal(process.env.NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE,'1');assert.equal(process.env.NEXT_PUBLIC_PKR_ENV,'production');assert.equal(process.env.NEXT_PUBLIC_API_URL,'https://pkr-reloaded-worker.jeemit1.workers.dev');assert(!process.env.PKR_BRANDED_STAGE_BUILD)}
  assert(front.includes('/pkr-cloudflare-candidate.'));
  const module=join(front,'src/lib/pkr-staging-handoff.ts'),file=join(front,'src/app/dashboard/page.tsx');
  assert(!existsSync(module));
@@ -32,5 +33,5 @@ export function installDashboardHandoff(front,root){
  let reverted=patched;for(const [anchor,addition] of parts)reverted=reverted.replace(anchor+addition,()=>anchor);
  assert.equal(reverted,original,'Unexpected change to original dashboard');
  copyFileSync(join(root,'dashboard-handoff.ts'),module);writeFileSync(file,patched);
- console.log('PASS exact staging-only dashboard handoff; original auth, manifest and gameplay preserved');
+ console.log('PASS exact '+profile+' dashboard handoff; original auth, manifest and gameplay preserved');
 }

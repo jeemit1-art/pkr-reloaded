@@ -11,6 +11,12 @@ function validateTarget(env){
   const vercel=env.VERCEL_ENV||'';
   const label=env.NEXT_PUBLIC_PKR_ENV||'';
   const api=env.NEXT_PUBLIC_API_URL||'';
+  // Production compatibility rehearsal is not a publishable release proof.
+  if(env.PKR_PRODUCTION_REHEARSAL!==undefined){
+    if(env.PKR_PRODUCTION_REHEARSAL!=='1'||env.PKR_CLOUDFLARE_BUILD!=='1'||env.NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE!=='1'||env.PKR_BRANDED_STAGE_BUILD||vercel||label!=='production'||api!==PRODUCTION||env.CI!=='true')throw Error('Invalid credential-free production workspace rehearsal.');
+    return {environment:'production-rehearsal',api_origin:PRODUCTION};
+  }
+  if(env.NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE!==undefined)throw Error('Production workspace build is held outside the approved rehearsal.');
   // A branded compatibility build is intentionally non-publishable by the
   // existing legacy staging package validators. No production enablement.
   if(env.PKR_BRANDED_STAGE_BUILD!==undefined&&env.PKR_BRANDED_STAGE_BUILD!=='1')throw Error('Invalid branded staging marker.');

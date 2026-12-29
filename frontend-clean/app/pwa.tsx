@@ -3,9 +3,9 @@ import {useEffect,useRef,useState} from 'react';
 type InstallPrompt=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:'accepted'|'dismissed'}>};
 const workerPath='/pkr-clean-sw.js';
 const isClean=(r:ServiceWorkerRegistration)=>[r.active,r.waiting,r.installing].filter(Boolean).length>0&&[r.active,r.waiting,r.installing].every(w=>!w||new URL(w.scriptURL).origin===location.origin&&new URL(w.scriptURL).pathname===workerPath);
-import {sameOriginReview} from './review-scope';
+import {sameOriginReview,productionWorkspace} from './review-scope';
 export async function cleanWorker(register=false){
- if(sameOriginReview)throw Error('The same-origin staging review preserves the existing PKR installation and service worker. Use the current staging app for device registration.');
+ if(sameOriginReview)throw Error(productionWorkspace?'The existing PKR installation and service worker are preserved. Use the existing device controls.':'The same-origin staging review preserves the existing PKR installation and service worker. Use the current staging app for device registration.');
  if(!window.isSecureContext||!('serviceWorker'in navigator))throw Error('This browser does not support secure service workers.');
  const reg=await navigator.serviceWorker.getRegistration('/');
  if(reg&&!isClean(reg))throw Error('An existing PKR service worker owns this origin. It has not been replaced. Use the original installation or isolated review origin.');
