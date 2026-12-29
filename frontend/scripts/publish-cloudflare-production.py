@@ -30,7 +30,7 @@ CHECKS=frozenset(("protected_release_context","prior_receipt_identity","prior_re
     "routing_baseline","production_frontend_absent","live_vercel_proof","production_api_identity",
     "production_api_bindings","production_backup_receipt"))
 SAFE_CODES=frozenset(("MISSING_TOKEN","WRONG_PROJECT","AUTO_ASSIGNMENT_MISSING","AUTO_ASSIGNMENT_ENABLED",
-    "INVALID_PROVIDER_RESPONSE","ARTIFACT_BYTES_MISMATCH","ARTIFACT_DOWNLOAD_FAILED"))
+    "INVALID_PROVIDER_RESPONSE","ARTIFACT_BYTES_MISMATCH","ARTIFACT_DOWNLOAD_FAILED","CLI_NOT_READY"))
 class SafeStop(ValueError):
     def __init__(self,code):
         if code not in SAFE_CODES:raise ValueError("Unknown safe diagnostic code")
@@ -224,24 +224,30 @@ def require_prior_api(q,read=m.cloud):
     api=m.active(read,API);require(api==q["previous_api"],"Production API rollback identity changed");return api
 def verify_bindings(read=m.cloud):
     host.verify_bindings(m.result(read,m.SCRIPTS+"/"+API+"/settings")["bindings"])
+def diagnostic_dry_run(cli,project,env=None,run=m.cli_command):
+    env=os.environ if env is None else env
+    if env.get("PKR_DIAGNOSTIC_CLI_READY")!="1" or not cli.is_absolute() or not cli.is_file():
+        raise SafeStop("CLI_NOT_READY")
+    return run([str(cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
+
 def diagnose(a):
     # Never enter production context, M0 capture, a live deploy, a provider PUT,
     # an authenticated app operation or a database export. Run independent
     # checks even if one fails, reporting fixed safe codes only.
     q=phase("prior_receipt_identity",diagnostic_context,os.environ)
     token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
-    require(bool(token) and a.cli.is_absolute() and a.cli.is_file(),"Reviewed CLI and scoped read token required")
+    require(bool(token),"Scoped read token required")
     failed=[]
     def probe(label,action,*args):
         try:return True,phase(label,action,*args)
         except Exception:failed.append(label);return False,None
     probe("prior_receipt_approvals",review.validate_selected_review,os.environ,q["main"],q["tree"],q["stage"],int(time.time()))
-    probe("production_backup_receipt",m0.validate_receipt,json.loads(os.environ.get("PKR_M0_PRESERVATION_RECEIPT","{}")),q,int(time.time()))
+    probe("production_backup_receipt",lambda:m0.validate_receipt(json.loads(os.environ.get("PKR_M0_PRESERVATION_RECEIPT","{}")),q,int(time.time())))
     probe("vercel_project_hold",vercel_project_hold,os.environ.get("VERCEL_TOKEN"))
     probe("accepted_staging_ci",lambda:review.verify_ci(review.read_runs(q["stage"],token),q["stage"]))
     try:
         project,_=restore(q,token,a.workspace)
-        probe("frontend_dry_run",m.cli_command,[str(a.cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
+        probe("frontend_dry_run",diagnostic_dry_run,a.cli,project)
     except Exception:failed.append("artifact_restore")
     probe("stage_worker_versions",stage_versions,q,get_only)
     probe("stage_frontend_proof",stage_web,q)

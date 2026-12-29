@@ -328,9 +328,13 @@ jobs:
         with:
           node-version: '22'
       - name: Install reviewed CLI without credentials
+        id: diagnostic_cli
+        # Even a tool-install failure must not conceal the independent GET checks.
+        # Only diagnostics may continue here; the mutating job remains fail-closed.
+        continue-on-error: true
         run: |
           set -euo pipefail
-          tools="$RUNNER_TEMP/pkr-cloudflare-diagnostic-tools"
+          tools="$RUNNER_TEMP/pkr-cloudflare-candidate.production-candidate.diagnostic-tools"
           mkdir "$tools"
           git archive HEAD | tar -x -C "$tools"
           cd "$tools/frontend"
@@ -343,6 +347,7 @@ jobs:
           node -e 'if(require("./node_modules/cf/package.json").version!=="1.4.0")throw Error("Unreviewed CLI")'
       - name: Diagnose prior exact candidate and provider read-only checks
         env:
+          PKR_DIAGNOSTIC_CLI_READY: ${{ steps.diagnostic_cli.outcome == 'success' && '1' || '0' }}
           PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
           PKR_HOSTING_MIGRATION_EVIDENCE: ${{ secrets.PKR_HOSTING_MIGRATION_EVIDENCE }}
           PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
@@ -350,4 +355,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           PKR_RELEASE_READ_TOKEN: ${{ github.token }}
-        run: python3 frontend/scripts/publish-cloudflare-production.py diagnose --workspace "$RUNNER_TEMP/pkr-prod-diagnostic" --cli "$RUNNER_TEMP/pkr-cloudflare-diagnostic-tools/frontend/node_modules/.bin/cf"
+        run: python3 frontend/scripts/publish-cloudflare-production.py diagnose --workspace "$RUNNER_TEMP/pkr-prod-diagnostic" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.production-candidate.diagnostic-tools/frontend/node_modules/.bin/cf"

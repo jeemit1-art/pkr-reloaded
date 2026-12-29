@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import importlib.util,unittest,io,contextlib,urllib.error,json
+import importlib.util,unittest,io,contextlib,urllib.error,json,re,subprocess,tempfile,os
 from pathlib import Path
 s=importlib.util.spec_from_file_location("cutover",Path(__file__).with_name("publish-cloudflare-production.py"));p=importlib.util.module_from_spec(s);s.loader.exec_module(p)
 class Migration(unittest.TestCase):
@@ -59,6 +59,40 @@ class Migration(unittest.TestCase):
             {"GITHUB_REF_PROTECTED":"false"},{"GITHUB_REF":"refs/heads/other"},{"PKR_HOSTING_MIGRATION_ONLY":"0"},
             {"PKR_CLOUDFLARE_CUTOVER_RECEIPT":json.dumps({**q,"main":head})}):
             with self.assertRaises((ValueError,RuntimeError)):p.diagnostic_context({**env,**changes},git)
+    def test_diagnostic_workflow_cli_preparation(self):
+        # Exercise the real dependency guard with the actual install path and
+        # exported values from the workflow, not a separate hard-coded fixture.
+        root=Path(__file__).resolve().parents[2]
+        wf=(root/".github/workflows/deploy-cloudflare-production.yml").read_text()
+        diag=wf.split("\n  preflight-diagnostic:\n",1)[1]
+        install,probe=diag.split("      - name: Diagnose prior exact candidate and provider read-only checks",1)
+        directory=re.search(r'tools="\$RUNNER_TEMP/([^"]+)"',install).group(1)
+        exports=re.search(r'^          export (.+)$',install,re.M).group(1)
+        env=dict(x.split("=",1) for x in exports.split())
+        env.update(CI="true",GITHUB_REPOSITORY=p.pub.REPO,GITHUB_SHA="a"*40)
+        code="const guard=require(process.argv[1]);guard.verifyPreparation(JSON.parse(process.argv[2]),process.argv[3]);"
+        result=subprocess.run(["node","-e",code,str(root/"frontend/scripts/patch-cloudflare-dependencies.cjs"),
+            json.dumps(env),"/tmp/"+directory+"/frontend"],capture_output=True,text=True,timeout=15)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('--cli "$RUNNER_TEMP/'+directory+'/frontend/node_modules/.bin/cf"',probe)
+        self.assertIn("continue-on-error: true",install)
+        self.assertIn("steps.diagnostic_cli.outcome == 'success'",probe)
+        live=wf.split("\n  deploy-settlement-v2:\n",1)[1].split("\n  preflight-diagnostic:\n",1)[0]
+        self.assertNotIn("continue-on-error: true",live)
+    def test_diagnostic_cli_unavailable_is_safe(self):
+        calls=[]
+        def run(*args):calls.append(args)
+        with tempfile.TemporaryDirectory() as tmp:
+            cli=Path(tmp)/"cf";project=Path(tmp)
+            with self.assertRaises(p.SafeStop) as e:
+                p.diagnostic_dry_run(cli,project,{"PKR_DIAGNOSTIC_CLI_READY":"1"},run)
+            self.assertEqual(e.exception.code,"CLI_NOT_READY")
+            cli.touch()
+            with self.assertRaises(p.SafeStop):
+                p.diagnostic_dry_run(cli,project,{"PKR_DIAGNOSTIC_CLI_READY":"0"},run)
+            self.assertEqual(calls,[])
+            p.diagnostic_dry_run(cli,project,{"PKR_DIAGNOSTIC_CLI_READY":"1"},run)
+            self.assertEqual(calls,[([str(cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)])
     def test_routing(self):
         q=self.fixture();d={"staging.mypkr.app":{"id":"stage","service":p.m.TARGET,"zone_id":p.m.ZONE}}
         web={"id":"web","name":"mypkr.app","type":"A","content":"216.198.79.1","proxied":False}
