@@ -9,19 +9,20 @@ export type Entry={pool:Pool;player_id:string};
 export type BountyDecision={player_id:string;winner_id:string;evidence:string};
 export type HighHandDecision={winner_id:string|null;evidence:string};
 export type Decision={bounties:BountyDecision[];high_hand:HighHandDecision|null};
-export type Snapshot={settings:Settings;entries:Entry[];decision:Decision|null};
+export type Snapshot={settings:Settings;entries:Entry[];decision:Decision|null;settlement_ref:string|null};
 export type Player={id:string;name:string;seat:number|null;buy_ins:number;place:number|null;eliminated:boolean};
 export type Clock={revision:number;player_id:string|null;deadline_ms:number|null};
-export type View={event_id:string;game_id:string;member_id:string;host_id:string;game_status:string;tournament_status:string;revision:number;snapshot:Snapshot;players:Player[];clock:Clock;server_now_ms:number;results_verified:boolean};
+export type View={event_id:string;game_id:string;member_id:string;host_id:string;game_status:string;tournament_status:string;revision:number;snapshot:Snapshot;players:Player[];clock:Clock;server_now_ms:number;results_verified:boolean;settlement_ref:string|null};
 export type Command={kind:'settings';settings:Settings}|{kind:'enrolment';pool:Pool;player_id:string;enrolled:boolean}|{kind:'finalise';decision:Decision};
 export type ClockCommand={kind:'start';player_id:string}|{kind:'clear'};
 export type Award={pool:Pool;source_player_id:string|null;player_id:string;amount:number;evidence:string};
 export type Transfer={from:string;to:string;amount:number};
 export const emptySettings=():Settings=>({action_seconds:0,bounty_cents:0,last_longer_cents:0,high_hand_cents:0,routing:'peer'});
-export const emptySnapshot=():Snapshot=>({settings:emptySettings(),entries:[],decision:null});
+export const emptySnapshot=():Snapshot=>({settings:emptySettings(),entries:[],decision:null,settlement_ref:null});
 export const emptyClock=():Clock=>({revision:0,player_id:null,deadline_ms:null});
 const int=(x:unknown,min:number,max:number):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=min&&x<=max;
 const id=(x:unknown):x is string=>typeof x==='string'&&x.length>0&&x.length<=256&&!/[\u0000-\u001f]/.test(x);
+const hash=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const keys=(x:unknown,k:string)=>obj(x)&&Object.keys(x).sort().join(',')===k;
 const hasPool=(x:unknown):x is Pool=>typeof x==='string'&&(pools as readonly string[]).includes(x);
@@ -47,10 +48,11 @@ export function decisionOf(x:unknown):Decision{
  return {bounties:d.bounties.map(b=>({...b})),high_hand:h?{...h}:null};
 }
 export function snapshotOf(x:unknown):Snapshot{
- if(!keys(x,'decision,entries,settings'))return reject('Saved side-pool record is invalid.');
+ if(!keys(x,'decision,entries,settings,settlement_ref'))return reject('Saved side-pool record is invalid.');
  const v=x as Snapshot,s=settingsOf(v.settings);
  if(!Array.isArray(v.entries)||v.entries.length>45||v.entries.some(e=>!keys(e,'player_id,pool')||!id(e.player_id)||!hasPool(e.pool)||poolAmount(s,e.pool)===0)||new Set(v.entries.map(e=>e.pool+'\u0000'+e.player_id)).size!==v.entries.length||pools.some(p=>v.entries.filter(e=>e.pool===p).length>15))return reject('Saved opt-in records are invalid.');
- return {settings:s,entries:v.entries.map(e=>({...e})),decision:v.decision===null?null:decisionOf(v.decision)};
+ if(v.decision===null?v.settlement_ref!==null:!hash(v.settlement_ref))return reject('Finalised awards must identify the exact saved main settlement.');
+ return {settings:s,entries:v.entries.map(e=>({...e})),decision:v.decision===null?null:decisionOf(v.decision),settlement_ref:v.settlement_ref};
 }
 export function clockOf(x:unknown):Clock{
  if(!keys(x,'deadline_ms,player_id,revision'))return reject('Saved action clock is invalid.');
@@ -61,10 +63,10 @@ export function clockOf(x:unknown):Clock{
 export function viewOf(x:unknown,event:string,game:string,member:string):View{
  if(!obj(x))return reject('Advanced tournament records unavailable.');
  const v=x as View;
- if(v.event_id!==event||v.game_id!==game||v.member_id!==member||!id(v.host_id)||!['scheduled','lobby','active','completed','settled'].includes(v.game_status)||!id(v.tournament_status)||!int(v.revision,0,128)||!int(v.server_now_ms,1,Number.MAX_SAFE_INTEGER)||typeof v.results_verified!=='boolean'||!Array.isArray(v.players)||v.players.length>100||v.players.some(p=>!p||!id(p.id)||!id(p.name)||p.seat!==null&&!int(p.seat,1,15)||!int(p.buy_ins,0,1000000)||p.place!==null&&!int(p.place,1,15)||typeof p.eliminated!=='boolean')||new Set(v.players.map(p=>p.id)).size!==v.players.length)return reject('Advanced tournament identity or roster could not be verified.');
+ if(v.event_id!==event||v.game_id!==game||v.member_id!==member||!id(v.host_id)||!['scheduled','lobby','active','completed','settled'].includes(v.game_status)||!id(v.tournament_status)||!int(v.revision,0,128)||!int(v.server_now_ms,1,Number.MAX_SAFE_INTEGER)||typeof v.results_verified!=='boolean'||(v.results_verified?!hash(v.settlement_ref):v.settlement_ref!==null)||!Array.isArray(v.players)||v.players.length>100||v.players.some(p=>!p||!id(p.id)||!id(p.name)||p.seat!==null&&!int(p.seat,1,15)||!int(p.buy_ins,0,1000000)||p.place!==null&&!int(p.place,1,15)||typeof p.eliminated!=='boolean')||new Set(v.players.map(p=>p.id)).size!==v.players.length)return reject('Advanced tournament identity or roster could not be verified.');
  const snapshot=snapshotOf(v.snapshot),clock=clockOf(v.clock);
  if(v.revision===0&&(snapshot.entries.length||snapshot.decision||JSON.stringify(snapshot.settings)!==JSON.stringify(emptySettings())))return reject('Unexpected initial advanced record.');
- if(snapshot.decision){if(!v.results_verified)return reject('Saved side awards cannot be reconciled to verified results.');awardReview(snapshot,v.players);}
+ if(snapshot.decision){if(!v.results_verified||snapshot.settlement_ref!==v.settlement_ref)return reject('The main settlement changed after side awards were finalised. Prior awards are held for independent correction.');awardReview(snapshot,v.players);}
  return {...v,snapshot,clock};
 }
 export function commandOf(x:unknown):Command{
@@ -107,8 +109,8 @@ export function applyCommand(v:View,input:Command):Snapshot{
   const entries=a.enrolled?[...s.entries,{pool:a.pool,player_id:a.player_id}]:s.entries.filter(e=>e.pool!==a.pool||e.player_id!==a.player_id);
   return snapshotOf({...s,entries});
  }
- if(v.game_status!=='settled'||!v.results_verified||!s.entries.length)return reject('Finalise separate awards only after verified main tournament results are settled.');
- const result={...s,decision:a.decision};awardReview(result,v.players);return result;
+ if(v.game_status!=='settled'||!v.results_verified||!hash(v.settlement_ref)||!s.entries.length)return reject('Finalise separate awards only after verified main tournament results are settled.');
+ const result={...s,decision:a.decision,settlement_ref:v.settlement_ref};awardReview(result,v.players);return result;
 }
 export function awardReview(s:Snapshot,players:Player[]){
  const snapshot=snapshotOf(s),d=snapshot.decision;
