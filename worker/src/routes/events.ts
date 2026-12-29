@@ -1,4 +1,5 @@
 import {requiredRouteParam} from '../route-params';
+import {hostFeatureCapabilities} from '../host-feature-release';
 import { Hono } from 'hono';
 import { Env } from '../types';
 import { authMiddleware, optionalAuth, requireEventRole, generateId, getPlanStatus } from '../middleware';
@@ -125,7 +126,7 @@ events.get('/:id', authMiddleware, async (c) => {
     ORDER BY CASE em.role WHEN 'host' THEN 0 WHEN 'cohost' THEN 1 ELSE 2 END,em.joined_at
   `).bind(eventId).all();
   // Membership projection never contains email or mobile contact information.
-  return c.json({...clientSafeEvent(event),members:members.results});
+  return c.json({...clientSafeEvent(event),members:members.results,host_features:hostFeatureCapabilities(c.env)});
 });
 
 // Member-only, read-only room settlement ledger. Historical games may not

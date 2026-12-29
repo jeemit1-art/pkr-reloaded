@@ -1,4 +1,5 @@
 import type {Env} from './types';
+import {invitationConfigurationReady} from './host-feature-release';
 import {generateId} from './middleware';
 import {phoneLookup,randomToken,normalizeMobile,encryptPhone,maskMobile,decryptPhone} from './phone-security';
 import {sendPushToAccount,sendPushToModerators} from './push';
@@ -13,7 +14,7 @@ export const safeId=(x:unknown):x is string=>typeof x==='string'&&/^[a-zA-Z0-9_-
 export const openGame=(status:string|null)=>status==='scheduled'||status==='lobby';
 export const error=(message:string,code:string,status=400)=>({status,body:{error:message,code}});
 export async function invitationsReady(env:Env){
- if(env.PKR_INVITATIONS_V1!=='1'||env.PKR_RSVP_V2!=='1'||!env.PKR_CONTACT_KEY||env.PKR_CONTACT_KEY.length<32)return false;
+ if(!invitationConfigurationReady(env))return false;
  try{return (await env.DB.prepare('SELECT enabled FROM pkr_invitation_policy WHERE id=1').first<{enabled:number}>())?.enabled===1}catch{return false}
 }
 export const invitationSelect="SELECT i.*,e.name AS event_name,e.status AS event_status,g.status AS game_status,g.scheduled_at,(SELECT count(*) FROM pkr_invitation_claims c WHERE c.invitation_id=i.id AND c.status='accepted') AS accepted FROM pkr_invitations i JOIN events e ON e.id=i.event_id LEFT JOIN games g ON g.id=i.game_id";

@@ -1,6 +1,8 @@
 // worker/src/index.ts
 import { Hono } from 'hono';
 import { Env } from './types';
+import {hostFeatureCapabilities} from './host-feature-release';
+import {invitationsReady} from './invitation-system';
 import { corsHeaders } from './middleware';
 import auth    from './routes/auth';
 import events  from './routes/events';
@@ -89,6 +91,7 @@ app.get('/health', async (c) => {
   release:'settlement-v2-github-20261028',
   ...(/^[a-f0-9]{40}$/.test(c.env.PKR_RELEASE_COMMIT??'')?{release_commit:c.env.PKR_RELEASE_COMMIT}:{}),
   ...(c.env.PKR_ENV==='staging'&&/^[a-f0-9]{40}$/.test(c.env.PKR_RELEASE_COMMIT??'')?{staging_commit:c.env.PKR_RELEASE_COMMIT,offline_pilot:{revisions:c.env.PKR_INTEGRITY_REVISIONS==='1',stacks:c.env.PKR_INTEGRITY_STACKS==='1',hand_terms:c.env.PKR_HAND_TERMS_V1==='1',ante_terms:c.env.PKR_HAND_ANTE_V1==='1',stages:c.env.PKR_HAND_STAGE_V1==='1',guests:c.env.PKR_OFFLINE_GUESTS_V1==='1',late_policy:c.env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'}}:{}),
+  host_features:{...hostFeatureCapabilities(c.env),invitations:await invitationsReady(c.env)},
   features:{
     settlement_v2:c.env.PKR_SETTLEMENT_V2==='1',
     financial_actor_audit:c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1',

@@ -7,6 +7,7 @@ export interface Env {
   // Set only by the validated staging wrapper. Never enables production.
   PKR_STAGE_BRANDED_ORIGINS?: string;
   PKR_RELEASE_COMMIT?: string;
+  PKR_HOST_FEATURES_APPROVED_COMMIT?: string; // separate exact pre-game/private host feature approval
   PKR_COMMERCIAL_APPROVED_COMMIT?: string; // separately approved exact production release, not a deploy flag
   // Enable only after native OAuth migration and device acceptance.
   PKR_NATIVE_GOOGLE?: string;
