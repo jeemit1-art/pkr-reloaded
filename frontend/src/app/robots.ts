@@ -6,7 +6,7 @@ export default function robots():MetadataRoute.Robots {
   rules:[{
    userAgent:'*',
    allow:'/',
-   disallow:['/dashboard','/events/','/games/','/insights','/schedule','/invite/','/phone-invite/','/mobile-login']
+   disallow:['/dashboard','/events/','/games/','/insights','/schedule','/invite/','/phone-invite/','/mobile-login','/invitations/','/invited-games/','/payments','/results','/pkr-app/']
   }],
   sitemap:'https://mypkr.app/sitemap.xml',
   host:'https://mypkr.app'

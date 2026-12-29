@@ -1,0 +1,83 @@
+name: PKR exact production candidate (no deployment)
+on:
+  push:
+    branches: [development/pkr-production-release-engineering-20261229, release/pkr-store-beta-preflight-20261211]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: python3 frontend/scripts/package-production-candidate.py --self-test
+      - run: bash frontend/scripts/build-production-workspace-rehearsal.sh --candidate
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-production-candidate-package-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pkr-production-candidate-package
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-production-candidate-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pkr-production-candidate
+          retention-days: 7
+          if-no-files-found: ignore
+  independent-restore:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download exact attempt and verify original bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work="$RUNNER_TEMP/pkr-production-download"
+          mkdir "$work"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$work/metadata.json"
+          python3 - "$work" <<'PY'
+          import json,os,re,sys
+          from pathlib import Path
+          w=Path(sys.argv[1]);d=json.loads((w/"metadata.json").read_text());rows=d["artifacts"]
+          assert d["total_count"]==len(rows)<=100
+          name="pkr-production-candidate-package-"+os.environ["GITHUB_RUN_ATTEMPT"]
+          a,=[r for r in rows if r["name"]==name]
+          assert type(a["id"]) is int and a["expired"] is False and a["workflow_run"]["id"]==int(os.environ["GITHUB_RUN_ID"]) and a["workflow_run"]["head_sha"]==os.environ["GITHUB_SHA"]
+          assert a["workflow_run"]["repository_id"]==a["workflow_run"]["head_repository_id"]==1172349094
+          assert re.fullmatch(r"sha256:[a-f0-9]{64}",a["digest"]) and 0<a["size_in_bytes"]<211*1024*1024
+          (w/"id").write_text(str(a["id"]));(w/"expected").write_text(a["digest"][7:]+"  "+str(w/"package.zip")+"\n")
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(cat "$work/id")/zip" > "$work/package.zip"
+          sha256sum -c "$work/expected"
+          python3 - "$work" <<'PY'
+          import json,sys,zipfile,stat,shutil
+          from pathlib import Path
+          w=Path(sys.argv[1]);target=w/"package";target.mkdir()
+          expected={"manifest.json","production-build-output-v1.tar.gz"}|{"reports/"+n for n in ("dependency-audit.json","runtime-checks.txt","release-proof.json","workspace-proof.json","prebuilt-dry-run.txt","public-legal-checks.txt","brand-runtime-checks.txt")}
+          with zipfile.ZipFile(w/"package.zip") as z:
+              rows=z.infolist()
+              assert len(rows)==len(expected) and {r.filename for r in rows}==expected
+              assert sum(r.file_size for r in rows)<211*1024*1024
+              for r in rows:
+                  assert not r.is_dir() and stat.S_IFMT(r.external_attr>>16) in (0,stat.S_IFREG)
+                  path=target/r.filename;path.parent.mkdir(parents=True,exist_ok=True)
+                  with z.open(r) as source,path.open("xb") as out:shutil.copyfileobj(source,out,1024*1024)
+          PY
+          export PKR_SOURCE_TREE="$(git rev-parse HEAD^{tree})"
+          env -u GH_TOKEN python3 frontend/scripts/package-production-candidate.py verify "$work/package" "$work/restored"
