@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),{execFileSync}=require('node:child_process');
+const base='278adb8658e0776b62eddd4ad36b5567ca6dcd96',git=args=>execFileSync('git',args,{encoding:'utf8'});
+const allowed=['worker/src/index.ts','worker/src/types.ts','worker/src/tournament-advanced.ts','worker/src/tournament-advanced.test.ts','worker/src/routes/tournament-advanced.ts','worker/src/routes/tournament-advanced.test.ts','worker/migrations/20261229_tournament_advanced.sql','worker/scripts/check-staging-queries.py','worker/scripts/check-live-schema-parity.py','worker/scripts/test-tournament-advanced-migration.py','frontend/src/lib/api.ts'];
+const changed=git(['diff','--name-only',base,'HEAD','--','worker','frontend']).trim().split('\n').filter(Boolean);
+assert.deepEqual(changed.sort(),allowed.sort());
+const old=p=>git(['show',base+':'+p]),read=p=>fs.readFileSync(p,'utf8');
+assert.equal(read('worker/src/index.ts').replace("import tournamentAdvanced from './routes/tournament-advanced';\n",'').replace("app.route('/',        tournamentAdvanced);\n",''),old('worker/src/index.ts'));
+assert.equal(read('worker/src/types.ts').replace('  PKR_TOURNAMENT_ADVANCED_V1?: string;\n',''),old('worker/src/types.ts'));
+assert.equal(read('frontend/src/lib/api.ts').replace(/  tournamentAdvanced:\{\n[\s\S]*?\n  \},\n/,''),old('frontend/src/lib/api.ts'));
+const model=read('worker/src/tournament-advanced.ts');
+assert.equal(model,read('frontend-clean/app/tournament-advanced.ts'));assert.equal(model,read('native/src/tournament-advanced.ts'));
+const route=read('worker/src/routes/tournament-advanced.ts');
+assert(route.includes("e.PKR_ENV==='staging'&&e.PKR_TOURNAMENT_ADVANCED_V1==='1'"));
+assert(!/\b(?:INSERT(?: OR IGNORE)? INTO|UPDATE|DELETE FROM)\s+(?!pkr_tournament_(?:advanced_snapshots|action_clock)\b|SET\b)[a-z_]+/i.test(route));
+assert.equal(read('native/App.tsx').replace("import {NativeAdvancedTournamentTools} from './src/NativeAdvancedTournamentTools';\n",'').replace("<NativeAdvancedTournamentTools key={'advanced:'+scope} roomId={room.id} memberId={me.id} games={currentSnapshot.games} disabled={busy||loading||!!roomError}/>",''),old('native/App.tsx'));
+console.log('PASS independent optional host desk: exact original Worker routes, native active game, finance and schema configuration unchanged');

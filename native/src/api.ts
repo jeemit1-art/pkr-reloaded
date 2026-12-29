@@ -509,3 +509,8 @@ export const withdrawClubAnnouncement=(id:string,announcement:string)=>raw<{ok:b
 export const saveClubMeal=(id:string,game:string,choice:ClubMealChoice|null,expected:ClubMealChoice|null)=>raw<{ok:boolean;game_id:string;choice:ClubMealChoice|null}>(coordinationPath(id)+'/meals/'+encodeURIComponent(game),{method:'PUT',body:{choice,expected},retry:false});
 
 export const getTournamentCreateCapabilities=(id:string)=>raw<{event_id:string;version:number;atomic_configuration:boolean}>(clubPath(id)+'/tournament-create-capabilities');
+
+const advancedTournamentPath=(event:string,game:string)=>'/events/'+encodeURIComponent(event)+'/games/'+encodeURIComponent(game)+'/advanced-tournament';
+export const getAdvancedTournament=(event:string,game:string)=>raw<unknown>(advancedTournamentPath(event,game));
+export const writeAdvancedTournament=(event:string,game:string,expected_revision:number,command:unknown)=>raw<{ok:boolean;revision:number}>(advancedTournamentPath(event,game),{method:'PUT',body:{expected_revision,command},retry:false});
+export const writeAdvancedClock=(event:string,game:string,expected_revision:number,command:unknown)=>raw<{ok:boolean;clock:unknown}>(advancedTournamentPath(event,game)+'/clock',{method:'PUT',body:{expected_revision,command},retry:false});

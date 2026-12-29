@@ -1,7 +1,7 @@
 name: PKR branded staging compatibility (no deployment)
 on:
   push:
-    branches: [development/pkr-branded-staging-20261225, development/pkr-branded-stage-package-20261225, development/pkr-commercial-journey-stability-20261227, development/pkr-game-hub-record-drilldown-20261227, integration/pkr-ci-game-hub-20261227, development/pkr-clean-room-rebuild-20261228, development/pkr-reference-acceptance-20261228, development/pkr-acceptance-club-signout-20261229, development/pkr-club-experience-20261229, release/pkr-store-beta-preflight-20261211, development/pkr-onboarding-connection-20261229, development/pkr-dev-club-coordination-20261229, development/pkr-dev-tournament-create-20261229, development/pkr-dev-tournament-review-20261229]
+    branches: [development/pkr-branded-staging-20261225, development/pkr-branded-stage-package-20261225, development/pkr-commercial-journey-stability-20261227, development/pkr-game-hub-record-drilldown-20261227, integration/pkr-ci-game-hub-20261227, development/pkr-clean-room-rebuild-20261228, development/pkr-reference-acceptance-20261228, development/pkr-acceptance-club-signout-20261229, development/pkr-club-experience-20261229, release/pkr-store-beta-preflight-20261211, development/pkr-onboarding-connection-20261229, development/pkr-dev-club-coordination-20261229, development/pkr-dev-tournament-create-20261229, development/pkr-dev-tournament-review-20261229, development/pkr-dev-tournament-advanced-20261229]
 permissions:
   contents: read
 jobs:
@@ -29,6 +29,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           python3 scripts/test-club-coordination-migration.py
+          python3 scripts/test-tournament-advanced-migration.py
           python3 scripts/check-staging-queries.py
           python3 scripts/check-live-schema-parity.py
           npm run typecheck
