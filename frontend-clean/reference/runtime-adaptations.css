@@ -168,3 +168,20 @@ html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparen
 .account-profile-card .session-signout{margin-inline-start:auto;flex:none;min-height:44px}
 .session-signout-dialog .btn{min-height:44px}
 @media(max-width:820px){.club-switch-dialog,.session-signout-dialog{margin:auto auto max(8px,env(safe-area-inset-bottom));width:calc(100% - 16px);max-height:calc(100dvh - 20px)}}
+
+/* Optional club tools: keep original navigation and approved core screens. */
+.experience-dialog{margin:auto;width:min(calc(100% - 24px),760px);max-height:calc(100dvh - 24px);overflow:auto;color:var(--ink)}
+.experience-dialog::backdrop{background:#050a14aa;backdrop-filter:blur(4px)}
+.experience-dialog .dialog-body{display:grid;gap:14px;min-width:0}
+.experience-dialog .panel{min-width:0;overflow-wrap:anywhere}
+.experience-dialog .row{min-width:0;text-align:left}
+.experience-dialog .actions{flex-wrap:wrap}
+.experience-dialog .btn{min-height:44px}
+.experience-dialog .copy{min-width:0;overflow-wrap:anywhere}
+.experience-dialog .field{max-width:none}
+.club-experience-links .tool{min-height:84px;text-align:left}
+.companion-display{display:grid;gap:16px;align-content:center;text-align:center;min-height:290px;border:1px solid var(--line);border-radius:15px;padding:24px;background:var(--raised)}
+.companion-display h2{font-size:clamp(30px,6vw,56px);line-height:1.1}
+.companion-display p{font-size:clamp(16px,3vw,24px)}
+.companion-display .pill{justify-self:center}
+@media(max-width:820px){.experience-dialog{width:calc(100% - 16px);margin:auto auto max(8px,env(safe-area-inset-bottom))}.experience-dialog .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.experience-dialog .row{flex-wrap:wrap}.experience-dialog input:not([type=checkbox]),.experience-dialog select{font-size:16px}}

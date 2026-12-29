@@ -47,3 +47,10 @@ assert(account.includes('async function signOutCurrentAccount')&&account.include
 assert(account.includes('if(!sameOriginReview)await releaseReviewPushBeforeLogout(memberId)'));
 assert(fs.readFileSync(path.join(root,'app/reference-pages.tsx'),'utf8').includes('<SessionSignOut memberId={user.id}/>'));
 console.log('PASS single club chooser and visible verified session sign-out');
+
+const experience=fs.readFileSync(path.join(root,'app/club-experience.tsx'),'utf8');
+assert(workspace.includes('<ExperienceDialog key={user.id+')&&workspace.includes('...(tab===\'History\'?['));
+assert(experience.includes('await access(scope,review.manager)')&&experience.includes('if(!check(after))'));
+assert(experience.includes('personalLedger(room.id,memberId')&&experience.includes('after.id!==memberId'));
+assert(experience.includes('No gameplay controls, financial amounts, player names, guest links or public access'));
+console.log('PASS club planning, account-scoped summaries and read-only companion boundary');
