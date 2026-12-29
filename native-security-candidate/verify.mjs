@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {sha256,verifyReviewedLock} from '../native/scripts/verify-reviewed-lock.mjs';
+const dir=process.env.RUNNER_TEMP+'/pkr-native-security-candidate',proof=JSON.parse(readFileSync(dir+'/candidate-evidence.json','utf8')),delta=JSON.parse(readFileSync(dir+'/lock-delta.json','utf8')),bytes=readFileSync('native/package-lock.json'),pkg=JSON.parse(readFileSync('native/package.json','utf8'));
+verifyReviewedLock(pkg,bytes,proof);
+const base=JSON.parse(execFileSync('git',['show','HEAD:native/package-lock.json'],{encoding:'utf8'})),next=JSON.parse(bytes);
+assert.deepEqual(next.packages[delta.path],delta.replacement);next.packages[delta.path]=delta.previous;assert.deepEqual(next,base);
+assert.equal(JSON.parse(readFileSync('native/node_modules/node-forge/package.json','utf8')).version,'1.5.0');
+assert.equal(sha256(bytes),delta.candidateLockSha256);
+assert.equal(readFileSync('native/package.json','utf8'),readFileSync(dir+'/package.json','utf8'));
+console.log('PASS installed exact one-package candidate, native direct dependencies and lock integrity retained');
