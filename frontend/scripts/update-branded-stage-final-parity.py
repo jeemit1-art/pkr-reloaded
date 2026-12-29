@@ -23,18 +23,29 @@ checkpoint=c.checkpoint
 FILE=".github/pkr-branded-final-parity-update.json"
 WORKFLOW=".github/workflows/branded-final-parity-update.yml"
 OPERATION="existing_branded_staging_final_parity_pair"
+CONTROLS_OPERATION="existing_branded_staging_review_controls_pair"
+CONTROLS_BASE="1ba7ddcf4082f3eb20bb098dee02f0fac8bf953d"
+CONTROLS_PATHS={"worker/scripts/check-launch-readiness.py","worker/scripts/test-launch-readiness.py","frontend/scripts/update-branded-stage-final-parity.py","frontend/tests/branded-final-parity-update.py",".github/workflows/branded-final-parity-update.yml",".github/workflows/production-cutover-regression.yml","docs/PKR_FINAL_LAUNCH_RUNBOOK.md",".github/pkr-branded-final-parity-update.json"}
 API_PATHS={"worker/src/host-feature-release.test.ts","worker/src/host-feature-release.ts","worker/src/index.ts","worker/src/invitation-system.ts","worker/src/routes/club-coordination.test.ts","worker/src/routes/club-coordination.ts","worker/src/routes/events.ts","worker/src/routes/game-create-repeat.test.ts","worker/src/routes/games.ts","worker/src/routes/tournament-advanced.test.ts","worker/src/routes/tournament-advanced.ts","worker/src/types.ts"}
 REQUIRED_FLAGS=("PKR_TOURNAMENT_ADVANCED_V1","PKR_CLUB_COORDINATION_V1","PKR_INVITATIONS_V1","PKR_RSVP_V2","PKR_TOURNAMENT_LATE_POLICY_V1","PKR_FINANCIAL_ACTOR_AUDIT")
 SCHEMA_OBJECTS={"pkr_invitation_policy":"table","pkr_invitations":"table","idx_pkr_invites_club":"index","idx_pkr_invites_game":"index","pkr_invitation_claims":"table","idx_pkr_claims_user":"index","pkr_game_invite_access":"table","pkr_invitation_activity":"table","idx_pkr_invite_activity":"index","pkr_invitation_phone_accounts":"table","pkr_invitation_phone_claims":"table","pkr_phone_request_guard":"trigger","pkr_phone_decision_guard":"trigger","pkr_phone_cleanup":"trigger","pkr_phone_complete":"trigger","pkr_invite_scope_insert":"trigger","pkr_invite_claim_insert":"trigger","pkr_invite_claim_decision":"trigger","pkr_invite_grant_insert":"trigger","pkr_invite_grant_update":"trigger","pkr_invite_member_removed":"trigger","pkr_invite_capacity_rsvp_insert":"trigger","pkr_invite_capacity_rsvp_update":"trigger","pkr_invite_capacity_host_insert":"trigger","pkr_invite_seat_identity_insert":"trigger","pkr_invite_seat_identity_update":"trigger","pkr_invite_match_identity":"trigger","pkr_tournament_advanced_snapshots":"table","idx_pkr_advanced_event":"index","trg_pkr_advanced_immutable":"trigger","pkr_tournament_action_clock":"table","trg_pkr_advanced_scope":"trigger","trg_pkr_action_clock_scope_insert":"trigger","trg_pkr_action_clock_scope_update":"trigger","tournament_state":"table","tournament_levels":"table","tournament_registration_policy":"table","trg_pkr_registration_policy_insert":"trigger","trg_pkr_registration_policy_update":"trigger","pkr_club_announcements":"table","pkr_club_meal_choices":"table"}
 
 def validate_request(q,parent):
-    require(isinstance(q,dict) and q.get("operation")==OPERATION and q.get("allow_api_publish") is True
+    require(isinstance(q,dict) and q.get("operation") in (OPERATION,CONTROLS_OPERATION) and q.get("allow_api_publish") is True
             and q.get("allow_database_migration") is False,"Exact isolated tournament pair required; migrations forbidden")
     old={k:v for k,v in q.items() if k!="allow_database_migration"}
     old.update(operation="update_existing_branded_frontend_only",allow_api_publish=False)
     u.validate_request(old,parent)
     require(q["previous_api"]["sha"]==q["previous_frontend"]["sha"],"Existing coordinated pair must be verified")
+    if q["operation"]==CONTROLS_OPERATION:
+        require(q["previous_api"]["sha"]==CONTROLS_BASE,"Review-control refresh must use the exact accepted runtime baseline")
     return q
+
+def verify_source_scope(q,changes,all_changes=None):
+    if q["operation"]==OPERATION:
+        require(changes==API_PATHS,"Unexpected API runtime, migration, configuration or dependency changes")
+    else:
+        require(not changes and all_changes==CONTROLS_PATHS,"Review-control refresh may change only the reviewed release-control files; application runtime must be identical")
 
 def context(env,git=pub.git,read=pub.read_request_json):
     sha=env.get("GITHUB_SHA","")
@@ -52,7 +63,8 @@ def context(env,git=pub.git,read=pub.read_request_json):
             and all(event.get(k) is False for k in ("forced","created","deleted")),"Stale or unapproved protected request")
     q=validate_request(read(ROOT/FILE),parent)
     changes=set(git("diff","--name-only",q["previous_api"]["sha"],sha,"--","worker/src","worker/migrations","worker/package.json","worker/package-lock.json","worker/wrangler.staging.toml","worker/wrangler.toml").splitlines())
-    require(changes==API_PATHS,"Unexpected API runtime, migration, configuration or dependency changes")
+    all_changes=set(git("diff","--name-only",q["previous_api"]["sha"],sha).splitlines()) if q["operation"]==CONTROLS_OPERATION else None
+    verify_source_scope(q,changes,all_changes)
     tree=git("rev-parse","HEAD^{tree}")
     require(pub.SHA.fullmatch(tree),"Invalid exact candidate tree")
     return {"sha":sha,"tree":tree},q
@@ -95,11 +107,18 @@ def verify_capabilities(sha,read=pub.diag.read_public_json):
             if attempt==23:raise
             time.sleep(5)
 
+def verify_remediated_secret_types():
+    bindings=m.result(m.cloud,m.SCRIPTS+"/"+m.API+"/settings")["bindings"]
+    backend.verify_secret_bindings(bindings)
+    for key in ("GOOGLE_CLIENT_SECRET","JWT_SECRET","PKR_CONTACT_KEY"):
+        require([b.get("type") for b in bindings if b.get("name")==key]==["secret_text"],"Remediated staging secret type changed")
+
 def publish(identity,q,project,output,work,cli,token):
     require(os.environ.get("PKR_STAGE_FRONTEND_RELEASE_ENABLED")=="1" and cli.is_absolute() and cli.is_file(),
             "Protected staging release and reviewed CLI required")
     sha=identity["sha"];old=m.baseline_ids(q["previous_frontend"])
     m.current(sha,token);u.inventory(q,old);u.api_baseline(q)
+    if q["operation"]==CONTROLS_OPERATION:verify_remediated_secret_types()
     before=r.plain_bindings();cfg,expected=worker_config(sha,before)
     backend.schema();backend.health(q["previous_api"]["sha"]);r.policy(1)
     baseline=checkpoint("existing_schema",schema_inventory)
@@ -123,6 +142,7 @@ def publish(identity,q,project,output,work,cli,token):
         new_api=m.active(m.cloud,m.API)
         require(new_api!=m.baseline_ids(q["previous_api"]) and r.plain_bindings()==expected,"New API and exact variables not verified")
         backend.settings();backend.schema();checkpoint("host_capabilities",verify_capabilities,sha);backend.health(sha);r.policy(1)
+        if q["operation"]==CONTROLS_OPERATION:verify_remediated_secret_types()
         require(schema_inventory()==baseline,"Existing staging schema changed")
         current={**q,"previous_api":{"sha":sha,**new_api}}
         u.inventory(current,old)
@@ -140,6 +160,7 @@ def publish(identity,q,project,output,work,cli,token):
         require(r.plain_bindings()==expected and schema_inventory()==baseline,"Staging variables or schema changed")
         r.policy(1);backend.verify_cloudflare_frontend(q["legacy_frontend"]["sha"])
         checkpoint("final_capabilities",verify_capabilities,sha)
+        if q["operation"]==CONTROLS_OPERATION:verify_remediated_secret_types()
         evidence.update(state="public_staging_verified",hostedRuntimeAccepted=True,hostFeaturesVerified=True);m.save(ep,evidence)
         print("PASS protected tournament staging publication; authenticated host and device acceptance still required.",flush=True)
     finally:

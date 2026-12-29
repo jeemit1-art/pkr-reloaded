@@ -47,4 +47,22 @@ new={**rows[0],"id":100,"run_number":100,"status":"in_progress","conclusion":Non
 reject(lambda:m.verify_ci(inventory([*rows,new]),b))
 new.update(status="completed",conclusion="success")
 assert m.verify_ci(inventory([*rows,new]),b)[rows[0]["path"]]==100
-print("PASS CL10 exact tree, expiring private acceptance, latest ten required CI results and disabled commercial activation")
+migration=deepcopy(review)
+migration.update(scope=m.WEB_MIGRATION_SCOPE,post_cutover={"owner_authorised":True,"host_sign_in_confirmed":True,"checks":list(m.DEFERRED_CHECKS),"deadline":now+7200,"hold_on_failure":True,"reference":"fictional-owner-plan"})
+for key,status in m.DEFERRED_REVIEWS.items():migration["reviews"][key]["status"]=status
+assert m.validate_review(migration,b,t,now)
+assert len(m.check({**env,"PKR_COMMERCIAL_RELEASE_EVIDENCE":json.dumps(migration)},git,lambda _:inventory(rows),now))==10
+for key in m.REVIEW_ITEMS:
+    bad=deepcopy(migration);bad["reviews"][key]["status"]="pending"
+    reject(lambda:m.validate_review(bad,b,t,now))
+    if key not in m.DEFERRED_REVIEWS:
+        bad=deepcopy(migration);bad["reviews"][key]["status"]="deferred_until_after_cutover"
+        reject(lambda:m.validate_review(bad,b,t,now))
+for key,value in [("owner_authorised",False),("host_sign_in_confirmed",False),("hold_on_failure",False),("checks",[]),("checks",[*m.DEFERRED_CHECKS,"restore_and_financial_integrity"]),("deadline",now),("deadline",now+3*86400),("reference","")]:
+    bad=deepcopy(migration);bad["post_cutover"][key]=value
+    reject(lambda:m.validate_review(bad,b,t,now))
+for change in ({"scope":"coordinated_web_rollout_only"},{"new_checkout_enabled":True},{"native_distribution_approved":True},{"expires_at":now+25*3600}):
+    reject(lambda:m.validate_review({**migration,**change},b,t,now))
+reject(lambda:m.validate_review({**review,"post_cutover":migration["post_cutover"]},b,t,now))
+reject(lambda:m.validate_review({k:v for k,v in migration.items() if k!="post_cutover"},b,t,now))
+print("PASS CL10 exact tree, narrow owner-directed post-cutover checks, non-deferred reviews, expiring private acceptance, latest ten required CI results and disabled commercial activation")

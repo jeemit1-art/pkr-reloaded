@@ -1,7 +1,7 @@
 name: PKR protected final staging parity update
 on:
   push:
-    branches: [release/pkr-store-beta-preflight-20261211, development/pkr-production-release-engineering-20261229, 'release-request/pkr-final-parity-staging-20261229*']
+    branches: [release/pkr-store-beta-preflight-20261211, development/pkr-production-release-engineering-20261229, development/pkr-web-cutover-acceptance-20261229, 'release-request/pkr-final-parity-staging-20261229*']
     paths: ['.github/pkr-branded-final-parity-update.json', 'frontend/scripts/update-branded-stage-final-parity.py', 'frontend/tests/branded-final-parity-update.py', '.github/workflows/branded-final-parity-update.yml']
 permissions:
   contents: read
