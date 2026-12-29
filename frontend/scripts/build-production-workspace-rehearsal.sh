@@ -18,6 +18,8 @@ git archive HEAD | tar -x -C "$work"
 cd "$work/frontend"
 test ! -f .env && test ! -f .env.local && test ! -f .env.production && test ! -f .env.production.local
 export PKR_CLOUDFLARE_BUILD=1 PKR_PRODUCTION_REHEARSAL=1 NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE=1 NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW=1 NEXT_PUBLIC_PKR_ENV=production NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker.jeemit1.workers.dev NEXT_PUBLIC_PKR_CLUB_PLANNING_V1=1 NEXT_PUBLIC_PKR_CLUB_EXTRAS_V1=1 NEXT_PUBLIC_PKR_FREE_FIRST_GAME_V1=1 NEXT_TELEMETRY_DISABLED=1
+node tests/cloudflare-build-config.cjs
+node tests/release-proof.cjs
 node scripts/patch-cloudflare-dependencies.cjs
 rm -f package-lock.json
 python3 scripts/restore-cloudflare-reviewed-lock.py
@@ -27,6 +29,7 @@ npm audit --audit-level=high --json > "$out/dependency-audit.json"
 node -e 'const fs=require("node:fs"),c=require("./scripts/cloudflare-build-config.cjs"),config=require("./cloudflare/public-build-config.json");const template=fs.readFileSync("cloudflare/worker-config.ts.template","utf8");fs.writeFileSync("cloudflare.config.ts",c.renderWorker(template,config,"production").replace("pkr-reloaded-frontend","pkr-reloaded-frontend-production-rehearsal"))'
 npm run prebuild
 node ../frontend-clean/production/build.mjs
+node scripts/generate-app-version.cjs
 npm run build:vinext 2>&1 | tee "$out/build-log.txt"
 npm install --prefix "$work/browser-tools" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
 export NODE_PATH="$work/browser-tools/node_modules"

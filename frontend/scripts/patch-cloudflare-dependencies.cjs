@@ -51,6 +51,15 @@ function checkLock(pkg,lock,review=policy){
  for(const name of Object.keys(review.requiredPatchedVersions))assert(seen.has(name),'Missing expected audited package '+name);
  return {packages:Object.keys(lock.packages).length-1,patches:[...seen].sort()};
 }
+function verifyPreparation(env,cwd){
+ const proof=require('./release-proof.cjs').validateTarget(env);
+ assert.equal(env.PKR_CLOUDFLARE_BUILD,'1');
+ if(proof.environment==='production-rehearsal'){
+  assert.equal(env.CI,'true');assert(cwd.includes('/pkr-cloudflare-candidate.production-rehearsal.'));
+  assert(!env.CLOUDFLARE_API_TOKEN&&!env.CLOUDFLARE_API_KEY&&!env.VERCEL_TOKEN&&!env.STRIPE_SECRET_KEY&&!env.JWT_SECRET&&!env.GOOGLE_CLIENT_SECRET,'Credential-free production rehearsal required');
+ }else{assert.equal(proof.environment,'staging');assert(cwd.includes('/pkr-cloudflare-candidate.'));assert(!cwd.includes('/pkr-cloudflare-candidate.production-rehearsal.'))}
+ return proof;
+}
 function esmNextConfig(source){
  assert.equal(source.split("require('./scripts/release-proof.cjs').validateTarget(process.env);").length,2);
  assert.equal(source.split('module.exports = {').length,2);
@@ -58,12 +67,10 @@ function esmNextConfig(source){
  // inline staging-only invariant rather than importing a CommonJS script.
  // The existing full release-proof validator also runs in prebuild.
  return source.replace("require('./scripts/release-proof.cjs').validateTarget(process.env);",
-  "if(process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='staging'||process.env.VERCEL_ENV|| (process.env.PKR_BRANDED_STAGE_BUILD==='1'?process.env.NEXT_PUBLIC_API_URL!=='https://api-staging.mypkr.app':process.env.PKR_BRANDED_STAGE_BUILD!==undefined||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker-staging.jeemit1.workers.dev'))throw Error('Invalid isolated Cloudflare build configuration');").replace('module.exports = {','export default {');
+  "if(process.env.PKR_PRODUCTION_REHEARSAL!==undefined){if(process.env.PKR_PRODUCTION_REHEARSAL!=='1'||process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE!=='1'||process.env.PKR_BRANDED_STAGE_BUILD||process.env.VERCEL_ENV||process.env.NEXT_PUBLIC_PKR_ENV!=='production'||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker.jeemit1.workers.dev'||process.env.CI!=='true')throw Error('Invalid isolated production rehearsal configuration');}else{if(process.env.PKR_CLOUDFLARE_BUILD!=='1'||process.env.NEXT_PUBLIC_PKR_ENV!=='staging'||process.env.VERCEL_ENV|| (process.env.PKR_BRANDED_STAGE_BUILD==='1'?process.env.NEXT_PUBLIC_API_URL!=='https://api-staging.mypkr.app':process.env.PKR_BRANDED_STAGE_BUILD!==undefined||process.env.NEXT_PUBLIC_API_URL!=='https://pkr-reloaded-worker-staging.jeemit1.workers.dev'))throw Error('Invalid isolated Cloudflare build configuration');if(process.env.NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE!==undefined)throw Error('Unexpected production workspace marker');}").replace('module.exports = {','export default {');
 }
 if(require.main===module){
- assert.equal(process.env.PKR_CLOUDFLARE_BUILD,'1');
- assert.equal(process.env.NEXT_PUBLIC_PKR_ENV,'staging');
- assert(process.cwd().includes('/pkr-cloudflare-candidate.'),'Must run in temporary compatibility checkout');
+ verifyPreparation(process.env,process.cwd());
  const p=JSON.parse(fs.readFileSync('package.json','utf8'));
  if(process.argv[2]==='verify'){
   const result=checkLock(p,JSON.parse(fs.readFileSync('package-lock.json','utf8')));
@@ -77,4 +84,4 @@ if(require.main===module){
   fs.copyFileSync('cloudflare/vite.config.ts.template','vite.config.ts',fs.constants.COPYFILE_EXCL);
  }
 }
-module.exports={apply,checkLock,esmNextConfig};
+module.exports={apply,checkLock,esmNextConfig,verifyPreparation};

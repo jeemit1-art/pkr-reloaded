@@ -61,3 +61,13 @@ for(const bad of [{PKR_BRANDED_STAGE_BUILD:undefined},{NEXT_PUBLIC_API_URL:targe
 assert.throws(()=>stageEnvironment(config,{PKR_BRANDED_STAGE_BUILD:'1'}));
 assert.throws(()=>stageEnvironment(config,{NEXT_PUBLIC_API_URL:targets.production.api},true));
 console.log('PASS opt-in branded staging build configuration; legacy profile and production remain isolated');
+
+const {verifyPreparation}=require('../scripts/patch-cloudflare-dependencies.cjs');
+const rehearsal={CI:'true',PKR_CLOUDFLARE_BUILD:'1',PKR_PRODUCTION_REHEARSAL:'1',NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE:'1',NEXT_PUBLIC_PKR_ENV:'production',NEXT_PUBLIC_API_URL:targets.production.api};
+const candidate='/tmp/pkr-cloudflare-candidate.production-rehearsal.fixture/frontend';
+assert.equal(verifyPreparation(rehearsal,candidate).environment,'production-rehearsal');
+assert.equal(verifyPreparation(env,'/tmp/pkr-cloudflare-candidate.fixture/frontend').environment,'staging');
+vm.runInNewContext(configCheck,{process:{env:rehearsal}});
+for(const p of [{CI:undefined},{PKR_PRODUCTION_REHEARSAL:undefined},{PKR_PRODUCTION_REHEARSAL:'0'},{NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE:undefined},{NEXT_PUBLIC_PKR_ENV:'staging'},{NEXT_PUBLIC_API_URL:targets.staging.api},{PKR_BRANDED_STAGE_BUILD:'1'},{VERCEL_ENV:'production'}]){assert.throws(()=>verifyPreparation({...rehearsal,...p},candidate));assert.throws(()=>vm.runInNewContext(configCheck,{process:{env:{...rehearsal,...p}}}));}
+assert.throws(()=>verifyPreparation({...rehearsal,CLOUDFLARE_API_TOKEN:'synthetic'},candidate));assert.throws(()=>verifyPreparation(rehearsal,'/tmp/pkr-cloudflare-candidate.fixture/frontend'));assert.throws(()=>verifyPreparation(env,candidate));
+console.log('PASS explicitly marked production rehearsal dependency preparation and strict staging isolation');
