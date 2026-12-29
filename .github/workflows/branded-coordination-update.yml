@@ -9,10 +9,20 @@ jobs:
   regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      request: ${{ steps.scope.outputs.request }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        run: |
+          if git diff --name-only HEAD^ HEAD | grep -Fxq '.github/pkr-branded-coordination-update.json'; then
+            echo 'request=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'request=false' >> "$GITHUB_OUTPUT"
+          fi
       - run: |
           python3 frontend/tests/branded-coordination-update.py
           python3 worker/scripts/test-club-coordination-migration.py
@@ -20,7 +30,7 @@ jobs:
           python3 worker/scripts/check-live-schema-parity.py
   prepare:
     needs: [regression]
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && github.event_name == 'push'
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && github.event_name == 'push' && needs.regression.outputs.request == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     permissions:

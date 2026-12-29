@@ -62,9 +62,9 @@ class CoordinationRelease(unittest.TestCase):
         db.execute("INSERT INTO games(id,event_id,scheduled_at) VALUES('g','e',2000000000)")
         expected,columns,records=p.rehearse(db)
         p.verify_post_migration(db,expected,columns,records)
-        with self.assertRaises(RuntimeError):p.rehearse(db)
+        with self.assertRaisesRegex(ValueError,"Coordination migration already present"):p.rehearse(db)
         db.execute("UPDATE events SET name='Changed' WHERE id='e'")
-        with self.assertRaises(RuntimeError):p.verify_post_migration(db,expected,columns,records)
+        with self.assertRaisesRegex(RuntimeError,"Private restore rehearsal changed original records: events"):p.verify_post_migration(db,expected,columns,records)
         db.close()
     def test_config_preserves_current_flags(self):
         raw=(ROOT/"worker/wrangler.staging.toml").read_text()
