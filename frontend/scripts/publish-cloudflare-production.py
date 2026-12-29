@@ -28,9 +28,12 @@ CHECKS=frozenset(("protected_release_context","prior_receipt_identity","prior_re
     "artifact_unpack","artifact_restore","frontend_dry_run","stage_worker_versions",
     "stage_frontend_proof","stage_api_health","current_release_identity","routing_inventory",
     "routing_baseline","production_frontend_absent","live_vercel_proof","production_api_identity",
-    "production_api_bindings","production_backup_receipt"))
+    "production_api_bindings","production_backup_receipt","production_backup_checkpoint",
+    "routing_zone","routing_domains","routing_routes","routing_dns","live_vercel_alias",
+    "live_vercel_deployment","live_legacy_home"))
 SAFE_CODES=frozenset(("MISSING_TOKEN","WRONG_PROJECT","AUTO_ASSIGNMENT_MISSING","AUTO_ASSIGNMENT_ENABLED",
-    "INVALID_PROVIDER_RESPONSE","ARTIFACT_BYTES_MISMATCH","ARTIFACT_DOWNLOAD_FAILED","CLI_NOT_READY"))
+    "INVALID_PROVIDER_RESPONSE","ARTIFACT_BYTES_MISMATCH","ARTIFACT_DOWNLOAD_FAILED","CLI_NOT_READY",
+    "BACKUP_CHECKPOINT_CHANGED","INVALID_PUBLIC_RESPONSE"))
 class SafeStop(ValueError):
     def __init__(self,code):
         if code not in SAFE_CODES:raise ValueError("Unknown safe diagnostic code")
@@ -38,7 +41,8 @@ class SafeStop(ValueError):
         self.code=code
 def failure_code(exc):
     if isinstance(exc,SafeStop):return exc.code
-    status=exc.code if isinstance(exc,urllib.error.HTTPError) else exc.status if isinstance(exc,pub.diag.ReadFailure) else None
+    # The stage publisher loads its diagnostics via a different module identity.
+    status=exc.code if isinstance(exc,urllib.error.HTTPError) else exc.status if isinstance(exc,(pub.diag.ReadFailure,m.backend.ReadFailure)) else None
     if type(status) is int and 100<=status<=599:return "HTTP_"+str(status)
     if isinstance(exc,(TimeoutError,subprocess.TimeoutExpired)):return "TIMEOUT"
     if isinstance(exc,subprocess.CalledProcessError):return "COMMAND_FAILED"
@@ -139,25 +143,95 @@ def restore(q,token,work):
     output=work/"project/.cloudflare/output/v1"
     manifest=phase("artifact_restore",p.verify,package,output,{"sourceSha":q["main"],"sourceTree":q["tree"],"sourceRef":"refs/heads/main","runId":q["run"],"runAttempt":q["attempt"]})
     return output.parents[2],manifest["archiveSha256"]
-def public(origin,path):
-    require(origin in (LIVE,HOSTED,"https://staging.mypkr.app","https://api-staging.mypkr.app",p.API,health.STAGING.removesuffix("/health")) and path in ("/health","/release-proof.json","/pkr-app/workspace-proof.json"),"Unapproved public origin")
-    try:
-        req=urllib.request.Request(origin+path,headers={"Cache-Control":"no-cache"})
-        with urllib.request.build_opener(pub.NoRedirect()).open(req,timeout=20) as r:
-            body=r.read(1024*1024+1);require(r.status==200 and len(body)<=1024*1024,"Invalid public proof")
-            if path!="/health":require("no-store" in r.headers.get("Cache-Control","").lower(),"Cached public proof")
-            return json.loads(body)
-    except urllib.error.HTTPError as exc:raise pub.diag.ReadFailure(exc.code) from None
-    except Exception:raise ValueError("Public release proof unavailable") from None
+# Staging uses the already exercised, credential-free Node probe shared by
+# the branded staging publishers. New production proof URLs use the same
+# transport policy; never alter Cloudflare security or bypass a 403.
+PUBLIC_PROBE_JS=r"""
+const assert=require('node:assert/strict');
+const url=process.argv[1];
+const proofOrigins=['https://mypkr.app','https://pkr-reloaded-frontend.jeemit1.workers.dev'];
+const allowed=new Set([...proofOrigins.flatMap(origin=>[
+  origin+'/release-proof.json',origin+'/pkr-app/workspace-proof.json']),
+  'https://mypkr.app/','https://pkr-reloaded-worker.jeemit1.workers.dev/health',
+  'https://pkr-reloaded-worker-staging.jeemit1.workers.dev/health']);
+(async()=>{
+  assert(allowed.has(url),'Unapproved public URL');
+  const home=url==='https://mypkr.app/';
+  const health=url.endsWith('/health');
+  const limit=health?32768:1048576;
+  const r=await fetch(url,{redirect:'manual',cache:'no-store',credentials:'omit',
+    signal:AbortSignal.timeout(20000)});
+  if(r.status!==200){await r.body?.cancel();return {status:r.status};}
+  assert.match(r.headers.get('content-type')||'',home?/^text\/html(?:\s*;|\s*$)/i:/^application\/json(?:\s*;|\s*$)/i);
+  const cacheControl=r.headers.get('cache-control')||'';
+  assert(cacheControl.length<=1024);
+  const reader=r.body.getReader(),chunks=[];let size=0;
+  try{
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;assert(size<=limit);chunks.push(Buffer.from(value));}
+  }finally{await reader.cancel();reader.releaseLock();}
+  const content=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
+  if(home){assert(/\bPKR\b/i.test(content));return {status:200,home:true};}
+  const body=JSON.parse(content);assert(body&&typeof body==='object'&&!Array.isArray(body));
+  return {status:200,cacheControl,body};
+})().then(result=>process.stdout.write(JSON.stringify(result)+'\n')).catch(()=>{process.exitCode=1;});
+"""
+def node_public(origin,path,run=subprocess.run):
+    child={"PATH":os.environ.get("PATH","")}
+    result=run(["node","-e",PUBLIC_PROBE_JS,origin+path],env=child,capture_output=True,text=True,timeout=30)
+    if result.returncode!=0 or not 0<len(result.stdout)<=1100000:raise SafeStop("INVALID_PUBLIC_RESPONSE")
+    data=json.loads(result.stdout)
+    if not isinstance(data,dict) or type(data.get("status")) is not int or not 100<=data["status"]<=599:raise SafeStop("INVALID_PUBLIC_RESPONSE")
+    if data["status"]!=200:raise pub.diag.ReadFailure(data["status"])
+    if path=="/":
+        require(data=={"status":200,"home":True},"Legacy public landing page unavailable")
+        return True
+    require(set(data)=={"status","cacheControl","body"} and isinstance(data["body"],dict) and isinstance(data["cacheControl"],str) and len(data["cacheControl"])<=1024,"Invalid public JSON proof")
+    if path!="/health":require("no-store" in data["cacheControl"].lower(),"Cached public proof")
+    return data["body"]
+def public(origin,path,stage_read=pub.diag.read_public_json,node_read=node_public):
+    kinds={("https://staging.mypkr.app","/release-proof.json"):"branded-frontend-proof",
+           ("https://api-staging.mypkr.app","/health"):"branded-api-health"}
+    kind=kinds.get((origin,path))
+    if kind:
+        body,headers=stage_read(kind)
+        if path!="/health":require("no-store" in headers.get("Cache-Control","").lower(),"Cached public staging proof")
+        return body
+    require((origin in (LIVE,HOSTED) and path in ("/release-proof.json","/pkr-app/workspace-proof.json"))
+            or (origin in (p.API,health.STAGING.removesuffix("/health")) and path=="/health"),
+            "Unapproved public origin")
+    return node_read(origin,path)
 def proof(sha,env,api):return {"schema":1,"commit":sha,"environment":env,"api_origin":api}
-def routing(read=m.cloud):
-    zone=m.result(read,m.ZPATH);require(zone.get("name")=="mypkr.app" and zone.get("id")==m.ZONE and zone.get("status")=="active","Wrong zone")
-    domains=m.domain_map(m.result(read,m.DPATH));routes=m.result(read,m.ZPATH+"/workers/routes");require(routes==[],"Unexpected routes")
+def routing_zone(read):
+    zone=m.result(read,m.ZPATH)
+    require(isinstance(zone,dict) and zone.get("name")=="mypkr.app" and zone.get("id")==m.ZONE and zone.get("status")=="active","Wrong zone")
+    return zone
+def routing_domains(read):
+    doc=read("GET",m.DPATH);rows=doc.get("result")
+    require(isinstance(rows,list) and len(rows)<100,"Incomplete custom domain inventory")
+    info=doc.get("result_info")
+    if info is not None:require(info.get("total_count")==len(rows),"Incomplete custom domain inventory")
+    return m.domain_map(rows)
+def routing_routes(read):
+    routes=m.result(read,m.ZPATH+"/workers/routes")
+    require(routes==[],"Unexpected routes")
+    return routes
+def routing_dns(read):
     doc=read("GET",m.ZPATH+"/dns_records?per_page=100");rows=doc.get("result",[])
-    require(doc.get("result_info",{}).get("total_count")==len(rows)<=100,"Complete DNS inventory required")
+    require(isinstance(rows,list) and doc.get("result_info",{}).get("total_count")==len(rows)<=100,"Complete DNS inventory required")
     dns=[{k:r.get(k) for k in ("id","name","type","content","ttl","proxied","priority","data","comment","tags")} for r in rows]
+    require(all(isinstance(x["id"],str) and x["id"] for x in dns) and len({x["id"] for x in dns})==len(dns),"Invalid DNS identities")
     dns.sort(key=lambda r:r["id"])
-    return domains,dns
+    return dns
+def routing(read=m.cloud,independent=False):
+    values={};failed=False
+    for label,check in (("routing_zone",routing_zone),("routing_domains",routing_domains),
+                        ("routing_routes",routing_routes),("routing_dns",routing_dns)):
+        try:values[label]=phase(label,check,read)
+        except Exception:
+            if not independent:raise
+            failed=True
+    require(not failed,"One or more routing reads were rejected")
+    return values["routing_domains"],values["routing_dns"]
 def fingerprint(domains,dns):return hashlib.sha256(json.dumps({"domains":domains,"dns":dns},sort_keys=True,separators=(",",":")).encode()).hexdigest()
 def before_routing(q,domains,dns):
     require(fingerprint(domains,dns)==q["routing_digest"] and "mypkr.app" not in domains and not any(x.get("service")==TARGET for x in domains.values()),"Unreviewed or already migrated routing")
@@ -190,6 +264,9 @@ def verify_public(origin,q):
             w=public(origin,"/pkr-app/workspace-proof.json")
             require(w.get("commit")==q["main"] and w.get("environment")=="production" and w.get("api_origin")==p.API and w.get("defaultDashboard") is True and w.get("gameplay")=="existing","Wrong production workspace")
             return
+        except pub.diag.ReadFailure as exc:
+            if i==23 or exc.status not in (404,425,429,500,502,503,504):raise
+            time.sleep(5)
         except ValueError:
             if i==23:raise
             time.sleep(5)
@@ -218,8 +295,44 @@ def diagnostic_context(env,git=pub.git):
 def get_only(method,path,body=None):
     require(method=="GET" and body is None,"Diagnostic provider access is GET only")
     return m.cloud(method,path)
-def require_live_web(q):
-    require(public(LIVE,"/release-proof.json")==proof(q["previous_live"],"production",p.API),"Live Vercel frontend changed")
+# Immutable old Vercel source 3bef558... contains the proof utility, but
+# neither its package.json prebuild nor Next config generates/serves that
+# proof. The approved rollback deployment therefore returns 404 on that URL.
+# The narrowly scoped compatibility check uses provider identity AND a public
+# health check instead. Never treat a 403, arbitrary missing proof, wrong
+# alias, wrong source or any other deployment as accepted.
+LEGACY_LIVE_SHA="3bef558f901e80ebd58bf8884efea1c53285a190"
+LEGACY_LIVE_DEPLOYMENT="dpl_HUc9cSfKL7RHmG1Rz1bY32mJ6Qc9"
+def previous_web_id(q,env):
+    receipt=json.loads(env.get("PKR_M0_PRESERVATION_RECEIPT","{}"))
+    require(isinstance(receipt,dict) and all(receipt.get(k)==q.get(k) for k in ("main","stage","previous_live","previous_api")),"M0 rollback identity differs from cutover receipt")
+    return legacy.deployment_id(receipt.get("previous_frontend_deployment"))
+def live_alias(uid,token,api):
+    data=api("/v4/aliases/mypkr.app",token)
+    require(isinstance(data,dict) and data.get("alias")=="mypkr.app" and data.get("projectId")==legacy.PROJECT
+            and data.get("deploymentId")==uid and not data.get("redirect") and not data.get("deletedAt"),"Live Vercel alias changed")
+def live_deployment(q,uid,token,api):
+    data=api("/v13/deployments/"+uid,token,query={"withGitRepoInfo":"true"})
+    return legacy.verify_deployment(data,q["previous_live"],"production",uid)
+def require_live_web(q,read=public,api=legacy.api,home=node_public,env=None):
+    env=os.environ if env is None else env
+    uid=previous_web_id(q,env)
+    token=env.get("VERCEL_TOKEN","")
+    require(bool(token),"Scoped Vercel read token required")
+    phase("live_vercel_alias",live_alias,uid,token,api)
+    phase("live_vercel_deployment",live_deployment,q,uid,token,api)
+    try:actual=read(LIVE,"/release-proof.json")
+    except pub.diag.ReadFailure as exc:
+        if exc.status!=404 or q["previous_live"]!=LEGACY_LIVE_SHA or uid!=LEGACY_LIVE_DEPLOYMENT:raise
+        phase("live_legacy_home",require,home(LIVE,"/") is True,"Legacy public frontend not healthy")
+        return
+    require(actual==proof(q["previous_live"],"production",p.API),"Live Vercel frontend changed")
+def verify_backup_checkpoint(q,read=m.cloud,env=None):
+    env=os.environ if env is None else env
+    r=json.loads(env.get("PKR_M0_PRESERVATION_RECEIPT","{}"))
+    require(isinstance(r,dict) and r.get("database")==m0.PRODUCTION_DB and all(r.get(k)==q.get(k) for k in ("main","stage","previous_live","previous_api")) and m0.bookmark(r.get("backup_bookmark")),"Invalid prior backup identity")
+    data=m.result(read,m.ACCOUNT+"/d1/database/"+m0.PRODUCTION_DB+"/time_travel/bookmark")
+    if not isinstance(data,dict) or data.get("bookmark")!=r["backup_bookmark"]:raise SafeStop("BACKUP_CHECKPOINT_CHANGED")
 def require_prior_api(q,read=m.cloud):
     api=m.active(read,API);require(api==q["previous_api"],"Production API rollback identity changed");return api
 def verify_bindings(read=m.cloud):
@@ -243,6 +356,7 @@ def diagnose(a):
         except Exception:failed.append(label);return False,None
     probe("prior_receipt_approvals",review.validate_selected_review,os.environ,q["main"],q["tree"],q["stage"],int(time.time()))
     probe("production_backup_receipt",lambda:m0.validate_receipt(json.loads(os.environ.get("PKR_M0_PRESERVATION_RECEIPT","{}")),q,int(time.time())))
+    probe("production_backup_checkpoint",verify_backup_checkpoint,q,get_only)
     probe("vercel_project_hold",vercel_project_hold,os.environ.get("VERCEL_TOKEN"))
     probe("accepted_staging_ci",lambda:review.verify_ci(review.read_runs(q["stage"],token),q["stage"]))
     try:
@@ -252,7 +366,7 @@ def diagnose(a):
     probe("stage_worker_versions",stage_versions,q,get_only)
     probe("stage_frontend_proof",stage_web,q)
     probe("stage_api_health",stage_api,q)
-    ok,value=probe("routing_inventory",routing,get_only)
+    ok,value=probe("routing_inventory",routing,get_only,True)
     if ok:probe("routing_baseline",before_routing,q,*value)
     probe("production_frontend_absent",absent,get_only)
     probe("live_vercel_proof",require_live_web,q)
@@ -276,6 +390,7 @@ def main():
     phase("live_vercel_proof",require_live_web,q)
     api=phase("production_api_identity",require_prior_api,q) if a.mode=="prepare" else m.active(m.cloud,API)
     phase("production_api_bindings",verify_bindings)
+    if a.mode=="prepare":phase("production_backup_checkpoint",verify_backup_checkpoint,q)
     e={"schema":1,"main":q["main"],"stage":q["stage"],"archiveSha256":archive,"previousApi":q["previous_api"],"previousLiveSha":q["previous_live"],"previousWebRecord":web,"routingDigest":q["routing_digest"],"state":"preflight","domainChanged":False,"billingChanged":False,"authenticatedAcceptance":False,"hostingMigrationOnly":review.hosting_only(os.environ),"commercialActivationApproved":False}
     if a.mode=="prepare":
         require(api==q["previous_api"],"Production API rollback identity changed")
@@ -289,12 +404,14 @@ def main():
     version=active();e.update(state="detached_frontend_published",publishedFrontend=version);m.save(ep,e)
     require(routing()==(domains,dns) and m.active(m.cloud,API)==api,"Routing or API changed")
     verify_public(HOSTED,q)
-    require(public(LIVE,"/release-proof.json")==proof(q["previous_live"],"production",p.API),"Old frontend changed before cutover")
+    phase("live_vercel_proof",require_live_web,q)
     e["state"]="detached_frontend_verified";m.save(ep,e)
     if not q["allow_domain_cutover"]:
         print("PASS detached Cloudflare production frontend; live Vercel remains");return
     require(os.environ.get("PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA")==q["main"],"Separate exact apex cutover approval required")
     current(q);staged(q);require(routing()==(domains,dns) and active()==version and m.active(m.cloud,API)==api,"Cutover baseline changed")
+    phase("vercel_project_hold",vercel_project_hold,os.environ.get("VERCEL_TOKEN"))
+    phase("live_vercel_proof",require_live_web,q)
     m0.require_gate(os.environ,verified=True)
     e["state"]="apex_attachment_requested";m.save(ep,e)
     # Cloudflare's documented custom-domain migration replaces the existing
