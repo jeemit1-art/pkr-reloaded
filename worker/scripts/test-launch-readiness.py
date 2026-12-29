@@ -66,3 +66,43 @@ for change in ({"scope":"coordinated_web_rollout_only"},{"new_checkout_enabled":
 reject(lambda:m.validate_review({**review,"post_cutover":migration["post_cutover"]},b,t,now))
 reject(lambda:m.validate_review({k:v for k,v in migration.items() if k!="post_cutover"},b,t,now))
 print("PASS CL10 exact tree, narrow owner-directed post-cutover checks, non-deferred reviews, expiring private acceptance, latest ten required CI results and disabled commercial activation")
+
+# Dedicated one-time migration: stage runtime unchanged, exact main control
+# delta only. No commercial, legal, merchant, privacy-deletion or historical
+# financial accuracy attestation is silently invented.
+hs=m.HOSTING_STAGE;ht=m.HOSTING_STAGE_TREE;mt="d"*40
+hosting={"schema":1,"scope":m.HOSTING_SCOPE,"main_sha":a,"main_tree":mt,"candidate_sha":hs,"source_tree":ht,
+    "approved_at":now-60,"expires_at":now+3600,"new_checkout_enabled":False,"native_distribution_approved":False,
+    "commercial_launch_approved":False,
+    "reviews":{k:{"status":("verified" if k in ("staging_identity_and_secrets","backup_restore_and_record_preservation") else "owner_attested"),"reference":"fictional-"+k} for k in m.HOSTING_REVIEWS},
+    "commercial_outstanding":dict.fromkeys(m.HOSTING_OPEN,"outstanding_not_approved"),
+    "post_cutover":{"checks":list(m.HOSTING_POST),"deadline":now+7200,"hold_on_failure":True,"reference":"fictional-operator-plan"}}
+def hg(*args):
+    if args[0]=="ls-remote":return (hs+" refs/heads/"+m.BRANCH) if args[-1]=="refs/heads/"+m.BRANCH else a+" refs/heads/main"
+    if args[0]=="diff":return "\n".join(sorted(m.HOSTING_CONTROL_DIFF))
+    if args[0]=="status":return ""
+    if args[1]=="HEAD":return a
+    return ht if args[1]==hs+"^{tree}" else mt
+he={**env,"PKR_ACCEPTED_STAGE_SHA":hs,"PKR_HOSTING_MIGRATION_ONLY":"1","PKR_COMMERCIAL_RELEASE_EVIDENCE":"","PKR_HOSTING_MIGRATION_EVIDENCE":json.dumps(hosting)}
+hr=[{**r,"head_sha":hs} for r in rows]
+assert len(m.check(he,hg,lambda _:inventory(hr),now))==10
+assert m.validate_hosting_review(hosting,a,mt,hs,now)
+for changes in ({"scope":m.WEB_MIGRATION_SCOPE},{"commercial_launch_approved":True},{"new_checkout_enabled":True},
+    {"native_distribution_approved":True},{"main_sha":b},{"main_tree":t},{"candidate_sha":b},{"source_tree":t},
+    {"expires_at":now+90000},{"commercial_outstanding":{}},{"commercial_outstanding":dict.fromkeys(m.HOSTING_OPEN,"accepted")}):
+    reject(lambda:m.validate_hosting_review({**hosting,**changes},a,mt,hs,now))
+for key in m.HOSTING_REVIEWS:
+    bad=deepcopy(hosting);bad["reviews"][key]["status"]="pending"
+    reject(lambda:m.validate_hosting_review(bad,a,mt,hs,now))
+for key,value in (("checks",[]),("deadline",now),("hold_on_failure",False),("reference","")):
+    bad=deepcopy(hosting);bad["post_cutover"][key]=value
+    reject(lambda:m.validate_hosting_review(bad,a,mt,hs,now))
+for changes in ({"PKR_HOSTING_MIGRATION_ONLY":"0"},{"PKR_HOSTING_MIGRATION_ONLY":"yes"},{"PKR_HOSTING_MIGRATION_EVIDENCE":""},
+    {"PKR_COMMERCIAL_RELEASE_EVIDENCE":json.dumps(review)},{"PKR_ACCEPTED_STAGE_SHA":b}):
+    reject(lambda:m.check({**he,**changes},hg,lambda _:inventory(hr),now))
+for invalid in ("",hg("diff")+"\nM\tworker/src/routes/games.ts",hg("diff").replace("M\t","A\t",1)):
+    reject(lambda:m.verify_release_source(he,lambda *x:invalid if x[0]=="diff" else hg(*x),a,hs))
+reject(lambda:m.verify_release_source(he,lambda *x:b+" refs/heads/"+m.BRANCH if x[0]=="ls-remote" else hg(*x),a,hs))
+reject(lambda:m.verify_release_source(he,lambda *x:t if x[-1]==hs+"^{tree}" else hg(*x),a,hs))
+reject(lambda:m.verify_release_source(env,hg,a,hs))
+print("PASS separate hosting receipt, exact staged runtime/control-only diff, commercial holds, technical attestations, post-cutover tests and no scope fallback")

@@ -30,17 +30,18 @@ def validate(q,main,stage,tree):
     require(all(isinstance(q[k],str) and pub.NUMBER.fullmatch(q[k]) for k in ("run","attempt","artifact")) and all(ids(q[k]) for k in ("previous_api","stage_frontend","stage_api")),"Invalid release identity")
     require(type(q["allow_domain_cutover"]) is bool,"Explicit cutover decision required")
     return q
-def current(q,git=pub.git):
+def current(q,git=pub.git,env=None):
     require(git("rev-parse","HEAD")==q["main"] and git("ls-remote","origin","refs/heads/main").split()==[q["main"],"refs/heads/main"] and git("ls-remote","origin",STAGE).split()==[q["stage"],STAGE],"Main or accepted staging moved")
-    require(git("rev-parse",q["main"]+"^{tree}")==q["tree"]==git("rev-parse",q["stage"]+"^{tree}") and not git("status","--porcelain","--untracked-files=no"),"Accepted source tree changed")
+    require(review.verify_release_source(os.environ if env is None else env,git,q["main"],q["stage"])==q["tree"]
+            and not git("status","--porcelain","--untracked-files=no"),"Accepted source or approved control scope changed")
 def context(env):
     require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==pub.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_REF_PROTECTED")=="true" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_WORKFLOW_REF")==pub.REPO+"/"+WORKFLOW+"@refs/heads/main","Protected manual main release only")
     require(env.get("PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED")=="1" and env.get("PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA")==env.get("GITHUB_SHA"),"Explicit production approval required")
     host.release_vars(env.get("GITHUB_SHA"),env)
     raw=env.get("PKR_CLOUDFLARE_CUTOVER_RECEIPT","")
     require(0<len(raw)<=16000,"Protected reviewed receipt required")
-    q=validate(json.loads(raw),env.get("GITHUB_SHA"),env.get("PKR_ACCEPTED_STAGE_SHA"),pub.git("rev-parse","HEAD^{tree}"));current(q)
-    review.validate_review(json.loads(env.get("PKR_COMMERCIAL_RELEASE_EVIDENCE","{}")),q["stage"],q["tree"],int(time.time()))
+    q=validate(json.loads(raw),env.get("GITHUB_SHA"),env.get("PKR_ACCEPTED_STAGE_SHA"),pub.git("rev-parse","HEAD^{tree}"));current(q,env=env)
+    review.validate_selected_review(env,q["main"],q["tree"],q["stage"],int(time.time()))
     # Do not start the coordinated database/API rollout if the final frontend
     # and apex decisions have not been accepted. Detached-only preparation is
     # not an authorisation for this coordinated production workflow.
@@ -139,7 +140,7 @@ def main():
     require(public(LIVE,"/release-proof.json")==proof(q["previous_live"],"production",p.API),"Live Vercel frontend changed")
     api=m.active(m.cloud,API)
     host.verify_bindings(m.result(m.cloud,m.SCRIPTS+"/"+API+"/settings")["bindings"])
-    e={"schema":1,"main":q["main"],"stage":q["stage"],"archiveSha256":archive,"previousApi":q["previous_api"],"previousLiveSha":q["previous_live"],"previousWebRecord":web,"routingDigest":q["routing_digest"],"state":"preflight","domainChanged":False,"billingChanged":False,"authenticatedAcceptance":False}
+    e={"schema":1,"main":q["main"],"stage":q["stage"],"archiveSha256":archive,"previousApi":q["previous_api"],"previousLiveSha":q["previous_live"],"previousWebRecord":web,"routingDigest":q["routing_digest"],"state":"preflight","domainChanged":False,"billingChanged":False,"authenticatedAcceptance":False,"hostingMigrationOnly":review.hosting_only(os.environ),"commercialActivationApproved":False}
     if a.mode=="prepare":
         require(api==q["previous_api"],"Production API rollback identity changed")
         e["state"]="ready_for_protected_api_release";m.save(ep,e);print("PASS exact main package, accepted staging and rollback baseline; no writes");return
