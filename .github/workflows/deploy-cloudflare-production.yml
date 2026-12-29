@@ -43,6 +43,11 @@ on:
         type: boolean
         default: false
         required: true
+      hosting_migration_only:
+        description: 'Existing service hosting cutover only; separate hosting evidence, no commercial or native approval'
+        type: boolean
+        default: false
+        required: true
       reconcile_authorised_legacy:
         description: 'Legacy reconciliation is disabled here; leave false (separate reviewed workflow only)'
         type: boolean
@@ -101,7 +106,8 @@ jobs:
     needs: release-safety
     # Automatic production release remains disabled until the protected branch,
     # environment reviewers and explicit opt-in are configured. Both paths
-    # require accepted staging evidence for exactly the same source tree.
+    # require accepted staging evidence; the one-time hosting scope permits only
+    # the exact pinned release-control delta, never a different runtime.
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.deploy_production_worker && inputs.expected_commit == github.sha && !inputs.reconcile_authorised_legacy && vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED == '1'
     runs-on: ubuntu-24.04
     environment: pkr-production
@@ -112,6 +118,7 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
       CI: 'true'
+      PKR_HOSTING_MIGRATION_ONLY: ${{ inputs.hosting_migration_only && '1' || '0' }}
     steps:
       - name: Require Cloudflare Actions token before doing work
         env:
@@ -130,10 +137,11 @@ jobs:
         env:
           PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
         run: python3 worker/scripts/check-commercial-release.py
-      - name: Verify exact-candidate CI and independent commercial rollout evidence
+      - name: Verify exact-candidate CI and explicitly selected protected release evidence
         env:
           PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
-          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE }}
+          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ !inputs.hosting_migration_only && secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE || '' }}
+          PKR_HOSTING_MIGRATION_EVIDENCE: ${{ inputs.hosting_migration_only && secrets.PKR_HOSTING_MIGRATION_EVIDENCE || '' }}
           PKR_RELEASE_READ_TOKEN: ${{ github.token }}
         run: python3 worker/scripts/check-launch-readiness.py
       - name: Install Node.js
@@ -183,7 +191,8 @@ jobs:
           PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA }}
           PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA }}
           PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
-          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE }}
+          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ !inputs.hosting_migration_only && secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE || '' }}
+          PKR_HOSTING_MIGRATION_EVIDENCE: ${{ inputs.hosting_migration_only && secrets.PKR_HOSTING_MIGRATION_EVIDENCE || '' }}
           PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
           PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
           PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}
@@ -258,7 +267,8 @@ jobs:
           PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA }}
           PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA }}
           PKR_ACCEPTED_STAGE_SHA: ${{ vars.PKR_ACCEPTED_STAGE_SHA }}
-          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE }}
+          PKR_COMMERCIAL_RELEASE_EVIDENCE: ${{ !inputs.hosting_migration_only && secrets.PKR_COMMERCIAL_RELEASE_EVIDENCE || '' }}
+          PKR_HOSTING_MIGRATION_EVIDENCE: ${{ inputs.hosting_migration_only && secrets.PKR_HOSTING_MIGRATION_EVIDENCE || '' }}
           PKR_PRODUCTION_M0_APPROVED_SHA: ${{ vars.PKR_PRODUCTION_M0_APPROVED_SHA }}
           PKR_M0_PRESERVATION_RECEIPT: ${{ secrets.PKR_M0_PRESERVATION_RECEIPT }}
           PKR_CLOUDFLARE_CUTOVER_RECEIPT: ${{ secrets.PKR_CLOUDFLARE_CUTOVER_RECEIPT }}

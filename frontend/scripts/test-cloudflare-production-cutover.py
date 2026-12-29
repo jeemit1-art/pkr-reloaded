@@ -10,6 +10,18 @@ class Migration(unittest.TestCase):
         q=self.fixture();self.assertEqual(p.validate(q,q["main"],q["stage"],q["tree"]),q)
         for changes in ({"allow_domain_cutover":"true"},{"allow_new_checkout":True},{"main":"f"*40},{"attempt":"0"}):
             with self.assertRaises(ValueError):p.validate({**q,**changes},q["main"],q["stage"],q["tree"])
+    def test_exact_hosting_control_scope(self):
+        q=self.fixture();q.update(stage=p.review.HOSTING_STAGE,tree="d"*40)
+        def git(*args):
+            if args[0]=="ls-remote":return (q["stage"]+" "+p.STAGE) if args[-1]==p.STAGE else q["main"]+" refs/heads/main"
+            if args[0]=="status":return ""
+            if args[0]=="diff":return "\n".join(sorted(p.review.HOSTING_CONTROL_DIFF))
+            if args[1]=="HEAD":return q["main"]
+            return p.review.HOSTING_STAGE_TREE if args[1]==q["stage"]+"^{tree}" else q["tree"]
+        env={"PKR_HOSTING_MIGRATION_ONLY":"1"}
+        p.current(q,git,env)
+        with self.assertRaises(RuntimeError):p.current(q,git,{})
+        with self.assertRaises(RuntimeError):p.current(q,lambda *x:git(*x)+"\nM\tworker/src/index.ts" if x[0]=="diff" else git(*x),env)
     def test_routing(self):
         q=self.fixture();d={"staging.mypkr.app":{"id":"stage","service":p.m.TARGET,"zone_id":p.m.ZONE}}
         web={"id":"web","name":"mypkr.app","type":"A","content":"216.198.79.1","proxied":False}

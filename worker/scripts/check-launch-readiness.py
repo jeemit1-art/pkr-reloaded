@@ -20,6 +20,86 @@ WEB_MIGRATION_SCOPE="existing_account_web_migration"
 DEFERRED_REVIEWS={"staging_signed_in_acceptance":"accepted_except_player_invitation","physical_device_acceptance":"deferred_until_after_cutover"}
 DEFERRED_CHECKS=("player_invitation_and_member_join","physical_device_acceptance")
 
+# One-time, separately authorised hosting cutover. The accepted runtime is
+# pinned, not restaged: only these reviewed release-control files may differ.
+HOSTING_STAGE="b665df874870d0f9f5b41094d0addd0e8d8f0156"
+HOSTING_STAGE_TREE="cc386147ce24f6ac0870d52edcd9a683317a3cee"
+HOSTING_CONTROL_DIFF={"M\tworker/scripts/check-launch-readiness.py","M\tworker/scripts/test-launch-readiness.py","M\tworker/scripts/check-commercial-release.py","M\tworker/scripts/test-commercial-release.py","M\tfrontend/scripts/publish-cloudflare-production.py","M\tfrontend/scripts/test-cloudflare-production-cutover.py","M\t.github/workflows/deploy-cloudflare-production.yml","M\tdocs/PKR_FINAL_LAUNCH_RUNBOOK.md"}
+HOSTING_SCOPE="existing_service_hosting_cutover"
+HOSTING_REVIEWS=("protected_release_environment","staging_identity_and_secrets","owner_host_sign_in",
+    "backup_restore_and_record_preservation","existing_billing_and_webhook_reconciliation",
+    "kv_and_credential_recovery","rollback_and_maintenance_window","existing_service_support_and_privacy_request_continuity",
+    "owner_hosting_cutover_approval")
+HOSTING_OPEN=("formal_legal_scope_review","stripe_merchant_and_real_sandbox_acceptance",
+    "tax_consumer_terms_and_commercial_approval","privacy_and_actual_deletion_acceptance",
+    "native_distribution_and_store_approval","historical_financial_record_review")
+HOSTING_POST=("player_invitation_and_member_join","physical_device_acceptance",
+    "live_signed_in_and_existing_billing_access","privacy_request_and_support_route_check")
+
+def hosting_only(env):
+    mode=env.get("PKR_HOSTING_MIGRATION_ONLY","0")
+    require(mode in ("0","1"),"Unknown release scope")
+    return mode=="1"
+
+def verify_release_source(env,git_fn,main,stage):
+    require(sha(main) and sha(stage),"Exact source identities required")
+    tree=git_fn("rev-parse",main+"^{tree}")
+    accepted=git_fn("rev-parse",stage+"^{tree}")
+    if not hosting_only(env):
+        require(tree==accepted,"Accepted staging and main trees differ")
+    else:
+        require(stage==HOSTING_STAGE and accepted==HOSTING_STAGE_TREE and sha(tree) and tree!=accepted,
+                "Hosting cutover must use the pinned accepted staging runtime")
+        require(git_fn("ls-remote","origin","refs/heads/"+BRANCH).split()==[stage,"refs/heads/"+BRANCH],
+                "Accepted staging moved")
+        changes=git_fn("diff","--name-status","--no-renames",stage,main,"--").splitlines()
+        require(len(changes)==len(HOSTING_CONTROL_DIFF) and set(changes)==HOSTING_CONTROL_DIFF,
+                "Hosting cutover source has an unreviewed runtime, schema or control change")
+    return tree
+
+def validate_hosting_review(q,main,tree,stage,now):
+    fields={"schema","scope","main_sha","main_tree","candidate_sha","source_tree","approved_at","expires_at",
+            "new_checkout_enabled","native_distribution_approved","commercial_launch_approved",
+            "reviews","commercial_outstanding","post_cutover"}
+    require(isinstance(q,dict) and set(q)==fields and q["schema"]==1 and q["scope"]==HOSTING_SCOPE,
+            "Separate exact hosting migration evidence required")
+    require(sha(main) and sha(tree) and stage==HOSTING_STAGE and q["main_sha"]==main and q["main_tree"]==tree
+            and q["candidate_sha"]==stage and q["source_tree"]==HOSTING_STAGE_TREE,
+            "Hosting review source identity mismatch")
+    require(all(q[k] is False for k in ("new_checkout_enabled","native_distribution_approved","commercial_launch_approved")),
+            "Hosting migration cannot approve commercial activation")
+    approved=q["approved_at"];expires=q["expires_at"]
+    require(positive(approved) and positive(expires) and approved<=now<expires<=approved+86400,
+            "Hosting approval must be current and expire within 24 hours")
+    rows=q["reviews"]
+    require(isinstance(rows,dict) and set(rows)==set(HOSTING_REVIEWS),"Incomplete technical hosting review")
+    for k in HOSTING_REVIEWS:
+        row=rows[k]
+        expected="owner_attested" if k in ("owner_host_sign_in","existing_billing_and_webhook_reconciliation",
+            "kv_and_credential_recovery","rollback_and_maintenance_window","existing_service_support_and_privacy_request_continuity",
+            "owner_hosting_cutover_approval","protected_release_environment") else "verified"
+        require(isinstance(row,dict) and set(row)=={"status","reference"} and row.get("status")==expected
+                and reference(row.get("reference")),"Missing hosting evidence: "+k)
+    require(q["commercial_outstanding"]==dict.fromkeys(HOSTING_OPEN,"outstanding_not_approved"),
+            "Outstanding commercial and historical reviews must remain explicitly unapproved")
+    post=q["post_cutover"]
+    require(isinstance(post,dict) and set(post)=={"checks","deadline","hold_on_failure","reference"}
+            and post["checks"]==list(HOSTING_POST) and post["hold_on_failure"] is True and reference(post["reference"])
+            and positive(post["deadline"]) and expires<=post["deadline"]<=approved+48*3600,
+            "Explicit post-cutover acceptance and failure hold required")
+    return True
+
+def validate_selected_review(env,main,tree,stage,now):
+    if hosting_only(env):
+        raw=env.get("PKR_HOSTING_MIGRATION_EVIDENCE","")
+        require(not env.get("PKR_COMMERCIAL_RELEASE_EVIDENCE"),"Do not combine hosting and commercial approvals")
+        require(isinstance(raw,str) and 0<len(raw)<=16000,"Private protected hosting evidence required")
+        return validate_hosting_review(json.loads(raw),main,tree,stage,now)
+    require(not env.get("PKR_HOSTING_MIGRATION_EVIDENCE"),"Hosting evidence cannot authorise commercial rollout")
+    raw=env.get("PKR_COMMERCIAL_RELEASE_EVIDENCE","")
+    require(isinstance(raw,str) and 0<len(raw)<=16000,"Private protected-environment review evidence required")
+    return validate_review(json.loads(raw),stage,tree,now)
+
 def require(ok,message):
     if not ok: raise RuntimeError(message)
 
@@ -111,19 +191,16 @@ def check(env,git_fn,runs_fn,now):
     require(sha(main) and sha(stage) and git_fn("rev-parse","HEAD")==main,"Exact checked-out main required")
     require(git_fn("ls-remote","origin","refs/heads/main").split()==[main,"refs/heads/main"],"Main moved")
     require(not git_fn("status","--porcelain","--untracked-files=no"),"Tracked source changed")
-    tree=git_fn("rev-parse",main+"^{tree}")
-    require(sha(tree) and tree==git_fn("rev-parse",stage+"^{tree}"),"Accepted staging and main trees differ")
-    raw=env.get("PKR_COMMERCIAL_RELEASE_EVIDENCE","")
-    require(isinstance(raw,str) and 0<len(raw)<=16000,"Private protected-environment review evidence required")
-    try: review=json.loads(raw)
+    tree=verify_release_source(env,git_fn,main,stage)
+    require(sha(tree),"Exact reviewed source tree required")
+    try:validate_selected_review(env,main,tree,stage,now)
     except ValueError:raise RuntimeError("Invalid private release evidence") from None
-    validate_review(review,stage,tree,now)
     return verify_ci(runs_fn(stage),stage)
 
 if __name__=="__main__":
     try:
         verified=check(os.environ,git,lambda stage:read_runs(stage,os.environ.get("PKR_RELEASE_READ_TOKEN")),int(time.time()))
-        print("PASS scoped rollout evidence format and exact candidate CI; external decisions remain operator-attested. Any explicitly deferred checks remain outstanding.")
+        print("PASS exact candidate CI and selected release evidence; hosting migration does not approve commercial launch, legal eligibility, native distribution or deferred checks." if hosting_only(os.environ) else "PASS scoped rollout evidence format and exact candidate CI; external decisions remain operator-attested. Any explicitly deferred checks remain outstanding.")
         for path,run in verified.items():print(path+": "+str(run))
     except (RuntimeError,ValueError,TypeError,AttributeError,OSError,subprocess.SubprocessError) as exc:
         raise SystemExit("Commercial readiness gate stopped: "+(str(exc) if type(exc) is RuntimeError else type(exc).__name__)) from None

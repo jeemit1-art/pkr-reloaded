@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fail-closed release proof. No credentials, customer data, or writes."""
 import argparse
+import importlib.util
+from pathlib import Path
 import json
 import os
 import re
@@ -58,8 +60,11 @@ def verify_candidate(env,git_fn,health_fn):
     require(git_fn("ls-remote","origin","refs/heads/main").split()==[expected,"refs/heads/main"],"A newer main head exists; do not release an outdated queue")
     require(not git_fn("status","--porcelain","--untracked-files=no"),"Tracked checkout is dirty")
     verify_staging(health_fn(STAGING),accepted)
-    require(git_fn("rev-parse",expected+"^{tree}")==git_fn("rev-parse",accepted+"^{tree}"),
-            "Production source tree differs from accepted staging")
+    # The commercial path still requires identical trees. Only an explicit
+    # hosting-only dispatch may use the pinned and exact control-only delta.
+    spec=importlib.util.spec_from_file_location("release_scope",Path(__file__).with_name("check-launch-readiness.py"))
+    release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
+    release.verify_release_source(env,git_fn,expected,accepted)
     return expected
 
 def main():
@@ -80,7 +85,7 @@ def main():
                 time.sleep(5)
     else:
         verify_candidate(os.environ,git,get_health)
-        print("Protected main and accepted identical staging source tree verified.")
+        print("Protected main and accepted staging runtime/control scope verified.")
 
 if __name__=="__main__":
     try: main()
