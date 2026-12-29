@@ -6,7 +6,7 @@ const headers={'access-control-allow-origin':virtual,'access-control-allow-crede
 // WebKit cross-origin response pipeline. Neither origin can contact the internet:
 // this proxy only CONNECTs the two reviewed hostnames to the local fixture.
 // Browser certificate trust is relaxed for this disposable synthetic context ONLY.
-async function localFixture(data,calls,unexpected,unexpectedWrites){
+async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'pkr-https-fixture-'));
  const key=path.join(scratch,'key.pem'),cert=path.join(scratch,'cert.pem');
  const frontendHost=new URL(virtual).host,apiHost=new URL(api).host;
@@ -26,6 +26,7 @@ async function localFixture(data,calls,unexpected,unexpectedWrites){
   fs.chmodSync(key,0o600);
   tls=https.createServer({key:fs.readFileSync(key),cert:fs.readFileSync(cert)},(req,res)=>{
    const host=req.headers.host,method=req.method;
+   if(host===apiHost)network.push({event:'fixture',method,path:(req.url||'').split('?')[0],origin:req.headers.origin||null,hasFixtureAuth:req.headers.authorization==='Bearer fixture-only',requestMethod:req.headers['access-control-request-method']||null,requestHeaders:req.headers['access-control-request-headers']||null});
    if(!req.url?.startsWith('/')||req.url.startsWith('//')){blocked(host);res.writeHead(400).end();return;}
    if(host===frontendHost){
     if(method!=='GET'&&method!=='HEAD'){unexpectedWrites.push(method+' frontend');res.writeHead(403).end();return;}
@@ -79,9 +80,9 @@ async function localFixture(data,calls,unexpected,unexpectedWrites){
    const response=await fetch(origin+route,{redirect:'manual',cache:'no-store'});assert.equal(response.status,200,route);
    if(privatePaths.includes(route)){assert.match(response.headers.get('x-robots-tag')||'',/noindex/i,route);}
    else assert(!/noindex/i.test(response.headers.get('x-robots-tag')||''),'Public marketing route accidentally blocked: '+route);
-   assert.match(response.headers.get('content-type')||'',/text\\/html/i,route);await response.body?.cancel();
+   assert.match(response.headers.get('content-type')||'',/text\/html/i,route);await response.body?.cancel();
   }
-  const robots=await(await fetch(origin+'/robots.txt')).text();assert.match(robots,/Sitemap:\\s*https:\\/\\/mypkr\\.app\\/sitemap\\.xml/i);assert(!/^Disallow:\\s*\\/\\s*$/im.test(robots));
+  const robots=await(await fetch(origin+'/robots.txt')).text();assert.match(robots,/Sitemap:\s*https:\/\/mypkr\.app\/sitemap\.xml/i);assert(!/^Disallow:\s*\/\s*$/im.test(robots));
   for(const route of ['/pkr-review/index.html','/pkr-review/review-proof.json','/pkr-app/review-proof.json','/definitely-not-a-pkr-route-20261225'])assert.equal((await fetch(origin+route,{redirect:'manual'})).status,404,route);
   for(const route of ['/release-proof.json','/app-version.json','/sw.js','/manifest.json','/pkr-app/workspace-proof.json']){const response=await fetch(origin+route);assert.equal(response.status,200,route);assert.match(response.headers.get('cache-control')||'',/no-store/i,route);await response.body?.cancel();}
  }
@@ -95,13 +96,15 @@ async function localFixture(data,calls,unexpected,unexpectedWrites){
    const user={id:'fixture-user',name:'Fixture Host',email:'fixture@example.invalid',avatar_url:null,plan:'trial',is_active:true,trial_active:true};
    const members=[{id:user.id,name:user.name,role},{id:'player-b',name:'Player B',role:'member'},{id:'player-c',name:'Player C',role:'member'}];
    const fixture={'/auth/me':user,'/events':[room,secondRoom],'/events/fixture-room-two':{...secondRoom,members},'/events/fixture-room-two/games':[],'/events/fixture-room-two/history':[],'/events/fixture-room-two/leaderboard':[],'/events/fixture-room-two/join-requests':{requests:[]},'/events/fixture-room-two/dashboard-layout':{event_id:secondRoom.id,layout:'command'},'/events/fixture-room':{...room,members},'/events/fixture-room/games':[game,saved],'/events/fixture-room/history':[saved],'/events/fixture-room/leaderboard':leaders,'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout:'command'},'/events/fixture-room/settlement-ledger':{games:[saved],transfers:[transfer]},'/games/fixture-game':{...game,format:'cash',players:[],rsvps:[],transfers:[]},'/games/fixture-game/rsvp-board':{game,event:room,guests:[],players:[],planning:{rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false}},'/games/settled-game':{...saved,players,rsvps:[],transfers:[transfer]}};
- const calls=[],unexpected=[],unexpectedWrites=[];
- const server=await localFixture(fixture,calls,unexpected,unexpectedWrites);let browser,context;
+ const calls=[],unexpected=[],unexpectedWrites=[],network=[];
+ const server=await localFixture(fixture,calls,unexpected,unexpectedWrites,network);let browser,context;
  try{
  browser=await engine.launch({proxy:{server:server.proxy}});
  context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:true});
  // Real browser network stack uses the loopback fixture for both exact origins.
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>{errors.push(e.message);network.push({event:'pageerror',message:e.message,stack:e.stack?.slice(0,500)})});
+ page.on('requestfailed',r=>{const u=new URL(r.url());network.push({event:'requestfailed',method:r.method(),path:u.origin+u.pathname,error:r.failure()?.errorText})});
+ page.on('response',r=>{const u=new URL(r.url());if(u.origin===api)network.push({event:'response',method:r.request().method(),path:u.pathname,status:r.status()})});
  await page.goto(entry);await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();assert.equal(calls.length,0);
  await context.addInitScript(()=>{localStorage.setItem('pkr_token','fixture-only');localStorage.setItem('pkr_approved_device_refresh_v1','fixture-approved-device')});
  await page.goto(virtual+'/dashboard');await page.waitForURL(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();await page.waitForLoadState('networkidle');
@@ -110,7 +113,8 @@ async function localFixture(data,calls,unexpected,unexpectedWrites){
  for(const section of ['Games','Players','Results','Payments']){await nav.getByRole('button',{name:section,exact:true}).click();await page.getByRole('heading',{name:section,exact:true,level:1}).waitFor();if(section==='Results'){await page.getByRole('img',{name:/Cumulative saved net result/}).waitFor();assert.equal(await page.getByText('Results need review',{exact:true}).count(),0);}
  if(section==='Payments'){await page.getByTestId('clean-payment-rows').getByText('Fixture Host → Player B',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Retry ledger'}).count(),0);}
  await page.waitForLoadState('networkidle');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));const urls=await page.locator('a[href]').evaluateAll(a=>a.map(x=>x.href));assert(!urls.some(x=>x.includes('staging.mypkr.app')||x.includes('api-staging')));await page.screenshot({path:'artifacts/production-rehearsal/'+engine.name()+'-'+role+'-'+width+'-'+section+'.png'});}
- assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(unexpectedWrites,[],'No writes expected from returning approved-device fixture');assert(calls.length>0&&calls.every(x=>x==='GET'));
+ if(errors.length||unexpected.length||unexpectedWrites.length){console.error('Synthetic network diagnostics',JSON.stringify({engine:engine.name(),role,width,errors,unexpected,unexpectedWrites,network}));}
+ assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);assert.deepEqual(unexpectedWrites,[],'No writes expected from returning approved-device fixture');assert(calls.length>0&&calls.every(x=>x==='GET'));
  await page.goto(entry+'?code=unexpected');await page.getByRole('heading',{name:'Workspace unavailable'}).waitFor();assert.equal(new URL(page.url()).search,'');
  console.log('PASS isolated production origin, existing authenticated handoff and responsive workspace',engine.name(),role,width);
  }finally{if(context)await context.close();if(browser)await browser.close();await server.close();}
