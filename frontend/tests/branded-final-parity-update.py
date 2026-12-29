@@ -48,6 +48,15 @@ class FinalParityRelease(unittest.TestCase):
         for e in ({"GITHUB_REF":"refs/heads/main"},{"GITHUB_REF_PROTECTED":"false"},{"GITHUB_EVENT_NAME":"workflow_dispatch"}):
             with self.assertRaises((RuntimeError,ValueError)):self.fake_context(env_change=e)
         with self.assertRaises((RuntimeError,ValueError)):self.fake_context(event_change={"forced":True})
+    def test_review_controls_scope(self):
+        q=request();q.update(operation=p.CONTROLS_OPERATION)
+        for key in ("previous_api","previous_frontend"):q[key]["sha"]=p.CONTROLS_BASE
+        self.assertEqual(p.validate_request(q,a),q)
+        p.verify_source_scope(q,set(),p.CONTROLS_PATHS)
+        for changes,all_changes in (({"worker/src/routes/hands.ts"},p.CONTROLS_PATHS),(set(),p.CONTROLS_PATHS|{"frontend-clean/app/workspace.tsx"}),(set(),p.CONTROLS_PATHS-{"worker/scripts/check-launch-readiness.py"})):
+            with self.assertRaises((RuntimeError,ValueError)):p.verify_source_scope(q,changes,all_changes)
+        q["previous_api"]["sha"]=q["previous_frontend"]["sha"]=b
+        with self.assertRaises((RuntimeError,ValueError)):p.validate_request(q,a)
     def test_schema_read_only_and_required_objects(self):
         rows=[{"name":k,"type":v,"sql":"fixture"} for k,v in p.SCHEMA_OBJECTS.items()]
         calls=[]

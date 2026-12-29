@@ -16,6 +16,9 @@ BRANCH="release/pkr-store-beta-preflight-20261211"
 WORKFLOWS=tuple(".github/workflows/"+p for p in ["production-route-probe.yml","pkr-d1-private-restore.yml","responsive-browser.yml","native-android-pilot.yml","staging-isolation.yml","native-check.yml","pkr-launch-gallery.yml","deploy-cloudflare-production.yml","frontend-security-audit.yml","whatsapp-sharing-checks.yml"])
 REVIEW_ITEMS=tuple(["protected_release_environment","staging_identity_and_secrets","staging_signed_in_acceptance","physical_device_acceptance","restore_and_financial_integrity","existing_subscription_reconciliation","pkr_merchant_and_sandbox","financial_tax_and_consumer_review","legal_scope_age_geography","privacy_and_actual_deletion","operator_support_and_incident_response","eligible_frontend_hosting","rollback_and_maintenance_window","owner_web_rollout_approval"])
 MAX_AGE=7*86400
+WEB_MIGRATION_SCOPE="existing_account_web_migration"
+DEFERRED_REVIEWS={"staging_signed_in_acceptance":"accepted_except_player_invitation","physical_device_acceptance":"deferred_until_after_cutover"}
+DEFERRED_CHECKS=("player_invitation_and_member_join","physical_device_acceptance")
 
 def require(ok,message):
     if not ok: raise RuntimeError(message)
@@ -33,17 +36,33 @@ def validate_review(review,stage,tree,now):
     require(isinstance(review,dict) and review.get("schema")==1,"Missing structured private release evidence")
     require(sha(stage) and sha(tree) and review.get("candidate_sha")==stage and review.get("source_tree")==tree,
             "Private release evidence must match accepted staging source and tree")
-    require(review.get("scope")=="coordinated_web_rollout_only" and review.get("new_checkout_enabled") is False
+    scope=review.get("scope")
+    require(scope in ("coordinated_web_rollout_only",WEB_MIGRATION_SCOPE) and review.get("new_checkout_enabled") is False
             and review.get("native_distribution_approved") is False,"Review must authorise web rollout only, with new checkout and native distribution held")
     approved=review.get("approved_at");expires=review.get("expires_at")
     require(positive(approved) and positive(expires) and approved<=now<expires and expires-approved<=MAX_AGE,
             "Private approval is missing, future-dated or expired (maximum seven days)")
     items=review.get("reviews")
     require(isinstance(items,dict) and set(items)==set(REVIEW_ITEMS),"Incomplete private release review record")
+    # No general waiver or synthetic device acceptance. The separately
+    # reviewed, existing-account hosting migration permits precisely the two
+    # owner-directed deferrals. All other existing reviews stay mandatory.
+    if scope==WEB_MIGRATION_SCOPE:
+        follow=review.get("post_cutover")
+        require(isinstance(follow,dict) and set(follow)=={"owner_authorised","host_sign_in_confirmed","checks","deadline","hold_on_failure","reference"}
+                and follow.get("owner_authorised") is True and follow.get("host_sign_in_confirmed") is True
+                and follow.get("checks")==list(DEFERRED_CHECKS) and follow.get("hold_on_failure") is True
+                and reference(follow.get("reference")),"Explicit narrow post-cutover acceptance plan required")
+        deadline=follow.get("deadline")
+        require(positive(deadline) and now<expires<=deadline<=approved+48*3600
+                and expires-approved<=24*3600,"Migration approval or post-cutover checks expired")
+    else:
+        require("post_cutover" not in review,"Full coordinated rollout cannot defer acceptance")
     for key in REVIEW_ITEMS:
         item=items[key]
-        require(isinstance(item,dict) and item.get("status")=="accepted" and reference(item.get("reference")),
-                "Missing accepted evidence: "+key)
+        expected=DEFERRED_REVIEWS.get(key,"accepted") if scope==WEB_MIGRATION_SCOPE else "accepted"
+        require(isinstance(item,dict) and item.get("status")==expected and reference(item.get("reference")),
+                "Missing required review evidence: "+key)
     return True
 
 def verify_ci(doc,stage):
@@ -104,7 +123,7 @@ def check(env,git_fn,runs_fn,now):
 if __name__=="__main__":
     try:
         verified=check(os.environ,git,lambda stage:read_runs(stage,os.environ.get("PKR_RELEASE_READ_TOKEN")),int(time.time()))
-        print("PASS coordinated rollout evidence format and exact candidate CI; external decisions remain operator-attested.")
+        print("PASS scoped rollout evidence format and exact candidate CI; external decisions remain operator-attested. Any explicitly deferred checks remain outstanding.")
         for path,run in verified.items():print(path+": "+str(run))
     except (RuntimeError,ValueError,TypeError,AttributeError,OSError,subprocess.SubprocessError) as exc:
         raise SystemExit("Commercial readiness gate stopped: "+(str(exc) if type(exc) is RuntimeError else type(exc).__name__)) from None
