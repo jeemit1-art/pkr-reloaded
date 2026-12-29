@@ -23,5 +23,18 @@ CREATE TABLE IF NOT EXISTS pkr_tournament_action_clock (
  deadline_ms INTEGER,
  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
  updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
- CHECK((player_id IS NULL AND deadline_ms IS NULL) OR (player_id IS NOT NULL AND deadline_ms>0))
+ CHECK((player_id IS NULL AND deadline_ms IS NULL) OR (player_id IS NOT NULL AND deadline_ms IS NOT NULL AND deadline_ms>0))
 );
+
+CREATE TRIGGER IF NOT EXISTS trg_pkr_advanced_scope
+BEFORE INSERT ON pkr_tournament_advanced_snapshots
+WHEN NOT EXISTS(SELECT 1 FROM games g WHERE g.id=NEW.game_id AND g.event_id=NEW.event_id)
+BEGIN SELECT RAISE(ABORT,'Advanced record game and club do not match'); END;
+CREATE TRIGGER IF NOT EXISTS trg_pkr_action_clock_scope_insert
+BEFORE INSERT ON pkr_tournament_action_clock
+WHEN NOT EXISTS(SELECT 1 FROM games g WHERE g.id=NEW.game_id AND g.event_id=NEW.event_id)
+BEGIN SELECT RAISE(ABORT,'Action clock game and club do not match'); END;
+CREATE TRIGGER IF NOT EXISTS trg_pkr_action_clock_scope_update
+BEFORE UPDATE ON pkr_tournament_action_clock
+WHEN NEW.game_id IS NOT OLD.game_id OR NEW.event_id IS NOT OLD.event_id
+BEGIN SELECT RAISE(ABORT,'Action clock identity is immutable'); END;

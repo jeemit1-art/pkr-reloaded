@@ -38,7 +38,7 @@ async function load(c:any,event:string,gameId:string):Promise<Loaded|null>{
  db.prepare('SELECT revision,player_id,deadline_ms FROM pkr_tournament_action_clock WHERE game_id=? AND event_id=?').bind(gameId,event).first<{revision:number;player_id:string|null;deadline_ms:number|null}>()
  ]);
  if(!await authorised(c,event))return null;
- const {players,valid}=finishingRoster(p.results,e.results,game.status);
+ const {players,valid}=finishingRoster(p.results,e.results,game.status==='settled'&&(!game.results_token||typeof game.results_token!=='string')?'unverified':game.status);
  const view=viewOf({event_id:event,game_id:gameId,member_id:member,host_id:game.host_id,game_status:game.status,tournament_status:game.tournament_status,revision:s?.revision??0,snapshot:s?snapshotOf(JSON.parse(s.snapshot_json)):emptySnapshot(),players,clock:t?clockOf(t):emptyClock(),server_now_ms:Date.now(),results_verified:valid},event,gameId,member);
  return {game,roster:p.results,eliminations:e.results,view};
 }
