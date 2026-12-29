@@ -79,6 +79,12 @@ const headers={'access-control-allow-origin':origin,'access-control-allow-creden
      const vp=await v.newPage();await vp.goto(virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();
      assert.equal(await vp.locator('.stage-mobile').getAttribute('href'),'/dashboard?workspace=legacy');
      console.log('PASS exact staged dashboard/PWA start URL hands off after original verified sign-in',engine.name());
+     fixture['/events']=[];
+     await vp.goto(virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'No available clubs',exact:true}).waitFor();
+     await vp.getByRole('button',{name:/Create a private club/}).waitFor();
+     await vp.getByRole('button',{name:/Join an existing club/}).click();
+     await vp.getByRole('heading',{name:'Your private invitation',exact:true}).waitFor();
+     console.log('PASS exact staged dashboard/PWA start URL opens guided first-use workspace for verified empty membership',engine.name());
     }finally{await v.close()}
    }
   }

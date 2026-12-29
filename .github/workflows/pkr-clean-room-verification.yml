@@ -1,7 +1,7 @@
 name: PKR clean-room workspace verification (no deployment)
 on:
   push:
-    branches: [development/pkr-clean-room-rebuild-20261228, development/pkr-reference-acceptance-20261228, development/pkr-acceptance-club-signout-20261229, development/pkr-club-experience-20261229, development/pkr-first-use-20261229]
+    branches: [development/pkr-clean-room-rebuild-20261228, development/pkr-reference-acceptance-20261228, development/pkr-acceptance-club-signout-20261229, development/pkr-club-experience-20261229, development/pkr-first-use-20261229, development/pkr-onboarding-connection-20261229]
 permissions:
   contents: read
 jobs:
