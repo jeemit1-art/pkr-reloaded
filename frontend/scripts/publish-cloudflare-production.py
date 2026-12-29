@@ -38,6 +38,10 @@ def context(env):
     require(0<len(raw)<=16000,"Protected reviewed receipt required")
     q=validate(json.loads(raw),env.get("GITHUB_SHA"),env.get("PKR_ACCEPTED_STAGE_SHA"),pub.git("rev-parse","HEAD^{tree}"));current(q)
     review.validate_review(json.loads(env.get("PKR_COMMERCIAL_RELEASE_EVIDENCE","{}")),q["stage"],q["tree"],int(time.time()))
+    # Do not start the coordinated database/API rollout if the final frontend
+    # and apex decisions have not been accepted. Detached-only preparation is
+    # not an authorisation for this coordinated production workflow.
+    require(q["allow_domain_cutover"] is True and env.get("PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA")==q["main"] and env.get("PKR_PRODUCTION_DOMAIN_CUTOVER_APPROVED_SHA")==q["main"],"Exact frontend and apex approvals required before any mutation")
     return q
 def exact_artifact(q,token,read=pub.github):
     r=read("/actions/runs/"+q["run"],token)
@@ -54,7 +58,11 @@ def exact_artifact(q,token,read=pub.github):
 def restore(q,token,work):
     size=exact_artifact(q,token);work.mkdir()
     archive=work/"reviewed.zip"
-    pub.download({"artifact":q["artifact"]},token,archive,size,q["digest"])
+    # Never forward Cloudflare, Vercel or private review secrets to the download subprocess.
+    child={"PATH":os.environ.get("PATH",""),"HOME":os.environ.get("HOME",""),"CI":"true","GH_TOKEN":token}
+    with archive.open("xb") as stream:
+        result=subprocess.run(["gh","api","--method","GET","repos/"+pub.REPO+"/actions/artifacts/"+q["artifact"]+"/zip"],env=child,stdout=stream,stderr=subprocess.DEVNULL,timeout=120)
+    require(result.returncode==0 and archive.stat().st_size==size and p.p.sha256_file(archive)==q["digest"],"Reviewed archive bytes differ")
     limits={"manifest.json":8*1024*1024,p.ARCHIVE:p.p.MAX_BYTES,**{"reports/"+n:8*1024*1024 for n in REPORTS}}
     package=work/"package";package.mkdir()
     with zipfile.ZipFile(archive) as z:
