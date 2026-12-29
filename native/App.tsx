@@ -34,6 +34,7 @@ import {NativePlayerAdmin} from './src/NativePlayerAdmin';
 import {inviteApi,invitationToken} from './src/invitation-api';
 import {AccountLayout,AccountHeading,AccountRow,AccountPortrait,AccountText,AccountChoice,AccountRecordSummary,type AccountView} from './src/NativeAccount';
 import {MemberCard} from './src/MemberCard';
+import {AccountMultiClub} from './src/AccountMultiClub';
 import {getDashboardLayout,putDashboardLayout,getPushRegistrations,type AccountDashboardLayout} from './src/api';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
@@ -517,6 +518,7 @@ function Workspace(){
        {room?<><AccountRow title="Club membership" caption={room.name}><AccountText>{room.role==='host'?'Host':room.role==='cohost'?'Co-host':'Player'}</AccountText></AccountRow><MemberCard detailsOnly key={'my-profile:'+scope} room={room} member={{id:me.id,name:me.name,role:room.role||'member',avatar_url:me.avatar_url}} viewer={me.id} refreshKey={refreshKey}/></>:<AccountText>Join an approved poker club to create your player profile.</AccountText>}
       </Panel>
       {room&&<AccountRecordSummary key={'summary:'+scope} room={room} person={me} refreshKey={refreshKey} onOpen={openRecords}/>}
+      <AccountMultiClub key={'my-clubs:'+me.id+':'+JSON.stringify(rooms.map(r=>[r.id,r.role,r.status]))} memberId={me.id} refreshKey={refreshKey} busy={busy} onOpen={id=>{if(!busy&&rooms.some(r=>r.id===id)){selectRoom(id);setScreen('payments');setMessage('')}}}/>
      </>}
      {accountView==='records'&&<>
       <AccountHeading title="My poker record" caption="Verified results and settlement history for your selected club."/>

@@ -188,3 +188,33 @@ export function isCurrentGame(game:Pick<SavedGame,'status'|'scheduled_at'>,now=M
  return ['scheduled','lobby','active'].includes(game.status)&&!gameNeedsReview(game,now);
 }
 export function upcomingGames(games:SavedGame[],now=Math.floor(Date.now()/1000)){return games.filter(g=>isCurrentGame(g,now)).sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')||a.scheduled_at-b.scheduled_at);}
+
+
+// Native account-wide read-only projection. Never combine other members' money
+// or conceal missing historical evidence behind a zero balance.
+type PersonalClubMembership={id:string;name:string;role?:string;status?:string};
+export type PersonalClubBalance={payable:number;receivable:number;awaiting:number};
+export function verifiedPersonalClubs(rooms:PersonalClubMembership[]){
+ if(!Array.isArray(rooms)||rooms.some(r=>!r||!validId(r.id)||typeof r.name!=='string'||!r.name.trim()||r.name.length>200)||new Set(rooms.map(r=>r.id)).size!==rooms.length)throw Error('Club memberships could not be verified.');
+ return rooms.filter(r=>r.status==='active'&&['host','cohost','member'].includes(r.role||''));
+}
+export function verifiedPersonalClubBalance(roomId:string,memberId:string,games:SavedGame[],ledger:Ledger,leaders:Leader[]):PersonalClubBalance{
+ const settled=verifyGames(games,roomId).filter(g=>g.status==='settled');
+ const p=personalLedger(ledger,roomId,memberId);
+ if(ledger.games.length!==settled.length||settled.some(g=>!ledger.games.some(l=>l.id===g.id&&l.scheduled_at===g.scheduled_at)))throw Error('Saved game and payment lists do not reconcile.');
+ if(settled.some(historyUnknown)||p.historicalGames||p.unverified)throw Error('Historical payment evidence is incomplete.');
+ if(!Array.isArray(leaders)||leaders.some(l=>!l||!validId(l.user_id)))throw Error('Linked player records could not be verified.');
+ const own=leaders.filter(l=>l.user_id===memberId);
+ if(own.length>1||own.some(l=>l.identity_review_required||l.source_game_players?.some(ref=>ref.user_id!==memberId))||(!own.length&&p.items.length))throw Error('Linked player identity requires review.');
+ return {payable:p.payable,receivable:p.receivable,awaiting:p.awaiting};
+}
+export function consolidatedPersonalClubBalance(rows:readonly (PersonalClubBalance|null)[]):PersonalClubBalance|null{
+ if(!rows.length||rows.some(r=>!r))return null;
+ let payable=0,receivable=0,awaiting=0;
+ for(const row of rows){
+  if(!row||![row.payable,row.receivable,row.awaiting].every(v=>isCents(v)&&v>=0))return null;
+  payable+=row.payable;receivable+=row.receivable;awaiting+=row.awaiting;
+  if(![payable,receivable,awaiting].every(isCents))return null;
+ }
+ return {payable,receivable,awaiting};
+}
