@@ -4,12 +4,13 @@ import {Action,Panel} from './NativeWorkspace';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import * as api from './api';
+import type {ClubCoordination,ClubMealChoice,ClubMeal,ClubAnnouncement} from './api';
 import {currency,savedDate,type SavedGame,type SavedDetail} from './records';
 import {activeClubs,checkedGames,personalLedger,consolidatedPersonalClubBalance,type PersonalClubBalance,verifyClubAccess,linkedPlan,personalRows,recordGroups,personalCsv,checkedExpenses,expenseAmount,verifiedProposal,verifyProposalSaved,categories,type Category,type ClubSharedExpense,type ExpenseProposal} from './native-club-experience-records';
 type Scope={roomId:string;memberId:string;manager:boolean};
-type Tool='clubs'|'expenses'|'records'|'display'|'support';
+type Tool='clubs'|'expenses'|'records'|'display'|'support'|'coordination';
 type Mode='home'|'payments'|'results'|'account';
-const title:Record<Tool,string>={clubs:'My clubs & recorded balances',expenses:'Game-night expenses',records:'My recorded statistics',display:'Companion schedule display',support:'Help & support'};
+const title:Record<Tool,string>={clubs:'My clubs & recorded balances',expenses:'Game-night expenses',records:'My recorded statistics',display:'Companion schedule display',support:'Help & support',coordination:'Announcements & catering'};
 const message=(e:unknown)=>e instanceof Error?e.message:'Saved records could not be verified.';
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 async function access(scope:Scope,manager=false){
@@ -91,6 +92,48 @@ function Records({scope}:{scope:Scope}){
  async function share(){if(!review||!d.data||lock.current)return;lock.current=true;setSharing(true);setError('');try{const fresh=await records(scope);if(!equal(fresh,d.data))throw Error('Records changed. Refresh before sharing.');if(alive.current){await Share.share({message:personalCsv(fresh),title:'PKR personal recorded results (CSV text)'});if(alive.current)setReview(false)}}catch(e){if(alive.current)setError(message(e))}finally{lock.current=false;if(alive.current)setSharing(false)}}
  return <><Copy>Monthly and annual personal results from linked saved games. Incomplete evidence is withheld, not treated as zero.</Copy><Status d={d}/>{d.data&&<>{grouped.years.map(y=><View key={y.period} style={s.record}><Text style={s.title}>{y.period}: {currency(y.net,true)}</Text><Copy>{y.count} saved sessions</Copy>{grouped.months.filter(m=>m.period.startsWith(y.period)).map(m=><Copy key={m.period}>{m.period} · {m.count} sessions · {currency(m.net,true)}</Copy>)}</View>)}{d.data.length===0&&<Copy>No linked personal records.</Copy>}{review?<><Copy>Share CSV text containing your own dates and recorded amounts only. Choose the destination yourself; nothing is sent automatically.</Copy><Action label="Confirm share CSV text" disabled={sharing||d.busy} onPress={()=>void share()}/><Action label="Cancel export" secondary disabled={sharing} onPress={()=>setReview(false)}/></>:<Action label="Review personal CSV text" disabled={d.blocked||!d.data.length} onPress={()=>setReview(true)}/>}</>}{error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}</>
 }
+const mealOptions=['standard','vegetarian','none',null] as const;
+const mealLabel=(v:ClubMealChoice|null)=>v==='standard'?'Standard meal':v==='vegetarian'?'Vegetarian meal':v==='none'?'No meal':'No preference recorded';
+function verifyCoordination(value:ClubCoordination,scope:Scope){
+ const id=(s:unknown)=>typeof s==='string'&&s.length>0&&s.length<=128;
+ const plain=(s:unknown,min:number,max:number)=>typeof s==='string'&&s.trim().length>=min&&s.length<=max&&!/[\u0000-\u001f<>]/.test(s);
+ if(!value||value.event_id!==scope.roomId||value.member_id!==scope.memberId||typeof value.manager!=='boolean'||value.manager&&!scope.manager||!Array.isArray(value.announcements)||!Array.isArray(value.meals)||value.announcements.length>50||value.meals.length>50)throw Error('Club coordination records could not be verified.');
+ if(value.announcements.some(a=>!a||!id(a.id)||a.event_id!==scope.roomId||!plain(a.title,3,80)||!plain(a.message,3,500)||!Number.isSafeInteger(a.created_at)||a.created_at<0)||new Set(value.announcements.map(a=>a.id)).size!==value.announcements.length)throw Error('Saved announcements could not be verified.');
+ if(value.meals.some(g=>!g||!id(g.id)||g.event_id!==scope.roomId||!Number.isSafeInteger(g.scheduled_at)||g.scheduled_at<0||g.scheduled_at>253402300799||!mealOptions.includes(g.my_choice)||(g.location!==null&&typeof g.location!=='string')||(value.manager?(!g.counts||![g.counts.standard,g.counts.vegetarian,g.counts.none].every(n=>Number.isSafeInteger(n)&&n>=0)):g.counts!==undefined))||new Set(value.meals.map(g=>g.id)).size!==value.meals.length)throw Error('Saved catering records could not be verified.');
+ return value;
+}
+
+function Coordination({scope}:{scope:Scope}){
+ const {s}=useThemeStyles(styles),d=useDesk(async()=>verifyCoordination(await api.getClubCoordination(scope.roomId),scope),scope);
+ const [title,setTitle]=useState(''),[body,setBody]=useState('');
+ 
+ function publish(){
+  const t=title.trim(),m=body.trim();
+  if(t.length<3||t.length>80||m.length<3||m.length>500||/[\u0000-\u001f<>]/.test(t+m)){d.fail('Enter a plain-text title and message.');return}
+  d.prepare('Publish "'+t+'" to approved club members?',true,async fresh=>{
+   if(!fresh.manager||fresh.announcements.some(a=>a.title===t&&a.message===m))throw Error('Announcement already exists or host access changed.');
+   const r=await api.publishClubAnnouncement(scope.roomId,t,m);if(r.ok!==true||!r.id)throw Error('Announcement not acknowledged.');
+   return after=>after.announcements.some(a=>a.id===r.id&&a.title===t&&a.message===m);
+  });
+ }
+ function withdraw(a:ClubAnnouncement){
+  d.prepare('Withdraw "'+a.title+'"?',true,async fresh=>{
+   if(!fresh.manager||!fresh.announcements.some(x=>equal(x,a)))throw Error('Announcement changed.');
+   const r=await api.withdrawClubAnnouncement(scope.roomId,a.id);if(!r.ok||r.id!==a.id)throw Error('Withdrawal not acknowledged.');
+   return after=>!after.announcements.some(x=>x.id===a.id);
+  });
+ }
+ function choose(g:ClubMeal,choice:ClubMealChoice|null){
+  if(g.my_choice===choice)return;
+  d.prepare('Save '+mealLabel(choice).toLowerCase()+' for '+savedDate(g.scheduled_at)+'?',false,async fresh=>{
+   const row=fresh.meals.find(x=>x.id===g.id);if(!row||row.my_choice!==g.my_choice||row.scheduled_at!==g.scheduled_at)throw Error('Saved game or choice changed.');
+   const r=await api.saveClubMeal(scope.roomId,g.id,choice,g.my_choice);if(r.ok!==true||r.game_id!==g.id||r.choice!==choice)throw Error('Meal choice not acknowledged.');
+   return after=>after.meals.some(x=>x.id===g.id&&x.my_choice===choice);
+  });
+ }
+
+ return <><Copy>Private club messages and optional meal planning. No RSVP, order, payment or gameplay change is made.</Copy><Status d={d}/>{d.data&&<><Text style={s.title}>Club announcements</Text>{!d.data.announcements.length&&<Copy>No active announcements.</Copy>}{d.data.announcements.map(a=><View key={a.id} style={s.record}><Text style={s.title}>{a.title}</Text><Copy>{a.message}</Copy>{scope.manager&&d.data?.manager&&<Action label="Withdraw" secondary disabled={d.blocked} onPress={()=>withdraw(a)}/>}</View>)}{scope.manager&&d.data.manager&&<><Field label="Announcement title" value={title} set={setTitle} disabled={d.blocked} maxLength={80}/><Field label="Announcement message" value={body} set={setBody} disabled={d.blocked} maxLength={500}/><Action label="Review announcement" disabled={d.blocked} onPress={publish}/></>}<Text style={s.title}>Game-night catering</Text><Copy>Hosts see aggregate counts, not other members' individual choices. This is not an allergy or safety confirmation; discuss dietary needs privately with your host.</Copy>{!d.data.meals.length&&<Copy>No upcoming sessions accepting meal preferences.</Copy>}{d.data.meals.map(g=><View key={g.id} style={s.record}><Text style={s.title}>{savedDate(g.scheduled_at)} · {g.location||'Venue to be confirmed'}</Text><Copy>My preference: {mealLabel(g.my_choice)}</Copy>{g.counts&&<Copy>Club totals: {g.counts.standard} standard · {g.counts.vegetarian} vegetarian · {g.counts.none} no meal</Copy>}{mealOptions.map(v=><Action key={v??'unset'} label={v===null?'Clear my choice':mealLabel(v)} secondary disabled={d.blocked||v===g.my_choice} onPress={()=>choose(g,v)}/>)}</View>)}</>}</>;
+}
 function Companion({scope}:{scope:Scope}){
  const {s}=useThemeStyles(styles),d=useDesk(async()=>checkedGames(await api.getGames(scope.roomId),scope.roomId).filter(g=>g.status==='scheduled'||g.status==='lobby').sort((a,b)=>a.scheduled_at-b.scheduled_at),scope),[selected,setSelected]=useState('');
  const game=d.data?.find(g=>g.id===selected)||d.data?.[0];
@@ -103,8 +146,8 @@ function Support(){
 }
 export function NativeClubExperience({room,memberId,mode,disabled,openClub,openPayments}:{room?:api.Room;memberId:string;mode:Mode;disabled:boolean;openClub:(id:string)=>void;openPayments:(id:string)=>void}){
  const [tool,setTool]=useState<Tool|null>(null);
- const options:Tool[]=mode==='home'?['clubs','expenses','display']:mode==='payments'?['clubs','expenses']:mode==='results'?['records']:room?['clubs','records','support']:['support'];
+ const options:Tool[]=mode==='home'?['clubs','expenses','display',...(api.nativeEnvironment==='staging'?['coordination' as const]:[])]:mode==='payments'?['clubs','expenses']:mode==='results'?['records']:room?['clubs','records','support']:['support'];
  const scope:Scope={roomId:room?.id||'',memberId,manager:room?.role==='host'||room?.role==='cohost'};
- return <Panel title={tool?title[tool]:'Club tools'} kicker="PRIVATE WORKSPACE">{tool?<><Action label="Back to club tools" secondary onPress={()=>setTool(null)}/>{tool==='clubs'?<MyClubs key={memberId} memberId={memberId} disabled={disabled} openClub={id=>{setTool(null);openClub(id)}} openPayments={id=>{setTool(null);openPayments(id)}}/>:tool==='support'?<Support/>:!room?<Copy>Select an approved club first.</Copy>:tool==='expenses'?<Expenses scope={scope}/>:tool==='records'?<Records scope={scope}/>:<Companion scope={scope}/>}</>:options.map(v=><Action key={v} label={title[v]} secondary disabled={disabled} onPress={()=>setTool(v)}/>)}</Panel>
+ return <Panel title={tool?title[tool]:'Club tools'} kicker="PRIVATE WORKSPACE">{tool?<><Action label="Back to club tools" secondary onPress={()=>setTool(null)}/>{tool==='clubs'?<MyClubs key={memberId} memberId={memberId} disabled={disabled} openClub={id=>{setTool(null);openClub(id)}} openPayments={id=>{setTool(null);openPayments(id)}}/>:tool==='support'?<Support/>:!room?<Copy>Select an approved club first.</Copy>:tool==='expenses'?<Expenses scope={scope}/>:tool==='records'?<Records scope={scope}/>:tool==='coordination'?<Coordination scope={scope}/>:<Companion scope={scope}/>}</>:options.map(v=><Action key={v} label={title[v]} secondary disabled={disabled} onPress={()=>setTool(v)}/>)}</Panel>
 }
 const styles=(p:Palette)=>StyleSheet.create({copy:{color:p.muted,fontSize:13,lineHeight:19},title:{color:p.ink,fontWeight:'700',fontSize:16},error:{color:p.negative,fontSize:13,lineHeight:19},group:{gap:5},field:{minHeight:44,borderColor:p.line,borderWidth:1,borderRadius:8,backgroundColor:p.raised,color:p.ink,padding:10,fontSize:16},record:{borderWidth:1,borderColor:p.line,borderRadius:10,padding:12,gap:9},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},display:{borderWidth:1,borderColor:p.line,borderRadius:15,backgroundColor:p.raised,minHeight:260,justifyContent:'center',alignItems:'center',padding:20,gap:16},displayTitle:{fontSize:36,color:p.ink,fontWeight:'700',textAlign:'center'},displayText:{fontSize:18,color:p.ink,textAlign:'center'}});

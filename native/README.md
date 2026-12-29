@@ -180,3 +180,6 @@ Reference-only optional Home, Results, Payments and Account tools provide native
 
 ### Unified native cross-club balance projection
 Consolidates overlapping #251 and #252 into the existing NativeClubExperience entry points, without an additional competing dashboard. Personal outstanding payables, receivables and amounts awaiting receipt are separately derived using the original saved-transfer projection. Membership and session are verified before/after reads; history and ledger coverage, identity links, and safe integer totals are mandatory. Incomplete or uncertain data suppresses combined balances. A per-club shortcut opens the original personal payment view; no financial writes or new routes. Existing native gameplay/palette/transport boundary, audit and both unsigned bundles must pass. No deployment or approval bypass.
+
+### Club coordination staging candidate
+Private host/co-host announcements and personal per-session meal choices, with manager aggregate counts only. Disabled until the isolated staging feature flag is explicitly enabled after additive D1 migration and protected API review. No order, RSVP, payment, automatic push, medical/allergy data or gameplay changes. Production activation and signed store builds are not included.

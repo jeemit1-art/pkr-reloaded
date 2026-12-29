@@ -1,11 +1,11 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {api,fmt,type Event,type ClubSharedExpense,type ClubLeagueSeason,type Game} from '@domain/api';
+import {api,fmt,type Event,type ClubSharedExpense,type ClubLeagueSeason,type Game,type ClubCoordination,type ClubMealChoice,type ClubMeal,type ClubAnnouncement} from '@domain/api';
 import {verifyAccess} from './verified-actions';
 import {pollInput,seasonInput,verifyPolls,verifySeasons,verifySeasonResult,type DatePoll} from './club-planning-records';
 import {activeClubs,checkedGames,personalLedger,checkedExpenses,expenseAmount,expenseShares,categories,labelDate,type Category} from './club-experience-records';
 import {loadReport,total,type Report} from './report-records';
-export type ExperienceView='clubs'|'polls'|'leagues'|'expenses'|'records'|'display'|'help';
+export type ExperienceView='clubs'|'polls'|'leagues'|'expenses'|'records'|'display'|'help'|'coordination';
 type Scope={roomId:string;memberId:string;manager:boolean};
 const err=(e:unknown)=>e instanceof Error?e.message:'Saved records could not be verified.';
 const Role=(r:Event)=>r.role==='host'?'Host':r.role==='cohost'?'Co-host':'Player';
@@ -36,6 +36,48 @@ function useDesk<T>(scope:Scope,read:()=>Promise<T>){
 type Desk<T>=ReturnType<typeof useDesk<T>>;
 function Status<T>({d}:{d:Desk<T>}){return <>{d.error&&<p className="notice" role="alert">{d.error}</p>}{d.note&&<p className="notice" role="status">{d.note}</p>}{d.busy&&<p role="status">Checking saved club records…</p>}{d.review&&<section className="panel"><h3>Review change</h3><p>{d.review.label}</p><div className="actions"><button className="btn primary" disabled={d.busy} onClick={()=>void d.confirm()}>Confirm change</button><button className="btn" disabled={d.busy} onClick={d.cancel}>Cancel change</button></div></section>}<button className="btn link" disabled={d.busy||!!d.review} onClick={()=>void d.refresh()}>Refresh saved records</button></>}
 function Field({label,value,set,disabled,type='text',maxLength}:{label:string;value:string;set:(v:string)=>void;disabled:boolean;type?:string;maxLength?:number}){return <label className="field"><span>{label}</span><input className="input" aria-label={label} type={type} value={value} maxLength={maxLength} disabled={disabled} onChange={e=>set(e.target.value)}/></label>}
+const mealOptions=['standard','vegetarian','none',null] as const;
+const mealLabel=(v:ClubMealChoice|null)=>v==='standard'?'Standard meal':v==='vegetarian'?'Vegetarian meal':v==='none'?'No meal':'No preference recorded';
+function verifyCoordination(value:ClubCoordination,scope:Scope){
+ const id=(s:unknown)=>typeof s==='string'&&s.length>0&&s.length<=128;
+ const plain=(s:unknown,min:number,max:number)=>typeof s==='string'&&s.trim().length>=min&&s.length<=max&&!/[\u0000-\u001f<>]/.test(s);
+ if(!value||value.event_id!==scope.roomId||value.member_id!==scope.memberId||typeof value.manager!=='boolean'||value.manager&&!scope.manager||!Array.isArray(value.announcements)||!Array.isArray(value.meals)||value.announcements.length>50||value.meals.length>50)throw Error('Club coordination records could not be verified.');
+ if(value.announcements.some(a=>!a||!id(a.id)||a.event_id!==scope.roomId||!plain(a.title,3,80)||!plain(a.message,3,500)||!Number.isSafeInteger(a.created_at)||a.created_at<0)||new Set(value.announcements.map(a=>a.id)).size!==value.announcements.length)throw Error('Saved announcements could not be verified.');
+ if(value.meals.some(g=>!g||!id(g.id)||g.event_id!==scope.roomId||!Number.isSafeInteger(g.scheduled_at)||g.scheduled_at<0||g.scheduled_at>253402300799||!mealOptions.includes(g.my_choice)||(g.location!==null&&typeof g.location!=='string')||(value.manager?(!g.counts||![g.counts.standard,g.counts.vegetarian,g.counts.none].every(n=>Number.isSafeInteger(n)&&n>=0)):g.counts!==undefined))||new Set(value.meals.map(g=>g.id)).size!==value.meals.length)throw Error('Saved catering records could not be verified.');
+ return value;
+}
+
+function Coordination({scope}:{scope:Scope}){
+ const d=useDesk(scope,async()=>verifyCoordination(await api.clubCoordination.read(scope.roomId),scope));
+ const [title,setTitle]=useState(''),[body,setBody]=useState('');
+ 
+ function publish(){
+  const t=title.trim(),m=body.trim();
+  if(t.length<3||t.length>80||m.length<3||m.length>500||/[\u0000-\u001f<>]/.test(t+m)){d.fail('Enter a plain-text title and message.');return}
+  d.prepare('Publish "'+t+'" to approved club members?',true,async fresh=>{
+   if(!fresh.manager||fresh.announcements.some(a=>a.title===t&&a.message===m))throw Error('Announcement already exists or host access changed.');
+   const r=await api.clubCoordination.publish(scope.roomId,t,m);if(r.ok!==true||!r.id)throw Error('Announcement not acknowledged.');
+   return after=>after.announcements.some(a=>a.id===r.id&&a.title===t&&a.message===m);
+  });
+ }
+ function withdraw(a:ClubAnnouncement){
+  d.prepare('Withdraw "'+a.title+'"?',true,async fresh=>{
+   if(!fresh.manager||!fresh.announcements.some(x=>same(x,a)))throw Error('Announcement changed.');
+   const r=await api.clubCoordination.withdraw(scope.roomId,a.id);if(!r.ok||r.id!==a.id)throw Error('Withdrawal not acknowledged.');
+   return after=>!after.announcements.some(x=>x.id===a.id);
+  });
+ }
+ function choose(g:ClubMeal,choice:ClubMealChoice|null){
+  if(g.my_choice===choice)return;
+  d.prepare('Save '+mealLabel(choice).toLowerCase()+' for '+labelDate(g.scheduled_at)+'?',false,async fresh=>{
+   const row=fresh.meals.find(x=>x.id===g.id);if(!row||row.my_choice!==g.my_choice||row.scheduled_at!==g.scheduled_at)throw Error('Saved game or choice changed.');
+   const r=await api.clubCoordination.meal(scope.roomId,g.id,choice,g.my_choice);if(r.ok!==true||r.game_id!==g.id||r.choice!==choice)throw Error('Meal choice not acknowledged.');
+   return after=>after.meals.some(x=>x.id===g.id&&x.my_choice===choice);
+  });
+ }
+
+ return <><p className="muted">Private club messages and optional meal planning. No RSVP, order, payment or gameplay change is made.</p><Status d={d}/>{d.data&&<><section className="panel"><h3>Club announcements</h3>{!d.data.announcements.length&&<p>No active announcements.</p>}{d.data.announcements.map(a=><section key={a.id} className="row"><div className="copy"><strong>{a.title}</strong><p style={{overflowWrap:'anywhere'}}>{a.message}</p></div>{scope.manager&&d.data?.manager&&<button className="btn" disabled={d.blocked} onClick={()=>withdraw(a)}>Withdraw</button>}</section>)}{scope.manager&&d.data.manager&&<><Field label="Announcement title" value={title} set={setTitle} disabled={d.blocked} maxLength={80}/><Field label="Announcement message" value={body} set={setBody} disabled={d.blocked} maxLength={500}/><button className="btn primary" disabled={d.blocked} onClick={publish}>Review announcement</button></>}</section><section className="panel"><h3>Game-night catering</h3><p>Hosts see aggregate counts, not other members' individual choices. This is not an allergy or safety confirmation; discuss dietary needs privately with your host.</p>{!d.data.meals.length&&<p>No upcoming sessions accepting meal preferences.</p>}{d.data.meals.map(g=><section key={g.id} className="panel"><h4>{labelDate(g.scheduled_at)} · {g.location||'Venue to be confirmed'}</h4><p>My preference: {mealLabel(g.my_choice)}</p>{g.counts&&<p>Club totals: {g.counts.standard} standard · {g.counts.vegetarian} vegetarian · {g.counts.none} no meal</p>}<div className="actions">{mealOptions.map(v=><button className="btn" key={v??'unset'} disabled={d.blocked||v===g.my_choice} onClick={()=>choose(g,v)}>{v===null?'Clear my choice':mealLabel(v)}</button>)}</div></section>)}</section></>}</>;
+}
 function Polls({scope}:{scope:Scope}){
  const d=useDesk(scope,async()=>verifyPolls(await api.club.polls(scope.roomId),scope.roomId));
  const [title,setTitle]=useState(''),[dates,setDates]=useState(['','']),[closes,setCloses]=useState('');
@@ -140,10 +182,10 @@ function Companion({scope}:{scope:Scope}){
  return <><p className="muted">Private read-only schedule display for a tablet or TV. No gameplay controls, financial amounts, player names, guest links or public access. Refresh to check the saved schedule.</p><Status d={d}/>{d.data&&<>{d.data.length>1&&<label className="field"><span>Session</span><select className="input" aria-label="Display session" value={game?.id||''} onChange={e=>setSelected(e.target.value)}>{d.data.map(g=><option key={g.id} value={g.id}>{labelDate(g.scheduled_at)}</option>)}</select></label>}<div className="companion-display"><span className="eyebrow">PKR · UPCOMING SESSION</span><h2>{game?'Game night':'No scheduled session'}</h2>{game&&<><p>{labelDate(game.scheduled_at)}</p><p>{game.location||'Venue to be confirmed'}</p><span className="pill">{game.status==='lobby'?'Lobby':'Scheduled'} · {Number.isSafeInteger(game.seats)?game.seats+' seats':'Capacity unavailable'}</span></>}</div></>}</>
 }
 function Help(){const [details,setDetails]=useState(''),[note,setNote]=useState('');return <><section className="panel"><h3>Getting started</h3><p>Create or join your private club using the existing account and invitation controls. Hosts schedule sessions; members respond to invitations. Check the selected club before editing records.</p><h3>Offline and account recovery</h3><p>Do not retry unconfirmed saves repeatedly. Reconnect and verify saved records. Finish any pending game work before signing out. Use the existing installation guide for device notifications and recovery.</p><div className="actions"><a className="btn" href="/install">Installation guide</a><a className="btn" href="/mobile-login?help=recover">Recovery guide</a><a className="btn" href="mailto:support@mypkr.app?subject=PKR%20support">Contact support</a></div></section><section className="panel"><h3>Privacy-safe support details</h3><p>Generate basic technical information to copy into a support request. No account names, club names, IDs, session credentials, financial data or automatic upload.</p><button className="btn" onClick={()=>{setDetails(['PKR workspace','Connection: '+(navigator.onLine?'online':'offline'),'Viewport: '+innerWidth+' × '+innerHeight,'Language: '+navigator.language,'Display: '+document.documentElement.dataset.theme,'Time: '+new Date().toISOString()].join('\n'));setNote('')}}>Prepare support details</button>{details&&<><textarea className="input" aria-label="Support details" value={details} readOnly rows={6}/><button className="btn" onClick={()=>{if(!navigator.clipboard){setNote('Select and copy the details manually.');return}void navigator.clipboard.writeText(details).then(()=>setNote('Copied. Review before sharing.')).catch(()=>setNote('Select and copy the details manually.'))}}>Copy support details</button></>}{note&&<p role="status">{note}</p>}</section></>}
-const titles:Record<ExperienceView,string>={clubs:'My clubs & recorded balances',polls:'Game-night availability',leagues:'League seasons',expenses:'Game-night expenses',records:'My recorded statistics',display:'Companion schedule display',help:'Help & support'};
+const titles:Record<ExperienceView,string>={clubs:'My clubs & recorded balances',polls:'Game-night availability',leagues:'League seasons',expenses:'Game-night expenses',records:'My recorded statistics',display:'Companion schedule display',help:'Help & support',coordination:'Announcements & catering'};
 export function ExperienceDialog({view,scope,openClub,onClose}:{view:ExperienceView;scope:Scope;openClub:(id:string,section:'Home'|'Payments')=>void;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const d=dialog.current;d?.showModal();return()=>{if(d?.open)d.close()}},[]);
- return <dialog ref={dialog} className={'dialog experience-dialog'+(view==='display'?' experience-display':'')} aria-labelledby="experience-title" onCancel={e=>{e.preventDefault();onClose()}}><header className="dialog-head"><div><h2 id="experience-title">{titles[view]}</h2><p className="muted">Private club tools</p></div><button type="button" className="icon-btn" aria-label="Close club tools" onClick={onClose}>×</button></header><div className="dialog-body">{view==='clubs'?<MyClubs memberId={scope.memberId} open={openClub}/>:view==='polls'?<Polls scope={scope}/>:view==='leagues'?<Leagues scope={scope}/>:view==='expenses'?<Expenses scope={scope}/>:view==='records'?<MyRecords scope={scope}/>:view==='display'?<Companion scope={scope}/>:<Help/>}</div></dialog>
+ return <dialog ref={dialog} className={'dialog experience-dialog'+(view==='display'?' experience-display':'')} aria-labelledby="experience-title" onCancel={e=>{e.preventDefault();onClose()}}><header className="dialog-head"><div><h2 id="experience-title">{titles[view]}</h2><p className="muted">Private club tools</p></div><button type="button" className="icon-btn" aria-label="Close club tools" onClick={onClose}>×</button></header><div className="dialog-body">{view==='clubs'?<MyClubs memberId={scope.memberId} open={openClub}/>:view==='polls'?<Polls scope={scope}/>:view==='leagues'?<Leagues scope={scope}/>:view==='expenses'?<Expenses scope={scope}/>:view==='records'?<MyRecords scope={scope}/>:view==='display'?<Companion scope={scope}/>:view==='coordination'?<Coordination scope={scope}/>:<Help/>}</div></dialog>
 }
-export function ExperienceLinks({views,open}:{views:ExperienceView[];open:(v:ExperienceView)=>void}){return <section className="panel club-experience-links"><header className="section-head"><div><h2>Club tools</h2><p>Planning, personal records and support</p></div></header><div className="tool-grid">{views.map(v=><button className="tool" key={v} type="button" onClick={()=>open(v)}><strong>{titles[v]}</strong><small>{v==='clubs'?'Your approved memberships':v==='polls'?'Vote before scheduling':v==='leagues'?'Saved season standings':v==='expenses'?'Food and venue proposals':v==='records'?'Monthly and annual records':v==='display'?'Read-only session information':'Guides and diagnostics'}</small></button>)}</div></section>}
+export function ExperienceLinks({views,open}:{views:ExperienceView[];open:(v:ExperienceView)=>void}){return <section className="panel club-experience-links"><header className="section-head"><div><h2>Club tools</h2><p>Planning, personal records and support</p></div></header><div className="tool-grid">{views.map(v=><button className="tool" key={v} type="button" onClick={()=>open(v)}><strong>{titles[v]}</strong><small>{v==='clubs'?'Your approved memberships':v==='polls'?'Vote before scheduling':v==='leagues'?'Saved season standings':v==='expenses'?'Food and venue proposals':v==='records'?'Monthly and annual records':v==='display'?'Read-only session information':v==='coordination'?'Private updates and meal choices':'Guides and diagnostics'}</small></button>)}</div></section>}

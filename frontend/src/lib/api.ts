@@ -388,6 +388,12 @@ export const api = {
     seasonStandings:(eventId:string,seasonId:string)=>req<ClubSeasonStandings>(
       '/events/'+encodeURIComponent(eventId)+'/seasons/'+encodeURIComponent(seasonId)+'/standings'),
   },
+  clubCoordination:{
+    read:(id:string)=>req<ClubCoordination>('/events/'+encodeURIComponent(id)+'/coordination'),
+    publish:(id:string,title:string,message:string)=>req<{ok:boolean;id:string}>('/events/'+encodeURIComponent(id)+'/coordination/announcements',{method:'POST',body:JSON.stringify({title,message})}),
+    withdraw:(id:string,announcement:string)=>req<{ok:boolean;id:string}>('/events/'+encodeURIComponent(id)+'/coordination/announcements/'+encodeURIComponent(announcement)+'/withdraw',{method:'POST'}),
+    meal:(id:string,game:string,choice:ClubMealChoice|null,expected:ClubMealChoice|null)=>req<{ok:boolean;game_id:string;choice:ClubMealChoice|null}>('/events/'+encodeURIComponent(id)+'/coordination/meals/'+encodeURIComponent(game),{method:'PUT',body:JSON.stringify({choice,expected})}),
+  },
   clubExtras:{
     expenseList:(id:string)=>req<ClubExpenseList>('/events/'+encodeURIComponent(id)+'/shared-expenses'),
     propose:(id:string,data:{game_id?:string|null;category:'food'|'venue'|'supplies'|'other';
@@ -622,3 +628,8 @@ export interface ClubGameTournament {
   state:Record<string,unknown>|null;
   levels:Array<Record<string,unknown>>;
 }
+
+export type ClubMealChoice='standard'|'vegetarian'|'none';
+export type ClubAnnouncement={id:string;event_id:string;title:string;message:string;created_at:number};
+export type ClubMeal={id:string;event_id:string;scheduled_at:number;location:string|null;my_choice:ClubMealChoice|null;counts?:{standard:number;vegetarian:number;none:number}};
+export type ClubCoordination={event_id:string;member_id:string;manager:boolean;announcements:ClubAnnouncement[];meals:ClubMeal[]};
