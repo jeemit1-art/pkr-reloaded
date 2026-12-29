@@ -2,7 +2,7 @@
 // Fictional, internally consistent records for public product screenshots.
 // This helper is used only by isolated CI browser fixtures, never by the app.
 const BASE='http://127.0.0.1:3000';
-const API='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const FIXED_TIME='2026-11-27T09:15:00.000Z';
 const now=Date.parse(FIXED_TIME)/1000;
 const user={id:'launch-host',name:'Alex Morgan',email:'alex@example.invalid',avatar_url:null,plan:'pro',is_active:true,trial_active:false,trial_days_left:0};
@@ -43,7 +43,7 @@ const leaders=members.slice(0,9).map(m=>{
  return {user_id:m.id,display_name:m.name,games_played:records.length,games_won:records.filter(p=>p.net>0).length,total_net:records.reduce((n,p)=>n+p.net,0),biggest_win:Math.max(...records.map(p=>p.net)),biggest_loss:Math.abs(Math.min(...records.map(p=>p.net))),last_played:settled[0].scheduled_at,source_game_players:records.map(p=>({game_id:p.game_id,user_id:p.user_id}))};
 });
 function createFixture(){
- const state={layout:'command',role:'host',runningTournament:false,writes:[],requests:[]};
+ const state={layout:'command',role:'host',runningTournament:false,invitationsEnabled:false,writes:[],requests:[]};
  function resolve(input,method='GET',body){
   const url=input instanceof URL?input:new URL(input,API),p=url.pathname;
   state.requests.push(method+' '+p);
@@ -56,6 +56,15 @@ function createFixture(){
   if(method!=='GET')throw Error('Forbidden fixture mutation: '+method+' '+p);
   // The notification inbox is gated off on this fictional demonstration backend.
   // All requests are intercepted: never fetch live notification records.
+  if(p==='/invitations/v1/capabilities')return {enabled:state.invitationsEnabled};
+  if(state.invitationsEnabled){
+   if(p==='/invitations/v1/my-games')return {games:[]};
+   if(p==='/invitations/v1/my-invitations')return {items:[]};
+   if(p==='/invitations/v1/clubs/'+room.id){
+    if(state.role!=='host')throw Error('Forbidden invitation manager fixture');
+    return {items:[],members:members.map(m=>({id:m.id,name:m.name,role:m.id===user.id?state.role:m.role})),games:[upcoming,nextGame],claims:[],activity:[],attendance:[],unlinked:[],guest_accounts:[],phone_claims:[]};
+   }
+  }
   if(p==='/notifications')return {available:false,items:[],unread:0};
   if(p==='/notifications/preferences')return {available:false,preferences:[]};
   if(p==='/notifications/quiet-hours')return {available:false,quiet:null};

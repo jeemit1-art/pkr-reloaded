@@ -6,7 +6,7 @@ const path=require('node:path');
 const {chromium}=require('playwright');
 const sharp=require('sharp');
 const data=require('./launch-fixture.cjs');
-const {BASE,API,FIXED_TIME,room,user,upcoming,liveGame,denseGame,handGame,settled,createFixture,initialStorage}=data;
+const {BASE,API,FIXED_TIME,room,user,upcoming,liveGame,denseGame,handGame,settled,transfersFor,createFixture,initialStorage}=data;
 const OUTPUT=path.resolve(__dirname,'../../artifacts/launch-gallery');
 const PUBLIC=path.resolve(__dirname,'../public/demo/launch-20261127');
 const mode=process.argv[2]||'app';
@@ -94,21 +94,29 @@ async function snapshot(page,id,title,category,size,{fullPage=false,sourceRoute,
  // Verify the actual settled first Home route, not just a later appearance switch.
  if(/^(mobile|tablet|desktop)-home$/.test(id)){
   const paint=await page.evaluate(()=>{
-   const ticket=document.querySelector('.pkr-no-next-ticket'),nav=Array.from(document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')).find(n=>n.getBoundingClientRect().width&&getComputedStyle(n).display!=='none');
+   const ticket=document.querySelector('[data-workspace="host-home"] [data-pkr-workspace-feature]'),nav=[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none');
    const sample=document.createElement('span');
-    sample.style.backgroundColor='var(--pkr-personal-nav)';
+    sample.style.backgroundColor=innerWidth<=800?'var(--v5-bg)':'var(--v5-nav)';
+    sample.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#21493f 0%,#172e31 38%,#142129 72%,#101923 100%)';
     document.body.appendChild(sample);
     const expectedNav=getComputedStyle(sample).backgroundColor;
     sample.remove();
-    return {ticket:ticket?getComputedStyle(ticket).backgroundColor:null,
-      ticketImage:ticket?getComputedStyle(ticket).backgroundImage:null,
-      nav:nav?getComputedStyle(nav).backgroundColor:null,expectedNav};
+    const t=ticket&&getComputedStyle(ticket),n=nav&&getComputedStyle(nav);
+    const gradientProbe=document.createElement('span');gradientProbe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#21493f 0%,#172e31 38%,#142129 72%,#101923 100%)';document.body.appendChild(gradientProbe);const expectedGradient=getComputedStyle(gradientProbe).backgroundImage;gradientProbe.remove();
+    return {expectedGradient,ticket:t?.backgroundColor,ticketImage:t?.backgroundImage,ticketBorder:t?.borderTopStyle,ticketRadius:t?.borderTopLeftRadius,
+      nav:n?.backgroundColor,navPosition:n?.position,navWidth:nav?.getBoundingClientRect().width,navCount:[...document.querySelectorAll('.pkr-primary-mobile-utility,.pkr-primary-sidebar')].filter(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).display!=='none').length,expectedNav};
   });
   assert.equal(await page.locator('html').getAttribute('data-pkr-personal-theme'),'dark',id+' first load must use approved dark ink by default');
    assert.equal(await page.locator('html').getAttribute('data-pkr-personal-style'),'private-club',id+' should use the approved private club default style');
-   assert.equal(paint.ticket,'rgba(0, 0, 0, 0)',id+' next-game ticket must sit flush on the PKR canvas');
-   assert.equal(paint.ticketImage,'none',id+' official ticket must not show abstract or gradient casino imagery');
-   assert(paint.nav&&paint.nav!=='rgba(0, 0, 0, 0)',id+' nav must remain fully opaque');
+   assert.equal(paint.ticket,'rgb(20, 33, 41)',id+' next-game card must use the Power Play feature surface');
+   assert.equal(paint.ticketBorder,'solid',id+' next-game card needs a clear border');
+   assert.equal(paint.ticketRadius,'14px',id+' next-game card must match the refined Power Play feature geometry');
+   assert(paint.expectedGradient.startsWith('radial-gradient('),id+' reference gradient probe must be valid');
+   assert.equal(paint.ticketImage,paint.expectedGradient,id+' refined Power Play hero background '+JSON.stringify(paint));
+   assert(await page.locator('[data-workspace="host-home"] .v5-hero .v5-table-art').isVisible(),id+' approved original table illustration is required');
+   assert.equal(paint.nav,size.width<=800?'rgb(11, 13, 20)':'rgb(14, 20, 32)',id+' Power Play navigation must remain opaque');
+   assert.equal(paint.nav,paint.expectedNav,id+' navigation must use the canonical token');
+   assert.equal(paint.navPosition,'fixed');assert.equal(paint.navCount,1);assert(size.width<=800?Math.abs(paint.navWidth-size.width)<=3:Math.abs(paint.navWidth-(size.width>=1600?238:size.width<=1100?190:218))<=2,id+' responsive navigation width');
  }
  if(/^(mobile|tablet|desktop)-(command-centre|live-dashboard)$/.test(id)){
   const layers=await page.locator('.pkr-dual-hero').evaluate(node=>['::before','::after'].map(p=>{
@@ -156,11 +164,17 @@ async function captureCase(page,size,item,errors){
  }
 }
 const fullDashboard=mode=>async page=>{
- // Real room appearance is now changed under Account > Room settings.
+ // Capture the actual server-confirmed club choice. The default is already Command Centre.
  await settle(page);
- await page.goto(BASE+'/account#settings-appearance',{waitUntil:'domcontentloaded'});
- const appearance=page.getByRole('group',{name:'Poker room appearance choices'});
- await appearance.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ await page.goto(BASE+'/account#settings-club',{waitUntil:'domcontentloaded'});
+ const setting=page.getByTestId('pkr-room-appearance');
+ const appearance=setting.getByRole('group',{name:'Poker room appearance choices'});
+ await appearance.locator('button[aria-pressed="true"]').waitFor();
+ const choice=appearance.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')});
+ if(await choice.getAttribute('aria-pressed')!=='true'){
+  await choice.click();await setting.getByRole('status').filter({hasText:(mode==='live'?'Live Poker':'Command Centre')+' saved for this club'}).waitFor();
+ }
+ assert.equal(await choice.getAttribute('aria-pressed'),'true');
  await settle(page);
  await page.goto(BASE+'/dashboard?room='+room.id+'&home=full',{waitUntil:'domcontentloaded'});
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
@@ -179,24 +193,27 @@ async function captureApp(browser){
    if(label==='mobile'||label==='desktop')items.push(
     {id:prefix+'games',title:'Game sessions',category:'Planning & club',route:'/events/'+room.id+'?tab=games',ready:'[data-testid="private-club-games"]'},
     {id:prefix+'calendar',title:'Calendar and schedule',category:'Planning & club',route:'/schedule?room='+room.id,ready:'.pkr-schedule-game'},
-    {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'.pkr-game-summary'},
+    {id:prefix+'game-detail',title:'Game details and host actions',category:'Planning & club',route:'/games/'+upcoming.id,ready:'[data-pkr-v5-owned="game-detail"] .summary-strip'},
     {id:prefix+'rsvp',title:'RSVP board and seat selection',category:'Planning & club',route:'/games/'+upcoming.id+'/rsvp',ready:'.pkr-guest-options'},
     {id:prefix+'sharing',title:'Live RSVPs and WhatsApp sharing',category:'Planning & club',route:'/events/'+room.id+'?tab=night&game='+upcoming.id,ready:'[data-testid="game-night-hub"] [aria-label="Live RSVP totals"]'},
-    {id:prefix+'players',title:'Player profiles and membership',category:'Players & access',route:'/events/'+room.id+'?tab=members',ready:'.pkr-member-roster'},
-    {id:prefix+'invites',title:'Private invitations and QR tools',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=invite',ready:'.pkr-member-invite',focus:'.pkr-member-invite'},
-    {id:prefix+'approvals',title:'Host approval requests',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=requests',ready:'.pkr-member-request-card',focus:'.pkr-member-request-card'},
-    {id:prefix+'results',title:'Player standings',category:'Results & records',route:'/results?room='+room.id,ready:'.pkr-results-live-player, .pkr-results-ledger-row'},
+    {id:prefix+'players',title:'Player profiles and membership',category:'Players & access',route:'/events/'+room.id+'?tab=members',ready:'[data-testid="member-roster"]'},
+    {id:prefix+'invites',title:'Private invitations and QR tools',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=invite',ready:'[data-testid="member-invite"]',focus:'[data-testid="member-invite"]'},
+    {id:prefix+'approvals',title:'Host approval requests',category:'Players & access',route:'/events/'+room.id+'?tab=members&view=requests',ready:'[data-testid="member-approvals"]',focus:'[data-testid="member-approvals"]'},
+    {id:prefix+'results',title:'Player standings',category:'Results & records',route:'/results?room='+room.id,ready:'[data-pkr-results-player]'},
     {id:prefix+'history',title:'Completed game history',category:'Results & records',route:'/results?room='+room.id+'&view=history',ready:'.pkr-results-history-card'},
     {id:prefix+'insights',title:'Club performance insights',category:'Results & records',route:'/results?room='+room.id+'&view=insights',ready:'.pkr-results-net-row'},
-    {id:prefix+'records',title:'Underlying player records',category:'Results & records',route:'/events/'+room.id+'?tab=members',ready:'.pkr-member-history-link',action:async page=>{
-     await page.locator('.pkr-member-history-link').first().click();
+    {id:prefix+'records',title:'Underlying player records',category:'Results & records',route:'/events/'+room.id+'?tab=members',ready:'[data-pkr-member-history]',action:async page=>{
+     await page.locator('[data-pkr-member-history]').first().click();
+     const profile=page.locator('[data-workspace="player-profile"]');await profile.getByRole('heading',{level:1}).waitFor();
+     await profile.getByRole('button',{name:'Game history',exact:true}).click();
+     await profile.getByRole('button',{name:/View underlying records: .*original game history/}).click();
      await page.locator('.pkr-record-dialog .pkr-record-body[aria-busy="false"]').waitFor();
      assert.equal(await page.locator('.pkr-record-dialog .pkr-record-row').count(),12);
     },top:false},
     {id:prefix+'payments',title:'Payments overview',category:'Payments',route:'/payments?room='+room.id,ready:'.pkr-gn-payment-totals[aria-busy="false"]'},
-    {id:prefix+'payment-ledger',title:'Payment ledger and tools',category:'Payments',route:'/payments?room='+room.id+'&paymentsView=ledger',ready:'.pkr-vnext-insights'},
-    {id:prefix+'account',title:'Account and appearance settings',category:'Settings & access',route:'/account#settings-appearance',ready:'#pkr-account-room-appearance'},
-    {id:prefix+'notifications',title:'Club notifications and device settings',category:'Settings & access',route:'/account#settings-notifications',ready:'.pkr-account-status',focus:'.pkr-account-status'},
+    {id:prefix+'payment-ledger',title:'Payment ledger and tools',category:'Payments',route:'/payments?room='+room.id+'&paymentsView=ledger',ready:'.hub-reconciliation'},
+    {id:prefix+'account',title:'Account and personal profile',category:'Settings & access',route:'/account#settings-my-profile',ready:'#settings-panel-my-profile'},
+    {id:prefix+'notifications',title:'Club notifications and device settings',category:'Settings & access',route:'/account#settings-notifications',ready:'#settings-panel-notifications',focus:'#settings-panel-notifications'},
     {id:prefix+'install',title:'Install, reconnect and notification guidance',category:'Settings & access',route:'/install?group='+room.id,ready:'.pkr-install-vnext',allowedAlerts:label==='mobile'?[BLOCKED_NOTIFICATION_GUIDANCE]:[]}
    );
    for(const item of items)await captureCase(page,size,item,errors);
@@ -242,12 +259,16 @@ async function captureApp(browser){
       'All fitting balances, or lower balances after reaching the end, must be visible: '+JSON.stringify(lowerSeats));
      manifest.checks.push({id:'mobile-table-13-lower',...lowerSeats});
     },top:false},errors);
-    await captureCase(page,size,{id:'mobile-payment-records',title:'Open payment records and confirmations',category:'Payments',route:'/payments?room='+room.id,ready:'.pkr-gn-payment-card',action:async page=>{
+    await captureCase(page,size,{id:'mobile-payment-records',title:'Open payment records and confirmations',category:'Payments',route:'/payments?room='+room.id,ready:'.hub-records',action:async page=>{
      await page.getByRole('button',{name:'View underlying records: To receive',exact:true}).click();
-     await page.getByRole('heading',{name:'To receive — underlying records',exact:true}).waitFor({state:'visible'});
-     assert.equal(await page.locator('.pkr-gn-payment-card').count(),3);
+     await page.waitForURL(url=>url.searchParams.get('paymentGroup')==='receive');
+     await page.getByRole('heading',{name:'Outstanding payments',exact:true}).waitFor({state:'visible'});
+     const expected=settled.flatMap(transfersFor).filter(t=>t.to===user.id&&(t.status==='owed'||t.status==='not_received')).map(t=>t.game_id+':'+t.id).sort();
+     assert(expected.length>0,'Fixture must have receivable records');
+     await page.waitForFunction(count=>document.querySelectorAll('[data-payment-record]').length===count,expected.length);
+     assert.deepEqual((await page.locator('[data-payment-record]').evaluateAll(items=>items.map(item=>item.getAttribute('data-payment-record')))).sort(),expected);
     },top:false},errors);
-    await captureCase(page,size,{id:'mobile-appearance',title:'Room appearance and layout choices',category:'Settings & access',route:'/account#settings-appearance',ready:'#pkr-account-room-appearance',focus:'#pkr-account-room-appearance'},errors);
+    await captureCase(page,size,{id:'mobile-appearance',title:'Room appearance and layout choices',category:'Settings & access',route:'/account#settings-club',ready:'#pkr-account-room-appearance',focus:'#pkr-account-room-appearance'},errors);
     await captureCase(page,size,{id:'mobile-analysis',title:'Hand analysis and player statistics',category:'Results & records',route:'/games/'+settled[0].id+'/analysis',ready:'.pkr-analysis-player-record'},errors);
     await captureCase(page,size,{id:'mobile-shared-results',title:'Shared game results and settlements',category:'Results & records',route:'/games/results/'+settled[0].results_token,ready:'.section-header'},errors);
     await captureCase(page,size,{id:'mobile-live-spectator',title:'Player live table view',category:'Live gameplay',route:'/games/live/'+liveGame.live_token,ready:'#liveTableFelt'},errors);
@@ -319,7 +340,7 @@ async function captureMemberTable(browser){
       return {count:cards.length,overflow:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth)>innerWidth+3,
        overlap:rects.some((a,i)=>rects.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)),
        clipped:cards.some(c=>c.scrollWidth>c.clientWidth+2),
-       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline)').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
+       floating:document.querySelectorAll('.pkr-alert-centre:not(.pkr-alert-centre--inline),[data-pkr-inbox-slot] [data-pkr-v5-owned="inbox-button"]').length,hostControls:!!document.querySelector('#gameScreen,.game-tabs,#saveResultsBtn')};
      });
      assert.equal(checks.count,game.seats);assert.equal(checks.overflow,false,label+' '+mode+' overflow');assert.equal(checks.overlap,false,label+' '+mode+' seat overlap');assert.equal(checks.clipped,false,label+' '+mode+' card content clipped');assert.equal(checks.floating,0);assert.equal(checks.hostControls,false);
     }

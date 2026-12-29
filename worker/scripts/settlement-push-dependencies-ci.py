@@ -8,6 +8,7 @@ No subscriber identities are inferred or copied from legacy name-only records.
 import argparse
 import importlib.util
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -63,13 +64,22 @@ def main():
  group=parser.add_mutually_exclusive_group(required=True)
  group.add_argument('--prepare',action='store_true')
  group.add_argument('--activate',action='store_true')
- args=parser.parse_args();release=module();preflight(release)
+ args=parser.parse_args();release=module()
+ if os.environ.get('GITHUB_WORKFLOW_REF','').startswith('jeemit1-art/pkr-reloaded/.github/workflows/deploy-cloudflare-production.yml@'):
+  from production_preservation_m0 import require_gate
+  require_gate(os.environ)
+ preflight(release)
  if args.prepare:
   before=release.preflight_backup()
   if {t:release.aggregate(t) for t in before}!=before:
    raise release.Stop('Financial data changed during backup. No push migration applied.')
-  release.wrangler('d1','execute','DB','--config','wrangler.toml','--remote','--yes',
-                   '--file','migrations/20261026_push_rooms.sql')
+  existing=release.remote_query("SELECT name,type FROM sqlite_master WHERE name='push_room_subscriptions'")
+  if existing:
+   check_columns(release,'push_room_subscriptions',PUSH_COLUMNS)
+   print('Authenticated push schema already present; skipping migration.',flush=True)
+  else:
+   release.wrangler('d1','execute','DB','--config','wrangler.toml','--remote','--yes',
+                    '--file','migrations/20261026_push_rooms.sql')
   check_columns(release,'push_room_subscriptions',PUSH_COLUMNS)
   if {t:release.aggregate(t) for t in before}!=before:
    raise release.Stop('Financial data changed during push migration; review before continuing.')

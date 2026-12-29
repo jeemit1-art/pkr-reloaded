@@ -146,6 +146,7 @@ function genBlinds(chips, hours) {
 function loadTournament(){
   return tApi('/games/'+getGameId()+'/tournament').then(function(d){
     ts.state=d.state;ts.levels=d.levels||[];ts.rebuys=d.rebuys||[];ts.eliminations=d.eliminations||[];
+    if(window.state&&window.state.game&&window.state.players){var names=new Set(ts.eliminations.map(function(e){return e.player_name;}));window.state.game.eliminated_player_ids=Object.values(window.state.players).filter(function(p){return p&&p.userId&&names.has(p.name);}).map(function(p){return p.userId;});}
     ts.payouts=d.payouts||[];ts.prizePoolCents=d.prize_pool_cents;ts.payoutError=d.payout_error;
     if(ts.state){
       ts.setupConfig.starting_chips=ts.state.starting_chips||10000;

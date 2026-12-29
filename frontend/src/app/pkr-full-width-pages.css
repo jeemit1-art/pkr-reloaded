@@ -42,12 +42,12 @@
   flex:0 1 230px!important;
   min-width:0!important;
  }
- @media(min-width:1100px) {
+ @media(min-width:801px){
   html.pkr-game-night:not(:has(#gameScreen)) body:has(.pkr-primary-sidebar) .pkr-gn-payment-workspace {
-   margin-left:218px!important;
+   margin-left:var(--pkr-v5-side-width)!important;
    margin-right:0!important;
-   width:calc(100% - 218px)!important;
-   max-width:calc(100% - 218px)!important;
+   width:calc(100% - var(--pkr-v5-side-width))!important;
+   max-width:calc(100% - var(--pkr-v5-side-width))!important;
   }
   /* The old ledger alone added another 218px sidebar margin. Remove it:
      the outer workspace now handles that offset for both Payments views. */
@@ -61,7 +61,7 @@
  /* WebKit reserves scrollbar width in media queries: 1440px desktop can
     report a 1438px CSS viewport. Start the desktop card grid at 1400px. */
  @media(min-width:1400px) {
-  html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payments .pkr-gn-payment-list {
+  html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payments:not(.pkr-payment-hub) .pkr-gn-payment-list {
    grid-template-columns:repeat(2,minmax(0,1fr))!important;
    align-items:start;
   }
@@ -73,7 +73,7 @@
   }
  }
  @media(min-width:2100px) {
-  html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payments .pkr-gn-payment-list {
+  html.pkr-game-night:not(:has(#gameScreen)) .pkr-gn-payments:not(.pkr-payment-hub) .pkr-gn-payment-list {
    grid-template-columns:repeat(3,minmax(0,1fr))!important;
   }
   html.pkr-game-night[data-pkr-personal-style][data-pkr-personal-theme]:not(:has(#gameScreen))
@@ -228,7 +228,7 @@
  }
  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-members-panel .pkr-pc-members-intro h1 {
-  font-size:clamp(43px,4vw,70px)!important;line-height:1.07!important;
+  font-size:clamp(32px,3.5vw,40px)!important;line-height:1.14!important;font-weight:720!important;font-style:normal!important;
  }
  html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
  .pkr-members-panel .pkr-pc-members-intro p {
@@ -316,7 +316,7 @@
    min-height:158px!important;padding:17px!important;
   }
   html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
-  .pkr-members-panel .pkr-pc-members-intro h1 {font-size:clamp(34px,8.5vw,45px)!important;}
+  .pkr-members-panel .pkr-pc-members-intro h1 {font-size:clamp(32px,8vw,40px)!important;}
   html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))
   .pkr-members-panel .pkr-pc-members-intro .pkr-pc-overline {font-size:11px!important;}
   html.pkr-game-night[data-pkr-personal-style="private-club"][data-pkr-personal-theme]:not(:has(#gameScreen))

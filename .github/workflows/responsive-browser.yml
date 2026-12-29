@@ -4,9 +4,19 @@ on:
   push:
     branches:
       - codex/pkr-production-protection-20261024
+      - development/pkr-redesign-final-regression-20261226
+      - development/pkr-editorial-workspace-20261226
+      - development/pkr-clubhouse-approved-20261226
+      - fix/pkr-v5-staging-regressions-20261227
+      - fix/pkr-consolidated-refinement-regressions-20261228
+      - development/pkr-v5-reference-fidelity-20261227
+      - development/pkr-v5-direct-rebuild-20261227
+      - development/pkr-v5-pre-game-only-20261227
+      - 'development/pkr-dev-*'
     paths:
       - 'frontend/**'
       - '.github/workflows/responsive-browser.yml'
+      - '.github/scripts/pkr-ci-plan*.cjs'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -14,29 +24,95 @@ on:
 permissions:
   contents: read
 
+# One read-only, exact-source Next build for all selected browser shards.
+# Main PRs, existing release review branches and manual runs keep full coverage.
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: node .github/scripts/pkr-ci-plan.test.cjs
+      - id: scope
+        run: node .github/scripts/pkr-ci-plan.cjs web
+  shared-build:
+    needs: plan
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install exact frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Validate read-only record breakdowns and tournament structures once
+        working-directory: frontend
+        run: |
+          node tests/design-system-ownership.cjs
+          node tests/personal-palette.cjs
+          node tests/record-details.cjs
+          node tests/room-payment-schedule.cjs
+          node tests/payment-overview.cjs
+          node tests/tournament-structure.cjs
+          node tests/gameplay-safety.cjs
+          node tests/seat-stack-ledger.cjs
+          node tests/app-version.cjs
+          node tests/page-scroll.cjs
+          node tests/swipe-dismiss.cjs
+          node tests/v5-owned-isolation.cjs
+      - name: Exercise lightweight staging typecheck on pipeline-validation branch
+        if: github.ref_name == 'development/pkr-dev-ci-efficiency-20261227'
+        working-directory: frontend
+        run: |
+          npm run predev
+          npx --no-install next typegen
+          npm run typecheck
+      - name: Build and type-check actual application once
+        working-directory: frontend
+        run: npm run build
+      - name: Package exact build and generated public/runtime assets
+        id: package
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node -e 'const p=require("./public/release-proof.json");if(p.commit!==process.env.GITHUB_SHA||p.environment!=="staging")throw Error("Wrong preview build identity")'
+          mkdir "$RUNNER_TEMP/pkr-browser-build"
+          tar --exclude='.next/cache' -czf "$RUNNER_TEMP/pkr-browser-build/build.tar.gz" .next public src/app/pkr-theme-a.css src/lib/app-version.generated.json src/lib/brand-route-images.generated.json next-env.d.ts
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/pkr-browser-build/source.sha"
+          (cd "$RUNNER_TEMP/pkr-browser-build" && sha256sum build.tar.gz > SHA256SUMS)
+          printf 'artifact=pkr-shared-next-build-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: ${{ runner.temp }}/pkr-browser-build/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
   browser-shard:
     name: browser-shard (${{ matrix.name }})
+    needs: [plan, shared-build]
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: gameplay
-            suites: room-player-merge reference-seat-sizes seat-table-experience dense-seat-layout
-          - name: access-and-layout
-            suites: app-experience member-access-guidance unified-player-access room-member-profiles single-header-responsive
-          - name: appearance-and-updates
-            suites: private-club-browser game-night-polish app-release-updates swipe-data-windows casino-browser shared-player-avatars
-          - name: all-viewports
-            suites: viewport-smoke games-payments-full-width
-          - name: dashboard-overflow
-            suites: dashboard-overflow
-          - name: design-primary
-            suites: five-page-workspace tab-contrast flat-standings games-archive
-          - name: smart-host
-            suites: smart-host-browser
-          - name: design-secondary
-            suites: invitation-desk organised-service-workspaces full-home-light light-appearance-audit friendly-install-guide
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -56,37 +132,27 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci --no-audit --no-fund
-      - name: Validate read-only record breakdowns and tournament structures
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.shared-build.outputs.artifact }}
+          path: ${{ runner.temp }}/pkr-browser-build
+      - name: Verify and restore exact shared build
         working-directory: frontend
         run: |
-          node tests/design-system-ownership.cjs
-          node tests/personal-palette.cjs
-          node tests/record-details.cjs
-          node tests/room-payment-schedule.cjs
-          node tests/payment-overview.cjs
-          node tests/tournament-structure.cjs
-          node tests/gameplay-safety.cjs
-          node tests/seat-stack-ledger.cjs
-          node tests/app-version.cjs
-          node tests/page-scroll.cjs
-          node tests/swipe-dismiss.cjs
-      - name: Build and type-check the actual application
-        working-directory: frontend
-        run: npm run build
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(cat "$RUNNER_TEMP/pkr-browser-build/source.sha")" = "$GITHUB_SHA"
+          (cd "$RUNNER_TEMP/pkr-browser-build" && sha256sum -c SHA256SUMS)
+          tar -xzf "$RUNNER_TEMP/pkr-browser-build/build.tar.gz"
+          node -e 'const p=require("./public/release-proof.json");if(p.commit!==process.env.GITHUB_SHA||p.environment!=="staging")throw Error("Wrong restored preview build")'
       - name: Install browser test runner without changing package lock
         working-directory: frontend
         run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-      - name: Install isolated Chromium and WebKit test browsers
+      - name: Verify version-matched preinstalled browsers
         working-directory: frontend
         run: |
-          # The optional Microsoft apt feed sometimes returns HTTP 403.
-          # Playwright uses Ubuntu repositories; disable this feed for CI only.
-          for source in /etc/apt/sources.list.d/*; do
-            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then
-              sudo mv "$source" "$source.disabled"
-            fi
-          done
-          npx playwright install --with-deps chromium webkit
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
       - name: Start local production-build server with staging-only configuration
         working-directory: frontend
         run: |
@@ -103,7 +169,7 @@ jobs:
           failed=0
           for suite in ${{ matrix.suites }}; do
             echo "::group::${suite}"
-            if ! node "tests/${suite}.cjs"; then
+            if ! bash scripts/ci-playwright.sh run "tests/${suite}.cjs"; then
               echo "::error::Browser suite failed: ${suite}"
               failed=1
             fi
@@ -115,16 +181,22 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pkr-viewport-smoke-${{ matrix.name }}
-          path: artifacts/
+          path: |
+            frontend/artifacts/
+            artifacts/
+            ${{ runner.temp }}/pkr-playwright-tmp/pkr-five-pages/
+            ${{ runner.temp }}/pkr-playwright-tmp/pkr-clean-standings/
           if-no-files-found: ignore
           retention-days: 5
 
   responsive-browser:
     if: always()
-    needs: browser-shard
+    needs: [plan, shared-build, browser-shard]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every browser shard to pass
         env:
           RESULT: ${{ needs.browser-shard.result }}
-        run: test "$RESULT" = success
+          BUILD: ${{ needs.shared-build.result }}
+          PLAN: ${{ needs.plan.result }}
+        run: test "$PLAN" = success && test "$BUILD" = success && test "$RESULT" = success

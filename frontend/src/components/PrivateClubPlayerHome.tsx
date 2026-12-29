@@ -1,35 +1,22 @@
 'use client';
-import PkrGlyph from '@/components/PkrGlyph';
-import PkrBrandMark from '@/components/PkrBrandMark';
-import type {Event,Game} from '@/lib/api';
+import type {Event,Game,RoomDashboardLayout} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
-type Props={room:Event;next:Game|null;loading:boolean;error:string;onGame:()=>void;onRsvp:()=>void;onCalendar:()=>void;onResults:()=>void;onPayments:()=>void;onMembers:()=>void};
-const datePart=(t:number,options:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...options,timeZone:'Australia/Brisbane'});
-const hour=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
-/** The approved club pass and upcoming-game design, driven by real records. */
+import V5HomeSurface from './V5HomeSurface';
+type Props={sharedLayout?:RoomDashboardLayout|null;room:Event;next:Game|null;loading:boolean;error:string;upcomingCount:number;onGame:()=>void;onLive:()=>void;onRsvp:()=>void;onCalendar:()=>void;onGames:()=>void;onRefresh:()=>void;onResults:()=>void;onPayments:()=>void;onMembers:()=>void;upcoming?:Game[];history?:Game[];paymentLabel?:string;paymentCaption?:string;liveSeats?:number|null;liveBuyins?:string;onOpenRecord?:(id:string)=>void};
+const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
+const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 export default function PrivateClubPlayerHome(p:Props){
- const game=p.next;const live=!!game&&isLiveGame(game);
- return <section className="pkr-privateclub-player pkr-no-player" data-testid="private-club-player-home" aria-label="PKR player home">
-  <header className="pkr-no-player-pass">
-   <span className="pkr-no-pass-cut" aria-hidden="true"/>
-   <div className="pkr-no-player-pass-top"><span>YOUR CLUB PASS</span><PkrBrandMark className="pkr-no-pass-mark"/></div>
-   <h1>{p.room.name}</h1><span className="pkr-no-pass-level">PKR / CLUB MEMBER</span>
-  </header>
-  <div className="pkr-no-section-heading pkr-no-section-heading-player"><span>THE NIGHT IS ON.</span><h2>Your next game</h2></div>
-  <section className="pkr-no-player-next" aria-label="Your next scheduled poker game">
-   <div className="pkr-no-player-next-top"><span>GAME NIGHT</span>{live&&<strong>LIVE NOW</strong>}</div>
-   <h3>{game?datePart(game.scheduled_at,{weekday:'long',day:'numeric',month:'long'}):p.loading?'Checking the schedule…':p.error?'Schedule unavailable':'Nothing on the calendar yet'}</h3>
-   {game&&<p><PkrGlyph name="clock" size={17}/>{hour(game.scheduled_at)}{game.location?' · '+game.location:''}</p>}
-   {!game&&<p>{p.error||'Your host will schedule the next session.'}</p>}
-   <div className="pkr-no-player-next-actions">
-    <button type="button" className="pkr-no-player-primary" onClick={game?p.onRsvp:p.onCalendar}>{game?'MY RSVP':'VIEW CALENDAR'}<PkrGlyph name="chevron-right" size={18}/></button>
-    <button type="button" className="pkr-no-player-secondary" onClick={game?p.onGame:p.onCalendar}>{live?'VIEW LIVE GAME':game?'GAME DETAILS':'ALL GAMES'}</button>
-   </div>
-  </section>
-  <div className="pkr-no-player-links" aria-label="Player shortcuts">
-   <button type="button" onClick={p.onResults}><PkrGlyph name="trophy" size={22}/><span>My club results</span><PkrGlyph name="chevron-right" size={18}/></button>
-   <button type="button" onClick={p.onPayments}><PkrGlyph name="settle" size={22}/><span>My payment records</span><PkrGlyph name="chevron-right" size={18}/></button>
-   <button type="button" onClick={p.onMembers}><PkrGlyph name="members" size={22}/><span>Club players</span><PkrGlyph name="chevron-right" size={18}/></button>
-  </div>
- </section>;
+ const game=p.next,live=!!game&&isLiveGame(game),next=p.upcoming?.[0]||(!live?game:null);
+ return <V5HomeSurface sharedLayout={p.sharedLayout} roomName={p.room.name} role="Player" game={game} live={live} loading={p.loading} error={p.error}
+  headingAction={{label:'View games',icon:'arrow',run:p.onGames}}
+  primaryAction={{label:live?'Watch live table':game?'My RSVP':'View calendar',icon:live?'arrow':'calendar',run:game?live?p.onLive:p.onRsvp:p.onCalendar,disabled:p.loading&&!game}}
+  secondaryAction={game?{label:'Game details',icon:'cards',run:p.onGame}:undefined}
+  heroTitle={game?p.room.name:p.loading?'Checking your schedule…':p.error?'Game details unavailable':'No game scheduled yet'}
+  heroMeta={game?date(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'}):undefined}
+  heroSubtitle={game?(game.location?.trim()||p.room.name)+' · Scheduled '+time(game.scheduled_at):'Your next game will appear when your host schedules it.'}
+  heroStatus={live?'Live now':game?.status==='lobby'?'Lobby open':game?'Scheduled':'Your game night'}
+  heroMetrics={game?live?[{label:'Players seated',value:p.liveSeats==null?'—':p.liveSeats+' / '+game.seats,detail:'',run:p.onLive},{label:'Recorded buy-ins',value:p.liveBuyins||'—',detail:'',run:p.onLive}]:[{label:'Recorded players',value:game.player_count??'—',detail:'',run:p.onGame},{label:'Table seats',value:game.seats>0?game.seats:'—',detail:'',run:p.onGame}]:[]}
+  queue={[{title:'My payments',detail:p.paymentCaption||'Review your records',icon:'wallet',tone:'pay',run:p.onPayments},{title:'Upcoming game RSVP',detail:game?'Review your attendance':'View scheduled games',icon:'calendar',run:game?p.onRsvp:p.onGames}]}
+  metrics={[{label:'Club members',value:p.room.member_count??'—',detail:'Club directory',run:p.onMembers},{label:'Games played',value:p.history?.length??'—',detail:'Saved settled games',run:p.onResults},{label:'Next game',value:next?date(next.scheduled_at,{day:'2-digit',month:'short'}):'—',detail:'View calendar',run:p.onCalendar},{label:'Outstanding',value:p.paymentLabel||'—',detail:p.paymentCaption||'Review your records',run:p.onPayments}]}
+  upcoming={p.upcoming||[]} history={p.history||[]} onOpenRecord={id=>p.onOpenRecord?p.onOpenRecord(id):p.onGames()} onCalendar={p.onCalendar} onResults={p.onResults} onRetry={p.onRefresh}/>;
 }

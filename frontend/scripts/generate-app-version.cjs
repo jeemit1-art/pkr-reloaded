@@ -7,7 +7,8 @@ const crypto=require('node:crypto');
 
 const generated=new Set([
   'src/lib/app-version.generated.json','public/app-version.json',
-  'public/design-version.json','src/app/pkr-theme-a.css',
+  'public/design-version.json','public/release-proof.json','src/app/pkr-theme-a.css',
+  'src/lib/brand-route-images.generated.json',
 ]);
 const stamp=/^\/\/ PKR app release: [a-f0-9]{64}\r?\n/;
 function unstampedWorker(source){return source.replace(stamp,'');}
@@ -21,8 +22,8 @@ function filesWithin(root,directory){
   });
 }
 function releaseVersion(root){
-  const configuration=['package.json','package-lock.json','next.config.js','tsconfig.json',
-    'tailwind.config.js','tailwind.config.ts','postcss.config.js'];
+  const configuration=['package.json','package-lock.json','next.config.js','next.config.mjs','vite.config.ts','cloudflare.config.ts','tsconfig.json',
+    'tailwind.config.js','tailwind.config.ts','tailwind.config.cjs','postcss.config.js','postcss.config.cjs'];
   const inputs=[...filesWithin(root,'src'),...filesWithin(root,'public'),...filesWithin(root,'scripts'),
     ...configuration.filter(file=>fs.existsSync(path.join(root,file)))].filter(file=>!generated.has(file)).sort();
   const hash=crypto.createHash('sha256');

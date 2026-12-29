@@ -1,4 +1,5 @@
 import {financialBatch,financialWrite} from '../financial-audit';
+import {reviewedOfflineClock,offlineClockSQL,offlineClockBindings,offlineClockAuditSQL} from '../offline-clock';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -50,13 +51,36 @@ tournament.get('/games/:id/tournament', authMiddleware, async (c) => {
         error.message:'Payout configuration needs review.';
     }
   }
+  const registration=c.env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'?await c.env.DB.prepare('SELECT cutoff_level FROM tournament_registration_policy WHERE game_id=?').bind(gameId).first<{cutoff_level:number}>():null;
   return c.json({
-    state:state||null,levels:levels.results,rebuys:rebuys.results,
+    ...(c.env.PKR_TOURNAMENT_LATE_POLICY_V1==='1'?{late_registration_cutoff:registration?.cutoff_level??1}:{}),state:state||null,levels:levels.results,rebuys:rebuys.results,
     eliminations:eliminations.results,
     prize_pool_cents:pool,payouts,payout_error:errorMessage,
   });
 });
 
+tournament.get('/games/:id/tournament/registration-policy',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ if(c.env.PKR_TOURNAMENT_LATE_POLICY_V1!=='1')return c.json({enabled:false,cutoff:1,editable:false,max_level:0});
+ const row=await c.env.DB.prepare('SELECT t.status,COALESCE(p.cutoff_level,1) AS cutoff,(SELECT COALESCE(MAX(level_num),0) FROM tournament_levels WHERE game_id=t.game_id) AS max_level FROM tournament_state t LEFT JOIN tournament_registration_policy p ON p.game_id=t.game_id WHERE t.game_id=?').bind(gameId).first<{status:string;cutoff:number;max_level:number}>();
+ return c.json({enabled:true,cutoff:row?.cutoff??1,editable:row?.status==='setup',max_level:row?.max_level??0});
+});
+tournament.post('/games/:id/tournament/registration-policy',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id')),game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ if(c.env.PKR_TOURNAMENT_LATE_POLICY_V1!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1')return c.json({error:'Registration settings are not enabled'},503);
+ const raw=await c.req.json().catch(()=>null),cutoff=raw?.cutoff;
+ if(!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>100)return c.json({error:'Select a configured playing stage or 0.'},400);
+ try{
+  const result=await financialBatch(c,gameId,'tournament_registration_policy',[
+   c.env.DB.prepare(`INSERT INTO tournament_registration_policy(game_id,cutoff_level,updated_by) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM tournament_state WHERE game_id=? AND status='setup') AND (?=0 OR EXISTS(SELECT 1 FROM tournament_levels WHERE game_id=? AND level_num=? AND is_break=0)) ON CONFLICT(game_id) DO UPDATE SET cutoff_level=excluded.cutoff_level,updated_by=excluded.updated_by,updated_at=unixepoch()`).bind(gameId,cutoff,c.get('userId'),gameId,cutoff,gameId,cutoff),
+   c.env.DB.prepare(`INSERT INTO pkr_financial_actor_events(game_id,entity_type,entity_id,operation,actor_id,action,request_id,new_json) SELECT game_id,'tournament_registration_policy',game_id,CASE WHEN changes()=1 THEN 'update' ELSE 'conflict' END,actor_id,action,request_id,? FROM pkr_financial_write_context WHERE game_id=?`).bind(JSON.stringify({cutoff}),gameId)
+  ]);
+  if(result[0]?.meta?.changes!==1)throw Error('Not confirmed');
+  return c.json({ok:true,cutoff});
+ }catch{return c.json({error:'The tournament has started or the chosen playing stage is unavailable.'},409);}
+});
 tournament.post('/games/:id/tournament/setup', authMiddleware, async (c) => {
   const gameId=requiredRouteParam(c.req.param('id'));
   const game=await getGameAndVerify(c,gameId);
@@ -192,6 +216,10 @@ tournament.post('/games/:id/tournament/next-level', authMiddleware, async (c) =>
   ).bind(gameId).first<any>();
   if(!state||state.status!=='running')
     return c.json({error:'Tournament is not running'},409);
+  const expected=await c.req.json().catch(()=>null) as {expected_status?:unknown;expected_level?:unknown;expected_started_at?:unknown}|null;
+  if(expected&&(expected.expected_status!==undefined||expected.expected_level!==undefined||expected.expected_started_at!==undefined)&&
+     (expected.expected_status!==state.status||expected.expected_level!==state.current_level||expected.expected_started_at!==(state.level_started_at??null)))
+    return c.json({error:'Tournament clock changed. Refresh before acting.',code:'TOURNAMENT_STATE_CONFLICT'},409);
   const nextLevel=state.current_level+1;
   const level=await c.env.DB.prepare(
     'SELECT * FROM tournament_levels WHERE game_id=? AND level_num=?'
@@ -200,8 +228,8 @@ tournament.post('/games/:id/tournament/next-level', authMiddleware, async (c) =>
   const now=Math.floor(Date.now()/1000);
   const result=await c.env.DB.prepare(
     "UPDATE tournament_state SET current_level=?,level_started_at=? "+
-    "WHERE game_id=? AND status='running' AND current_level=?"
-  ).bind(nextLevel,now,gameId,state.current_level).run();
+    "WHERE game_id=? AND status='running' AND current_level=? AND level_started_at IS ?"
+  ).bind(nextLevel,now,gameId,state.current_level,state.level_started_at).run();
   if(!result.meta.changes)return c.json({
     error:'Another host has already changed the tournament level.',
     code:'TOURNAMENT_STATE_CONFLICT',
@@ -245,6 +273,34 @@ tournament.post('/games/:id/tournament/advance-due',authMiddleware,async(c)=>{
     level:result.meta.changes?next:null});
 });
 
+// Record only an explicitly reviewed, paused local clock. No financial
+// entries or payouts are changed and no client timestamp is used as server time.
+tournament.put('/games/:id/tournament/clock-reconcile',authMiddleware,async c=>{
+ const gameId=requiredRouteParam(c.req.param('id'));
+ if(c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1'||c.env.PKR_SETTLEMENT_V2!=='1'||c.env.PKR_HISTORICAL_IMPORT_V1!=='1')
+  return c.json({error:'Reviewed offline clock reconciliation is not enabled.'},503);
+ const game=await getGameAndVerify(c,gameId);
+ if(!game)return c.json({error:'Forbidden'},403);
+ if(game.status!=='active')return c.json({error:'Tournament no longer active.'},409);
+ const now=Math.floor(Date.now()/1000);
+ let body:ReturnType<typeof reviewedOfflineClock>;
+ try{body=reviewedOfflineClock(await c.req.json(),now)}catch(e){return c.json({error:e instanceof Error?e.message:'Invalid reviewed clock.'},422);}
+ const [level,elapsed]=body.desired,started=now-elapsed;
+ const old=JSON.stringify({status:body.base[0],current_level:body.base[1],level_started_at:body.base[2],paused_elapsed:body.base[3]});
+ const next=JSON.stringify({status:'paused',current_level:level,level_started_at:started,paused_elapsed:elapsed});
+ try{
+  const result=await financialBatch(c,gameId,'native_offline_clock_sync',[
+   c.env.DB.prepare(offlineClockSQL).bind(...offlineClockBindings(gameId,body,now)),
+   c.env.DB.prepare(offlineClockAuditSQL).bind(old,next,gameId)
+  ]);
+  if(result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1)throw Error('Clock write not confirmed');
+ }catch{
+  return c.json({error:'Clock, entries, seats or blind structure changed. Reconcile manually; no update was confirmed.',code:'TOURNAMENT_STATE_CONFLICT'},409);
+ }
+ c.header('Cache-Control','private, no-store');
+ return c.json({ok:true,current_level:level,paused_elapsed:elapsed,level_started_at:started});
+});
+
 tournament.post('/games/:id/tournament/pause', authMiddleware, async (c) => {
   const gameId=requiredRouteParam(c.req.param('id'));
   const game=await getGameAndVerify(c,gameId);
@@ -255,6 +311,10 @@ tournament.post('/games/:id/tournament/pause', authMiddleware, async (c) => {
     'SELECT * FROM tournament_state WHERE game_id=?'
   ).bind(gameId).first<any>();
   if(!state)return c.json({error:'Tournament not found'},404);
+  const expected=await c.req.json().catch(()=>null) as {expected_status?:unknown;expected_level?:unknown;expected_started_at?:unknown}|null;
+  if(expected&&(expected.expected_status!==undefined||expected.expected_level!==undefined||expected.expected_started_at!==undefined)&&
+     (expected.expected_status!==state.status||expected.expected_level!==state.current_level||expected.expected_started_at!==(state.level_started_at??null)))
+    return c.json({error:'Tournament clock changed. Refresh before acting.',code:'TOURNAMENT_STATE_CONFLICT'},409);
   const now=Math.floor(Date.now()/1000);
   if(state.status==='running'){
     // Never trust client-supplied elapsed time: use the Worker clock.
@@ -327,6 +387,8 @@ tournament.post('/games/:id/tournament/rebuy', authMiddleware, async (c) => {
     'SELECT user_id FROM game_players WHERE game_id=? AND display_name=? AND buy_ins>0'
   ).bind(gameId,name).first<{user_id:string}>();
   if(!player)return c.json({error:'Player has no recorded tournament buy-in.'},409);
+  const blocked=await c.env.DB.prepare('SELECT 1 AS blocked WHERE EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id)) OR EXISTS(SELECT 1 FROM tournament_eliminations WHERE game_id=? AND player_name=?)').bind(gameId,gameId,name).first();
+  if(blocked)return c.json({error:'Resolve the open hand and review eliminated players before recording additional entries.',code:'TOURNAMENT_BOUNDARY_REQUIRED'},409);
   if(state.status!=='running'||
      (kind==='rebuy'&&(!state.rebuy_allowed||state.current_level>state.rebuy_levels))||
      (kind==='addon'&&!state.addon_allowed))
@@ -341,7 +403,10 @@ tournament.post('/games/:id/tournament/rebuy', authMiddleware, async (c) => {
         OR (?='addon' AND addon_allowed=1))
       AND total_chips_in_play<=?
       AND NOT EXISTS (SELECT 1 FROM tournament_rebuys WHERE id=?)
-    `).bind(chips,gameId,kind,kind,Number.MAX_SAFE_INTEGER-Number(chips),key),
+      AND EXISTS(SELECT 1 FROM games g WHERE g.id=tournament_state.game_id AND g.status='active')
+      AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=tournament_state.game_id AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+      AND (SELECT COUNT(*) FROM game_players p WHERE p.game_id=tournament_state.game_id AND p.display_name=? AND p.buy_ins>0 AND p.seat_number IS NOT NULL AND NOT EXISTS(SELECT 1 FROM tournament_eliminations te WHERE te.game_id=p.game_id AND te.player_name=p.display_name))=1
+    `).bind(chips,gameId,kind,kind,Number.MAX_SAFE_INTEGER-Number(chips),key,name),
     c.env.DB.prepare(`
       INSERT INTO tournament_rebuys(id,game_id,player_name,type,chips,amount_paid,created_at)
       SELECT ?,?,?,?,?,?,? WHERE changes()=1
@@ -381,6 +446,7 @@ tournament.post('/games/:id/tournament/eliminate', authMiddleware, async (c) => 
     'SELECT finishing_position FROM tournament_eliminations WHERE game_id=? AND player_name=?'
   ).bind(gameId,playerName).first<{finishing_position:number}>();
   if(previous)return c.json({ok:true,already_applied:true,finishing_position:previous.finishing_position});
+  if(await c.env.DB.prepare('SELECT id FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id) LIMIT 1').bind(gameId).first())return c.json({error:'Resolve the current hand before recording an elimination.',code:'TOURNAMENT_BOUNDARY_REQUIRED'},409);
   const now=Math.floor(Date.now()/1000);
   // All position counts live IN THIS INSERT; two hosts cannot assign the same
   // place based on a stale browser count. The unique player constraint prevents
@@ -398,9 +464,12 @@ tournament.post('/games/:id/tournament/eliminate', authMiddleware, async (c) => 
       WHERE game_id=? AND player_name=?)
     AND EXISTS (SELECT 1 FROM tournament_state
       WHERE game_id=? AND status IN ('running','paused'))
+    AND EXISTS(SELECT 1 FROM games WHERE id=? AND status='active')
+    AND NOT EXISTS(SELECT 1 FROM hands h WHERE h.game_id=? AND h.voided=0 AND NOT EXISTS(SELECT 1 FROM hand_results r WHERE r.hand_id=h.id))
+    AND (SELECT COUNT(*) FROM game_players WHERE game_id=? AND display_name=? AND buy_ins>0 AND seat_number IS NOT NULL)=1
     ON CONFLICT(game_id,player_name) DO NOTHING
   `).bind(generateId(),gameId,playerName,gameId,gameId,now,
-    gameId,gameId,gameId,playerName,gameId),2);
+    gameId,gameId,gameId,playerName,gameId,gameId,gameId,gameId,playerName),2);
   const recorded=await c.env.DB.prepare(
     'SELECT finishing_position FROM tournament_eliminations WHERE game_id=? AND player_name=?'
   ).bind(gameId,playerName).first<{finishing_position:number}>();

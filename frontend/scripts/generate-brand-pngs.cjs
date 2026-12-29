@@ -31,5 +31,6 @@ const jobs=[
   const target=path.join(root,dst);
   if(!fs.existsSync(target)||!fs.readFileSync(target).equals(buffer))fs.writeFileSync(target,buffer);
  }
- console.log('PKR Power Play: generated '+jobs.length+' PNGs from approved SVG masters');
+ require('./generate-brand-route-images.cjs').generate(path.resolve(__dirname,'..'));
+ console.log('PKR Power Play: generated '+jobs.length+' PNGs from approved SVG masters and prepared portable metadata images');
 })().catch(error=>{console.error(error);process.exitCode=1;});

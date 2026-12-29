@@ -1,0 +1,32 @@
+# Approved V5 reference correction
+
+Exact reference: pkr-powerplay-experience-v5.html, SHA-256 470bd920268f20cb79681223c783eaccedc6d3366a79a377b2b6c0d263d981cf. Prior deployed release 7628cb0e8d0fb3607e8587f61073192b4197c63f was rejected for visual fidelity despite regression success.
+
+This candidate replaces the shell and Home composition using the reference dimensions, artwork and palette. It introduces the reference game feature, Results overview and cumulative graph, payment balance, invitation centre, desktop live console composition, account, calendar and profile treatment. Native semantic tokens are aligned with the approved palette. All existing real-record readers, underlying-record access, game engine action IDs, permission checks, entitlement checks and payment/settlement operations are retained. No fixture records are shipped as application data. No API, billing, database or production release changes.
+
+Differences that require validation: the existing native/desktop breakpoint is retained for safe shell offsets; real record completeness and permissions determine available cards and actions. The live table retains its engine and fixed screen; compact devices retain the existing dock. Existing account/device, calendar and saved-game controls are not replaced with simulated reference features. Native physical-device parity and actual hosted authenticated acceptance remain outstanding.
+
+Release gate: build, complete existing browser regressions, reference-specific screenshots and measurements, side-by-side review against the original HTML at matched viewports, native typecheck and bundle verification, then explicit owner visual acceptance. A green build alone is not visual parity. Never promote this draft or change production without those gates.
+
+## Second-pass audit
+
+Original approved HTML checksum independently confirmed from the actual file. First build failed at the older desktop full-wordmark assertion; V5 itself uses the compact original paths on desktop and mobile. Keep original path equality, light/dark source and both-shell assertions. Restore Results completed-games, ranked-players and player-session record sheets; restore the two mobile-invite shortcuts; prevent unaudited buy-in totals on incomplete or unreconciled records; connect View ledger to the actual ledger. Preserve the old browser tests and explicitly adapt only selectors changed by the approved layout. Reference screenshots must still be independently compared with the actual running application. No exact parity claim: live device/activity/tournament layouts, period-wide analytics, invitation lifecycle, calendar/game detail and native screen fidelity require further matched rendered acceptance.
+
+The second-pass source audit additionally identified that the prior calendar was only a filtered card list. The reference month grid is now connected to the same real filtered scheduled-game data and retains existing actions. Dialog regression coverage checks the real top-layer modal, not a hidden duplicate form.
+
+
+## Follow-up correction after 51985973261 / 51985973297
+
+Exact head 3ca828a2 passed native, gameplay, all-viewports, smart host and dashboard overflow; the reference suite reported desktop top bar hidden by a normal cascade layer and legacy navy light shell. Make the actual header visible in the intended breakpoint and scope exact reference navigation colour, controls and opaque inset cap to the new shell. Restore expired actionable invitations to Outstanding (retaining resend) and separate former members; exercise both new filters. Verify approved V5 tab/ledger paint and actual gradient/artwork rather than the superseded visual specification, retain geometry, 4.5:1 financial text contrast, complete records, role and mutation checks. Keep every browser shard and collect independent later failures. No API, game engine, database, entitlement, production or deployment policy change. Full reference/native device parity and fresh CI required; staging review only.
+
+Pre-publication double-check: the legacy gallery still expected a 16px flat hero and old navigation token. Update only its approved-reference geometry/paint assertions, retain original screenshot and route checks, and add the existing full application gallery to the draft's reference CI before any publication. Preserve the reference mobile active indicator rather than an enclosing selected card. Full visual evidence, not just green compilation, remains required.
+
+
+## 27 Dec — remaining palette regressions
+
+Run 52029049690: seven of eight responsive shards passed (all-viewports, smart-host, access-and-layout, dashboard-overflow, design-primary, design-secondary, gameplay). Remaining appearance-and-updates failures are obsolete exact RGB assertions, not an observed wrong V5 paint: the rendered white light shell is correct; the payable V5 loss colour is #FF837D rather than #FF7468. Align the corresponding legacy tests with the approved #FFFFFF, #FF837D and #47D6A1 reference tokens. Keep all existing 4.5:1 readability, amounts ($12/$23/$59/zero), record drill-down, permission, confirmation, scope and fixture network assertions. Native-check passed in 52029049737; its separate full visual-reference job was still running when this audit began. This commit changes verification only, not application behaviour or financial data. No staging/production update or exact visual-parity claim.
+
+
+## Final gallery blocker
+
+Exact head cdfed3fa42c2b344f6cf699ab7348fe1e3b2e9dc: all eight responsive shards and aggregate passed (52030453137), native and first vertical-slice acceptance passed (52030453035). Full gallery failed only the three Home hero gradient assertions (mobile/tablet/desktop). The previous regex assumed a specific CSSOM serialization and the failure lacked actual computed paint. Explicitly scope the approved gradient to the real reference feature in the first important cascade layer, and compare its computed background image with an independently constructed literal reference probe in the same browser. Require a valid radial gradient and exact equality, retain all other screenshot, role, financial and functional assertions. Add the same exact check to the earlier reference Home acceptance across both roles and appearances, so regressions are detected before the full gallery. No backend or deployment policy changes. Fresh exact-head verification required.

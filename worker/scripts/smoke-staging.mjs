@@ -13,12 +13,18 @@ function configVar(key) {
   return match[1];
 }
 
-// Active isolated frontend moved to Cloudflare; verified by run 51744193944.
-const FRONTEND = 'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+const VERCEL = configVar('FRONTEND_URL');
+const CLOUDFLARE = 'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+const LEGACY = 'https://pkr-reloaded-git-codex-pkr-unified-f830c3-jeemit1-arts-projects.vercel.app';
+const cloudflare = process.argv.includes('--cloudflare-frontend');
+const FRONTEND = cloudflare ? CLOUDFLARE : VERCEL;
+const predeploy = process.argv.includes('--predeploy');
+assert(!cloudflare||!predeploy,'Cloudflare handoff must use the post-deploy checks');
 
 assert.equal(new URL(WORKER).hostname, 'pkr-reloaded-worker-staging.jeemit1.workers.dev');
 assert.equal(configVar('name'), 'pkr-reloaded-worker-staging');
-assert.equal(new URL(FRONTEND).hostname,'pkr-reloaded-frontend-staging.jeemit1.workers.dev','Exact isolated staging frontend');
+assert.equal(VERCEL,'https://pkr-reloaded-git-release-pkr-store-0293f1-jeemit1-arts-projects.vercel.app');
+assert([VERCEL,CLOUDFLARE].includes(FRONTEND),'Unexpected staging frontend');
 assert.equal(configVar('PKR_ENV'), 'staging');
 assert.notEqual(configVar('GOOGLE_CLIENT_ID'), '', 'Missing staging OAuth client ID');
 
@@ -90,13 +96,18 @@ async function main() {
 
   const noState = await request('/auth/callback?code=synthetic-invalid-code&state=synthetic-invalid-state');
   assert.equal(noState.status, 302, 'Invalid OAuth state must be rejected');
-  assert.equal(noState.headers.get('location'), FRONTEND + '/?error=oauth_denied');
+  if (!predeploy) assert.equal(noState.headers.get('location'), FRONTEND + '/?error=oauth_denied');
+  else assert([LEGACY,VERCEL,CLOUDFLARE].map(origin=>origin+'/?error=oauth_denied').includes(noState.headers.get('location')),'Existing staging callback must remain an exact reviewed staging origin');
   console.log('PASS invalid OAuth callback rejected before attempting login');
 
   const unauthorized = await request('/auth/me');
   assert.equal(unauthorized.status, 401, 'Unauthenticated account lookup must be denied');
   console.log('PASS /auth/me denies unauthenticated requests');
 
+  if (predeploy) {
+    console.log('Pre-deploy check only: candidate callback origin/CORS and frontend proof require post-deploy verification.');
+    return;
+  }
   const preflight = await request('/auth/me', {
     method: 'OPTIONS',
     headers: { Origin: FRONTEND, 'Access-Control-Request-Method': 'GET' },
@@ -105,9 +116,27 @@ async function main() {
   assert.equal(preflight.headers.get('access-control-allow-origin'), FRONTEND);
   console.log('PASS CORS preflight allows only the expected staging preview origin');
 
+  if(cloudflare){
+    const sha=process.env.EXPECTED_COMMIT;
+    assert.match(sha||'',/^[a-f0-9]{40}$/,'Exact deployed commit required');
+    assert.equal(payload.release_commit,sha);assert.equal(payload.staging_commit,sha);
+    assert.equal(payload.features?.new_paid_checkout_configured,false);
+    const proof=await fetch(CLOUDFLARE+'/release-proof.json',{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(15000)});
+    assert.equal(proof.status,200);assert.match(proof.headers.get('cache-control')||'',/no-store/i);
+    assert.deepEqual(await proof.json(),{schema:1,commit:sha,environment:'staging',api_origin:WORKER});
+    const {verifyBackend}=await import('../../frontend/scripts/check-hosted-cloudflare-stage.cjs').then(m=>m.default);
+    await verifyBackend({sha});
+    console.log('PASS exact Cloudflare staging frontend and backend handoff; authenticated acceptance still required');
+    return;
+  }
   const preview = await fetch(FRONTEND, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
-  assert.equal(preview.status,200,'Cloudflare staging frontend must be available');
-  console.log('PASS Cloudflare staging frontend responds HTTP 200');
+  if (preview.status >= 200 && preview.status < 300) {
+    console.log('PASS Vercel branch preview responds HTTP ' + preview.status);
+  } else if ([302, 303, 307, 308, 401, 403].includes(preview.status)) {
+    console.log('CHECK MANUALLY: Vercel preview HTTP ' + preview.status + ' (may be protected; do not change protection automatically)');
+  } else {
+    throw new Error('Unexpected Vercel preview HTTP ' + preview.status);
+  }
   console.log('Completed staging HTTP smoke checks. No database or financial writes performed.');
 }
 

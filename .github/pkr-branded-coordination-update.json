@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "operation": "existing_branded_staging_club_coordination_pair",
+  "base_sha": "8d52c36146fe87fd7f659e8112152656a586aefc",
+  "branch": "release/pkr-store-beta-preflight-20261211",
+  "target": "pkr-reloaded-frontend-branded-staging",
+  "requires_environment_review": true,
+  "allow_production": false,
+  "allow_api_publish": true,
+  "allow_billing": false,
+  "allow_domain_changes": false,
+  "previous_frontend": {
+    "sha": "2f8ead82c26d9716be9f826388e582dca00054f7",
+    "deploymentId": "2cc509a6-6ac7-486b-a17e-5c298147bceb",
+    "versionId": "f21cc10f-a5bc-4a5b-a3cd-69d03a6e755e"
+  },
+  "previous_api": {
+    "sha": "9bb0699c9b97a644936b82ca0f7c47e97e588cc8",
+    "deploymentId": "2d51a114-f213-4544-9b20-713b8efe56c7",
+    "versionId": "68caba67-a79c-43ce-ad1f-3fb0640a1f18"
+  },
+  "legacy_frontend": {
+    "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
+    "deploymentId": "ee277a25-1a9e-4f37-a57a-8926c9446551",
+    "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f"
+  },
+  "production": {
+    "deploymentId": "6c2c7e15-5aa6-4557-9d5e-df94d5c9f103",
+    "versionId": "8454670f-de2d-49ab-af0d-8ce795a5db12"
+  },
+  "domains": {
+    "api-staging.mypkr.app": {
+      "id": "d29b73eb9b213b54d88909b7a525dff3e95d444d",
+      "service": "pkr-reloaded-worker-staging",
+      "zone_id": "2e05133f01553b43ae8a493c247994f6"
+    },
+    "staging.mypkr.app": {
+      "id": "e0e929c4ee6270974c49dcfada6a71e1f81e2e6e",
+      "service": "pkr-reloaded-frontend-branded-staging",
+      "zone_id": "2e05133f01553b43ae8a493c247994f6"
+    }
+  },
+  "allow_database_migration": true,
+  "activate_coordination": true,
+  "migration_sha256": "feccd9f06d7f58488665a85972fa55bacbcccb24a5c6210ed893e7c4ced2766e"
+}

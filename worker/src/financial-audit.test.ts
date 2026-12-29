@@ -1,3 +1,4 @@
+import games from './routes/games';
 import {describe,it,expect} from 'vitest';
 import {Hono} from 'hono';
 import {financialBatch,financialWrite} from './financial-audit';
@@ -26,7 +27,7 @@ function fixture(){
  db.exec(migration);db.exec(migration);
  const prep=(sql:string,args:any[]=[]):any=>({
   bind:(...values:any[])=>prep(sql,values),
-  first:async()=>db.prepare(sql).get(...args)||null,
+  first:async(column?:string)=>{const row=db.prepare(sql).get(...args);return (column?row?.[column]:row)??null},
   all:async()=>({results:db.prepare(sql).all(...args)}),
   run:async()=>({success:true,results:[],meta:{changes:Number(db.prepare(sql).run(...args).changes)}}),
   execute:()=>({success:true,results:[],meta:{changes:Number(db.prepare(sql).run(...args).changes)}})
@@ -119,5 +120,56 @@ describe('Atomic financial actor history',()=>{
    expect((await call('host','/games/foreign/change-history?kind=actions')).status).toBe(403);
    f.empty();
   }finally{f.db.close()}
+ });
+});
+
+describe('Native cash corrections with real SQLite transactions',()=>{
+ function setup(){
+  const f=fixture();
+  f.env.PKR_SETTLEMENT_V2='1';f.env.PKR_HISTORICAL_IMPORT_V1='1';
+  f.db.exec(`CREATE TABLE IF NOT EXISTS pkr_historical_imports(game_id TEXT PRIMARY KEY);
+   DELETE FROM tournament_state;
+   UPDATE game_players SET cashout=4000,seat_number=1;
+   INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total,cashout)
+    VALUES('game','host','Host',2,1,5000,6000);`);
+  const app=new Hono();app.route('/',games);
+  const request=async(path:string,body:unknown,actor='host')=>{
+   const token=await signJWT({sub:actor,name:actor,email:actor+'@fixture.invalid'},secret);
+   return app.request('https://fixture.invalid/games/game/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)},f.env);
+  };
+  const close=()=>request('settle-saved',{idempotency_key:'native-close-1234567890abcdef',expected:f.db.prepare('SELECT * FROM game_players').all()});
+  const reopen=(actor='host',token?:string)=>request('reopen-reviewed',{results_token:token??f.db.prepare('SELECT results_token FROM games WHERE id=?').get('game').results_token},actor);
+  return {...f,close,reopen};
+ }
+ it('reopens once for the host, preserves amounts and re-closes without duplicating players',async()=>{
+  const f=setup();try{
+   expect((await f.close()).status).toBe(201);
+   expect((await f.reopen('cohost')).status).toBe(403);
+   expect((await f.reopen('host','old-token')).status).toBe(409);
+   expect((await f.reopen()).status).toBe(200);
+   expect(f.db.prepare('SELECT cashout,net FROM game_players WHERE user_id=?').get('member')).toMatchObject({cashout:4000,net:null});
+   expect(f.rows().some(r=>r.actor_id==='host'&&r.action==='reopen_game')).toBe(true);
+   expect((await f.close()).status).toBe(201);
+   expect(f.db.prepare('SELECT SUM(games_played) AS n FROM event_players').get().n).toBe(2);f.empty();
+  }finally{f.db.close()}
+ });
+ it('leaves reported, paid, historical and collecting games untouched',async()=>{
+  for(const change of ["UPDATE settlement_transfers SET status='payer_claimed'","UPDATE settlement_transfers SET status='paid',paid_at=42","INSERT INTO pkr_historical_imports VALUES('game')","INSERT INTO settlement_notification_settings(game_id,enabled) VALUES('game',1)"]){
+   const f=setup();try{
+    expect((await f.close()).status).toBe(201);f.db.exec(change);
+    const rows=f.rows();expect((await f.reopen()).status).toBe(409);
+    expect(f.rows()).toEqual(rows);expect(f.db.prepare('SELECT COUNT(*) n FROM settlements').get().n).toBe(1);f.empty();
+   }finally{f.db.close()}
+  }
+ });
+ it('keeps original payment evidence only for exact matching obligations',async()=>{
+  for(const amount of [1000,999]){
+   const f=setup();try{
+    f.db.prepare("INSERT INTO paid_carryover VALUES('game','member','host',?,123)").run(amount);
+    expect((await f.close()).status).toBe(amount===1000?201:409);
+    if(amount===1000)expect(f.db.prepare('SELECT status,paid_at FROM settlement_transfers').get()).toMatchObject({status:'paid',paid_at:123});
+    expect(f.db.prepare('SELECT COUNT(*) n FROM paid_carryover').get().n).toBe(amount===1000?0:1);
+   }finally{f.db.close()}
+  }
  });
 });

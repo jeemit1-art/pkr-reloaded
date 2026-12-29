@@ -2,7 +2,8 @@
 
 import {useEffect,useState} from 'react';
 import {usePathname,useRouter} from 'next/navigation';
-import {api,getToken} from '@/lib/api';
+import {api} from '@/lib/api';
+import {useAuthSession} from '@/lib/use-auth-session';
 import {canUsePush,ensurePushForRoom,isIOS,isPWAInstalled} from '@/lib/push';
 import './SetupReminder.css';
 
@@ -25,6 +26,7 @@ function currentRoom(pathname:string):string {
  */
 export default function SetupReminder(){
   const pathname=usePathname()||'';
+  const hasSession=useAuthSession();
   const router=useRouter();
   const [mobile,setMobile]=useState(false);
   const [authorised,setAuthorised]=useState(false);
@@ -58,7 +60,7 @@ export default function SetupReminder(){
   },[]);
 
   useEffect(()=>{
-    if(!relevant||!getToken()){setAuthorised(false);setRoomId('');return;}
+    if(!relevant||!hasSession){setAuthorised(false);setRoomId('');return;}
     let live=true;
     const allowed=new Set<string>();
     const onRoomChanged=(event:globalThis.Event)=>{
@@ -76,7 +78,7 @@ export default function SetupReminder(){
       setAuthorised(Boolean(room));
     }).catch(()=>{if(live){setAuthorised(false);setRoomId('');}});
     return()=>{live=false;window.removeEventListener('pkr:room-changed',onRoomChanged)};
-  },[pathname,relevant]);
+  },[pathname,relevant,hasSession]);
 
   useEffect(()=>{
     if(!roomId||!authorised)return;

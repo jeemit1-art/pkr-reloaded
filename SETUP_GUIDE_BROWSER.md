@@ -1,4 +1,6 @@
 # PKR Reloaded — Browser-Only Setup Guide
+
+> Commercial release control (25 December 2026): historical setup/deploy commands below are not current release authority. Direct npm deployment commands now stop; developer DB migration shortcuts are local-only. Use protected exact-source workflows and `docs/PKR_COMMERCIAL_RELEASE.md`. Do not reinitialise existing D1 or connect automatic unguarded Worker deployments.
 ### No installs on your computer. Everything runs in your browser.
 
 ---

@@ -36,7 +36,7 @@
   font:750 13px/1.4 var(--pkr-service-font)!important;color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;letter-spacing:.08em!important;
  }
  .pkr-organised-account .pkr-primary-page-head h1{
-  font:900 italic clamp(32px,3.5vw,56px)/1.12 var(--pkr-service-font)!important;
+  font:720 normal clamp(32px,3.5vw,40px)/1.14 var(--pkr-service-font)!important;
   color:#FFFFFF!important;-webkit-text-fill-color:#FFFFFF!important;margin:8px 0!important;letter-spacing:-.04em!important;text-shadow:none!important;
  }
  .pkr-organised-account .pkr-primary-page-head h1 em{
@@ -185,7 +185,7 @@
   min-width:0!important;padding-right:0!important;max-width:none!important;grid-column:1/-1!important;
  }
  .pkr-organised-payments .pkr-pc-cashier-copy h1{
-  font-size:clamp(32px,3.6vw,56px)!important;line-height:1.12!important;
+  font-size:clamp(32px,3.5vw,40px)!important;line-height:1.14!important;font-weight:720!important;font-style:normal!important;
  }
  .pkr-organised-payments .pkr-pc-cashier-copy p{max-width:calc(100% - 140px)!important}
  .pkr-organised-payments .pkr-pc-cashier-status{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin:12px 0 0!important}

@@ -14,8 +14,11 @@ for(const token of ['--pkr-no-ink:var(--pkr-brand-ink)','--pkr-no-blue:var(--pkr
 const settings=read('src/components/PersonalAppearance.tsx');
 const boot=read('public/pkr-appearance-init.js');
 const lib=read('src/lib/personal-appearance.ts');
-assert(settings.includes('PKR identity'),'Account must show one official identity');
-assert(settings.includes('THE NIGHT IS ON.'),'The official identity must be identifiable');
+const nav=read('src/components/PersistentNavigation.tsx');
+assert(settings.includes('<h2>Appearance</h2>')&&settings.includes('PKR Power Play'),'Account must describe the official identity and colour preferences');
+assert(!/<img\b|pkr-no-brand-identity/.test(settings),'Account preferences must not render a second brand logo');
+assert(nav.includes('/brand/pkr-powerplay-wordmark-compact.svg')&&nav.includes('/brand/pkr-powerplay-wordmark-compact-light.svg')&&nav.includes('{logo()}')&&nav.includes('{logo(true)}'),'The official wordmark remains in both responsive shells');
+assert(!read('src/app/layout.tsx').includes("import './pkr-clubhouse.css'"),'Rejected theme must not ship');
 assert(!settings.includes('chooseStyle(option.id)'),'Casino picker must not be presented as a brand');
 assert(boot.includes("setAttribute('data-pkr-personal-style','private-club')"),'Before hydration use canonical composition');
 assert(boot.includes("setAttribute('data-pkr-personal-theme',resolved)"),'Before hydration honour approved Dark/Light/Device appearance');

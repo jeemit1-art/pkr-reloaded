@@ -24,8 +24,8 @@ jobs:
       - name: Run privacy and sharing template tests
         run: node --experimental-strip-types --test tests/whatsapp-sharing.test.mjs tests/game-night.test.mjs
         working-directory: frontend
-      - name: Type-check the frontend
-        run: npx tsc --noEmit
+      - name: Generate approved metadata images and type-check the frontend
+        run: npm run typecheck
         working-directory: frontend
       - name: Verify production Next build
         run: npm run build

@@ -1,0 +1,20 @@
+import {readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+const root=process.cwd(),native=resolve(root,'native'),candidate=resolve(root,'native-font-candidate');
+function once(s,a,b){if(s.split(a).length!==2)throw Error('Unexpected reference typography source: '+a);return s.replace(a,()=>b)}
+for(const n of ['reference-font-policy.ts','reference-fonts.ts'])copyFileSync(resolve(candidate,n),resolve(native,'src',n));
+const themePath=resolve(native,'src/theme.tsx');let theme=readFileSync(themePath,'utf8');
+theme=once(theme,"import {presentationPalette,isReferencePalette} from './reference-presentation';","import {presentationPalette,isReferencePalette} from './reference-presentation';\nimport {applyReferenceFonts,useReferenceFonts} from './reference-fonts';");
+theme=once(theme,"ready:boolean;storageError:boolean};","ready:boolean;storageError:boolean;referenceFontsReady:boolean};");
+theme=once(theme,"ready:false,storageError:false});","ready:false,storageError:false,referenceFontsReady:false});");
+theme=once(theme,"export function ThemeProvider({children}:React.PropsWithChildren){","export function ThemeProvider({children}:React.PropsWithChildren){\n const [referenceFontsReady,fontError]=useReferenceFonts();");
+theme=once(theme,"choose,ready,storageError}}>{children}","choose,ready,storageError,referenceFontsReady:referenceFontsReady&&!fontError}}>{children}");
+theme=once(theme,"const {palette}=useTheme();const s=useMemo(()=>factory(palette),[factory,palette]);return {palette,s}","const {palette,referenceFontsReady}=useTheme();const s=useMemo(()=>applyReferenceFonts(factory(palette),referenceFontsReady&&isReferencePalette(palette)),[factory,palette,referenceFontsReady]);return {palette,s}");
+writeFileSync(themePath,theme);
+const appPath=resolve(native,'App.tsx');let app=readFileSync(appPath,'utf8');
+app=once(app,"import {useTheme,useThemeStyles,ReferencePresentation} from './src/theme';","import {useTheme,useThemeStyles,ReferencePresentation} from './src/theme';\nimport {applyReferenceFonts} from './src/reference-fonts';");
+app=once(app,"storageError:appearanceStorageError}=useTheme();","storageError:appearanceStorageError,referenceFontsReady}=useTheme();");
+app=once(app,"originalPresentation?styles(palette):referenceShellStyles(palette,windowWidth),[palette,windowWidth,originalPresentation]","originalPresentation?styles(palette):applyReferenceFonts(referenceShellStyles(palette,windowWidth),referenceFontsReady),[palette,windowWidth,originalPresentation,referenceFontsReady]");
+writeFileSync(appPath,app);
+copyFileSync(resolve(candidate,'reference-font.test.mjs'),resolve(native,'tests/reference-font.test.mjs'));
+console.log('Scoped typography candidate applied. Protected session palette and original gameplay controls unchanged.');

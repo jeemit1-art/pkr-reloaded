@@ -7,6 +7,8 @@ import type { Env } from '../types';
 import { authMiddleware, requireEventRole, generateId } from '../middleware';
 import { sendPushToModerators } from '../push';
 import {syncWaitlistAfterRsvp} from './club-planning';
+import {invitationsReady,accountRsvp} from '../invitation-system';
+import {policyInput,publicGamePolicy,deadlineAt,rsvpDeadlineGuard,mergeArrivalSettings} from '../game-planning-policy';
 
 const board = new Hono<{Bindings:Env}>();
 const DEFAULT_TIMES = ['19:00','20:00','21:00'];
@@ -61,7 +63,7 @@ function normaliseAnswers(value:unknown):RsvpAnswerChoice[]|null{
   if(BASE_ANSWERS.some(reply=>!values.has(reply.value)))return null;
   return choices;
 }
-function decodeSettings(value:unknown):{times:string[];answers:RsvpAnswerChoice[]}{
+export function decodeSettings(value:unknown):{times:string[];answers:RsvpAnswerChoice[]}{
   let parsed:unknown;
   try{parsed=JSON.parse(String(value));}catch{return {times:DEFAULT_TIMES,answers:[...BASE_ANSWERS]};}
   if(Array.isArray(parsed))return {
@@ -138,11 +140,17 @@ board.get('/games/:id/rsvp-board',authMiddleware,async(c)=>{
         list.push({id:row.id,display_name:row.display_name,status:row.status as any,
           arrival_option:'',seat_number:null,updated_at:row.created_at});
     }
+    const accountBound=await invitationsReady(c.env);
+    if(c.env.PKR_INVITATIONS_V1==='1'&&!accountBound)return notReady(c);
+    const mine=accountBound?await c.env.DB.prepare('SELECT rsvp_id FROM game_rsvp_member_links WHERE game_id=? AND user_id=?').bind(game.id,c.get('userId')).first<{rsvp_id:string}>():null;
+    const myAccount=accountBound?await c.env.DB.prepare('SELECT name FROM users WHERE id=?').bind(c.get('userId')).first<{name:string}>():null;
     c.header('Cache-Control','no-store, private');
     return c.json({
+      ...(accountBound?{account_bound:true,my_rsvp_id:mine?.rsvp_id||null,my_name:myAccount?.name||''}:{}),
       game:{id:game.id,scheduled_at:game.scheduled_at,location:game.location,
         seats:game.seats,status:game.status},
       event:{id:game.event_id,name:game.event_name||'Poker night'},
+      planning:publicGamePolicy(settings?.options_json,game.scheduled_at),
       options:config.times,
       responses:config.answers,
       guests:list,players:players.results,
@@ -187,12 +195,35 @@ board.put('/games/:id/rsvp-arrivals',authMiddleware,async(c)=>{
     }
     await c.env.DB.prepare(
       'INSERT INTO game_rsvp_arrivals(game_id,options_json,updated_at) VALUES(?,?,unixepoch()) '+
-      'ON CONFLICT(game_id) DO UPDATE SET options_json=excluded.options_json,updated_at=unixepoch()'
+      'ON CONFLICT(game_id) DO UPDATE SET options_json='+mergeArrivalSettings+',updated_at=unixepoch()'
     ).bind(game.id,JSON.stringify({times:options,answers:responses})).run();
     return c.json({ok:true,options,responses});
   }catch(e){return failed(c,e);}
 });
 
+/** Host-owned policy; update independently of arrival choices and preserve their current values. */
+board.put('/games/:id/rsvp-policy',authMiddleware,async c=>{
+  if(!flagOn(c.env))return notReady(c);
+  const game=await gameFor(c.env,requiredRouteParam(c.req.param('id')));
+  if(!game)return c.json({error:'Game not found'},404);
+  if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host required'},403);
+  if(closed(game))return c.json({error:'Game planning is locked after start'},409);
+  const raw=await c.req.json().catch(()=>null);
+  const next=policyInput(raw);
+  if(!next||raw.rsvp_deadline_hours===undefined||raw.reminder_day===undefined||raw.reminder_soon===undefined||raw.reminder_deadline===undefined)return c.json({error:'Choose a complete RSVP deadline and reminder policy.'},400);
+  const cutoff=deadlineAt(next,game.scheduled_at);
+  if(cutoff!==null&&cutoff<=Math.floor(Date.now()/1000))return c.json({error:'Choose a future RSVP deadline, or remove it to reopen attendance.'},400);
+  try{
+    const result=await c.env.DB.prepare(
+      "INSERT INTO game_rsvp_arrivals(game_id,options_json,updated_at) SELECT g.id,?,unixepoch() FROM games g WHERE g.id=? AND g.status IN ('scheduled','lobby') AND EXISTS(SELECT 1 FROM event_members m WHERE m.event_id=g.event_id AND m.user_id=? AND m.role IN ('host','cohost')) AND (?=0 OR g.scheduled_at-?*3600>unixepoch()) "+
+      "ON CONFLICT(game_id) DO UPDATE SET options_json="+mergeArrivalSettings+",updated_at=unixepoch()"
+    ).bind(JSON.stringify(next),game.id,c.get('userId'),next.rsvp_deadline_hours,next.rsvp_deadline_hours).run();
+    if(result.meta.changes!==1)return c.json({error:'Game or deadline changed. Refresh and review.'},409);
+    const fresh=await gameFor(c.env,game.id);
+    if(!fresh)return c.json({error:'Game no longer available'},409);
+    c.header('Cache-Control','private, no-store');return c.json({ok:true,planning:publicGamePolicy(JSON.stringify(next),fresh.scheduled_at)});
+  }catch(e){return failed(c,e);}
+});
 /** A guest can create a response once and then edit ONLY with their edit token. */
 board.post('/games/:id/rsvp-board',authMiddleware,async(c)=>{
   if(!flagOn(c.env))return notReady(c);
@@ -204,6 +235,14 @@ board.post('/games/:id/rsvp-board',authMiddleware,async(c)=>{
     display_name?:unknown; arrival_option?:unknown; seat_number?:unknown;
     edit_token?:unknown;
   }|null;
+  const unified=await invitationsReady(c.env);
+  if(c.env.PKR_INVITATIONS_V1==='1'&&!unified)return notReady(c);
+  if(unified){
+    const settings=await c.env.DB.prepare('SELECT options_json FROM game_rsvp_arrivals WHERE game_id=?').bind(game.id).first<{options_json:string}>();
+    const result=await accountRsvp(c.env,game,c.get('userId'),body,decodeSettings(settings?.options_json||''));
+    c.header('Cache-Control','no-store, private');
+    return c.json(result.body,result.status as 200|400|403|409);
+  }
   const name=typeof body?.display_name==='string'?body.display_name.trim():'';
   if(name.length<2||name.length>60||/[\u0000-\u001f<>]/.test(name))
     return c.json({error:'Enter a player name between 2 and 60 characters'},400);
@@ -218,6 +257,7 @@ board.post('/games/:id/rsvp-board',authMiddleware,async(c)=>{
     const settings=await c.env.DB.prepare('SELECT options_json FROM game_rsvp_arrivals WHERE game_id=?')
       .bind(game.id).first<{options_json:string}>();
     const config=decodeSettings(settings?.options_json||'');
+    if(publicGamePolicy(settings?.options_json,game.scheduled_at).deadline_closed)return c.json({error:'The RSVP deadline has passed. Contact your host.',code:'RSVP_CLOSED'},409);
     const response=config.answers.find(answer=>answer.value===arrival);
     if(!config.times.includes(arrival)&&!response)
       return c.json({error:'Choose an RSVP option provided by the host'},400);
@@ -238,7 +278,7 @@ board.post('/games/:id/rsvp-board',authMiddleware,async(c)=>{
       if(!current)return c.json({error:'Only the person who created this RSVP can edit it on this device'},403);
       try {
         const updated=await c.env.DB.prepare(
-          "UPDATE game_rsvp_guests SET display_name=?,status=?,arrival_option=?,choice_value=?,seat_number=?,updated_at=unixepoch() WHERE id=? AND game_id=? AND edit_token_hash=? AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND seat_number=?)) AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby'))"
+          "UPDATE game_rsvp_guests SET display_name=?,status=?,arrival_option=?,choice_value=?,seat_number=?,updated_at=unixepoch() WHERE id=? AND game_id=? AND edit_token_hash=? AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND seat_number=?)) AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('games')+")"
         ).bind(name,storedStatus,storedArrival,arrival,seat,current.id,game.id,hash,seat,game.id,seat,game.id).run();
         if(!updated.meta.changes)return conflict(c);
         await syncWaitlistAfterRsvp(c.env,game.id,c.get('userId'),status);
@@ -250,7 +290,7 @@ board.post('/games/:id/rsvp-board',authMiddleware,async(c)=>{
       const key=secret(),hash=await digest(key),id=generateId();
       try {
         const inserted=await c.env.DB.prepare(
-          "INSERT INTO game_rsvp_guests(id,game_id,display_name,status,arrival_option,choice_value,seat_number,edit_token_hash) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND seat_number=? AND ? IS NOT NULL) AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby')) AND NOT EXISTS(SELECT 1 FROM game_rsvps WHERE game_id=? AND display_name=? COLLATE NOCASE)"
+          "INSERT INTO game_rsvp_guests(id,game_id,display_name,status,arrival_option,choice_value,seat_number,edit_token_hash) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM game_players WHERE game_id=? AND seat_number=? AND ? IS NOT NULL) AND EXISTS(SELECT 1 FROM games WHERE id=? AND status IN ('scheduled','lobby') AND "+rsvpDeadlineGuard('games')+") AND NOT EXISTS(SELECT 1 FROM game_rsvps WHERE game_id=? AND display_name=? COLLATE NOCASE)"
         ).bind(id,game.id,name,storedStatus,storedArrival,arrival,seat,hash,game.id,seat,seat,game.id,game.id,name).run();
         if(!inserted.meta.changes)return conflict(c);
         await syncWaitlistAfterRsvp(c.env,game.id,c.get('userId'),status);

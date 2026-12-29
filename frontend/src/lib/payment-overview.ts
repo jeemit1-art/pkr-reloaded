@@ -93,3 +93,53 @@ export function canTakePaymentAction(row:RoomTransferRecord,action:PaymentAction
   (row.transfer.status==='owed'||row.transfer.status==='not_received');
  return context.memberId===row.transfer.to&&row.transfer.status==='payer_claimed';
 }
+
+
+/** One canonical workspace view. Old links remain readable without mounting Insights. */
+export type PaymentSection='outstanding'|'confirmations'|'history'|'reconciliation';
+export type PaymentWorkspaceView={scope:PaymentScope;section:PaymentSection;status:PaymentStatusFilter;direction:PaymentGroup;playerId:string;allOpen:boolean};
+export function paymentWorkspaceView(params:{get:(name:string)=>string|null},canManage:boolean,legacyAnchor=false):PaymentWorkspaceView{
+ const legacyView=params.get('paymentsView');
+ const legacy=legacyView==='ledger'||legacyView==='classic'||legacyView==='tools'||legacyAnchor&&legacyView!=='overview';
+ const requested=params.get('paymentSection');
+ const rawStatus=params.get('paymentStatus');
+ const oldFilter=params.get('payments');
+ let scope:PaymentScope=canManage&&(params.get('paymentsScope')==='club'||!params.get('paymentsScope')&&(legacy||requested==='reconciliation'))?'club':'mine';
+ let section:PaymentSection=requested==='outstanding'||requested==='confirmations'||requested==='history'||requested==='reconciliation'?requested:
+  legacy?(scope==='club'?'reconciliation':'history'):
+  rawStatus==='payer_claimed'?'confirmations':rawStatus==='not_received'?'outstanding':
+  rawStatus==='legacy'||rawStatus==='paid'||oldFilter==='all'||oldFilter==='paid'?'history':'outstanding';
+ if(section==='reconciliation'&&scope!=='club')section='history';
+ const validStatus=readPaymentOverviewQuery(params).status;
+ const status:PaymentStatusFilter=section==='confirmations'?'payer_claimed':
+  section==='outstanding'?(validStatus==='owed'||validStatus==='not_received'?validStatus:'all'):
+  section==='history'?(rawStatus!==null?validStatus:oldFilter==='all'||legacy&&oldFilter!=='paid'||requested==='reconciliation'?'all':'paid'):section==='reconciliation'&&oldFilter==='paid'?'paid':validStatus;
+ const direction=scope==='mine'&&(section==='outstanding'||section==='confirmations')?readPaymentOverviewQuery(params).group:'all';
+ const allOpen=section==='outstanding'&&(params.get('paymentOpen')==='all'||!requested&&oldFilter==='outstanding'&&validStatus==='all');
+ return {scope,section,status,direction,allOpen,playerId:scope==='club'&&section==='reconciliation'?params.get('paymentPlayer')||'':''};
+}
+export function workspacePaymentRows(records:RoomTransferRecord[],memberId:string,view:PaymentWorkspaceView,query:PaymentOverviewQuery){
+ return filterPaymentOverview(records,view.scope,memberId,{...query,group:'all',status:'all'}).filter(({transfer:t})=>{
+  if(view.section==='outstanding'&&t.status!=='owed'&&t.status!=='not_received'&&!(view.allOpen&&t.status==='payer_claimed'))return false;
+  if(view.section==='confirmations'&&t.status!=='payer_claimed')return false;
+  if(view.status!=='all'&&t.status!==view.status)return false;
+  if(view.direction==='pay'&&t.from!==memberId||view.direction==='receive'&&t.to!==memberId)return false;
+  return !view.playerId||t.from===view.playerId||t.to===view.playerId;
+ });
+}
+/** Balances are a read-only projection of saved open transfers, not a new payment plan. */
+export function paymentParticipantBalances(records:RoomTransferRecord[]){
+ const people=new Map<string,{id:string;name:string;payable:number;receivable:number;count:number}>();
+ const get=(id:string,name:string)=>{const person=people.get(id)||{id,name,payable:0,receivable:0,count:0};people.set(id,person);return person;};
+ for(const {transfer:t} of records){
+  if(t.status!=='owed'&&t.status!=='not_received'&&t.status!=='payer_claimed')continue;
+  const payer=get(t.from,t.from_name),recipient=get(t.to,t.to_name);
+  payer.payable+=t.amount;payer.count++;recipient.receivable+=t.amount;recipient.count++;
+ }
+ return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+}
+export function samePaymentRecord(a:RoomTransferRecord,b:RoomTransferRecord){
+ return a.game.id===b.game.id&&a.game.event_id===b.game.event_id&&a.game.results_token===b.game.results_token&&b.game.status==='settled'&&
+  a.transfer.id===b.transfer.id&&a.transfer.from===b.transfer.from&&a.transfer.to===b.transfer.to&&
+  a.transfer.amount===b.transfer.amount&&a.transfer.status===b.transfer.status;
+}

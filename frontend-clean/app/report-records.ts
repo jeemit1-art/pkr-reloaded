@@ -1,0 +1,78 @@
+// Read-only reporting. Never use names, current buy-in rates or transfer
+// balances to manufacture historical player results.
+import {api,type Game,type GameDetail,type LeaderboardEntry} from '@domain/api';
+import {verifyAccess} from './verified-actions';
+export type Period='Month'|'Season'|'All time';
+export type SavedPlayer={game:Game;sourceId:string;ownerId:string;name:string;net:number;buyin:number|null;cashout:number|null;buyinCount:number|null;historical:boolean};
+export type Report={games:Game[];rows:SavedPlayer[];names:Map<string,string>;verified:boolean;warnings:string[]};
+const cents=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
+const nonnegative=(v:unknown):v is number=>cents(v)&&v>=0;
+const id=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0;
+const key=(g:string,u:string)=>JSON.stringify([g,u]);
+const abort=(s?:AbortSignal)=>{if(s?.aborted)throw new DOMException('Cancelled','AbortError')};
+function gameList(games:Game[],roomId:string){if(!Array.isArray(games))throw Error('Saved game list unavailable.');const seen=new Set<string>();for(const g of games){if(!g||!id(g.id)||g.event_id!==roomId||!nonnegative(g.scheduled_at)||seen.has(g.id))throw Error('Unexpected or duplicate saved game.');seen.add(g.id)}return games}
+function sum(values:number[]):number|null{let n=0;for(const v of values){n+=v;if(!cents(n))return null}return n}
+export const total=(rows:SavedPlayer[],field:'net'|'buyin'|'cashout'):number|null=>rows.some(r=>r[field]===null)?null:sum(rows.map(r=>r[field]!));
+export function buildReport(games:Game[],details:GameDetail[],leaders:LeaderboardEntry[]|null,unavailable:number):Report{
+ const warnings:string[]=[],rows:SavedPlayer[]=[],names=new Map<string,string>(),source=new Map<string,{game:Game;player:GameDetail['players'][number];historical:boolean}>(),used=new Set<string>();
+ if(unavailable)warnings.push(unavailable+' settled game record(s) unavailable.');
+ if(details.length!==games.length&&!unavailable)warnings.push('Some saved games were omitted.');
+ const gameIds=new Set(games.map(g=>g.id)),detailIds=new Set<string>();
+ for(const g of details){
+  if(!gameIds.has(g.id)||detailIds.has(g.id)||g.status!=='settled'||!Array.isArray(g.players)){warnings.push('A saved game could not be verified.');continue}
+  detailIds.add(g.id);
+  const listed=games.find(x=>x.id===g.id)!;
+  if(!g.players.length||nonnegative(listed.player_count)&&listed.player_count!==g.players.length)warnings.push('A saved player roster is incomplete.');
+  for(const player of g.players){
+   const k=key(g.id,player?.user_id);
+   if(!player||player.game_id!==g.id||!id(player.user_id)||!cents(player.net)||source.has(k)){warnings.push('Missing, invalid or duplicate player result.');continue}
+   source.set(k,{game:listed,player,historical:!!g.historical_import});
+  }
+ }
+ if(!Array.isArray(leaders))warnings.push('Player identities and standings could not be verified.');
+ for(const l of leaders||[]){
+  if(!id(l?.user_id)||names.has(l.user_id)||l.identity_review_required||!id(l.display_name)||!nonnegative(l.games_played)||!nonnegative(l.games_won)||!cents(l.total_net)||!Array.isArray(l.source_game_players)||l.source_game_players.length!==l.games_played){warnings.push('One or more player identities require review.');continue}
+  names.set(l.user_id,l.display_name);const group:SavedPlayer[]=[],seenGames=new Set<string>();
+  for(const ref of l.source_game_players){
+   if(!ref||!id(ref.game_id)||!id(ref.user_id)){warnings.push('Invalid saved player reference.');continue}
+   const k=key(ref.game_id,ref.user_id),s=source.get(k);
+   if(!s||used.has(k)||seenGames.has(ref.game_id)){warnings.push('Missing or overlapping saved player references.');continue}
+   used.add(k);seenGames.add(ref.game_id);
+   const player=s.player,net=player.net!;
+   const cashout=nonnegative(player.cashout)?player.cashout:null;
+   // Zero saved buy-in with positive entries is often an old placeholder.
+   // Do not substitute the club's present-day default or infer cash paid.
+   const buyin=nonnegative(player.buy_in_total)&&(player.buy_in_total>0||player.buy_ins===0&&cashout===net)?player.buy_in_total:null;
+   if(buyin!==null&&cashout!==null&&(!cents(cashout-buyin)||cashout-buyin!==net))warnings.push('Saved buy-in, cash-out and net result differ; review the original settlement.');
+   group.push({game:s.game,sourceId:ref.user_id,ownerId:l.user_id,name:l.display_name,net,buyin,cashout,buyinCount:nonnegative(player.buy_ins)?player.buy_ins:null,historical:s.historical});
+  }
+  if(group.length!==l.games_played||total(group,'net')!==l.total_net||group.filter(r=>r.net>0).length!==l.games_won)warnings.push('Saved results do not reconcile to the server standings.');
+  rows.push(...group);
+ }
+ if(used.size!==source.size)warnings.push('Some recorded results are not linked to a verified player identity.');
+ const problems=[...new Set(warnings)];
+ return {games,rows:problems.length?[]:rows.sort((a,b)=>a.game.scheduled_at-b.game.scheduled_at||a.game.id.localeCompare(b.game.id)||a.ownerId.localeCompare(b.ownerId)),names,verified:problems.length===0,warnings:problems};
+}
+export async function loadReport(roomId:string,memberId:string,signal?:AbortSignal):Promise<Report>{
+ await verifyAccess(roomId,memberId);abort(signal);
+ const [history,list,leaders]=await Promise.all([api.events.history(roomId),api.games.list(roomId),api.events.leaderboard(roomId).catch(()=>null)]);abort(signal);
+ const games=gameList(history,roomId),settled=gameList(list,roomId).filter(g=>g.status==='settled');
+ if(games.some(g=>g.status!=='settled')||settled.length!==games.length||settled.some(g=>!games.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at)))throw Error('Saved game lists do not reconcile. Refresh your club before reporting.');
+ const details:GameDetail[]=[];let unavailable=0;
+ for(let i=0;i<games.length;i+=4){
+  abort(signal);
+  const batch=await Promise.allSettled(games.slice(i,i+4).map(async g=>{
+   const saved=await api.games.get(g.id,{cache:'no-store',signal});
+   if(saved.id!==g.id||saved.event_id!==roomId||saved.scheduled_at!==g.scheduled_at||saved.status!=='settled'||!Array.isArray(saved.players))throw Error('Saved game changed.');
+   return saved;
+  }));
+  abort(signal);for(const result of batch)if(result.status==='fulfilled')details.push(result.value);else unavailable++;
+ }
+ await verifyAccess(roomId,memberId);abort(signal);
+ return buildReport(games,details,leaders,unavailable);
+}
+function monthStart(now:number,offset:number){const brisbane=new Date(now*1000+36000000);return (Date.UTC(brisbane.getUTCFullYear(),brisbane.getUTCMonth()+offset,1)-36000000)/1000}
+export function inPeriod(g:Game,period:Period,now=Date.now()/1000){return period==='All time'||g.scheduled_at>=monthStart(now,period==='Season'?-5:0)&&g.scheduled_at<monthStart(now,1)}
+export function periodLabel(period:Period){return period==='Season'?'Rolling six calendar months (Brisbane)':period==='Month'?'Current calendar month (Brisbane)':'All saved sessions'}
+export function standings(rows:SavedPlayer[]){const groups=new Map<string,SavedPlayer[]>();for(const r of rows){const group=groups.get(r.ownerId)||[];group.push(r);groups.set(r.ownerId,group)}const board=[...groups].map(([id,rs])=>({id,name:rs[0].name,games:rs.length,wins:rs.filter(r=>r.net>0).length,net:total(rs,'net')}));if(board.some(r=>r.net===null))return null;return board.sort((a,b)=>b.net!-a.net!||b.games-a.games||a.name.localeCompare(b.name)||a.id.localeCompare(b.id))}
+export function cumulative(rows:SavedPlayer[]){const points=[{value:0,time:rows[0]?.game.scheduled_at??0}];let value=0;for(const r of rows){value+=r.net;if(!cents(value))return null;points.push({value,time:r.game.scheduled_at})}return points}

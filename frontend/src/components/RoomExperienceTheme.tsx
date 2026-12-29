@@ -3,6 +3,7 @@
 import {useEffect} from 'react';
 import {usePathname} from 'next/navigation';
 import {api,getToken,type RoomDashboardLayout} from '@/lib/api';
+import {useAuthSession} from '@/lib/use-auth-session';
 
 /**
  * A poker club's saved Command Centre / Live Poker choice is a room-wide
@@ -14,12 +15,13 @@ import {api,getToken,type RoomDashboardLayout} from '@/lib/api';
  */
 export default function RoomExperienceTheme(){
  const pathname=usePathname()||'';
+ const hasSession=useAuthSession();
  useEffect(()=>{
   // Gameplay has a separate, previously approved table UI and a narrow API
   // contract. Do not load club themes or fetch /events on play/TV routes.
   if(/^\/games\/[^/]+\/(play|tv)\/?$/.test(pathname)||/^\/games\/live\/[^/]+\/?$/.test(pathname))return;
   const root=document.documentElement;
-  if(!getToken()){
+  if(!hasSession){
    root.removeAttribute('data-pkr-room-experience');
    root.removeAttribute('data-pkr-theme-room');return;
   }
@@ -106,6 +108,6 @@ export default function RoomExperienceTheme(){
    window.removeEventListener('focus',onFocus);
    document.removeEventListener('visibilitychange',onFocus);
   };
- },[pathname]);
+ },[pathname,hasSession]);
  return null;
 }

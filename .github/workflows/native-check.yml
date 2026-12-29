@@ -1,8 +1,21 @@
 name: PKR native TypeScript, records and bundle checks
 on:
+  push:
+    branches: ['development/pkr-dev-*', 'development/pkr-clean-room-rebuild-20261228', 'development/pkr-reference-acceptance-20261228', 'development/pkr-production-release-engineering-20261229', 'release/pkr-store-beta-preflight-20261211']
+    paths:
+      - 'native/**'
+      - 'worker/src/**'
+      - 'worker/migrations/**'
+      - 'frontend/src/lib/api.ts'
+      - '.github/workflows/native-check.yml'
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_ios_simulator:
+        description: 'Approved private macOS simulator build (runner time may incur cost)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -18,12 +31,17 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          # Required for the clean-room protected baseline comparison.
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
       - name: Test native records with fictional data (no API or credentials)
         working-directory: native
         run: npm test
+      - name: Prove protected native presentation boundary for clean-room branch
+        if: github.ref == 'refs/heads/development/pkr-clean-room-rebuild-20261228' || github.ref == 'refs/heads/development/pkr-dev-native-club-tools-20261229' || github.ref == 'refs/heads/development/pkr-dev-native-club-balance-integration-20261229' || github.ref == 'refs/heads/development/pkr-dev-club-coordination-20261229' || github.ref == 'refs/heads/development/pkr-dev-tournament-create-20261229' || github.ref == 'refs/heads/development/pkr-dev-tournament-review-20261229' || github.ref == 'refs/heads/development/pkr-dev-tournament-advanced-20261229'
+        run: node native/scripts/check-clean-native-boundary.mjs
       - name: Verify committed reviewed native dependency lock
         working-directory: native
         run: bash scripts/prepare-reviewed-lock.sh
@@ -32,6 +50,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           node scripts/verify-reviewed-lock.mjs
+          node scripts/check-reference-artwork.mjs
+          node scripts/check-reference-fonts.mjs
       - name: Verify installed Expo SDK dependencies
         working-directory: native
         run: npx --no-install expo install --check
@@ -67,5 +87,37 @@ jobs:
         with:
           name: pkr-native-reviewed-dependency-lock
           path: native/package-lock.json
+          retention-days: 14
+          if-no-files-found: error
+  ios-simulator:
+    # No macOS minutes on PRs or routine dispatches. The owner must request
+    # this private test artifact explicitly; never submit it to a store.
+    if: github.event_name == 'workflow_dispatch' && inputs.build_ios_simulator
+    runs-on: macos-latest
+    timeout-minutes: 50
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_NATIVE_BUILD_PLATFORM: ios
+      PKR_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify committed reviewed native dependency lock
+        working-directory: native
+        run: bash scripts/prepare-reviewed-lock.sh
+      - name: Validate and build unsigned standalone simulator
+        working-directory: native
+        run: bash scripts/build-ios-simulator.sh
+      - name: Retain private simulator package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PKR-iOS-staging-simulator
+          path: ${{ runner.temp }}/pkr-ios-simulator/
           retention-days: 14
           if-no-files-found: error

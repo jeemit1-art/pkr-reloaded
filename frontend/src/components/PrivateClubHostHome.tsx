@@ -1,66 +1,35 @@
 'use client';
 import type {ComponentProps} from 'react';
-import PkrGlyph from '@/components/PkrGlyph';
-import PkrBrandMark from '@/components/PkrBrandMark';
 import type GameNightHostHome from '@/components/GameNightHostHome';
-
-type Props=ComponentProps<typeof GameNightHostHome>;
-const zone='Australia/Brisbane';
-const datePart=(value:number,options:Intl.DateTimeFormatOptions)=>new Date(value*1000).toLocaleDateString('en-AU',{...options,timeZone:zone});
-const hour=(value:number)=>new Date(value*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:zone});
-
-/** PKR / The Night Is On. All game, RSVP and payment information comes from the live record. */
+import {fmt,type Game,type RoomDashboardLayout} from '@/lib/api';
+import V5HomeSurface,{type V5HomeProps} from './V5HomeSurface';
+type Props=ComponentProps<typeof GameNightHostHome>&{sharedLayout?:RoomDashboardLayout|null;upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void;pendingApprovals?:number;onApprovals?:()=>void;totalBuyins?:number|null};
+const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
+const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 export default function PrivateClubHostHome(p:Props){
- const game=p.featured;
- const done=game?.status==='settled'||game?.status==='completed';
- const live=!!p.active;
- const date=game?datePart(game.scheduled_at,{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'Not scheduled';
- const confirmed=p.attendanceState==='ready'&&!done;
- const primary=live?'OPEN LIVE TABLE':game?'VIEW GAME NIGHT':p.canManageGames?'SCHEDULE YOUR GAME':'GAME CALENDAR';
- const goPrimary=game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar;
- return <section className="pkr-privateclub-home pkr-no-host" data-testid="private-club-host-home" aria-label="PKR game night host home">
-  <header className="pkr-no-hero pkr-no-host-hero">
-   <span className="pkr-no-hero-cut" aria-hidden="true"/>
-   <div className="pkr-no-hero-meta"><span>PKR / YOUR PRIVATE GAME CLUB</span><span className="pkr-no-role">HOST</span></div>
-   <span className="pkr-no-hero-kicker">{live?'LIVE TABLE':game?'UPCOMING GAME':'YOUR NEXT GAME NIGHT'}</span>
-   <h1>THE NIGHT <em>IS ON.</em></h1>
-   <p>{game?date+' · '+hour(game.scheduled_at):'Your crew. Your table. Your night.'}</p>
-   <div className="pkr-no-hero-actions">
-    <button type="button" className="pkr-no-hero-cta" onClick={goPrimary}>{primary}<PkrGlyph name="chevron-right" size={21}/></button>
-    {game&&<span className="pkr-no-hero-foot">{confirmed?p.going.length+' confirmed RSVPs':live?'Game in progress':'Session details ready'}</span>}
-   </div>
-  </header>
-  <div className="pkr-no-section-heading"><span>YOUR CLUB</span><h2>{p.room.name}</h2><p>Everything for the next game, in one place.</p></div>
-  <section className="pkr-no-next-ticket" aria-label={game?'Next game details':'Next game'}>
-   <div className="pkr-no-ticket-intro"><span>01 / GAME NIGHT PASS</span><PkrBrandMark className="pkr-no-ticket-mark"/></div>
-   <div className="pkr-no-ticket-info">
-    <div className="pkr-no-ticket-date"><strong>{game?datePart(game.scheduled_at,{day:'2-digit'}):'--'}</strong><span>{game?datePart(game.scheduled_at,{month:'short'}).toUpperCase():'TBA'}</span></div>
-    <div className="pkr-no-ticket-copy"><h3>{live?'Game in progress':game?'Next game night':'No game scheduled'}</h3>
-     <p><PkrGlyph name="clock" size={16}/>{game?hour(game.scheduled_at)+' · '+date:'Schedule a game to bring your crew together'}</p>
-     {game?.location&&<p><PkrGlyph name="map-pin" size={16}/>{game.location}</p>}
-     {confirmed&&<span className="pkr-no-confirmed">{p.going.length} confirmed{Number.isFinite(game?.seats)&&game!.seats>0?' / '+game!.seats+' seats':''}</span>}
-    </div>
-   </div>
-   <div className="pkr-no-ticket-footer">
-    <button type="button" onClick={game?p.onRsvp:p.onCalendar}><PkrGlyph name="members" size={18}/>{game?'RSVPs & seats':'Calendar'}</button>
-    <button type="button" onClick={game?p.onSharing:p.onInvite}><PkrGlyph name="share" size={18}/>Share</button>
-   </div>
-  </section>
-  <div className="pkr-no-stats" aria-label="Club at a glance">
-   <button type="button" onClick={p.onRsvp} className="pkr-no-stat"><span>RSVPs</span><strong>{confirmed?p.going.length:'—'}</strong><small>{confirmed?'Going to next game':'View attendance'}</small></button>
-   <button type="button" onClick={p.onPayments} className="pkr-no-stat"><span>PAYMENTS</span><strong>{p.paymentState==='ready'?p.payments.length:'—'}</strong><small>Review records</small></button>
-   <button type="button" onClick={p.onResults} className="pkr-no-stat"><span>RESULTS</span><strong><PkrGlyph name="trophy" size={28}/></strong><small>Club leaderboard</small></button>
-  </div>
-  <section className="pkr-no-tools" aria-label="Host shortcuts">
-   <div className="pkr-no-section-heading pkr-no-section-heading-small"><span>HOST CONTROLS</span><h2>Keep the night moving.</h2></div>
-   <div className="pkr-no-tools-grid">
-    <button type="button" onClick={p.canManageGames?p.onSchedule:p.onCalendar}><PkrGlyph name="schedule" size={22}/><span>{p.canManageGames?'Host a game':'Calendar'}</span><PkrGlyph name="chevron-right" size={17}/></button>
-    <button type="button" onClick={p.canInvite?p.onInvite:p.onSharing}><PkrGlyph name={p.canInvite?'user-add':'share'} size={22}/><span>{p.canInvite?'Invite players':'Share club'}</span><PkrGlyph name="chevron-right" size={17}/></button>
-    <button type="button" onClick={p.onPayments}><PkrGlyph name="settle" size={22}/><span>Settlement records</span><PkrGlyph name="chevron-right" size={17}/></button>
-    <button type="button" onClick={p.onAppearance}><PkrGlyph name="grid" size={22}/><span>Full dashboard</span><PkrGlyph name="chevron-right" size={17}/></button>
-   </div>
-   {p.refreshError&&<p className="pkr-no-error" role="alert">{p.refreshError}</p>}
-   <button type="button" className="pkr-no-refresh" onClick={p.onRefresh} disabled={p.refreshing}>{p.refreshing?'Refreshing club…':'Refresh club information'}</button>
-  </section>
- </section>;
+ const game=p.featured,live=!!p.active,done=game?.status==='settled'||game?.status==='completed';
+ const ready=!!game&&p.attendanceState==='ready'&&!done;
+ const paymentCaption=p.paymentState==='ready'?(p.payments.length?'Outstanding records':'No outstanding records'):p.paymentState==='partial'?'Partial history — review records':p.paymentState==='loading'?'Checking records…':'Records unavailable';
+ const payment=p.paymentState==='ready'||p.paymentState==='partial'&&p.payments.length?p.paymentLabel:'—';
+ const next=p.upcoming?.[0]||(!live&&!done?game:null);
+ const queue:V5HomeProps['queue']=[];
+ if(p.canInvite&&typeof p.pendingApprovals==='number'&&p.pendingApprovals>0)queue.push({title:p.pendingApprovals+' membership '+(p.pendingApprovals===1?'request':'requests'),detail:'Review pending approvals',icon:'userplus',tone:'warn',run:p.onApprovals||p.onInvite});
+ queue.push({title:payment!=='—'?payment+' outstanding':'Outstanding payments',detail:paymentCaption,icon:'wallet',tone:'pay',run:p.onPayments,label:'View underlying records: Outstanding payments'});
+ if(game&&!done)queue.push({title:'Upcoming game RSVP',detail:ready?p.going.length+' confirmed · '+p.seated+' assigned':'Review attendance records',icon:'calendar',run:p.onRsvp});
+ else queue.push({title:'Upcoming games',detail:'Check the club calendar',icon:'calendar',run:p.onCalendar});
+ return <V5HomeSurface sharedLayout={p.sharedLayout} roomName={p.room.name} role={p.room.role==='cohost'?'Co-host':'Host'} game={game} live={live} loading={p.refreshing} error={p.refreshError}
+  headingAction={p.canManageGames?{label:'Schedule game',icon:'plus',run:p.onSchedule}:{label:'View games',icon:'arrow',run:p.onRoom}}
+  primaryAction={{label:live?'Open live table':done?'View game results':game?'View game details':p.canManageGames?'Schedule game':'View calendar',icon:live?'arrow':'calendar',run:game?p.onGame:p.canManageGames?p.onSchedule:p.onCalendar,disabled:!game&&p.refreshing}}
+  secondaryAction={game&&!done?{label:live?'Game details':'RSVPs & seats',icon:'cards',run:live?()=>p.onOpenRecord?p.onOpenRecord(game.id):p.onRsvp():p.onRsvp}:undefined}
+  heroTitle={game?p.room.name:p.refreshing?'Checking your schedule…':p.refreshError?'Schedule unavailable':'No game scheduled'}
+  heroMeta={game?date(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'}):undefined}
+  heroSubtitle={game?(game.location?.trim()||p.room.name)+' · Scheduled '+time(game.scheduled_at):'Schedule a game to invite your players.'}
+  heroStatus={live?'Live now':done?'Saved session':game?'Scheduled':'Your next poker night'}
+  heroMetrics={game&&!done?[{label:live?'Players seated':'Confirmed RSVPs',value:ready?(live?p.seated:p.going.length)+' / '+game.seats:'—',detail:'',run:p.onRsvp,record:live?{kind:'players',title:'Seated players',gameId:game.id,filter:'seated'}:{kind:'rsvps',title:'Confirmed RSVPs',gameId:game.id,filter:'yes'}},{label:live?'Recorded buy-ins':'Table seats',value:live?p.totalBuyins!=null?fmt(p.totalBuyins):'—':game.seats,detail:'',run:p.onGame,record:live?{kind:'players',title:'Recorded buy-ins',gameId:game.id,measure:'buyins'}:{kind:'seats',title:'Table seats',gameId:game.id}}]:[]}
+  queue={queue} metrics={[
+   {label:'Club members',value:p.room.member_count??'—',detail:'Active roster',run:p.onMembers,record:{kind:'members',title:'Room members',roomId:p.room.id}},
+   {label:'Games played',value:p.history?.length??'—',detail:'Saved settled games',run:p.onResults,record:{kind:'games',title:'Completed games',roomId:p.room.id,filter:'settled'}},
+   {label:'Next game',value:next?date(next.scheduled_at,{day:'2-digit',month:'short'}):'—',detail:'View calendar',run:p.onCalendar},
+   {label:'Outstanding',value:payment,detail:paymentCaption,run:p.onPayments}
+  ]} upcoming={p.upcoming||[]} history={p.history||[]} onOpenRecord={id=>p.onOpenRecord?p.onOpenRecord(id):p.onGame()} onCalendar={p.onCalendar} onResults={p.onResults} onRetry={p.onRefresh}/>;
 }

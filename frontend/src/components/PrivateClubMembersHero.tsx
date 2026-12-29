@@ -1,24 +1,6 @@
 'use client';
 import PkrGlyph from '@/components/PkrGlyph';
-import type {EventMember} from '@/lib/api';
-
-type Props={club:string;members:EventMember[]};
-
-/**
- * Approved PKR directory intro. Real member count; no replica podium.
- * Rankings already belong to Results, and the live roster/invitation/approval
- * tabs immediately below are the single source of navigation actions.
- */
-export default function PrivateClubMembersHero({club,members}:Props){
- return <section className="pkr-pc-members-hero pkr-no-members" aria-label={'Players in '+club} data-testid="private-club-players">
-   <div className="pkr-pc-members-intro">
-    <span className="pkr-pc-overline">PKR / YOUR PEOPLE</span>
-    <h1>THE <em>CREW.</em></h1>
-    <p>{club}</p>
-    <div className="pkr-pc-members-count"><PkrGlyph name="members" size={17}/><strong>{members.length}</strong> club members</div>
-   </div>
-   <div className="pkr-no-members-stamps" aria-hidden="true">
-    {members.slice(0,3).map((member,index)=><span key={member.id||index} className={'pkr-no-stamp pkr-no-stamp-'+index}>{String(index+1).padStart(2,'0')}</span>)}
-   </div>
-  </section>;
+type Props={club:string;section:'roster'|'invite'|'requests';onInvite?:()=>void};
+export default function PrivateClubMembersHero({club,section,onInvite}:Props){
+ return <section data-testid="private-club-players" data-pkr-v5-owned="players-heading" className="v5-owned-heading" aria-label={'Players in '+club}><header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{club}</div><h1>Players</h1><p>{section==='invite'?'Manage invitations and club access.':section==='requests'?'Review membership and recovery requests.':'Your club members and their performance.'}</p></div>{onInvite&&<div className="head-actions"><button className="btn primary" type="button" onClick={onInvite}><PkrGlyph name="user-add" size={17}/>Invite player</button></div>}</header></section>;
 }

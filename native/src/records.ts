@@ -50,18 +50,31 @@ export function verifyDetail(detail:SavedDetail,roomId:string,gameId:string){
   throw Error('Saved player records are incomplete or invalid.');
  return detail;
 }
-export function personalGames(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string,limit:number){
+function linkedSavedGames(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string){
  const settled=verifyGames(games,roomId).filter(g=>g.status==='settled');
  if(!leader||leader.user_id!==memberId||leader.identity_review_required||!Array.isArray(leader.source_game_players))
   throw Error('Your linked history needs verification before personal performance can be shown.');
- if(![5,10,20].includes(limit))throw Error('Invalid history selection.');
  const refs=new Map<string,Set<string>>();
  for(const ref of leader.source_game_players){
   if(!ref||!validId(ref.game_id)||!validId(ref.user_id))throw Error('Invalid linked game reference.');
   const ids=refs.get(ref.game_id)||new Set<string>();ids.add(ref.user_id);refs.set(ref.game_id,ids);
  }
- const wanted=settled.filter(g=>refs.has(g.id)).sort((a,b)=>b.scheduled_at-a.scheduled_at).slice(0,limit);
+ const linked=settled.filter(g=>refs.has(g.id)).sort((a,b)=>b.scheduled_at-a.scheduled_at);
+ return {linked,refs};
+}
+export function personalGames(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string,limit:number){
+ if(![5,10,20].includes(limit))throw Error('Invalid history selection.');
+ const {linked,refs}=linkedSavedGames(leader,memberId,games,roomId);
+ const wanted=linked.slice(0,limit);
  return {wanted,refs,missing:Math.max(0,Math.min(refs.size,limit)-wanted.length)};
+}
+export type ProfilePeriod='30'|'90'|'all';
+export function personalGamesForPeriod(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string,period:ProfilePeriod,now=Date.now()){
+ if(!['30','90','all'].includes(period)||!Number.isSafeInteger(now)||now<0)throw Error('Invalid history selection.');
+ const {linked,refs}=linkedSavedGames(leader,memberId,games,roomId);
+ // Match the existing web period definition. An unavailable linked game
+ // cannot safely be assumed to be outside a selected period.
+ return {wanted:period==='all'?linked:linked.filter(g=>g.scheduled_at*1000>=now-Number(period)*86400000),refs,missing:Math.max(0,refs.size-linked.length)};
 }
 export function personalResult(detail:SavedDetail,roomId:string,gameId:string,ids:Set<string>|undefined){
  const saved=verifyDetail(detail,roomId,gameId);
@@ -104,3 +117,74 @@ export function personalLedger(ledger:Ledger,roomId:string,memberId:string){
  if(![payable,receivable,awaiting].every(isCents))throw Error('Payment totals exceed the supported amount range.');
  return {items,payable,receivable,awaiting,unverified,historicalGames:games.filter(historyUnknown).length};
 }
+
+export function verifyPaymentUpdate(before:SavedTransfer,action:PaymentAction,memberId:string,
+ response:{ok:boolean;status:PaymentState}|null,ledger:Ledger,roomId:string){
+ const next=action==='sent'?'payer_claimed':action==='received'?'paid':'not_received';
+ const data=personalLedger(ledger,roomId,memberId);
+ const saved=data.items.find(r=>r.transfer.id===before.id)?.transfer;
+ if(!paymentAction(before,memberId,true).includes(action)||
+    (response!==null&&(response?.ok!==true||response.status!==next))||
+    !saved||saved.game_id!==before.game_id||saved.from!==before.from||saved.to!==before.to||
+    saved.amount!==before.amount||saved.status!==next||
+    (next==='paid'?(!isCents(saved.paid_at)||saved.paid_at<=0):saved.paid_at!==null))
+  throw Error('The saved payment record differs from your confirmation. Review the latest status before trying again.');
+ return data;
+}
+
+export function verifiedManagerLedger(ledger:Ledger,roomId:string,memberId:string,room:{id:string;members:{id:string;role:string}[]}){
+ if(!room||room.id!==roomId||!Array.isArray(room.members)||room.members.filter(m=>m.id===memberId&&['host','cohost'].includes(m.role)).length!==1)
+  throw Error('Verified host or co-host access is required.');
+ const checked=personalLedger(ledger,roomId,memberId);
+ const games=new Map(ledger.games.map(g=>[g.id,g]));
+ const items=ledger.transfers.map(transfer=>({transfer,game:games.get(transfer.game_id)!}));
+ const sum=(statuses:PaymentState[])=>{const n=items.filter(r=>statuses.includes(r.transfer.status)).reduce((total,r)=>total+r.transfer.amount,0);if(!isCents(n))throw Error('Payment totals exceed the supported amount range.');return n;};
+ return {items,historicalGames:checked.historicalGames,unverified:items.filter(r=>r.transfer.status==='legacy').length,
+  outstanding:sum(['owed','not_received','payer_claimed']),awaitingPayment:sum(['owed','not_received']),awaitingReceipt:sum(['payer_claimed']),confirmed:sum(['paid']),disputed:sum(['not_received'])};
+}
+
+
+type ManagerPaymentRow=ReturnType<typeof verifiedManagerLedger>['items'][number];
+type ManagerRoster=Parameters<typeof verifiedManagerLedger>[3];
+export function canRecordManagerPaid(row:ManagerPaymentRow){
+ const {game,transfer:t}=row;
+ return game.status==='settled'&&!historyUnknown(game)&&t.game_id===game.id&&
+  validId(t.id)&&validId(t.from)&&validId(t.to)&&t.from!==t.to&&isCents(t.amount)&&t.amount>0&&
+  ['owed','payer_claimed','not_received'].includes(t.status);
+}
+function sameManagerPayment(a:ManagerPaymentRow,b:ManagerPaymentRow){
+ const x=a.transfer,y=b.transfer;
+ return a.game.id===b.game.id&&a.game.event_id===b.game.event_id&&a.game.results_token===b.game.results_token&&
+  x.id===y.id&&x.game_id===y.game_id&&x.from===y.from&&x.to===y.to&&x.amount===y.amount;
+}
+/** Re-read the actual authorised room ledger before an existing host override.
+ * A stale amount, participant, game, result token or status cannot be approved. */
+export function managerPaidCandidate(expected:ManagerPaymentRow,ledger:Ledger,roomId:string,memberId:string,roster:ManagerRoster){
+ const data=verifiedManagerLedger(ledger,roomId,memberId,roster);
+ const current=data.items.find(r=>r.transfer.id===expected.transfer.id);
+ if(!current||expected.game.event_id!==roomId||!canRecordManagerPaid(expected)||!canRecordManagerPaid(current)||
+  !sameManagerPayment(expected,current)||expected.transfer.status!==current.transfer.status||
+  expected.transfer.paid_at!==current.transfer.paid_at)
+  throw Error('The saved payment changed. Review the latest record before confirming.');
+ return current;
+}
+/** A successful or uncertain API response is never a synthetic paid record.
+ * Verify the exact persisted transfer and actual receipt timestamp. */
+export function verifyManagerPaid(before:ManagerPaymentRow,response:{ok:boolean;status:PaymentState}|null,ledger:Ledger,roomId:string,memberId:string,roster:ManagerRoster){
+ const data=verifiedManagerLedger(ledger,roomId,memberId,roster);
+ const after=data.items.find(r=>r.transfer.id===before.transfer.id);
+ if(!canRecordManagerPaid(before)||!after||!sameManagerPayment(before,after)||after.transfer.status!=='paid'||
+  !isCents(after.transfer.paid_at)||after.transfer.paid_at<=0||
+  (response!==null&&(response?.ok!==true||response.status!=='paid')))
+  throw Error('The saved payment does not match your confirmation. Refresh its current status before retrying.');
+ return data;
+}
+
+/** Presentation-only classification, consistent with the web Games hub. */
+export function gameNeedsReview(game:Pick<SavedGame,'status'|'scheduled_at'>,now=Math.floor(Date.now()/1000)){
+ const day=86400;return game.status==='active'?game.scheduled_at<now-2*day:['scheduled','lobby'].includes(game.status)&&game.scheduled_at<now-day;
+}
+export function isCurrentGame(game:Pick<SavedGame,'status'|'scheduled_at'>,now=Math.floor(Date.now()/1000)){
+ return ['scheduled','lobby','active'].includes(game.status)&&!gameNeedsReview(game,now);
+}
+export function upcomingGames(games:SavedGame[],now=Math.floor(Date.now()/1000)){return games.filter(g=>isCurrentGame(g,now)).sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')||a.scheduled_at-b.scheduled_at);}

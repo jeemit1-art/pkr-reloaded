@@ -5,7 +5,7 @@ const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const BASE='http://127.0.0.1:3000';
-const API='https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const QR_LIBRARY='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
 const release=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../src/lib/app-version.generated.json'),'utf8'));
 const CURRENT=release.version;
@@ -100,6 +100,9 @@ async function check(type,label){
   if(url.href===QR_LIBRARY&&request.method()==='GET'&&request.resourceType()==='script')return route.abort('blockedbyclient');
   if(url.origin!==API){unexpected.push('Unexpected external request: '+url.origin);return route.abort();}
   try{
+   if(request.method()==='GET'&&url.pathname==='/invitations/v1/capabilities'){
+    await route.fulfill({status:503,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify({error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'})});return;
+   }
    const data=fixture(url,request.method());
    await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,OPTIONS'},body:JSON.stringify(data)});
   }catch(error){unexpected.push(error.message);await route.abort();}
@@ -108,6 +111,7 @@ async function check(type,label){
  page.on('pageerror',error=>unexpected.push(new Date().toISOString()+' '+page.url()+': '+(error.stack||error.message)));
  try{
   await gotoPage(page,BASE+'/account#settings-devices');
+  await page.getByText('App updates & troubleshooting',{exact:true}).click();
   const settings=page.getByTestId('app-version-settings');
   const version=settings.getByTestId('running-app-version');
   await version.waitFor({state:'visible'});
@@ -159,6 +163,7 @@ async function check(type,label){
   const reloaded=page.waitForEvent('domcontentloaded');
   await accept.accept();await acceptClick;await reloaded;
   await page.waitForLoadState('networkidle',{timeout:10000});
+  await page.getByText('App updates & troubleshooting',{exact:true}).click();
   await page.getByTestId('running-app-version').waitFor();
   assert.notEqual(await documentId(page),id,'An accepted refresh must actually reload the app');
   assert.equal(documentRequests.length,initialDocuments+1,'Exactly one user-approved reload is allowed');

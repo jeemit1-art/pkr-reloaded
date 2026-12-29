@@ -18,6 +18,7 @@ function fixture(){
   const tournamentStates:any[]=[];
   const tournamentLevels:any[]=[];
   const arrivalConfigs:any[]=[];
+  const registrationPolicies:any[]=[];
   const freeClaims:any[]=[];
   const DB={
     prepare(sql:string){
@@ -36,6 +37,7 @@ function fixture(){
             else if(sql.startsWith('INSERT INTO tournament_state('))tournamentStates.push(args);
             else if(sql.startsWith('INSERT INTO tournament_levels('))tournamentLevels.push(args);
             else if(sql.startsWith('INSERT INTO game_rsvp_arrivals('))arrivalConfigs.push(args);
+            else if(sql.startsWith('INSERT INTO tournament_registration_policy('))registrationPolicies.push(args);
             else if(sql.startsWith('INSERT INTO host_free_first_games('))freeClaims.push(args);
             else throw Error('Unexpected D1 write: '+sql);
             return {meta:{changes:1}};
@@ -50,7 +52,7 @@ function fixture(){
   const post=(body:Record<string,unknown>)=>games.request('https://example.invalid/events/room-test/games',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
   },env,ctx);
-  return {created,tournamentStates,tournamentLevels,arrivalConfigs,freeClaims,post,env};
+  return {created,tournamentStates,tournamentLevels,arrivalConfigs,registrationPolicies,freeClaims,post,env};
 }
 beforeEach(()=>vi.clearAllMocks());
 
@@ -126,4 +128,13 @@ describe('bounded repeating poker-night scheduling',()=>{
     expect(res.status).toBe(400);
     expect(f.created).toHaveLength(0);
   });
+});
+
+describe('atomic custom pre-game tournament creation',()=>{
+ const config={format:'rebuy',starting_chips:20000,buy_in_amount:5000,rebuy_allowed:true,rebuy_levels:1,addon_allowed:true,addon_chips:10000,payout_structure:[{place:1,pct:70},{place:2,pct:30}],levels:[{level_num:1,small_blind:25,big_blind:50,ante:0,duration_secs:1200,is_break:false},{level_num:2,small_blind:0,big_blind:0,ante:0,duration_secs:600,is_break:true},{level_num:3,small_blind:50,big_blind:100,ante:25,duration_secs:1200,is_break:false}]};
+ const input={scheduled_at:2000000000,seats:9,format:'rebuy',starting_chips:20000,tournament_config:config,late_registration_cutoff:3,repeat:'weekly',repeat_count:2};
+ function ready(f:ReturnType<typeof fixture>){Object.assign(f.env,{PKR_RSVP_V2:'1',PKR_TOURNAMENT_LATE_POLICY_V1:'1',PKR_FINANCIAL_ACTOR_AUDIT:'1'})}
+ it('writes all reviewed settings for each independent session in the same creation batch',async()=>{const f=fixture();ready(f);expect((await f.post(input)).status).toBe(201);expect(f.created).toHaveLength(2);expect(f.tournamentStates.map(r=>r.slice(3,10))).toEqual(Array.from({length:2},()=>[20000,5000,1,1,1,10000,JSON.stringify(config.payout_structure)]));expect(f.registrationPolicies).toEqual(f.created.map(g=>[g.id,3,'host-test']));expect(f.tournamentLevels).toHaveLength(6);expect(f.tournamentLevels[2].slice(2)).toEqual([3,50,100,25,1200,0]);expect(sendPushToEvent).toHaveBeenCalledTimes(1)});
+ it('permits exact approved production custom setup only',async()=>{const f=fixture();ready(f);f.env.PKR_ENV='production';f.env.PKR_RELEASE_COMMIT='a'.repeat(40);expect((await f.post(input)).status).toBe(503);f.env.PKR_HOST_FEATURES_APPROVED_COMMIT='b'.repeat(40);expect((await f.post(input)).status).toBe(503);expect(f.created).toEqual([]);f.env.PKR_HOST_FEATURES_APPROVED_COMMIT=f.env.PKR_RELEASE_COMMIT;expect((await f.post(input)).status).toBe(201);expect(f.created).toHaveLength(2)});
+ it('rejects unsupported deployment or inconsistent setup before any write',async()=>{const f=fixture();expect((await f.post(input)).status).toBe(503);ready(f);for(const bad of [{...input,late_registration_cutoff:2},{...input,starting_chips:1000},{...input,format:'cash'},{...input,tournament_config:{...config,payout_structure:[{place:1,pct:99}]}},{...input,tournament_config:{...config,rebuy_levels:2}}])expect((await f.post(bad)).status).toBe(400);expect(f.created).toEqual([]);expect(f.tournamentStates).toEqual([]);expect(f.registrationPolicies).toEqual([])});
 });

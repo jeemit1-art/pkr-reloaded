@@ -113,14 +113,14 @@ function PracticeGame(){
   {step!==0&&<button type="button" className="pkr-smart-button" onClick={reset}>Reset practice</button>}
  </section>
 }
-export default function HostPlanningTools({userId,roomId,games,onOpenTable,onSchedule,isOwner=false}:{userId:string;roomId:string;games:Game[];onOpenTable:(id:string)=>void;onSchedule:()=>void;isOwner?:boolean}){
- const [opened,setOpened]=useState<'chips'|'import'|'practice'|null>(null);
+export default function HostPlanningTools({userId,roomId,games,onOpenTable,onSchedule,isOwner=false,initialTool=null}:{userId:string;roomId:string;games:Game[];onOpenTable:(id:string)=>void;onSchedule:()=>void;isOwner?:boolean;initialTool?:'chips'|'import'|'practice'|null}){
+ const [opened,setOpened]=useState<'chips'|'import'|'practice'|null>(initialTool);
  const live=games.filter(g=>g.event_id===roomId&&isLiveGame(g));
  useEffect(()=>{
   if(window.location.hash!=='#pkr-host-tools')return;
   const frame=requestAnimationFrame(()=>{
    const panel=document.getElementById('pkr-host-tools');
-   if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
+   if(panel){const disclosure=panel.closest('details');if(disclosure)disclosure.open=true;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
   });
   return()=>cancelAnimationFrame(frame);
  },[roomId]);

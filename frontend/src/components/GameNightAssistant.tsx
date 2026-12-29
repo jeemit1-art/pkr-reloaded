@@ -50,7 +50,7 @@ export default function GameNightAssistant({roomId,userId,games,onSchedule,actio
  const status=live?'Live game':post?'Review saved records':current?'Before the game':'No game scheduled';
  const button=(name:string,to:string)=><button type="button" className="pkr-smart-button" onClick={()=>router.push(to)}>{name}<PkrGlyph name="chevron-right" size={16}/></button>;
  return <section className="pkr-smart pkr-smart-assistant" data-testid="game-night-assistant" id="pkr-host-assistant" tabIndex={-1} style={{scrollMarginTop:88}} aria-label="Game Night Assistant">
-  <header className="pkr-smart-heading"><div><span className="pkr-smart-kicker">SMART HOST</span><h2>Game Night Assistant</h2><p>{status}{current?' · '+date(current.scheduled_at):''}</p></div>
+  <header className="pkr-smart-heading"><div><h2>Game Night Assistant</h2><p>{status}{current?' · '+date(current.scheduled_at):''}</p></div>
    {current&&<button type="button" className="pkr-smart-button" onClick={()=>setRevision(v=>v+1)} disabled={snapshot.loading}>Refresh records</button>}</header>
   <HostActionCentre key={roomId+':'+userId} roomId={roomId} games={games} openRequest={actionRequest}/>
   {!current?<><p>Start with a date and game setup. Invitations and seat planning follow when a session is saved.</p><div className="pkr-smart-actions"><button type="button" className="pkr-smart-primary" onClick={onSchedule}>Schedule a game</button>{button('Hosting tools','/events/'+encodeURIComponent(roomId)+'?tab=games#pkr-host-tools')}</div></>:

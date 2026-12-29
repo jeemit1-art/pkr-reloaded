@@ -46,6 +46,14 @@ async function requireColour(page,selector,colour){
 async function check(browser,name,width,height){
  const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block'});
  await context.addInitScript(({inputGame,localPlayers,API})=>{
+  // The seat regression models an already-configured host who declined
+  // notifications. WebKit otherwise exposes a default permission state,
+  // and the existing delayed permission banner obscures the lower seats.
+  // Do not dismiss or force-click around a live overlay: use the actual
+  // supported declined-permission path. No push registration or prompt.
+  if('Notification' in window){
+   Object.defineProperty(window.Notification,'permission',{configurable:true,get:()=> 'denied'});
+  }
   localStorage.setItem('pkr_token','synthetic-token-only');
   localStorage.setItem('pkrCtx',JSON.stringify({gameId:'seat-test-game',
    eventId:'seat-test-room',userId:'host-test',userName:'Test Host',
@@ -115,6 +123,8 @@ async function check(browser,name,width,height){
   await page.goto(BASE+'/games/'+game.id+'/play',{waitUntil:'domcontentloaded'});
   await page.locator('#seat7 .seat-money').filter({hasText:'$25'}).waitFor();
   await page.locator('#seat7 .seat-stack.verified').filter({hasText:'105 chips'}).waitFor({timeout:18000});
+  assert(await page.evaluate(()=>!('Notification' in window)||Notification.permission==='denied'),'Synthetic host notification preference must be deterministic');
+  assert.equal(await page.locator('#notifBanner').isVisible(),false,'An already declined notification permission must not cover the table');
   const resolvedView=await page.evaluate(()=>window.pkrGetResolvedSeatLayout());
   const seatMoney=await page.locator('#seat7 .seat-money').innerText();
   if(resolvedView==='compact')assert.match(seatMoney,/\$25/);
@@ -160,11 +170,26 @@ async function check(browser,name,width,height){
    await page.locator('#bankBar').click();
    assert.equal(writes.length,beforeWrites,'Opening underlying bank records must not write transactions');
   }
+  // The owner-approved pre-V5 gameplay keeps actual seats on the table and
+  // connection/recovery in the original tools dialog, not duplicate tabs.
+  assert.equal(await page.getByRole('navigation',{name:'Live table sections'}).count(),0,'Retired V5 gameplay tabs must not return');
+  const beforeSeatReview=writes.length;
+  for(const [id,player] of [['seat7','Test'],['seat3','Alex']]){
+   const card=page.locator('#'+id+' .pkr-game-seat-card');
+   await card.waitFor({state:'visible'});
+   assert((await card.innerText()).includes(player),'Original table shows the saved occupied seat: '+player);
+   await page.locator('#'+id).click();
+   await page.locator('.side-panel.open').waitFor({state:'visible'});
+   await page.locator('#panelCloseBtn').click();
+   await page.locator('.side-panel.open').waitFor({state:'detached'});
+  }
+  assert.equal(writes.length,beforeSeatReview,'Reviewing seats must not write gameplay transactions');
   const tools=page.getByRole('button',{name:'Open table controls'});
   await tools.click();
   const sheet=page.locator('.pkr-table-tools-dialog');
   await sheet.waitFor({state:'visible'});
   assert(await sheet.evaluate(el=>el.matches(':modal')),'Table menu must be above bottom dock');
+  await sheet.getByTestId('table-sync-status').waitFor({state:'visible'});
   assert.equal(await sheet.getByRole('button',{name:/Hand tracker/}).count(),1);
   assert.equal(await sheet.getByRole('button',{name:/Tournament/}).count(),1);
   assert.equal(await sheet.getByRole('button',{name:'Add seat'}).count(),1);

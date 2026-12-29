@@ -78,20 +78,12 @@ export function usePersonalAppearance(){return useContext(Context);}
 export function PersonalAppearanceSettings(){
  const {preference,choose,ready}=usePersonalAppearance();
  return <section className="pkr-primary-panel pkr-personal-appearance pkr-no-appearance" data-testid="personal-appearance">
-  <h2>PKR identity</h2>
-  <div className="pkr-no-brand-identity">
-   <img src="/brand/pkr-night-logo.svg" className="pkr-powerplay-on-dark" alt="PKR — Your Private Game Club" width={260} height={89}/>
-   <img src="/brand/pkr-powerplay-logo-light.svg" className="pkr-powerplay-on-light" alt="PKR — Your Private Game Club" width={260} height={89}/>
-   <span>THE NIGHT IS ON.</span>
-  </div>
-  <p>One approved PKR brand: electric blue, coral and citron. Select a display mode for this device. The same Home, Games, Players, Results and Payments functions remain available in every mode.</p>
+  <div className="pkr-appearance-copy"><h2>Appearance</h2><p>PKR Power Play is the shared product identity. Choose the colour mode for this device.</p></div>
   <div className="pkr-no-mode-choices" role="group" aria-label="PKR colour mode">
    {modes.map(mode=><button type="button" key={mode} disabled={!ready} aria-pressed={preference===mode}
     onClick={()=>choose(mode)} className={preference===mode?'is-active':''}>
     <strong>{mode==='dark'?'Dark':mode==='light'?'Light':'Follow device'}</strong>
-    <small>{mode==='dark'?'Midnight ink':mode==='light'?'Bright paper':'Use your device setting'}</small>
    </button>)}
   </div>
-  <p className="pkr-no-mode-help">Your choice only changes the colours on this device. It does not affect any players, games, RSVP responses or payments.</p>
  </section>;
 }

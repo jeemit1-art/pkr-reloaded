@@ -1,0 +1,83 @@
+{
+  "sourceGitBlob": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212",
+  "sourceSha256": "693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3",
+  "faces": [
+    {
+      "alias": "PKRReference400",
+      "weight": 400,
+      "bytes": 341928,
+      "sha256": "7fbfd5a732dcda21525d68f68e98d88edf9beca2b954c08f6ca141e04ccb35f5",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference500",
+      "weight": 500,
+      "bytes": 342504,
+      "sha256": "88b6ee0d88c30ef6afabc5f5111c6b6b7a570caa426711a215ae3578b395d847",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference550",
+      "weight": 550,
+      "bytes": 342576,
+      "sha256": "2b99a218b837ed7b7ac262bbc74a625733528aba763344ecf46c66e7f8edd8f9",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference600",
+      "weight": 600,
+      "bytes": 343164,
+      "sha256": "1d3ff8d79830bec98f3831c6e3b0f2b04498b75ed54d2fd47ba19c62a7c126a9",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference650",
+      "weight": 650,
+      "bytes": 343216,
+      "sha256": "84091c918815ecae76be190cd965515fa76de2f4ce02b5677da0bd1ba0cc2eb9",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference700",
+      "weight": 700,
+      "bytes": 343628,
+      "sha256": "6c800b2ff3d6b86c3cc872bf45eb630bd298f93b492c49aee0f9a90bd0fbf5f8",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference720",
+      "weight": 720,
+      "bytes": 343724,
+      "sha256": "fd3a791edd088cba4264d0e40bc6e876e7666c74be5a28f34c2cf0a586e85c7f",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference740",
+      "weight": 740,
+      "bytes": 343704,
+      "sha256": "c640f2b32b4eddb08061e85f11dae00f168b68f07ebad408f2b6f3636479cecf",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference750",
+      "weight": 750,
+      "bytes": 343828,
+      "sha256": "991b97587a6c6bd3726f7a4c38f7ce609b6289cecd0cdf2906f803f5d7b46253",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference800",
+      "weight": 800,
+      "bytes": 344484,
+      "sha256": "47066ea5289e110042a132ec0c93da8575ec43006f9b9cc64720388451b6c889",
+      "glyphCoverage": 2852
+    },
+    {
+      "alias": "PKRReference900",
+      "weight": 900,
+      "bytes": 344392,
+      "sha256": "33b6fbf165e7f74671259d269755e3fe7f7de92eb580f73eac36438cfc509f14",
+      "glyphCoverage": 2852
+    }
+  ]
+}

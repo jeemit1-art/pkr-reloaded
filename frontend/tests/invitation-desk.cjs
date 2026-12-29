@@ -31,7 +31,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   await page.evaluate(()=>document.fonts.ready);await page.mouse.move(0,0);
   const result=await root.evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:r.width,h:r.height};};
-   const style=e=>{const c=getComputedStyle(e);return {bg:c.backgroundColor,img:c.backgroundImage,fill:c.webkitTextFillColor,pad:parseFloat(c.paddingLeft),radius:c.borderRadius,shadow:c.boxShadow,filter:c.filter,font:parseFloat(c.fontSize),border:c.borderLeftWidth};};
+   const style=e=>{const c=getComputedStyle(e);return {bg:c.backgroundColor,img:c.backgroundImage,fill:c.webkitTextFillColor,insideLead:!!e.closest('.pkr-invite-empty-hero,.pkr-invite-session'),pad:parseFloat(c.paddingLeft),radius:c.borderRadius,shadow:c.boxShadow,filter:c.filter,font:parseFloat(c.fontSize),border:c.borderLeftWidth};};
    const r=rect(el),lead=el.querySelector('.pkr-invite-empty-hero,.pkr-invite-session');
    const children=[...el.children].filter(e=>rect(e).h>0);
    const gaps=children.slice(1).map((e,i)=>rect(e).y-rect(children[i]).bottom);

@@ -53,7 +53,7 @@
   contain:none!important;
 }
 .pkr-app.pkr-event .pkr-event-tabs{display:none!important}
-@media(max-width:1099px){
+@media(max-width:800px){
   .pkr-universal-bottom-nav{
     position:fixed!important;
     top:auto!important;
@@ -101,9 +101,9 @@
  .pkr-room-games-links{width:100%}
  .pkr-room-games-links button{flex:1;min-width:0;font-size:12px;padding:9px 10px}
 }
-@media(min-width:1100px){
+@media(min-width:801px){
  /* Player desktop gets its own limited sidebar with no host actions. */
- .pkr-app.pkr-dashboard.pkr-player-mode{padding-left:218px!important;margin-left:0!important}
+ .pkr-app.pkr-dashboard.pkr-player-mode{padding-left:var(--pkr-v5-side-width)!important;margin-left:0!important}
 }
 @media(max-width:600px){
   /* Schedule Game lives on Games; Share lives in More. */

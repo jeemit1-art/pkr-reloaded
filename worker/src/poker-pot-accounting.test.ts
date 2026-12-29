@@ -90,3 +90,10 @@ describe('integer-chip pot accounting and uncalled-bet refunds',()=>{
     }
   });
 });
+
+it('includes verified exhausted blind and exact-call stacks in pot tiers',()=>{
+ const seated=names('A','B','C').map(p=>({...p,opening_chips:p.display_name==='A'?5:100}));
+ const result=calculateHandPots([a('A','post',5),a('B','post',20),a('C','call',20)],seated);
+ expect(result.pots.map(p=>[p.chips,p.eligible])).toEqual([[15,['A','B','C']],[30,['B','C']]]);
+ expect(result.grossChips).toBe(45);
+});

@@ -226,9 +226,8 @@ export default function InstallGuide(){
       <header className="pkr-setup-hero">
         <div className="pkr-setup-hero-copy">
           <a href={sessionPresent?'/dashboard':'/'} className="pkr-setup-brand" aria-label="PKR home"><PkrBrandMark decorative={false}/></a>
-          <span className="pkr-setup-kicker">YOUR CLUB. IN YOUR POCKET.</span>
-          <h1>Get PKR <em>ready.</em></h1>
-          <p>One place for game invitations, RSVPs, results and payment records. Add PKR to your device for quick access and stay up to date with your poker club.</p>
+          <h1>Device setup</h1>
+          <p>Install PKR if you prefer, connect your existing account and enable the alerts you want.</p>
           <div className="pkr-setup-hero-actions">
             <a className="pkr-setup-primary" href={"#"+nextStep}>{complete?'Check your setup':'Start setup'} <PkrGlyph name="chevron-right"/></a>
             <button type="button" className="pkr-setup-hero-secondary" onClick={continueToPKR}>{sessionPresent?'Continue in browser':'Sign in / get access'}</button>

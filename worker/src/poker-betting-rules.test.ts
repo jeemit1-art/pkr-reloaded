@@ -131,3 +131,39 @@ describe('server no-limit betting rules',()=>{
       action('UTG','call',2),'HAND_HISTORY_INVALID');
   });
 });
+
+it('uses verified short blind exhaustion and skips phantom turns',()=>{
+ const duo=[{display_name:'A',seat_number:1,opening_chips:5},{display_name:'B',seat_number:2,opening_chips:100}];
+ const heads={dealer_seat:1,sb_seat:1,bb_seat:2};
+ const posts=[action('A','post',5),action('B','post',20)];
+ const check=validateBettingAction({seats:9,players:duo,hand:heads,actions:posts,proposed:action('B','check')});
+ expect(check).toMatchObject({ok:false,code:'OUT_OF_TURN',nextActor:null});
+ expect(validateBettingAction({seats:9,players:duo,hand:heads,actions:posts,proposed:action('A','fold')})).toMatchObject({ok:false,code:'OUT_OF_TURN'});
+ const playersWithStacks=players.map(p=>({...p,opening_chips:p.display_name==='Small'?1:100}));
+ const pre=[...posts.slice(0,0),action('Small','post',1),action('Big','post',2),action('UTG','call',2),action('Dealer','call',2)];
+ expect(assess(pre,action('Big','check'),{players:playersWithStacks})).toMatchObject({ok:true});
+});
+it('uses actual matched obligations when a single solvent player faces all-ins',()=>{
+ const duo=[{display_name:'A',seat_number:1,opening_chips:100},{display_name:'B',seat_number:2,opening_chips:20}];
+ const heads={dealer_seat:1,sb_seat:1,bb_seat:2};
+ const pre=[action('A','post',10),action('B','post',20)];
+ const f=(history:BettingAction[],proposed:BettingAction)=>validateBettingAction({seats:9,players:duo,hand:heads,actions:history,proposed});
+ expect(f(pre,action('A','call',10))).toMatchObject({ok:true,toCall:10});
+ expect(f(pre,action('A','raise',30))).toMatchObject({ok:false,code:'NO_CONTESTABLE_BET'});
+ expect(f([...pre,action('A','call',10)],action('A','check',0,'flop'))).toMatchObject({ok:false,code:'OUT_OF_TURN',nextActor:null});
+});
+it('requires immutable nominal big blind evidence for a multiway exhausted big blind',()=>{
+ const stackPlayers=players.map(p=>({...p,opening_chips:p.display_name==='Big'?2:100}));
+ expect(assess(posts,action('UTG','call',2),{players:stackPlayers})).toMatchObject({ok:false,code:'BLIND_LEVEL_REQUIRED'});
+ expect(assess(posts,action('UTG','call',4),{players:stackPlayers,hand:{...hand,nominal_small_blind:1,nominal_big_blind:4}})).toMatchObject({ok:true,toCall:4,minimumRaise:4});
+});
+
+it('uses immutable blind amounts with physically short posts and rejects changed nominal posts',()=>{
+ const stackPlayers=players.map(p=>({...p,opening_chips:p.display_name==='Big'?2:100}));
+ const opts={players:stackPlayers,hand:{...hand,nominal_small_blind:1,nominal_big_blind:4}};
+ expect(assess([],action('Small','post',1),opts)).toMatchObject({ok:true});
+ expect(assess([],action('Small','post',2),opts)).toMatchObject({ok:false,code:'INVALID_BLIND'});
+ expect(assess([posts[0]],action('Big','post',2),opts)).toMatchObject({ok:true});
+ expect(assess(posts,action('UTG','call',4),opts)).toMatchObject({ok:true,toCall:4});
+ expect(assess(posts,action('UTG','call',2),opts)).toMatchObject({ok:false,code:'INVALID_CALL'});
+});

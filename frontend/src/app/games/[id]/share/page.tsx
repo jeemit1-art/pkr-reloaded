@@ -25,7 +25,7 @@ export default function OldSharingLink(){
     return()=>{active=false};
   },[id,router]);
   return <main style={{minHeight:'60vh',padding:'90px 24px 150px',maxWidth:560,margin:'auto',color:'var(--ivory)'}}>
-    <h1 style={{fontSize:26,marginBottom:14}}>Game Night</h1>
+    <h1 style={{fontSize:26,marginBottom:14}}>Opening game sharing</h1>
     {error?<><p role="alert">{error}</p><button type="button" className="btn btn-primary"
       onClick={()=>router.push('/dashboard')}>Back to my rooms</button></>:
       <p role="status">Opening live RSVPs, seats and sharing actions…</p>}

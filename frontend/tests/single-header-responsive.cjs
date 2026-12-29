@@ -31,6 +31,10 @@ const fixtures=(u,method,withRecords=false)=>{
  if(method==='OPTIONS')return {};
  if(method==='POST'&&p==='/auth/device-session/start')return {refresh_token:'a'.repeat(64),expires_in:3888000};
  if(method!=='GET')return {error:'Unexpected synthetic API mutation: '+method+' '+p};
+ // Real public capability contract, followed by the two authenticated empty lists.
+ if(p==='/invitations/v1/capabilities')return {enabled:true};
+ if(p==='/invitations/v1/my-games')return {games:[]};
+ if(p==='/invitations/v1/my-invitations')return {items:[]};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
  if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
@@ -61,7 +65,10 @@ const sizes=[
  {name:'phone-landscape',width:844,height:390},
  {name:'tablet',width:768,height:1024},
  {name:'tablet-landscape',width:1024,height:768},
+ {name:'mobile-boundary',width:800,height:900},
+ {name:'desktop-boundary',width:801,height:900},
  {name:'desktop-small',width:1100,height:800},
+ {name:'desktop-large',width:1600,height:900},
  {name:'desktop',width:1440,height:900},
 ];
 const installedSizes=[
@@ -141,7 +148,7 @@ async function installedNavigation(page,size,returnOffset,engineName){
  },{top:size.safeTop||0,bottom:size.safeBottom||0});
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.reload({waitUntil:'networkidle'});
- await page.getByRole('heading',{name:'Account & settings'}).waitFor();
+ await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
  // Refresh can alter the Account page height. The saved last-action
  // position may clamp to the new bottom: it must still be fully accessible.
  await page.waitForFunction(offset=>{
@@ -160,16 +167,31 @@ async function installedNavigation(page,size,returnOffset,engineName){
  },accountOffset,{timeout:8000});
  await unobscuredAction(signOut,'The restored last Account action');
  await stationaryRoot(page,'Account refresh restoration');
- await page.goBack();
+ // Account tabs intentionally create history entries. Traverse one actual
+ // URL change at a time; a second Go Back before the first SPA popstate
+ // has committed can skip Dashboard and leave the application's origin.
+ for(let entry=0;entry<6&&new URL(page.url()).pathname==='/account';entry++){
+  const previous=page.url();
+  await Promise.all([page.waitForURL(url=>url.href!==previous,{waitUntil:'domcontentloaded'}),page.evaluate(()=>history.back())]);
+  const next=new URL(page.url());
+  assert.equal(next.origin,BASE,'Back must not skip the originating app');
+  assert(['/account','/dashboard'].includes(next.pathname),'Unexpected back destination '+next.href);
+  if(next.pathname==='/account'){
+   const area=(next.hash.slice(1)||'settings-my-profile').replace(/^settings-/,'settings-panel-');
+   await page.waitForFunction(id=>{const active=document.querySelector('nav[aria-label="Account sections"] [aria-current="page"]');const panel=document.getElementById(id);return active?.getAttribute('aria-controls')===id&&!!panel&&!panel.hidden},area);
+  }
+ }
+ await page.waitForURL(url=>url.pathname==='/dashboard');
  await page.getByTestId('player-dashboard').waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(offset=>Math.abs(document.body.scrollTop-offset)<=3,returnOffset,{timeout:8000});
  await stationaryRoot(page,'Back restoration');
- await page.getByRole('button',{name:'Account, notifications and installation'}).click();
- await page.getByRole('heading',{name:'Account & settings'}).waitFor();
+ await page.locator('.pkr-primary-mobile-utility .pkr-primary-account').click();
+ await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(()=>document.body.scrollTop<=1);
- await page.getByRole('button',{name:'My poker clubs ↗',exact:true}).click();
+ await page.getByTestId('account-redesign').getByRole('button',{name:'View poker clubs',exact:true}).click();
+ await page.waitForURL(url=>url.pathname==='/dashboard'&&url.searchParams.get('home')==='full'&&url.hash==='#pkr-rooms');
  await page.getByTestId('player-dashboard').waitFor();
  await page.waitForLoadState('networkidle',{timeout:10000});
  await page.waitForFunction(()=>{
@@ -252,12 +274,17 @@ async function installedNavigation(page,size,returnOffset,engineName){
 
  // These links explicitly opt out of route scroll resets. Keep the clicked
  // link inside the padded scrollport so native focus need not move it first.
- for(const label of ['Ledger & tools','Overview']){
+ for(const label of ['History','Outstanding']){
   await page.evaluate(()=>document.body.scrollTo({top:0,behavior:'instant'}));
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const section=page.getByRole('navigation',{name:'Payment sections'}).getByRole('link',{name:label,exact:true});
-  const target=await section.evaluate(element=>Math.floor(Math.min(12,
-   element.getBoundingClientRect().top-parseFloat(getComputedStyle(document.body).scrollPaddingTop)-2)));
+  const section=page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:label,exact:true});
+  const target=await section.evaluate(element=>{
+   const r=element.getBoundingClientRect(),body=document.body;
+   const footer=document.querySelector('.pkr-primary-bottom-nav').getBoundingClientRect();
+   const minimum=Math.max(3,Math.ceil(r.bottom-footer.top+12));
+   const maximum=Math.floor(r.top-parseFloat(getComputedStyle(body).scrollPaddingTop)-2);
+   return Math.min(maximum,Math.max(12,minimum),body.scrollHeight-body.clientHeight);
+  });
   assert(target>=3,'The section link needs a measurable non-zero offset inside the padded scrollport');
   await page.evaluate(top=>document.body.scrollTo({top,behavior:'instant'}),target);
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -268,12 +295,11 @@ async function installedNavigation(page,size,returnOffset,engineName){
   assert(Math.abs((await stationaryRoot(page,'Before payment '+label+' navigation')).body-target)<=1,
    'The section-link test must begin at its measured non-zero offset');
   await section.click();
-  await page.waitForURL(url=>url.searchParams.get('paymentsView')===(label==='Overview'?'overview':'ledger'));
-  const sectionName=label==='Overview'?'overview':'ledger';
+  const sectionName=label==='History'?'history':'outstanding';
+  await page.waitForURL(url=>url.searchParams.get('paymentSection')===sectionName);
   await page.locator('.pkr-gn-payment-workspace[data-payment-section="'+sectionName+'"]').waitFor();
-  await page.locator(sectionName==='ledger'?
-   'main[aria-label="Payments and settlements"] [aria-label="My settlement payments"][aria-busy="false"]':
-   'main[aria-label="Payments overview"] .pkr-gn-payment-totals[aria-busy="false"]').waitFor();
+  await page.locator('.pkr-payment-hub .hub-records').waitFor();
+  await page.locator('.pkr-payment-hub .hub-metrics[aria-busy="false"]').waitFor();
   await page.waitForLoadState('networkidle',{timeout:10000});
   assert(Math.abs((await stationaryRoot(page,'Payment '+label+' navigation')).body-target)<=1,
    'Payment section links with scroll=false must preserve the current offset');
@@ -321,8 +347,11 @@ async function check(engine,size){
   await page.goto(BASE+'/dashboard',{waitUntil:'domcontentloaded'});
   await page.getByTestId('player-dashboard').waitFor({state:'visible'});
   await setSafeArea(page,size);
-  await page.getByTestId('private-club-player-home').locator('.pkr-no-player-next').waitFor({state:'visible'});
-  await page.getByTestId('private-club-player-home').locator('.pkr-no-player-links').waitFor({state:'visible'});
+  await page.getByTestId('private-club-player-home').locator('[data-pkr-workspace-feature]').waitFor({state:'visible'});
+  const actions=page.getByTestId('private-club-player-home').getByRole('region',{name:'Needs your attention',exact:true});
+  await actions.waitFor({state:'visible'});
+  assert(await actions.getByRole('button',{name:/My payments/}).isVisible(),'Actual player payment shortcut');
+  assert(await actions.getByRole('button',{name:/Upcoming game RSVP/}).isVisible(),'Actual player RSVP shortcut');
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await page.locator('meta[name=apple-mobile-web-app-status-bar-style]').getAttribute('content'),'black','Installed app must request a dark opaque native status bar');
   if(size.installed){
@@ -367,9 +396,9 @@ async function check(engine,size){
     const visible=(element)=>!!element&&getComputedStyle(element).display!=='none'&&
       element.getBoundingClientRect().width>0&&element.getBoundingClientRect().height>0;
     const primary=document.querySelector('.pkr-primary-mobile-utility');
-    const sidebar=document.querySelector('.pkr-persistent-nav');
+    const sidebar=document.querySelector('.pkr-primary-sidebar');
     const old=document.querySelector('.pkr-dashboard > .nav.pkr-topbar');
-    const content=document.querySelector('.pkr-dashboard > .pkr-content');
+    const content=document.querySelector('.pkr-dashboard > .v5-owned-home-frame,.pkr-dashboard > .pkr-content');
     const acc=document.querySelector('.pkr-primary-account');
     const client=document.querySelector('#pkr-browser-viewport-probe').getBoundingClientRect().width;
     const rect=node=>{if(!node)return null;const r=node.getBoundingClientRect();
@@ -380,7 +409,7 @@ async function check(engine,size){
       sidebarVisible:visible(sidebar),oldVisible:visible(old),content:rect(content),
       account:rect(acc),bottomVisible:visible(document.querySelector('.pkr-primary-bottom-nav')),
       footer:rect(document.querySelector('.pkr-primary-bottom-nav')),
-      clubText:primary?.textContent||'',
+      clubText:acc?.getAttribute('aria-label')||'',
     };
   });
   assert(!geometry.oldVisible,'Two dashboard header bars are visible');
@@ -389,7 +418,7 @@ async function check(engine,size){
   assert(geometry.scrollWidth<=geometry.width+3,'Page overflows horizontally: '+JSON.stringify(geometry));
   await page.screenshot({path:path.join(output,engine.name()+'-'+size.name+'.png'),fullPage:false});
   let returnOffset=0;
-  if(size.width<1100){
+  if(size.width<=800){
     assert(geometry.primaryVisible,'Club/Account header not visible');
     assert(!geometry.sidebarVisible,'Desktop sidebar visible on phone/tablet');
     assert(geometry.bottomVisible,'Bottom primary navigation was removed');
@@ -399,7 +428,8 @@ async function check(engine,size){
     assert(geometry.primary.left<=1&&geometry.primary.right>=geometry.width-1,
       'Header must span the full app content width: '+JSON.stringify(geometry));
     assert(geometry.primary.top>=-1&&geometry.primary.top<=2,'Header starts outside safe viewport');
-    assert(geometry.account.width>=41&&geometry.account.height>=42,'Account action is too small');
+    assert(geometry.account.width>=32&&geometry.account.height>=39,'Approved 33px account avatar has its visible 40px action');
+    assert(geometry.account.left>=geometry.primary.left&&geometry.account.right<=geometry.primary.right,'Account must remain completely inside the header');
     assert(geometry.content.top>=geometry.primary.bottom-1,
       'Dashboard content starts behind the club header');
     assert(geometry.clubText.includes('Account'),'Account action lost');
@@ -430,7 +460,7 @@ async function check(engine,size){
           if(!header.contains(hit))misses.push({x,y,hit:hit?hit.tagName+'.'+hit.className:null,
             bounds:hit?hit.getBoundingClientRect().toJSON():null});
         }));
-      return {height:r.height,paddingTop:parseFloat(s.paddingTop),colour:s.backgroundColor,
+      return {height:r.height,paddingTop:parseFloat(s.paddingTop),accountTop:header.querySelector('.pkr-primary-account').getBoundingClientRect().top,colour:s.backgroundColor,
         image:s.backgroundImage,opacity:s.opacity,blur:s.backdropFilter,
         cap:getComputedStyle(header,'::before').backgroundColor,
         misses,viewport:{width:innerWidth,clientWidth:document.documentElement.clientWidth,fixedWidth:width,height:innerHeight,scrollY,visualTop:visualViewport?.offsetTop,visualLeft:visualViewport?.offsetLeft,scale:visualViewport?.scale},
@@ -443,15 +473,15 @@ async function check(engine,size){
         footerTop:footer.getBoundingClientRect().top,footerBottom:footer.getBoundingClientRect().bottom};
     },{safeTop:size.safeTop||0,safeBottom:size.safeBottom||0});
     assert(Math.abs(masks.height-(64+(size.safeTop||0)))<=1,'Safe area must be reserved once: '+JSON.stringify(masks));
-    assert(masks.paddingTop>=(size.safeTop||0)+8,'Header controls intrude into status bar');
-    assert.equal(masks.colour,'rgb(13, 20, 36)','The fixed PKR header must be opaque ink/navy');
-    assert.equal(masks.cap,'rgb(13, 20, 36)','Native inset cap must match the PKR header');
+    assert(masks.paddingTop>=(size.safeTop||0)&&masks.accountTop>=(size.safeTop||0)+8,'Header controls intrude into status bar');
+    assert.equal(masks.colour,'rgb(11, 13, 20)','The fixed header must use the approved V5 canvas');
+    assert.equal(masks.cap,masks.colour,'Native inset cap must match the approved header');
     assert.equal(masks.image,'none');assert.equal(masks.opacity,'1');assert.equal(masks.blur,'none');
     assert(masks.fullWidth,'Scrolled header must cover the entire app content width: '+JSON.stringify(masks));
     await page.screenshot({path:path.join(output,engine.name()+'-'+size.name+'-scrolled.png'),fullPage:false});
     assert(masks.topCovered,'Scrolled content is exposed in the status-bar inset: '+JSON.stringify(masks));
     assert(masks.bottomCovered,'Scrolled content is exposed beneath bottom navigation');
-    assert.equal(masks.footerColour,'rgb(13, 20, 36)','PKR bottom bar must have solid background');
+    assert.equal(masks.footerColour,'rgb(14, 20, 32)','PKR bottom bar must have solid background');
     assert(masks.footerPadding>=(size.safeBottom||0),'Footer lost home-indicator clearance: '+JSON.stringify(masks));
     if(size.installed){
       assert.equal(masks.footerPosition,'fixed','Installed footer must remain fixed while the body scrolls');
@@ -462,28 +492,34 @@ async function check(engine,size){
     if(size.installed)await page.waitForLoadState('networkidle',{timeout:10000});
     else await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
     returnOffset=size.installed?await page.evaluate(()=>document.body.scrollTop):0;
-    await page.getByRole('button',{name:'Account, notifications and installation'}).click();
+    await page.locator('.pkr-primary-mobile-utility .pkr-primary-account').click();
   }else{
-    assert(!geometry.primaryVisible,'Desktop still shows extra mobile header');
-    assert(geometry.sidebarVisible,'Desktop sidebar was removed');
-    await page.locator('.pkr-primary-sidebar-footer').getByRole('button',{name:'Account and notification settings'}).click();
+    assert(!geometry.primaryVisible&&geometry.sidebarVisible&&!geometry.bottomVisible,'Exactly one desktop sidebar must be visible');
+    const side=await page.locator('.pkr-primary-sidebar').boundingBox();
+    assert(side&&geometry.content.left>=side.x+side.width-1,'Desktop content starts under sidebar');
+    const expectedSide=size.width>=1600?238:size.width<=1100?190:218;
+    assert(Math.abs(side.width-expectedSide)<=2,'Exact reference sidebar width: '+JSON.stringify(side));
+    const account=await page.locator('.pkr-primary-sidebar').getByRole('button',{name:'Account and notification settings',exact:true}).boundingBox();
+    assert(account&&account.width>=44&&account.height>=44,'Account action too small');
+    await page.getByRole('button',{name:'Account and notification settings',exact:true}).click();
   }
-  await page.getByRole('heading',{name:'Account & settings'}).waitFor({state:'visible'});
+  await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor({state:'visible'});
   if(size.installed){
     await page.waitForLoadState('networkidle',{timeout:10000});
     await page.waitForFunction(()=>document.body.scrollTop<=1);
     await stationaryRoot(page,'Account navigation');
-    const headingTop=await page.getByRole('heading',{name:'Account & settings'}).evaluate(element=>element.getBoundingClientRect().top);
+    const headingTop=await page.getByRole('heading',{name:'Account & settings',exact:true}).evaluate(element=>element.getBoundingClientRect().top);
     const headerBottom=await page.locator('.pkr-primary-mobile-utility').evaluate(element=>element.getBoundingClientRect().bottom);
     assert(headingTop>=headerBottom-1,'Account heading must start below the fixed header after navigation');
   }
+  await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name:'Security & devices',exact:true}).click();
   await page.getByRole('button',{name:'Sign out',exact:true}).waitFor({state:'visible'});
   // Ensure this is the mocked signed-in account, not a stale PWA/API response.
   assert.equal(await page.evaluate(()=>localStorage.getItem('pkr_token')),
     'synthetic-only-session','The account navigation lost its approved session');
-  await page.locator('.pkr-account-plan').waitFor({state:'visible'});
-  assert.equal((await page.locator('.pkr-account-plan').innerText()).trim(),
-    'Plan: LIFETIME','Account must retain the member plan');
+  await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name:'Subscription',exact:true}).click();
+  await page.getByText('Lifetime host access',{exact:true}).waitFor({state:'visible'});
+  await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name:'Security & devices',exact:true}).click();
   if(size.containedScenario)await installedNavigation(page,size,returnOffset,engine.name());
   assert.deepEqual(problems,[]);
   console.log('PASS '+engine.name()+' '+size.name+' single header, account access and overflow'+

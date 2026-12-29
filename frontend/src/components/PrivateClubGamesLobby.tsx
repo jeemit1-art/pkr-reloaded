@@ -1,148 +1,121 @@
 'use client';
 
-import {useState} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import PkrGlyph from '@/components/PkrGlyph';
+import TableArtwork from '@/components/TableArtwork';
 import GamesArchive from '@/components/GamesArchive';
 
-import type {Game} from '@/lib/api';
-import {isLiveGame} from '@/lib/game-status';
+import StartGameButton from '@/components/StartGameButton';
+import {api,type Game,type RsvpBoardData} from '@/lib/api';
+import {downloadGameCalendar} from '@/lib/game-hub';
+import {isLiveGame,isCurrentGame} from '@/lib/game-status';
 
-type Filter='upcoming'|'live'|'completed';
 type Props={
+ navigation:ReactNode;view:'current'|'history';onView:(view:'current'|'history')=>void;onHostingTools?:(tool?:'chips'|'practice')=>void;onTemplate?:()=>void;onRepeat?:(id:string)=>void;loading?:boolean;loadError?:string;onRetry?:()=>void;
  roomId:string;userId?:string;club:string;games:Game[];upcoming:Game[];unfinished:Game[];settled:Game[];
  isHost:boolean;isOwner:boolean;
  onSchedule:()=>void;onGame:(id:string)=>void;onOpenTable:(id:string)=>void;
  onWatch:(id:string)=>void;onRsvp:(id:string,choice?:'yes'|'maybe'|'no')=>void;
  onShare:(id:string)=>void;onRsvpSettings:(id:string)=>void;
  onQuickSeat:(id:string)=>void;onCancel:(id:string)=>void;onDelete:(id:string)=>void;
- onResults:()=>void;onCalendar:()=>void;onSharing:()=>void;
+ onResults:()=>void;onCalendar:()=>void;onSharing:()=>void;onShareClub?:()=>void;
 };
-const filters:[Filter,string][]=[['upcoming','Upcoming'],['live','Live'],['completed','Completed']];
-const zone='Australia/Brisbane';
-const gameDate=(seconds:number,opts:Intl.DateTimeFormatOptions)=>
- new Date(seconds*1000).toLocaleDateString('en-AU',{...opts,timeZone:zone});
-const gameTime=(seconds:number)=>new Date(seconds*1000).toLocaleTimeString('en-AU',{timeZone:zone,hour:'numeric',minute:'2-digit'});
 
-/**
- * The Private Casino Club has its own genuinely distinct casino-floor composition.
- * This screen uses authoritative game records and existing callbacks. No gameplay,
- * RSVP confirmation or settlement logic lives here.
- */
+const date=(ts:number,opts:Intl.DateTimeFormatOptions)=>new Date(ts*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
+const time=(ts:number)=>new Date(ts*1000).toLocaleTimeString('en-AU',{timeZone:'Australia/Brisbane',hour:'numeric',minute:'2-digit'});
+/** Approved V5 Sessions composition. All actions retain their existing controllers.
+ * Advanced scheduled controls remain explicitly accessible; the history workspace
+ * continues to own the existing search, filters, pagination and record dialogs. */
 export default function PrivateClubGamesLobby(p:Props){
- const [filter,setFilter]=useState<Filter>('upcoming');
- const live=p.upcoming.filter(isLiveGame);
- const scheduled=p.upcoming.filter(game=>!isLiveGame(game));
+ const current=p.upcoming.filter(g=>g.event_id===p.roomId&&isCurrentGame(g));
+ const live=current.filter(g=>isLiveGame(g)).sort((a,b)=>a.scheduled_at-b.scheduled_at);
+ const scheduled=current.filter(g=>!isLiveGame(g)).sort((a,b)=>a.scheduled_at-b.scheduled_at);
  const completed=p.settled.slice().sort((a,b)=>b.scheduled_at-a.scheduled_at);
- const counts={upcoming:scheduled.length,live:live.length,completed:completed.length};
- const visible=filter==='upcoming'?scheduled:filter==='live'?live:[];
- const heroLabel=live.length?'LIVE TABLE IN PLAY':scheduled.length?'YOUR NEXT POKER NIGHT':'THE FLOOR IS YOURS';
- const emptyCopy=filter==='upcoming'
-   ?(p.isHost?'Pick a date, invite the crew and get the cards moving.':'Your host has not scheduled the next session yet.')
-   :filter==='live'?'Your next live game will appear right here.':'Your completed game nights will appear here when a host settles the results.';
- const openGame=(game:Game)=>p.onGame(game.id);
- return <section className="pkr-privateclub-games pkr-casino-floor pkr-no-games" data-testid="private-club-games" aria-label="PKR Games">
-  <header className="pkr-cf-hero pkr-no-games-hero">
-   <span className="pkr-no-hero-cut" aria-hidden="true"/>
-   <div className="pkr-no-hero-meta"><span>PKR / PRIVATE GAME CLUB</span><span className="pkr-no-role">{p.isHost?'HOST':'PLAYER'}</span></div>
-   <div className="pkr-cf-hero-copy"><span className="pkr-cf-hero-kicker">{heroLabel}</span><h1>THE NIGHT <em>IS ON.</em></h1><p>{p.club}</p></div>
-   <div className="pkr-cf-hero-metrics" aria-label="Club games at a glance">
-    <button type="button" onClick={()=>setFilter('upcoming')}><strong>{counts.upcoming}</strong><span>UPCOMING</span></button>
-    <button type="button" onClick={()=>setFilter('live')}><strong>{counts.live}</strong><span>LIVE</span></button>
-    <button type="button" onClick={()=>setFilter('completed')}><strong>{counts.completed}</strong><span>PLAYED</span></button>
-   </div>
-  </header>
-
-  <nav className="pkr-pc-lobby-filter pkr-cf-filters" aria-label="Game lobby filters">
-    {filters.map(([value,label])=><button type="button" key={value} aria-current={filter===value?'page':undefined}
-      aria-pressed={filter===value} onClick={()=>setFilter(value)}>
-      <span>{label}</span><small>{counts[value]}</small>
-    </button>)}
-  </nav>
-
-  {filter!=='completed'&&<div className="pkr-cf-section-line">
-    <div><span className="pkr-cf-suit" aria-hidden="true">♠</span>
-      <div><span className="pkr-cf-kicker">{filter==='upcoming'?'THE NEXT DEAL':filter==='live'?'TABLES IN ACTION':'THE GAME ARCHIVE'}</span>
-       <h2>{filter==='upcoming'?'Upcoming nights':filter==='live'?'Live on the floor':'Completed sessions'}</h2></div>
-    </div>
-    {p.isHost&&<button type="button" className="pkr-cf-host-quick" onClick={p.onSchedule}><PkrGlyph name="schedule" size={18}/> <span>Host a game</span></button>}
-  </div>}
-
-  {filter!=='completed'&&(visible.length>0?<div className="pkr-pc-lobby-tickets pkr-cf-session-list">
-   {visible.map((game,index)=>{
-    const liveNow=isLiveGame(game);
-    const done=game.status==='settled';
-    const label=liveNow?'LIVE NOW':done?'RECORDED SESSION':index===0?'NEXT DEAL':'ON THE CALENDAR';
-    return <article className={'pkr-pc-lobby-ticket pkr-cf-game-ticket'+(index===0?' is-featured':'')+(liveNow?' is-live':'')} key={game.id}>
-     <div className="pkr-pc-lobby-ticket-top">
-       <span><span className="pkr-cf-ticket-status-dot" aria-hidden="true"/>{label}</span>
-       <button type="button" className="pkr-pc-ticket-chevron" aria-label={'Open '+gameDate(game.scheduled_at,{day:'numeric',month:'long'})+' game'} onClick={()=>openGame(game)}><PkrGlyph name="chevron-right" size={20}/></button>
-     </div>
-     <div className="pkr-pc-lobby-ticket-main">
-      <div className="pkr-pc-lobby-date"><span>{gameDate(game.scheduled_at,{weekday:'short'}).toUpperCase()}</span>
-       <strong>{gameDate(game.scheduled_at,{day:'2-digit'})}</strong>
-       <span>{gameDate(game.scheduled_at,{month:'short'}).toUpperCase()}</span>
-      </div>
-      <div className="pkr-pc-lobby-session-copy">
-       <h2>{p.club}</h2>
-       <p><PkrGlyph name="clock" size={17}/> {gameTime(game.scheduled_at)}</p>
-       {game.location&&<p><PkrGlyph name="map-pin" size={16}/>{game.location}</p>}
-       <span className="pkr-pc-lobby-seats"><PkrGlyph name="members" size={16}/> {typeof game.player_count==='number'?game.player_count+' players':'Player list available'}
-        {Number.isFinite(game.seats)&&game.seats>0?' · '+game.seats+' seats':''}</span>
-      </div>
-      <span className="pkr-no-ticket-index" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
-     </div>
-     {!liveNow&&!done&&<div className="pkr-pc-rsvp-quick" aria-label="Open RSVP response form">
-      <button type="button" onClick={()=>p.onRsvp(game.id,'yes')}><PkrGlyph name="check" size={18}/><span>Going</span></button>
-      <button type="button" onClick={()=>p.onRsvp(game.id,'maybe')}><PkrGlyph name="help" size={18}/><span>Maybe</span></button>
-      <button type="button" onClick={()=>p.onRsvp(game.id,'no')}><PkrGlyph name="close" size={18}/><span>Out</span></button>
-     </div>}
-     <div className="pkr-pc-lobby-actions">
-      {liveNow?<button type="button" className="pkr-pc-lobby-primary" onClick={()=>p.isHost?p.onOpenTable(game.id):game.live_token?p.onWatch(game.id):p.onGame(game.id)}>
-       <PkrGlyph name="table" size={19}/><span>{p.isHost?'OPEN LIVE TABLE':game.live_token?'WATCH LIVE':'VIEW LIVE GAME'}</span></button>:
-       <button type="button" className="pkr-pc-lobby-primary" onClick={()=>done?openGame(game):p.onShare(game.id)}>
-        <PkrGlyph name={done?'trophy':'members'} size={19}/><span>{done?'VIEW RESULTS':p.isHost?'MANAGE RSVPs':'VIEW RSVPs'}</span>
-       </button>}
-      <button type="button" onClick={()=>done?p.onResults():p.onShare(game.id)}>
-        <PkrGlyph name={done?'history':'share'} size={18}/><span>{done?'GAME HISTORY':'SHARE & INVITE'}</span></button>
-     </div>
-     {p.isHost&&!done&&<div className="pkr-pc-host-tools" aria-label="Host session controls">
-       {!liveNow&&<button type="button" onClick={()=>p.onRsvpSettings(game.id)}><PkrGlyph name="settings" size={16}/> RSVP settings</button>}
-       {!liveNow&&<button type="button" onClick={()=>p.onQuickSeat(game.id)}><PkrGlyph name="table" size={16}/> Quick seat</button>}
-       {!liveNow&&<button type="button" data-pkr-destructive="true" onClick={()=>p.onCancel(game.id)}>Cancel game</button>}
-       {!liveNow&&p.isOwner&&<button type="button" data-pkr-destructive="true" onClick={()=>p.onDelete(game.id)}>Delete</button>}
-     </div>}
-    </article>;
-   })}
-  </div>:
-  <section className="pkr-cf-empty" role="status" aria-label={filter==='upcoming'?'No upcoming games':'No live games'}>
-   <span className="pkr-no-empty-icon pkr-powerplay-empty-brand" aria-hidden="true">
-    <img src="/brand/pkr-powerplay-logo.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-dark" alt="" decoding="async"/>
-    <img src="/brand/pkr-powerplay-logo-light.svg" width={1200} height={410}
-      className="pkr-powerplay-lockup pkr-powerplay-lockup--empty pkr-powerplay-on-light" alt="" decoding="async"/>
-   </span>
-   <div className="pkr-cf-empty-content">
-    <h2>{filter==='upcoming'?'Ready for the next deal?':'No live table right now'}</h2>
-    <button type="button" className="pkr-cf-schedule" onClick={filter==='upcoming'&&p.isHost?p.onSchedule:p.onCalendar}>
-     <PkrGlyph name={filter==='upcoming'&&p.isHost?'schedule':'clock'} size={21}/>
-     <span>{filter==='upcoming'&&p.isHost?'HOST YOUR NEXT GAME':'OPEN GAME CALENDAR'}</span>
-     <PkrGlyph name="chevron-right" size={19}/>
-    </button>
-    <p>{emptyCopy}</p>
-   </div>
-  </section>)}
-
-  {filter!=='completed'&&<section className="pkr-cf-explore" aria-label="More ways to play">
-    <div className="pkr-cf-explore-title"><span className="pkr-cf-kicker">BEYOND THE TABLE</span><h2>YOUR CLUB. YOUR NIGHT.</h2></div>
-    <div className="pkr-pc-lobby-bottom-actions">
-      <button type="button" onClick={p.onCalendar}><span className="pkr-cf-tool-icon calendar"><PkrGlyph name="schedule" size={25}/></span>
-       <span><strong>Game calendar</strong><small>All your sessions</small></span><PkrGlyph name="chevron-right" size={18}/></button>
-      <button type="button" onClick={p.onResults}><span className="pkr-cf-tool-icon results"><PkrGlyph name="trophy" size={25}/></span>
-       <span><strong>Hall of fame</strong><small>{completed.length} nights played</small></span><PkrGlyph name="chevron-right" size={18}/></button>
-      <button type="button" onClick={p.onSharing}><span className="pkr-cf-tool-icon invite"><PkrGlyph name="members" size={25}/></span>
-       <span><strong>RSVPs &amp; sharing</strong><small>Bring the crew</small></span><PkrGlyph name="chevron-right" size={18}/></button>
-    </div>
-  </section>}
-  <GamesArchive key={p.roomId+':'+(filter==='completed'?'archive':'overview')} roomId={p.roomId} initialFilter={filter==='completed'?'settled':'all'} completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>
+ const reviewIds=new Set(p.unfinished.map(g=>g.id));
+ const recent=[...new Map([...completed,...p.unfinished].map(g=>[g.id,g])).values()].sort((a,b)=>b.scheduled_at-a.scheduled_at).slice(0,2);
+ const featured=live[0]||scheduled[0];
+ const featuredId=featured&&!isLiveGame(featured)?featured.id:'';
+ const [attendance,setAttendance]=useState<{id:string;board:RsvpBoardData|null;error:boolean;loading:boolean}>({id:'',board:null,error:false,loading:false});
+ const [attendanceRetry,setAttendanceRetry]=useState(0);
+ const [calendarError,setCalendarError]=useState('');
+ useEffect(()=>{
+  if(!featuredId||p.view!=='current')return;
+  let active=true;
+  setAttendance({id:featuredId,board:null,error:false,loading:true});
+  api.games.rsvpBoard(featuredId).then(board=>{
+   if(board.game?.id!==featuredId||board.event?.id!==p.roomId||!Array.isArray(board.guests)||!Array.isArray(board.players)||!Number.isInteger(board.game.seats)||board.game.seats<=0||board.guests.some(r=>!['yes','maybe','no'].includes(r.status)))throw Error('Attendance could not be verified');
+   if(active)setAttendance({id:featuredId,board,error:false,loading:false});
+  }).catch(()=>{if(active)setAttendance({id:featuredId,board:null,error:true,loading:false})});
+  return()=>{active=false};
+ },[featuredId,p.roomId,attendanceRetry,p.view]);
+ const board=attendance.id===featuredId?attendance.board:null;
+ const confirmed=board?.guests.filter(r=>r.status==='yes').length;
+ const interested=board?.guests.filter(r=>r.status==='maybe').length;
+ const declined=board?.guests.filter(r=>r.status==='no').length;
+ const reserved=new Set<number>();
+ if(board){
+  for(const player of board.players)if(Number.isInteger(player.seat_number)&&player.seat_number>=1&&player.seat_number<=board.game.seats)reserved.add(player.seat_number);
+  for(const guest of board.guests)if(guest.status==='yes'&&guest.seat_number!==null&&Number.isInteger(guest.seat_number)&&guest.seat_number>=1&&guest.seat_number<=board.game.seats)reserved.add(guest.seat_number);
+ }
+ function exportCalendar(game:Game){
+  setCalendarError('');
+  try{downloadGameCalendar(game,p.club)}catch{setCalendarError('Calendar export could not be prepared. Open the game details and try again.')}
+ }
+ const btn=(label:string,run:()=>void,kind='' ,icon?:'schedule'|'chevron-right'|'cards'|'share')=><button type="button" className={'btn '+kind} data-pkr-workspace-action={kind==='primary'?'primary':kind==='link'?'quiet':'secondary'} onClick={run}>{icon&&<PkrGlyph name={icon} size={17}/>} {label}</button>;
+ const tools=(g:Game,featured=false)=><div className="game-tools">
+  {!featured&&(p.isHost?<StartGameButton gameId={g.id} status={g.status} canManage={p.isHost} className="btn primary"/>:btn('My RSVP',()=>p.onRsvp(g.id),'primary'))}
+  {btn(p.isHost?'Manage RSVPs':'View RSVP board',()=>p.onRsvp(g.id))}{btn('Share invitation',()=>p.onShare(g.id))}{btn('Add to calendar',()=>exportCalendar(g))}
+  {(['yes','maybe','no'] as const).map((choice,i)=><button type="button" key={choice} className="btn link" onClick={()=>p.onRsvp(g.id,choice)}>{['Going','Maybe','Out'][i]}</button>)}
+  {p.isHost&&<details data-pkr-manage-game="true"><summary>Manage game <PkrGlyph name="chevron-right" size={15}/></summary><div className="menu" aria-label="Host session controls">
+   {btn('RSVP settings',()=>p.onRsvpSettings(g.id))}{btn('Quick seat',()=>p.onQuickSeat(g.id))}{p.onRepeat&&btn('Repeat setup',()=>p.onRepeat!(g.id))}
+   <button type="button" className="btn" data-pkr-destructive="true" onClick={()=>p.onCancel(g.id)}>Cancel game</button>
+   {p.isOwner&&<button type="button" className="btn" data-pkr-destructive="true" onClick={()=>p.onDelete(g.id)}>Delete</button>}
+  </div></details>}
+ </div>;
+ function row(g:Game,history=false){
+  const active=isLiveGame(g);
+  return <article key={g.id} className="v5-session-row" data-testid={'session-'+g.id} data-pkr-session="true" data-live={active?'true':'false'}>
+   <button type="button" className="row record-row game-record" onClick={()=>p.onGame(g.id)}><span className="date"><strong>{date(g.scheduled_at,{day:'2-digit'})}</strong><small>{date(g.scheduled_at,{month:'short'})}</small></span><span className="row-copy"><strong>{g.location?.trim()||p.club}</strong><small>{date(g.scheduled_at,{weekday:'short',day:'numeric',month:'short'})} · {time(g.scheduled_at)}</small></span>
+   {history?<span className="status">{reviewIds.has(g.id)?'Needs review':'Settled'}</span>:<span className="row-tail"><strong>{typeof g.player_count==='number'?g.player_count:'—'} / {g.seats>0?g.seats:'—'}</strong><small>Recorded players</small></span>}<PkrGlyph name="chevron-right" size={16}/></button>
+   {!history&&!active&&tools(g)}
+   {!history&&active&&<div className="game-tools">{btn(p.isHost?'Open live table':g.live_token?'Watch live':'View live game',()=>p.isHost?p.onOpenTable(g.id):g.live_token?p.onWatch(g.id):p.onGame(g.id),'primary','cards')}</div>}
+  </article>;
+ }
+ function feature(g:Game){
+  const active=isLiveGame(g);
+  return <article className="hero v5-session-feature" data-testid={'session-'+g.id} data-pkr-session="true" data-pkr-workspace-feature="true" data-live={active?'true':'false'}>
+    <div className="v5-session-art" aria-hidden="true"><TableArtwork/></div>
+    <div className="hero-inner"><div className="hero-head"><span className={active?'live':'hero-state'}>{active?'Live now':g.status==='lobby'?'Lobby open':'Next game'}</span><span>{date(g.scheduled_at,{weekday:'short',day:'numeric',month:'short'})}</span></div><h2 data-pkr-feature-title="true">{g.location?.trim()||p.club}</h2><p className="hero-sub" data-pkr-feature-caption="true">{p.club} · Scheduled {time(g.scheduled_at)}</p><div className="hero-stats"><button type="button" className="hero-stat" onClick={()=>active?p.onGame(g.id):p.onRsvp(g.id)}><strong>{active?(typeof g.player_count==='number'?g.player_count:'—'):(confirmed??'—')}</strong><small>{active?'Recorded players':'Confirmed RSVPs'}</small></button><button type="button" className="hero-stat" onClick={()=>p.onGame(g.id)}><strong>{g.seats>0?g.seats:'—'}</strong><small>Table seats</small></button></div></div>
+    <div className="hero-actions">{active?btn(p.isHost?'Open live table':g.live_token?'Watch live':'View live game',()=>p.isHost?p.onOpenTable(g.id):g.live_token?p.onWatch(g.id):p.onGame(g.id),'primary','cards'):p.isHost?<StartGameButton gameId={g.id} status={g.status} canManage={p.isHost} className="btn primary"/>:btn('My RSVP',()=>p.onRsvp(g.id),'primary')}{btn('Session details',()=>p.onGame(g.id))}</div>
+  </article>;
+ }
+ return <section className="v5-games-root v5-reference v5-games" data-testid="private-club-games" data-workspace="games" aria-label="PKR Games">
+  <div className="v5-owned-games" data-pkr-v5-owned="games">
+   <header className="page-head" data-pkr-workspace-heading="true"><div><div className="eyebrow">{p.club}</div><h1>Games</h1><p>Plan your poker night, organise players and manage every session.</p></div>{p.isHost&&<div className="head-actions">{btn('Schedule game',p.onSchedule,'primary','schedule')}</div>}</header>
+   {p.navigation}
+   {p.view==='current'&&<>
+    {p.loading?<section className="section" role="status"><h2>Checking your games…</h2><p className="empty">Loading the saved club schedule.</p></section>:p.loadError?<section className="section" role="alert"><h2>Games could not be loaded</h2><p className="empty">{p.loadError}</p>{p.onRetry&&btn('Retry',p.onRetry)}</section>:featured?<section className="featured-session" aria-label={isLiveGame(featured)?'Live games':'Featured session'}>{feature(featured)}{live.slice(1).map(g=>row(g))}</section>:<section className="section v5-games-plan" data-pkr-empty-state="games" aria-label="No upcoming games"><div><span className="eyebrow">YOUR NEXT POKER NIGHT</span><h2>No upcoming games</h2><p>{p.isHost?'Schedule your next session and invite your players.':'Your host has not scheduled another game yet.'}</p></div><div className="head-actions">{p.isHost?btn('Schedule a game',p.onSchedule,'primary','schedule'):btn('Open calendar',p.onCalendar,'primary','schedule')}{p.isHost&&p.onTemplate&&btn('Use a saved template',p.onTemplate)}{p.isHost&&completed[0]&&!completed[0].historical_import&&p.onRepeat&&btn('Repeat previous game',()=>p.onRepeat!(completed[0].id))}</div>{p.isHost&&<div className="v5-games-steps"><span>1 · Choose format &amp; date</span><span>2 · Invite players</span><span>3 · Prepare your table</span></div>}</section>}
+    {!p.loading&&!p.loadError&&featured&&!isLiveGame(featured)&&<>
+    <section className="section v5-games-attendance" aria-label="Game readiness">
+      <header className="section-heading"><div><h2>Game readiness</h2><p>Attendance and seat assignments from the saved RSVP board</p></div>{btn('Open RSVP board',()=>p.onRsvp(featured.id),'link','chevron-right')}</header>
+      {board?<><div className="v5-games-metrics">{[['Confirmed',confirmed],['Maybe',interested],['Declined',declined],['Assigned seats',reserved.size+' / '+board.game.seats]].map(([label,value])=><div key={label}><strong>{value}</strong><small>{label}</small></div>)}</div><div className="v5-games-seat-preview" aria-label="Recorded seat assignments">{Array.from({length:Math.min(board.game.seats,15)},(_,index)=>{const seat=index+1;return <span key={seat} data-assigned={reserved.has(seat)} title={'Seat '+seat+(reserved.has(seat)?' assigned':' not assigned')}>{seat}</span>})}</div><p className="v5-games-footnote">Seat assignments are not the same as confirmed attendance or waiting-list availability. Open the board for current details.</p>{p.isHost&&confirmed!==undefined&&confirmed>0&&btn('Review attendance & invitations',()=>p.onShare(featured.id),'link')}</>:<div className="head-actions"><span>{attendance.id!==featuredId||attendance.loading?'Checking attendance…':'Attendance could not be verified.'}</span>{attendance.error&&btn('Retry attendance',()=>setAttendanceRetry(v=>v+1),'link')}</div>}
+    </section>
+    {tools(featured,true)}
+    </>}
+    {!!calendarError&&<p role="alert">{calendarError}</p>}
+    {p.isHost&&<section className="section" aria-label="Hosting tools"><header className="section-heading"><div><h2>Hosting tools</h2><p>Prepare and reuse your game setup.</p></div>{p.onHostingTools&&btn('All tools',p.onHostingTools,'link','chevron-right')}</header><div className="v5-games-quick-grid">
+     {p.onTemplate&&<button type="button" onClick={p.onTemplate}><PkrGlyph name="copy" size={22}/><strong>Game templates</strong><small>Reuse saved settings</small></button>}
+     <button type="button" onClick={()=>featured&&!isLiveGame(featured)?p.onRsvp(featured.id):p.onCalendar()}><PkrGlyph name="table" size={22}/><strong>Seating plan</strong><small>{featured&&!isLiveGame(featured)?'Review player reservations':'Choose an upcoming session'}</small></button>
+     {p.onHostingTools&&<><button type="button" onClick={()=>p.onHostingTools?.('chips')}><PkrGlyph name="table" size={22}/><strong>Chip inventory</strong><small>Prepare physical chips</small></button><button type="button" onClick={()=>p.onHostingTools?.('practice')}><PkrGlyph name="help" size={22}/><strong>Practice mode</strong><small>Learn without real records</small></button></>}
+    </div></section>}
+    <section className="section" aria-label="Upcoming games"><header className="section-heading"><div><h2>Upcoming sessions</h2><p>{scheduled.length} scheduled</p></div>{btn('Calendar',p.onCalendar,'link','schedule')}</header>
+     <div className="list" data-pkr-scheduled-list="true" aria-label="Scheduled session records">{scheduled.filter(g=>g.id!==featured?.id).map(g=>row(g))}{!scheduled.filter(g=>g.id!==featured?.id).length&&!p.loading&&!p.loadError&&<p className="empty">{featured?'No additional scheduled games.':'Your upcoming sessions will appear here.'}</p>}</div>
+    </section>
+    {p.isHost&&p.unfinished.length>0&&<div className="notice" aria-label="Needs attention"><span>{p.unfinished.length} unfinished {p.unfinished.length===1?'game needs':'games need'} review.</span>{btn('Review history',()=>p.onView('history'),'link')}</div>}
+    <section className="section"><header className="section-heading"><div><h2>Recent games</h2><p>Saved game records</p></div>{btn('View game history',()=>p.onView('history'),'link','chevron-right')}</header><div className="list">{recent.map(g=>row(g,true))}{!recent.length&&!p.loading&&!p.loadError&&<p className="empty">Completed sessions will appear here once recorded.</p>}</div></section>
+    {p.isHost&&p.onShareClub&&<div className="head-actions">{btn('Share club',p.onShareClub,'link','share')}</div>}
+   </>}
+  </div>
+  {p.view==='history'&&p.loading&&<p role="status">Checking saved games…</p>}{p.view==='history'&&p.loadError&&<p role="alert">{p.loadError} {p.onRetry&&btn('Retry',p.onRetry)}</p>}{p.view==='history'&&!p.loading&&!p.loadError&&<GamesArchive key={p.roomId+':history'} roomId={p.roomId} initialFilter="all" compact completed={completed} unfinished={p.unfinished} onGame={p.onGame} onResults={p.onResults} isHost={p.isHost}/>}
  </section>;
 }

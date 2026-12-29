@@ -2,11 +2,12 @@
 
 import {useEffect,useMemo,useState} from 'react';
 import {useRouter} from 'next/navigation';
-import {api,fmt,fmtDate,fmtSign,type Event,type Game,type LeaderboardEntry} from '@/lib/api';
+import {api,fmt,fmtDate,fmtSign,type Event,type Game,type GameDetail,type LeaderboardEntry} from '@/lib/api';
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '@/lib/room-payment-schedule';
 import PlayerGameNightAccess from './PlayerGameNightAccess';
 import PrivateClubPlayerHome from './PrivateClubPlayerHome';
+import {useSharedDashboardLayout} from '@/lib/shared-dashboard-layout';
 import PlayerSessionCard from '@/components/PlayerSessionCard';
 import PlayerPerformance from '@/components/PlayerPerformance';
 import ClubEngagementPanel from './ClubEngagementPanel';
@@ -15,7 +16,6 @@ import RecordMetric from './RecordMetric';
 
 type LedgerSnapshot={key:string;data:RoomTransferLoad|null;error:string;loading:boolean;updatedAt:Date|null};
 type GameSnapshot={roomId:string;data:Game[]|null;error:string;loading:boolean;updatedAt:Date|null};
-const dateOptions={timeZone:'Australia/Brisbane'};
 const emptyGames:Game[]=[];
 const emptyLeaders:LeaderboardEntry[]=[];
 const CLUB_TOOLS_AVAILABLE=process.env.NEXT_PUBLIC_PKR_CLUB_PLANNING_V1==='1'||
@@ -24,7 +24,7 @@ const CLUB_TOOLS_AVAILABLE=process.env.NEXT_PUBLIC_PKR_CLUB_PLANNING_V1==='1'||
 type Props={
   room:Event;games:Game[];history?:Game[];leaders?:LeaderboardEntry[];
   memberId?:string|null;memberName?:string|null;
-  onMyProfile?:()=>void;showAllPayments?:boolean;paymentsOnly?:boolean;
+  onMyProfile?:()=>void;showAllPayments?:boolean;paymentsOnly?:boolean;focused?:boolean;
 };
 
 function downloadCalendar(game:Game,room:Event){
@@ -54,9 +54,10 @@ function statusText(status:string|undefined,isPayer:boolean){
 }
 
 export default function PlayerRoomDashboard({
-  room,games,history=emptyGames,leaders=emptyLeaders,memberId,memberName,onMyProfile,showAllPayments=false,paymentsOnly=false,
+  room,games,history=emptyGames,leaders=emptyLeaders,memberId,memberName,onMyProfile,showAllPayments=false,paymentsOnly=false,focused=false,
 }:Props){
   const router=useRouter();
+  const shared=useSharedDashboardLayout(paymentsOnly?'':room.id);
   const [ledgerSnapshot,setLedgerSnapshot]=useState<LedgerSnapshot|null>(null);
   const [gameSnapshot,setGameSnapshot]=useState<GameSnapshot|null>(null);
   const [paymentRefresh,setPaymentRefresh]=useState(0);
@@ -107,6 +108,22 @@ export default function PlayerRoomDashboard({
   }),[currentGames]);
   const next=upcoming[0]||null;
   const live=!!next&&isLiveGame(next);
+  const [liveSnapshot,setLiveSnapshot]=useState<{scope:string;detail:GameDetail}|null>(null);
+  const liveScope=room.id+':'+(memberId||'')+':'+(next?.id||'');
+  useEffect(()=>{
+    let active=true;setLiveSnapshot(null);
+    if(!next||!live||!memberId||paymentsOnly)return;
+    const refresh=()=>api.games.get(next.id).then(detail=>{
+      if(!active)return;
+      if(detail.id!==next.id||detail.event_id!==room.id||!isLiveGame(detail)||!Array.isArray(detail.players))throw Error('Live record does not match the selected club');
+      setLiveSnapshot({scope:liveScope,detail});
+    }).catch(()=>{if(active)setLiveSnapshot(null);});
+    void refresh();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},30000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[liveScope,live,paymentsOnly,gameRefresh]);
+  const liveDetail=liveSnapshot?.scope===liveScope&&live?liveSnapshot.detail:null;
+  const liveSeats=liveDetail?liveDetail.players.filter(p=>Number.isInteger(p.seat_number)&&Number(p.seat_number)>0).length:null;
+  const liveBuyins=liveDetail&&liveDetail.players.length&&liveDetail.players.every(p=>Number.isSafeInteger(p.buy_in_total)&&Number(p.buy_in_total)>=0)?liveDetail.players.reduce((n,p)=>n+Number(p.buy_in_total),0):null;
   const settled=useMemo(()=>[...new Map([...history,...currentGames].filter(game=>game.event_id===room.id)
     .map(game=>[game.id,game])).values()].filter(game=>game.status==='settled')
     .sort((a,b)=>b.scheduled_at-a.scheduled_at),[history,currentGames,room.id]);
@@ -155,51 +172,14 @@ export default function PlayerRoomDashboard({
     ?'/games/live/'+encodeURIComponent(next.live_token)
     :'/games/'+encodeURIComponent(next.id));};
 
-  const date=next?new Date(next.scheduled_at*1000):null;
+  const approvedHome=<PrivateClubPlayerHome sharedLayout={shared.layout} room={room} next={next} liveSeats={liveSeats} liveBuyins={Number.isSafeInteger(liveBuyins)?fmt(liveBuyins as number):undefined} upcoming={upcoming.filter(g=>g.id!==next?.id&&!isLiveGame(g))} history={settled} onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))} paymentLabel={memberId&&ledger?outstandingAmount(owedCents):'—'} paymentCaption={ledgerError?'Records unavailable':!ledger?'Checking records…':paymentsIncomplete?'Partial history — review records':'Your outstanding payments'} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
+      onGame={()=>next?openGame(next):goTab('games')} onLive={goLive} onRsvp={goRsvp}
+      onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))} onGames={()=>goTab('games')} onRefresh={()=>setGameRefresh(value=>value+1)}
+      onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')}/>;
+  if(focused&&!paymentsOnly)return <section data-testid="player-dashboard" aria-label="Player dashboard">{approvedHome}</section>;
   return <section className={'pkr-player-home pkr-game-night-player'+(paymentsOnly?' payments-only':'')}
     data-testid="player-dashboard" aria-label={paymentsOnly?'My payments':'Player dashboard'}>
-    {!paymentsOnly&&<PrivateClubPlayerHome room={room} next={next} loading={loadingGames} error={gameError||''}
-      onGame={()=>next?openGame(next):goTab('games')} onRsvp={goRsvp}
-      onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))}
-      onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')}/>}
-    {!paymentsOnly&&<section className="gn-player-next" aria-label={live?'Your live game':'Your next game'} aria-busy={loadingGames}>
-      <div className="gn-player-next-top">
-        <span className="gn-player-label">{live?'Your game is live':next?'Your next game':'Your game night'}</span>
-        <div className="gn-player-next-controls">
-          {next&&<span className={'gn-player-state'+(live?' is-live':'')}>{live?'Live now':next.status==='lobby'?'Lobby open':'Scheduled'}</span>}
-          <button type="button" className="gn-player-text-button gn-player-refresh-game" disabled={loadingGames}
-            aria-label={loadingGames?'Refreshing game':'Refresh game'} aria-busy={loadingGames}
-            onClick={()=>setGameRefresh(value=>value+1)}>{loadingGames?'Updating…':'Refresh'}</button>
-        </div>
-      </div>
-      {next&&date?<>
-        <div className="gn-player-game-identity">
-          <div className="gn-player-date" aria-hidden="true">
-            <span>{date.toLocaleDateString('en-AU',{...dateOptions,month:'short'})}</span>
-            <strong>{date.toLocaleDateString('en-AU',{...dateOptions,day:'numeric'})}</strong>
-          </div>
-          <div><h2>{room.name}</h2>
-            <p><time dateTime={date.toISOString()}>{date.toLocaleDateString('en-AU',{...dateOptions,weekday:'short',day:'numeric',month:'short'})} · {date.toLocaleTimeString('en-AU',{...dateOptions,hour:'numeric',minute:date.getUTCMinutes()?'2-digit':undefined})}</time></p>
-          </div>
-        </div>
-        <div className="gn-player-game-footer">
-          <p className="gn-player-location">{next.location||room.name}<span> · {next.seats} seats</span></p>
-          <button type="button" className="gn-player-text-button" onClick={()=>openGame(next)}>Game details <span aria-hidden="true">›</span></button>
-        </div>
-        {live&&<div className="gn-player-live-actions">
-          <button type="button" className="gn-player-primary" onClick={goLive}>Watch live table</button>
-          <button type="button" className="gn-player-text-button" onClick={goRsvp}>My RSVP &amp; attendance</button>
-        </div>}
-        {upcoming.length>1&&<button type="button" className="gn-player-text-button gn-player-more-games" onClick={()=>goTab('games')}>View all {upcoming.length} upcoming and live games</button>}
-      </>:gameError?<div className="gn-player-game-empty">
-        <h2>Game details unavailable</h2><p className="gn-player-warning" role="alert">{gameError}</p>
-        <button type="button" className="gn-player-secondary" onClick={()=>setGameRefresh(value=>value+1)}>Try again</button>
-        <button type="button" className="gn-player-text-button" onClick={()=>goTab('games')}>View games</button>
-      </div>:loadingGames?<p className="gn-player-muted" role="status">Checking your club&apos;s games…</p>:<div className="gn-player-game-empty">
-        <h2>No game scheduled yet</h2><p>Your next poker night will appear here when your host adds it.</p>
-        <button type="button" className="gn-player-secondary" onClick={()=>goTab('games')}>View games</button>
-      </div>}
-    </section>}
+    {!paymentsOnly&&approvedHome}
 
     {!paymentsOnly&&next&&['scheduled','lobby'].includes(next.status)&&<div id="pkr-player-rsvp">
       <PlayerGameNightAccess key={room.id+':'+next.id+':'+(memberId||'')} game={next} memberName={memberName||''}/>

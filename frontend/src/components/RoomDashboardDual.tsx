@@ -3,11 +3,11 @@
 import {useEffect,useMemo,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {api,fmt,fmtDate,fmtSign,type Event,type EventMember,type Game,type GameDetail,
-  type LeaderboardEntry,type RoomDashboardLayout,type RoomPlayerProfile} from '@/lib/api';
+  type LeaderboardEntry,type RoomPlayerProfile} from '@/lib/api';
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
 import GameNightAssistant from '@/components/GameNightAssistant';
-import GameNightHostHome from '@/components/GameNightHostHome';
 import PrivateClubHostHome from '@/components/PrivateClubHostHome';
+import {useSharedDashboardLayout} from '@/lib/shared-dashboard-layout';
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
 import {CasinoStageArt} from '@/components/PokerClubStage';
@@ -43,6 +43,7 @@ type Props={
   onRefreshData?:()=>void;
   refreshing?:boolean;
   refreshError?:string;
+  homeMode?:'night'|'full';pendingApprovals?:number;onApprovals?:()=>void;onHomeModeChange?:(mode:'night'|'full')=>void;
 };
 const money=(cents:number|null|undefined)=>Number.isSafeInteger(cents)?fmt(cents as number):'—';
 const shortName=(name:string)=>name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('').toUpperCase();
@@ -71,34 +72,33 @@ function PlayerAvatar({name,image,size='normal'}:{name:string;image?:string|null
 export default function RoomDashboardDual({
   room,games,history=[],leaders=[],members=[],viewerIsHost,viewerCanManageGames,
   onCreateGame,onInvite,onScan,onMembers,onHistory,
-  onRefreshData,refreshing,refreshError,viewerId,
+  onRefreshData,refreshing,refreshError,viewerId,homeMode,pendingApprovals,onApprovals,onHomeModeChange,
 }:Props){
   const router=useRouter();
   const canManageGames=viewerCanManageGames??viewerIsHost;
-  const [layout,setLayout]=useState<RoomDashboardLayout>('command');
-  const [layoutReady,setLayoutReady]=useState(false);
-  const [layoutError,setLayoutError]=useState('');
+  const shared=useSharedDashboardLayout(room.id);
+  const layout=shared.layout||'command',layoutReady=!shared.loading,layoutError=shared.error?'Saved club layout unavailable. Showing the default overview.':'';
   const [gameDetail,setGameDetail]=useState<GameDetail|null>(null);
   const [gameError,setGameError]=useState(false);
   const [ledger,setLedger]=useState<RoomTransferLoad|null>(null);
   const [ledgerError,setLedgerError]=useState(false);
   const [profiles,setProfiles]=useState<RoomPlayerProfile[]>([]);
   const [clock,setClock]=useState(()=>Date.now());
-  const [homeView,setHomeView]=useState<'night'|'full'>('full');
+  const [savedHomeView,setHomeView]=useState<'night'|'full'>('night');
+  const homeView=homeMode??savedHomeView;
   const [hostActionRequest,setHostActionRequest]=useState(0);
   const [refreshKey,setRefreshKey]=useState(0);
-  // Existing Game Night Focus remains available in Account settings, but the
-  // consolidated operational dashboard is the default on every device.
-  // A ?home=night/full link is supported for existing focused-view tests.
+  // Focused Home is the default for a new preference. Retain explicit saved full
+  // dashboard preferences and both existing direct URLs.
   useEffect(()=>{
     try{
       const requested=new URLSearchParams(window.location.search).get('home');
       const stored=localStorage.getItem('pkr_home_view:v2');
-      setHomeView(requested==='night'||requested==='full'?requested:stored==='night'?'night':'full');
-    }catch{setHomeView('full');}
+      setHomeView(requested==='night'||requested==='full'?requested:stored==='full'?'full':'night');
+    }catch{setHomeView('night');}
   },[]);
   const selectHomeView=(next:'night'|'full')=>{
-    setHomeView(next);
+    setHomeView(next);onHomeModeChange?.(next);
     try{localStorage.setItem('pkr_home_view:v2',next);}catch{}
   };
   useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
@@ -112,31 +112,6 @@ export default function RoomDashboardDual({
   const settlements=useMemo(()=>history.filter(g=>g.status==='settled')
     .sort((a,b)=>b.scheduled_at-a.scheduled_at),[history]);
 
-  // The Worker is authoritative; localStorage is deliberately NOT a room setting.
-  // Refresh on focus as well as room changes so other devices see host choices.
-  useEffect(()=>{
-    let mounted=true;
-    setLayoutReady(false);setLayoutError('');setLayout('command');
-    const refresh=async()=>{
-      try{
-        const record=await api.events.dashboardLayout(room.id);
-        if(!mounted||record.event_id!==room.id)return;
-        setLayout(record.layout==='live'?'live':'command');setLayoutError('');setLayoutReady(true);
-      }catch{
-        if(mounted){setLayout('command');setLayoutReady(true);
-          setLayoutError('Saved room view temporarily unavailable. Showing Command Centre.');}
-      }
-    };
-    void refresh();
-    const onFocus=()=>{if(document.visibilityState==='visible')void refresh();};
-    const onVisibility=()=>{if(document.visibilityState==='visible')void refresh();};
-    window.addEventListener('focus',onFocus);
-    document.addEventListener('visibilitychange',onVisibility);
-    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},45000);
-    return()=>{mounted=false;clearInterval(timer);
-      window.removeEventListener('focus',onFocus);
-      document.removeEventListener('visibilitychange',onVisibility);};
-  },[room.id]);
 
   useEffect(()=>{
     let mounted=true;
@@ -242,7 +217,7 @@ export default function RoomDashboardDual({
   // All five primary destinations stay in the persistent navigation. These
   // small links expose host-only tasks without duplicating the navigation.
   const featureHub=<section className="pkr-dual-block pkr-dual-secondary-tools pkr-home-tools" aria-label="Useful host actions">
-    <div className="pkr-dual-secondary-heading"><h3>Quick actions</h3><small>Only the tools relevant to your club</small></div>
+    <div className="pkr-dual-secondary-heading"><h3>Quick actions</h3><small>Common host tasks</small></div>
     <div className="pkr-dual-utility-strip">
       {featured&&<button type="button" onClick={goGameNight}><DashIcon name="table"/> RSVPs & WhatsApp</button>}
       {canManageGames&&featured&&<button type="button" onClick={goRsvpSettings}><DashIcon name="table"/> RSVP settings</button>}
@@ -252,10 +227,9 @@ export default function RoomDashboardDual({
     </div>
   </section>;
 
-  const focusGame=latestFeatured||settlements[0]||null;
   const smartHost=canManageGames&&viewerId?<GameNightAssistant key={room.id+':'+viewerId} roomId={room.id} userId={viewerId} games={[...history,...games]} onSchedule={goCreate} actionRequest={hostActionRequest}/>:null;
   return <>
-    {canManageGames&&viewerId&&<nav className="pkr-smart-actions" aria-label="Host workspace shortcuts" style={{margin:'0 0 12px'}}>
+    {homeView==='full'&&canManageGames&&viewerId&&<nav className="pkr-smart-actions" aria-label="Host workspace shortcuts" style={{margin:'0 0 12px'}}>
       <button className="pkr-smart-button" type="button" aria-controls="pkr-host-assistant" onClick={()=>{
         setHostActionRequest(v=>v+1);
         requestAnimationFrame(()=>{
@@ -264,9 +238,12 @@ export default function RoomDashboardDual({
         });
       }}><PkrGlyph name="check" size={18}/> Host action centre</button>
       <button className="pkr-smart-button" type="button" onClick={()=>router.push('/events/'+encodeURIComponent(room.id)+'?tab=games#pkr-host-tools')}><PkrGlyph name="table" size={18}/> Hosting tools</button>
+      <button className="pkr-smart-button" type="button" disabled={refreshing} onClick={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}><PkrGlyph name="refresh" size={18}/> {refreshing?'Refreshing…':'Refresh club information'}</button>
     </nav>}
-    {homeView==='night'&&<div className="pkr-privateclub-host-surface">
-      <PrivateClubHostHome room={room} featured={featured} active={!!active}
+    {homeView==='night'&&<div>
+      <PrivateClubHostHome sharedLayout={shared.layout} room={room} featured={featured} active={!!active} pendingApprovals={pendingApprovals} onApprovals={onApprovals} totalBuyins={totalBuyins}
+       upcoming={current.filter(g=>!isLiveGame(g)&&g.id!==featured?.id)} history={settlements}
+       onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))}
        going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}
        paymentState={ledgerError?'unavailable':!ledger?'loading':incomplete?'partial':'ready'}
        attendanceState={gameError?'unavailable':!featured||gameDetail?.id===featured.id?'ready':'loading'}
@@ -279,26 +256,14 @@ export default function RoomDashboardDual({
        onAccount={goNotificationSettings} onRoom={openRoom} refreshing={refreshing}
        refreshError={refreshError} onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/>
     </div>}
-    {homeView==='night'?<div className="pkr-privateclub-original-host"><GameNightHostHome room={room} featured={focusGame} active={!!active}
-      going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel}
-      paymentState={ledgerError?'unavailable':!ledger?'loading':incomplete?'partial':'ready'}
-      attendanceState={gameError?'unavailable':!featured||gameDetail?.id===featured.id?'ready':'loading'}
-      canInvite={viewerIsHost} canManageGames={canManageGames}
-      onGame={()=>{if(active)openTable();else if(focusGame)router.push('/games/'+encodeURIComponent(focusGame.id));else goCreate();}}
-      onSchedule={goCreate} onInvite={goInvite} onRsvp={featured?goRsvp:goGameNight}
-      onSharing={goGameNight} onPayments={goPayments} onResults={goLeaders}
-      onCalendar={goSchedule} onMembers={goMembers} onScan={onScan||goMembers}
-      onAppearance={()=>selectHomeView('full')} onRsvpSettings={goRsvpSettings}
-      onAccount={goNotificationSettings} onRoom={openRoom} refreshing={refreshing} refreshError={refreshError}
-      onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/></div>:null}
-    {homeView==='night'&&smartHost}
+    {homeView==='full'&&<div style={{display:'flex',justifyContent:'flex-end',margin:'0 0 12px'}}><button type="button" className="btn btn-ghost" onClick={()=>selectHomeView('night')}>Back to Home overview</button></div>}
     <section hidden={homeView!=='full'} className={'pkr-dual-root pkr-dual-'+layout} data-testid="dual-dashboard"
     data-layout={layout} data-room-id={room.id} aria-label="Poker room dashboard">
     <div className="pkr-dual-shell">
       {layoutError&&<p role="alert" className="pkr-dual-error">{layoutError}</p>}
       {!layoutReady?<div role="status" className="pkr-dual-wait">Loading the room's saved layout…</div>:layout==='command'?<>
         <div className="pkr-dual-heading pkr-home-heading-row">
-          <div><span className="pkr-dual-kicker">YOUR ROOM DASHBOARD</span><h2>Everything for <em>game night.</em></h2></div>
+          <div><span className="pkr-dual-kicker">YOUR ROOM DASHBOARD</span><h2>Club overview</h2></div>
           <button type="button" className="pkr-home-room-settings" onClick={()=>router.push('/account#pkr-account-room-appearance')}><PkrGlyph name="settings"/> Room settings</button>
         </div>
         <section className="pkr-dual-hero pkr-dual-hero-command">
@@ -369,7 +334,7 @@ export default function RoomDashboardDual({
           </section>
         </div>
       </>:<>
-        <div className="pkr-dual-heading pkr-home-heading-row"><div><span className="pkr-dual-kicker">YOUR LIVE POKER HUB</span><h2>The table is <em>calling.</em></h2></div>
+        <div className="pkr-dual-heading pkr-home-heading-row"><div><span className="pkr-dual-kicker">YOUR LIVE POKER HUB</span><h2>Live game overview</h2></div>
           <button type="button" className="pkr-home-room-settings" onClick={()=>router.push('/account#pkr-account-room-appearance')}><PkrGlyph name="settings"/> Room settings</button></div>
         <section className="pkr-dual-hero pkr-dual-hero-live">
           <div className="pkr-dual-hero-text">
@@ -409,7 +374,7 @@ export default function RoomDashboardDual({
           <RecordMetric bare disabled={!ledger} request={{kind:'games',title:'Games with unavailable payment records',roomId:room.id,gameIds:ledger?.unavailable.map(game=>game.id)||[]}}><span><PkrGlyph name="warning"/></span><strong>{ledger?ledger.unavailable.length:'—'}</strong><small>Games to verify</small></RecordMetric>
         </div>
         <section className="pkr-dual-table-panel">
-          <div className="pkr-dual-section-title"><h3><i className="pkr-dual-live-dot"/> Live Table Snapshot</h3>
+          <div className="pkr-dual-section-title"><h3><i className="pkr-dual-live-dot"/> Live table</h3>
             <div className="pkr-dual-panel-actions">{featured?<>
               <RecordMetric bare className="pkr-dual-table-count"
                 request={{kind:'seats',title:'Table seats',gameId:featured.id}}>{gameDetail?.id===featured.id?seated.length+' / '+featured.seats+' players':featured.seats+' seats'}</RecordMetric>
@@ -455,7 +420,7 @@ export default function RoomDashboardDual({
             </button>)}</div>}
         </section>
         <section className="pkr-dual-coming">
-          <div className="pkr-dual-section-title"><h3>Who's Coming?</h3>{featured&&<button type="button" onClick={goRsvp}>See all RSVPs ↗</button>}</div>
+          <div className="pkr-dual-section-title"><h3>Player attendance</h3>{featured&&<button type="button" onClick={goRsvp}>See all RSVPs ↗</button>}</div>
           {featured?<p className="pkr-dual-attendance-summary"><RecordMetric bare request={{kind:'rsvps',title:'Confirmed RSVPs',gameId:featured.id,filter:'yes'}}>{going.length} confirmed</RecordMetric>
             <RecordMetric bare request={{kind:'rsvps',title:'Interested RSVPs',gameId:featured.id,filter:'maybe'}}>{maybe.length} maybe</RecordMetric>
             <RecordMetric bare request={{kind:'rsvps',title:'All RSVP responses',gameId:featured.id}}>{rsvps.length} recorded responses</RecordMetric></p>:<p className="pkr-dual-no-rsvps">No game is scheduled. Attendance will appear once a game is created.</p>}

@@ -48,3 +48,11 @@ describe('free first game: opt-in only, one-time and non-Stripe',()=>{
    expect(f.statements.some(sql=>sql.includes('host_free_first_games'))).toBe(false);
  });
 });
+
+it('expired plan checks never overwrite the authoritative subscription record',async()=>{
+  const f=mockDb({plan:'pro',sub:'sub_test',expires:Math.floor(Date.now()/1000)-1});
+  const status=await getPlanStatus(f.db,'paid',false);
+  expect(status.plan).toBe('trial');
+  expect(status.max_groups).toBe(1);
+  expect(f.statements.every(sql=>!/^UPDATE/i.test(sql))).toBe(true);
+});

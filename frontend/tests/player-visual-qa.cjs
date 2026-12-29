@@ -202,7 +202,7 @@ async function main(){
     assert.equal(await page.locator('.pkr-dual-switch-actions').count(),role==='host'?1:0);
     results.push('PASS '+role+' management dashboard preserved');
     await page.goto(BASE+'/events/qa-room?tab=members',{waitUntil:'domcontentloaded',timeout:40000});
-    await page.locator('.pkr-member-summary').waitFor({state:'visible',timeout:16000});
+    await page.locator('[data-testid="private-club-players"]').waitFor({state:'visible',timeout:16000});
     await page.waitForTimeout(450);
     const removes=await page.getByRole('button',{name:'Remove',exact:true}).count();
     assert.equal(role==='host'?removes>0:removes===0,true);
