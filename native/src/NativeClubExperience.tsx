@@ -5,7 +5,7 @@ import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import * as api from './api';
 import {currency,savedDate,type SavedGame,type SavedDetail} from './records';
-import {activeClubs,checkedGames,personalLedger,verifyClubAccess,linkedPlan,personalRows,recordGroups,personalCsv,checkedExpenses,expenseAmount,verifiedProposal,verifyProposalSaved,categories,type Category,type ClubSharedExpense,type ExpenseProposal} from './native-club-experience-records';
+import {activeClubs,checkedGames,personalLedger,consolidatedPersonalClubBalance,type PersonalClubBalance,verifyClubAccess,linkedPlan,personalRows,recordGroups,personalCsv,checkedExpenses,expenseAmount,verifiedProposal,verifyProposalSaved,categories,type Category,type ClubSharedExpense,type ExpenseProposal} from './native-club-experience-records';
 type Scope={roomId:string;memberId:string;manager:boolean};
 type Tool='clubs'|'expenses'|'records'|'display'|'support';
 type Mode='home'|'payments'|'results'|'account';
@@ -37,25 +37,27 @@ type Desk<T>=ReturnType<typeof useDesk<T>>;
 function Copy({children}:{children:React.ReactNode}){const {s}=useThemeStyles(styles);return <Text style={s.copy}>{children}</Text>}
 function Status<T>({d}:{d:Desk<T>}){const {palette,s}=useThemeStyles(styles);return <>{d.busy&&<ActivityIndicator color={palette.accentOnSurface}/>}{d.error?<Text style={s.error} accessibilityRole="alert">{d.error}</Text>:null}{d.note?<Copy>{d.note}</Copy>:null}{d.review&&<View style={s.record}><Text style={s.title}>Review change</Text><Copy>{d.review.label}</Copy><Action label="Confirm change" disabled={d.busy} onPress={()=>void d.confirm()}/><Action label="Cancel change" secondary disabled={d.busy} onPress={d.cancel}/></View>}<Action label="Refresh saved records" secondary disabled={d.busy||!!d.review} onPress={()=>void d.refresh()}/></>}
 function Field({label,value,set,disabled,maxLength,numeric=false}:{label:string;value:string;set:(v:string)=>void;disabled:boolean;maxLength:number;numeric?:boolean}){const {s,palette}=useThemeStyles(styles);return <View style={s.group}><Text style={s.copy}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={set} editable={!disabled} maxLength={maxLength} keyboardType={numeric?'decimal-pad':'default'} autoCorrect={false} placeholderTextColor={palette.muted} style={s.field}/></View>}
-type Summary={room:api.Room;games:SavedGame[]|null;balance:{owed:number;due:number}|null};
-function MyClubs({memberId,openClub}:{memberId:string;openClub:(id:string)=>void}){
+type Summary={room:api.Room;games:SavedGame[]|null;balance:PersonalClubBalance|null};
+function MyClubs({memberId,openClub,openPayments,disabled}:{memberId:string;openClub:(id:string)=>void;openPayments:(id:string)=>void;disabled:boolean}){
  const {s}=useThemeStyles(styles);
  const d=useDesk(async()=>{
-  const [me,all]=await Promise.all([api.getMe(),api.getRooms()]);if(me.id!==memberId)throw Error('The current account changed.');
+  const session=await api.getSession();if(!session)throw Error('Restore your signed-in account.');
+  const [me,all]=await Promise.all([api.getMe(),api.getRooms()]);if(me.id!==memberId||await api.getSession()!==session)throw Error('The current account changed.');
   const rooms=activeClubs(all);if(rooms.length>40)throw Error('Use the club selector for more than 40 clubs.');
   const result:Summary[]=[];
   for(let i=0;i<rooms.length;i+=3)result.push(...await Promise.all(rooms.slice(i,i+3).map(async room=>{
-   try{const scope={roomId:room.id,memberId,manager:false};await access(scope);const games=checkedGames(await api.getGames(room.id),room.id);let balance=null;
-    try{balance=personalLedger(room.id,memberId,await api.getNativeHistory(room.id),games,await api.getRoomLedger(room.id))}catch{}
+   try{const scope={roomId:room.id,memberId,manager:false};await access(scope);const games=checkedGames(await api.getGames(room.id),room.id);let balance:PersonalClubBalance|null=null;
+    try{const [history,ledger,leaders]=await Promise.all([api.getNativeHistory(room.id),api.getRoomLedger(room.id),api.getLeaders(room.id)]);balance=personalLedger(room.id,memberId,history,games,ledger,leaders)}catch{}
     await access(scope);return {room,games:games.filter(g=>['scheduled','lobby','active'].includes(g.status)).sort((a,b)=>a.scheduled_at-b.scheduled_at),balance};
    }catch{return {room,games:null,balance:null}}
   })));
-  const [after,latest]=await Promise.all([api.getMe(),api.getRooms()]),key=(v:api.Room[])=>activeClubs(v).map(r=>[r.id,r.name,r.role]).sort();
-  if(after.id!==memberId||!equal(key(rooms),key(latest)))throw Error('Membership changed. Refresh your saved clubs.');
+  const [after,latest]=await Promise.all([api.getMe(),api.getRooms()]),key=(v:api.Room[])=>activeClubs(v).map(r=>[r.id,r.name,r.role,r.status]).sort();
+  if(after.id!==memberId||await api.getSession()!==session||!equal(key(rooms),key(latest)))throw Error('Account or membership changed. Refresh your saved clubs.');
   return result;
  });
- const rows=d.data,complete=!!rows&&rows.every(r=>r.balance!==null),owed=complete?rows!.reduce((n,r)=>n+r.balance!.owed,0):null,due=complete?rows!.reduce((n,r)=>n+r.balance!.due,0):null;
- return <><Copy>Your own outstanding recorded balances only. No cross-club netting or funds movement.</Copy><Status d={d}/>{rows&&<><Text style={s.title}>{rows.length} approved clubs</Text><Copy>Recorded owed: {currency(owed)} · Due to you: {currency(due)}</Copy>{!complete&&<Text style={s.error}>Some payment evidence is unavailable. Combined totals withheld.</Text>}{rows.map(r=><View key={r.room.id} style={s.record}><Text style={s.title}>{r.room.name}</Text><Copy>{r.games===null?'Schedule unavailable':r.games.length?r.games.length+' current sessions · '+savedDate(r.games[0].scheduled_at):'No current sessions'}</Copy><Copy>{r.balance?'Recorded owed '+currency(r.balance.owed)+' · due to you '+currency(r.balance.due):'Recorded balances unavailable'}</Copy><Action label="Open club" secondary disabled={d.busy} onPress={()=>openClub(r.room.id)}/></View>)}</>}</>
+ const rows=d.busy||disabled?null:d.data,total=rows?consolidatedPersonalClubBalance(rows.map(r=>r.balance)):null;
+ const describe=(b:PersonalClubBalance)=>'To pay '+currency(b.payable)+' · To receive '+currency(b.receivable)+' · Awaiting receipt '+currency(b.awaiting);
+ return <><Copy>Your own saved payment records only. Amounts awaiting receipt are shown separately. No cross-club netting or funds movement.</Copy><Status d={d}/>{rows&&<><Text style={s.title}>{rows.length} approved clubs</Text>{rows.length===0?<Copy>No verified active club memberships.</Copy>:total?<Copy>{describe(total)}</Copy>:<Text style={s.error}>Some payment evidence is unavailable. Combined totals withheld.</Text>}{rows.map(r=><View key={r.room.id} style={s.record}><Text style={s.title}>{r.room.name}</Text><Copy>{r.games===null?'Schedule unavailable':r.games.length?r.games.length+' current sessions · '+savedDate(r.games[0].scheduled_at):'No current sessions'}</Copy><Copy>{r.balance?describe(r.balance):'Recorded balances unavailable'}</Copy><Action label={'Open club '+r.room.name} secondary disabled={d.busy||disabled} onPress={()=>openClub(r.room.id)}/><Action label={'Open my payments for '+r.room.name} secondary disabled={d.busy||disabled} onPress={()=>openPayments(r.room.id)}/></View>)}</>}</>
 }
 function Expenses({scope}:{scope:Scope}){
  const {s}=useThemeStyles(styles),d=useDesk(()=>api.getNativeExpenses(scope.roomId).then(v=>checkedExpenses(v,scope.roomId)),scope);
@@ -99,10 +101,10 @@ function Support(){
  async function open(url:string){try{await Linking.openURL(url)}catch(e){setError(message(e))}}
  return <><Copy>Recover your original account rather than creating a duplicate. Reconnect and check saved records before retrying an uncertain change. Complete pending gameplay changes before signing out.</Copy><Action label="Installation guide" secondary onPress={()=>void open(api.nativeWebOrigin+'/install')}/><Action label="Account support" secondary onPress={()=>void open(api.nativeWebOrigin+'/support')}/><Action label="Contact support" secondary onPress={()=>void open('mailto:support@mypkr.app?subject=PKR%20support')}/><Copy>Optional technical details exclude account, club, record and credential information.</Copy><Action label="Prepare support details" secondary onPress={()=>setDetails(['PKR native',Platform.OS+' '+String(Platform.Version),'Viewport: '+Math.round(width)+' × '+Math.round(height),'Environment: '+api.nativeEnvironment,'Time: '+new Date().toISOString()].join('\n'))}/>{details&&<><Text selectable style={s.copy}>{details}</Text><Action label="Share reviewed support details" onPress={()=>void Share.share({message:details}).catch(e=>setError(message(e)))}/></>}{error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}</>
 }
-export function NativeClubExperience({room,memberId,mode,disabled,openClub}:{room?:api.Room;memberId:string;mode:Mode;disabled:boolean;openClub:(id:string)=>void}){
+export function NativeClubExperience({room,memberId,mode,disabled,openClub,openPayments}:{room?:api.Room;memberId:string;mode:Mode;disabled:boolean;openClub:(id:string)=>void;openPayments:(id:string)=>void}){
  const [tool,setTool]=useState<Tool|null>(null);
  const options:Tool[]=mode==='home'?['clubs','expenses','display']:mode==='payments'?['clubs','expenses']:mode==='results'?['records']:room?['clubs','records','support']:['support'];
  const scope:Scope={roomId:room?.id||'',memberId,manager:room?.role==='host'||room?.role==='cohost'};
- return <Panel title={tool?title[tool]:'Club tools'} kicker="PRIVATE WORKSPACE">{tool?<><Action label="Back to club tools" secondary onPress={()=>setTool(null)}/>{tool==='clubs'?<MyClubs memberId={memberId} openClub={id=>{setTool(null);openClub(id)}}/>:tool==='support'?<Support/>:!room?<Copy>Select an approved club first.</Copy>:tool==='expenses'?<Expenses scope={scope}/>:tool==='records'?<Records scope={scope}/>:<Companion scope={scope}/>}</>:options.map(v=><Action key={v} label={title[v]} secondary disabled={disabled} onPress={()=>setTool(v)}/>)}</Panel>
+ return <Panel title={tool?title[tool]:'Club tools'} kicker="PRIVATE WORKSPACE">{tool?<><Action label="Back to club tools" secondary onPress={()=>setTool(null)}/>{tool==='clubs'?<MyClubs key={memberId} memberId={memberId} disabled={disabled} openClub={id=>{setTool(null);openClub(id)}} openPayments={id=>{setTool(null);openPayments(id)}}/>:tool==='support'?<Support/>:!room?<Copy>Select an approved club first.</Copy>:tool==='expenses'?<Expenses scope={scope}/>:tool==='records'?<Records scope={scope}/>:<Companion scope={scope}/>}</>:options.map(v=><Action key={v} label={title[v]} secondary disabled={disabled} onPress={()=>setTool(v)}/>)}</Panel>
 }
 const styles=(p:Palette)=>StyleSheet.create({copy:{color:p.muted,fontSize:13,lineHeight:19},title:{color:p.ink,fontWeight:'700',fontSize:16},error:{color:p.negative,fontSize:13,lineHeight:19},group:{gap:5},field:{minHeight:44,borderColor:p.line,borderWidth:1,borderRadius:8,backgroundColor:p.raised,color:p.ink,padding:10,fontSize:16},record:{borderWidth:1,borderColor:p.line,borderRadius:10,padding:12,gap:9},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},display:{borderWidth:1,borderColor:p.line,borderRadius:15,backgroundColor:p.raised,minHeight:260,justifyContent:'center',alignItems:'center',padding:20,gap:16},displayTitle:{fontSize:36,color:p.ink,fontWeight:'700',textAlign:'center'},displayText:{fontSize:18,color:p.ink,textAlign:'center'}});

@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {activeClubs,verifyClubAccess,personalLedger,expenseAmount,expenseShares,checkedExpenses,verifiedProposal,verifyProposalSaved,personalRows,recordGroups,personalCsv} from '../src/native-club-experience-records.ts';
+import {activeClubs,verifyClubAccess,personalLedger,consolidatedPersonalClubBalance,expenseAmount,expenseShares,checkedExpenses,verifiedProposal,verifyProposalSaved,personalRows,recordGroups,personalCsv} from '../src/native-club-experience-records.ts';
 const club={id:'club',name:'QA club',role:'host',status:'active'},member={id:'self',name:'QA account',role:'host'},other={id:'other',name:'QA player',role:'member'},roster={...club,members:[member,other]};
 const g=(id,extra={})=>({id,event_id:'club',scheduled_at:1767225600,location:'Fixture',seats:9,status:'settled',results_token:null,...extra});
 const t=(id,extra={})=>({id,game_id:'g',from:'self',to:'other',from_name:'Self',to_name:'Other',amount:1001,status:'owed',paid_at:null,...extra});
@@ -8,14 +8,27 @@ test('scope refuses wrong account, duplicate membership and privilege escalation
  assert.throws(()=>verifyClubAccess(roster,other,'club','other',true));assert.throws(()=>verifyClubAccess(roster,member,'club','other'));assert.throws(()=>verifyClubAccess({...roster,members:[member,member]},member,'club','self'));
  assert.deepEqual(activeClubs([club,{id:'archived',name:'Archived',role:'member',status:'ended'}]),[club]);assert.throws(()=>activeClubs([club,club]));
 });
-test('personal balances require complete same-club settled evidence and exact cents',()=>{
- const games=[g('g')],ledger={games,transfers:[t('t'),t('u',{from:'other',to:'self',amount:901,status:'payer_claimed'})]};
- assert.deepEqual(personalLedger('club','self',games,games,ledger),{owed:1001,due:901});
- assert.throws(()=>personalLedger('club','self',games,games,{games:[],transfers:[]}));
- assert.throws(()=>personalLedger('club','self',games,games,{...ledger,transfers:[t('t'),t('t')]}));
- assert.equal(personalLedger('club','self',games,games,{games,transfers:[t('t',{status:'legacy'})]}),null);
- assert.equal(personalLedger('club','self',[g('g',{historical_import:true})],[g('g',{historical_import:true})],{games:[g('g',{historical_import:true})],transfers:[]}),null);
- assert.throws(()=>personalLedger('club','self',games,games,{games:[g('g',{event_id:'foreign'})],transfers:[]}));
+test('personal balances require complete same-club settled evidence, linked identity and exact cents',()=>{
+ const games=[g('g')],leader={user_id:'self',display_name:'QA self',games_played:1,games_won:0,total_net:0,biggest_win:0,biggest_loss:0},ledger={games,transfers:[t('t'),t('u',{from:'other',to:'self',amount:901,status:'payer_claimed'}),t('v',{from:'other',to:'self',amount:120,status:'not_received'}),t('w',{from:'third',to:'other',amount:3000}),t('paid',{status:'paid',amount:888})]};
+ const read=(h=games,a=games,l=ledger,leaders=[leader])=>personalLedger('club','self',h,a,l,leaders);
+ assert.deepEqual(read(),{payable:1001,receivable:120,awaiting:901});
+ assert.throws(()=>read(games,games,{games:[],transfers:[]}));
+ assert.throws(()=>read(games,games,{...ledger,transfers:[t('t'),t('t')]}));
+ assert.equal(read(games,games,{games,transfers:[t('t',{status:'legacy'})]}),null);
+ assert.equal(read([g('g',{historical_import:true})],[g('g',{historical_import:true})],{games:[g('g',{historical_import:true})],transfers:[]}),null);
+ assert.throws(()=>read(games,games,{games:[g('g',{event_id:'foreign'})],transfers:[]}));
+ assert.equal(read(games,games,ledger,[]),null);
+ assert.equal(read(games,games,ledger,[leader,leader]),null);
+ assert.equal(read(games,games,ledger,[{...leader,identity_review_required:true}]),null);
+ assert.equal(read(games,games,ledger,[{...leader,source_game_players:[{game_id:'g',user_id:'old-alias'}]}]),null);
+ assert.deepEqual(read([],[],{games:[],transfers:[]},[]),{payable:0,receivable:0,awaiting:0});
+});
+test('combined club totals withhold incomplete or overflowing records and preserve confirmations',()=>{
+ const a={payable:100,receivable:200,awaiting:300},b={payable:4,receivable:5,awaiting:6};
+ assert.deepEqual(consolidatedPersonalClubBalance([a,b]),{payable:104,receivable:205,awaiting:306});
+ assert.equal(consolidatedPersonalClubBalance([a,null]),null);
+ assert.equal(consolidatedPersonalClubBalance([]),null);
+ assert.equal(consolidatedPersonalClubBalance([a,{...b,payable:Number.MAX_SAFE_INTEGER}]),null);
 });
 test('shared cost proposal and exact-cent saved allocation remain separate from poker records',()=>{
  const members=[{user_id:'self',display_name:'QA self'},{user_id:'other',display_name:'QA other'}],d={title:'QA meal',category:'food',amount_cents:1001,paid_by_user_id:'self',member_ids:['self','other']},shares=expenseShares(1001,d.member_ids);
