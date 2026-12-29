@@ -15,7 +15,7 @@ export function initialTournament(buyIn=0):TournamentDraft{return speedDraft({fe
 export function applyDuration(d:TournamentDraft){const minutes=whole(d.minutes,1,120,'Level duration');return {...d,speed:'custom',levels:d.levels.map(l=>l.break?l:{...l,seconds:String(minutes*60)})}}
 export function changeLevel(d:TournamentDraft,index:number,patch:Partial<DraftLevel>){return {...d,speed:'custom',levels:d.levels.map((l,i)=>i===index?{...l,...patch}:l)}}
 export function appendLevel(d:TournamentDraft,brk:boolean){if(d.levels.length>=40||brk&&d.levels.at(-1)?.break)return d;const last=[...d.levels].reverse().find(l=>!l.break),small=last?Math.min(500000000,Math.max(1,Number(last.small)||25)*2):25,big=Math.min(1000000000,small*2);return {...d,speed:'custom',levels:[...d.levels,brk?{small:'0',big:'0',ante:'0',seconds:'600',break:true}:{small:String(small),big:String(big),ante:'0',seconds:String((Number(d.minutes)||20)*60),break:false}]}}
-export function removeLevel(d:TournamentDraft,index:number){if(d.levels.length<=1)return d;return {...d,speed:'custom',levels:d.levels.filter((_,i)=>i!==index),late:'0',rebuyCutoff:'1'}}
+export function removeLevel(d:TournamentDraft,index:number){if(!integer(index,0,d.levels.length-1)||d.levels.length<=1)return d;const next=d.levels.filter((_,i)=>i!==index);return validOrder(next)?withOrder(d,next):d}
 export function buildTournament(d:TournamentDraft,format:TournamentFormat,chips:string,seats:number,count:number){
  if(!['tournament','rebuy','freezeout'].includes(format)||!integer(seats,2,15)||!integer(count,1,4))throw Error('Choose a supported tournament and seat count.');
  if(d.levels.length<1||d.levels.length>40||count*(d.levels.length+4)>100)throw Error('Reduce the number of stages or recurring sessions (maximum 100 atomic records).');
@@ -32,3 +32,36 @@ export function draftFromPreset(config:Config,seats:number){if(!config||!Array.i
 export function sameConfig(a:Config,b:Config){return a.starting_chips===b.starting_chips&&a.buy_in_amount===b.buy_in_amount&&a.rebuy_allowed===b.rebuy_allowed&&a.rebuy_levels===b.rebuy_levels&&a.addon_allowed===b.addon_allowed&&a.addon_chips===b.addon_chips&&a.payout_structure.length===b.payout_structure.length&&a.payout_structure.every((p,i)=>p.place===b.payout_structure[i].place&&p.pct===b.payout_structure[i].pct)&&a.levels.length===b.levels.length&&a.levels.every((l,i)=>{const r=b.levels[i];return l.level_num===r.level_num&&l.small_blind===r.small_blind&&l.big_blind===r.big_blind&&l.ante===r.ante&&l.duration_secs===r.duration_secs&&l.is_break===r.is_break})}
 export function assertSavedTournament(value:unknown,gameId:string,expected:ReturnType<typeof buildTournament>){const r=value as {state:Record<string,unknown>|null;levels:Record<string,unknown>[];late_registration_cutoff?:number};const c=expected.tournament_config,s=r?.state;if(!s||s.game_id!==gameId||s.status!=='setup'||s.current_level!==1||s.starting_chips!==c.starting_chips||s.buy_in_amount!==c.buy_in_amount||s.rebuy_allowed!==(c.rebuy_allowed?1:0)||s.rebuy_levels!==c.rebuy_levels||s.addon_allowed!==(c.addon_allowed?1:0)||s.addon_chips!==c.addon_chips||r.late_registration_cutoff!==expected.late_registration_cutoff||typeof s.payout_structure!=='string'||!Array.isArray(r.levels)||r.levels.some(l=>l.game_id!==gameId))throw Error('Saved tournament settings do not match the reviewed configuration.');let payouts:Config['payout_structure'];try{payouts=JSON.parse(s.payout_structure)}catch{throw Error('Saved payout structure is unavailable.')}const actual={...c,payout_structure:payouts,levels:r.levels.map(l=>({level_num:l.level_num,small_blind:l.small_blind,big_blind:l.big_blind,ante:l.ante,duration_secs:l.duration_secs,is_break:l.is_break===1}))} as Config;if(!Array.isArray(payouts)||r.levels.some(l=>l.is_break!==0&&l.is_break!==1)||!sameConfig(c,actual))throw Error('Saved blind or payout structure differs from the reviewed setup.');return true}
 export function totalMinutes(d:TournamentDraft){return Math.round(d.levels.reduce((sum,l)=>sum+(Number(l.seconds)||0),0)/60)}
+
+/** A deterministic planning recommendation, not a prediction of elimination or finish time. */
+export const durationTargets=[90,150,240,360] as const;
+export function recommendTournament(d:TournamentDraft,expectedPlayers:string,seats:string,target:number){
+ const capacity=whole(seats,2,15,'Seat capacity'),players=whole(expectedPlayers,2,capacity,'Expected players');
+ if(!durationTargets.some(t=>t===target))throw Error('Choose a supported planning duration.');
+ const speed=target<=90?'quick':target<=150?'turbo':target<=240?'standard':'deep';
+ const rounds=Math.min(16,8+Math.floor((players-2)/2)+(target>=240?2:0));
+ const every=target<=150?5:4,breakMinutes=target<=150?5:10,breakCount=Math.floor((rounds-1)/every);
+ const playMinutes=target-breakCount*breakMinutes,minutes=Math.floor(playMinutes/rounds),extra=playMinutes%rounds;
+ const levels:DraftLevel[]=[];
+ for(let i=0;i<rounds;i++){const [s,b]=sequence[i];levels.push({small:String(s),big:String(b),ante:'0',seconds:String((minutes+(i<extra?1:0))*60),break:false});if((i+1)%every===0&&i+1<rounds)levels.push({small:'0',big:'0',ante:'0',seconds:String(breakMinutes*60),break:true})}
+ return {draft:{...d,speed:'custom',minutes:String(minutes),levels,late:'1',rebuyCutoff:String(Math.min(4,rounds))},name:speeds.find(s=>s.id===speed)!.name,players,minutes:target};
+}
+const validOrder=(ls:DraftLevel[])=>ls.length>0&&!ls[0].break&&!ls.at(-1)!.break&&!ls.some((l,i)=>l.break&&i>0&&ls[i-1].break);
+function withOrder(d:TournamentDraft,levels:DraftLevel[]){
+ const remap=(v:string,fallback:string)=>{if(v==='0')return '0';const original=d.levels[Number(v)-1],i=levels.indexOf(original);return i>=0&&!levels[i].break?String(i+1):fallback};
+ return {...d,speed:'custom',levels,late:remap(d.late,'0'),rebuyCutoff:remap(d.rebuyCutoff,'1')};
+}
+export function canMoveStage(d:TournamentDraft,index:number,delta:-1|1){const j=index+delta;if(!integer(index,0,d.levels.length-1)||j<0||j>=d.levels.length)return false;const next=[...d.levels];[next[index],next[j]]=[next[j],next[index]];return validOrder(next)}
+export function moveStage(d:TournamentDraft,index:number,delta:-1|1){if(!canMoveStage(d,index,delta))return d;const next=[...d.levels],j=index+delta;[next[index],next[j]]=[next[j],next[index]];return withOrder(d,next)}
+export function canInsertBreak(d:TournamentDraft,index:number){return d.levels.length<40&&integer(index,0,d.levels.length-2)&&!d.levels[index].break&&!d.levels[index+1].break}
+export function insertBreak(d:TournamentDraft,index:number,minutes=10){if(!canInsertBreak(d,index)||!integer(minutes,1,120))throw Error('Choose two consecutive playing stages and a valid break duration.');const next=[...d.levels];next.splice(index+1,0,{small:'0',big:'0',ante:'0',seconds:String(minutes*60),break:true});return withOrder(d,next)}
+export type ChipDraftRow={value:string;available:string;perPlayer:string};
+export const initialChipRows=():ChipDraftRow[]=>[{value:'25',available:'0',perPlayer:'0'},{value:'100',available:'0',perPlayer:'0'},{value:'500',available:'0',perPlayer:'0'}];
+export function verifyChipRows(value:unknown){if(!Array.isArray(value)||value.length<1||value.length>12)throw Error('Choose 1–12 chip denominations.');const seen=new Set<number>();return value.map(r=>{if(!r||!integer(r.value,1,1000000)||!integer(r.available,0,1000000)||!integer(r.perPlayer,0,1000000)||seen.has(r.value))throw Error('Saved chip inventory is invalid.');seen.add(r.value);return {value:String(r.value),available:String(r.available),perPlayer:String(r.perPlayer)}})}
+export function chipStack(rows:ChipDraftRow[],seats:string){
+ const players=whole(seats,2,15,'Seat capacity');
+ if(rows.length<1||rows.length>12)throw Error('Choose 1–12 chip denominations.');
+ const seen=new Set<number>(),lines=rows.map(r=>{const value=whole(r.value,1,1000000,'Chip denomination'),available=whole(r.available,0,1000000,'Available chips'),perPlayer=whole(r.perPlayer,0,1000000,'Chips per player');if(seen.has(value))throw Error('Denominations must be different.');seen.add(value);return {value,available,perPlayer,required:players*perPlayer,remaining:available-players*perPlayer}});
+ const stack=lines.reduce((s,r)=>s+r.value*r.perPlayer,0),ready=integer(stack,100,1000000000)&&lines.every(r=>r.remaining>=0);
+ return {stack,players,lines,ready,total:stack*players};
+}
