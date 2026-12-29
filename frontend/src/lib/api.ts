@@ -388,6 +388,11 @@ export const api = {
     seasonStandings:(eventId:string,seasonId:string)=>req<ClubSeasonStandings>(
       '/events/'+encodeURIComponent(eventId)+'/seasons/'+encodeURIComponent(seasonId)+'/standings'),
   },
+  tournamentAdvanced:{
+    read:(event:string,game:string)=>req<unknown>('/events/'+encodeURIComponent(event)+'/games/'+encodeURIComponent(game)+'/advanced-tournament',{cache:'no-store'}),
+    write:(event:string,game:string,expected_revision:number,command:unknown)=>req<{ok:boolean;revision:number}>('/events/'+encodeURIComponent(event)+'/games/'+encodeURIComponent(game)+'/advanced-tournament',{method:'PUT',body:JSON.stringify({expected_revision,command})}),
+    clock:(event:string,game:string,expected_revision:number,command:unknown)=>req<{ok:boolean;clock:unknown}>('/events/'+encodeURIComponent(event)+'/games/'+encodeURIComponent(game)+'/advanced-tournament/clock',{method:'PUT',body:JSON.stringify({expected_revision,command})}),
+  },
   clubCoordination:{
     read:(id:string)=>req<ClubCoordination>('/events/'+encodeURIComponent(id)+'/coordination'),
     publish:(id:string,title:string,message:string)=>req<{ok:boolean;id:string}>('/events/'+encodeURIComponent(id)+'/coordination/announcements',{method:'POST',body:JSON.stringify({title,message})}),

@@ -23,6 +23,7 @@ for profile in ("staging","production"):
     # Disposable rehearsal only; hosted databases untouched.
     for _ in range(2):
         db.executescript((ROOT/'migrations/20261229_club_coordination.sql').read_text())
+        db.executescript((ROOT/'migrations/20261229_tournament_advanced.sql').read_text())
     require_records_preserved(db,original,before)
     print(profile+' disposable invitation migration and original-record preservation:',compile_candidate(db,True))
     for _ in range(2):
