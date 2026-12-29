@@ -43,7 +43,9 @@ for attempt in $(seq 1 90); do
  sleep 2
 done
 test "$ready" = 1
-bash scripts/ci-playwright.sh run tests/pkr-production-workspace.cjs | tee "$out/runtime-checks.txt"
+status=0
+bash scripts/ci-playwright.sh run tests/pkr-production-workspace.cjs | tee "$out/runtime-checks.txt" || status=$?
 cp public/release-proof.json public/pkr-app/review-proof.json "$out/"
-cp -R artifacts/production-rehearsal "$out/"
+if [ -d artifacts/production-rehearsal ]; then cp -R artifacts/production-rehearsal "$out/"; fi
+test "$status" = 0
 echo 'PASS credential-free production rehearsal; no publishable output retained'
