@@ -195,3 +195,9 @@ html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparen
 .club-start .btn{min-height:44px}
 .club-start .field{max-width:480px}
 @media(max-width:480px){.club-start .tool-grid{grid-template-columns:1fr}.club-start .input,.club-start textarea{font-size:16px}}
+
+.connection-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}
+.connection-notice>div{flex:1 1 240px;min-width:0}
+.connection-notice strong{display:block;font-size:13px}
+.connection-notice p{margin:4px 0 0;font-size:12px;line-height:1.45}
+.connection-notice .btn{min-height:44px}

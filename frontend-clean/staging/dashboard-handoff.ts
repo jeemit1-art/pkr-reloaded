@@ -14,7 +14,9 @@ export function captureDashboardEntry():Entry{
 }
 export function verifiedDashboardTarget(initial:Entry,me:{id?:string},rooms:readonly {id?:string;role?:string;status?:string}[],current:Entry){
  // The original dashboard must have completed its own authentication and
- // stripped the OAuth code. Never redirect a special route or no-club user.
- if(!eligibleDashboard(initial)||!eligibleDashboard(current)||current.search||!me.id||!Array.isArray(rooms)||!rooms.some(r=>r.id&&r.status==='active'&&['host','cohost','member'].includes(r.role||'')))return null;
+ // stripped the OAuth code. An explicitly empty saved list can now enter
+ // the guided first-use screen; archived/unknown memberships retain legacy.
+ if(!eligibleDashboard(initial)||!eligibleDashboard(current)||current.search||!me.id||!Array.isArray(rooms))return null;
+ if(rooms.length>0&&!rooms.some(r=>r?.id&&r.status==='active'&&['host','cohost','member'].includes(r.role||'')))return null;
  return redesignedDashboard;
 }
