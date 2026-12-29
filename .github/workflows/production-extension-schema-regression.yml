@@ -14,6 +14,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 worker/scripts/test-production-extension-schema.py
+          python3 worker/scripts/test-production-host-feature-release.py
           python3 worker/scripts/check-live-schema-parity.py
           python3 worker/scripts/test-d1-api-export-fallback-ci.py
           python3 worker/scripts/test-d1-export-diagnostic-ci.py

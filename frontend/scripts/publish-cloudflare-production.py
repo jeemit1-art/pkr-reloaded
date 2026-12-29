@@ -10,6 +10,7 @@ def load(name,path):
 p=load("candidate",HERE/"package-production-candidate.py");pub=p.pub
 m=load("provider",HERE/"publish-branded-stage.py")
 review=pub.release
+host=load('host_features',ROOT/'worker/scripts/production_host_feature_release.py')
 health=load("health",ROOT/"worker/scripts/check-commercial-release.py")
 legacy=load("vercel_hold",ROOT/"worker/scripts/check-frontend-release.py")
 require=p.require
@@ -34,6 +35,7 @@ def current(q,git=pub.git):
 def context(env):
     require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==pub.REPO and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_REF_PROTECTED")=="true" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_WORKFLOW_REF")==pub.REPO+"/"+WORKFLOW+"@refs/heads/main","Protected manual main release only")
     require(env.get("PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED")=="1" and env.get("PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA")==env.get("GITHUB_SHA"),"Explicit production approval required")
+    host.release_vars(env.get("GITHUB_SHA"),env)
     raw=env.get("PKR_CLOUDFLARE_CUTOVER_RECEIPT","")
     require(0<len(raw)<=16000,"Protected reviewed receipt required")
     q=validate(json.loads(raw),env.get("GITHUB_SHA"),env.get("PKR_ACCEPTED_STAGE_SHA"),pub.git("rev-parse","HEAD^{tree}"));current(q)
@@ -104,7 +106,7 @@ def stable_nonweb(before,after):
 def staged(q):
     require(m.active(m.cloud,m.TARGET)==q["stage_frontend"] and m.active(m.cloud,m.API)==q["stage_api"],"Accepted staging changed")
     require(public("https://staging.mypkr.app","/release-proof.json")==proof(q["stage"],"staging","https://api-staging.mypkr.app"),"Staging frontend not exact")
-    health.verify_staging(public("https://api-staging.mypkr.app","/health"),q["stage"])
+    data=public("https://api-staging.mypkr.app","/health");health.verify_staging(data,q["stage"]);health.verify_host_features(data)
 def absent():
     rows=m.result(m.cloud,m.SCRIPTS)
     require(isinstance(rows,list) and len(rows)<100 and not any(r.get("id")==TARGET for r in rows),"Existing production frontend requires independent review")
@@ -134,12 +136,13 @@ def main():
     staged(q);current(q);domains,dns=routing();web=before_routing(q,domains,dns);absent()
     require(public(LIVE,"/release-proof.json")==proof(q["previous_live"],"production",p.API),"Live Vercel frontend changed")
     api=m.active(m.cloud,API)
+    host.verify_bindings(m.result(m.cloud,m.SCRIPTS+"/"+API+"/settings")["bindings"])
     e={"schema":1,"main":q["main"],"stage":q["stage"],"archiveSha256":archive,"previousApi":q["previous_api"],"previousLiveSha":q["previous_live"],"previousWebRecord":web,"routingDigest":q["routing_digest"],"state":"preflight","domainChanged":False,"billingChanged":False,"authenticatedAcceptance":False}
     if a.mode=="prepare":
         require(api==q["previous_api"],"Production API rollback identity changed")
         e["state"]="ready_for_protected_api_release";m.save(ep,e);print("PASS exact main package, accepted staging and rollback baseline; no writes");return
     require(os.environ.get("PKR_PRODUCTION_FRONTEND_PUBLISH_APPROVED_SHA")==q["main"],"Separate exact frontend approval required")
-    health.verify_production(public(p.API,"/health"),q["main"])
+    data=public(p.API,"/health");health.verify_production(data,q["main"]);health.verify_host_features(data)
     current(q);require(routing()==(domains,dns),"Routing changed");absent()
     e.update(state="frontend_publish_requested",publishedApi=api);m.save(ep,e)
     m.cli_command([str(a.cli),"deploy","--prebuilt","--no-provision","--message","PKR exact production "+q["main"],"--tag",q["main"]],project,True)
@@ -161,7 +164,7 @@ def main():
     verify_public(LIVE,q)
     post,post_dns=routing()
     require(post=={**domains,"mypkr.app":{"id":row["id"],"service":TARGET,"zone_id":m.ZONE}} and stable_nonweb(dns,post_dns) and active()==version and m.active(m.cloud,API)==api,"Unexpected post-cutover change")
-    health.verify_production(public(p.API,"/health"),q["main"]);staged(q);current(q)
+    data=public(p.API,"/health");health.verify_production(data,q["main"]);health.verify_host_features(data);staged(q);current(q)
     e["state"]="public_production_verified";m.save(ep,e)
     print("PASS Cloudflare apex migration and exact production pair; retain Vercel rollback until signed-in acceptance")
 if __name__=="__main__":

@@ -44,6 +44,10 @@ def verify_production(data,expected):
     require(data.get("features",{}).get("new_paid_checkout_configured") is False,
             "New paid checkout must remain held during coordinated rollout")
 
+def verify_host_features(data):
+    features=data.get("host_features",{})
+    require(features.get("version")==1 and all(features.get(k) is True for k in ("custom_tournament","coordination","advanced_tournament","invitations")),"Approved private host feature capabilities are not verified")
+
 def verify_candidate(env,git_fn,health_fn):
     require(env.get("GITHUB_REPOSITORY")=="jeemit1-art/pkr-reloaded" and
             env.get("GITHUB_REF")=="refs/heads/main" and
@@ -66,7 +70,9 @@ def main():
         expected=exact_sha(os.environ.get("PKR_EXPECTED_RELEASE_COMMIT"))
         for attempt in range(12):
             try:
-                verify_production(get_health(PRODUCTION),expected)
+                data=get_health(PRODUCTION)
+                verify_production(data,expected)
+                if os.environ.get('PKR_PRODUCTION_HOST_FEATURES_APPROVED_SHA')==expected:verify_host_features(data)
                 print("Exact production commit and settlement flag verified.")
                 return
             except (RuntimeError,ValueError,subprocess.SubprocessError):

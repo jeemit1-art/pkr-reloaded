@@ -20,6 +20,7 @@ from pathlib import Path
 from hosting_parity_guard import (compile_candidate,original_columns,private_record_snapshot,require_records_preserved,
     verify_production_config,verify_production_bindings,preservation_baseline,check_preservation,record_counts,app_tables)
 from production_extension_schema import rehearse as rehearse_extensions,verify_restored as verify_extensions,digest as extension_digest
+from production_host_feature_release import release_vars,policy_snapshot,verify_policy_activation
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "wrangler.toml"
@@ -743,6 +744,38 @@ def apply_extension_schema(expected_commit):
     verify_live_storage()
     print("Reviewed production extension schema and all original private records verified; feature activation unchanged.",flush=True)
 
+def activate_reviewed_invitation_policy(expected_commit):
+    # Prior extension rehearsal has verified all three schemas. Only the
+    # single invitation policy bit may change.
+    release_vars(expected_commit,os.environ)
+    verify_target();verify_live_storage()
+    if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
+        raise Stop("Main moved before policy approval")
+    original=preservation_baseline(remote_query)
+    financial={t:aggregate(t) for t in ("settlement_transfers","game_players")}
+    with tempfile.TemporaryDirectory(prefix="pkr-private-policy-") as folder:
+        path=Path(folder)
+        before=restored_extensions(path/"before.sql")
+        try:
+            plan=rehearse_extensions(before)
+            if plan["missing"]:raise Stop("Extension schema missing")
+            baseline=policy_snapshot(before)
+        finally:before.close()
+        check_preservation(remote_query,original)
+        if {t:aggregate(t) for t in financial}!=financial:raise Stop("Financial records changed before policy approval")
+        if remote_query("SELECT id,enabled FROM pkr_invitation_policy")!=[{"id":1,"enabled":baseline["policy"]}]:
+            raise Stop("Invitation policy changed during review")
+        if baseline["policy"]==0:
+            if command("git","ls-remote","origin","refs/heads/main").strip().split()!=[expected_commit,"refs/heads/main"]:
+                raise Stop("Main moved before activation")
+            wrangler("d1","execute",DB,"--config","wrangler.toml","--remote","--command","UPDATE pkr_invitation_policy SET enabled=1 WHERE id=1 AND enabled=0")
+        after=restored_extensions(path/"after.sql")
+        try:verify_policy_activation(after,baseline)
+        finally:after.close()
+    check_preservation(remote_query,original)
+    if {t:aggregate(t) for t in financial}!=financial:raise Stop("Financial data changed during policy activation")
+    print("Approved invitation policy and all other original records verified.",flush=True)
+
 def main():
     expected_commit=os.environ.get("PKR_EXPECTED_RELEASE_COMMIT","")
     if not re.fullmatch(r"[a-f0-9]{40}",expected_commit) or command("git","rev-parse","HEAD").strip()!=expected_commit:
@@ -757,8 +790,10 @@ def main():
         raise Stop("Protected current PKR main required before any production schema change.")
     if os.environ.get("PKR_PRODUCTION_EXTENSION_SCHEMA_APPROVED_SHA")!=expected_commit:
         raise Stop("Exact production extension schema approval required before any production mutation")
+    feature_vars=release_vars(expected_commit,os.environ)
     verify_target()
     preflight_secrets()
+    if 'PKR_CONTACT_KEY' not in secret_names():raise Stop('Existing private contact credential missing')
     existing=preservation_baseline(remote_query)
     before = preflight_backup()
     check_preservation(remote_query,existing)
@@ -844,6 +879,7 @@ def main():
     if {t: aggregate(t) for t in before} != before:
         raise Stop("Financial aggregates changed during billing schema upgrade; halted.")
     apply_extension_schema(expected_commit)
+    activate_reviewed_invitation_policy(expected_commit)
     check_preservation(remote_query,existing)
     verify_live_storage()
     # Refuse an outdated queued release before touching Worker code.
@@ -852,7 +888,8 @@ def main():
     # Deploy only after schema check; preserve vars set in Cloudflare dashboard.
     wrangler("deploy", "--config", "wrangler.toml", "--keep-vars",
              "--var", "PKR_RELEASE_COMMIT:"+expected_commit,
-             "--var", "PKR_STRIPE_NEW_CHECKOUT_V1:0")
+             "--var", "PKR_STRIPE_NEW_CHECKOUT_V1:0",
+             *(arg for k,v in feature_vars.items() for arg in ("--var",k+":"+v)))
     print("Production Worker deployed.", flush=True)
     # A prior disabled flag can exist; explicitly activate the reviewed release.
     wrangler("secret", "put", "PKR_SETTLEMENT_V2",
