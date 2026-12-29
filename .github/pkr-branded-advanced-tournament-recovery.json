@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "operation": "resume_verified_advanced_tournament_frontend_only",
+  "source": "a74185be16d315a27fc3e06e39977eff59818cee",
+  "tree": "6583207c59745e4c91270fd011697ebb21678b4f",
+  "build_run": "52447276593",
+  "build_artifact": "18114780681",
+  "build_digest": "f1992a42bdac8db9d63fa64a88c903695c5b35ac6371e2839f6c0d827e64c864",
+  "failed_run": "52447276597",
+  "failed_job": "162248621307",
+  "evidence_artifact": "18113174106",
+  "evidence_digest": "a022df6ca23d0e3d0c8a790c0b1c27a384171f7820ac82e6e86388db0bfcaf77",
+  "requires_environment_review": true,
+  "allow_production": false,
+  "allow_api_publish": false,
+  "allow_database_migration": false,
+  "allow_billing": false,
+  "allow_domain_changes": false
+}
