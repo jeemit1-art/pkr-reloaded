@@ -56,9 +56,9 @@ async function localFixture(data,calls,unexpected,unexpectedWrites){
   proxy=http.createServer((req,res)=>{blocked(req.url);res.writeHead(403).end()});
   track(proxy);
   proxy.on('connect',(req,socket,head)=>{
-   if(!allow.has(req.url)){blocked(req.url);socket.end('HTTP/1.1 403 Forbidden\\r\\n\\r\\n');return;}
+   if(!allow.has(req.url)){blocked(req.url);socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');return;}
    const upstream=net.connect(tlsPort,'127.0.0.1',()=>{
-    socket.write('HTTP/1.1 200 Connection Established\\r\\n\\r\\n');
+    socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if(head.length)upstream.write(head);socket.pipe(upstream);upstream.pipe(socket);
    });
    upstream.on('error',()=>socket.destroy());socket.on('error',()=>upstream.destroy());
