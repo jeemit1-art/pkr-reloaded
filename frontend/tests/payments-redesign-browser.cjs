@@ -1,11 +1,28 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scripts/launch-fixture.cjs');
+async function checkPaymentDialog(page){
+ const dialog=page.getByRole('dialog');await dialog.waitFor();
+ const initial=page.viewportSize();
+ try{
+  for(const viewport of [initial,{width:320,height:568},{width:844,height:390},{width:390,height:350}]){
+   await page.setViewportSize(viewport);
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const geometry=await dialog.locator('.hub-dialog-inner').evaluate(el=>{
+    const r=el.getBoundingClientRect(),v=window.visualViewport,top=v?.offsetTop||0,left=v?.offsetLeft||0;
+    return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,viewLeft:left,viewTop:top,viewRight:left+(v?.width||innerWidth),viewBottom:top+(v?.height||innerHeight),width:r.width,height:r.height};
+   });
+   assert(geometry.width>0&&geometry.height>0&&geometry.left>=geometry.viewLeft-2&&geometry.top>=geometry.viewTop-2&&geometry.right<=geometry.viewRight+2&&geometry.bottom<=geometry.viewBottom+2,'Payment confirmation outside visual viewport: '+JSON.stringify(geometry));
+   for(const name of ['Confirm update','Cancel'])await dialog.getByRole('button',{name,exact:true}).click({trial:true});
+  }
+ }finally{await page.setViewportSize(initial)}
+}
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ for(const engine of [chromium,webkit]){
+ const browser=await engine.launch({headless:true});
  try{for(const role of ['host','cohost','member']){
-  const context=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block'}),fixture=createFixture();fixture.state.role=role;fixture.state.invitationsEnabled=true;
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'}),fixture=createFixture();fixture.state.role=role;fixture.state.invitationsEnabled=true;
   const game=settled[0],other='launch-player-1',third='launch-player-2',writes=[];
   const record=(id,from,to,status)=>({id,game_id:game.id,from,to,from_name:from===user.id?'Alex Morgan':'Jordan Lee',to_name:to===user.id?'Alex Morgan':'Jordan Lee',status,amount:2500,paid_at:status==='paid'?game.scheduled_at+3600:null});
   const transfers=[record('out',user.id,other,'owed'),record('in',other,user.id,'payer_claimed'),record('paid',other,user.id,'paid'),record('foreign',third,other,'owed')];
@@ -32,13 +49,13 @@ const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scri
     return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,header:head.bottom,footer:footer.top,width:innerWidth,buttons:[...nav.querySelectorAll('button')].map(el=>{const x=el.getBoundingClientRect();return {inside:x.left>=b.left-1&&x.right<=b.right+1,hit:el.contains(document.elementFromPoint(x.left+x.width/2,x.top+x.height/2)),height:x.height}})};
    });
    assert(tabGeometry.top>=tabGeometry.header-1&&tabGeometry.bottom<=tabGeometry.footer+1&&tabGeometry.buttons.every(b=>b.inside&&b.hit&&b.height>=44),'Mobile tabs must be reachable before scrolling: '+JSON.stringify(tabGeometry));
-  await row('out').getByRole('button',{name:'Mark as sent',exact:true}).click();await page.getByRole('dialog').waitFor();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(writes.length,0);
+  await row('out').getByRole('button',{name:'Mark as sent',exact:true}).click();await checkPaymentDialog(page);await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(writes.length,0);
   await page.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();await row('in').waitFor();assert.equal(await row('out').count(),0);
   await row('in').getByRole('button',{name:'Confirm received',exact:true}).waitFor();
   await section('History').click();await row('paid').waitFor();assert.equal(await row('foreign').count(),0);
   await page.getByRole('button',{name:'View ledger →',exact:true}).click();await row('out').waitFor();assert.equal(await row('foreign').count(),0);
   if(role!=='member'){
-   await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
+   await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await checkPaymentDialog(page);await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
    await row('foreign').waitFor();
    // Select an exact status via native history on both supported runtime
    // implementations. The visible ledger must update without a reload.
@@ -52,12 +69,12 @@ const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scri
    await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('.hub-records').waitFor();
    await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
-   await row('foreign').locator('input[type=checkbox]').check();await page.getByRole('button',{name:'Record selected paid',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+   await row('foreign').locator('input[type=checkbox]').check();await page.getByRole('button',{name:'Record selected paid',exact:true}).click();await checkPaymentDialog(page);await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
   }else{
    assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
    await page.goto(BASE+'/payments?room='+room.id+'&paymentSection=reconciliation&paymentsScope=club');await page.locator('.hub-records').waitFor();assert.equal(await page.locator('.hub-reconciliation').count(),0);assert.equal(await row('foreign').count(),0);
   }
   assert.equal(await page.locator('.pkr-vnext-insights').count(),0);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
-  await context.close();console.log('PASS unified payment navigation and cancellation: '+role);
- }}finally{await browser.close();}
+  await context.close();console.log('PASS unified payment navigation, visual viewport and cancellation: '+engine.name()+' '+role);
+ }}finally{await browser.close();}}
 })().catch(e=>{console.error(e);process.exitCode=1});
