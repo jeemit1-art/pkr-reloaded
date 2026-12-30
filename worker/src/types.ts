@@ -30,6 +30,8 @@ export interface Env {
   EXPO_ACCESS_TOKEN?: string;
   // Only enable after applying/validating 20261027_settlement_v2.sql in D1.
   PKR_SETTLEMENT_V2?: string;
+  // Additive payment history migration and isolated acceptance required before enabling.
+  PKR_PAYMENT_HISTORY_V1?: string;
   // Additive club polls, queues, requests and seasons; off until staged D1 migration.
   PKR_CLUB_PLANNING_V1?: string;
   // Both require isolated D1 migration, explicit staging acceptance, and rollout.

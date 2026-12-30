@@ -1,4 +1,5 @@
 import {financialBatch,financialWrite} from '../financial-audit';
+import {correctionReason,paymentHistoryEnabled,parseHistoryCursor,readPaymentHistory,recordPaymentTransitions} from '../payment-history';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -12,7 +13,7 @@ const payments = new Hono<{ Bindings: Env; Variables: { userId: string } }>();
 // Host / co-host sets status (received, not received, back to owed)
 payments.put('/games/:id/transfers/:tid/status', authMiddleware, async (c) => {
   const gameId = requiredRouteParam(c.req.param('id')), tid = requiredRouteParam(c.req.param('tid'));
-  const { status } = await c.req.json<{ status: string }>();
+  const { status, reason } = await c.req.json<{ status: string; reason?:unknown }>();
   if (!['owed', 'paid', 'not_received'].includes(status)) return c.json({ error: 'Invalid status' }, 400);
   const game = await c.env.DB.prepare('SELECT event_id,status FROM games WHERE id=?')
     .bind(gameId).first<{ event_id: string; status: string }>();
@@ -23,6 +24,19 @@ payments.put('/games/:id/transfers/:tid/status', authMiddleware, async (c) => {
   if(await historicalLocked(c,gameId))return c.json({error:'Imported history has no verified payment records'},409);
   if (game.status !== 'settled') {
     return c.json({ error: 'Payment status can only be changed on a settled game' }, 409);
+  }
+  if(paymentHistoryEnabled(c.env)){
+    if(!correctionReason(reason))return c.json({error:'Review the current and proposed status and enter a correction reason (1–500 characters).'},400);
+    const savedGame=await settledGame(c,gameId);
+    if(!savedGame||savedGame.event_id!==game.event_id||savedGame.status!=='settled')return c.json({error:'Saved game changed; refresh and review.'},409);
+    const transfer=await c.env.DB.prepare('SELECT * FROM settlement_transfers WHERE id=? AND game_id=?').bind(tid,gameId).first<PayTransfer>();
+    if(!transfer)return c.json({error:'Settlement transfer not found in this game'},404);
+    if(transfer.status==='legacy'||transfer.status===status)return c.json({error:'Historical or unchanged records cannot be corrected here. Review the saved record.'},409);
+    try{
+      const updated=await recordPaymentTransitions(c,savedGame,[transfer],{action:'host_override',next:status as 'owed'|'paid'|'not_received',reason});
+      if(updated!==1)return c.json({error:'Saved payment changed. Refresh before making another decision.'},409);
+      return c.json({ok:true,status});
+    }catch{return c.json({error:'Payment correction could not be verified. Refresh the saved record before retrying.'},409)}
   }
   const prior = c.env.PKR_SETTLEMENT_V2==='1'
     ? await c.env.DB.prepare('SELECT status FROM settlement_transfers WHERE id=? AND game_id=?')
@@ -78,6 +92,20 @@ const privateData=(game:PayGame,kind:string,tid?:string)=>({
   gameId:game.id,eventId:game.event_id,results_token:game.results_token,
   type:kind,notificationId:tid?kind+':'+tid+':'+Date.now():kind+':'+Date.now(),
   url:game.results_token?'/games/results/'+encodeURIComponent(game.results_token):'/games/'+encodeURIComponent(game.id),
+});
+
+// Read only. An exact participant or current same-club manager can see this
+// transfer's recorded status changes, never all club audit data.
+payments.get('/games/:id/transfers/:tid/history',authMiddleware,async c=>{
+ if(!v2(c))return c.json({error:'Payment history is not activated'},503);
+ const cursor=parseHistoryCursor(c.req.query('cursor'));
+ if(!cursor)return c.json({error:'Invalid history cursor'},400);
+ try{
+  const history=await readPaymentHistory(c.env,c.get('userId'),requiredRouteParam(c.req.param('id')),requiredRouteParam(c.req.param('tid')),cursor);
+  if(!history)return c.json({error:'Payment history is not available for this account and transfer'},403);
+  c.header('Cache-Control','private,no-store');
+  return c.json(history);
+ }catch{return c.json({error:'Saved payment history could not be verified. Refresh and retry.'},503)}
 });
 
 // Logged-in members can check if their own transfers require action. This
@@ -216,11 +244,17 @@ payments.post('/games/:id/transfers/:tid/respond',authMiddleware,async(c)=>{
     return c.json({error:'The payer must first mark the payment as sent'},409);
   const next=payer?'payer_claimed':action==='received'?'paid':'not_received';
   const now=Math.floor(Date.now()/1000);
-  const result=await financialWrite(c,game.id,'member_payment_confirmation',c.env.DB.prepare(
+  if(paymentHistoryEnabled(c.env)){
+   try{
+    if(await recordPaymentTransitions(c,game,[transfer],{action,next},now)!==1)return c.json({error:'Payment changed on another device; refresh and review'},409);
+   }catch{return c.json({error:'Payment response could not be verified. Refresh the saved record before retrying.'},409)}
+  }else{
+   const result=await financialWrite(c,game.id,'member_payment_confirmation',c.env.DB.prepare(
     'UPDATE settlement_transfers SET status=?,paid_at=?,last_reminded_at=? WHERE id=? AND game_id=? AND status=?'
-  ).bind(next,next==='paid'?now:null,action==='not_received'?now:null,tid,game.id,prev),1);
-  if(!result.meta.changes)return c.json({error:'Payment changed on another device; refresh and review'},409);
-  await writeAudit(c,game.id,tid,action,prev,next);
+   ).bind(next,next==='paid'?now:null,action==='not_received'?now:null,tid,game.id,prev),1);
+   if(!result.meta.changes)return c.json({error:'Payment changed on another device; refresh and review'},409);
+   await writeAudit(c,game.id,tid,action,prev,next);
+  }
   const notifyId=payer?transfer.to_user:transfer.from_user;
   const notice=payer
     ?{title:'PKR - Payment marked sent',body:transfer.from_name+' marked '+safeMoney(transfer.amount)+' sent. Please confirm receipt.'}
@@ -242,12 +276,24 @@ payments.post('/games/:id/transfers/bulk-status',authMiddleware,async(c)=>{
   if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host only'},403);
   if(await historicalLocked(c,game.id))return c.json({error:'Imported history has no verified payment records'},409);
   if(game.status!=='settled')return c.json({error:'Game not settled'},409);
-  const body=await c.req.json().catch(()=>({})) as {ids?:unknown;status?:unknown};
+  const body=await c.req.json().catch(()=>({})) as {ids?:unknown;status?:unknown;reason?:unknown};
   const ids=Array.isArray(body.ids)?body.ids:[];
   if(!ids.length||ids.length>100||!ids.every(x=>typeof x==='string'&&x.length>0&&x.length<=100)||
      new Set(ids).size!==ids.length||!['paid','owed'].includes(String(body.status)))
     return c.json({error:'Select 1-100 unique transfers and a paid/unpaid status'},400);
   const placeholders=ids.map(()=>'?').join(',');
+  if(paymentHistoryEnabled(c.env)){
+    if(!correctionReason(body.reason))return c.json({error:'A reviewed correction reason is required for these records.'},400);
+    const selected=await c.env.DB.prepare(`SELECT * FROM settlement_transfers WHERE game_id=? AND id IN (${placeholders})`).bind(game.id,...ids).all<PayTransfer>();
+    if(selected.results.length!==ids.length||selected.results.some(t=>t.status==='legacy'))return c.json({error:'Selection includes unknown or unverified historical records. Nothing changed.'},409);
+    const next=body.status as 'paid'|'owed',changes=selected.results.filter(t=>t.status!==next);
+    if(!changes.length)return c.json({ok:true,updated:0,status:next});
+    try{
+     const updated=await recordPaymentTransitions(c,game,changes,{action:next==='paid'?'host_bulk_paid':'host_bulk_owed',next,reason:body.reason});
+     if(updated!==changes.length)return c.json({error:'Some records changed concurrently. Review the latest statuses.',updated,expected:changes.length},409);
+     return c.json({ok:true,updated,status:next});
+    }catch{return c.json({error:'Bulk correction could not be verified. Refresh before retrying.'},409)}
+  }
   const rows=await c.env.DB.prepare(
     `SELECT id,status,amount FROM settlement_transfers WHERE game_id=? AND id IN (${placeholders})`
   ).bind(game.id,...ids).all<{id:string;status:string;amount:number}>();

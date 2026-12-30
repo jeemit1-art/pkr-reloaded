@@ -6,6 +6,8 @@ import AppDialog from '@/components/AppDialog';
 import FinancialIntegrityReview from '@/components/FinancialIntegrityReview';
 import {api,fmt,type Event} from '@/lib/api';
 import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/lib/payment-state';
+import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
+import {validCorrectionReason} from '@/lib/payment-history-contract';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
 import {buildPrivatePayment,normaliseWhatsappPhone,whatsappUrl,isShareablePayment} from '@/lib/whatsapp-sharing';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad,type RoomTransferRecord} from '@/lib/room-payment-schedule';
@@ -45,6 +47,7 @@ export default function GameNightPayments(){
  const [ledgerState,setLedgerState]=useState<LedgerState|null>(null),[ledgerRefresh,setLedgerRefresh]=useState(0);
  const [controls,setControls]=useState<Record<string,PaymentControlState>>({});
  const [notice,setNotice]=useState(''),[pending,setPending]=useState<Pending|null>(null),[actionError,setActionError]=useState('');
+ const [reason,setReason]=useState('');
  const [busy,setBusy]=useState(false),[visibleLimit,setVisibleLimit]=useState(20),[selection,setSelection]=useState<string[]>([]);
  const [integrityOpen,setIntegrityOpen]=useState(false),[groupOpen,setGroupOpen]=useState(false);
  const lock=useRef(false),recordsHeading=useRef<HTMLHeadingElement>(null);
@@ -148,7 +151,7 @@ export default function GameNightPayments(){
   return canTakePaymentAction(row,action as PaymentAction,{memberId,canManage,control:controls[row.game.id]});
  }
  function chooseAction(row:RoomTransferRecord,action:Action){
-  if(!lock.current&&allowed(row,action)){setActionError('');setPending({kind:'single',row,action});}
+  if(!lock.current&&allowed(row,action)){setActionError('');setReason('');setPending({kind:'single',row,action});}
  }
  async function verifyManager(){
   const [identity,available]=await Promise.all([api.auth.me(),api.events.list()]);
@@ -170,7 +173,7 @@ export default function GameNightPayments(){
   if(!pending||lock.current||!memberId)return;
   const expected=pending.kind==='single'?[pending.row]:pending.rows;
   const manager=pending.kind==='bulk'||isManagerAction(pending.action);
-  if(manager&&(!canManage||scope!=='club'))return;
+  if(manager&&(!canManage||scope!=='club'||!validCorrectionReason(reason)))return;
   const target=pending.kind==='single'?statusFor(pending.action):pending.status;
   lock.current=true;setBusy(true);setActionError('');setNotice('');
   let attempted=false;
@@ -186,13 +189,13 @@ export default function GameNightPayments(){
      if(!result.ok||result.status!==target)throw new Error('The response could not be verified.');
     }else{
      attempted=true;
-     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id!,target as ManagerStatus);
+     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id!,target as ManagerStatus,reason.trim());
      if(!result.ok)throw new Error('The response could not be verified.');
     }
    }else{
     const games=new Map<string,string[]>();
     for(const row of fresh){const ids=games.get(row.game.id)||[];ids.push(row.transfer.id!);games.set(row.game.id,ids);}
-    for(const [id,ids] of games){for(let offset=0;offset<ids.length;offset+=100){attempted=true;const batch=ids.slice(offset,offset+100),result=await api.games.bulkTransferStatus(id,batch,pending.status);if(!result.ok||result.status!==pending.status||result.updated!==batch.length)throw new Error('The bulk update may be incomplete.');}}
+    for(const [id,ids] of games){for(let offset=0;offset<ids.length;offset+=100){attempted=true;const batch=ids.slice(offset,offset+100),result=await api.games.bulkTransferStatus(id,batch,pending.status,reason.trim());if(!result.ok||result.status!==pending.status||result.updated!==batch.length)throw new Error('The bulk update may be incomplete.');}}
    }
    const saved=await loadRoomTransfers(roomId);
    if(expected.some(row=>!saved.records.some(item=>paymentRowKey(item)===paymentRowKey(row)&&samePaymentRecord({...row,transfer:{...row.transfer,status:target}},item)&&(target==='paid'?typeof item.transfer.paid_at==='number'&&item.transfer.paid_at>0:item.transfer.paid_at==null))))
@@ -210,7 +213,7 @@ export default function GameNightPayments(){
  function chooseBulk(status:'paid'|'owed'){
   const rows=visible.filter(r=>selection.includes(paymentRowKey(r))&&eligible(r)&&r.transfer.status!==status);
   if(!canManage||scope!=='club'||lock.current||!rows.length)return;
-  setActionError('');setPending({kind:'bulk',rows,status});
+  setActionError('');setReason('');setPending({kind:'bulk',rows,status});
  }
  async function privateReminder(row:RoomTransferRecord){
   if(lock.current||!canManage||scope!=='club'||!row.game.results_token||!eligible(row)||!isShareablePayment(row.transfer.status))return;
@@ -299,6 +302,7 @@ export default function GameNightPayments(){
         {own&&status==='payer_claimed'&&payer&&<small>Waiting for the recipient to confirm receipt.</small>}
         {own&&status==='owed'&&!payer&&<small>Waiting for the payer to mark this as sent.</small>}
         {own&&status!=='paid'&&status!=='legacy'&&controls[row.game.id]!=='enabled'&&<small role="status">{controls[row.game.id]==='not_started'?'The host has not started confirmations for this game.':controls[row.game.id]==='unavailable'?'Confirmation controls unavailable. Refresh or review the game.':'Checking payment confirmation controls…'}</small>}
+        {t.id&&memberId&&(own||canManage)&&<PaymentHistoryPanel key={roomId+':'+memberId+':'+row.game.id+':'+t.id+':'+status} roomId={roomId} memberId={memberId} gameId={row.game.id} transferId={t.id}/>}
         {status==='legacy'&&<small>Historical payment evidence requires host review; this record cannot be edited.</small>}
         {section==='reconciliation'&&eligible(row)&&<label className="hub-correction">Correct saved status<select aria-label={'Correct status for '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} value={status} disabled={busy} onChange={e=>chooseAction(row,e.target.value==='paid'?'record_paid':e.target.value==='owed'?'record_owed':'record_not_received')}><option value="owed">Outstanding</option><option value="paid">Confirmed paid</option><option value="not_received">Not received</option>{status==='payer_claimed'&&<option value="payer_claimed" disabled>Sent · awaiting confirmation</option>}</select></label>}
         {scope==='club'&&eligible(row)&&isShareablePayment(status)&&row.game.results_token&&<button type="button" disabled={busy} onClick={()=>void privateReminder(row)}>Private reminder ↗</button>}
@@ -315,9 +319,11 @@ export default function GameNightPayments(){
    <div className="hub-dialog-inner"><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
     <strong>{fmt(pending.kind==='bulk'?totalTransferCents(pending.rows):pending.row.transfer.amount)}</strong>
     <p>{pending.kind==='bulk'?pending.rows.length+' original records':pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>
+    {pending.kind==='single'?<p>Current: {paymentStateLabel(pending.row.transfer.status)} → Proposed: {paymentStateLabel(statusFor(pending.action))}</p>:<ul>{pending.rows.map(r=><li key={paymentRowKey(r)}>{r.transfer.from_name} → {r.transfer.to_name} · {fmt(r.transfer.amount)} · {paymentStateLabel(r.transfer.status)} → {paymentStateLabel(pending.status)}</li>)}</ul>}
+    {(pending.kind==='bulk'||isManagerAction(pending.action))&&<label>Administrative correction reason (no sensitive information)<textarea aria-label="Correction reason" maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>}
     <p>Verify the actual payment before changing its status. This changes the saved record only, not the funds.</p>
     {actionError&&<p role="alert" className="hub-notice warning">{actionError}</p>}
-    <div className="hub-actions"><button type="button" className="hub-primary" disabled={busy} onClick={()=>void confirmAction()}>{busy?'Verifying saved record…':'Confirm update'}</button><button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>
+    <div className="hub-actions"><button type="button" className="hub-primary" disabled={busy||(pending.kind==='bulk'||isManagerAction(pending.action))&&!validCorrectionReason(reason)} onClick={()=>void confirmAction()}>{busy?'Verifying saved record…':'Confirm update'}</button><button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>
    </div>
   </AppDialog>}
  </div>;

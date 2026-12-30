@@ -4,6 +4,7 @@
 //  - req() fires 'pkr:upgrade_required' CustomEvent on 402 (catches all gated actions)
 //  - api.billing added for checkout/portal/plan
 import {pushTestRetry,pushTestScope,PushTestRetryError,type PushTestAck} from './push-test-retry';
+import type {PaymentHistoryPage} from './payment-history-contract';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -345,7 +346,8 @@ export const api = {
       req<{ok:boolean;cashout:number|null}>(`/games/${id}/cashout/${userId}`,{
         method:'PUT',body:JSON.stringify({cashout,expected_cashout:expectedCashout})}),
     markPaid: (token:string,tid:string) => pub<{ok:boolean}>(`/games/results/${token}/transfers/${tid}/paid`,{method:'POST'}),
-    setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received') => req<{ok:boolean}>(`/games/${gameId}/transfers/${tid}/status`,{method:'PUT',body:JSON.stringify({status})}),
+    paymentHistory: (gameId:string,tid:string,cursor?:string) => req<PaymentHistoryPage>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/history${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
+    setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received',reason?:string) => req<{ok:boolean;status?:string}>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/status`,{method:'PUT',body:JSON.stringify({status,reason})}),
     settlementControl: (id:string) => req<{game_id:string;enabled:boolean;reminders_enabled:boolean;last_broadcast_at:number|null;outstanding_count:number;can_manage:boolean}>(`/games/${id}/settlement-control`),
     broadcastSettlement: (id:string,reminders_enabled:boolean) => req<{ok:boolean;transfers:number;push_accepted:number;recipients_without_accepted_push:number}>(`/games/${id}/settlement-control/broadcast`,{
       method:'POST',body:JSON.stringify({reminders_enabled}),
@@ -356,8 +358,8 @@ export const api = {
     respondToTransfer: (id:string,tid:string,action:'sent'|'received'|'not_received') => req<{ok:boolean;status:string}>(`/games/${id}/transfers/${tid}/respond`,{
       method:'POST',body:JSON.stringify({action}),
     }),
-    bulkTransferStatus: (id:string,ids:string[],status:'owed'|'paid') => req<{ok:boolean;updated:number;status:string}>(`/games/${id}/transfers/bulk-status`,{
-      method:'POST',body:JSON.stringify({ids,status}),
+    bulkTransferStatus: (id:string,ids:string[],status:'owed'|'paid',reason?:string) => req<{ok:boolean;updated:number;status:string}>(`/games/${id}/transfers/bulk-status`,{
+      method:'POST',body:JSON.stringify({ids,status,reason}),
     }),
     unsettle: (id:string) => req<{ok:boolean;message:string}>(`/games/${id}/unsettle`,{method:'POST'}),
     cancel:   (id:string) => req<{ok:boolean;message:string}>(`/games/${id}/cancel`,{method:'POST'}),
