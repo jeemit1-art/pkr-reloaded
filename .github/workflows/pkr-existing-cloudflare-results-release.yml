@@ -1,0 +1,99 @@
+name: PKR protected existing Cloudflare application update
+on:
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211, main]
+    paths: ['frontend/scripts/publish-existing-cloudflare-results.py', '.github/workflows/pkr-existing-cloudflare-results-release.yml']
+  push:
+    branches: [release/pkr-store-beta-preflight-20261211, main]
+    paths: ['frontend/scripts/publish-existing-cloudflare-results.py', '.github/workflows/pkr-existing-cloudflare-results-release.yml']
+permissions:
+  contents: read
+jobs:
+  verify-controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: python3 frontend/scripts/publish-existing-cloudflare-results.py self-test
+      - run: python3 -m py_compile frontend/scripts/publish-existing-cloudflare-results.py
+      - name: Exercise the actual release dependency preparation before approval
+        run: |
+          python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-staging
+          python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-production
+  publish-staging:
+    needs: verify-controls
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: pkr-offline-staging
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-offline-staging-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install the verified pinned toolchain without credentials
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-staging --install
+      - name: Publish exact existing isolated staging pair
+        env:
+          CI: 'true'
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+          PKR_STAGE_ENABLED: ${{ vars.PKR_STAGE_FRONTEND_RELEASE_ENABLED }}
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py staging --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.code-only-tools/node_modules/.bin/cf"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-existing-staging-release-evidence
+          path: ${{ runner.temp }}/pkr-code-only-evidence.json
+          if-no-files-found: ignore
+  publish-production:
+    needs: verify-controls
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: pkr-production
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-cloudflare-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install the verified pinned toolchain without credentials
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-production --install
+      - name: Publish existing production pair after protected staging acceptance
+        env:
+          CI: 'true'
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+          PKR_MIGRATION_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py production --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.code-only-tools/node_modules/.bin/cf"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-existing-production-release-evidence
+          path: ${{ runner.temp }}/pkr-code-only-evidence.json
+          if-no-files-found: ignore
