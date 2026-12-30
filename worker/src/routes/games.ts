@@ -69,7 +69,7 @@ games.get('/events/:eventId/games', authMiddleware, async (c) => {
   q+=' ORDER BY g.scheduled_at DESC';
   const rows = await c.env.DB.prepare(q).bind(...b).all<any>();
   const unused=rows.results.some(g=>g.status==='settled')?await reportingUnusedSeats(c.env.DB,eventId):new Map<string,string[]>();
-  const reported=rows.results.map(g=>({...clientSafeGame(g),...reportingFields(unused.get(g.id))}));
+  const reported=rows.results.map(g=>({...clientSafeGame(g),id:String(g.id),...reportingFields(unused.get(g.id))}));
   if(c.env.PKR_HISTORICAL_IMPORT_V1==='1'){
     const imports=await c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE event_id=?').bind(eventId).all<{game_id:string}>();
     const ids=new Set(imports.results.map(r=>r.game_id));

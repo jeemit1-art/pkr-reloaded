@@ -10,9 +10,12 @@ function Head({title,sub,action}:{title:string;sub?:string;action?:ReactNode}){r
 function Metric({label,value,sub,run}:{label:string;value:ReactNode;sub:string;run?:()=>void}){const body=<><span className="metric-label">{label}</span><span className="value">{value}</span><small>{sub}</small></>;return run?<button className="metric" onClick={run}>{body}</button>:<div className="metric">{body}</div>}
 function Tabs({label,values,current,change}:{label:string;values:string[];current:string;change:(v:string)=>void}){return <nav className="tabs" role="tablist" aria-label={label}>{values.map(t=><button key={t} role="tab" aria-selected={current===t} onClick={()=>change(t)}>{t}</button>)}</nav>}
 function useSavedReport(roomId:string,memberId:string){
- const [report,setReport]=useState<Report|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
- useEffect(()=>{let active=true;const controller=new AbortController();setReport(null);setError('');setLoading(true);void loadReport(roomId,memberId,controller.signal).then(v=>{if(active)setReport(v)}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Saved reporting records unavailable.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false;controller.abort()}},[roomId,memberId,retry]);
- return {report,error,loading,refresh:()=>setRetry(n=>n+1)};
+ const [retry,setRetry]=useState(0),[loaded,setLoaded]=useState<{key:string;report:Report|null;error:string}|null>(null);
+ const key=JSON.stringify([roomId,memberId,retry]);
+ // Never briefly display stale financial results after a scope change or refresh.
+ useEffect(()=>{let active=true;const controller=new AbortController();void loadReport(roomId,memberId,controller.signal).then(report=>{if(active)setLoaded({key,report,error:''})}).catch(e=>{if(active)setLoaded({key,report:null,error:e instanceof Error?e.message:'Saved reporting records unavailable.'})});return()=>{active=false;controller.abort()}},[roomId,memberId,key]);
+ const current=loaded?.key===key?loaded:null;
+ return {report:current?.report??null,error:current?.error??'',loading:current===null,refresh:()=>setRetry(n=>n+1)};
 }
 type State=ReturnType<typeof useSavedReport>;
 function Status({state}:{state:State}){return state.loading?<p role="status" className="muted">Checking saved game results and player identities…</p>:state.error||state.report&&!state.report.reconciled?<section className="panel" role="alert"><h3>Results need review</h3><p className="notice">{state.error||state.report!.warnings.join(' ')} Financial totals, rankings and performance charts are withheld until the saved records reconcile.</p><button className="btn" onClick={state.refresh}>Refresh saved results</button></section>:null}

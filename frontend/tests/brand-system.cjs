@@ -33,8 +33,9 @@ assert(layout.includes("'/brand/pkr-powerplay-icon-v3.svg'"),'Browser icon must 
 const manifest=JSON.parse(read('public/manifest.json'));
 assert.equal(manifest.name,'PKR — Your Private Game Club');
 assert.equal(manifest.theme_color,'#0B0D14');assert.equal(manifest.background_color,'#0B0D14');assert.equal(manifest.id,'/dashboard','Existing installed application identity must not change');
-assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-icon-v3-512.png'));
-assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-maskable-v3-512.png'&&x.purpose==='maskable'));
+assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-icon-v3-r2-512.png'));
+assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-maskable-v3-r2-512.png'&&x.purpose==='maskable'));
+for(const [kind,size] of [['icon',192],['icon',180],['icon',512],['maskable',512]])assert(fs.readFileSync(path.join(root,`public/brand/pkr-powerplay-${kind}-v3-r2-${size}.png`)).equals(fs.readFileSync(path.join(root,`public/brand/pkr-powerplay-${kind}-v3-${size}.png`))),'Versioned icon must use exactly the approved PNG bytes');
 assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-icon-v3-512.png')).size>1000);
 assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-maskable-v3-512.png')).size>1000);
 assert(read('src/app/opengraph-image.tsx').includes('pkr-night-cover.svg'),'Social image must follow the approved brand');
