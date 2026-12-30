@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protected in-place code-only release of the verified notification readiness batch.
+"""Protected in-place code-only release of the verified notification banner and self-test repair.
 Reuse the exact restored candidate packages. Never run migrations, edit DNS,
 change billing, write D1 records, or replace any credential. Keep the migration
 workflow disabled. A failed check stops; no automatic data restore or retry.
@@ -28,25 +28,25 @@ f=p.load("final_parity",HERE/"update-branded-stage-final-parity.py")
 r=p.load("production_backup",ROOT/"worker/scripts/deploy-settlement-v2-production.py")
 FILES={"frontend/scripts/publish-existing-cloudflare-results.py",".github/workflows/pkr-existing-cloudflare-results-release.yml"}
 WORKFLOW=".github/workflows/pkr-existing-cloudflare-results-release.yml"
-STAGE_SOURCE="c72cb92cde017465ea6e6db78d83b94951a6584e"
-STAGE_TREE="b4cab599572f7019c520b2c7b102dab7d338fda4"
-PROD_PARENT="20c4e82a464cd2935c801c10afb8b317531152bc"
+STAGE_SOURCE="fa2dbe472d9b1a46c0c778f04113b38f910ea8ff"
+STAGE_TREE="d75ce08d5e9fc56091189222b370ea1dad8ffe8a"
+PROD_PARENT="87cc2a3eff0ab9eb7a098a6401bd2d59592adb41"
 # Production identity is determined only from the reviewed protected merge.
 # All application blobs must exactly equal the verified staging source.
 PROD_SOURCE=PROD_PARENT
 PROD_TREE=""
-APP_FILES=set([".github/workflows/pkr-notification-readiness.yml","frontend-clean/app/device-alert-state.ts","frontend-clean/app/device-alerts.tsx","frontend-clean/app/notification-centre.tsx","frontend-clean/app/workspace.tsx","frontend-clean/tests/device-alert-state.cjs","frontend-clean/tests/ownership.cjs","native/App.tsx","native/src/api.ts"])
-STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52740789520"}
+APP_FILES=set([".github/workflows/pkr-notification-readiness.yml","frontend-clean/app/device-alert-state.ts","frontend-clean/app/device-alerts.tsx","frontend-clean/app/workspace.tsx","frontend-clean/tests/device-alert-state.cjs","native/App.tsx","worker/src/routes/events.ts","worker/src/routes/push-self-test.test.ts"])
+STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52744961131"}
 STAGE_ZIP=""
 PROD_BUILD={}
-OLD_STAGE="f73821587fb294501c4f8b43c2ce01a27625628a"
-OLD_PROD="20c4e82a464cd2935c801c10afb8b317531152bc"
+OLD_STAGE="c72cb92cde017465ea6e6db78d83b94951a6584e"
+OLD_PROD="87cc2a3eff0ab9eb7a098a6401bd2d59592adb41"
 NAMES={"staging":(m.API,m.TARGET),"production":(p.API,p.TARGET)}
 BASELINES={
- m.API:{"deploymentId":"03a8cbea-73c1-46bf-a93f-e40328be686e","versionId":"52fb420c-d8ba-41c4-bde3-7c0a83646453"},
- m.TARGET:{"deploymentId":"5adba950-f8d4-4d84-84e0-b263318b0fa8","versionId":"9517fa35-e2ea-400f-8eb2-d5ae0f280044"},
- p.API:{"deploymentId":"508bb8c2-54f7-468a-9d98-f8a8425eb48a","versionId":"94f84282-bde2-4215-adee-961fdf7ac967"},
- p.TARGET:{"deploymentId":"2ba17818-6316-4ac4-8d5f-636498eb8548","versionId":"0b2242aa-2a91-46e7-83b9-c3a288f29de2"},
+ m.API:{"deploymentId":"6f057ea0-d4ac-4f19-9246-25da2d3fb1b5","versionId":"4c82c094-e5de-4b37-b882-18260e537667"},
+ m.TARGET:{"deploymentId":"9b6d102b-0aa5-4028-8fd9-7d1775db2cfe","versionId":"cca8cf0a-eb16-4a8c-b0f6-ae93c153843a"},
+ p.API:{"deploymentId":"ec343986-296b-4605-96bd-c4748d30fd20","versionId":"bd5e4f32-e222-48f0-a4e1-ce377191c8d6"},
+ p.TARGET:{"deploymentId":"b7e7643b-c545-4990-9c62-999331a6f336","versionId":"9c1f3ddc-422e-4fc1-a461-3f07026d72ed"},
 }
 DOMAINS={
  "api-staging.mypkr.app":{"id":"d29b73eb9b213b54d88909b7a525dff3e95d444d","service":m.API,"zone_id":m.ZONE},
@@ -55,7 +55,7 @@ DOMAINS={
 }
 DB={"staging":"03577857-fc94-49ed-bd1b-5cd658aa0978","production":"e21a4823-ef28-496a-9f49-fa3e04dc73bf"}
 KV={"staging":"9e86adbcfb5d4817a32dfd4482d3dbf9","production":"35132989116243c6b9a79f7a8151e328"}
-RUNTIME_DIFF=set() # No Worker application, migration, dependency or configuration changes.
+RUNTIME_DIFF=set(["worker/src/routes/events.ts","worker/src/routes/push-self-test.test.ts"]) # Exact self-test route and regression only.
 def checked(label,fn,*args,**kwargs):
     print("PKR_CODE_ONLY "+label+" START",flush=True)
     try: result=fn(*args,**kwargs)
@@ -282,8 +282,8 @@ def private_snapshot(folder):
         return snap,schema
     finally:db.close()
 def verify_source_ci(mode,token,wait=False):
-    exact_run(52740493913,"f66a899049d5a10f7d2fc7cf59c28a92a27d3063","fix/pkr-notification-readiness-20261230",token,wait,".github/workflows/pkr-notification-readiness.yml")
-    for run in (52740789520,52740789546,52740789578,52740789513):
+    exact_run(52744745212,"3064c30560175b33db90995f17a88dad51f261f8","fix/pkr-notification-banner-delivery-20261230",token,wait,".github/workflows/pkr-notification-readiness.yml")
+    for run in (52744961131,52744961082,52744961008,52744961089):
         exact_run(run,STAGE_SOURCE,pub.BRANCH,token,wait)
     resolve_build(mode,token,wait)
 def publish(mode,head,token,project,output,cli,evidence):
@@ -451,8 +451,8 @@ def self_test():
             except Exception:pass
             else:raise AssertionError("Unexpected application scope accepted")
     require(DB["staging"]!=DB["production"] and KV["staging"]!=KV["production"],"Unsafe data isolation")
-    require(len(APP_FILES)==9 and not APP_FILES&FILES,"Unexpected notification scope")
-    print("PASS exact notification-only scope, source and staging isolation guards")
+    require(len(APP_FILES)==8 and not APP_FILES&FILES,"Unexpected notification scope")
+    print("PASS exact notification self-test and banner scope, source and staging isolation guards")
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production","prepare-staging","prepare-production","await-staging","await-production"));parser.add_argument("--cli",type=Path);parser.add_argument("--install",action="store_true");a=parser.parse_args()
     if a.mode=="self-test":self_test();return
