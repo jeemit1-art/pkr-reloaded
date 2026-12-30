@@ -3,7 +3,7 @@ const ts=require('typescript'),assert=require('node:assert/strict'),fs=require('
 const src=fs.readFileSync(path.join(__dirname,'../app/device-alert-state.ts'),'utf8');
 const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
 const compiled={};vm.runInNewContext(code,{exports:compiled});
-const {classifyDevice,alertCopy}=compiled;
+const {classifyDevice,showDeviceAlert,alertCopy}=compiled;
 const ready={permission:'granted',installed:true,ios:false,secure:true,worker:true,subscription:true,registered:true};
 assert.equal(classifyDevice(ready),'enabled');
 for(const [facts,want] of [
@@ -14,10 +14,17 @@ for(const [facts,want] of [
  [{ios:true,installed:true},'enabled'],
 ])assert.equal(classifyDevice({...ready,...facts}),want);
 assert(alertCopy.enabled.detail.includes('Test delivery separately'));
+for(const status of ['checking','enabled','off','blocked','install','unsupported','unavailable','unknown']){
+ assert.equal(showDeviceAlert(status,true,false),true,'Account always includes device controls');
+ assert.equal(showDeviceAlert(status,false,true),false,'Dismissed reminder stays hidden until next entry');
+ assert.equal(showDeviceAlert(status,false,false),!['checking','enabled'].includes(status),'No permanent banner on a registered Home');
+}
 const ui=fs.readFileSync(path.join(__dirname,'../app/device-alerts.tsx'),'utf8');
 assert(ui.includes('visibilitychange')&&ui.includes('pageshow')&&ui.includes('setDismissed(false)'));
 assert(ui.includes("if(kind==='enable'&&currentPermission()==='default')"));
 assert(ui.includes("if(lock.current||!productionWorkspace)return"));
 assert(ui.includes('await verifyAccess(roomId,memberId)')&&ui.includes('await api.events.testPush(roomId,sub.endpoint)'));
 assert(!ui.includes('serviceWorker.register('));
+assert(ui.includes('if(!showDeviceAlert(status,account,dismissed))return null'));
+assert(ui.includes('account&&testResult')&&ui.includes("if(kind==='test')setTestResult"));
 console.log('PASS permission, installation, server-registration, opt-in, read-only entry reminder and delivery-status boundaries');

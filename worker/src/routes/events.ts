@@ -381,9 +381,20 @@ events.post('/:id/test-push', authMiddleware, async(c)=>{
     return c.json({error:'A valid registered device is required'},400);
   const userId=c.get('userId');
   const rateKey='push-self-test:'+eventId+':'+userId;
-  if(await c.env.KV.get(rateKey))
-    return c.json({error:'Please wait at least 45 seconds before testing again.'},429);
-  await c.env.KV.put(rateKey,'1',{expirationTtl:45});
+  // Workers KV requires a minimum expirationTtl of 60 seconds. The former
+  // 45-second value caused a service-boundary error before any push was sent.
+  const testCooldownSeconds=60;
+  c.header('Cache-Control','private, no-store');
+  try{
+    if(await c.env.KV.get(rateKey)){
+      c.header('Retry-After',String(testCooldownSeconds));
+      return c.json({error:'Please wait at least 60 seconds before testing again.'},429);
+    }
+    await c.env.KV.put(rateKey,'1',{expirationTtl:testCooldownSeconds});
+  }catch{
+    console.warn('PKR notification self-test rate limit unavailable');
+    return c.json({error:'Notification test is temporarily unavailable. Your registration has not been changed. Please try again shortly.'},503);
+  }
   const accepted=await sendPushTestToDevice(c.env,eventId,userId,endpoint);
   c.header('Cache-Control','private, no-store');
   return c.json({accepted,meaning:'push_service_accepted_not_device_received',

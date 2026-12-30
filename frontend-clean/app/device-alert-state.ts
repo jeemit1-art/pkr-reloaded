@@ -10,6 +10,11 @@ export function classifyDevice(f:DeviceFacts):AlertState{
  if(f.registered===null)return 'unknown';
  return f.registered?'enabled':'off';
 }
+// Once permission and server registration are confirmed, keep the full
+// status/test controls in Account, not a permanent banner on Home.
+export function showDeviceAlert(status:AlertState,account:boolean,dismissed:boolean){
+ return account||(!dismissed&&status!=='checking'&&status!=='enabled');
+}
 export const alertCopy:Record<AlertState,{title:string;detail:string}>={
  checking:{title:'Checking notifications',detail:'Checking this device and the selected club.'},
  enabled:{title:'Notifications enabled',detail:'Permission granted and this device is registered for club alerts. Test delivery separately.'},
