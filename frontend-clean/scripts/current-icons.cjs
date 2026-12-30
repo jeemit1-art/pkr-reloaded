@@ -4,10 +4,10 @@
 const fs=require('node:fs'),path=require('node:path'),sharp=require('sharp'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),brand=path.resolve(root,'../frontend/public/brand'),dest=path.join(root,'public');
 const jobs=[
- ['pkr-powerplay-icon-v3.svg',192,['pkr-icon-192.png','pkr-icon-v3-r2-192.png']],
- ['pkr-powerplay-icon-v3.svg',512,['pkr-icon-512.png','pkr-icon-v3-r2-512.png']],
- ['pkr-powerplay-icon-v3.svg',180,['pkr-apple-touch.png','pkr-apple-touch-v3-r2.png']],
- ['pkr-powerplay-maskable-v3.svg',512,['pkr-maskable-v3-r2-512.png']],
+ ['pkr-wordmark-icon-v4.svg',192,['pkr-icon-192.png','pkr-icon-v3-r2-192.png','pkr-icon-v4-192.png']],
+ ['pkr-wordmark-icon-v4.svg',512,['pkr-icon-512.png','pkr-icon-v3-r2-512.png','pkr-icon-v4-512.png']],
+ ['pkr-wordmark-icon-v4.svg',180,['pkr-apple-touch.png','pkr-apple-touch-v3-r2.png','pkr-apple-touch-v4.png']],
+ ['pkr-wordmark-maskable-v4.svg',512,['pkr-maskable-v3-r2-512.png','pkr-maskable-v4-512.png']],
 ];
 (async()=>{
  for(const [master,size,files] of jobs){

@@ -1,7 +1,7 @@
 name: PKR results and club archive verification (no deployment)
 on:
   push:
-    branches: [fix/reporting-historical-result-coverage-20261230, fix/pkr-results-unused-seat-all-time-20261230]
+    branches: [fix/reporting-historical-result-coverage-20261230, fix/pkr-results-unused-seat-all-time-20261230, fix/pkr-exact-owner-wordmark-icons-20261230]
   workflow_dispatch:
 permissions:
   contents: read
