@@ -232,7 +232,7 @@ payments.post('/games/:id/transfers/:tid/respond',authMiddleware,async(c)=>{
     return c.json({error:'Choose sent, received or not_received'},400);
   const tid=requiredRouteParam(c.req.param('tid'));
   const transfer=await c.env.DB.prepare(
-    'SELECT t.*'+paymentRevisionSelect(c.env)+' FROM settlement_transfers t WHERE id=? AND game_id=?'
+    paymentHistoryEnabled(c.env)?'SELECT t.*'+paymentRevisionSelect(c.env)+' FROM settlement_transfers t WHERE id=? AND game_id=?':'SELECT * FROM settlement_transfers WHERE id=? AND game_id=?'
   ).bind(tid,game.id).first<PayTransfer>();
   if(!transfer)return c.json({error:'Transfer not found'},404);
   if(transfer.status==='legacy')return c.json({error:'Historical transfers require separate reconciliation'},409);

@@ -2,7 +2,7 @@ import {policyInput,deadlineAt,seriesCount} from '../game-planning-policy';
 import {tournamentEntriesEvidence} from '../tournament-hand-evidence';
 import {reopenGuard,receiptsSQL,matchReceipts,type PaidRecord} from '../reopen-cash';
 import {financialBatch,financialWrite} from '../financial-audit';
-import {paymentRevisionSelect} from '../payment-history';
+import {paymentHistoryEnabled,paymentRevisionSelect} from '../payment-history';
 import {reviewedOfflineSeat,offlineSeatSQL,offlineSeatBindings} from '../offline-cash';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
@@ -250,7 +250,7 @@ games.get('/games/:id', authMiddleware, async (c) => {
   const event   = await c.env.DB.prepare('SELECT name, buy_in FROM events WHERE id=?').bind(game.event_id).first<any>();
   // If settled, attach transfers too
   const transfers = game.status==='settled'
-    ? (await c.env.DB.prepare('SELECT t.*'+(await requireEventRole(c as any,game.event_id,'member')?paymentRevisionSelect(c.env):'')+' FROM settlement_transfers t WHERE game_id=?').bind(gameId).all()).results
+    ? (await c.env.DB.prepare(paymentHistoryEnabled(c.env)&&await requireEventRole(c as any,game.event_id,'member')?'SELECT t.*,t.from_user AS "from",t.to_user AS "to"'+paymentRevisionSelect(c.env)+' FROM settlement_transfers t WHERE game_id=?':'SELECT * FROM settlement_transfers WHERE game_id=?').bind(gameId).all()).results
     : [];
   const historical=c.env.PKR_HISTORICAL_IMPORT_V1==='1'?await c.env.DB.prepare('SELECT local_date,imported_at FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first<{local_date:string;imported_at:number}>():null;
   const eliminated=game.format==='tournament'?(await c.env.DB.prepare('SELECT p.user_id FROM game_players p JOIN tournament_eliminations e ON e.game_id=p.game_id AND e.player_name=p.display_name WHERE p.game_id=? ORDER BY p.user_id').bind(gameId).all<{user_id:string}>()).results.map(p=>p.user_id):[];
@@ -424,7 +424,7 @@ games.get('/games/results/:token', optionalAuth, async (c) => {
   if(c.env.PKR_PHONE_MEMBERS_V1==='1'&&!await requireEventRole(c as any,game.event_id,'member'))return c.json({error:'Group membership required'},403);
   const event     = await c.env.DB.prepare('SELECT name FROM events WHERE id=?').bind(game.event_id).first<{name:string}>();
   const players   = await c.env.DB.prepare('SELECT user_id,display_name,seat_number,buy_ins,buy_in_total,cashout,net,settled_at FROM game_players WHERE game_id=? ORDER BY net DESC NULLS LAST').bind(game.id).all();
-  const transfers = await c.env.DB.prepare('SELECT t.*'+(game.status==='settled'&&await requireEventRole(c as any,game.event_id,'member')?paymentRevisionSelect(c.env):'')+' FROM settlement_transfers t WHERE game_id=?').bind(game.id).all();
+  const transfers = await c.env.DB.prepare(game.status==='settled'&&paymentHistoryEnabled(c.env)&&await requireEventRole(c as any,game.event_id,'member')?'SELECT t.*,t.from_user AS "from",t.to_user AS "to"'+paymentRevisionSelect(c.env)+' FROM settlement_transfers t WHERE game_id=?':'SELECT * FROM settlement_transfers WHERE game_id=?').bind(game.id).all();
   return c.json({ game, event, players:players.results, transfers:transfers.results });
 });
 
