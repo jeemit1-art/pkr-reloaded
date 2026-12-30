@@ -166,6 +166,12 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
     const failure=await res.json().catch(()=>null);
     throw new PushTestRetryError(failure?.retry_after_seconds??res.headers.get('Retry-After'));
   }
+  // Only an explicit self-test refusal is evidence of non-acceptance. Other
+  // transport, authentication and rate-limit errors retain their original semantics.
+  if(res.status===503&&opts?.method==='POST'&&/^\/events\/[^/]+\/test-push$/.test(path)){
+    const refusal=await res.clone().json().catch(()=>null);
+    if(refusal?.accepted===false&&refusal.meaning==='push_service_accepted_not_device_received')return refusal as T;
+  }
   if (!res.ok) { const e = await res.json().catch(()=>null); throw new Error(typeof e?.error==='string'&&e.error?e.error:`HTTP ${res.status}`); }
   const result = await res.json();
   // Foreground financial confirmations are based on a successful server write.

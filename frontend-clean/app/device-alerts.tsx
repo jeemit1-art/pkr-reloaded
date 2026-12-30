@@ -4,6 +4,8 @@ import {api,getToken} from '@domain/api';
 import {subscribePush,unsubscribePush} from '@domain/push';
 import {usePushTestRetry} from '@domain/use-push-test-retry';
 import {pushTestButtonLabel} from '@domain/push-test-retry';
+import {useWebDelivery,recordedWebTest} from '@domain/use-web-delivery';
+import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@domain/device-delivery';
 import {verifyAccess} from './verified-actions';
 import {productionWorkspace} from './review-scope';
 import {classifyDevice,showDeviceAlert,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
@@ -34,6 +36,7 @@ async function readDevice(roomId:string):Promise<AlertState>{
  * No permission prompt, registration, test send or opt-in occurs on mount. */
 export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:string;account:boolean}){
  const retrySeconds=usePushTestRetry(roomId);
+ const delivery=useWebDelivery(roomId,memberId,account&&productionWorkspace);
  const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
  const active=useRef(false),sequence=useRef(0),lock=useRef(false),lastVisible=useRef(true);
  const settings='/account?room='+encodeURIComponent(roomId)+'#settings-notifications';
@@ -85,12 +88,12 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
      if(after==='enabled'||after==='unknown')throw Error('Opt-out could not be verified.');
      setNotice('Notifications disabled for this club on this device. Your saved inbox remains available.');
     }else{
-     const ack=await api.events.testPush(roomId,sub.endpoint);unchanged();
+     const ack=await recordedWebTest(roomId,memberId);unchanged();
      setTestResult({ok:ack.accepted===true,message:ack.accepted===true?'Push provider accepted the test. Check your device notification centre; receipt is not confirmed.':'The push service rejected the test. Check registration and retry.'});
     }
    }
   }catch(e){if(active.current){const message=e instanceof Error?e.message:'Notification action not verified.';if(kind==='test')setTestResult({ok:false,message:'Test not sent or not confirmed: '+message});else{setNotice(message);setStatus('unknown')}}}
-  finally{lock.current=false;if(active.current){setBusy(false);void refresh()}}
+  finally{lock.current=false;if(active.current){setBusy(false);void refresh();void delivery.recheck()}}
  }
  // Staging never enrols or sends real pushes. The isolated review workspace
  // retains its own existing test enrollment controls.
@@ -110,6 +113,6 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
   </div>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {account&&testResult&&<p role={testResult.ok?'status':'alert'} className="notice">{testResult.message}</p>}
-  {account&&<p className="muted">Status is for this device and selected club only. Saved alerts are separate from device delivery.</p>}
+  {account&&<><p>Device permission: {permissionLabel(delivery.facts.permission)}</p><p>Club registration: {delivery.checking?'Checking…':registrationLabel(delivery.facts.registered)}</p><p>{evidenceLabel(delivery.facts.evidence)}</p>{delivery.facts.evidence?.outcome==='accepted'&&!delivery.facts.evidence.receivedAt&&<button className="btn" disabled={busy||delivery.checking||delivery.facts.registered!==true} onClick={()=>void delivery.confirm().then(()=>setNotice('Receipt confirmed on this device.')).catch(e=>setNotice(e instanceof Error?e.message:'Receipt could not be saved.'))}>I received the test</button>}<p className="muted">{setupHelp(delivery.facts.platform,delivery.facts.installed,delivery.facts.permission)}</p><button className="btn" disabled={busy||delivery.checking} onClick={()=>{void refresh();void delivery.recheck()}}>Recheck notification status</button><p className="muted">Status is for this device and selected club only. Saved alerts are separate from device delivery.</p></>}
  </section>
 }

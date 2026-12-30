@@ -217,6 +217,10 @@ async function raw<T>(
     response=await request(newJwt);
   }
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
+  if(response.status===503&&method==='POST'&&/^\/events\/[^/]+\/native-test-push$/.test(path)){
+    const refusal=await response.clone().json().catch(()=>null);
+    if(refusal?.accepted===false&&refusal.meaning==='expo_queue_accepted_not_device_delivered')return refusal as T;
+  }
   if(!response.ok){
     const error=await responseError(response);
     if(token&&isAuthenticationRejection(response.status,error)){

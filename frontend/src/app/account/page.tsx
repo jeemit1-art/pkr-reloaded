@@ -6,7 +6,9 @@ import {loadPlayerProfile,loadProfilePayments,paymentTotals,profileTotals} from 
 import type {RoomPlayerProfile,RoomPlayerProfileInput} from '@/lib/api';
 import {useRouter} from 'next/navigation';
 import {api,clearToken,getToken,fmt,fmtSign,type Event,type User} from '@/lib/api';
-import {canUsePush,ensurePushForRoom,isPushSubscribedToEvent,isPWAInstalled,subscribePush,unsubscribePush,sendRealTestNotification} from '@/lib/push';
+import {canUsePush,subscribePush,unsubscribePush,isIOS,isPWAInstalled} from '@/lib/push';
+import {useWebDelivery,recordedWebTest,readWebDelivery} from '@/lib/use-web-delivery';
+import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@/lib/device-delivery';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
 import NotificationStyleTester from '@/components/NotificationStyleTester';
 import {usePushTestRetry} from '@/lib/use-push-test-retry';
@@ -53,14 +55,13 @@ export default function AccountSettings(){
  const [rooms,setRooms]=useState<Event[]>([]);
  const [selected,setSelected]=useState('');
  const retrySeconds=usePushTestRetry(selected);
- const [subscribed,setSubscribed]=useState<boolean|null>(null);
+ const delivery=useWebDelivery(selected,user?.id,area==='notifications'&&!!user);
+ const subscribed=delivery.facts.registered;
  const [registrations,setRegistrations]=useState<Registration[]|null>(null);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
  const [pushTestResult,setPushTestResult]=useState('');
- const [installed,setInstalled]=useState<boolean|null>(null);
- const [permission,setPermission]=useState('unknown');
  const [displayDetails,setDisplayDetails]=useState('');
  const [displayNotice,setDisplayNotice]=useState('');
  const [hashReady,setHashReady]=useState(false);
@@ -120,15 +121,12 @@ export default function AccountSettings(){
    setSelected(list.find(x=>x.id===preferred)?.id||list.find(x=>x.status!=='ended')?.id||list[0]?.id||'');
   }).catch(()=>{if(alive)setNotice('Unable to load account details. Please check your connection.')})
    .finally(()=>{if(alive)setLoading(false)});
-  setInstalled(isPWAInstalled());
-  setPermission('Notification' in window?Notification.permission:'unsupported');
   return()=>{alive=false};
  },[router]);
  useEffect(()=>{
-  setSubscribed(null);setRegistrations(null);
+  setRegistrations(null);
   if(!selected||!hashReady)return;
   let live=true;
-  if(area==='notifications')void isPushSubscribedToEvent(selected).then(value=>{if(live)setSubscribed(value)}).catch(()=>{if(live)setSubscribed(false)});
   if(area==='club'&&['host','cohost'].includes(rooms.find(x=>x.id===selected)?.role||'')){
    api.events.pushRegistrations(selected).then(x=>{if(live)setRegistrations(x.members)}).catch(()=>{});
   }
@@ -162,34 +160,34 @@ export default function AccountSettings(){
   try{
    if(!canUsePush()){setNotice('Push notifications are unavailable in this browser. Use the installation guide for your device.');return}
    if(!('Notification' in window)){setNotice('Notifications are not supported here.');return}
+   if(isIOS()&&!isPWAInstalled()){setNotice('Open PKR from its Home Screen icon before enabling alerts.');return}
+   if(Notification.permission==='denied'){setNotice('Notifications are blocked. Change your phone or browser settings, then recheck.');return}
    const p=Notification.permission==='granted'?'granted':await Notification.requestPermission();
-   setPermission(p);
    if(p!=='granted'){setNotice('Notifications are blocked. Check your phone or browser settings.');return}
    const ok=await subscribePush(selected,user?.id,user?.name);
-   const verified=ok&&await ensurePushForRoom(selected);
-   setSubscribed(verified);
+   const verified=ok&&(await readWebDelivery(selected,user?.id)).registered===true;
    setNotice(verified?'Notifications are registered for this device and poker club.':
      'PKR could not verify your registration. Please try again.');
   }catch(e){setNotice(e instanceof Error?e.message:'Could not enable notifications.')}
-  finally{setBusy(false)}
+  finally{setBusy(false);void delivery.recheck()}
  }
  async function disable(){
   if(!selected||busy)return;setBusy(true);
   try{
    const ok=await unsubscribePush(selected);
-   if(ok){setSubscribed(false);setNotice('Notifications disabled for this club on this device.')}
+   if(ok){setNotice('Notifications disabled for this club on this device. Recheck server registration below.')}
    else setNotice('Unable to disable notifications. Check the current subscription.');
   }catch{setNotice('Unable to change notifications.')}
-  finally{setBusy(false)}
+  finally{setBusy(false);void delivery.recheck()}
  }
  async function test(){
   if(!selected||busy||retrySeconds>0)return;setBusy(true);setPushTestResult('Requesting a real push test…');
   try{
-   const ok=await sendRealTestNotification(selected);
+   const ok=(await recordedWebTest(selected,user?.id)).accepted===true;
    setPushTestResult(ok?'The push service accepted the test request. Check your phone notification centre; delivery is not guaranteed.':
      'The push service did not accept the test. Check this device’s notification settings and PKR registration.');
   }catch{setPushTestResult('Unable to send a real push notification. Please check your connection and try again.')}
-  finally{setBusy(false)}
+  finally{setBusy(false);void delivery.recheck()}
  }
  async function managePlan(){
   if(busy)return;setBusy(true);
@@ -261,7 +259,7 @@ export default function AccountSettings(){
     {area==='notifications'&&<section id="settings-panel-notifications" className="pa-section" aria-label="Notifications">
       <Heading title="Notification preferences" caption="Control your own alerts without mixing them with host reporting."/>
       <Card title="Notification inbox"><Row title="Club alerts" caption="View saved game, result and payment updates."><Button onClick={()=>router.push('/account/notifications')}>Open notifications <PkrGlyph name="chevron-right" size={16}/></Button></Row></Card>
-      <Card title="Device & club alerts" caption="Choose which notifications are delivered to this device."><div className="pa-body">{selectClub()}</div>{selected?<><Row title="Push notifications" caption={(installed?'PKR installed':'Browser')+' · Permission: '+permission+' · '+(subscribed===null?'Checking registration':subscribed?'Registered':'Not registered')}><Button kind={subscribed?'secondary':'primary'} disabled={busy||subscribed===null} onClick={()=>void(subscribed?disable():enable())}>{subscribed?'Disable for this club':'Enable notifications'}</Button></Row><Row title="Phone setup" caption="Device sound, Focus and delivery are controlled by your operating system."><Link href={'/install?group='+encodeURIComponent(selected)}>Setup guide</Link></Row></>:<div className="pa-body"><p>No club connected.</p></div>}</Card>
+      <Card title="Device & club alerts" caption="Choose which notifications are delivered to this device."><div className="pa-body">{selectClub()}</div>{selected?<><Row title="Push notifications" caption={'Permission: '+permissionLabel(delivery.facts.permission)+' · '+(delivery.checking?'Checking…':registrationLabel(subscribed))}><Button kind={subscribed?'secondary':'primary'} disabled={busy||delivery.checking||subscribed===null||delivery.facts.permission==='denied'||delivery.facts.permission==='unsupported'} onClick={()=>void(subscribed?disable():enable())}>{subscribed?'Disable for this club':'Enable notifications'}</Button></Row><Row title="Last delivery test" caption={evidenceLabel(delivery.facts.evidence)}>{delivery.facts.evidence?.outcome==='accepted'&&!delivery.facts.evidence.receivedAt&&<Button disabled={busy||delivery.checking||subscribed!==true} onClick={()=>void delivery.confirm().then(()=>setNotice('Receipt confirmed on this device.')).catch(e=>setNotice(e instanceof Error?e.message:'Receipt could not be saved.'))}>I received the test</Button>}</Row><Row title="Check device status" caption={setupHelp(delivery.facts.platform,delivery.facts.installed,delivery.facts.permission)}><Button disabled={busy||delivery.checking} onClick={()=>void delivery.recheck()}>Recheck</Button></Row><Row title="Phone setup" caption="Device sound, Focus and delivery are controlled by your operating system."><Link href={'/install?group='+encodeURIComponent(selected)}>Setup guide</Link></Row></>:<div className="pa-body"><p>No club connected.</p></div>}</Card>
       {selected&&<Card title="Alert categories & quiet hours" caption="Updates remain available in your PKR inbox."><div className="pa-body"><NotificationCategorySettings key={scope} eventId={selected} canManage={canManage}/></div></Card>}
       <Card title="Sounds & accessibility"><div className="pa-body"><ForegroundSoundToggle/><p>In-app sounds work while PKR is open. Background alerts follow your phone's settings; PKR cannot override Silent mode.</p></div></Card>
       <details className="pa-card pa-details pkr-settings-advanced"><summary>Advanced notification appearance &amp; test delivery</summary><div className="pa-body"><NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} retrySeconds={retrySeconds} realStatus={pushTestResult} onSendReal={test}/></div></details>

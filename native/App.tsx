@@ -22,6 +22,8 @@ import {NativeMemberGameHub} from './src/NativeGameHub';
 import {verifyGames,savedDate,upcomingGames} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
+import {permissionLabel,registrationLabel,evidenceLabel,setupHelp,type Permission,type DeliveryEvidence} from './src/device-delivery';
+import {readNativeEvidence,recordNativeEvidence,confirmNativeEvidence} from './src/native-delivery';
 import {resolveNotification,nativeNotificationDestination,deferNativeAlert,unavailableAlert,type AlertInput} from './src/notification-link';
 import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
@@ -116,7 +118,7 @@ function Workspace(){
  const [roomError,setRoomError]=useState(''),[inviteName,setInviteName]=useState(''),[invitePhone,setInvitePhone]=useState('');
  const [pushToken,setPushToken]=useState('');
  type NativeAlertState='checking'|'enabled'|'off'|'blocked'|'unavailable'|'unknown';
- const [deviceAlerts,setDeviceAlerts]=useState<{scope:string;state:NativeAlertState}>({scope:'',state:'checking'});
+ const [deviceAlerts,setDeviceAlerts]=useState<{scope:string;state:NativeAlertState;permission:Permission;registered:boolean|null;evidence:DeliveryEvidence|null}>({scope:'',state:'checking',permission:'unknown',registered:null,evidence:null});
  const [alertCheck,setAlertCheck]=useState(0);
  const [dismissedAlerts,setDismissedAlerts]=useState('');
  const me=account?.person,rooms=account?.rooms||[];
@@ -159,6 +161,9 @@ function Workspace(){
  const sideWidth=originalPresentation?(windowWidth>=1600?238:windowWidth>1100?218:190):layout.sidebar;
  const currentSnapshot=snapshot.key===scope?snapshot:emptySnapshot;
  const alertState=deviceAlerts.scope===scope?deviceAlerts.state:'checking';
+ const alertPermission:Permission=deviceAlerts.scope===scope?deviceAlerts.permission:'unknown';
+ const alertRegistered=deviceAlerts.scope===scope?deviceAlerts.registered:null;
+ const alertEvidence=deviceAlerts.scope===scope?deviceAlerts.evidence:null;
  const alertTitle:Record<NativeAlertState,string>={checking:'Checking notifications',enabled:'Notifications enabled',off:'Notifications not enabled',blocked:'Notifications blocked',unavailable:'Device delivery unavailable',unknown:'Notification status not verified'};
  const requestedGame=selectionScope.current===scope?gameSelection:'';
  const requestedResult=selectionScope.current===scope?resultSelection:'';
@@ -300,20 +305,21 @@ function Workspace(){
  useEffect(()=>{
   if(!scope||!me||!room)return;
   let active=true;const key=scope;
-  const set=(state:NativeAlertState)=>{if(active&&scopeRef.current===key&&!signingOut.current)setDeviceAlerts({scope:key,state})};
+  let permission:Permission='unknown',registered:boolean|null=null,evidence:DeliveryEvidence|null=null;
+  const set=(state:NativeAlertState)=>{if(active&&scopeRef.current===key&&!signingOut.current)setDeviceAlerts({scope:key,state,permission,registered,evidence})};
   const check=async()=>{
+   try{const p=await Notifications.getPermissionsAsync();permission=p.granted?'granted':p.status==='denied'||!p.canAskAgain?'denied':'default'}catch{}
    try{
+    const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);
+    if(token)evidence=await readNativeEvidence(nativeEnvironment,me.id,room.id,token);
     if(nativeEnvironment!=='production'||!PROJECT_ID){set('unavailable');return}
     const health=await nativePushAvailability();
     if(health.features?.native_push!==true){set(health.features?.native_push===false?'unavailable':'unknown');return}
-    const permission=await Notifications.getPermissionsAsync();
-    if(!permission.granted){set(permission.canAskAgain?'off':'blocked');return}
-    const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);
-    if(!token){set('off');return}
     if(!active||scopeRef.current!==key||signingOut.current)return;
-    const saved=await nativePushStatus(room.id,token);
-    set(typeof saved.registered==='boolean'?(saved.registered?'enabled':'off'):'unknown');
-   }catch{set('unknown')}
+    if(!token)registered=false;
+    else{const saved=await nativePushStatus(room.id,token);registered=typeof saved.registered==='boolean'?saved.registered:null;}
+    set(permission==='denied'?'blocked':permission==='unknown'||registered===null?'unknown':permission!=='granted'||!registered?'off':'enabled');
+   }catch{registered=null;set(permission==='denied'?'blocked':'unknown')}
   };void check();return()=>{active=false};
  },[scope,room?.id,me?.id,pushToken,refreshKey,alertCheck]);
  useEffect(()=>{
@@ -387,6 +393,7 @@ function Workspace(){
    requireScope(key);
    if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('pkr-game-updates',{name:'PKR game updates',importance:Notifications.AndroidImportance.HIGH,vibrationPattern:[0,250,100,250,100,250],sound:'pkr_alert.wav'});
    let permission=await Notifications.getPermissionsAsync();
+   if(!permission.granted&&(permission.status==='denied'||!permission.canAskAgain))throw Error('Notifications are blocked. Open phone settings and recheck.');
    if(!permission.granted)permission=await Notifications.requestPermissionsAsync();
    if(!permission.granted)throw Error('Notifications were not allowed. Open your phone settings to enable them.');
    const token=(await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;
@@ -407,8 +414,15 @@ function Workspace(){
  async function testAlert(){
   if(!room||!me)return;const key=scope;
   await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token)throw Error('Enable notifications first.');
-   const result=await testNative(room.id,token);requireScope(key);setMessage(result.accepted?'The push service accepted your test. Check actual delivery and sound on the phone.':'The push service did not accept the test.');
+   if(alertPermission!=='granted'||alertRegistered!==true)throw Error('Verify device permission and club registration first.');
+   try{const result=await testNative(room.id,token);requireScope(key);await recordNativeEvidence(nativeEnvironment,me.id,room.id,token,result);requireScope(key);setMessage(result.accepted?'The push service accepted your test. Check actual delivery on the phone.':'The push service did not accept the test.');}
+   catch(e){requireScope(key);if(!(e instanceof Error&&/wait 60 seconds|429/i.test(e.message)))await recordNativeEvidence(nativeEnvironment,me.id,room.id,token,null);throw e}
+   finally{setAlertCheck(v=>v+1)}
   });
+ }
+ async function confirmAlertReceipt(){
+  if(!room||!me||!alertEvidence||alertRegistered!==true)return;const key=scope,expected=alertEvidence.testedAt;
+  await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token)throw Error('Current device could not be verified.');await confirmNativeEvidence(nativeEnvironment,me.id,room.id,token,expected);requireScope(key);setAlertCheck(v=>v+1);setMessage('You confirmed receipt on this device.');});
  }
  async function signOut(){
   if(actionLock.current||signingOut.current)return;
@@ -422,7 +436,7 @@ function Workspace(){
    await clearOffline().catch(()=>{warning=true});
    if(!await clearSession())warning=true;
    await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
-   scopeRef.current='';setAccount(null);setSelected('');setSnapshot(emptySnapshot);setDraft(emptyDraft);setScreen('home');setPushToken('');
+   scopeRef.current='';setPendingAlert(null);setAlertGame(null);setAccount(null);setSelected('');setSnapshot(emptySnapshot);setDraft(emptyDraft);setScreen('home');setPushToken('');
    setInviteName('');setInvitePhone('');setTransfer('');
    setMessage(warning?'Signed out on this device. Server notification or device-session revocation could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
   }catch(e){setMessage('Sign-out could not be completed: '+errorText(e))}
@@ -609,7 +623,7 @@ function Workspace(){
      {accountView==='notifications'&&<>
       <AccountHeading title="Notifications" caption="Control your own alerts without mixing them with host reporting."/>
       <Panel title="Notification inbox"><AccountRow title="Club alerts" caption="Your saved game, result and payment updates."><Action label="Open inbox" secondary onPress={()=>openAccount('inbox')}/></AccountRow></Panel>
-      {room?<><Panel title="Device & club alerts"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={selected===r.id} disabled={busy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Push notifications" caption="Registration and device permission are separate."><AccountText>{alertTitle[alertState]}</AccountText></AccountRow>{alertState==='enabled'?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:alertState==='off'?<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>:alertState==='blocked'?<Action label="Open phone settings" disabled={busy} onPress={()=>void Linking.openSettings().catch(()=>setMessage('Open your phone settings to allow PKR notifications.'))}/>:<AccountText>{alertState==='unavailable'?'Native push delivery is not configured. Your saved inbox is separate.':'Current registration could not be verified.'}</AccountText>}<Action label="Check notification status" secondary disabled={busy} onPress={()=>setAlertCheck(v=>v+1)}/><AccountText>Push service acceptance is not confirmation of device delivery. Phone settings control background alerts.</AccountText><Action label="Phone setup guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install?group='+encodeURIComponent(room.id)).catch(()=>setMessage('Could not open setup guide.'))}/></Panel>
+      {room?<><Panel title="Device & club alerts"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={r.name} selected={selected===r.id} disabled={busy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Push notifications" caption="Registration and device permission are separate."><AccountText>{alertTitle[alertState]}</AccountText></AccountRow>{alertState==='enabled'?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:alertState==='off'?<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>:alertState==='blocked'?<Action label="Open phone settings" disabled={busy} onPress={()=>void Linking.openSettings().catch(()=>setMessage('Open your phone settings to allow PKR notifications.'))}/>:<AccountText>{alertState==='unavailable'?'Native push delivery is not configured. Your saved inbox is separate.':'Current registration could not be verified.'}</AccountText>}<Action label="Check notification status" secondary disabled={busy} onPress={()=>setAlertCheck(v=>v+1)}/><AccountRow title="Device permission"><AccountText>{permissionLabel(alertPermission)}</AccountText></AccountRow><AccountRow title="Club registration"><AccountText>{registrationLabel(alertRegistered)}</AccountText></AccountRow><AccountRow title="Last delivery test"><AccountText>{evidenceLabel(alertEvidence)}</AccountText></AccountRow>{alertEvidence?.outcome==='accepted'&&!alertEvidence.receivedAt&&<Action label="I received the test" secondary disabled={busy||alertRegistered!==true} onPress={()=>void confirmAlertReceipt()}/>}<AccountText>{setupHelp(Platform.OS==='ios'?'ios':'android',true,alertPermission,true)}</AccountText><AccountText>Push service acceptance is not confirmation of device delivery. Phone settings control background alerts.</AccountText><Action label="Phone setup guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install?group='+encodeURIComponent(room.id)).catch(()=>setMessage('Could not open setup guide.'))}/></Panel>
        <NotificationWorkspace key={'preferences:'+scope} mode="preferences" canManage={canManage} roomId={room.id} refreshKey={refreshKey} onOpen={()=>{}}/>
       </>:<Panel title="Device & club alerts"><AccountText>Join an approved club to see its notification preferences.</AccountText></Panel>}
       <Panel title="Sounds & accessibility"><AccountRow title="In-app sounds" caption="Foreground notifications on this device."><AccountChoice title={sound?'Sounds on':'Sounds off'} selected={sound} disabled={!personalReady} onPress={()=>chooseSound(!sound)}/></AccountRow><AccountText>Background alert sound is controlled by your phone. PKR cannot override Silent mode.</AccountText></Panel>
