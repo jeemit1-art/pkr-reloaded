@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protected in-place code-only release of the exact owner-approved wordmark.
+"""Protected in-place code-only release of the verified notification readiness batch.
 Reuse the exact restored candidate packages. Never run migrations, edit DNS,
 change billing, write D1 records, or replace any credential. Keep the migration
 workflow disabled. A failed check stops; no automatic data restore or retry.
@@ -28,25 +28,25 @@ f=p.load("final_parity",HERE/"update-branded-stage-final-parity.py")
 r=p.load("production_backup",ROOT/"worker/scripts/deploy-settlement-v2-production.py")
 FILES={"frontend/scripts/publish-existing-cloudflare-results.py",".github/workflows/pkr-existing-cloudflare-results-release.yml"}
 WORKFLOW=".github/workflows/pkr-existing-cloudflare-results-release.yml"
-STAGE_SOURCE="f73821587fb294501c4f8b43c2ce01a27625628a"
-STAGE_TREE="2352584938299bcaa60e09426d26831187f771d1"
-PROD_PARENT="eb5035ba78c31d7974d4fd264bc992f4ca205794"
+STAGE_SOURCE="c72cb92cde017465ea6e6db78d83b94951a6584e"
+STAGE_TREE="b4cab599572f7019c520b2c7b102dab7d338fda4"
+PROD_PARENT="20c4e82a464cd2935c801c10afb8b317531152bc"
 # Production identity is determined only from the reviewed protected merge.
 # All application blobs must exactly equal the verified staging source.
 PROD_SOURCE=PROD_PARENT
 PROD_TREE=""
-APP_FILES=set([".github/workflows/results-club-archive-verification.yml","frontend-clean/app/layout.tsx","frontend-clean/production/build.mjs","frontend-clean/production/index.html","frontend-clean/public/pkr-clean-sw.js","frontend-clean/public/pkr-clean.webmanifest","frontend-clean/scripts/current-icons.cjs","frontend-clean/staging/build.mjs","frontend-clean/staging/index.html","frontend-clean/tests/browser-pwa.cjs","frontend-clean/tests/ownership.cjs","frontend/public/brand/pkr-wordmark-icon-v4.svg","frontend/public/brand/pkr-wordmark-maskable-v4.svg","frontend/public/favicon.svg","frontend/public/manifest.json","frontend/scripts/generate-brand-pngs.cjs","frontend/src/app/apple-icon.tsx","frontend/src/app/icon.tsx","frontend/src/app/layout.tsx","frontend/tests/brand-system.cjs","frontend/tests/notification-style.cjs","native/assets/pkr-powerplay.svg"])
-STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52712522765"}
+APP_FILES=set([".github/workflows/pkr-notification-readiness.yml","frontend-clean/app/device-alert-state.ts","frontend-clean/app/device-alerts.tsx","frontend-clean/app/notification-centre.tsx","frontend-clean/app/workspace.tsx","frontend-clean/tests/device-alert-state.cjs","frontend-clean/tests/ownership.cjs","native/App.tsx","native/src/api.ts"])
+STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52740789520"}
 STAGE_ZIP=""
 PROD_BUILD={}
-OLD_STAGE="08a191964dcc880cc0cea5768e6b2b4c3d28997d"
-OLD_PROD="aae688fff8fb8fd85771b501b1843f8362be556f"
+OLD_STAGE="f73821587fb294501c4f8b43c2ce01a27625628a"
+OLD_PROD="20c4e82a464cd2935c801c10afb8b317531152bc"
 NAMES={"staging":(m.API,m.TARGET),"production":(p.API,p.TARGET)}
 BASELINES={
- m.API:{"deploymentId":"1e9a4853-1695-405c-8b2c-6cf7eff730e8","versionId":"d6fac215-7279-40ad-8ebf-b653f090f08f"},
- m.TARGET:{"deploymentId":"7ae04b20-9814-43a6-97bc-01fbb21d6713","versionId":"6f8b5717-fedd-4bc6-899d-55950552256e"},
- p.API:{"deploymentId":"2ebe2d1e-e7be-47be-96fb-6924d6aa0edc","versionId":"b07b42eb-f73e-46fe-a701-826834d585fd"},
- p.TARGET:{"deploymentId":"0920f37a-baa8-4d97-9a14-2c77f36eb8d4","versionId":"295338ad-17ed-4fe2-86db-d070a91f05dd"},
+ m.API:{"deploymentId":"03a8cbea-73c1-46bf-a93f-e40328be686e","versionId":"52fb420c-d8ba-41c4-bde3-7c0a83646453"},
+ m.TARGET:{"deploymentId":"5adba950-f8d4-4d84-84e0-b263318b0fa8","versionId":"9517fa35-e2ea-400f-8eb2-d5ae0f280044"},
+ p.API:{"deploymentId":"508bb8c2-54f7-468a-9d98-f8a8425eb48a","versionId":"94f84282-bde2-4215-adee-961fdf7ac967"},
+ p.TARGET:{"deploymentId":"2ba17818-6316-4ac4-8d5f-636498eb8548","versionId":"0b2242aa-2a91-46e7-83b9-c3a288f29de2"},
 }
 DOMAINS={
  "api-staging.mypkr.app":{"id":"d29b73eb9b213b54d88909b7a525dff3e95d444d","service":m.API,"zone_id":m.ZONE},
@@ -91,7 +91,7 @@ def context(mode,env,check_switch=True):
             and (event.get("repository") or {}).get("id")==pub.REPO_ID,"Stale request")
     if mode=="production":
         require(pub.git("rev-parse",STAGE_SOURCE+"^{tree}")==STAGE_TREE,"Reviewed stage source changed")
-        require(not pub.git("diff","--name-only",STAGE_SOURCE,sha,"--",*sorted(APP_FILES)),"Production artwork or app source differs from reviewed staging")
+        require(not pub.git("diff","--name-only",STAGE_SOURCE,sha,"--",*sorted(APP_FILES)),"Production notification source differs from reviewed staging")
     guard_scope(mode,pub.git("diff","--name-only",source if mode=="staging" else PROD_PARENT,sha).splitlines(),
                 pub.git("diff","--name-only",old,source,"--","worker/src","worker/migrations","worker/package.json","worker/package-lock.json","worker/wrangler.toml","worker/wrangler.staging.toml").splitlines(),
                 parent,pub.git("rev-parse",source+"^{tree}"))
@@ -282,8 +282,8 @@ def private_snapshot(folder):
         return snap,schema
     finally:db.close()
 def verify_source_ci(mode,token,wait=False):
-    exact_run(52711884651,"1cdcd0b56eda35e64afc0e7472645d55315b63ed","fix/pkr-exact-owner-wordmark-icons-20261230",token,wait,".github/workflows/results-club-archive-verification.yml")
-    for run in (52712522765,52712522757,52712522760,52712522798):
+    exact_run(52740493913,"f66a899049d5a10f7d2fc7cf59c28a92a27d3063","fix/pkr-notification-readiness-20261230",token,wait,".github/workflows/pkr-notification-readiness.yml")
+    for run in (52740789520,52740789546,52740789578,52740789513):
         exact_run(run,STAGE_SOURCE,pub.BRANCH,token,wait)
     resolve_build(mode,token,wait)
 def publish(mode,head,token,project,output,cli,evidence):
@@ -451,8 +451,8 @@ def self_test():
             except Exception:pass
             else:raise AssertionError("Unexpected application scope accepted")
     require(DB["staging"]!=DB["production"] and KV["staging"]!=KV["production"],"Unsafe data isolation")
-    require(len(APP_FILES)==22 and not APP_FILES&FILES,"Unexpected branding scope")
-    print("PASS exact branding-only scope, source and staging isolation guards")
+    require(len(APP_FILES)==9 and not APP_FILES&FILES,"Unexpected notification scope")
+    print("PASS exact notification-only scope, source and staging isolation guards")
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production","prepare-staging","prepare-production","await-staging","await-production"));parser.add_argument("--cli",type=Path);parser.add_argument("--install",action="store_true");a=parser.parse_args()
     if a.mode=="self-test":self_test();return
