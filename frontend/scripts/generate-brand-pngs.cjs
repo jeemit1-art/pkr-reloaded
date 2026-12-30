@@ -19,6 +19,11 @@ const jobs=[
  ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-512.png',512,512],
  ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-1024.png',1024,1024],
  ['brand/pkr-powerplay-maskable-v3.svg','brand/pkr-powerplay-maskable-v3-512.png',512,512],
+ // Fresh URLs prompt installed browsers to review the approved logo update.
+ ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-r2-192.png',192,192],
+ ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-r2-180.png',180,180],
+ ['brand/pkr-powerplay-icon-v3.svg','brand/pkr-powerplay-icon-v3-r2-512.png',512,512],
+ ['brand/pkr-powerplay-maskable-v3.svg','brand/pkr-powerplay-maskable-v3-r2-512.png',512,512],
  ['brand/pkr-notification-badge-v1.svg','brand/pkr-notification-badge-v1.png',96,96],
  ['brand/pkr-powerplay-icon-v3.svg','icon-192.png',192,192],
  ['brand/pkr-powerplay-icon-v3.svg','icon-512.png',512,512],

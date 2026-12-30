@@ -34,7 +34,7 @@ assert(!workspace.includes('className="staging-review-banner"'));
 assert(css.includes('.field>input[type=file]::file-selector-button'));
 assert(css.includes('.reference-tabs[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}'));
 const payments=fs.readFileSync(path.join(root,'app/payments.tsx'),'utf8');assert(payments.indexOf('data-testid="clean-payment-rows"')<payments.indexOf('className="ledger-tools"'));
-const results=fs.readFileSync(path.join(root,'app/performance.tsx'),'utf8');assert(results.includes("useState<Period>('Season')"));
+const results=fs.readFileSync(path.join(root,'app/performance.tsx'),'utf8');assert(results.includes("useState<Period>('All time')"));
 console.log('PASS consolidated reference form, navigation and ledger hierarchy contracts');
 
 // Owner-reported acceptance defects: no two selectors in layout, no same-club
@@ -54,3 +54,14 @@ assert(experience.includes('await access(scope,review.manager)')&&experience.inc
 assert(experience.includes('personalLedger(room.id,memberId')&&experience.includes('after.id!==memberId'));
 assert(experience.includes('No gameplay controls, financial amounts, player names, guest links or public access'));
 console.log('PASS club planning, account-scoped summaries and read-only companion boundary');
+
+const installedManifest=JSON.parse(fs.readFileSync(path.join(root,'public/pkr-clean.webmanifest'),'utf8'));
+assert.equal(installedManifest.id,'/pkr-clean-workspace');assert.equal(installedManifest.start_url,'/');assert.equal(installedManifest.scope,'/');
+assert(installedManifest.icons.every(i=>i.src.includes('v3-r2')));
+for(const [old,current] of [['pkr-icon-192.png','pkr-icon-v3-r2-192.png'],['pkr-icon-512.png','pkr-icon-v3-r2-512.png'],['pkr-apple-touch.png','pkr-apple-touch-v3-r2.png']])assert(fs.readFileSync(path.join(root,'public',old)).equals(fs.readFileSync(path.join(root,'public',current))),'Legacy workspace icon must match approved current artwork');
+for(const profile of ['production','staging']){
+ const html=fs.readFileSync(path.join(root,profile,'index.html'),'utf8'),build=fs.readFileSync(path.join(root,profile,'build.mjs'),'utf8');
+ assert(html.includes('icon-v3-r2.png')&&html.includes('href="/manifest.json"'));
+ assert(build.includes("public/brand/pkr-powerplay-icon-v3-r2-192.png")&&!build.includes("public/pkr-icon-192.png"));
+}
+console.log('PASS shared approved installed-app identity and fresh workspace icon URLs');

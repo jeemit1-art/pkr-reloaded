@@ -10,6 +10,7 @@ import { authMiddleware, optionalAuth, requireEventRole, generateId, getPlanStat
 import { sendPushToEvent, sendPushToPlayer } from '../push';
 import { minimumTransfers, prepareSettlementPositions, SettlementValidationError } from '../settle';
 import { clientSafeGame } from '../public-data';
+import {reportingUnusedSeats,reportingFields} from '../reporting-unused-seats';
 import {planStartSeating, type ExistingGameSeat, type ConfirmedRsvp} from '../game-start-seating';
 import {invitationsReady,hasGameAccess} from '../invitation-system';
 import {customTournamentReady} from '../host-feature-release';
@@ -66,13 +67,15 @@ games.get('/events/:eventId/games', authMiddleware, async (c) => {
   const b: unknown[] = [eventId];
   if (status) { q+=' AND g.status=?'; b.push(status); }
   q+=' ORDER BY g.scheduled_at DESC';
-  const rows = await c.env.DB.prepare(q).bind(...b).all();
+  const rows = await c.env.DB.prepare(q).bind(...b).all<any>();
+  const unused=rows.results.some(g=>g.status==='settled')?await reportingUnusedSeats(c.env.DB,eventId):new Map<string,string[]>();
+  const reported=rows.results.map(g=>({...clientSafeGame(g),id:String(g.id),...reportingFields(unused.get(g.id))}));
   if(c.env.PKR_HISTORICAL_IMPORT_V1==='1'){
     const imports=await c.env.DB.prepare('SELECT game_id FROM pkr_historical_imports WHERE event_id=?').bind(eventId).all<{game_id:string}>();
     const ids=new Set(imports.results.map(r=>r.game_id));
-    return c.json(rows.results.map(g=>({...clientSafeGame(g as Record<string,unknown>),historical_import:ids.has(String((g as any).id))})));
+    return c.json(reported.map(g=>({...g,historical_import:ids.has(String(g.id))})));
   }
-  return c.json(rows.results.map(clientSafeGame));
+  return c.json(reported);
 });
 
 // Only the pre-game creation path accepts a reviewed complete structure.
@@ -251,7 +254,8 @@ games.get('/games/:id', authMiddleware, async (c) => {
   const historical=c.env.PKR_HISTORICAL_IMPORT_V1==='1'?await c.env.DB.prepare('SELECT local_date,imported_at FROM pkr_historical_imports WHERE game_id=?').bind(gameId).first<{local_date:string;imported_at:number}>():null;
   const eliminated=game.format==='tournament'?(await c.env.DB.prepare('SELECT p.user_id FROM game_players p JOIN tournament_eliminations e ON e.game_id=p.game_id AND e.player_name=p.display_name WHERE p.game_id=? ORDER BY p.user_id').bind(gameId).all<{user_id:string}>()).results.map(p=>p.user_id):[];
   const entryEvidence=game.format==='tournament'?await tournamentEntriesEvidence(c.env.DB,gameId):null;
-  return c.json({...clientSafeGame(game), ...(entryEvidence?{tournament_entries_revision:entryEvidence.revision}:{}), eliminated_player_ids:eliminated, offline_guests_enabled:c.env.PKR_OFFLINE_GUESTS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_INTEGRITY_REVISIONS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&c.env.PKR_SETTLEMENT_V2==='1', hand_terms_enabled:c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_ante_enabled:c.env.PKR_HAND_ANTE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_stage_enabled:c.env.PKR_HAND_STAGE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1', buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
+  const unused=game.status==='settled'&&players.results.some(p=>p.net===null)?(await reportingUnusedSeats(c.env.DB,game.event_id,gameId)).get(gameId):undefined;
+  return c.json({...clientSafeGame(game),...reportingFields(unused), ...(entryEvidence?{tournament_entries_revision:entryEvidence.revision}:{}), eliminated_player_ids:eliminated, offline_guests_enabled:c.env.PKR_OFFLINE_GUESTS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_INTEGRITY_REVISIONS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&c.env.PKR_SETTLEMENT_V2==='1', hand_terms_enabled:c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_ante_enabled:c.env.PKR_HAND_ANTE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_stage_enabled:c.env.PKR_HAND_STAGE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1', buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
 });
 
 /* ── Update game ── */

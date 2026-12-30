@@ -8,10 +8,10 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node tests/ownership.cjs",
-    "predev": "node scripts/reference-css.cjs",
-    "prebuild": "node scripts/reference-css.cjs",
-    "pretest": "node scripts/reference-css.cjs",
-    "pretypecheck": "node scripts/reference-css.cjs"
+    "predev": "node scripts/reference-css.cjs && node scripts/current-icons.cjs",
+    "prebuild": "node scripts/reference-css.cjs && node scripts/current-icons.cjs",
+    "pretest": "node scripts/reference-css.cjs && node scripts/current-icons.cjs",
+    "pretypecheck": "node scripts/reference-css.cjs && node scripts/current-icons.cjs"
   },
   "dependencies": {
     "date-fns": "^3.6.0",
