@@ -9,6 +9,7 @@ import {api,clearToken,getToken,fmt,fmtSign,type Event,type User} from '@/lib/ap
 import {canUsePush,ensurePushForRoom,isPushSubscribedToEvent,isPWAInstalled,subscribePush,unsubscribePush,sendRealTestNotification} from '@/lib/push';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
 import NotificationStyleTester from '@/components/NotificationStyleTester';
+import {usePushTestRetry} from '@/lib/use-push-test-retry';
 import NotificationCategorySettings from '@/components/NotificationCategorySettings';
 import RoomExperienceChoice from '@/components/RoomExperienceChoice';
 import PersonalHomeViewSettings from '@/components/PersonalHomeViewSettings';
@@ -51,6 +52,7 @@ export default function AccountSettings(){
  const [user,setUser]=useState<User|null>(null);
  const [rooms,setRooms]=useState<Event[]>([]);
  const [selected,setSelected]=useState('');
+ const retrySeconds=usePushTestRetry(selected);
  const [subscribed,setSubscribed]=useState<boolean|null>(null);
  const [registrations,setRegistrations]=useState<Registration[]|null>(null);
  const [loading,setLoading]=useState(true);
@@ -181,7 +183,7 @@ export default function AccountSettings(){
   finally{setBusy(false)}
  }
  async function test(){
-  if(!selected||busy)return;setBusy(true);setPushTestResult('Requesting a real push test…');
+  if(!selected||busy||retrySeconds>0)return;setBusy(true);setPushTestResult('Requesting a real push test…');
   try{
    const ok=await sendRealTestNotification(selected);
    setPushTestResult(ok?'The push service accepted the test request. Check your phone notification centre; delivery is not guaranteed.':
@@ -262,7 +264,7 @@ export default function AccountSettings(){
       <Card title="Device & club alerts" caption="Choose which notifications are delivered to this device."><div className="pa-body">{selectClub()}</div>{selected?<><Row title="Push notifications" caption={(installed?'PKR installed':'Browser')+' · Permission: '+permission+' · '+(subscribed===null?'Checking registration':subscribed?'Registered':'Not registered')}><Button kind={subscribed?'secondary':'primary'} disabled={busy||subscribed===null} onClick={()=>void(subscribed?disable():enable())}>{subscribed?'Disable for this club':'Enable notifications'}</Button></Row><Row title="Phone setup" caption="Device sound, Focus and delivery are controlled by your operating system."><Link href={'/install?group='+encodeURIComponent(selected)}>Setup guide</Link></Row></>:<div className="pa-body"><p>No club connected.</p></div>}</Card>
       {selected&&<Card title="Alert categories & quiet hours" caption="Updates remain available in your PKR inbox."><div className="pa-body"><NotificationCategorySettings key={scope} eventId={selected} canManage={canManage}/></div></Card>}
       <Card title="Sounds & accessibility"><div className="pa-body"><ForegroundSoundToggle/><p>In-app sounds work while PKR is open. Background alerts follow your phone's settings; PKR cannot override Silent mode.</p></div></Card>
-      <details className="pa-card pa-details pkr-settings-advanced"><summary>Advanced notification appearance &amp; test delivery</summary><div className="pa-body"><NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} realStatus={pushTestResult} onSendReal={test}/></div></details>
+      <details className="pa-card pa-details pkr-settings-advanced"><summary>Advanced notification appearance &amp; test delivery</summary><div className="pa-body"><NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} retrySeconds={retrySeconds} realStatus={pushTestResult} onSendReal={test}/></div></details>
     </section>}
     {area==='profile'&&<section id="settings-panel-profile" className="pa-section" aria-label="Subscription">
       <Heading title="Subscription & entitlement" caption="Manage your existing plan and original billing channel."/>

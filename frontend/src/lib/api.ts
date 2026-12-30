@@ -3,6 +3,7 @@
 //  - User type has plan fields
 //  - req() fires 'pkr:upgrade_required' CustomEvent on 402 (catches all gated actions)
 //  - api.billing added for checkout/portal/plan
+import {pushTestRetry,pushTestScope,PushTestRetryError,type PushTestAck} from './push-test-retry';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -160,6 +161,11 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
     throw new Error(data.error || 'Upgrade required');
   }
 
+  // N01: preserve the server's retry interval only for the real web push test.
+  if(res.status===429&&opts?.method==='POST'&&/^\/events\/[^/]+\/test-push$/.test(path)){
+    const failure=await res.json().catch(()=>null);
+    throw new PushTestRetryError(failure?.retry_after_seconds??res.headers.get('Retry-After'));
+  }
   if (!res.ok) { const e = await res.json().catch(()=>null); throw new Error(typeof e?.error==='string'&&e.error?e.error:`HTTP ${res.status}`); }
   const result = await res.json();
   // Foreground financial confirmations are based on a successful server write.
@@ -265,9 +271,9 @@ export const api = {
       method:'POST',body:JSON.stringify({endpoint})
     }),
     testPush:       (eventId:string,endpoint:string) =>
-      req<{accepted:boolean;meaning:string}>(`/events/${encodeURIComponent(eventId)}/test-push`,{
+      pushTestRetry.run(pushTestScope(eventId,getToken()),()=>req<PushTestAck>(`/events/${encodeURIComponent(eventId)}/test-push`,{
         method:'POST',body:JSON.stringify({endpoint})
-      }),
+      })),
     subscribe:      (eventId:string,sub:any,userId?:string,displayName?:string) =>
       req(`/events/${eventId}/subscribe`,{method:'POST',body:JSON.stringify({...sub,userId,display_name:displayName})}),
     unsubscribe:    (eventId:string,endpoint:string) =>

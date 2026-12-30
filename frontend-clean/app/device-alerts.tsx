@@ -2,6 +2,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,getToken} from '@domain/api';
 import {subscribePush,unsubscribePush} from '@domain/push';
+import {usePushTestRetry} from '@domain/use-push-test-retry';
+import {pushTestButtonLabel} from '@domain/push-test-retry';
 import {verifyAccess} from './verified-actions';
 import {productionWorkspace} from './review-scope';
 import {classifyDevice,showDeviceAlert,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
@@ -31,6 +33,7 @@ async function readDevice(roomId:string):Promise<AlertState>{
  * open and foreground return rechecks permission and server registration.
  * No permission prompt, registration, test send or opt-in occurs on mount. */
 export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:string;account:boolean}){
+ const retrySeconds=usePushTestRetry(roomId);
  const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
  const active=useRef(false),sequence=useRef(0),lock=useRef(false),lastVisible=useRef(true);
  const settings='/account?room='+encodeURIComponent(roomId)+'#settings-notifications';
@@ -54,6 +57,7 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
  },[refresh]);
  async function action(kind:'enable'|'disable'|'test'){
   if(lock.current||!productionWorkspace)return;
+  if(kind==='test'&&retrySeconds>0)return;
   const token=getToken();if(!token)return;
   lock.current=true;++sequence.current;setBusy(true);setNotice('');setTestResult(null);
   const unchanged=()=>{if(!active.current||getToken()!==token)throw Error('Your account or selected club changed. Reopen notification settings.')};
@@ -99,7 +103,7 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
    {status==='off'&&<button className="btn primary" disabled={busy} onClick={()=>void action('enable')}>Enable notifications</button>}
    {status==='install'&&<a className="btn primary" href={setup}>Set up notifications</a>}
    {status==='blocked'&&<a className="btn primary" href={settings}>Open notification controls</a>}
-   {status==='enabled'&&account&&<><button className="btn primary" disabled={busy} onClick={()=>void action('test')}>Send a real test notification</button><button className="btn" disabled={busy} onClick={()=>void action('disable')}>Disable for this club</button></>}
+   {status==='enabled'&&account&&<><button className="btn primary" disabled={busy||retrySeconds>0} onClick={()=>void action('test')}>{pushTestButtonLabel(retrySeconds,'Send a real test notification',busy)}</button><button className="btn" disabled={busy} onClick={()=>void action('disable')}>Disable for this club</button></>}
    {status!=='enabled'&&<button className="btn" disabled={busy} onClick={()=>void refresh()}>Check again</button>}
    {!account&&status!=='enabled'&&<button className="btn link" disabled={busy} onClick={()=>setDismissed(true)}>Not now</button>}
    {account&&<a className="btn link" href={settings}>Existing device controls</a>}

@@ -388,7 +388,7 @@ events.post('/:id/test-push', authMiddleware, async(c)=>{
   try{
     if(await c.env.KV.get(rateKey)){
       c.header('Retry-After',String(testCooldownSeconds));
-      return c.json({error:'Please wait at least 60 seconds before testing again.'},429);
+      return c.json({error:'Please wait at least '+testCooldownSeconds+' seconds before testing again.',retry_after_seconds:testCooldownSeconds},429);
     }
     await c.env.KV.put(rateKey,'1',{expirationTtl:testCooldownSeconds});
   }catch{
@@ -397,7 +397,7 @@ events.post('/:id/test-push', authMiddleware, async(c)=>{
   }
   const accepted=await sendPushTestToDevice(c.env,eventId,userId,endpoint);
   c.header('Cache-Control','private, no-store');
-  return c.json({accepted,meaning:'push_service_accepted_not_device_received',
+  return c.json({accepted,meaning:'push_service_accepted_not_device_received',retry_after_seconds:testCooldownSeconds,
     ...(accepted?{}:{error:'The push service did not accept this test. Reconnect notifications and retry.'})},
     accepted?200:503);
 });

@@ -8,6 +8,8 @@ import {
   ensurePushForRoom,isPushSubscribedToEvent,subscribePush,sendRealTestNotification
 } from '@/lib/push';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
+import {usePushTestRetry} from '@/lib/use-push-test-retry';
+import {pushTestButtonLabel} from '@/lib/push-test-retry';
 import PkrBrandMark from '@/components/PkrBrandMark';
 import PkrGlyph from '@/components/PkrGlyph';
 import './guided-setup.css';
@@ -23,6 +25,7 @@ const confirmedKey=(room:string)=>'pkr:setup-last-tested:'+room;
 export default function InstallGuide(){
   const router=useRouter();
   const [group,setGroup]=useState('');
+  const retrySeconds=usePushTestRetry(group);
   const [rooms,setRooms]=useState<Array<{id:string;name:string}>>([]);
   const [deviceReady,setDeviceReady]=useState(false);
   const [roomStatus,setRoomStatus]=useState<'loading'|'ready'|'error'>('loading');
@@ -192,7 +195,7 @@ export default function InstallGuide(){
     finally{setBusy(false);}
   }
   async function test(){
-    if(!group||!registered||busy)return;
+    if(!group||!registered||busy||retrySeconds>0)return;
     setBusy(true);setNotice('');setTestAccepted(false);
     try{
       const accepted=await sendRealTestNotification(group);
@@ -313,7 +316,7 @@ export default function InstallGuide(){
               <div className="pkr-setup-status-grid"><div><small>Device permission</small><strong>{permission==='granted'?'Allowed':permission==='denied'?'Blocked':permission==='default'?'Not requested':'Unsupported'}</strong></div><div><small>Club registration</small><strong>{checking?'Checking…':registered?'Connected':'Not connected'}</strong></div></div>
               {permission==='denied'?<div className="pkr-setup-callout" role="alert"><strong>Notifications are blocked</strong><p>Open your device’s notification settings and allow alerts for PKR (or the browser where applicable). Return here after changing the permission.</p></div>:!registered?<button type="button" className="pkr-setup-primary" disabled={busy||checking||permission==='unsupported'} onClick={()=>void enable()}>{busy?'Connecting…':'Enable notifications'} <PkrGlyph name="bell"/></button>:<div className="pkr-setup-inline-success"><PkrGlyph name="check"/> Alerts are registered for this club.</div>}
               {permission==='unsupported'&&<p>This device or browser does not currently support PKR push alerts. Use a supported browser or updated device; PKR can still be used without alerts.</p>}
-              {registered&&<div className="pkr-setup-test"><h3>Test your notifications</h3><p>Send a real notification, check your phone's notification centre, then confirm if it arrived.</p><button type="button" className="pkr-setup-secondary" disabled={busy} onClick={()=>void test()}>{busy?'Sending…':'Send a real test notification'}</button>{testAccepted&&<button type="button" className="pkr-setup-primary" onClick={confirmTest}>I received the notification ✓</button>}{testConfirmed&&<p className="pkr-setup-inline-success">✓ You confirmed receiving the test.</p>}</div>}
+              {registered&&<div className="pkr-setup-test"><h3>Test your notifications</h3><p>Send a real notification, check your phone's notification centre, then confirm if it arrived.</p><button type="button" className="pkr-setup-secondary" disabled={busy||retrySeconds>0} onClick={()=>void test()}>{pushTestButtonLabel(retrySeconds,'Send a real test notification',busy)}</button>{testAccepted&&<button type="button" className="pkr-setup-primary" onClick={confirmTest}>I received the notification ✓</button>}{testConfirmed&&<p className="pkr-setup-inline-success">✓ You confirmed receiving the test.</p>}</div>}
               <details className="pkr-setup-faq"><summary>Sounds and alert preferences</summary><div><ForegroundSoundToggle/><p>Manage alert categories in <a href="/account#settings-notifications">Account &amp; settings</a>. PKR cannot override Silent Mode, Focus or device volume.</p></div></details>
             </>}
             {notice&&noticeArea==='alerts'&&<div role="status" className="pkr-setup-notice"><PkrGlyph name="help"/><p>{notice}</p></div>}
