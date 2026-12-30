@@ -32,6 +32,7 @@ jobs:
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
       mode: ${{ steps.scope.outputs.mode }}
+      clean_workspace: ${{ steps.workspace.outputs.required }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -40,6 +41,38 @@ jobs:
       - run: node .github/scripts/pkr-ci-plan.test.cjs
       - id: scope
         run: node .github/scripts/pkr-ci-plan.cjs web
+      - id: workspace
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          required=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/pkr-changed-paths"
+            if grep -Eq '^(frontend-clean/|frontend/scripts/build-production-workspace-rehearsal\.sh$)' "$RUNNER_TEMP/pkr-changed-paths"; then required=true; fi
+          fi
+          printf 'required=%s\n' "$required" >> "$GITHUB_OUTPUT"
+  clean-workspace-rehearsal:
+    needs: plan
+    if: needs.plan.outputs.clean_workspace == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Test the clean production workspace against synthetic data (no deployment)
+        run: bash frontend/scripts/build-production-workspace-rehearsal.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: clean-workspace-rehearsal-evidence
+          path: ${{ runner.temp }}/pkr-production-workspace-rehearsal
+          retention-days: 14
   shared-build:
     needs: plan
     outputs:
@@ -191,12 +224,17 @@ jobs:
 
   responsive-browser:
     if: always()
-    needs: [plan, shared-build, browser-shard]
+    needs: [plan, shared-build, browser-shard, clean-workspace-rehearsal]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require every browser shard to pass
+      - name: Require every browser shard and applicable clean workspace rehearsal to pass
         env:
           RESULT: ${{ needs.browser-shard.result }}
           BUILD: ${{ needs.shared-build.result }}
           PLAN: ${{ needs.plan.result }}
-        run: test "$PLAN" = success && test "$BUILD" = success && test "$RESULT" = success
+          CLEAN_REQUIRED: ${{ needs.plan.outputs.clean_workspace }}
+          CLEAN_RESULT: ${{ needs.clean-workspace-rehearsal.result }}
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success && test "$BUILD" = success && test "$RESULT" = success
+          case "$CLEAN_REQUIRED:$CLEAN_RESULT" in true:success|false:skipped) ;; *) exit 1;; esac

@@ -3,13 +3,12 @@ on:
   push:
     branches:
       - development/pkr-production-workspace-rehearsal-20261229
-      - fix/pkr-mobile-dialog-containment-20261230
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   rehearsal:
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && (github.ref == 'refs/heads/development/pkr-production-workspace-rehearsal-20261229' || (github.event_name == 'push' && github.ref == 'refs/heads/fix/pkr-mobile-dialog-containment-20261230'))
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/development/pkr-production-workspace-rehearsal-20261229'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

@@ -235,35 +235,48 @@ dialog.dialog[open]{
  --dialog-left:max(var(--dialog-gap),env(safe-area-inset-left,0px));
  --dialog-right:max(var(--dialog-gap),env(safe-area-inset-right,0px));
  position:fixed;
+ /* WebKit can retain the old centred top-layer position when the open
+    tournament form grows or the viewport changes. Explicit start edges
+    and width avoid competing bottom/right constraints and auto margins. */
+ --dialog-available-width:calc(var(--pkr-clean-visible-width,100vw) - var(--dialog-left) - var(--dialog-right));
+ --dialog-available-height:calc(var(--pkr-clean-visible-height,100dvh) - var(--dialog-top) - var(--dialog-bottom));
  top:calc(var(--pkr-clean-visible-top,0px) + var(--dialog-top));
- right:calc(var(--pkr-clean-visible-right,0px) + var(--dialog-right));
- bottom:calc(var(--pkr-clean-visible-bottom,0px) + var(--dialog-bottom));
- left:calc(var(--pkr-clean-visible-left,0px) + var(--dialog-left));
- margin:auto;transform:none;box-sizing:border-box;
- width:calc(var(--pkr-clean-visible-width,100vw) - var(--dialog-left) - var(--dialog-right));
- max-width:var(--dialog-max-width,520px);min-width:0;
- height:fit-content;min-height:0;
+ left:calc(var(--pkr-clean-visible-left,0px) + var(--dialog-left) + max(0px,(var(--dialog-available-width) - var(--dialog-max-width,520px))/2));
+ right:auto;bottom:auto;
+ margin:0;transform:none;box-sizing:border-box;
+ width:min(var(--dialog-available-width),var(--dialog-max-width,520px));
+ max-width:none;min-width:0;
+ height:auto;min-height:0;
  max-height:calc(100vh - var(--dialog-top) - var(--dialog-bottom));
- max-height:calc(var(--pkr-clean-visible-height,100dvh) - var(--dialog-top) - var(--dialog-bottom));
- display:flex;flex-direction:column;overflow:hidden;
+ max-height:var(--dialog-available-height);
+ display:flex;flex-direction:column;overflow:hidden;overflow:clip;
  color:var(--ink);overscroll-behavior:contain;
 }
 dialog.dialog.experience-dialog{--dialog-max-width:760px}
 dialog.dialog.tournament-schedule-dialog{--dialog-max-width:1060px}
 dialog.dialog[open]::backdrop{background:#050a14aa;backdrop-filter:blur(4px)}
-dialog.dialog[open]>.dialog-head{flex:none;min-width:0;overflow-wrap:anywhere}
+dialog.dialog[open]>.dialog-head{flex:0 0 auto;min-width:0;max-width:100%;overflow-wrap:anywhere}
 dialog.dialog[open]>.dialog-head>div{min-width:0}
 dialog.dialog[open]>.dialog-head>button{flex:none}
 dialog.dialog[open]>.dialog-body{
- flex:0 1 auto;min-width:0;min-height:0;display:grid;
+ flex:1 1 auto;min-width:0;min-height:0;display:grid;
  grid-template-columns:minmax(0,1fr);align-content:start;
  overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
- padding:3px;margin:-3px;overflow-wrap:anywhere;
+ padding:3px;margin:0;overflow-wrap:anywhere;
 }
 dialog.dialog[open] :is(.actions,.transfer-total){flex-wrap:wrap;min-width:0}
 dialog.dialog[open] :is(.btn,.pill){max-width:100%;white-space:normal;overflow-wrap:anywhere}
 dialog.dialog[open] :is(.field,input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%}
 dialog.dialog[open] .transfer-total{margin:0}
+/* Maintain centred presentation on roomy desktop screens; long scheduler
+   forms stay anchored at the top in every viewport. */
+@media(min-width:821px) and (min-height:501px){
+ dialog.dialog[open]:not(.schedule-dialog){
+  left:calc(var(--pkr-clean-visible-left,0px) + var(--dialog-left));
+  right:var(--dialog-right);bottom:var(--dialog-bottom);margin:auto;
+  height:fit-content;
+ }
+}
 dialog.dialog[open] .transfer-dialog-body{gap:8px}
 dialog.dialog[open] .transfer-dialog-body .actions{margin-top:6px}
 @media(max-width:820px),(max-height:500px){

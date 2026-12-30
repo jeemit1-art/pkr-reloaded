@@ -349,6 +349,8 @@ export const inviteMember=(roomId:string,display_name:string,phone:string)=>
   raw<{whatsapp_url:string}>('/events/'+encodeURIComponent(roomId)+'/phone-contacts',{
     method:'POST',body:{display_name,phone,role:'member'}
 });
+export const nativePushAvailability=()=>raw<{features?:{native_push?:boolean}}>('/health',{token:'',retry:false});
+export const nativePushStatus=(roomId:string,token:string)=>raw<{registered:boolean}>('/events/'+encodeURIComponent(roomId)+'/native-push-status',{method:'POST',body:{token},retry:false});
 export const registerNative=(roomId:string,token:string,platform:'ios'|'android')=>
   raw<{registered:boolean}>('/events/'+encodeURIComponent(roomId)+'/native-push',{
     method:'POST',body:{token,platform}

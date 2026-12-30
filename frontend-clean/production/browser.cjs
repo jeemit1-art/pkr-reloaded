@@ -12,14 +12,22 @@ async function checkDialogViewport(page,dialog,controls){
  await dialog.waitFor();const initial=page.viewportSize();
  try{
   const sizes=initial.width<=820?[initial,{width:320,height:568},{width:844,height:390},{width:390,height:350},{width:768,height:1024}]:[initial];
-  for(const viewport of sizes){
+  // The original Safari defect occurred after returning to the initial size.
+  // Include that transition in the geometry and actionability assertions.
+  for(const viewport of [...sizes,initial]){
    await page.setViewportSize(viewport);
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    const geometry=await dialog.evaluate(el=>{const r=el.getBoundingClientRect(),v=window.visualViewport,top=v?.offsetTop||0,left=v?.offsetLeft||0;return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,viewLeft:left,viewTop:top,viewRight:left+(v?.width||innerWidth),viewBottom:top+(v?.height||innerHeight),width:r.width,height:r.height,modal:el.matches(':modal')}});
    assert(geometry.modal&&geometry.width>0&&geometry.height>0&&geometry.left>=geometry.viewLeft-2&&geometry.top>=geometry.viewTop-2&&geometry.right<=geometry.viewRight+2&&geometry.bottom<=geometry.viewBottom+2,'Dialog outside visual viewport: '+JSON.stringify(geometry));
    for(const control of controls)await control.click({trial:true});
+   const header=dialog.locator(':scope > .dialog-head');
+   const rect=await header.evaluate(el=>{const b=el.getBoundingClientRect(),v=window.visualViewport;return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,viewTop:v?.offsetTop||0,viewLeft:v?.offsetLeft||0,viewHeight:v?.height||innerHeight,viewWidth:v?.width||innerWidth}});
+   assert(rect.top>=rect.viewTop-2&&rect.bottom<=rect.viewTop+rect.viewHeight+2&&rect.left>=rect.viewLeft-2&&rect.right<=rect.viewLeft+rect.viewWidth+2,'Dialog header escaped after scrolling: '+JSON.stringify(rect));
   }
- }finally{await page.setViewportSize(initial)}
+ }finally{
+  const current=page.viewportSize();
+  if(current.width!==initial.width||current.height!==initial.height)await page.setViewportSize(initial);
+ }
 }
 
 async function localFixture(data,calls,unexpected,unexpectedWrites,network){

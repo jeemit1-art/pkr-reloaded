@@ -1,5 +1,5 @@
 name: PKR protected existing Cloudflare application update
-# Publish the exact verified owner wordmark package; production approval follows successful staging.
+# Publish the verified notification readiness package; production approval follows successful staging.
 on:
   pull_request:
     branches: [release/pkr-store-beta-preflight-20261211, main]
