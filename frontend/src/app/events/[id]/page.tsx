@@ -28,6 +28,7 @@ import PkrMobileNav from '@/components/PkrMobileNav';
 import './room-dashboard-polish.css';
 import InviteQRCode from '@/components/InviteQRCode';
 import InvitationCentre from '@/components/InvitationCentre';
+import {approvalScope,approvalSource,approvalOutcome,type ApprovalRequest} from '@/lib/approval-queue-contract';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
 import {playPkrSound} from '@/lib/sounds';
 import StandingsBoard from '@/components/StandingsBoard';
@@ -95,12 +96,13 @@ export default function EventPage() {
   const [inviteUrl, setInviteUrl]   = useState('');
   const [inviteRole, setInviteRole] = useState('member');
   const [isGroupOwner,setIsGroupOwner]=useState(false);
-  const [joinRequests,setJoinRequests]=useState([] as Array<{id:string;name:string;expected_member:string;phone:string;requested_at:number;recovery?:boolean;rejoin?:boolean;contact_id?:string}>);
+  const [joinRequests,setJoinRequests]=useState<ApprovalRequest[]>([]);
   const [joinRequestsLoading,setJoinRequestsLoading]=useState(true);
   const [joinRequestsError,setJoinRequestsError]=useState('');
   const [joinRequestRefresh,setJoinRequestRefresh]=useState(0);
   const previousRequestCount=useRef<number|null>(null);
   const [joinDecisionNotice,setJoinDecisionNotice]=useState('');
+  const [joinBusy,setJoinBusy]=useState(false),joinLock=useRef(false),joinScope=useRef('');joinScope.current=isGroupOwner&&user?.id?user.id+':'+id:'';
   const memberDeepLinkScroll=useRef(false);
   const [memberSection,setMemberSection]=useState<'invite'|'requests'|'roster'>('roster');
   const [phoneContacts,setPhoneContacts]=useState([] as Array<{id:string;display_name:string;phone:string;status:string;user_id?:string|null;returning?:boolean}>);
@@ -249,26 +251,24 @@ export default function EventPage() {
   },[id,tab,isGroupOwner,pushRegistrationRefresh]);
 
   useEffect(()=>{
-    if(!isGroupOwner)return;
-    let active=true;
+    if(!isGroupOwner||!user?.id)return;
+    let active=true,sequence=0;
     setJoinRequests([]);setJoinRequestsLoading(true);setJoinRequestsError('');
     previousRequestCount.current=null;
-    const refresh=()=>api.events.joinRequests(id).then(r=>{
-      if(!active)return;
-      const newCount=r.requests.length;
-      if(previousRequestCount.current!==null && newCount>previousRequestCount.current)
-        playPkrSound('new-request');
-      previousRequestCount.current=newCount;
-      setJoinRequests(r.requests);
-      setJoinRequestsLoading(false);setJoinRequestsError('');
-    }).catch(error=>{
-      if(!active)return;
-      setJoinRequestsLoading(false);
-      setJoinRequestsError(error instanceof Error?error.message:'Approval requests could not be loaded.');
-    });
-    refresh();const timer=setInterval(refresh,15000);
-    return()=>{active=false;clearInterval(timer);};
-  },[isGroupOwner,id,joinRequestRefresh]);
+    const refresh=async()=>{
+      if(joinLock.current)return;
+      const run=++sequence;
+      try{
+        const r=await api.events.approvalQueue(id,user.id);
+        if(!active||run!==sequence||joinLock.current)return;
+        if(previousRequestCount.current!==null&&r.count>previousRequestCount.current)playPkrSound('new-request');
+        previousRequestCount.current=r.count;setJoinRequests(r.requests);setJoinRequestsLoading(false);setJoinRequestsError('');
+      }catch(error){if(active&&run===sequence){setJoinRequests([]);previousRequestCount.current=null;setJoinRequestsLoading(false);setJoinRequestsError(error instanceof Error?error.message:'Approval requests could not be loaded.')}}
+    };
+    void refresh();const timer=setInterval(refresh,15000);
+    const changed=()=>void refresh();window.addEventListener('pkr:approval-queue-changed',changed);window.addEventListener('focus',changed);
+    return()=>{active=false;clearInterval(timer);window.removeEventListener('pkr:approval-queue-changed',changed);window.removeEventListener('focus',changed)};
+  },[isGroupOwner,id,user?.id,joinRequestRefresh]);
   function focusMemberSection(section:'invite'|'requests'|'roster',scroll=true){
     const allowed=isGroupOwner?section:'roster';
     setTab('members');setMemberSection(allowed);
@@ -291,28 +291,20 @@ export default function EventPage() {
     }
   },[tab,event]);
   async function decideJoin(requestId:string,approve:boolean){
-    setJoinDecisionNotice('');
-    const request=joinRequests.find(r=>r.id===requestId);
-    const name=request?.name||'Player';
+    if(joinLock.current||joinRequestsLoading||joinRequestsError||!isGroupOwner||!user?.id)return;
+    const request=joinRequests.find(r=>r.id===requestId);if(!request)return;
+    const scope=joinScope.current;
+    if(!window.confirm((approve?'Approve ':'Decline ')+request.name+'?\n'+approvalSource(request)+' · '+approvalScope(request)+' · '+request.role+'\nVerify the intended identity and scope using the original contact. Do not merge accounts based on name or phone alone.'))return;
+    joinLock.current=true;setJoinBusy(true);setJoinDecisionNotice('');
     try{
-      const result=await api.events.decideJoin(id,requestId,approve);
-      setJoinRequests(v=>v.filter(r=>r.id!==requestId));
-      if(approve&&!request?.recovery&&result.contact_id){
-        setPhoneContacts(v=>v.map(contact=>contact.id===result.contact_id
-          ?{...contact,status:contact.status==='joined'?'joined':'approved_awaiting_member'}:contact));
-      }
-      setJoinDecisionNotice(approve
-        ?request?.recovery
-          ?name+' recovery approved. They can complete the original private recovery link to sign back into their existing PKR account. Membership, game history and settlements remain unchanged.'
-          :request?.rejoin
-          ?name+' rejoin approved. They must complete this new private link to restore access to their original account and game history.'
-          :name+' approved. They must return to their original PKR invitation on the same device, then tap “Check approval now” to finish joining. The member list will update after that.'
-        :name+' request rejected.');
-      // Cloudflare KV may be eventually consistent across regions. Keep the
-      // confirmed host-side state visible until the normal refresh completes.
-      window.setTimeout(()=>api.events.phoneContacts(id)
-        .then(r=>setPhoneContacts(r.contacts)).catch(()=>{}),2000);
-    }catch(e:any){setJoinDecisionNotice(e.message||'Unable to review request');}
+      const after=await api.events.reviewApproval(id,user.id,request,approve,()=>joinScope.current===scope);
+      if(joinScope.current!==scope)return;
+      setJoinRequests(after.requests);setJoinRequestsError('');previousRequestCount.current=after.count;
+      setJoinDecisionNotice(approvalOutcome(request,approve));
+      if(request.source==='legacy-phone')void api.events.phoneContacts(id).then(r=>{if(joinScope.current===scope)setPhoneContacts(r.contacts)}).catch(()=>{});
+      void api.events.get(id).then(r=>{if(joinScope.current===scope)setEvent(r as any)}).catch(()=>{});
+    }catch(e){if(joinScope.current===scope){setJoinDecisionNotice((e instanceof Error?e.message:'Decision not confirmed.')+' Review the refreshed approval queue before retrying.');setJoinRequests([]);setJoinRequestsError('Refreshing approval records…')}}
+    finally{joinLock.current=false;setJoinBusy(false);setJoinRequestRefresh(n=>n+1)}
   }
   useEffect(()=>{
     if(tab!=='members'||!isGroupOwner)return;
@@ -427,7 +419,7 @@ export default function EventPage() {
       // another legitimate invitation or account before their phone contact.
       void api.events.phoneContacts(id).then(r=>setPhoneContacts(r.contacts)).catch(()=>{});
       void api.events.get(id).then(e=>setEvent(e as any)).catch(()=>{});
-      void api.events.joinRequests(id).then(r=>setJoinRequests(r.requests)).catch(()=>{});
+      setJoinRequestRefresh(n=>n+1);
     }catch(e:any){setLinkError(e.message||'Unable to match this contact.');}
     finally{setLinkBusy(false);}
   }
@@ -444,8 +436,8 @@ export default function EventPage() {
     setPhoneBusy(true);
     try{
       await api.events.removePhoneContact(id,contactId);
-      const [contacts,room,requests]=await Promise.all([api.events.phoneContacts(id),api.events.get(id),api.events.joinRequests(id)]);
-      setPhoneContacts(contacts.contacts);setEvent(room as any);setJoinRequests(requests.requests);
+      const [contacts,room]=await Promise.all([api.events.phoneContacts(id),api.events.get(id)]);
+      setPhoneContacts(contacts.contacts);setEvent(room as any);setJoinRequestRefresh(n=>n+1);
     }catch(e:any){setPhoneError(e.message||'Could not remove the contact.');}
     finally{setPhoneBusy(false);}
   }
@@ -681,7 +673,7 @@ export default function EventPage() {
               {([
                 {id:'roster',text:'Directory',icon:'members',visible:true},
                 {id:'invite',text:'Invitations',icon:'qr',visible:isGroupOwner},
-                {id:'requests',text:'Approvals'+(joinRequests.length?' ('+joinRequests.length+')':''),icon:'shield-check',visible:isGroupOwner},
+                {id:'requests',text:'Approvals'+(joinRequestsLoading||joinRequestsError?' (—)':joinRequests.length?' ('+joinRequests.length+')':''),icon:'shield-check',visible:isGroupOwner},
               ] as const).filter(action=>action.visible).map(action=>
                 <button type="button" className="tab" key={action.id} aria-current={activeMemberSection===action.id?'page':undefined}
                   onClick={()=>focusMemberSection(action.id,false)}>{action.text}</button>)}
@@ -697,11 +689,11 @@ export default function EventPage() {
             <div role="status" style={{padding:'13px 15px',marginBottom:15,border:'1px solid var(--border-hi)',borderRadius:10,background:'var(--bg2)',fontSize:13,lineHeight:1.55}}>
               {joinDecisionNotice}
             </div>}
-           {isGroupOwner&&joinRequests.length>0&&<section className={ms.section} aria-label="Pending join requests" data-testid="member-approvals"><h2> Pending join requests ({joinRequests.length})</h2><p>Verify the person before approving. A WhatsApp link does not verify phone ownership.</p>{joinRequests.map(r=><div key={r.id} className={ms.approvalRow}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member} · phone ending {r.phone.slice(-4)}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
+           {isGroupOwner&&!joinRequestsLoading&&!joinRequestsError&&joinRequests.length>0&&<section className={ms.section} aria-label="Pending join requests" data-testid="member-approvals"><h2> Pending join requests ({joinRequests.length})</h2><p>Verify the person before approving. A WhatsApp link does not verify phone ownership.</p>{joinRequests.map(r=><div key={r.id} className={ms.approvalRow}><strong>{r.name}</strong>{(r.recovery||r.rejoin)&&<span style={{marginLeft:8,color:'var(--gold)',fontSize:12}}>{r.recovery?'Account recovery':'Rejoin original account'}</span>}<p>{approvalSource(r)} · {approvalScope(r)} · {r.role}</p><p>{r.recovery?'Existing member recovering access':r.rejoin?'Former member requesting to rejoin':'Invited as '+r.expected_member}{r.phone?' · phone ending '+r.phone.slice(-4):''}{r.game_id?' · Game '+r.game_id:''}</p><div style={{display:'flex',gap:10}}><button className="btn btn-primary" disabled={joinBusy} onClick={()=>decideJoin(r.id,true)}>Approve</button><button className="btn btn-ghost" disabled={joinBusy} onClick={()=>decideJoin(r.id,false)}>Reject</button></div></div>)}</section>}
            </div>
            <div className="v5-invite-centre" data-member-section="invite" hidden={activeMemberSection!=='invite'}>
             <div id="pkr-members-invite" className="pkr-members-anchor" />
-            {isGroupOwner&&activeMemberSection==='invite'&&<InvitationCentre key={id} clubId={id} initialGame={selectedInviteGameId} onAvailability={setUnifiedInviteEnabled}/> }
+            {isGroupOwner&&activeMemberSection==='invite'&&<InvitationCentre key={id} clubId={id} initialGame={selectedInviteGameId} onAvailability={setUnifiedInviteEnabled} onOpenApprovals={()=>focusMemberSection('requests',false)}/> }
             {isGroupOwner&&<section data-testid="member-invite" className={ms.section}>
               <div className="v5-invite-intro v5-owned-invite-intro" data-pkr-v5-owned="invite-intro"><div><span className="v5-eyebrow">Private club access</span><h2>{unifiedInviteEnabled?'Legacy phone invitations & recovery':'Invite a new player'}</h2><p>{unifiedInviteEnabled?'Recover or reconcile existing legacy phone invitations. Use the unified invitation centre above for new club or game invitations.':'Send a private invitation by WhatsApp or QR, then review their request to join.'}</p><button className="btn primary" type="button" onClick={()=>setV5InviteOpen(true)}><PkrGlyph name="user-add" size={17}/>{unifiedInviteEnabled?'Legacy phone access':'New player invitation'}</button></div><span className="v5-invite-emblem" aria-hidden="true"><PkrGlyph name="qr" size={32}/></span></div>
               {v5InviteOpen&&!phoneShare&&<AppDialog className="v5-owned-invite-dialog" data-pkr-v5-owned="invite-dialog" aria-label="New player invitation" onDismiss={()=>{if(!phoneBusy)setV5InviteOpen(false)}} onClick={e=>{if(e.target===e.currentTarget&&!phoneBusy)setV5InviteOpen(false)}}><div className="v5-invite-sheet v5-invite-drawer"><div className="v5-section-heading"><h2>New player invitation</h2><button type="button" className="v5-icon-btn" aria-label="Close invitation" disabled={phoneBusy} onClick={()=>setV5InviteOpen(false)}><PkrGlyph name="close"/></button></div>
@@ -741,7 +733,7 @@ export default function EventPage() {
               </details>
               </div></AppDialog>}
               </section>}
-              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><div><h2>Invitation activity</h2><p className={ms.caption}>{phoneContacts.length} saved contacts · {joinRequests.length} awaiting approval</p></div><label className="v5-invite-filter v5-owned-invite-filter" data-pkr-v5-owned="invite-filter">Show<select aria-label="Filter invitation activity" value={v5InviteFilter} onChange={e=>setV5InviteFilter(e.target.value as 'all'|'active'|'closed')}><option value="all">All</option><option value="active">Needs attention</option><option value="closed">Closed</option></select></label></div>
+              {isGroupOwner&&<section className={ms.section} aria-label="Private contacts"><div className={ms.sectionHead}><div><h2>Invitation activity</h2><p className={ms.caption}>{phoneContacts.length} saved contacts · {joinRequestsLoading||joinRequestsError?'Approval records unavailable':joinRequests.length+' awaiting approval'}</p></div><label className="v5-invite-filter v5-owned-invite-filter" data-pkr-v5-owned="invite-filter">Show<select aria-label="Filter invitation activity" value={v5InviteFilter} onChange={e=>setV5InviteFilter(e.target.value as 'all'|'active'|'closed')}><option value="all">All</option><option value="active">Needs attention</option><option value="closed">Closed</option></select></label></div>
               {phoneContacts.length>0?<div className={ms.contactList}>
                 {upcoming.length>0&&<label style={{display:'block',fontSize:11,color:'var(--muted)',marginBottom:10}}>Game invitations for existing members:
                   <select aria-label="Game to invite members to" value={selectedGameId||''}
@@ -757,7 +749,7 @@ export default function EventPage() {
                   <button type="button" className="btn btn-outline" style={{fontSize:11,padding:'5px 9px'}} disabled={phoneBusy}
                     onClick={()=>{void api.events.phoneContacts(id).then(r=>setPhoneContacts(r.contacts)).catch(e=>setPhoneError(e.message||'Unable to refresh contacts.'));
                       void api.events.get(id).then(e=>setEvent(e as any)).catch(()=>{});
-                      void api.events.joinRequests(id).then(r=>setJoinRequests(r.requests)).catch(()=>{});}}>
+                      setJoinRequestRefresh(n=>n+1);}}>
                     ↻ Refresh
                   </button>
                 </div>

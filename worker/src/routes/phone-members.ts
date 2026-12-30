@@ -6,6 +6,9 @@ import {Hono} from 'hono';
 import type {Env} from '../types';
 import {authMiddleware,generateId,requireEventRole} from '../middleware';
 import {signJWT} from '../jwt';
+import {invitationsReady} from '../invitation-system';
+import {approvalKey,approvalSet,type ApprovalRequest} from '../approval-queue-contract';
+import {UNIFIED_PENDING_SQL,APPROVAL_LIMIT} from '../approval-queue-sql';
 import {sendPushToHosts} from '../push';
 import {normalizeMobile,phoneLookup,encryptPhone,decryptPhone,randomToken,
   maskMobile,phoneMembersReady} from '../phone-security';
@@ -37,7 +40,7 @@ function readState(raw:string|null):JoinState|null{
     return r&&typeof r.event_id==='string'&&typeof r.contact_id==='string'&&typeof r.invite_id==='string'&&typeof r.claim_hash==='string'?r:null;
   }catch{return null;}
 }
-async function listKeys(env:Env,prefix:string){
+async function listKeys(env:Env,prefix:string,strict=false){
   const keys:Array<{name:string}>=[];
   let cursor:string|undefined;
   // Each room is capped at 100 pending requests. Support paginated KV
@@ -45,9 +48,11 @@ async function listKeys(env:Env,prefix:string){
   for(let page=0;page<20;page++){
     const result=await env.KV.list({prefix,...(cursor?{cursor}:{})});
     keys.push(...result.keys);
-    if(result.list_complete||!('cursor' in result)||!result.cursor)break;
+    if(result.list_complete)return keys;
+    if(!('cursor' in result)||!result.cursor||result.cursor===cursor){if(strict)throw Error('Private approval listing incomplete.');return keys}
     cursor=result.cursor;
   }
+  if(strict)throw Error('Private approval listing exceeded safe scan capacity.');
   return keys;
 }
 async function currentInvites(env:Env,eventId:string){
@@ -59,7 +64,7 @@ async function currentInvites(env:Env,eventId:string){
 function validState(state:JoinState|null,eventId:string,invites:Map<string,CurrentInvite>):state is JoinState{
   return !!state&&state.event_id===eventId&&invites.get(state.invite_id)?.contact_id===state.contact_id;
 }
-async function approvedRequests(env:Env,eventId:string,invites:Map<string,CurrentInvite>,includeLegacy=true){
+async function approvedRequests(env:Env,eventId:string,invites:Map<string,CurrentInvite>,includeLegacy=true,strict=false){
   const result=new Map<string,JoinState>();
   // An old contact index is not authority for a new invitation. Verify the
   // claim and its exact, still-live invite ID before using it.
@@ -73,7 +78,7 @@ async function approvedRequests(env:Env,eventId:string,invites:Map<string,Curren
   // Compatibility for outstanding approvals made by the previous Worker.
   // No name or mobile matching is performed.
   if(includeLegacy&&result.size<invites.size&&invites.size){
-    const keys=await listKeys(env,'approved-join:');
+    const keys=await listKeys(env,'approved-join:',strict);
     await Promise.all(keys.map(async k=>{
       const state=readState(await env.KV.get(k.name));
       if(validState(state,eventId,invites))result.set(state.invite_id,state);
@@ -81,8 +86,8 @@ async function approvedRequests(env:Env,eventId:string,invites:Map<string,Curren
   }
   return result;
 }
-async function pendingRequests(env:Env,eventId:string,invites:Map<string,CurrentInvite>,approved:Map<string,JoinState>){
-  const keys=await listKeys(env,requestPrefix(eventId));
+async function pendingRequests(env:Env,eventId:string,invites:Map<string,CurrentInvite>,approved:Map<string,JoinState>,strict=false){
+  const keys=await listKeys(env,requestPrefix(eventId),strict);
   const rows=await Promise.all(keys.map(async k=>{
     const state=readState(await env.KV.get(k.name));
     if(!validState(state,eventId,invites)||approved.has(state.invite_id))return null;
@@ -369,6 +374,42 @@ router.post('/phone-invites/:token/request-approval',async c=>{
   privateHeaders(c);
   return c.json({ok:true,claim,status:'pending',message:'The host must approve your request before you can join.'},202);
 });
+// One source-qualified, host-only read model for all existing approval surfaces.
+router.get('/events/:id/approval-queue',authMiddleware,async c=>{
+ const eventId=requiredRouteParam(c.req.param('id')),viewer=c.get('userId');
+ privateHeaders(c);
+ if(!await requireEventRole(c,eventId,'host'))return c.json({error:'Only the club host may review approvals.'},403);
+ const legacy=c.env.PKR_PHONE_MEMBERS_V1==='1',unified=c.env.PKR_INVITATIONS_V1==='1';
+ try{
+  if(legacy&&!phoneMembersReady(c.env)||unified&&!await invitationsReady(c.env))throw Error('A configured invitation source is unavailable.');
+  const checkedAt=Math.floor(Date.now()/1000),rows:ApprovalRequest[]=[];
+  if(legacy){
+   const invites=await currentInvites(c.env,eventId),approved=await approvedRequests(c.env,eventId,invites,true,true);
+   const pending=await pendingRequests(c.env,eventId,invites,approved,true);
+   if(pending.length>APPROVAL_LIMIT)throw Error('Private approval queue exceeds capacity.');
+   for(let start=0;start<pending.length;start+=10){
+    const page=await Promise.all(pending.slice(start,start+10).map(async({state:r})=>{
+     const invitation=invites.get(r.invite_id);
+     const contact=await c.env.DB.prepare('SELECT display_name,phone_cipher,user_id FROM group_phone_contacts WHERE id=? AND event_id=?').bind(r.contact_id,eventId).first<{display_name:string;phone_cipher:string;user_id:string|null}>();
+     if(!contact||!invitation)throw Error('Earlier invitation relationship could not be verified.');
+     const membership=contact.user_id?await c.env.DB.prepare('SELECT role FROM event_members WHERE event_id=? AND user_id=?').bind(eventId,contact.user_id).first<{role:string}>():null;
+     const row:Omit<ApprovalRequest,'id'>={source:'legacy-phone',event_id:eventId,request_id:r.claim_hash,invitation_id:r.invite_id,account_id:contact.user_id,contact_id:r.contact_id,name:r.display_name,expected_member:contact.display_name,phone:maskMobile(await decryptPhone(c.env,contact.phone_cipher)),scope:'club',game_id:null,role:invitation.role as ApprovalRequest['role'],requested_at:r.requested_at>253402300799?Math.floor(r.requested_at/1000):r.requested_at,recovery:!!membership,rejoin:!!contact.user_id&&!membership,expires_at:invitation.expires_at,state:'pending'};
+     return {...row,id:approvalKey(row)};
+    }));rows.push(...page);
+   }
+  }
+  if(unified){
+   const result=await c.env.DB.prepare(UNIFIED_PENDING_SQL).bind(eventId,checkedAt).all<Omit<ApprovalRequest,'id'|'recovery'|'rejoin'>&{recovery:number;rejoin:number}>();
+   if(!result.success||result.results.length>APPROVAL_LIMIT)throw Error('Unified approval queue is incomplete.');
+   for(const saved of result.results){if(![0,1].includes(saved.recovery)||saved.rejoin!==0)throw Error('Invalid saved request type.');const row={...saved,recovery:saved.recovery===1,rejoin:false};rows.push({...row,id:approvalKey(row)})}
+  }
+  const requests=approvalSet(eventId,rows,checkedAt);
+  // Recheck authorisation after the asynchronous legacy and D1 reads.
+  if(!await requireEventRole(c,eventId,'host')||viewer!==c.get('userId'))return c.json({error:'Club access changed.'},403);
+  return c.json({event_id:eventId,viewer_id:viewer,checked_at:checkedAt,sources:{legacy_phone:legacy,unified},requests,count:requests.length});
+ }catch{return c.json({error:'The complete approval queue could not be verified. Refresh before reviewing requests.',code:'APPROVAL_QUEUE_UNAVAILABLE'},503)}
+});
+
 router.get('/events/:id/join-requests',authMiddleware,async c=>{
   if(!phoneMembersReady(c.env))return unavailable(c);
   const id=requiredRouteParam(c.req.param('id'));

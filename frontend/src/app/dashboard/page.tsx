@@ -61,7 +61,7 @@ function DashboardInner() {
   const [search,setSearch]=useState('');
   const [showArchivedRooms,setShowArchivedRooms]=useState(false);
   const [reopeningRoomId,setReopeningRoomId]=useState<string|null>(null);
-  const [pendingByRoom,setPendingByRoom]=useState<Record<string,number>>({});
+  const [pendingByRoom,setPendingByRoom]=useState<Record<string,number|null>>({});
   const previousPendingTotal=useRef<number|null>(null);
 
   useEffect(()=>{
@@ -326,28 +326,30 @@ function DashboardInner() {
   const onTrial = user && user.plan === 'trial' && user.trial_active;
   const activeRooms = events.filter(evt => evt.status !== 'ended');
   const playerOnly = activeRooms.length>0 && activeRooms.every(evt=>evt.role==='member');
-  const totalPending = Object.values(pendingByRoom).reduce((sum,count)=>sum+count,0);
+  const ownedForApprovals=activeRooms.filter(room=>room.role==='host');
+  const totalPending=ownedForApprovals.reduce((sum,room)=>sum+(pendingByRoom[room.id]??0),0);
+  const approvalsUnavailable=ownedForApprovals.some(room=>pendingByRoom[room.id]==null);
   // Only hosts can read the private approval queue. The backend enforces host access.
   useEffect(()=>{
     const ownedRooms=events.filter(evt=>evt.status!=='ended' && evt.role==='host');
     let active=true;
     const refresh=async()=>{
       const counts=await Promise.all(ownedRooms.map(async room=>{
-        try{const result=await api.events.joinRequests(room.id);return [room.id,result.requests.length] as const;}
-        catch{return [room.id,0] as const;}
+        try{if(!user?.id)return [room.id,null] as const;const result=await api.events.approvalQueue(room.id,user.id);return [room.id,result.count] as const;}
+        catch{return [room.id,null] as const;}
       }));
       if(active){
-        const total=counts.reduce((sum,[,n])=>sum+n,0);
-        if(previousPendingTotal.current!==null&&total>previousPendingTotal.current)
-          playPkrSound('new-request');
-        previousPendingTotal.current=total;
+        const complete=counts.every(([,n])=>n!==null),total=counts.reduce((sum,[,n])=>sum+(n??0),0);
+        if(complete&&previousPendingTotal.current!==null&&total>previousPendingTotal.current)playPkrSound('new-request');
+        previousPendingTotal.current=complete?total:null;
         setPendingByRoom(Object.fromEntries(counts));
       }
     };
     void refresh();
     const timer=window.setInterval(()=>void refresh(),15000);
-    return()=>{active=false;window.clearInterval(timer)};
-  },[events]);
+    const changed=()=>void refresh();window.addEventListener('pkr:approval-queue-changed',changed);window.addEventListener('focus',changed);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('pkr:approval-queue-changed',changed);window.removeEventListener('focus',changed)};
+  },[events,user?.id]);
   const archivedRooms = events.filter(evt => evt.status === 'ended');
   // Exclude ended rooms from active/featured dashboard content by default.
   // A legacy PKR Instant or WhatsApp member link selects only an authorised room.
@@ -525,16 +527,16 @@ function DashboardInner() {
 
       <div className={focused?'v5-owned-home-frame':'pkr-content'} style={focused?{position:'relative',zIndex:1}:{maxWidth:1600,margin:'0 auto',padding:'22px 22px 45px',position:'relative',zIndex:1}}>
         {checkoutReturn&&user&&<BillingReturnNotice key={user.id+checkoutReturn} kind={checkoutReturn} user={user} onUpdate={setUser} onDismiss={dismissCheckoutReturn}/>}
-        {!focused&&totalPending > 0 && (
+        {!focused&&(totalPending>0||approvalsUnavailable) && (
           <section className="pkr-approval-alert" aria-label="Pending membership approvals" role="status"
             style={{padding:'14px 17px',marginBottom:17,border:'1px solid var(--gold)',
               background:'var(--pkr-personal-accent-surface)',borderRadius:10,color:'var(--ivory)'}}>
-            <strong style={{color:'var(--gold)'}}><PkrGlyph name="bell"/> {totalPending} player{totalPending===1?'':'s'} waiting for your approval</strong>
+            <strong style={{color:'var(--gold)'}}><PkrGlyph name="bell"/> {approvalsUnavailable?'Approval records unavailable for one or more clubs':totalPending+' requests waiting for your approval'}</strong>
             <div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:10}}>
-              {activeRooms.filter(room=>pendingByRoom[room.id]>0).map(room=>(
+              {ownedForApprovals.filter(room=>pendingByRoom[room.id]==null||(pendingByRoom[room.id]??0)>0).map(room=>(
                 <button key={room.id} type="button" className="btn btn-primary"
                   onClick={()=>router.push('/events/'+room.id+'?tab=members&view=requests')}>
-                  Review {room.name} ({pendingByRoom[room.id]})
+                  Review {room.name} ({pendingByRoom[room.id]??'Unavailable'})
                 </button>
               ))}
             </div>
@@ -561,7 +563,7 @@ function DashboardInner() {
             leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]} memberId={user?.id} memberName={user?.name}/>
           :<RoomDashboardDual key={featuredRoom.id+':host'}
           room={featuredRoom} rooms={activeRooms} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} homeMode={homeMode} onHomeModeChange={changeHomeMode}
-          pendingApprovals={pendingByRoom[featuredRoom.id]} onApprovals={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=requests')}
+          pendingApprovals={pendingByRoom[featuredRoom.id]??null} onApprovals={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=requests')}
           history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)} members={loadedFeaturedRoom.current===featuredRoom.id?featuredMembers:[]} leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]}
           viewerIsHost={featuredRoom.role==='host'}
           viewerCanManageGames={featuredRoom.role==='host'||featuredRoom.role==='cohost'}

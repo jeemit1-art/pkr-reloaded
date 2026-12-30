@@ -8,6 +8,8 @@ import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} fro
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
 import type {PaymentHistoryPage} from './payment-history-contract';
 import type {PaymentReview} from './payment-review';
+import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
+import {reviewApproval as executeApprovalReview} from './approval-decision';
 
 export type Room={
   id:string;name:string;role?:string;status?:string;member_count?:number;game_count?:number
@@ -347,6 +349,15 @@ export const saveRsvp=(gameId:string,body:{
 })=>raw<{ok:boolean;edit_token?:string;account_bound?:boolean}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
   method:'POST',body
 });
+export async function getApprovalQueue(roomId:string,viewerId?:string):Promise<ApprovalQueue>{
+ return verifyApprovalQueue(await raw<unknown>('/events/'+encodeURIComponent(roomId)+'/approval-queue'),roomId,viewerId);
+}
+export async function reviewApproval(roomId:string,viewerId:string,request:ApprovalRequest,approve:boolean,current?:()=>boolean):Promise<ApprovalQueue>{
+ return executeApprovalReview(roomId,viewerId,request,approve,{
+  read:()=>getApprovalQueue(roomId,viewerId),
+  write:(path,body)=>raw<unknown>(path,{method:'POST',body,retry:false}),current
+ });
+}
 export const getJoinRequests=(roomId:string)=>
   raw<{requests:JoinRequest[]}>('/events/'+encodeURIComponent(roomId)+'/join-requests');
 export const decideJoin=(roomId:string,requestId:string,approve:boolean)=>

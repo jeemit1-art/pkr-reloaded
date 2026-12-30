@@ -36,7 +36,7 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
    const request=++sequence;
    setState({...empty,loading:true});
    const [joins,ledger,requests]=await Promise.allSettled([
-    api.events.joinRequests(roomId),
+    api.events.approvalQueue(roomId),
     loadRoomTransfers(roomId,undefined,controller.signal),
     planningEnabled?Promise.allSettled(liveIds.slice(0,10).map(id=>api.club.memberRequests(id).then(r=>{
       if(!r.can_manage||r.game_status!=='active'||!Array.isArray(r.requests)||r.requests.some(x=>x.game_id!==id))throw Error('Unexpected request records');
@@ -47,7 +47,7 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
    const requestResults=requests.status==='fulfilled'?requests.value:null;
    const records=requestResults?.flatMap(r=>r.status==='fulfilled'?r.value:[])||[];
    setState({
-    joins:joins.status==='fulfilled'&&Array.isArray(joins.value.requests)?joins.value.requests.length:null,
+    joins:joins.status==='fulfilled'?joins.value.count:null,
     payments:ledger.status==='fulfilled'?transferReview(ledger.value.records.map(x=>x.transfer)):null,
     paymentsPartial:ledger.status==='fulfilled'&&ledger.value.unavailable.length>0,
     requests:requestResults?records.filter(x=>x.status==='pending'||x.status==='approved'):null,
@@ -57,8 +57,8 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
   }
   void load();
   const focus=()=>{if(document.visibilityState==='visible')void load()};
-  window.addEventListener('focus',focus);
-  return()=>{active=false;controller.abort();window.removeEventListener('focus',focus)};
+  window.addEventListener('focus',focus);window.addEventListener('pkr:approval-queue-changed',focus);
+  return()=>{active=false;controller.abort();window.removeEventListener('focus',focus);window.removeEventListener('pkr:approval-queue-changed',focus)};
  // A stable list of live game IDs is the scope for this read.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[open,roomId,liveKey,revision]);

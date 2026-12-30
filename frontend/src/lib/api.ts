@@ -6,6 +6,8 @@
 import {pushTestRetry,pushTestScope,PushTestRetryError,type PushTestAck} from './push-test-retry';
 import type {PaymentHistoryPage} from './payment-history-contract';
 import type {PaymentReview} from './payment-review';
+import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
+import {reviewApproval as executeApprovalReview} from './approval-decision';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -210,6 +212,17 @@ export interface HostPlanningRecord {event_id:string;kind:string;revision:number
 export interface GameChangeHistoryPage {game_id:string;kind:'players'|'payments'|'actions';rows:Record<string,unknown>[];next_offset:number|null;note:string;}
 export type HistoricalInput={source_id:string;date:string;time:string;venue:string;rows:{source_name:string;member_id:string;buy_ins:number;buy_in_total:number;cashout:number}[]};
 export type HistoricalPreview={preview_hash:string;review:Omit<HistoricalInput,'rows'>&{event_id:string;total:number;rows:(HistoricalInput['rows'][number]&{member_name:string;net:number})[];payment_history:'unverified'};conflicts:{id:string;scheduled_at:number;status:string}[];already_imported:string|null;can_import:boolean};
+async function readApprovalQueue(roomId:string,viewerId?:string):Promise<ApprovalQueue>{
+ return verifyApprovalQueue(await req<unknown>('/events/'+encodeURIComponent(roomId)+'/approval-queue',{cache:'no-store'}),roomId,viewerId);
+}
+async function submitApprovalReview(roomId:string,viewerId:string,request:ApprovalRequest,approve:boolean,current?:()=>boolean):Promise<ApprovalQueue>{
+ try{return await executeApprovalReview(roomId,viewerId,request,approve,{
+  read:()=>readApprovalQueue(roomId,viewerId),
+  write:(path,body)=>req<unknown>(path,{method:'POST',body:JSON.stringify(body)},true),current
+ })}
+ finally{if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('pkr:approval-queue-changed',{detail:{roomId}}))}
+}
+
 export const api = {
   hostPlanning:{
     previewHistorical:(roomId:string,session:HistoricalInput)=>req<HistoricalPreview>('/events/'+encodeURIComponent(roomId)+'/historical-imports/preview',{method:'POST',body:JSON.stringify(session)}),
@@ -266,6 +279,8 @@ export const api = {
     reopen:         (id:string)      => req<{ok:boolean;status?:string}>(`/events/${id}/reopen`,{method:'POST'}),
     invite:         (id:string,role:string,email:string) => req<{token:string;url:string;role:string;recipient_email:string}>(`/events/${id}/invite`,{method:'POST',body:JSON.stringify({role,email})}),
     recoverContact:(id:string,contactId:string)=>req<{ok:boolean;url:string;whatsapp_url:string}>(`/events/${id}/phone-contacts/${contactId}/recovery`,{method:'POST'}),
+    approvalQueue:readApprovalQueue,
+    reviewApproval:submitApprovalReview,
     joinRequests:(id:string)=>req<{requests:Array<{id:string;name:string;expected_member:string;phone:string;requested_at:number;recovery?:boolean;rejoin?:boolean;contact_id?:string}>}>(`/events/${id}/join-requests`,{cache:'no-store'}),
     decideJoin:(id:string,requestId:string,approve:boolean)=>req<{ok:boolean;approved:boolean;contact_id?:string}>(`/events/${id}/join-requests/${requestId}/decision`,{method:'POST',body:JSON.stringify({approve})}),
     phoneContacts:  (id:string) => req<{contacts:PrivateGroupContact[]}>(`/events/${id}/phone-contacts`,{cache:'no-store'}),
