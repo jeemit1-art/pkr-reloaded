@@ -1,4 +1,5 @@
 import type {Env} from './types';
+import {canonicalNotificationPath,notificationInboxPath} from './notification-link';
 
 export type NotificationCategory='game'|'rsvp'|'results'|'payment'|'host';
 export type NotificationPayload={title:string;body:string;data?:Record<string,unknown>};
@@ -19,7 +20,12 @@ export function privateBody(payload:NotificationPayload,category:NotificationCat
   if(category==='payment')return 'Open PKR to review a private payment update.';
   return payload.body.slice(0,260);
 }
-export function targetFor(payload:NotificationPayload):string{
+export function targetFor(payload:NotificationPayload,scope?:string):string{
+  const eventId=scope??payload.data?.eventId;
+  if(typeof payload.data?.type==='string'&&typeof eventId==='string'){
+    if(payload.data.eventId!==undefined&&payload.data.eventId!==eventId)return '/account/notifications?unavailable=1';
+    return canonicalNotificationPath({kind:payload.data.type,eventId,gameId:payload.data.gameId,target:payload.data.url})??'/account/notifications?unavailable=1';
+  }
   const url=payload.data?.url;
   const fallback=typeof payload.data?.eventId==='string'?'/events/'+encodeURIComponent(payload.data.eventId):'/dashboard';
   if(typeof url!=='string')return fallback;
@@ -32,6 +38,14 @@ export function targetFor(payload:NotificationPayload):string{
       return parsed.pathname+parsed.search;
   }catch{}
   return fallback;
+}
+export function notificationDataFor(payload:NotificationPayload,eventId:string):Record<string,unknown>{
+  const data=payload.data||{};
+  const target=targetFor(payload,eventId);
+  const open=notificationInboxPath({kind:data.type,eventId,gameId:data.gameId,target});
+  const safe:Record<string,unknown>={...data,eventId,url:target,notificationOpenPath:open??'/account/notifications'};
+  delete safe.results_token;
+  return safe;
 }
 export async function preferenceAllows(env:Env,eventId:string,userId:string,kind:string):Promise<boolean>{
   if(!notificationCentreEnabled(env))return true;
@@ -64,7 +78,7 @@ export async function storeNotification(env:Env,eventId:string,userId:string,pay
       'INSERT OR IGNORE INTO pkr_notification_items(id,event_id,user_id,category,kind,title,body,target,dedup_key) '+
       'SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM event_members WHERE event_id=? AND user_id=?)'
     ).bind(crypto.randomUUID(),eventId,userId,category,kind,payload.title.slice(0,140),
-      privateBody(payload,category),targetFor(payload),kind+':'+key,eventId,userId).run();
+      privateBody(payload,category),targetFor(payload,eventId),kind+':'+key,eventId,userId).run();
   }catch(e){console.error('Notification inbox write failed',e);}
 }
 export async function storeToMembers(env:Env,eventId:string,payload:NotificationPayload,roles?:readonly string[]):Promise<void>{

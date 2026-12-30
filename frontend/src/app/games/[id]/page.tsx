@@ -61,7 +61,7 @@ export default function GamePage() {
 
   useEffect(() => {
     let active=true;setLoading(true);setGame(null);setDetailView('overview');setAttendance(null);setLastChecked(null);setRefreshError('');setRefreshing(false);
-    api.games.get(id).then(g=>{if(active&&g.id===id){setGame(g);setLastChecked(Date.now())}})
+    api.games.get(id).then(g=>{if(active&&g.id===id){setGame(g);setLastChecked(Date.now());if(g.status==='settled'&&new URLSearchParams(window.location.search).get('view')==='settlements')setDetailView('settlements')}})
       .catch(() => {if(active)router.push('/dashboard')})
       .finally(() => {if(active)setLoading(false)});
     return()=>{active=false};

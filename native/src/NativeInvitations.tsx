@@ -104,10 +104,10 @@ export function NativeInvitationInbox({accountId,accountName,pendingToken,onToke
  <ErrorNote error={a.error}/><Action label="Refresh invitations" secondary onPress={()=>void refresh()}/></Panel>}
  {!!game&&<NativeInvitedGame key={accountId+':'+game} gameId={game} onClose={()=>setGame('')}/>}</View>
 }
-function NativeInvitedGame({gameId,onClose}:{gameId:string;onClose:()=>void}){
+export function NativeInvitedGame({gameId,onClose,expectedRoomId}:{gameId:string;onClose:()=>void;expectedRoomId?:string}){
  const {s}=useThemeStyles(styles),a=useActions(),[data,setData]=useState<GuestGameData|null>(null),[choice,setChoice]=useState(''),[seat,setSeat]=useState<number|null>(null);
  const dirty=useRef(false),alive=useRef(true);
- const refresh=useCallback(async()=>{try{const v=await inviteApi.game(gameId);if(!alive.current)return;setData(v);if(!dirty.current){setChoice(v.mine?.arrival_option||'');setSeat(v.mine?.seat_number??null)}}catch(e){if(alive.current){setData(null);a.setError(message(e))}}},[gameId]);
+ const refresh=useCallback(async()=>{try{const v=await inviteApi.game(gameId);if(v?.game?.id!==gameId||expectedRoomId&&(v.game.event_id!==expectedRoomId||v.club_access!==true))throw Error('This game is no longer available. Refresh your alerts or contact the host.');if(!alive.current)return;setData(v);if(!dirty.current){setChoice(v.mine?.arrival_option||'');setSeat(v.mine?.seat_number??null)}}catch(e){if(alive.current){setData(null);a.setError(message(e))}}},[gameId,expectedRoomId]);
  useEffect(()=>{alive.current=true;void refresh();const t=setInterval(()=>{if(!a.lock.current)void refresh()},12000);return()=>{alive.current=false;clearInterval(t)}},[refresh]);
  const deadlineClosed=!!data?.planning?.deadline_closed||!!data?.planning?.deadline_at&&data.planning.deadline_at<=Date.now()/1000;
  const open=data&&['scheduled','lobby'].includes(data.game.status)&&!deadlineClosed;

@@ -72,6 +72,7 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   if (event.action === 'dismiss') return;
   const { type, gameId, eventId, results_token, url: linked } = event.notification.data || {};
+  const gateway = event.notification.data?.notificationOpenPath;
   const target = linked || (results_token ? '/games/results/'+results_token : gameId ? '/games/'+gameId : eventId ? '/events/'+eventId : '/dashboard');
   // Notification payloads may contain user-controlled values. Never navigate
   // outside the PKR origin or to unsupported protocols on a notification tap.
@@ -83,6 +84,14 @@ self.addEventListener('notificationclick', event => {
     if(invited||(candidate.origin===self.location.origin && /^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(candidate.pathname)))
       url=candidate.pathname+candidate.search;
   }catch{ /* safe fallback */ }
+  // New notifications go through the authenticated route resolver. Existing
+  // delivered alerts retain their previously approved click paths.
+  if(gateway!==undefined){
+    url='/account/notifications';
+    if(typeof gateway==='string'&&gateway.startsWith('/account/notifications?open=1&')&&gateway.length<=4096){
+      try{const next=new URL(gateway,self.location.origin);if(next.origin===self.location.origin&&next.pathname==='/account/notifications'&&!next.hash)url=next.pathname+next.search;}catch{}
+    }
+  }
   event.waitUntil(
     clients.matchAll({ type:'window', includeUncontrolled:true }).then(cs => {
       // Do not navigate away from a live hand or an active table.

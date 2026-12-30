@@ -1,5 +1,5 @@
 import type {Env} from './types';
-import {preferenceAllows,categoryFor,privateBody,privateTitle} from './notification-centre';
+import {preferenceAllows,categoryFor,privateBody,privateTitle,notificationDataFor} from './notification-centre';
 
 /** Native iOS/Android push via Expo's hosted relay. All recipient selections
  * are verified server-side against current room membership. The web push
@@ -75,9 +75,8 @@ async function recipients(env:Env,eventId:string,userId?:string,roles?:readonly 
   }while(cursor);
   return results;
 }
-function message(payload:NativePayload,token:string){
-  const d=payload.data||{};
-  const route=typeof d.url==='string'&&d.url.startsWith('/')?d.url:'/instant';
+function message(payload:NativePayload,token:string,eventId:string){
+  const d=notificationDataFor(payload,eventId);
   return {
     to:token,
     title:privateTitle(payload,categoryFor(typeof d.type==='string'?d.type:'general')).slice(0,120),
@@ -88,7 +87,7 @@ function message(payload:NativePayload,token:string){
     data:{type:typeof d.type==='string'?d.type:'pkr_update',
       eventId:typeof d.eventId==='string'?d.eventId:'',
       gameId:typeof d.gameId==='string'?d.gameId:'',
-      url:route}
+      url:typeof d.url==='string'?d.url:'/account/notifications'}
   };
 }
 async function sendBatch(env:Env,batch:Recipient[],payload:NativePayload):Promise<number>{
@@ -98,7 +97,7 @@ async function sendBatch(env:Env,batch:Recipient[],payload:NativePayload):Promis
   if(env.EXPO_ACCESS_TOKEN)headers.Authorization='Bearer '+env.EXPO_ACCESS_TOKEN;
   try{
     const response=await fetch(EXPO_URL,{
-      method:'POST',headers,body:JSON.stringify(batch.map(x=>message(payload,x.record.token)))
+      method:'POST',headers,body:JSON.stringify(batch.map(x=>message(payload,x.record.token,x.record.eventId)))
     });
     if(!response.ok){
       console.error('Native push relay rejected request',response.status);

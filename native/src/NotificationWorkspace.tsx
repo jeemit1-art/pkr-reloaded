@@ -10,7 +10,7 @@ const categories:readonly {id:NoticeCategory;label:string}[]=[{id:'game',label:'
 const validCategory=(x:string):x is NoticeCategory=>categories.some(c=>c.id===x);
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Notification records unavailable.';
 const hour=(s:string)=>/^\d{1,2}$/.test(s)&&Number(s)>=0&&Number(s)<=23;
-export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='all',canManage=true}:{roomId:string;refreshKey:number;onOpen:(category:NoticeCategory)=>void;mode?:'all'|'inbox'|'preferences';canManage?:boolean}){
+export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='all',canManage=true}:{roomId:string;refreshKey:number;onOpen:(item:Notice)=>void;mode?:'all'|'inbox'|'preferences';canManage?:boolean}){
  const {s,palette}=useThemeStyles(styles);
 
  const [items,setItems]=useState<Notice[]|null>(null),[prefs,setPrefs]=useState<NoticePreferences|null>(null),[quiet,setQuiet]=useState<QuietHours|null>(null);
@@ -48,7 +48,7 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='al
     {items?.length?items.map(i=><View key={i.id} style={[s.item,i.read_at==null?s.unread:null]}>
      <Text style={s.title}>{i.title}</Text><Text style={s.body}>{i.body}</Text><Text style={s.caption}>{savedDate(i.created_at)} · {i.read_at==null?'Unread':'Read'}</Text>
      {i.read_at==null&&<Action label="Mark as read" secondary disabled={busy} onPress={()=>void run(()=>markNoticeRead(i.id),'Notification marked as read.')}/>}
-     {validCategory(i.category)&&<Action label={i.category==='payment'?'Open payment records':i.category==='results'?'Open results':i.category==='host'?'Open club':'Open game night'} secondary disabled={busy} onPress={()=>onOpen(i.category as NoticeCategory)}/>}
+     {validCategory(i.category)&&<Action label={i.category==='payment'?'Open payment records':i.category==='results'?'Open results':i.category==='host'?'Open club':'Open game night'} secondary disabled={busy} onPress={()=>onOpen(i)}/>}
     </View>):<Text style={s.body}>No notifications have been recorded for this club.</Text>}
    </>}
    {!!notice&&<Text style={s.warning}>{notice}</Text>}

@@ -22,12 +22,13 @@ import {NativeMemberGameHub} from './src/NativeGameHub';
 import {verifyGames,savedDate,upcomingGames} from './src/records';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
+import {resolveNotification,nativeNotificationDestination,deferNativeAlert,unavailableAlert,type AlertInput} from './src/notification-link';
 import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
 import {parseMembership,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 import {NativeClubExperience} from './src/NativeClubExperience';
-import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation} from './src/NativeInvitations';
+import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation,NativeInvitedGame} from './src/NativeInvitations';
 import {NativePlanningTools,NativeRsvpPolicy} from './src/NativePlanningTools';
 import {NativePreGameDesk} from './src/NativePreGameDesk';
 import {NativeAdvancedTournamentTools} from './src/NativeAdvancedTournamentTools';
@@ -175,7 +176,10 @@ function Workspace(){
  const occupied=useMemo(()=>new Set([...(board?.players||[]).map(p=>p.seat_number),...(board?.guests||[]).filter(g=>g.id!==savedRsvp?.id&&g.status==='yes').map(g=>g.seat_number).filter((n):n is number=>n!==null)]),[board,savedRsvp?.id]);
  const scopeRef=useRef(scope),accountRef=useRef(account),draftRef=useRef(draft);
  scopeRef.current=scope;accountRef.current=account;draftRef.current=draft;
- const pendingNotification=useRef(''),accountRequest=useRef(0),roomRequest=useRef(0),signingOut=useRef(false),actionLock=useRef(false);
+ const accountRequest=useRef(0),roomRequest=useRef(0),signingOut=useRef(false),actionLock=useRef(false);
+ const [pendingAlert,setPendingAlert]=useState<{input:AlertInput;owner:string}|null>(null);
+ const [alertGame,setAlertGame]=useState<{id:string;scope:string}|null>(null);
+ const notificationSeen=useRef(new Set<string>());
  function setDraftChoice(value:string,nextSeat:number|null){setDraft({key:rsvpKey,choice:value,seat:nextSeat,dirty:true})}
  const loadAccount=useCallback(async()=>{
   if(signingOut.current)return;
@@ -189,13 +193,11 @@ function Workspace(){
    if(!valid())return;
    if(!person?.id||typeof person.name!=='string'||!Array.isArray(list))throw Error('Account records could not be verified.');
    const approved=list.filter(r=>r&&typeof r.id==='string'&&r.status!=='ended'&&['host','cohost','member'].includes(r.role||''));
-   const target=pendingNotification.current;pendingNotification.current='';
    const verifiedMembership=parseMembership(person,person.id);
    setMembership(verifiedMembership);setMembershipVerified(verifiedMembership!==null);
    setLost(false);setAccount({person,rooms:approved});
    void ensureApprovedDeviceSession().catch(()=>{});
-   setSelected(old=>approved.some(r=>r.id===target)?target:approved.some(r=>r.id===old)?old:approved[0]?.id||'');
-   if(target&&approved.some(r=>r.id===target))setScreen('home');
+   setSelected(old=>approved.some(r=>r.id===old)?old:approved[0]?.id||'');
    setMessage('');
   }catch(e){
    if(!valid())return;
@@ -208,15 +210,46 @@ function Workspace(){
  useEffect(()=>{
   const notification=()=>setRefreshKey(k=>k+1);
   const response=(r:Notifications.NotificationResponse)=>{
-   const data=r.notification.request.content.data;
-   if(typeof data?.eventId==='string')pendingNotification.current=data.eventId;
-   void loadAccount();notification();
+   if(r.actionIdentifier!==Notifications.DEFAULT_ACTION_IDENTIFIER)return;
+   const request=r.notification.request;if(notificationSeen.current.has(request.identifier))return;
+   notificationSeen.current.add(request.identifier);if(notificationSeen.current.size>32)notificationSeen.current.delete(notificationSeen.current.values().next().value!);
+   const data=request.content.data;
+   setPendingAlert({input:{kind:data?.type,eventId:data?.eventId,gameId:data?.gameId,target:data?.url},owner:accountRef.current?.person.id||''});
+   notification();
   };
   const sub=Notifications.addNotificationResponseReceivedListener(response);
+  let mounted=true;void Notifications.getLastNotificationResponseAsync().then(r=>{if(mounted&&r)response(r)}).catch(()=>{});
   const foreground=AppState.addEventListener('change',state=>{if(state==='active'){setDismissedAlerts('');void loadAccount();notification()}});
   void loadAccount();
-  return()=>{sub.remove();foreground.remove()};
+  return()=>{mounted=false;sub.remove();foreground.remove()};
  },[loadAccount]);
+ // Process alert taps only outside the Games/offline workspace and after a
+ // fresh authorised account/club read. No live session is unmounted by a tap.
+ useEffect(()=>{
+  if(!pendingAlert||!me||membershipChecking||deferNativeAlert(screen,lost,busy||actionLock.current,draft.dirty))return;
+  const owner=me.id;let alive=true;
+  const valid=()=>alive&&!signingOut.current&&accountRef.current?.person.id===owner&&!actionLock.current;
+  if(pendingAlert.owner&&pendingAlert.owner!==owner){setPendingAlert(null);setMessage(unavailableAlert);return}
+  void(async()=>{
+   try{
+    const [person,approved]=await Promise.all([getMe(),getRooms()]);
+    if(person.id!==owner)throw Error(unavailableAlert);
+    const v=await resolveNotification(pendingAlert.input,approved,getGames,id=>inviteApi.game(id));
+    if(!valid())return;
+    const d=nativeNotificationDestination(v);
+    if(!accountRef.current?.rooms.some(r=>r.id===v.roomId))throw Error(unavailableAlert);
+    selectRoom(v.roomId);
+    selectionScope.current=owner+':'+v.roomId;
+    setGameSelection(d.gameId||'');setResultSelection(d.resultId||'');setScheduleRequested(false);setScheduleDate('');
+    setGameView(d.gameView||'sessions');setPeopleView(d.peopleView||'directory');setResultView(d.resultId?'history':'overview');
+    if(d.accountView)setAccountView(d.accountView);if(d.paymentScope)setPaymentScope(d.paymentScope);
+    setAlertGame(d.invitedGameId?{id:d.invitedGameId,scope:owner+':'+v.roomId}:null);
+    setScreen(d.screen);setMessage(v.notice||(v.status==='cancelled'?'This game was cancelled. Review your saved club records.':''));
+    setPendingAlert(null);
+   }catch{if(valid()){setPendingAlert(null);setMessage(unavailableAlert)}}
+  })();
+  return()=>{alive=false};
+ },[pendingAlert,me?.id,screen,lost,busy,draft.dirty,membershipChecking,selected]);
  // Return from the system browser, including a cold app launch.
  useEffect(()=>{
   let active=true;const seen=new Set<string>();
@@ -465,6 +498,7 @@ function Workspace(){
      {screen==='home'&&<V5Home homeView={homeView} clubLayout={savedClubLayout} key={'v5-home:'+scope} room={room} memberId={me.id} games={currentSnapshot.games} board={board||null} loading={loading} error={roomError} requestError={currentSnapshot.requestError} approvalCount={loading||roomError||currentSnapshot.requestError?null:currentSnapshot.requests.length} refreshKey={refreshKey} busy={busy}
       onSchedule={()=>goGames('sessions','',true)} onGames={()=>goGames()} onSession={(id,section)=>goGames(section||'sessions',id)} onHistory={goResults} onCalendar={()=>goGames('calendar')} onResults={()=>goResults()} onPlayers={()=>goPeople(isHost&&currentSnapshot.requests.length?'approvals':'directory')} onPayments={()=>setScreen('payments')} onRetry={refresh}/>}
      {screen==='home'&&!originalPresentation&&<NativeClubExperience key={'club-tools-home:'+scope} room={room} memberId={me.id} mode="home" disabled={busy||loading||!!roomError} openClub={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id))selectRoom(id)}} openPayments={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id&&r.status==='active')){selectRoom(id);setPaymentScope('mine');setScreen('payments');setMessage('')}}}/>}
+     {screen==='home'&&alertGame?.scope===scope&&<NativeInvitedGame key={alertGame.scope+':'+alertGame.id} gameId={alertGame.id} expectedRoomId={room.id} onClose={()=>setAlertGame(null)}/>}
      {screen==='home'&&inviteEnabled&&!pendingInvite&&<NativeInvitationInbox compact key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{selectRoom(id);void loadAccount()}} onRefreshAccount={()=>void loadAccount()}/>}
      {screen==='games'&&<>
       <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>(o.id!=='tools'||canManage)&&(o.id!=='history'||gameView==='history'))} disabled={busy} onChange={setGameView}/>
@@ -581,7 +615,7 @@ function Workspace(){
       <Panel title="Sounds & accessibility"><AccountRow title="In-app sounds" caption="Foreground notifications on this device."><AccountChoice title={sound?'Sounds on':'Sounds off'} selected={sound} disabled={!personalReady} onPress={()=>chooseSound(!sound)}/></AccountRow><AccountText>Background alert sound is controlled by your phone. PKR cannot override Silent mode.</AccountText></Panel>
      </>}
      {accountView==='inbox'&&<>
-      <AccountHeading title="Notification inbox" caption="Your saved club alerts."/><Action label="Notification preferences" secondary onPress={()=>openAccount('notifications')}/>{room?<NotificationWorkspace mode="inbox" canManage={canManage} key={'alerts:'+scope} roomId={room.id} refreshKey={refreshKey} onOpen={category=>{if(category==='payment')setScreen('payments');else if(category==='results')goResults();else if(category==='host')goPeople(isHost?'approvals':'directory');else goGames(category==='rsvp'?'rsvps':'sessions')}}/>:<AccountText>No club connected.</AccountText>}
+      <AccountHeading title="Notification inbox" caption="Your saved club alerts."/><Action label="Notification preferences" secondary onPress={()=>openAccount('notifications')}/>{room?<NotificationWorkspace mode="inbox" canManage={canManage} key={'alerts:'+scope} roomId={room.id} refreshKey={refreshKey} onOpen={item=>setPendingAlert({input:{kind:item.kind,eventId:item.event_id,target:item.target},owner:me.id})}/>:<AccountText>No club connected.</AccountText>}
      </>}
      {accountView==='profile'&&<>
       <AccountHeading title="Subscription" caption="Manage your existing access and original billing channel."/>

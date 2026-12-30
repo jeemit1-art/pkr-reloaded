@@ -1,6 +1,6 @@
 import { Env } from './types';
 import {sendNativePushToEvent,sendNativePushToAccount,sendNativePushToManagers} from './native-push';
-import {storeToMembers,storeNotification,preferenceAllows,categoryFor,privateBody,privateTitle,notificationCentreEnabled} from './notification-centre';
+import {storeToMembers,storeNotification,preferenceAllows,categoryFor,privateBody,privateTitle,notificationCentreEnabled,notificationDataFor} from './notification-centre';
 
 interface PushPayload {
   title: string;
@@ -202,8 +202,8 @@ export async function sendPushTestToDevice(
   const payload=JSON.stringify({
     title:'🔔 PKR test — a real notification',
     body:'This alert came from the PKR server. Your phone controls its volume. Tap to open your poker room.',
-    data:{type:'test',eventId,url:'/events/'+encodeURIComponent(eventId),
-      notificationId:'self-test-'+Date.now()},
+    data:notificationDataFor({title:'',body:'',data:{type:'test',eventId,url:'/events/'+encodeURIComponent(eventId),
+      notificationId:'self-test-'+Date.now()}},eventId),
   });
   return sendToSub(env,record,payload);
 }
@@ -223,7 +223,7 @@ export async function sendPushToEvent(env: Env, eventId: string, payload: PushPa
   if (!subs.results.length) return nativeAccepted;
   const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
   const category=categoryFor(kind);
-  const body = JSON.stringify({ title:privateTitle(payload,category), body:privateBody(payload,category), icon:'/icon-192.png', badge:'/brand/pkr-notification-badge-v1.png', data:payload.data||{} });
+  const body = JSON.stringify({ title:privateTitle(payload,category), body:privateBody(payload,category), icon:'/icon-192.png', badge:'/brand/pkr-notification-badge-v1.png', data:notificationDataFor(payload,eventId) });
   const users=await env.DB.prepare('SELECT s.endpoint,s.user_id FROM '+(env.PKR_PUSH_ROOMS_V2==='1'?'push_room_subscriptions':'push_subscriptions')+' s JOIN event_members em ON em.event_id=s.event_id AND em.user_id=s.user_id WHERE s.event_id=?').bind(eventId).all<{endpoint:string;user_id:string}>();
   const byEndpoint=new Map(users.results.map(x=>[x.endpoint,x.user_id]));
   const delivered = await Promise.allSettled(subs.results.map(async s=>{
@@ -257,7 +257,7 @@ export async function sendPushToAccount(
   ).bind(eventId,userId).all<{endpoint:string;p256dh:string;auth_key:string}>();
   const payloadBody=JSON.stringify({
     title:privateTitle(payload,categoryFor(kind)),body:privateBody(payload,categoryFor(kind)),icon:'/icon-192.png',
-    badge:'/brand/pkr-notification-badge-v1.png',data:payload.data||{},
+    badge:'/brand/pkr-notification-badge-v1.png',data:notificationDataFor(payload,eventId),
   });
   const outcomes=await Promise.allSettled(
     rows.results.map(sub=>sendToSub(env,sub,payloadBody))
@@ -288,7 +288,7 @@ export async function sendPushToPlayer(
     if(!subs.results.length)return 0;
     const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
     const body=JSON.stringify({title:privateTitle(payload,categoryFor(kind)),body:privateBody(payload,categoryFor(kind)),icon:'/icon-192.png',
-      badge:'/brand/pkr-notification-badge-v1.png',data:payload.data||{}});
+      badge:'/brand/pkr-notification-badge-v1.png',data:notificationDataFor(payload,eventId)});
     const results=await Promise.allSettled(subs.results.map(sub=>sendToSub(env,sub,body)));
     return results.filter(x=>x.status==='fulfilled'&&x.value===true).length;
   }
@@ -330,7 +330,7 @@ export async function sendPushToPlayer(
     subs.results=subs.results.filter(v=>allowed.has(v.endpoint));
   }
   if (!subs.results.length) return 0;
-  const body = JSON.stringify({ title:payload.title, body:payload.body, icon:'/icon-192.png', badge:'/icon-192.png', data:payload.data||{} });
+  const body = JSON.stringify({ title:payload.title, body:payload.body, icon:'/icon-192.png', badge:'/icon-192.png', data:notificationDataFor(payload,eventId) });
   const delivered=await Promise.allSettled(subs.results.map(s=>sendToSub(env,s,body)));
   return delivered.filter(x=>x.status==='fulfilled'&&x.value===true).length;
 }
@@ -357,7 +357,7 @@ async function sendPushToManagers(
   if (!subs.results.length) return nativeAccepted;
   const body = JSON.stringify({
     title:privateTitle(payload,categoryFor(kind)), body:privateBody(payload,categoryFor(kind)), icon:'/icon-192.png',
-    badge:'/brand/pkr-notification-badge-v1.png',data:payload.data||{}
+    badge:'/brand/pkr-notification-badge-v1.png',data:notificationDataFor(payload,eventId)
   });
   const results = await Promise.allSettled(subs.results.map(async sub=>
     await preferenceAllows(env,eventId,sub.user_id,kind)?sendToSub(env,sub,body):false));
