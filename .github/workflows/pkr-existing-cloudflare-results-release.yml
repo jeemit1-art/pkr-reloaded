@@ -1,5 +1,5 @@
 name: PKR protected existing Cloudflare application update
-# Reuse verified Results and Power Play icon packages; no application rebuild or migration.
+# Publish the exact verified owner wordmark package; production approval follows successful staging.
 on:
   pull_request:
     branches: [release/pkr-store-beta-preflight-20261211, main]
@@ -26,8 +26,26 @@ jobs:
         run: |
           python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-staging
           python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-production
-  publish-staging:
+  verified-build-ready:
     needs: verify-controls
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Locate successful exact-source artifacts and verify staging before requesting approval
+        env:
+          CI: 'true'
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py await-${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+  publish-staging:
+    needs: verified-build-ready
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -63,7 +81,7 @@ jobs:
           path: ${{ runner.temp }}/pkr-code-only-evidence.json
           if-no-files-found: ignore
   publish-production:
-    needs: verify-controls
+    needs: verified-build-ready
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-24.04
     timeout-minutes: 45

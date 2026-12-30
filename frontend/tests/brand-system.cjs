@@ -14,6 +14,10 @@ for(const asset of ['pkr-powerplay-wordmark-badge.svg','pkr-night-logo.svg','pkr
 const approvedBadge=read(brand+'pkr-powerplay-wordmark-badge.svg');
 const approvedCompact=read(brand+'pkr-powerplay-wordmark-compact.svg');
 const pathsOf=svg=>[...svg.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map(m=>m[1]);
+// All paths, gradients and the original aspect ratio of the owner-supplied SVG are retained.
+const original=fs.readFileSync(path.resolve(root,'../frontend-clean/public/brand.svg'),'utf8');
+assert.equal(require('node:crypto').createHash('sha256').update(original).digest('hex'),'6ea2a5fcfb8053da16da28c9f65b84008918f39c3a76b24c4c7dcdd6e0eccbe4');
+for(const file of ['public/favicon.svg',brand+'pkr-wordmark-icon-v4.svg',brand+'pkr-wordmark-maskable-v4.svg']){const svg=read(file);assert.deepEqual(pathsOf(svg),pathsOf(original),'Complete original wordmark required: '+file);assert(svg.includes(original.trim().slice(original.indexOf('<defs>'),-6)),'Exact path attributes and gradients required: '+file);assert(svg.includes('viewBox="75 10 1110 385"'),'Preserve original aspect ratio');}
 assert.deepEqual(pathsOf(approvedBadge),pathsOf(approvedCompact),'In-app badge must preserve all approved P/K/R artwork exactly');
 assert.deepEqual(pathsOf(approvedCompact),pathsOf(read(brand+'pkr-powerplay-logo.svg')),'Compact wordmark must retain the complete original wordmark');
 assert.equal(read(brand+'pkr-night-mark.svg'),approvedBadge,'Old emblem URL must serve the corrected full-wordmark badge');
@@ -29,18 +33,18 @@ const layout=read('src/app/layout.tsx');
 assert(layout.includes("import './pkr-night-is-on.css'"),'Official identity CSS is mandatory');
 assert(layout.includes("import './pkr-night-marketing.css'"),'Brand must cover public pages');
 assert(layout.includes("import './pkr-palette-unified.css'"),'Decorative blue/citron palette must load after legacy styles');
-assert(layout.includes("'/brand/pkr-powerplay-icon-v3.svg'"),'Browser icon must reflect Power Play brand');
+assert(layout.includes("'/brand/pkr-wordmark-icon-v4.svg'"),'Browser icon must reflect Power Play brand');
 const manifest=JSON.parse(read('public/manifest.json'));
 assert.equal(manifest.name,'PKR — Your Private Game Club');
 assert.equal(manifest.theme_color,'#0B0D14');assert.equal(manifest.background_color,'#0B0D14');assert.equal(manifest.id,'/dashboard','Existing installed application identity must not change');
-assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-icon-v3-r2-512.png'));
-assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-maskable-v3-r2-512.png'&&x.purpose==='maskable'));
-for(const [kind,size] of [['icon',192],['icon',180],['icon',512],['maskable',512]])assert(fs.readFileSync(path.join(root,`public/brand/pkr-powerplay-${kind}-v3-r2-${size}.png`)).equals(fs.readFileSync(path.join(root,`public/brand/pkr-powerplay-${kind}-v3-${size}.png`))),'Versioned icon must use exactly the approved PNG bytes');
+assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-icon-v4-512.png'));
+assert(manifest.icons.some(x=>x.src==='/brand/pkr-powerplay-maskable-v4-512.png'&&x.purpose==='maskable'));
+for(const [kind,size] of [['icon',192],['icon',180],['icon',512],['maskable',512]])assert(fs.readFileSync(path.join(root,`public/brand/pkr-powerplay-${kind}-v4-${size}.png`)).equals(fs.readFileSync(path.join(root,`public/brand/pkr-powerplay-${kind}-v3-${size}.png`))),'Versioned icon must use exactly the approved PNG bytes');
 assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-icon-v3-512.png')).size>1000);
 assert(fs.statSync(path.join(root,'public/brand/pkr-powerplay-maskable-v3-512.png')).size>1000);
 assert(read('src/app/opengraph-image.tsx').includes('pkr-night-cover.svg'),'Social image must follow the approved brand');
-assert(read('src/app/icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Android app icon must follow Power Play');
-assert(read('src/app/apple-icon.tsx').includes('pkr-powerplay-icon-v3.svg'),'Apple icon must follow Power Play');
+assert(read('src/app/icon.tsx').includes('pkr-wordmark-icon-v4.svg'),'Android app icon must follow Power Play');
+assert(read('src/app/apple-icon.tsx').includes('pkr-wordmark-icon-v4.svg'),'Apple icon must follow Power Play');
 assert(read('src/components/PkrBrandMark.tsx').includes('/brand/pkr-powerplay-wordmark-badge.svg'),'In-app uses complete production wordmark');
 assert(read('src/components/MarketingBrandHeader.tsx').includes('/brand/pkr-powerplay-logo.svg'),'Public wordmark must use the canonical full asset');
 const nav=read('src/components/PersistentNavigation.tsx');

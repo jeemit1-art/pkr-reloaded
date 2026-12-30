@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protected in-place code-only release of the tested Results/branding pair.
+"""Protected in-place code-only release of the exact owner-approved wordmark.
 Reuse the exact restored candidate packages. Never run migrations, edit DNS,
 change billing, write D1 records, or replace any credential. Keep the migration
 workflow disabled. A failed check stops; no automatic data restore or retry.
@@ -28,22 +28,25 @@ f=p.load("final_parity",HERE/"update-branded-stage-final-parity.py")
 r=p.load("production_backup",ROOT/"worker/scripts/deploy-settlement-v2-production.py")
 FILES={"frontend/scripts/publish-existing-cloudflare-results.py",".github/workflows/pkr-existing-cloudflare-results-release.yml"}
 WORKFLOW=".github/workflows/pkr-existing-cloudflare-results-release.yml"
-STAGE_SOURCE="08a191964dcc880cc0cea5768e6b2b4c3d28997d"
-FAILED_STAGE_REQUEST=""
-PROD_SOURCE="aae688fff8fb8fd85771b501b1843f8362be556f"
-STAGE_TREE="046fb4091c8478808a4edf84ad6723673741a510"
-PROD_TREE="84e665ab9c075f8d22f8bada16ed93cb2b50a44a"
-STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52705988150","artifact":"18221568320"}
-STAGE_ZIP="c7a7f3fe7e0ca600fec91359beb8d4a39338fb98f50d729d60b3207c1552810e"
-PROD_BUILD={"main":PROD_SOURCE,"tree":PROD_TREE,"run":"52708663331","attempt":"1","artifact":"18222727565","digest":"6de362ce1d726f236140d10e246f86735bc7729b0a70ccb9683cb47e4e313d2b"}
-OLD_STAGE="1afb87a831e5b15c5eda1f2b95dd78db5aea4def"
-OLD_PROD="01f4b25bf007c8dbb7a67adc00a866f9c3a9c124"
+STAGE_SOURCE="f73821587fb294501c4f8b43c2ce01a27625628a"
+STAGE_TREE="2352584938299bcaa60e09426d26831187f771d1"
+PROD_PARENT="eb5035ba78c31d7974d4fd264bc992f4ca205794"
+# Production identity is determined only from the reviewed protected merge.
+# All application blobs must exactly equal the verified staging source.
+PROD_SOURCE=PROD_PARENT
+PROD_TREE=""
+APP_FILES=set([".github/workflows/results-club-archive-verification.yml","frontend-clean/app/layout.tsx","frontend-clean/production/build.mjs","frontend-clean/production/index.html","frontend-clean/public/pkr-clean-sw.js","frontend-clean/public/pkr-clean.webmanifest","frontend-clean/scripts/current-icons.cjs","frontend-clean/staging/build.mjs","frontend-clean/staging/index.html","frontend-clean/tests/browser-pwa.cjs","frontend-clean/tests/ownership.cjs","frontend/public/brand/pkr-wordmark-icon-v4.svg","frontend/public/brand/pkr-wordmark-maskable-v4.svg","frontend/public/favicon.svg","frontend/public/manifest.json","frontend/scripts/generate-brand-pngs.cjs","frontend/src/app/apple-icon.tsx","frontend/src/app/icon.tsx","frontend/src/app/layout.tsx","frontend/tests/brand-system.cjs","frontend/tests/notification-style.cjs","native/assets/pkr-powerplay.svg"])
+STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52712522765"}
+STAGE_ZIP=""
+PROD_BUILD={}
+OLD_STAGE="08a191964dcc880cc0cea5768e6b2b4c3d28997d"
+OLD_PROD="aae688fff8fb8fd85771b501b1843f8362be556f"
 NAMES={"staging":(m.API,m.TARGET),"production":(p.API,p.TARGET)}
 BASELINES={
- m.API:{"deploymentId":"354e2c07-47d4-4ed6-82e5-fd14ec8d93ab","versionId":"ea213e09-6154-4691-8281-659a3424e813"},
- m.TARGET:{"deploymentId":"c23423ee-706f-4ac8-88f2-899f13af40b6","versionId":"3608d264-a72a-48f4-867d-de72a1b071ea"},
- p.API:{"deploymentId":"95252713-fea3-4f64-8ede-65f858dd6216","versionId":"b7410e9d-8aeb-4f1f-9cee-25ff4d1fc4cf"},
- p.TARGET:{"deploymentId":"21617d46-c59e-4efa-aa04-558fdf295fde","versionId":"a2a2b4d5-e6a9-443d-a016-68f927dd3958"},
+ m.API:{"deploymentId":"1e9a4853-1695-405c-8b2c-6cf7eff730e8","versionId":"d6fac215-7279-40ad-8ebf-b653f090f08f"},
+ m.TARGET:{"deploymentId":"7ae04b20-9814-43a6-97bc-01fbb21d6713","versionId":"6f8b5717-fedd-4bc6-899d-55950552256e"},
+ p.API:{"deploymentId":"2ebe2d1e-e7be-47be-96fb-6924d6aa0edc","versionId":"b07b42eb-f73e-46fe-a701-826834d585fd"},
+ p.TARGET:{"deploymentId":"0920f37a-baa8-4d97-9a14-2c77f36eb8d4","versionId":"295338ad-17ed-4fe2-86db-d070a91f05dd"},
 }
 DOMAINS={
  "api-staging.mypkr.app":{"id":"d29b73eb9b213b54d88909b7a525dff3e95d444d","service":m.API,"zone_id":m.ZONE},
@@ -52,7 +55,7 @@ DOMAINS={
 }
 DB={"staging":"03577857-fc94-49ed-bd1b-5cd658aa0978","production":"e21a4823-ef28-496a-9f49-fa3e04dc73bf"}
 KV={"staging":"9e86adbcfb5d4817a32dfd4482d3dbf9","production":"35132989116243c6b9a79f7a8151e328"}
-RUNTIME_DIFF={"worker/src/reporting-unused-seats.ts","worker/src/reporting-unused-seats.test.ts","worker/src/routes/events.ts","worker/src/routes/games.ts"}
+RUNTIME_DIFF=set() # No Worker application, migration, dependency or configuration changes.
 def checked(label,fn,*args,**kwargs):
     print("PKR_CODE_ONLY "+label+" START",flush=True)
     try: result=fn(*args,**kwargs)
@@ -66,10 +69,14 @@ def mode_values(mode):
     return ((STAGE_SOURCE,STAGE_TREE,OLD_STAGE,pub.REF) if mode=="staging" else (PROD_SOURCE,PROD_TREE,OLD_PROD,"refs/heads/main"))
 def guard_scope(mode,paths,worker_paths,parent,tree):
     source,expected_tree,_,_=mode_values(mode)
-    require(parent==source and tree==expected_tree,"Reviewed source or parent moved")
-    require(set(paths)==FILES,"Release-control-only merge required")
+    require(parent==(source if mode=="staging" else PROD_PARENT) and tree==expected_tree,"Reviewed source or parent moved")
+    require(set(paths)==(FILES if mode=="staging" else FILES|APP_FILES),"Unexpected release scope")
     require(set(worker_paths)==RUNTIME_DIFF,"Unexpected Worker, migration, dependency or config change")
-def context(mode,env):
+def context(mode,env,check_switch=True):
+    global PROD_SOURCE,PROD_TREE
+    if mode=="production":
+        PROD_SOURCE=pub.git("rev-parse","HEAD")
+        PROD_TREE=pub.git("rev-parse","HEAD^{tree}")
     source,tree,old,ref=mode_values(mode)
     sha=env.get("GITHUB_SHA")
     require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==pub.REPO
@@ -82,10 +89,14 @@ def context(mode,env):
     require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==ref
             and all(event.get(k) is False for k in ("forced","created","deleted"))
             and (event.get("repository") or {}).get("id")==pub.REPO_ID,"Stale request")
-    guard_scope(mode,pub.git("diff","--name-only",source,sha).splitlines(),
+    if mode=="production":
+        require(pub.git("rev-parse",STAGE_SOURCE+"^{tree}")==STAGE_TREE,"Reviewed stage source changed")
+        require(not pub.git("diff","--name-only",STAGE_SOURCE,sha,"--",*sorted(APP_FILES)),"Production artwork or app source differs from reviewed staging")
+    guard_scope(mode,pub.git("diff","--name-only",source if mode=="staging" else PROD_PARENT,sha).splitlines(),
                 pub.git("diff","--name-only",old,source,"--","worker/src","worker/migrations","worker/package.json","worker/package-lock.json","worker/wrangler.toml","worker/wrangler.staging.toml").splitlines(),
                 parent,pub.git("rev-parse",source+"^{tree}"))
-    require(env.get("PKR_MIGRATION_ENABLED")=="0" if mode=="production" else env.get("PKR_STAGE_ENABLED")=="1","Existing release switch does not permit this operation")
+    if check_switch:
+        require(env.get("PKR_MIGRATION_ENABLED")=="0" if mode=="production" else env.get("PKR_STAGE_ENABLED")=="1","Existing release switch does not permit this operation")
     return sha
 def current(mode,head,token):
     _,_,_,ref=mode_values(mode)
@@ -176,16 +187,84 @@ def verify_front(mode,source,old=None,output=None):
     else:
         p.verify_public(p.LIVE,{"main":source})
         p.verify_public(p.HOSTED,{"main":source})
+def wait_for(label,probe,wait):
+    # GitHub read-only readiness polling. Never retry a failed deployment.
+    for attempt in range(180 if wait else 1):
+        value=probe()
+        if value is not None:return value
+        if wait and attempt<179:time.sleep(5)
+    raise RuntimeError(label+" not ready")
+
+def exact_run(run,sha,branch,token,wait=False,path=None):
+    def probe():
+        d=pub.github("/actions/runs/"+str(run),token)
+        require(d.get("head_sha")==sha and d.get("head_branch")==branch and d.get("event")=="push"
+                and d.get("repository",{}).get("full_name")==pub.REPO
+                and d.get("head_repository",{}).get("full_name")==pub.REPO
+                and (path is None or d.get("path")==path),"Unexpected build identity")
+        if d.get("status")!="completed":return None
+        require(d.get("conclusion")=="success","Exact source verification failed")
+        return d
+    return wait_for("Exact successful build "+str(run),probe,wait)
+
+def exact_workflow_run(path,sha,branch,token,wait=False):
+    def probe():
+        rows=pub.github("/actions/workflows/"+path.rsplit("/",1)[-1]+"/runs?head_sha="+sha+"&event=push&per_page=20",token)
+        matches=[w for w in rows["workflow_runs"] if w.get("head_sha")==sha and w.get("head_branch")==branch and w.get("event")=="push" and w.get("path")==path]
+        require(len(matches)<=1,"Ambiguous exact build workflow")
+        if not matches:return None
+        if matches[0].get("status")!="completed":return None
+        return exact_run(matches[0]["id"],sha,branch,token,path=path)
+    return wait_for("Verified workflow "+path,probe,wait)
+
+def artifact_row(run,name,token):
+    doc=pub.github("/actions/runs/"+str(run)+"/artifacts?per_page=100",token)
+    rows=doc.get("artifacts",[])
+    require(doc.get("total_count")==len(rows)<=100,"Incomplete exact artifact inventory")
+    matches=[x for x in rows if x.get("name")==name]
+    require(len(matches)==1,"Expected one exact build package")
+    a=matches[0]
+    digest=a.get("digest","")
+    require(a.get("expired") is False and isinstance(digest,str) and digest.startswith("sha256:")
+            and pub.HASH.fullmatch(digest[7:]) and type(a.get("id")) is int,"Invalid package metadata")
+    return a
+
+def resolve_build(mode,token,wait=False):
+    global STAGE_ZIP,PROD_BUILD
+    if mode=="staging":
+        run=exact_run(STAGE_BUILD["run"],STAGE_SOURCE,pub.BRANCH,token,wait,m.BUILD)
+        a=artifact_row(run["id"],m.ARTIFACT,token)
+        STAGE_BUILD["artifact"]=str(a["id"]);STAGE_ZIP=a["digest"][7:]
+        # Full source, package metadata, outer hash, inner hash and restored
+        # manifest are independently verified by restore().
+    else:
+        run=exact_workflow_run(p.BUILD,PROD_SOURCE,"main",token,wait)
+        attempt=str(run["run_attempt"])
+        a=artifact_row(run["id"],"pkr-production-candidate-package-"+attempt,token)
+        PROD_BUILD={"main":PROD_SOURCE,"tree":PROD_TREE,"run":str(run["id"]),"attempt":attempt,"artifact":str(a["id"]),"digest":a["digest"][7:]}
+        p.exact_artifact(PROD_BUILD,token)
+
+def stage_release_ready(token,wait=False):
+    def probe():
+        head=pub.github("/git/ref/heads/"+pub.BRANCH,token)["object"]["sha"]
+        require(pub.SHA.fullmatch(head),"Invalid staging identity")
+        if head==STAGE_SOURCE:return None
+        changes=pub.github("/compare/"+STAGE_SOURCE+"..."+head,token)
+        require({x["filename"] for x in changes["files"]}==FILES,"Unexpected staging release-control changes")
+        # Main and staging publication controls must be identical.
+        require(not pub.git("diff","--name-only",head,PROD_SOURCE,"--",*sorted(FILES)),"Staging publication controls differ")
+        runs=pub.github("/actions/workflows/"+WORKFLOW.rsplit("/",1)[-1]+"/runs?head_sha="+head+"&event=push&per_page=20",token)
+        matches=[w for w in runs["workflow_runs"] if w["head_sha"]==head and w["head_branch"]==pub.BRANCH and w["event"]=="push" and w["path"]==WORKFLOW]
+        require(len(matches)<=1,"Ambiguous staging release")
+        if not matches or matches[0]["status"]!="completed":return None
+        require(matches[0]["conclusion"]=="success","Protected staging publication failed")
+        jobs=pub.github("/actions/runs/"+str(matches[0]["id"])+"/jobs?per_page=100",token)["jobs"]
+        require(any(x["name"]=="publish-staging" and x["conclusion"]=="success" for x in jobs),"Staging publish job not verified")
+        return head
+    return wait_for("Protected staging publication",probe,wait)
+
 def stage_verified(token):
-    head=pub.github("/git/ref/heads/"+pub.BRANCH,token)["object"]["sha"]
-    require(pub.SHA.fullmatch(head) and head!=STAGE_SOURCE,"Staging release not completed")
-    changes=pub.github("/compare/"+STAGE_SOURCE+"..."+head,token)
-    require({x["filename"] for x in changes["files"]}==FILES,"Unexpected staging release-control changes")
-    runs=pub.github("/actions/workflows/pkr-existing-cloudflare-results-release.yml/runs?head_sha="+head+"&event=push&per_page=20",token)
-    matches=[w for w in runs["workflow_runs"] if w["head_sha"]==head and w["head_branch"]==pub.BRANCH and w["event"]=="push" and w["path"]==WORKFLOW]
-    require(len(matches)==1 and matches[0]["status"]=="completed" and matches[0]["conclusion"]=="success","Protected staging release must pass before production")
-    jobs=pub.github("/actions/runs/"+str(matches[0]["id"])+"/jobs?per_page=100",token)["jobs"]
-    require(any(x["name"]=="publish-staging" and x["conclusion"]=="success" for x in jobs),"Staging publish job not verified")
+    stage_release_ready(token)
     verify_api("staging",STAGE_SOURCE)
     verify_front("staging",STAGE_SOURCE)
     return {w:active(w) for w in NAMES["staging"]}
@@ -202,13 +281,11 @@ def private_snapshot(folder):
         schema=tuple(db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type,name").fetchall())
         return snap,schema
     finally:db.close()
-def verify_source_ci(mode,token):
-    # All original exact-source tests were already completed. Verify the
-    # actual successful workflow records rather than relying on a label.
-    for run,expected in ((52703200991,"87a1fee5c5b405864f346e6eaf8602197957a013"),(52705988244,STAGE_SOURCE),(52705988150,STAGE_SOURCE),(52705988099,STAGE_SOURCE),(52708663331,PROD_SOURCE)):
-        d=pub.github("/actions/runs/"+str(run),token)
-        require(d["head_sha"]==expected and d["status"]=="completed" and d["conclusion"]=="success"
-                and d["repository"]["full_name"]==pub.REPO,"Approved application tests unavailable")
+def verify_source_ci(mode,token,wait=False):
+    exact_run(52711884651,"1cdcd0b56eda35e64afc0e7472645d55315b63ed","fix/pkr-exact-owner-wordmark-icons-20261230",token,wait,".github/workflows/results-club-archive-verification.yml")
+    for run in (52712522765,52712522757,52712522760,52712522798):
+        exact_run(run,STAGE_SOURCE,pub.BRANCH,token,wait)
+    resolve_build(mode,token,wait)
 def publish(mode,head,token,project,output,cli,evidence):
     source,_,old,_=mode_values(mode);api,front=NAMES[mode]
     require(cli.is_file() and cli.is_absolute(),"Reviewed frontend CLI missing")
@@ -362,20 +439,33 @@ def rollback_pair(mode,baseline,published,routing,old,evidence):
 def self_test():
     for mode in NAMES:
         source,tree,_,_=mode_values(mode)
-        guard_scope(mode,FILES,RUNTIME_DIFF,source,tree)
-        for bad in ({"worker/migrations/forbidden.sql"},set(RUNTIME_DIFF)|{"worker/wrangler.toml"}):
-            try:guard_scope(mode,FILES,bad,source,tree)
+        paths=FILES if mode=="staging" else FILES|APP_FILES
+        parent=source if mode=="staging" else PROD_PARENT
+        guard_scope(mode,paths,RUNTIME_DIFF,parent,tree)
+        for bad in ({"worker/migrations/forbidden.sql"},{"worker/wrangler.toml"},{"worker/src/routes/games.ts"}):
+            try:guard_scope(mode,paths,bad,parent,tree)
             except Exception:pass
             else:raise AssertionError("Unexpected Worker scope accepted")
-        try:guard_scope(mode,FILES|{"frontend-clean/app/game.tsx"},RUNTIME_DIFF,source,tree)
-        except Exception:pass
-        else:raise AssertionError("Unexpected application change accepted")
+        for bad in (paths|{"frontend-clean/app/game.tsx"},paths-{"frontend/scripts/publish-existing-cloudflare-results.py"}):
+            try:guard_scope(mode,bad,RUNTIME_DIFF,parent,tree)
+            except Exception:pass
+            else:raise AssertionError("Unexpected application scope accepted")
     require(DB["staging"]!=DB["production"] and KV["staging"]!=KV["production"],"Unsafe data isolation")
-    print("PASS code-only scope, exact source and staging isolation guards")
+    require(len(APP_FILES)==22 and not APP_FILES&FILES,"Unexpected branding scope")
+    print("PASS exact branding-only scope, source and staging isolation guards")
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production","prepare-staging","prepare-production"));parser.add_argument("--cli",type=Path);parser.add_argument("--install",action="store_true");a=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production","prepare-staging","prepare-production","await-staging","await-production"));parser.add_argument("--cli",type=Path);parser.add_argument("--install",action="store_true");a=parser.parse_args()
     if a.mode=="self-test":self_test();return
     if a.mode.startswith("prepare-"):prepare_tools(a.mode.removeprefix("prepare-"),a.install);return
+    if a.mode.startswith("await-"):
+        mode=a.mode.removeprefix("await-")
+        head=checked("context",context,mode,os.environ,False)
+        token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
+        require(bool(token) and not os.environ.get("CLOUDFLARE_API_TOKEN"),"Credential-free readiness required")
+        checked("source_ci",verify_source_ci,mode,token,True)
+        if mode=="production":checked("staging_publication",stage_release_ready,token,True)
+        current(mode,head,token)
+        return
     head=checked("context",context,a.mode,os.environ)
     token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
     require(bool(token) and bool(os.environ.get("CLOUDFLARE_API_TOKEN")),"Protected environment credentials missing")
