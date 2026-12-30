@@ -78,9 +78,18 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:3000 >/dev/null
-          node tests/browser-reports.cjs
-          node tests/browser-club-archive.cjs
-          node tests/browser-account.cjs
+          failures=0
+          for suite in tests/browser-reports.cjs tests/browser-club-archive.cjs tests/browser-account.cjs; do
+            echo "::group::$suite"
+            if node "$suite"; then
+              echo "PASS suite: $suite"
+            else
+              failures=$((failures+1))
+              echo "::error title=Browser suite failed::$suite"
+            fi
+            echo "::endgroup::"
+          done
+          test "$failures" -eq 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

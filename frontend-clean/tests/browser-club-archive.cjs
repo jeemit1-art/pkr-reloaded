@@ -1,4 +1,4 @@
-const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');fs.mkdirSync('artifacts',{recursive:true});
 const origin='http://127.0.0.1:3000',api='http://127.0.0.1:8787';
 (async()=>{const browser=await chromium.launch();try{
  for(const [role,width] of [['host',390],['member',1440]]){
@@ -52,7 +52,8 @@ const origin='http://127.0.0.1:3000',api='http://127.0.0.1:8787';
     const archive=management.getByRole('button',{name:'Archive club',exact:true});await archive.click();
     const confirm=management.getByRole('button',{name:'Confirm archive',exact:true});assert(await confirm.isDisabled());
     await management.getByRole('checkbox',{name:'Confirm club status change'}).check();await confirm.click();
-    await management.locator('.row').filter({has:management.getByText(active.name,{exact:true})}).getByRole('button',{name:'Reopen club'}).waitFor();
+    await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
+   await management.locator('.row').filter({has:management.getByText(active.name,{exact:true})}).getByRole('button',{name:'Reopen club'}).waitFor();
     assert.equal(active.status,'ended');assert.deepEqual(writes,['/events/active-club/end']);
     const row=management.locator('.row').filter({has:management.getByText(active.name,{exact:true})}).filter({has:management.getByRole('button',{name:'Reopen club'})});
     await row.getByRole('button',{name:'Reopen club'}).click();
@@ -60,6 +61,6 @@ const origin='http://127.0.0.1:3000',api='http://127.0.0.1:8787';
     await management.getByRole('heading',{name:'Archive '+active.name,exact:true}).waitFor();assert.equal(active.status,'active');assert.deepEqual(writes,['/events/active-club/end','/events/active-club/reopen']);
    }else{assert.equal(await management.getByRole('button',{name:'Archive club',exact:true}).count(),0);assert.equal(await management.getByRole('button',{name:'Reopen club',exact:true}).count(),0);assert.deepEqual(writes,[])}
    console.log('PASS archived history, host-only closure checks and reopen',role,width)
-  }finally{await ctx.close()}
+  }catch(e){await page.screenshot({path:'artifacts/archive-failure-'+role+'-'+width+'.png',fullPage:true}).catch(()=>{});throw e}finally{await ctx.close()}
  }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
