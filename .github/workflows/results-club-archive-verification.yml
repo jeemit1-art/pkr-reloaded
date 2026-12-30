@@ -79,7 +79,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3000 >/dev/null
           failures=0
-          for suite in tests/browser-reports.cjs tests/browser-club-archive.cjs tests/browser-account.cjs; do
+          for suite in tests/browser-reports.cjs tests/browser-club-archive.cjs tests/browser-account.cjs tests/browser-pwa.cjs; do
             echo "::group::$suite"
             if node "$suite"; then
               echo "PASS suite: $suite"
