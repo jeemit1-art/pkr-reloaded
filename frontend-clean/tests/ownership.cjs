@@ -57,11 +57,19 @@ console.log('PASS club planning, account-scoped summaries and read-only companio
 
 const installedManifest=JSON.parse(fs.readFileSync(path.join(root,'public/pkr-clean.webmanifest'),'utf8'));
 assert.equal(installedManifest.id,'/pkr-clean-workspace');assert.equal(installedManifest.start_url,'/');assert.equal(installedManifest.scope,'/');
-assert(installedManifest.icons.every(i=>i.src.includes('v3-r2')));
-for(const [old,current] of [['pkr-icon-192.png','pkr-icon-v3-r2-192.png'],['pkr-icon-512.png','pkr-icon-v3-r2-512.png'],['pkr-apple-touch.png','pkr-apple-touch-v3-r2.png']])assert(fs.readFileSync(path.join(root,'public',old)).equals(fs.readFileSync(path.join(root,'public',current))),'Legacy workspace icon must match approved current artwork');
+assert(installedManifest.icons.every(i=>i.src.includes('v4')));
+for(const [old,current] of [['pkr-icon-192.png','pkr-icon-v4-192.png'],['pkr-icon-512.png','pkr-icon-v4-512.png'],['pkr-apple-touch.png','pkr-apple-touch-v4.png']])assert(fs.readFileSync(path.join(root,'public',old)).equals(fs.readFileSync(path.join(root,'public',current))),'Legacy workspace icon must match approved current artwork');
 for(const profile of ['production','staging']){
  const html=fs.readFileSync(path.join(root,profile,'index.html'),'utf8'),build=fs.readFileSync(path.join(root,profile,'build.mjs'),'utf8');
- assert(html.includes('icon-v3-r2.png')&&html.includes('href="/manifest.json"'));
- assert(build.includes("public/brand/pkr-powerplay-icon-v3-r2-192.png")&&!build.includes("public/pkr-icon-192.png"));
+ assert(html.includes('icon-v4.png')&&html.includes('href="/manifest.json"'));
+ assert(build.includes("public/brand/pkr-powerplay-icon-v4-192.png")&&!build.includes("public/pkr-icon-192.png"));
 }
 console.log('PASS shared approved installed-app identity and fresh workspace icon URLs');
+
+const ownerLogo=fs.readFileSync(path.join(root,'public/brand.svg'),'utf8').trim();
+const ownerGeometry=ownerLogo.slice(ownerLogo.indexOf('<defs>'),-6);
+for(const asset of ['pkr-wordmark-icon-v4.svg','pkr-wordmark-maskable-v4.svg']){
+ const svg=fs.readFileSync(path.resolve(root,'../frontend/public/brand',asset),'utf8');
+ assert(svg.includes(ownerGeometry),'Owner-supplied complete wordmark geometry and gradients must be embedded exactly');
+ assert(svg.includes('viewBox="75 10 1110 385"'),'Wordmark must not be stretched or cropped');
+}
