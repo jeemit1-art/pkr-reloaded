@@ -52,12 +52,12 @@ const origin='http://127.0.0.1:3000',api='http://127.0.0.1:8787';
     const archive=management.getByRole('button',{name:'Archive club',exact:true});await archive.click();
     const confirm=management.getByRole('button',{name:'Confirm archive',exact:true});assert(await confirm.isDisabled());
     await management.getByRole('checkbox',{name:'Confirm club status change'}).check();await confirm.click();
-    await page.waitForFunction(()=>document.body.innerText.includes('Archived clubs')&&document.body.innerText.includes('Active Fixture Club'));
+    await management.locator('.row').filter({has:management.getByText(active.name,{exact:true})}).getByRole('button',{name:'Reopen club'}).waitFor();
     assert.equal(active.status,'ended');assert.deepEqual(writes,['/events/active-club/end']);
     const row=management.locator('.row').filter({has:management.getByText(active.name,{exact:true})}).filter({has:management.getByRole('button',{name:'Reopen club'})});
     await row.getByRole('button',{name:'Reopen club'}).click();
     const reopen=management.getByRole('button',{name:'Confirm reopen'});assert(await reopen.isDisabled());await management.getByRole('checkbox',{name:'Confirm club status change'}).check();await reopen.click();
-    await page.waitForFunction(()=>document.body.innerText.includes('Active Fixture Club')&&document.body.innerText.includes('Archived Fixture Club'));assert.equal(active.status,'active');assert.deepEqual(writes,['/events/active-club/end','/events/active-club/reopen']);
+    await management.getByRole('heading',{name:'Archive '+active.name,exact:true}).waitFor();assert.equal(active.status,'active');assert.deepEqual(writes,['/events/active-club/end','/events/active-club/reopen']);
    }else{assert.equal(await management.getByRole('button',{name:'Archive club',exact:true}).count(),0);assert.equal(await management.getByRole('button',{name:'Reopen club',exact:true}).count(),0);assert.deepEqual(writes,[])}
    console.log('PASS archived history, host-only closure checks and reopen',role,width)
   }finally{await ctx.close()}
