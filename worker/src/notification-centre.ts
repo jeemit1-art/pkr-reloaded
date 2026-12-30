@@ -1,7 +1,8 @@
 import type {Env} from './types';
 import {canonicalNotificationPath,notificationInboxPath} from './notification-link';
 
-export type NotificationCategory='game'|'rsvp'|'results'|'payment'|'host';
+import {evaluateDeliveryPolicy,unavailablePolicy,type DeliveryPolicy,type QuietWindow,type NotificationCategory} from './notification-policy';
+export type {NotificationCategory} from './notification-policy';
 export type NotificationPayload={title:string;body:string;data?:Record<string,unknown>};
 export const notificationCentreEnabled=(env:Env)=>env.PKR_NOTIFICATION_CENTRE_V1==='1';
 const supported=new Set<NotificationCategory>(['game','rsvp','results','payment','host']);
@@ -47,24 +48,33 @@ export function notificationDataFor(payload:NotificationPayload,eventId:string):
   delete safe.results_token;
   return safe;
 }
-export async function preferenceAllows(env:Env,eventId:string,userId:string,kind:string):Promise<boolean>{
-  if(!notificationCentreEnabled(env))return true;
-  const category=categoryFor(kind);
-  try{
-    const row=await env.DB.prepare('SELECT enabled FROM pkr_notification_preferences WHERE event_id=? AND user_id=? AND category=?')
-      .bind(eventId,userId,category).first<{enabled:number}>();
-    if(row?.enabled===0)return false;
-    const quiet=await env.DB.prepare('SELECT start_hour,end_hour,timezone FROM pkr_notification_quiet_hours WHERE event_id=? AND user_id=?')
-      .bind(eventId,userId).first<{start_hour:number;end_hour:number;timezone:string}>();
-    if(quiet&&quiet.start_hour!==quiet.end_hour){
-      const parts=new Intl.DateTimeFormat('en-AU',{timeZone:quiet.timezone,hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
-      const hour=Number(parts.find(p=>p.type==='hour')?.value);
-      if(Number.isFinite(hour)&&(quiet.start_hour<quiet.end_hour
-        ?hour>=quiet.start_hour&&hour<quiet.end_hour
-        :hour>=quiet.start_hour||hour<quiet.end_hour))return false;
-    }
-    return true;
-  }catch(e){console.error('Notification preference lookup failed',e);return false;}
+// One readback/calculation contract for dispatch and the member's status panel.
+export async function readDeliveryPolicy(env:Env,eventId:string,userId:string,at=Math.floor(Date.now()/1000)):Promise<DeliveryPolicy>{
+ if(!notificationCentreEnabled(env)||!eventId||!userId)return unavailablePolicy(eventId,at);
+ try{
+  const [rows,quiet]=await Promise.all([
+   env.DB.prepare('SELECT category,enabled FROM pkr_notification_preferences WHERE event_id=? AND user_id=?').bind(eventId,userId).all<{category:string;enabled:number}>(),
+   env.DB.prepare('SELECT start_hour,end_hour,timezone FROM pkr_notification_quiet_hours WHERE event_id=? AND user_id=?').bind(eventId,userId).first<QuietWindow>(),
+  ]);
+  return evaluateDeliveryPolicy(eventId,rows.results,quiet,at);
+ }catch{console.error('Notification preference lookup failed');return unavailablePolicy(eventId,at)}
+}
+export async function preferenceAllows(env:Env,eventId:string,userId:string,kind:string,at=Math.floor(Date.now()/1000)):Promise<boolean>{
+ if(!notificationCentreEnabled(env))return true;
+ const policy=await readDeliveryPolicy(env,eventId,userId,at);
+ return policy.available&&policy.categories.find(row=>row.category===categoryFor(kind))?.reason==='allowed';
+}
+// Reuse one authoritative decision per account in a single dispatch, even
+// when the same member has several registered devices.
+export function deliveryPermission(env:Env,eventId:string,kind:string){
+ const decisions=new Map<string,Promise<boolean>>(),at=Math.floor(Date.now()/1000);
+ return (userId:string|undefined|null):Promise<boolean>=>{
+  if(!notificationCentreEnabled(env))return Promise.resolve(true);
+  if(!userId)return Promise.resolve(false);
+  let decision=decisions.get(userId);
+  if(!decision){decision=preferenceAllows(env,eventId,userId,kind,at);decisions.set(userId,decision)}
+  return decision;
+ };
 }
 export async function storeNotification(env:Env,eventId:string,userId:string,payload:NotificationPayload):Promise<void>{
   if(!notificationCentreEnabled(env)||!userId)return;

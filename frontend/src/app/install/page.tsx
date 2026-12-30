@@ -11,6 +11,7 @@ import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
 import {usePushTestRetry} from '@/lib/use-push-test-retry';
 import {pushTestButtonLabel} from '@/lib/push-test-retry';
 import {useWebDelivery,recordedWebTest,readWebDelivery} from '@/lib/use-web-delivery';
+import {NotificationDeliveryPolicyPanel} from '@/lib/notification-delivery-panels';
 import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@/lib/device-delivery';
 import PkrBrandMark from '@/components/PkrBrandMark';
 import PkrGlyph from '@/components/PkrGlyph';
@@ -283,6 +284,7 @@ export default function InstallGuide(){
               {permission==='denied'?<div className="pkr-setup-callout" role="alert"><strong>Notifications are blocked</strong><p>Open your device’s notification settings and allow alerts for PKR (or the browser where applicable). Return here after changing the permission.</p></div>:!registered?<button type="button" className="pkr-setup-primary" disabled={busy||checking||permission==='unsupported'} onClick={()=>void enable()}>{busy?'Connecting…':'Enable notifications'} <PkrGlyph name="bell"/></button>:<div className="pkr-setup-inline-success"><PkrGlyph name="check"/> Alerts are registered for this club.</div>}
               <p>{setupHelp(platform,installed,permission)}</p><button type="button" className="pkr-setup-secondary" disabled={busy||checking} onClick={()=>void delivery.recheck()}>Recheck notification status</button><p>{evidenceLabel(delivery.facts.evidence)}</p>
               {registered&&<div className="pkr-setup-test"><h3>Test your notifications</h3><p>Send a real notification, check your phone's notification centre, then confirm if it arrived.</p><button type="button" className="pkr-setup-secondary" disabled={busy||retrySeconds>0} onClick={()=>void test()}>{pushTestButtonLabel(retrySeconds,'Send a real test notification',busy)}</button>{testAccepted&&<button type="button" className="pkr-setup-primary" onClick={()=>void confirmTest()}>I received the notification ✓</button>}{testConfirmed&&<p className="pkr-setup-inline-success">✓ You confirmed receiving the test.</p>}</div>}
+              {group&&memberId&&<NotificationDeliveryPolicyPanel key={memberId+':'+group} roomId={group} memberId={memberId}/>}
               <details className="pkr-setup-faq"><summary>Sounds and alert preferences</summary><div><ForegroundSoundToggle/><p>Manage alert categories in <a href="/account#settings-notifications">Account &amp; settings</a>. PKR cannot override Silent Mode, Focus or device volume.</p></div></details>
             </>}
             {notice&&noticeArea==='alerts'&&<div role="status" className="pkr-setup-notice"><PkrGlyph name="help"/><p>{notice}</p></div>}

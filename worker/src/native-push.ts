@@ -1,5 +1,7 @@
 import type {Env} from './types';
-import {preferenceAllows,categoryFor,privateBody,privateTitle,notificationDataFor} from './notification-centre';
+import {deliveryPermission,categoryFor,privateBody,privateTitle,notificationDataFor} from './notification-centre';
+import {recordDelivery} from './notification-diagnostics';
+import {countsFor} from './notification-diagnostics-contract';
 
 /** Native iOS/Android push via Expo's hosted relay. All recipient selections
  * are verified server-side against current room membership. The web push
@@ -112,9 +114,9 @@ async function sendBatch(env:Env,batch:Recipient[],payload:NativePayload):Promis
       if(ticket?.status==='ok'&&typeof ticket.id==='string'){
         accepted++;
         const stored:PushReceipt={id:ticket.id,key:batch[i].key,at:Date.now()};
-        await env.KV.put(RECEIPT_PREFIX+ticket.id,JSON.stringify(stored),{expirationTtl:86400});
+        try{await env.KV.put(RECEIPT_PREFIX+ticket.id,JSON.stringify(stored),{expirationTtl:86400})}catch{console.error('Native push receipt recording unavailable')}
       }else if(ticket?.details?.error==='DeviceNotRegistered'){
-        await env.KV.delete(batch[i].key);
+        try{await env.KV.delete(batch[i].key)}catch{console.error('Native push invalid-device cleanup unavailable')}
       }
     }
     return accepted; // provider queue accepted, NOT proof of phone delivery.
@@ -124,12 +126,15 @@ async function deliver(env:Env,eventId:string,payload:NativePayload,userId?:stri
   if(!nativePushReady(env))return 0;
   const items=await recipients(env,eventId,userId,roles);
   const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
-  const decisions=await Promise.all(items.map(async item=>
-    await preferenceAllows(env,eventId,item.record.userId,kind)));
-  const permitted=items.filter((_,index)=>decisions[index]);
+  const permit=deliveryPermission(env,eventId,kind),permitted:Recipient[]=[];
+  for(let i=0;i<items.length;i+=20){
+    const page=items.slice(i,i+20),decisions=await Promise.all(page.map(item=>permit(item.record.userId).catch(()=>false)));
+    permitted.push(...page.filter((_,index)=>decisions[index]));
+  }
   let accepted=0;
   for(let i=0;i<permitted.length;i+=100)
     accepted+=await sendBatch(env,permitted.slice(i,i+100),payload);
+  await recordDelivery(env,eventId,'native',countsFor(permitted.length,accepted,items.length-permitted.length));
   return accepted;
 }
 export const sendNativePushToEvent=(env:Env,eventId:string,payload:NativePayload)=>
@@ -148,14 +153,16 @@ export async function sendNativeSelfTest(
     'SELECT 1 AS allowed FROM event_members WHERE event_id=? AND user_id=?'
   ).bind(eventId,userId).first();
   if(!allowed)return false;
-  return (await sendBatch(env,[{
+  const accepted=await sendBatch(env,[{
     key:await keyFor(eventId,userId,token),
     record:{eventId,userId,token,platform:'ios'}
   }],{
     title:'🔔 PKR native notification test',
     body:'A real notification from PKR. Open your poker room to verify it works.',
     data:{type:'test',eventId,url:'/instant?room='+encodeURIComponent(eventId)}
-  }))>0;
+  });
+  await recordDelivery(env,eventId,'native',countsFor(1,accepted,0));
+  return accepted>0;
 }
 
 /** Hourly best-effort ticket reconciliation. Removes invalid tokens; never

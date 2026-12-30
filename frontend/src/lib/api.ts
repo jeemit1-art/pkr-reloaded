@@ -217,6 +217,8 @@ export const api = {
     history:(gameId:string,kind:'players'|'payments'|'actions',offset:number)=>req<GameChangeHistoryPage>('/games/'+encodeURIComponent(gameId)+'/change-history?kind='+kind+'&offset='+offset,{cache:'no-store'}),
   },
   notifications:{
+    deliveryPolicy:(event_id:string)=>req<unknown>('/notifications/delivery-policy?event_id='+encodeURIComponent(event_id),{cache:'no-store'}),
+    deliveryReport:(event_id:string)=>req<unknown>('/notifications/delivery-report?event_id='+encodeURIComponent(event_id),{cache:'no-store'}),
     list:(event_id?:string)=>req<{items:PkrNotification[];unread:number;available:boolean}>(
       '/notifications'+(event_id?'?event_id='+encodeURIComponent(event_id):'')),
     update:(id:string,action:'read'|'actioned')=>req<{ok:boolean}>(
@@ -224,11 +226,11 @@ export const api = {
     preferences:(event_id:string)=>req<{available:boolean;preferences:Array<{category:'game'|'rsvp'|'results'|'payment'|'host';enabled:boolean}>}>(
       '/notifications/preferences?event_id='+encodeURIComponent(event_id)),
     setPreference:(event_id:string,category:string,enabled:boolean)=>req<{ok:boolean}>(
-      '/notifications/preferences',{method:'PUT',body:JSON.stringify({event_id,category,enabled})}),
+      '/notifications/preferences',{method:'PUT',body:JSON.stringify({event_id,category,enabled})}).then(result=>{if(result.ok&&typeof window!=='undefined')window.dispatchEvent(new Event('pkr:notification-policy-changed'));return result}),
     quietHours:(event_id:string)=>req<{available:boolean;quiet:{start_hour:number;end_hour:number;timezone:string}|null}>(
       '/notifications/quiet-hours?event_id='+encodeURIComponent(event_id)),
     setQuietHours:(event_id:string,enabled:boolean,start_hour:number,end_hour:number,timezone:string)=>req<{ok:boolean}>(
-      '/notifications/quiet-hours',{method:'PUT',body:JSON.stringify({event_id,enabled,start_hour,end_hour,timezone})}),
+      '/notifications/quiet-hours',{method:'PUT',body:JSON.stringify({event_id,enabled,start_hour,end_hour,timezone})}).then(result=>{if(result.ok&&typeof window!=='undefined')window.dispatchEvent(new Event('pkr:notification-policy-changed'));return result}),
   },
   phoneInvites: {
     requestApproval:(token:string,display_name:string)=>pub<{claim:string;status:string}>(`/phone-invites/${encodeURIComponent(token)}/request-approval`,{method:'POST',body:JSON.stringify({display_name})}),

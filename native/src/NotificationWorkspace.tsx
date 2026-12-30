@@ -6,6 +6,7 @@ import {Action,Panel} from './NativeWorkspace';
 import {getNotices,markNoticeRead,getNoticePreferences,saveNoticePreference,getQuietHours,saveQuietHours} from './api';
 import type {Notice,NoticeCategory,NoticePreferences,QuietHours} from './api';
 import {savedDate} from './records';
+import {NativeNotificationPolicy} from './NotificationDeliveryPanels';
 const categories:readonly {id:NoticeCategory;label:string}[]=[{id:'game',label:'Game updates'},{id:'rsvp',label:'RSVP and attendance'},{id:'results',label:'Saved results'},{id:'payment',label:'Payment record updates'},{id:'host',label:'Host requests'}];
 const validCategory=(x:string):x is NoticeCategory=>categories.some(c=>c.id===x);
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Notification records unavailable.';
@@ -16,6 +17,7 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='al
  const [items,setItems]=useState<Notice[]|null>(null),[prefs,setPrefs]=useState<NoticePreferences|null>(null),[quiet,setQuiet]=useState<QuietHours|null>(null);
  const [available,setAvailable]=useState<boolean|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[busy,setBusy]=useState(false);
  const [enabled,setEnabled]=useState(false),[start,setStart]=useState('22'),[end,setEnd]=useState('07'),[timezone,setTimezone]=useState('Australia/Brisbane');
+ const [showSettings,setShowSettings]=useState(true);
  const alive=useRef(false),lock=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  useEffect(()=>{
@@ -55,7 +57,8 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='al
    <Action label="Refresh inbox" secondary disabled={busy} onPress={()=>setReload(v=>v+1)}/>
   </Panel>}
   {mode!=='inbox'&&(loading?<ActivityIndicator color={palette.accentOnSurface}/>:error?<Text accessibilityRole="alert" style={s.warning}>{error}</Text>:!available?<Text style={s.body}>Notification preferences are not enabled in this environment.</Text>:null)}
-  {mode!=='inbox'&&available&&prefs&&<Panel title="Club notification preferences">
+  {mode!=='inbox'&&<NativeNotificationPolicy roomId={roomId} revision={refreshKey+':'+reload} canManage={canManage} settingsOpen={showSettings} onSettings={()=>setShowSettings(v=>!v)}/>}
+  {mode!=='inbox'&&showSettings&&available&&prefs&&<Panel title="Club notification preferences">
    {categories.filter(c=>c.id!=='host'||canManage).map(c=><View key={c.id} style={s.pref}><Text style={s.prefText}>{c.label}</Text><Switch accessibilityLabel={c.label} value={prefs.preferences.find(p=>p.category===c.id)?.enabled===true} disabled={busy||loading||!prefs.preferences.some(p=>p.category===c.id)} onValueChange={v=>void run(()=>saveNoticePreference(roomId,c.id,v),c.label+' preference updated.')}/></View>)}
    <View style={s.pref}><Text style={s.prefText}>Quiet hours</Text><Switch accessibilityLabel="Quiet hours" value={enabled} disabled={busy} onValueChange={setEnabled}/></View>
    {enabled&&<>

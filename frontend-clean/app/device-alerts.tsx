@@ -8,6 +8,7 @@ import {useWebDelivery,recordedWebTest} from '@domain/use-web-delivery';
 import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@domain/device-delivery';
 import {verifyAccess} from './verified-actions';
 import {productionWorkspace} from './review-scope';
+import {NotificationDeliveryPolicyPanel,NotificationDeliveryReportPanel} from '@domain/notification-delivery-panels';
 import {classifyDevice,showDeviceAlert,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
 
 const originalRegistration=async()=>{
@@ -34,7 +35,7 @@ async function readDevice(roomId:string):Promise<AlertState>{
 /** The prompt is inline and never blocks navigation or gameplay. Every app
  * open and foreground return rechecks permission and server registration.
  * No permission prompt, registration, test send or opt-in occurs on mount. */
-export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:string;account:boolean}){
+export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false}:{roomId:string;memberId:string;account:boolean;host?:boolean;canManage?:boolean}){
  const retrySeconds=usePushTestRetry(roomId);
  const delivery=useWebDelivery(roomId,memberId,account&&productionWorkspace);
  const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
@@ -114,5 +115,7 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
   {notice&&<p role="status" className="notice">{notice}</p>}
   {account&&testResult&&<p role={testResult.ok?'status':'alert'} className="notice">{testResult.message}</p>}
   {account&&<><p>Device permission: {permissionLabel(delivery.facts.permission)}</p><p>Club registration: {delivery.checking?'Checking…':registrationLabel(delivery.facts.registered)}</p><p>{evidenceLabel(delivery.facts.evidence)}</p>{delivery.facts.evidence?.outcome==='accepted'&&!delivery.facts.evidence.receivedAt&&<button className="btn" disabled={busy||delivery.checking||delivery.facts.registered!==true} onClick={()=>void delivery.confirm().then(()=>setNotice('Receipt confirmed on this device.')).catch(e=>setNotice(e instanceof Error?e.message:'Receipt could not be saved.'))}>I received the test</button>}<p className="muted">{setupHelp(delivery.facts.platform,delivery.facts.installed,delivery.facts.permission)}</p><button className="btn" disabled={busy||delivery.checking} onClick={()=>{void refresh();void delivery.recheck()}}>Recheck notification status</button><p className="muted">Status is for this device and selected club only. Saved alerts are separate from device delivery.</p></>}
+  {account&&<NotificationDeliveryPolicyPanel roomId={roomId} memberId={memberId} canManage={canManage}/>}
+  {account&&host&&<NotificationDeliveryReportPanel roomId={roomId} memberId={memberId} host/>}
  </section>
 }

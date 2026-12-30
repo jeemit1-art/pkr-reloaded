@@ -1,6 +1,8 @@
 import { Env } from './types';
 import {sendNativePushToEvent,sendNativePushToAccount,sendNativePushToManagers} from './native-push';
-import {storeToMembers,storeNotification,preferenceAllows,categoryFor,privateBody,privateTitle,notificationCentreEnabled,notificationDataFor} from './notification-centre';
+import {storeToMembers,storeNotification,deliveryPermission,categoryFor,privateBody,privateTitle,notificationCentreEnabled,notificationDataFor} from './notification-centre';
+import {collectDelivery,recordDelivery} from './notification-diagnostics';
+import {countsFor} from './notification-diagnostics-contract';
 
 interface PushPayload {
   title: string;
@@ -205,7 +207,9 @@ export async function sendPushTestToDevice(
     data:notificationDataFor({title:'',body:'',data:{type:'test',eventId,url:'/events/'+encodeURIComponent(eventId),
       notificationId:'self-test-'+Date.now()}},eventId),
   });
-  return sendToSub(env,record,payload);
+  const accepted=await sendToSub(env,record,payload);
+  await recordDelivery(env,eventId,'web',countsFor(1,accepted?1:0,0));
+  return accepted;
 }
 
 /** Broadcast to ALL subscribers of an event */
@@ -226,11 +230,10 @@ export async function sendPushToEvent(env: Env, eventId: string, payload: PushPa
   const body = JSON.stringify({ title:privateTitle(payload,category), body:privateBody(payload,category), icon:'/icon-192.png', badge:'/brand/pkr-notification-badge-v1.png', data:notificationDataFor(payload,eventId) });
   const users=await env.DB.prepare('SELECT s.endpoint,s.user_id FROM '+(env.PKR_PUSH_ROOMS_V2==='1'?'push_room_subscriptions':'push_subscriptions')+' s JOIN event_members em ON em.event_id=s.event_id AND em.user_id=s.user_id WHERE s.event_id=?').bind(eventId).all<{endpoint:string;user_id:string}>();
   const byEndpoint=new Map(users.results.map(x=>[x.endpoint,x.user_id]));
-  const delivered = await Promise.allSettled(subs.results.map(async s=>{
-    const user=byEndpoint.get(s.endpoint);
-    return (!notificationCentreEnabled(env)||user&&await preferenceAllows(env,eventId,user,kind))?sendToSub(env,s,body):false;
-  }));
-  return nativeAccepted+delivered.filter(r=>r.status==='fulfilled'&&r.value===true).length;
+  const permit=deliveryPermission(env,eventId,kind);
+  const counts=await collectDelivery(subs.results,s=>permit(byEndpoint.get(s.endpoint)),s=>sendToSub(env,s,body));
+  await recordDelivery(env,eventId,'web',counts);
+  return nativeAccepted+counts.accepted;
 }
 
 /**
@@ -245,7 +248,6 @@ export async function sendPushToAccount(
   if(env.PKR_ENV==='staging'||env.PKR_PHONE_MEMBERS_V1!=='1'||!userId)return 0;
   await storeNotification(env,eventId,userId,payload);
   const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
-  if(!await preferenceAllows(env,eventId,userId,kind))return 0;
   const nativeAccepted=await sendNativePushToAccount(env,eventId,userId,payload);
   const table=env.PKR_PUSH_ROOMS_V2==='1'?'push_room_subscriptions':'push_subscriptions';
   // Both modern and legacy opt-in devices must be tied to the authenticated
@@ -259,10 +261,10 @@ export async function sendPushToAccount(
     title:privateTitle(payload,categoryFor(kind)),body:privateBody(payload,categoryFor(kind)),icon:'/icon-192.png',
     badge:'/brand/pkr-notification-badge-v1.png',data:notificationDataFor(payload,eventId),
   });
-  const outcomes=await Promise.allSettled(
-    rows.results.map(sub=>sendToSub(env,sub,payloadBody))
-  );
-  return nativeAccepted+outcomes.filter(o=>o.status==='fulfilled'&&o.value===true).length;
+  const permit=deliveryPermission(env,eventId,kind);
+  const counts=await collectDelivery(rows.results,()=>permit(userId),sub=>sendToSub(env,sub,payloadBody));
+  await recordDelivery(env,eventId,'web',counts);
+  return nativeAccepted+counts.accepted;
 }
 
 /** Send push to a specific player by display_name within an event */
@@ -280,17 +282,19 @@ export async function sendPushToPlayer(
   // member-name matching rather than fuzzy private financial notifications.
   if(env.PKR_PUSH_ROOMS_V2==='1'){
     const subs=await env.DB.prepare(
-      "SELECT s.endpoint,s.p256dh,s.auth_key FROM push_room_subscriptions s " +
+      "SELECT s.endpoint,s.p256dh,s.auth_key,s.user_id FROM push_room_subscriptions s " +
       "JOIN users u ON u.id=s.user_id " +
       "JOIN event_members em ON em.event_id=s.event_id AND em.user_id=s.user_id " +
       "WHERE s.event_id=? AND LOWER(TRIM(u.name))=?"
-    ).bind(eventId,name).all<{endpoint:string;p256dh:string;auth_key:string}>();
+    ).bind(eventId,name).all<{endpoint:string;p256dh:string;auth_key:string;user_id:string}>();
     if(!subs.results.length)return 0;
     const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
     const body=JSON.stringify({title:privateTitle(payload,categoryFor(kind)),body:privateBody(payload,categoryFor(kind)),icon:'/icon-192.png',
       badge:'/brand/pkr-notification-badge-v1.png',data:notificationDataFor(payload,eventId)});
-    const results=await Promise.allSettled(subs.results.map(sub=>sendToSub(env,sub,body)));
-    return results.filter(x=>x.status==='fulfilled'&&x.value===true).length;
+    const permit=deliveryPermission(env,eventId,kind);
+    const counts=await collectDelivery(subs.results,sub=>permit(sub.user_id),sub=>sendToSub(env,sub,body));
+    await recordDelivery(env,eventId,'web',counts);
+    return counts.accepted;
   }
 
   // Legacy mode: match on exact/prefix/first-name, subject to membership flag.
@@ -321,18 +325,24 @@ export async function sendPushToPlayer(
     name,
   ).all<{endpoint:string; p256dh:string; auth_key:string}>();
 
-  // Never notify a former member or an unauthenticated name-only subscriber.
-  if(env.PKR_PHONE_MEMBERS_V1==='1'){
+  // Never notify a former member or an unauthenticated name-only subscriber
+  // under verified membership. Preferences also require the verified identity.
+  const verifiedByEndpoint=new Map<string,string>();
+  if(env.PKR_PHONE_MEMBERS_V1==='1'||notificationCentreEnabled(env)){
     const verified=await env.DB.prepare(
-      'SELECT s.endpoint FROM push_subscriptions s JOIN event_members em ON em.event_id=s.event_id AND em.user_id=s.user_id WHERE s.event_id=?'
-    ).bind(eventId).all<{endpoint:string}>();
-    const allowed=new Set(verified.results.map(v=>v.endpoint));
-    subs.results=subs.results.filter(v=>allowed.has(v.endpoint));
+      'SELECT s.endpoint,s.user_id FROM push_subscriptions s JOIN event_members em ON em.event_id=s.event_id AND em.user_id=s.user_id WHERE s.event_id=?'
+    ).bind(eventId).all<{endpoint:string;user_id:string}>();
+    for(const row of verified.results)verifiedByEndpoint.set(row.endpoint,row.user_id);
+    if(env.PKR_PHONE_MEMBERS_V1==='1')subs.results=subs.results.filter(v=>verifiedByEndpoint.has(v.endpoint));
   }
   if (!subs.results.length) return 0;
-  const body = JSON.stringify({ title:payload.title, body:payload.body, icon:'/icon-192.png', badge:'/icon-192.png', data:notificationDataFor(payload,eventId) });
-  const delivered=await Promise.allSettled(subs.results.map(s=>sendToSub(env,s,body)));
-  return delivered.filter(x=>x.status==='fulfilled'&&x.value===true).length;
+  const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
+  const category=categoryFor(kind);
+  const body = JSON.stringify({ title:privateTitle(payload,category), body:privateBody(payload,category), icon:'/icon-192.png', badge:'/icon-192.png', data:notificationDataFor(payload,eventId) });
+  const permit=deliveryPermission(env,eventId,kind);
+  const counts=await collectDelivery(subs.results,s=>permit(verifiedByEndpoint.get(s.endpoint)),s=>sendToSub(env,s,body));
+  await recordDelivery(env,eventId,'web',counts);
+  return counts.accepted;
 }
 
 /**
@@ -359,9 +369,10 @@ async function sendPushToManagers(
     title:privateTitle(payload,categoryFor(kind)), body:privateBody(payload,categoryFor(kind)), icon:'/icon-192.png',
     badge:'/brand/pkr-notification-badge-v1.png',data:notificationDataFor(payload,eventId)
   });
-  const results = await Promise.allSettled(subs.results.map(async sub=>
-    await preferenceAllows(env,eventId,sub.user_id,kind)?sendToSub(env,sub,body):false));
-  return nativeAccepted+results.filter(r=>r.status==='fulfilled'&&r.value===true).length;
+  const permit=deliveryPermission(env,eventId,kind);
+  const counts=await collectDelivery(subs.results,sub=>permit(sub.user_id),sub=>sendToSub(env,sub,body));
+  await recordDelivery(env,eventId,'web',counts);
+  return nativeAccepted+counts.accepted;
 }
 
 /** Only the room owner can review and approve private membership requests. */

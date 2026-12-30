@@ -134,7 +134,7 @@ export default {
       ctx.waitUntil(Promise.allSettled([
         reconcileNativeReceipts(env),
         sendPaymentReminders(env),sendGameReminders(env),
-      ]).then(()=>{}));
+      ]).then(results=>{for(const [index,result] of results.entries())if(result.status==='rejected')console.error('PKR hourly job failed', ['native receipts','payment reminders','game reminders'][index]);}));
     }
   },
 };
