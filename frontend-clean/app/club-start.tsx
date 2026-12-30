@@ -23,7 +23,7 @@ export function ClubStart({user,onRefresh,onCreated,onAccount,onHelp}:{user:User
  async function inspect(token:string,d:Draft,expectedId?:string){
   await account(token);const list=verifiedList(await api.events.list());
   const matches=list.filter(r=>r.role==='host'&&r.host_id===user.id&&r.name===d.name&&(r.description||'')===d.description&&r.buy_in===0&&r.status!=='ended');
-  if(!matches.length){if(list.length)throw Error('Club membership changed. Open your saved club list.');return null}
+  if(!matches.length){if(list.some(r=>r.status!=='ended'))throw Error('Club membership changed. Open your saved club list.');return null}
   if(matches.length!==1||expectedId&&matches[0].id!==expectedId)throw Error('The saved club identity could not be confirmed. Review your existing club records.');
   const match=matches[0],detail=await api.events.get(match.id);
   if(detail.id!==match.id||detail.host_id!==user.id||detail.name!==d.name||(detail.description||'')!==d.description||detail.buy_in!==0||!Array.isArray(detail.members)||detail.members.filter(m=>m.id===user.id&&m.role==='host').length!==1)throw Error('Saved club membership could not be confirmed.');
@@ -38,7 +38,7 @@ export function ClubStart({user,onRefresh,onCreated,onAccount,onHelp}:{user:User
   try{
    await account(token);const [person,rooms]=await Promise.all([api.auth.me(),api.events.list()]);
    if(person.id!==user.id||getToken()!==token||person.is_active!==true)throw Error('Hosting access is unavailable. Review your existing account entitlement first.');
-   if(verifiedList(rooms).length)throw Error('A saved club already exists. Refresh your club list rather than creating another first club.');
+   if(verifiedList(rooms).some(r=>r.status!=='ended'))throw Error('An active club already exists. Refresh your club list rather than creating another first club.');
    if(!live.current||!navigator.onLine||getToken()!==token)return;
    submitted=true;setUncertain(d);const saved=await api.events.create({name:d.name,description:d.description||undefined,buy_in:0});
    if(!saved?.id||saved.host_id!==user.id||saved.name!==d.name||saved.buy_in!==0)throw Error('The club creation acknowledgement was incomplete.');

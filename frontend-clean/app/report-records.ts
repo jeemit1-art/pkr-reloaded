@@ -4,7 +4,7 @@ import {api,type Game,type GameDetail,type LeaderboardEntry} from '@domain/api';
 import {verifyAccess} from './verified-actions';
 export type Period='Month'|'Season'|'All time';
 export type SavedPlayer={game:Game;sourceId:string;ownerId:string;name:string;net:number;buyin:number|null;cashout:number|null;buyinCount:number|null;historical:boolean};
-export type Report={games:Game[];rows:SavedPlayer[];names:Map<string,string>;verified:boolean;warnings:string[]};
+export type Report={games:Game[];rows:SavedPlayer[];names:Map<string,string>;verified:boolean;reconciled:boolean;warnings:string[];incompleteGames:string[]};
 const cents=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v);
 const nonnegative=(v:unknown):v is number=>cents(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0;
@@ -14,7 +14,7 @@ function gameList(games:Game[],roomId:string){if(!Array.isArray(games))throw Err
 function sum(values:number[]):number|null{let n=0;for(const v of values){n+=v;if(!cents(n))return null}return n}
 export const total=(rows:SavedPlayer[],field:'net'|'buyin'|'cashout'):number|null=>rows.some(r=>r[field]===null)?null:sum(rows.map(r=>r[field]!));
 export function buildReport(games:Game[],details:GameDetail[],leaders:LeaderboardEntry[]|null,unavailable:number):Report{
- const warnings:string[]=[],rows:SavedPlayer[]=[],names=new Map<string,string>(),source=new Map<string,{game:Game;player:GameDetail['players'][number];historical:boolean}>(),used=new Set<string>();
+ const warnings:string[]=[],rows:SavedPlayer[]=[],names=new Map<string,string>(),source=new Map<string,{game:Game;player:GameDetail['players'][number];historical:boolean}>(),used=new Set<string>(),seen=new Set<string>(),incomplete=new Set<string>();
  if(unavailable)warnings.push(unavailable+' settled game record(s) unavailable.');
  if(details.length!==games.length&&!unavailable)warnings.push('Some saved games were omitted.');
  const gameIds=new Set(games.map(g=>g.id)),detailIds=new Set<string>();
@@ -22,10 +22,17 @@ export function buildReport(games:Game[],details:GameDetail[],leaders:Leaderboar
   if(!gameIds.has(g.id)||detailIds.has(g.id)||g.status!=='settled'||!Array.isArray(g.players)){warnings.push('A saved game could not be verified.');continue}
   detailIds.add(g.id);
   const listed=games.find(x=>x.id===g.id)!;
-  if(!g.players.length||nonnegative(listed.player_count)&&listed.player_count!==g.players.length)warnings.push('A saved player roster is incomplete.');
+  if((nonnegative(listed.player_count)&&listed.player_count!==g.players.length)||(!g.players.length&&!nonnegative(listed.player_count)))warnings.push('A saved player roster is incomplete.');
+  else if(!g.players.length)incomplete.add(g.id);
   for(const player of g.players){
    const k=key(g.id,player?.user_id);
-   if(!player||player.game_id!==g.id||!id(player.user_id)||!cents(player.net)||source.has(k)){warnings.push('Missing, invalid or duplicate player result.');continue}
+   if(!player||player.game_id!==g.id||!id(player.user_id)||seen.has(k)){warnings.push('Missing, invalid or duplicate player result.');continue}
+   seen.add(k);
+   // Explicitly unsaved historical results are different from invalid API fields.
+   // The server leaderboard contains non-null saved amounts. Verify every one
+   // of those references and track incomplete sessions separately, never infer net.
+   if(player.net===null){incomplete.add(g.id);continue}
+   if(!cents(player.net)){warnings.push('Missing, invalid or duplicate player result.');continue}
    source.set(k,{game:listed,player,historical:!!g.historical_import});
   }
  }
@@ -51,8 +58,9 @@ export function buildReport(games:Game[],details:GameDetail[],leaders:Leaderboar
  }
  if(used.size!==source.size)warnings.push('Some recorded results are not linked to a verified player identity.');
  const problems=[...new Set(warnings)];
- return {games,rows:problems.length?[]:rows.sort((a,b)=>a.game.scheduled_at-b.game.scheduled_at||a.game.id.localeCompare(b.game.id)||a.ownerId.localeCompare(b.ownerId)),names,verified:problems.length===0,warnings:problems};
+ return {games,rows:problems.length?[]:rows.sort((a,b)=>a.game.scheduled_at-b.game.scheduled_at||a.game.id.localeCompare(b.game.id)||a.ownerId.localeCompare(b.ownerId)),names,verified:problems.length===0&&incomplete.size===0,reconciled:problems.length===0,warnings:[...problems,...(incomplete.size?['Some saved sessions have missing player results.']:[])],incompleteGames:[...incomplete]};
 }
+export function incompleteSessions(report:Report|null|undefined,games:Game[]){const ids=new Set(report?.incompleteGames||[]);return games.filter(g=>ids.has(g.id)).length}
 export async function loadReport(roomId:string,memberId:string,signal?:AbortSignal):Promise<Report>{
  await verifyAccess(roomId,memberId);abort(signal);
  const [history,list,leaders]=await Promise.all([api.events.history(roomId),api.games.list(roomId),api.events.leaderboard(roomId).catch(()=>null)]);abort(signal);
