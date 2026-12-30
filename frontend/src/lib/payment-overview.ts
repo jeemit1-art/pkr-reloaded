@@ -130,12 +130,13 @@ export function workspacePaymentRows(records:RoomTransferRecord[],memberId:strin
 }
 /** Balances are a read-only projection of saved open transfers, not a new payment plan. */
 export function paymentParticipantBalances(records:RoomTransferRecord[]){
- const people=new Map<string,{id:string;name:string;payable:number;receivable:number;count:number}>();
- const get=(id:string,name:string)=>{const person=people.get(id)||{id,name,payable:0,receivable:0,count:0};people.set(id,person);return person;};
+ const people=new Map<string,{id:string;name:string;payable:number;receivable:number;awaiting:number;count:number}>();
+ const get=(id:string,name:string)=>{const person=people.get(id)||{id,name,payable:0,receivable:0,awaiting:0,count:0};people.set(id,person);return person;};
  for(const {transfer:t} of records){
   if(!isOpenPayment(t.status))continue;
   const payer=get(t.from,t.from_name),recipient=get(t.to,t.to_name);
-  payer.payable+=t.amount;payer.count++;recipient.receivable+=t.amount;recipient.count++;
+  if(isDuePayment(t.status)){payer.payable+=t.amount;recipient.receivable+=t.amount;}else{payer.awaiting+=t.amount;recipient.awaiting+=t.amount;}
+  payer.count++;recipient.count++;
  }
  return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }

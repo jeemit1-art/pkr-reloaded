@@ -29,9 +29,9 @@ export function nativePaymentRows<T extends Row>(rows:T[],id:string,scope:'mine'
  }).sort((a,b)=>b.game.scheduled_at-a.game.scheduled_at||rowKey(a).localeCompare(rowKey(b)));
 }
 export function nativePlayerBalances(rows:Row[]){
- const map=new Map<string,{id:string;name:string;payable:number;receivable:number;count:number}>();
- const get=(id:string,name:string)=>{const p=map.get(id)||{id,name,payable:0,receivable:0,count:0};map.set(id,p);return p;};
- for(const {transfer:t} of rows){if(!isOpen(t.status))continue;const payer=get(t.from,t.from_name),recipient=get(t.to,t.to_name);payer.payable+=t.amount;payer.count++;recipient.receivable+=t.amount;recipient.count++;}
+ const map=new Map<string,{id:string;name:string;payable:number;receivable:number;awaiting:number;count:number}>();
+ const get=(id:string,name:string)=>{const p=map.get(id)||{id,name,payable:0,receivable:0,awaiting:0,count:0};map.set(id,p);return p;};
+ for(const {transfer:t} of rows){if(!isOpen(t.status))continue;const payer=get(t.from,t.from_name),recipient=get(t.to,t.to_name);if(isDuePayment(t.status)){payer.payable+=t.amount;recipient.receivable+=t.amount;}else{payer.awaiting+=t.amount;recipient.awaiting+=t.amount;}payer.count++;recipient.count++;}
  return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
 export function eligibleCorrection({game:g,transfer:t}:Row){return g.status==='settled'&&!g.historical_import&&g.payment_history!=='unverified'&&t.game_id===g.id&&!!t.id&&t.status!=='legacy'&&t.from!==t.to&&Number.isSafeInteger(t.amount)&&t.amount>0;}

@@ -87,7 +87,8 @@ assert.equal(workspace('paymentSection=reconciliation&paymentsScope=club',false)
 assert.equal(workspace('paymentSection=reconciliation&paymentsScope=club',false).section,'history');
 assert.deepEqual(ids('paymentSection=reconciliation&paymentsScope=club&paymentPlayer=another-sam'),['unrelated']);
 assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').payable,2500);
-assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').receivable,2500);
+assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').receivable,0);
+assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').awaiting,2500);
 assert(samePaymentRecord(owed,owed));
 assert(!samePaymentRecord(owed,{...owed,transfer:{...owed.transfer,amount:1}}));
 assert(!samePaymentRecord(owed,{...owed,transfer:{...owed.transfer,to:'other'}}));

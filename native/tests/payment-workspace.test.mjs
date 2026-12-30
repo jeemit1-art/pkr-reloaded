@@ -13,7 +13,7 @@ test('canonical sections and immutable identity',()=>{
  assert.equal(validDates('2026-02-30',''),false);assert.equal(validDates('2026-11-28','2026-11-27'),false);
 });
 test('balances use original open records; historical records cannot be corrected',()=>{
- const a=nativePlayerBalances(rows).find(x=>x.id==='a');assert.equal(a.payable,2500);assert.equal(a.receivable,2500);
+ const a=nativePlayerBalances(rows).find(x=>x.id==='a');assert.equal(a.payable,2500);assert.equal(a.receivable,0);assert.equal(a.awaiting,2500);
  assert.equal(eligibleCorrection(rows[0]),true);assert.equal(eligibleCorrection(rows[3]),false);
  assert(samePayment(rows[0],rows[0]));assert(!samePayment(rows[0],{...rows[0],transfer:{...rows[0].transfer,amount:1}}));
 });
