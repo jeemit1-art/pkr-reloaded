@@ -365,7 +365,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
   Alert.alert(title,currency(row.transfer.amount)+' · '+row.counterparty+'. This updates the PKR record only. It does not transfer funds.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void perform(row,action)}]);
  }
  
- const visible=nativePaymentRows(data?.items||[],memberId,'mine',section,filters),partial=!!data&&(data.historicalGames>0||data.unverified>0),confirmed=data?.items.filter(r=>r.transfer.status==='paid').reduce((n,r)=>n+r.transfer.amount,0)||0;
+ const visible=nativePaymentRows(data?.items||[],memberId,'mine',section,filters),partial=!!data&&(data.historicalGames>0||data.unverified>0),confirmed=data?.confirmed??0;
  return <View style={s.v5Section} testID="v5-native-payments">
   <Small>Settlement records and confirmations · AUD</Small>
   {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(n=>n+1)}/>:data&&<>
@@ -374,8 +374,9 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
     <NativePaymentMetric label="To pay" value={data.payable} partial={partial} tone="loss" disabled={busy} onPress={()=>navigate('outstanding','all','pay')}/>
     <NativePaymentMetric label="To receive" value={data.receivable} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('outstanding','all','receive')}/>
     <NativePaymentMetric label="Awaiting confirmation" value={data.awaiting} partial={partial} disabled={busy} onPress={()=>navigate('confirmations')}/>
-    <NativePaymentMetric label="Confirmed paid" value={confirmed} partial={partial} disabled={busy} onPress={()=>navigate('history','paid')}/>
+    <NativePaymentMetric label="Reported not received" value={data.disputed} partial={partial} disabled={busy} onPress={()=>navigate('outstanding','not_received')}/><NativePaymentMetric label="Confirmed paid" value={confirmed} partial={partial} disabled={busy} onPress={()=>navigate('history','paid')}/>
    </View>
+   <Small>{data.disputedCount} reported non-receipt record(s), included in amounts awaiting payment. Confirmations are separate.</Small>
    {partial&&<Text style={s.notice}>Historical payment evidence is incomplete. Unverified amounts are excluded from totals.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} options={paymentSections.filter(t=>t.id!=='reconciliation')} disabled={busy} onChange={navigate}/>
    <V5Heading title={paymentHeading(section)} caption={visible.length+' saved records'}/>
@@ -384,7 +385,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
    {!visible.length&&<Small>{partial?'No matching verified transfers. Historical evidence may be incomplete.':'No matching saved payment records.'}</Small>}
    <View style={s.v5List}>{visible.slice(0,limit).map(row=><View style={s.transfer} key={rowKey(row)}>
     <View style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{row.direction==='pay'?'To ':'From '}{row.counterparty}</Text><Small>{savedDate(row.game.scheduled_at)}</Small></View><Text style={[s.amount,{color:row.direction==='pay'?palette.negative:palette.positive}]}>{currency(row.transfer.amount)}</Text></View>
-    <Text style={s.status}>{paymentStatus(row.transfer.status)}</Text>
+    <Small>{row.transfer.from_name} → {row.transfer.to_name}</Small><Text style={s.status}>{paymentStatus(row.transfer.status)}</Text>{row.transfer.status==='not_received'&&<Small>Review actual receipt with the other player before updating.</Small>}
     {row.transfer.status==='paid'&&typeof row.transfer.paid_at==='number'&&row.transfer.paid_at>0&&<Small>Recorded {savedDate(row.transfer.paid_at)}</Small>}
     {row.transfer.status==='legacy'&&<Small>Historical evidence requires host review.</Small>}
     {isOpen(row.transfer.status)&&controls[row.game.id]!=='enabled'&&<Small>{controls[row.game.id]==='not_started'?'The host has not started confirmations.':controls[row.game.id]==='unavailable'?'Confirmation controls unavailable. Refresh or review the game.':'Checking payment confirmation controls…'}</Small>}
@@ -508,6 +509,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
     <NativePaymentMetric label="Reported not received" value={data.disputed} partial={partial} disabled={busy} onPress={()=>navigate('reconciliation','not_received')}/>
     <NativePaymentMetric label="Confirmed paid" value={data.confirmed} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('history','paid')}/>
    </View>
+   <Small>{data.disputedCount} reported non-receipt record(s), included in Awaiting payment. Confirmations are separate.</Small>
    {partial&&<Text style={s.notice}>Historical or legacy evidence is incomplete. Review it in Reconciliation.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} disabled={busy} options={paymentSections} onChange={navigate}/>
    {section==='reconciliation'&&<View style={s.paymentFilters}>

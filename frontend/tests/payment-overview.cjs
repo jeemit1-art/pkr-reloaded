@@ -5,7 +5,8 @@ const path=require('node:path');
 const ts=require('typescript');
 const source=fs.readFileSync(path.resolve(__dirname,'../src/lib/payment-overview.ts'),'utf8');
 const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
-const exposed={};new Function('exports',output)(exposed);
+const state={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/lib/payment-state.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(state,state.exports);
+const exposed={};new Function('exports','require',output)(exposed,name=>{assert.equal(name,'./payment-state');return state.exports});
 const {readPaymentOverviewQuery,filterPaymentOverview,paymentSummaryRecords,paymentGameDay,canTakePaymentAction}=exposed;
 const query=(value='')=>readPaymentOverviewQuery(new URLSearchParams(value));
 const row=(id,from,to,status,at='2026-11-26T14:00:00Z')=>({

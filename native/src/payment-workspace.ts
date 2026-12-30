@@ -1,10 +1,11 @@
 import type {SavedGame,SavedTransfer,PaymentState} from './records';
+import {isOpenPayment,isDuePayment,paymentBucket} from './payment-state.ts';
 export type PaymentSection='outstanding'|'confirmations'|'history'|'reconciliation';
 export type Filters={status:PaymentState|'all';direction:'all'|'pay'|'receive';search:string;from:string;to:string;playerId:string};
 export type Row={game:SavedGame;transfer:SavedTransfer};
 export const initialFilters=(section:PaymentSection):Filters=>({status:section==='history'?'paid':section==='confirmations'?'payer_claimed':'all',direction:'all',search:'',from:'',to:'',playerId:''});
 export const rowKey=(r:Row)=>r.game.id+':'+r.transfer.id;
-export const isOpen=(s:PaymentState)=>s==='owed'||s==='not_received'||s==='payer_claimed';
+export const isOpen=(s:PaymentState)=>isOpenPayment(s);
 function validDate(value:string){
  if(!value)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const d=new Date(value+'T00:00:00.000Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
@@ -18,7 +19,7 @@ export function nativePaymentRows<T extends Row>(rows:T[],id:string,scope:'mine'
  if(!validDates(f.from,f.to)||scope==='mine'&&(!id||section==='reconciliation'))return [];
  return rows.filter(({game:g,transfer:t})=>{
   if(scope==='mine'&&t.from!==id&&t.to!==id)return false;
-  if(section==='outstanding'&&t.status!=='owed'&&t.status!=='not_received'||section==='confirmations'&&t.status!=='payer_claimed')return false;
+  if(section==='outstanding'&&!isDuePayment(t.status)||section==='confirmations'&&paymentBucket(t.status)!=='confirmation')return false;
   if(f.status!=='all'&&t.status!==f.status)return false;
   if(scope==='mine'&&section==='outstanding'&&(f.direction==='pay'&&t.from!==id||f.direction==='receive'&&t.to!==id))return false;
   if(section==='reconciliation'&&f.playerId&&t.from!==f.playerId&&t.to!==f.playerId)return false;

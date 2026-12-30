@@ -1,5 +1,6 @@
 // Pure projections of canonical saved records. No name matching, no inferred
 // transfer directions, no fabricated payment evidence and no network writes.
+import {knownPaymentState,paymentDirection,paymentProjection,paymentStateLabel} from './payment-state.ts';
 export type SavedGame={
  id:string;event_id:string;scheduled_at:number;location:string|null;seats:number;
  status:string;results_token:string|null;historical_import?:boolean;player_count?:number;
@@ -109,34 +110,28 @@ export function paymentAction(t:SavedTransfer,memberId:string,enabled:boolean):P
  if(t.to===memberId&&t.status==='payer_claimed')return ['received','not_received'];
  return [];
 }
-export function paymentStatus(state:PaymentState){
- return ({owed:'Outstanding',payer_claimed:'Sent — awaiting receipt',paid:'Recorded received',not_received:'Not received',legacy:'Historical — unverified'} as const)[state]||'Unverified status';
-}
+export function paymentStatus(state:PaymentState){return paymentStateLabel(state);}
 export function personalLedger(ledger:Ledger,roomId:string,memberId:string){
  if(!ledger||!Array.isArray(ledger.games)||!Array.isArray(ledger.transfers)||!validId(memberId))throw Error('Payment records could not be verified.');
  const games=verifyGames(ledger.games,roomId);
  if(games.some(g=>g.status!=='settled'))throw Error('Payment records include an unsettled game.');
  const byGame=new Map(games.map(g=>[g.id,g])),seen=new Set<string>();
  const items: {transfer:SavedTransfer;game:SavedGame;direction:'pay'|'receive';counterparty:string}[]=[];
- let payable=0,receivable=0,awaiting=0,unverified=0;
  for(const t of ledger.transfers){
   const game=byGame.get(t?.game_id);
   if(!t||!game||!validId(t.id)||seen.has(t.id)||!validId(t.from)||!validId(t.to)||t.from===t.to||!isCents(t.amount)||t.amount<=0||
-    typeof t.from_name!=='string'||typeof t.to_name!=='string'||!['owed','payer_claimed','paid','not_received','legacy'].includes(t.status))
+    typeof t.from_name!=='string'||typeof t.to_name!=='string'||!knownPaymentState(t.status))
    throw Error('Payment records are incomplete or contain duplicate entries.');
   seen.add(t.id);
   if(historyUnknown(game))throw Error('An imported result unexpectedly contains payment instructions.');
   if(t.from!==memberId&&t.to!==memberId)continue;
-  const direction=t.from===memberId?'pay':'receive';
+  const direction=paymentDirection(t,memberId);
+  if(!direction)continue;
   items.push({transfer:t,game,direction,counterparty:direction==='pay'?t.to_name:t.from_name});
-  if(t.status==='legacy')unverified++;
-  else if(t.status==='payer_claimed')awaiting+=t.amount;
-  else if(t.status==='owed'||t.status==='not_received'){
-   if(direction==='pay')payable+=t.amount;else receivable+=t.amount;
-  }
  }
- if(![payable,receivable,awaiting].every(isCents))throw Error('Payment totals exceed the supported amount range.');
- return {items,payable,receivable,awaiting,unverified,historicalGames:games.filter(historyUnknown).length};
+ const p=paymentProjection(items.map(r=>r.transfer),memberId);
+ if(!p)throw Error('Payment totals exceed the supported amount range.');
+ return {items,payable:p.payable,receivable:p.receivable,awaiting:p.confirmation,confirmationPay:p.confirmationPay,confirmationReceive:p.confirmationReceive,unverified:p.unverifiedCount,disputed:p.disputed,disputedCount:p.disputedCount,confirmed:p.paid,open:p.open,historicalGames:games.filter(historyUnknown).length};
 }
 
 export function verifyPaymentUpdate(before:SavedTransfer,action:PaymentAction,memberId:string,
@@ -159,9 +154,10 @@ export function verifiedManagerLedger(ledger:Ledger,roomId:string,memberId:strin
  const checked=personalLedger(ledger,roomId,memberId);
  const games=new Map(ledger.games.map(g=>[g.id,g]));
  const items=ledger.transfers.map(transfer=>({transfer,game:games.get(transfer.game_id)!}));
- const sum=(statuses:PaymentState[])=>{const n=items.filter(r=>statuses.includes(r.transfer.status)).reduce((total,r)=>total+r.transfer.amount,0);if(!isCents(n))throw Error('Payment totals exceed the supported amount range.');return n;};
- return {items,historicalGames:checked.historicalGames,unverified:items.filter(r=>r.transfer.status==='legacy').length,
-  outstanding:sum(['owed','not_received','payer_claimed']),awaitingPayment:sum(['owed','not_received']),awaitingReceipt:sum(['payer_claimed']),confirmed:sum(['paid']),disputed:sum(['not_received'])};
+ const p=paymentProjection(items.map(r=>r.transfer));
+ if(!p)throw Error('Payment totals exceed the supported amount range.');
+ return {items,historicalGames:checked.historicalGames,unverified:p.unverifiedCount,
+  outstanding:p.open,awaitingPayment:p.due,awaitingReceipt:p.confirmation,confirmed:p.paid,disputed:p.disputed,disputedCount:p.disputedCount};
 }
 
 

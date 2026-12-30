@@ -1,4 +1,5 @@
 import {isCurrentGame,isLiveGame,isUnfinishedGame} from '@/lib/game-status';
+import {isOpenPayment,paymentStateLabel} from '@/lib/payment-state';
 import {api,fmt,fmtDate,fmtSign,type Game,type GamePlayer,type Transfer,type ResultsData} from '@/lib/api';
 
 export type RecordRequest = {
@@ -27,14 +28,8 @@ function check(signal?:AbortSignal){if(signal?.aborted)throw new DOMException('R
 function roomId(request:RecordRequest){if(!request.roomId)throw new Error('Open a poker room first.');return request.roomId;}
 function gameId(request:RecordRequest){if(!request.gameId)throw new Error('Open a game first.');return request.gameId;}
 function gameUrl(game:Game){return '/games/'+encodeURIComponent(game.id);}
-export function paymentLabel(transfer:Transfer){
-  if(transfer.status==='paid')return 'Paid';
-  if(transfer.status==='payer_claimed')return 'Sent - awaiting receipt';
-  if(transfer.status==='not_received')return 'Not received';
-  if(transfer.status==='owed')return 'Pending';
-  return 'Payment status not recorded';
-}
-export function isOutstanding(transfer:Transfer){return transfer.status!=='paid'&&transfer.status!=='legacy';}
+export function paymentLabel(transfer:Transfer){return paymentStateLabel(transfer.status);}
+export function isOutstanding(transfer:Transfer){return isOpenPayment(transfer.status);}
 export function gameRows(games:Game[],roomName?:string):RecordRow[]{
   return [...games].sort((a,b)=>b.scheduled_at-a.scheduled_at).map(game=>({
     id:game.id,label:fmtDate(game.scheduled_at),

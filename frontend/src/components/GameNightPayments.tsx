@@ -5,6 +5,7 @@ import {useRouter,useSearchParams} from 'next/navigation';
 import AppDialog from '@/components/AppDialog';
 import FinancialIntegrityReview from '@/components/FinancialIntegrityReview';
 import {api,fmt,type Event} from '@/lib/api';
+import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/lib/payment-state';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
 import {buildPrivatePayment,normaliseWhatsappPhone,whatsappUrl,isShareablePayment} from '@/lib/whatsapp-sharing';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad,type RoomTransferRecord} from '@/lib/room-payment-schedule';
@@ -17,7 +18,7 @@ type Pending={kind:'single';row:RoomTransferRecord;action:Action}|{kind:'bulk';r
 type LedgerState={roomId:string;memberId:string;phase:'loading'|'ready'|'error';data?:RoomTransferLoad;error?:string};
 const gameDate=(stamp:number)=>new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'short',year:'numeric',timeZone:'Australia/Brisbane'}).format(new Date(stamp*1000));
 const sections:readonly {id:PaymentSection;label:string}[]=[{id:'outstanding',label:'Outstanding'},{id:'confirmations',label:'Confirmations'},{id:'history',label:'History'},{id:'reconciliation',label:'Reconciliation'}];
-const labels:Record<PaymentStatusFilter,string>={all:'All records',owed:'Payment due',payer_claimed:'Sent · awaiting confirmation',not_received:'Not received',paid:'Confirmed paid',legacy:'Historical · needs review'};
+const labels:Record<PaymentStatusFilter,string>={all:'All records',owed:paymentStateLabel('owed'),payer_claimed:paymentStateLabel('payer_claimed'),not_received:paymentStateLabel('not_received'),paid:paymentStateLabel('paid'),legacy:paymentStateLabel('legacy')};
 const actionLabels:Record<Action,string>={sent:'Mark as sent',received:'Confirm received',not_received:'Report not received',record_paid:'Record paid',record_owed:'Record unpaid',record_not_received:'Record not received'};
 const statusFor=(action:Action):ManagerStatus|'payer_claimed'=>action==='sent'?'payer_claimed':action==='received'||action==='record_paid'?'paid':action==='record_owed'?'owed':'not_received';
 const isManagerAction=(a:Action)=>a==='record_paid'||a==='record_owed'||a==='record_not_received';
@@ -93,8 +94,8 @@ export default function GameNightPayments(){
  const ready=!!ledger&&!loadingAccount&&!accountError&&!!memberId;
  const records=useMemo(()=>(ledger?.records||[]).filter(({transfer:t})=>scope==='club'||t.from===memberId||t.to===memberId),[ledger,scope,memberId]);
  const partial=!!ledger&&(ledger.unavailable.length>0||records.some(r=>r.transfer.status==='legacy'));
- const open=outstandingRoomTransfers(records),due=open.filter(r=>r.transfer.status!=='payer_claimed'),confirmation=open.filter(r=>r.transfer.status==='payer_claimed');
- const paid=records.filter(r=>r.transfer.status==='paid'),disputed=records.filter(r=>r.transfer.status==='not_received');
+ const open=outstandingRoomTransfers(records),due=open.filter(r=>isDuePayment(r.transfer.status)),confirmation=open.filter(r=>paymentBucket(r.transfer.status)==='confirmation');
+ const paid=records.filter(r=>paymentBucket(r.transfer.status)==='paid'),disputed=records.filter(r=>isDisputedPayment(r.transfer.status));
  const payable=scope==='mine'?due.filter(r=>r.transfer.from===memberId):due;
  const receivable=scope==='mine'?due.filter(r=>r.transfer.to===memberId):confirmation;
  const visible=workspacePaymentRows(records,memberId||'',view,query);
@@ -234,7 +235,7 @@ export default function GameNightPayments(){
   finally{lock.current=false;setBusy(false);}
  }
  const summaryMetrics=scope==='mine'?
-  [{label:'To pay',rows:payable,tone:'loss',section:'outstanding' as const,direction:'pay' as const,status:'all' as const},{label:'To receive',rows:receivable,tone:'gain',section:'outstanding' as const,direction:'receive' as const,status:'all' as const},{label:'Awaiting confirmation',rows:confirmation,tone:'warn',section:'confirmations' as const,direction:undefined,status:'payer_claimed' as const},{label:'Confirmed paid',rows:paid,tone:'neutral',section:'history' as const,direction:undefined,status:'paid' as const}]:
+  [{label:'To pay',rows:payable,tone:'loss',section:'outstanding' as const,direction:'pay' as const,status:'all' as const},{label:'To receive',rows:receivable,tone:'gain',section:'outstanding' as const,direction:'receive' as const,status:'all' as const},{label:'Awaiting confirmation',rows:confirmation,tone:'warn',section:'confirmations' as const,direction:undefined,status:'payer_claimed' as const},{label:'Reported not received',rows:disputed,tone:'warn',section:'outstanding' as const,direction:undefined,status:'not_received' as const},{label:'Confirmed paid',rows:paid,tone:'neutral',section:'history' as const,direction:undefined,status:'paid' as const}]:
   [{label:'Awaiting payment',rows:payable,tone:'loss',section:'outstanding' as const,direction:undefined,status:'all' as const},{label:'Awaiting confirmation',rows:confirmation,tone:'warn',section:'confirmations' as const,direction:undefined,status:'payer_claimed' as const},{label:'Reported not received',rows:disputed,tone:'warn',section:'reconciliation' as const,direction:undefined,status:'not_received' as const},{label:'Confirmed paid',rows:paid,tone:'gain',section:'history' as const,direction:undefined,status:'paid' as const}];
  return <div className="pkr-gn-payment-workspace pkr-payment-hub-shell" data-payment-section={section}>
   <main className="pkr-gn-payments pkr-ed-workspace v5-reference pkr-payment-hub" aria-label="Payments workspace" aria-busy={loading||busy}>
@@ -248,7 +249,7 @@ export default function GameNightPayments(){
     <span className="hub-read-status">AUD · {loading?'Checking records':partial?'Partial records':ready?'Records loaded':'Not available'}</span>
    </div>
    <section className="hub-summary" aria-label="Payment summary">
-    <div className="hub-summary-title"><div><span className="hub-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(open)}</strong><p>{ready?open.length+' open records · not game profit':'Checking saved records'}</p><p>Reported-sent transfers are shown under Awaiting confirmation.</p></div><button type="button" disabled={!ready||busy} className="hub-primary" onClick={()=>goSection('history','all',undefined,true)}>View ledger →</button></div>
+    <div className="hub-summary-title"><div><span className="hub-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(open)}</strong><p>{ready?open.length+' open records · not game profit':'Checking saved records'}</p><p>Reported-sent transfers are shown under Awaiting confirmation. Reported non-receipt remains included in amounts awaiting payment.</p></div><button type="button" disabled={!ready||busy} className="hub-primary" onClick={()=>goSection('history','all',undefined,true)}>View ledger →</button></div>
     <div className="hub-metrics pkr-gn-payment-totals" aria-busy={loading}>{summaryMetrics.map(m=><button type="button" key={m.label} className={'hub-metric '+m.tone} disabled={!ready||busy} aria-label={'View underlying records: '+m.label} onClick={()=>goSection(m.section,m.status,m.direction,true)}><span>{m.label}</span><strong>{amount(m.rows)}</strong><small>{ready?m.rows.length+' records':'—'}</small></button>)}</div>
    </section>
    {partial&&<aside className="hub-notice warning" role="status"><strong>Some historical or game records need review.</strong><p>Amounts may be incomplete; unavailable records are not treated as paid or zero.</p><div className="hub-actions">{!!ledger?.unavailable.length&&<button type="button" onClick={refresh} disabled={busy}>Retry unavailable records</button>}{records.some(r=>r.transfer.status==='legacy')&&<button type="button" disabled={busy} onClick={()=>goSection(scope==='club'?'reconciliation':'history','legacy',undefined,true)}>View historical records</button>}</div>{!!ledger?.unavailable.length&&<details><summary>Unavailable games ({ledger.unavailable.length})</summary>{ledger.unavailable.map(g=><button key={g.id} type="button" disabled={busy} onClick={()=>router.push('/games/'+encodeURIComponent(g.id))}>Review {gameDate(g.scheduled_at)} →</button>)}</details>}</aside>}
@@ -287,7 +288,7 @@ export default function GameNightPayments(){
       return <article className="hub-record" key={key} data-payment-record={key}>
        <div className="hub-record-main">
         {section==='reconciliation'&&eligible(row)&&<input type="checkbox" aria-label={'Select '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} checked={selection.includes(key)} disabled={busy} onChange={e=>setSelection(prev=>e.target.checked?[...prev,key]:prev.filter(k=>k!==key))}/>}
-        <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span>{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
+        <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span><small>{t.from_name} → {t.to_name}</small>{isDisputedPayment(status)&&<small>Review actual receipt with the other player before updating.</small>}{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
         <strong className="hub-record-amount">{fmt(t.amount)}</strong>
         <button type="button" disabled={busy} className="hub-detail" onClick={()=>openGame(row)}>View game →</button>
        </div>

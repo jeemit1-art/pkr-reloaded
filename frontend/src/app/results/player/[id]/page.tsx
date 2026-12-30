@@ -126,7 +126,7 @@ function ProfileRoute(){
     {paymentError?<div role="alert" className={styles.notice}>{paymentError}<WorkspaceAction onClick={()=>setPaymentRetry(x=>x+1)}>Retry</WorkspaceAction></div>:!payments||!pt?<p role="status">Checking saved payment records…</p>:<>
      {payments.warning&&<p role="status" className={styles.notice}>{payments.warning} Complete totals are withheld.</p>}
      <div className="v5-owned-profile-metrics" data-pkr-v5-owned="profile-metrics">
-      <Metric label="To pay" value={money(pt.toPay)}/><Metric label="To receive" value={money(pt.toReceive)}/><Metric label="Paid" value={money(pt.paid)}/><Metric label="Received" value={money(pt.received)}/>
+      <Metric label="To pay" value={money(pt.toPay)}/><Metric label="To receive" value={money(pt.toReceive)}/><Metric label="Awaiting confirmation" value={money(pt.awaiting)}/><Metric label="Reported not received (included in due)" value={money(pt.disputed)}/><Metric label="Paid" value={money(pt.paid)}/><Metric label="Received" value={money(pt.received)}/>
      </div>
      {payments.rows.slice(0,limit).map(({game,transfer:t},i)=><button key={game.id+':'+(t.id||i)} type="button" className={styles.financeRow} onClick={()=>router.push('/games/'+encodeURIComponent(game.id))}>
       <span><strong>{t.from===current.playerId?'To '+t.to_name:'From '+t.from_name}</strong><small>{fmtDate(game.scheduled_at)}</small></span><span><small>Payment status</small><strong>{paymentLabel(t)}</strong></span><span><small>Amount</small><strong data-tone={t.from===current.playerId?'loss':'gain'}>{fmt(t.amount)}</strong></span><PkrGlyph name="chevron-right" size={17}/>

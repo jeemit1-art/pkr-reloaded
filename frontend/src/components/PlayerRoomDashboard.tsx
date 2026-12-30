@@ -5,6 +5,7 @@ import {useRouter} from 'next/navigation';
 import {api,fmt,fmtDate,fmtSign,type Event,type Game,type GameDetail,type LeaderboardEntry} from '@/lib/api';
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '@/lib/room-payment-schedule';
+import {isDuePayment,paymentBucket,paymentStateLabel} from '@/lib/payment-state';
 import PlayerGameNightAccess from './PlayerGameNightAccess';
 import PrivateClubPlayerHome from './PrivateClubPlayerHome';
 import {useSharedDashboardLayout} from '@/lib/shared-dashboard-layout';
@@ -46,11 +47,8 @@ function downloadCalendar(game:Game,room:Event){
 }
 
 function statusText(status:string|undefined,isPayer:boolean){
-  if(status==='paid')return 'Recorded paid';
-  if(status==='payer_claimed')return isPayer?'Sent · awaiting confirmation':'Confirm receipt';
-  if(status==='not_received')return isPayer?'Recipient reported not received':'Not received';
-  if(status==='legacy')return 'Host review required';
-  return isPayer?'Payment due':'Awaiting payment';
+  if(status==='payer_claimed')return paymentStateLabel(status)+(isPayer?' · waiting for recipient':' · confirm receipt');
+  return paymentStateLabel(status);
 }
 
 export default function PlayerRoomDashboard({
@@ -131,14 +129,16 @@ export default function PlayerRoomDashboard({
   const mine=useMemo(()=>memberId?(ledger?.records||[]).filter(item=>
     item.transfer.from===memberId||item.transfer.to===memberId):[],[ledger,memberId]);
   const pending=useMemo(()=>outstandingRoomTransfers(mine),[mine]);
-  const owed=pending.filter(item=>item.transfer.from===memberId);
-  const receiving=pending.filter(item=>item.transfer.to===memberId);
+  const owed=pending.filter(item=>item.transfer.from===memberId&&isDuePayment(item.transfer.status));
+  const receiving=pending.filter(item=>item.transfer.to===memberId&&isDuePayment(item.transfer.status));
+  const confirmations=pending.filter(item=>paymentBucket(item.transfer.status)==='confirmation');
+  const confirmationCents=confirmations.reduce((sum,item)=>sum+item.transfer.amount,0);
   const owedCents=owed.reduce((sum,item)=>sum+item.transfer.amount,0);
   const receivingCents=receiving.reduce((sum,item)=>sum+item.transfer.amount,0);
   const visible=showAllPayments?mine.slice().sort((a,b)=>b.game.scheduled_at-a.game.scheduled_at):pending.slice(0,4);
   const legacyPayments=mine.filter(item=>item.transfer.status==='legacy').length;
   const paymentsIncomplete=!!ledger?.unavailable.length||legacyPayments>0;
-  const receiptsToConfirm=receiving.filter(item=>item.transfer.status==='payer_claimed').length;
+  const receiptsToConfirm=confirmations.filter(item=>item.transfer.to===memberId).length;
   const outstandingAmount=(cents:number)=>paymentsIncomplete?(cents>0?'≥ '+fmt(cents):'—'):fmt(cents);
   const ownResult=memberId?leaders.find(item=>item.user_id===memberId):undefined;
   const roomUrl='/events/'+encodeURIComponent(room.id);
@@ -146,7 +146,7 @@ export default function PlayerRoomDashboard({
   const goProfile=()=>onMyProfile?onMyProfile():router.push(roomUrl+'?tab=members&mine=profile');
   const goResults=()=>router.push('/results?room='+encodeURIComponent(room.id));
   const goPayments=()=>router.push('/payments?room='+encodeURIComponent(room.id)+'&paymentsScope=mine');
-  const goPaymentGroup=(group:'pay'|'receive',status?:'payer_claimed')=>router.push('/payments?room='+encodeURIComponent(room.id)+'&paymentsScope=mine&payments=outstanding&paymentGroup='+group+(status?'&paymentStatus='+status:''));
+  const goPaymentGroup=(group:'pay'|'receive',status?:'payer_claimed')=>router.push('/payments?room='+encodeURIComponent(room.id)+'&paymentsScope=mine&paymentSection='+(status?'confirmations':'outstanding')+'&paymentGroup='+group+(status?'&paymentStatus='+status:''));
   const goPaymentHistory=()=>router.push('/payments?room='+encodeURIComponent(room.id)+'&payments=all&paymentsScope=mine');
   const openGame=(game:Game)=>router.push('/games/'+encodeURIComponent(game.id));
   const openResults=(game:Game)=>router.push(game.results_token
@@ -205,13 +205,14 @@ export default function PlayerRoomDashboard({
             <button type="button" className="pkr-record-action" aria-label="View underlying records: To pay" onClick={()=>goPaymentGroup('pay')}><span>To pay</span><strong className={owedCents>0?'gn-player-loss':'gn-player-neutral'}>{outstandingAmount(owedCents)}</strong></button>
             <button type="button" className="pkr-record-action" aria-label="View underlying records: To receive" onClick={()=>goPaymentGroup('receive')}><span>To receive</span><strong className={receivingCents>0?'gn-player-gain':'gn-player-neutral'}>{outstandingAmount(receivingCents)}</strong></button>
           </div>
+          <p>Awaiting confirmation: {outstandingAmount(confirmationCents)} · {confirmations.length} records. Reported non-receipt remains in amounts due.</p>
           {receiptsToConfirm>0&&<button type="button" className="gn-player-attention" onClick={()=>goPaymentGroup('receive','payer_claimed')}>
             <span>{receiptsToConfirm===1?'1 receipt needs your confirmation':receiptsToConfirm+' receipts need your confirmation'}</span><span aria-hidden="true">›</span>
           </button>}
           {visible.length?<div className="gn-player-payment-list">{visible.map(({game,transfer})=><button type="button"
             key={game.id+':'+transfer.id} onClick={()=>openResults(game)}>
             <span><strong>{transfer.from===memberId?'Pay '+transfer.to_name:'Receive from '+transfer.from_name}</strong>
-              <small>{statusText(transfer.status,transfer.from===memberId)}</small>
+              <small>{statusText(transfer.status,transfer.from===memberId)}</small><small>{transfer.from_name} → {transfer.to_name}</small>
               <small>{fmtDate(game.scheduled_at)}</small></span>
             <b className={transfer.amount===0||transfer.status==='paid'||transfer.status==='legacy'?'gn-player-neutral':transfer.from===memberId?'gn-player-loss':'gn-player-gain'}>{fmt(transfer.amount)}</b><span aria-hidden="true">›</span>
           </button>)}</div>:<p className="gn-player-muted">{paymentsIncomplete?'No outstanding payments found in the records checked.':

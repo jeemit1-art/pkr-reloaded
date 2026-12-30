@@ -1,5 +1,6 @@
 import type {Transfer} from '@/lib/api';
 import type {RoomTransferRecord} from '@/lib/room-payment-schedule';
+import {isOpenPayment,isDuePayment,paymentBucket} from './payment-state';
 
 export type PaymentScope='mine'|'club';
 export type PaymentFilter='all'|'outstanding'|'paid';
@@ -53,9 +54,9 @@ export function paymentSummaryRecords(
  records:RoomTransferRecord[],scope:PaymentScope,memberId:string,group:Exclude<PaymentGroup,'all'>,
 ){
  return records.filter(({transfer})=>{
-  if(transfer.status==='paid'||transfer.status==='legacy')return false;
+  if(!isOpenPayment(transfer.status))return false;
   if(scope==='mine')return !!memberId&&(group==='pay'?transfer.from===memberId:transfer.to===memberId);
-  return group==='pay'?transfer.status!=='payer_claimed':transfer.status==='payer_claimed';
+  return group==='pay'?isDuePayment(transfer.status):paymentBucket(transfer.status)==='confirmation';
  });
 }
 
@@ -120,8 +121,8 @@ export function paymentWorkspaceView(params:{get:(name:string)=>string|null},can
 }
 export function workspacePaymentRows(records:RoomTransferRecord[],memberId:string,view:PaymentWorkspaceView,query:PaymentOverviewQuery){
  return filterPaymentOverview(records,view.scope,memberId,{...query,group:'all',status:'all'}).filter(({transfer:t})=>{
-  if(view.section==='outstanding'&&t.status!=='owed'&&t.status!=='not_received'&&!(view.allOpen&&t.status==='payer_claimed'))return false;
-  if(view.section==='confirmations'&&t.status!=='payer_claimed')return false;
+  if(view.section==='outstanding'&&!isDuePayment(t.status)&&!(view.allOpen&&paymentBucket(t.status)==='confirmation'))return false;
+  if(view.section==='confirmations'&&paymentBucket(t.status)!=='confirmation')return false;
   if(view.status!=='all'&&t.status!==view.status)return false;
   if(view.direction==='pay'&&t.from!==memberId||view.direction==='receive'&&t.to!==memberId)return false;
   return !view.playerId||t.from===view.playerId||t.to===view.playerId;
@@ -132,7 +133,7 @@ export function paymentParticipantBalances(records:RoomTransferRecord[]){
  const people=new Map<string,{id:string;name:string;payable:number;receivable:number;count:number}>();
  const get=(id:string,name:string)=>{const person=people.get(id)||{id,name,payable:0,receivable:0,count:0};people.set(id,person);return person;};
  for(const {transfer:t} of records){
-  if(t.status!=='owed'&&t.status!=='not_received'&&t.status!=='payer_claimed')continue;
+  if(!isOpenPayment(t.status))continue;
   const payer=get(t.from,t.from_name),recipient=get(t.to,t.to_name);
   payer.payable+=t.amount;payer.count++;recipient.receivable+=t.amount;recipient.count++;
  }
