@@ -26,11 +26,12 @@ const gameRecord=(env:Env,id:string)=>env.DB.prepare('SELECT g.id,g.event_id,g.s
 router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true}));
 router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  const id=(c.req.param('eventId')||'');if(!await host(c,id))return c.json({error:'Host only'},403);
- const [rows,members,games,claims]=await Promise.all([
+ const [rows,members,games,claims,club]=await Promise.all([
   c.env.DB.prepare(invitationSelect+' WHERE i.event_id=? ORDER BY i.created_at DESC,i.id LIMIT 200').bind(id).all<InviteRow>(),
   c.env.DB.prepare('SELECT u.id,u.name,m.role FROM users u JOIN event_members m ON m.user_id=u.id WHERE m.event_id=? ORDER BY u.name,u.id').bind(id).all(),
   c.env.DB.prepare("SELECT id,scheduled_at,location,status,seats FROM games WHERE event_id=? AND status IN ('scheduled','lobby') ORDER BY scheduled_at,id LIMIT 100").bind(id).all(),
-  c.env.DB.prepare('SELECT c.invitation_id,c.user_id,c.status,c.created_at,c.decided_at,u.name AS player,u.email,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_claims c JOIN pkr_invitations i ON i.id=c.invitation_id JOIN users u ON u.id=c.user_id WHERE i.event_id=? ORDER BY c.created_at DESC LIMIT 500').bind(id).all()
+  c.env.DB.prepare('SELECT c.invitation_id,c.user_id,c.status,c.created_at,c.decided_at,u.name AS player,u.email,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_claims c JOIN pkr_invitations i ON i.id=c.invitation_id JOIN users u ON u.id=c.user_id WHERE i.event_id=? ORDER BY c.created_at DESC LIMIT 500').bind(id).all(),
+  c.env.DB.prepare('SELECT id,name FROM events WHERE id=?').bind(id).first<{id:string;name:string}>()
  ]);
  const [items,activity,attendance,unlinked,guestAccounts,phoneClaims]=await Promise.all([
   Promise.all(rows.results.map(r=>invitationSummary(c.env,r,true))),
@@ -40,7 +41,8 @@ router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
   c.env.DB.prepare("SELECT a.game_id,u.id,u.name FROM pkr_game_invite_access a JOIN games g ON g.id=a.game_id JOIN users u ON u.id=a.user_id WHERE g.event_id=? AND g.status IN ('scheduled','lobby') AND a.revoked_at IS NULL").bind(id).all(),
   c.env.DB.prepare("SELECT p.invitation_id,p.requested_name,p.recovery,p.status,p.created_at,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_phone_claims p JOIN pkr_invitations i ON i.id=p.invitation_id WHERE i.event_id=? ORDER BY p.created_at DESC LIMIT 200").bind(id).all()
  ]);
- return c.json({items,members:members.results,games:games.results,claims:claims.results,activity:activity.results,attendance:attendance.results,unlinked:unlinked.results,guest_accounts:guestAccounts.results,phone_claims:phoneClaims.results,limit:200});
+ if(!club||!await host(c,id))return unavailable(c);
+ return c.json({event_id:club.id,club:club.name,items,members:members.results,games:games.results,claims:claims.results,activity:activity.results,attendance:attendance.results,unlinked:unlinked.results,guest_accounts:guestAccounts.results,phone_claims:phoneClaims.results,limit:200});
 });
 router.post(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  const eventId=(c.req.param('eventId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
