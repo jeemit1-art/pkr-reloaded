@@ -73,7 +73,7 @@ assert.equal(typeof events.notificationclick,'function');
 assert.equal(events.fetch,undefined,'No new fetch caching or service worker interception');
 assert.equal(promises.length,1);
 const targets=Object.values(JSON.parse(read('public/manifest.json')).icons).map(v=>v.src);
-assert(targets.includes('/brand/pkr-powerplay-icon-v3-r2-192.png'),'Installed app manifest must use the refreshed approved blue/citron icon');
+assert(targets.includes('/brand/pkr-powerplay-icon-v4-192.png'),'Installed app manifest must use the refreshed approved blue/citron icon');
 assert(fs.existsSync(path.join(root,'public/brand/pkr-powerplay-icon-v3-192.png')),'Previously installed notification icons must still load');
 console.log('PASS PKR notifications: Power Play device icon, monochrome badge, native push, top banner, safe-area preview, distinct real push testing');
 

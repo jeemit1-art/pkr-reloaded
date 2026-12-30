@@ -1,4 +1,4 @@
-/* Approved pkr-powerplay-icon-v3.svg, rasterised at build time. */
+/* Approved pkr-wordmark-icon-v4.svg, rasterised at build time. */
 import {brandImageResponse} from '../lib/brand-image-response';
 export const size={width:512,height:512};
 export const contentType='image/png';
