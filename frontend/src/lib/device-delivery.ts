@@ -28,7 +28,7 @@ export function evidenceLabel(e:DeliveryEvidence|null):string{
 }
 export function setupHelp(platform:DevicePlatform,installed:boolean,permission:Permission,native=false):string{
  if(platform==='ios'&&!installed&&!native)return 'Open PKR in Safari, tap Share, then Add to Home Screen. Open that icon, sign in and recheck notifications.';
- if(permission==='denied')return native||platform==='ios'?'Open phone Settings → Notifications → PKR and allow notifications. Return to PKR and recheck.':platform==='android'?'Allow notifications for PKR or your browser in Android Settings → Apps → Notifications. Also check site permissions, then recheck.':'Open the browser site permissions for this PKR site, allow notifications, then recheck.';
+ if(permission==='denied')return native&&platform==='android'?'Open Android Settings → Apps → PKR → Notifications and allow notifications. Return to PKR and recheck.':platform==='ios'?'Open phone Settings → Notifications → PKR and allow notifications. Return to PKR and recheck.':platform==='android'?'Allow notifications for PKR or your browser in Android Settings → Apps → Notifications. Also check site permissions, then recheck.':'Open the browser site permissions for this PKR site, allow notifications, then recheck.';
  if(permission==='unsupported')return 'Use a supported browser or the installed PKR app. Saved alerts remain available in your inbox.';
  if(permission==='unknown')return 'Check connectivity and recheck. PKR cannot verify the device status yet.';
  return permission==='default'?'Use Enable notifications when you are ready. PKR will not request permission just by checking status.':'Check your club registration and send a test. Your phone controls actual delivery and sound.';

@@ -217,6 +217,7 @@ function Workspace(){
   const response=(r:Notifications.NotificationResponse)=>{
    if(r.actionIdentifier!==Notifications.DEFAULT_ACTION_IDENTIFIER)return;
    const request=r.notification.request;if(notificationSeen.current.has(request.identifier))return;
+   void Notifications.clearLastNotificationResponseAsync().catch(()=>{});
    notificationSeen.current.add(request.identifier);if(notificationSeen.current.size>32)notificationSeen.current.delete(notificationSeen.current.values().next().value!);
    const data=request.content.data;
    setPendingAlert({input:{kind:data?.type,eventId:data?.eventId,gameId:data?.gameId,target:data?.url},owner:accountRef.current?.person.id||''});
@@ -414,7 +415,7 @@ function Workspace(){
  async function testAlert(){
   if(!room||!me)return;const key=scope;
   await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token)throw Error('Enable notifications first.');
-   if(alertPermission!=='granted'||alertRegistered!==true)throw Error('Verify device permission and club registration first.');
+   if(alertPermission!=='granted'||alertRegistered!==true||!(await Notifications.getPermissionsAsync()).granted||!(await nativePushStatus(room.id,token)).registered)throw Error('Verify device permission and club registration first.');requireScope(key);
    try{const result=await testNative(room.id,token);requireScope(key);await recordNativeEvidence(nativeEnvironment,me.id,room.id,token,result);requireScope(key);setMessage(result.accepted?'The push service accepted your test. Check actual delivery on the phone.':'The push service did not accept the test.');}
    catch(e){requireScope(key);if(!(e instanceof Error&&/wait 60 seconds|429/i.test(e.message)))await recordNativeEvidence(nativeEnvironment,me.id,room.id,token,null);throw e}
    finally{setAlertCheck(v=>v+1)}
@@ -422,7 +423,7 @@ function Workspace(){
  }
  async function confirmAlertReceipt(){
   if(!room||!me||!alertEvidence||alertRegistered!==true)return;const key=scope,expected=alertEvidence.testedAt;
-  await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token)throw Error('Current device could not be verified.');await confirmNativeEvidence(nativeEnvironment,me.id,room.id,token,expected);requireScope(key);setAlertCheck(v=>v+1);setMessage('You confirmed receipt on this device.');});
+  await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token||!(await nativePushStatus(room.id,token)).registered)throw Error('Current device could not be verified.');requireScope(key);await confirmNativeEvidence(nativeEnvironment,me.id,room.id,token,expected);requireScope(key);setAlertCheck(v=>v+1);setMessage('You confirmed receipt on this device.');});
  }
  async function signOut(){
   if(actionLock.current||signingOut.current)return;
