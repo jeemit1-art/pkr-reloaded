@@ -1,5 +1,5 @@
 name: PKR protected existing Cloudflare application update
-# Publish the verified notification self-test repair; production approval follows successful staging.
+# Consolidate the notification repair and approved iPhone payment fixes; retry only read-only live verification.
 on:
   pull_request:
     branches: [release/pkr-store-beta-preflight-20261211, main]

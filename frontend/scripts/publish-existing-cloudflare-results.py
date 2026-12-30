@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protected in-place code-only release of the verified notification banner and self-test repair.
+"""Protected combined notification self-test and iPhone payment modal recovery.
 Reuse the exact restored candidate packages. Never run migrations, edit DNS,
 change billing, write D1 records, or replace any credential. Keep the migration
 workflow disabled. A failed check stops; no automatic data restore or retry.
@@ -28,23 +28,26 @@ f=p.load("final_parity",HERE/"update-branded-stage-final-parity.py")
 r=p.load("production_backup",ROOT/"worker/scripts/deploy-settlement-v2-production.py")
 FILES={"frontend/scripts/publish-existing-cloudflare-results.py",".github/workflows/pkr-existing-cloudflare-results-release.yml"}
 WORKFLOW=".github/workflows/pkr-existing-cloudflare-results-release.yml"
-STAGE_SOURCE="fa2dbe472d9b1a46c0c778f04113b38f910ea8ff"
-STAGE_TREE="d75ce08d5e9fc56091189222b370ea1dad8ffe8a"
-PROD_PARENT="87cc2a3eff0ab9eb7a098a6401bd2d59592adb41"
+STAGE_PARENT="c0e4e7032d81ca1aaa48fcf5275f1c870067bf20"
+STAGE_SOURCE=STAGE_PARENT
+STAGE_TREE=""
+PROD_PARENT="e5eb9ad48f2e0440fd2d464898e55d43614400f0"
+STAGE_DELTA=set([".github/scripts/pkr-ci-plan.cjs",".github/workflows/responsive-browser.yml","frontend-clean/app/payments.tsx","frontend-clean/app/workspace.tsx","frontend-clean/production/browser.cjs","frontend-clean/reference/README.md","frontend-clean/reference/runtime-adaptations.css","frontend/src/app/payments/payment-workspace.css","frontend/tests/payments-redesign-browser.cjs","frontend/tests/viewport-smoke.cjs"])
 # Production identity is determined only from the reviewed protected merge.
 # All application blobs must exactly equal the verified staging source.
 PROD_SOURCE=PROD_PARENT
 PROD_TREE=""
 APP_FILES=set([".github/workflows/pkr-notification-readiness.yml","frontend-clean/app/device-alert-state.ts","frontend-clean/app/device-alerts.tsx","frontend-clean/app/workspace.tsx","frontend-clean/tests/device-alert-state.cjs","native/App.tsx","worker/src/routes/events.ts","worker/src/routes/push-self-test.test.ts"])
-STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52744961131"}
+SHARED_FILES=set([".github/scripts/pkr-ci-plan.cjs",".github/workflows/pkr-notification-readiness.yml",".github/workflows/responsive-browser.yml","frontend-clean/app/device-alert-state.ts","frontend-clean/app/device-alerts.tsx","frontend-clean/app/payments.tsx","frontend-clean/app/workspace.tsx","frontend-clean/production/browser.cjs","frontend-clean/reference/README.md","frontend-clean/reference/runtime-adaptations.css","frontend-clean/tests/device-alert-state.cjs","frontend/src/app/payments/payment-workspace.css","frontend/tests/payments-redesign-browser.cjs","frontend/tests/viewport-smoke.cjs","native/App.tsx","worker/src/routes/events.ts","worker/src/routes/push-self-test.test.ts"])
+STAGE_BUILD={}
 STAGE_ZIP=""
 PROD_BUILD={}
 OLD_STAGE="c72cb92cde017465ea6e6db78d83b94951a6584e"
 OLD_PROD="87cc2a3eff0ab9eb7a098a6401bd2d59592adb41"
 NAMES={"staging":(m.API,m.TARGET),"production":(p.API,p.TARGET)}
 BASELINES={
- m.API:{"deploymentId":"6f057ea0-d4ac-4f19-9246-25da2d3fb1b5","versionId":"4c82c094-e5de-4b37-b882-18260e537667"},
- m.TARGET:{"deploymentId":"9b6d102b-0aa5-4028-8fd9-7d1775db2cfe","versionId":"cca8cf0a-eb16-4a8c-b0f6-ae93c153843a"},
+ m.API:{"deploymentId":"e95783e3-7156-48aa-b045-71ca55871542","versionId":"4c82c094-e5de-4b37-b882-18260e537667"},
+ m.TARGET:{"deploymentId":"bb410ce7-b82f-48a5-beb6-e4de99dd319a","versionId":"cca8cf0a-eb16-4a8c-b0f6-ae93c153843a"},
  p.API:{"deploymentId":"ec343986-296b-4605-96bd-c4748d30fd20","versionId":"bd5e4f32-e222-48f0-a4e1-ce377191c8d6"},
  p.TARGET:{"deploymentId":"b7e7643b-c545-4990-9c62-999331a6f336","versionId":"9c1f3ddc-422e-4fc1-a461-3f07026d72ed"},
 }
@@ -60,7 +63,7 @@ def checked(label,fn,*args,**kwargs):
     print("PKR_CODE_ONLY "+label+" START",flush=True)
     try: result=fn(*args,**kwargs)
     except Exception as exc:
-        print("PKR_CODE_ONLY "+label+" FAIL "+p.failure_code(exc),flush=True)
+        print("PKR_CODE_ONLY "+label+" FAIL "+type(exc).__name__,flush=True)
         raise
     print("PKR_CODE_ONLY "+label+" PASS",flush=True)
     return result
@@ -69,14 +72,27 @@ def mode_values(mode):
     return ((STAGE_SOURCE,STAGE_TREE,OLD_STAGE,pub.REF) if mode=="staging" else (PROD_SOURCE,PROD_TREE,OLD_PROD,"refs/heads/main"))
 def guard_scope(mode,paths,worker_paths,parent,tree):
     source,expected_tree,_,_=mode_values(mode)
-    require(parent==(source if mode=="staging" else PROD_PARENT) and tree==expected_tree,"Reviewed source or parent moved")
-    require(set(paths)==(FILES if mode=="staging" else FILES|APP_FILES),"Unexpected release scope")
+    require(parent==(STAGE_PARENT if mode=="staging" else PROD_PARENT) and tree==expected_tree,"Reviewed source or parent moved")
+    require(set(paths)==(FILES|STAGE_DELTA if mode=="staging" else FILES|APP_FILES),"Unexpected release scope")
     require(set(worker_paths)==RUNTIME_DIFF,"Unexpected Worker, migration, dependency or config change")
 def context(mode,env,check_switch=True):
-    global PROD_SOURCE,PROD_TREE
-    if mode=="production":
+    global PROD_SOURCE,PROD_TREE,STAGE_SOURCE,STAGE_TREE
+    if mode=="staging":
+        STAGE_SOURCE=pub.git("rev-parse","HEAD")
+        STAGE_TREE=pub.git("rev-parse","HEAD^{tree}")
+    else:
         PROD_SOURCE=pub.git("rev-parse","HEAD")
         PROD_TREE=pub.git("rev-parse","HEAD^{tree}")
+        token=env.get("PKR_RELEASE_READ_TOKEN","")
+        require(bool(token),"Read-only release token required")
+        head=pub.github("/git/ref/heads/"+pub.BRANCH,token)["object"]["sha"]
+        require(pub.SHA.fullmatch(head),"Invalid reviewed staging identity")
+        # Only the reviewed recovery merge is eligible. Checkout has all refs.
+        STAGE_SOURCE=head
+        STAGE_TREE=pub.git("rev-parse",head+"^{tree}")
+        require(pub.git("rev-parse",head+"^")==STAGE_PARENT,"Unexpected staging parent")
+        require(set(pub.git("diff","--name-only",STAGE_PARENT,head).splitlines())==FILES|STAGE_DELTA,"Unexpected staging recovery scope")
+        require(not pub.git("diff","--name-only",head,PROD_SOURCE,"--",*sorted(FILES|SHARED_FILES)),"Staging and production reviewed source differ")
     source,tree,old,ref=mode_values(mode)
     sha=env.get("GITHUB_SHA")
     require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==pub.REPO
@@ -91,8 +107,8 @@ def context(mode,env,check_switch=True):
             and (event.get("repository") or {}).get("id")==pub.REPO_ID,"Stale request")
     if mode=="production":
         require(pub.git("rev-parse",STAGE_SOURCE+"^{tree}")==STAGE_TREE,"Reviewed stage source changed")
-        require(not pub.git("diff","--name-only",STAGE_SOURCE,sha,"--",*sorted(APP_FILES)),"Production notification source differs from reviewed staging")
-    guard_scope(mode,pub.git("diff","--name-only",source if mode=="staging" else PROD_PARENT,sha).splitlines(),
+        require(not pub.git("diff","--name-only",STAGE_SOURCE,sha,"--",*sorted(SHARED_FILES|FILES)),"Production combined source differs from reviewed staging")
+    guard_scope(mode,pub.git("diff","--name-only",STAGE_PARENT if mode=="staging" else PROD_PARENT,sha).splitlines(),
                 pub.git("diff","--name-only",old,source,"--","worker/src","worker/migrations","worker/package.json","worker/package-lock.json","worker/wrangler.toml","worker/wrangler.staging.toml").splitlines(),
                 parent,pub.git("rev-parse",source+"^{tree}"))
     if check_switch:
@@ -180,10 +196,32 @@ def verify_api(mode,source):
     origin="https://api-staging.mypkr.app" if mode=="staging" else p.p.API
     js="(async()=>{let r=await fetch(process.argv[1],{redirect:'manual',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});if(![401,403].includes(r.status))process.exitCode=1;await r.body?.cancel()})().catch(()=>process.exitCode=1)"
     m.cli_command(["node","-e",js,origin+"/events/pkr-release-probe-invalid-id/archive-status"],ROOT)
+# Retry only read-only public checks to allow CDN/Worker version propagation.
+# Never retry a mutation or accept a different release. The old publisher
+# swallowed stderr, and its undefined failure formatter masked the error.
+PUBLIC_MARKERS=("Frontend Worker failed","Expected HTML for","Cloudflare staging route must not be indexed","Missing application HTML","Installed app asset must be fresh","Brand image differs from build artwork","Wrong MIME type","Local brand image failed","Release proof must not be cached","Expected exactly one reviewed public asset root","Missing URLs must not silently become successful pages","Unsafe CORS origin accepted","OAuth callback still points away","Expected values to be strictly equal","fetch failed","TimeoutError","Unexpected approved brand PNG length","Expected PNG signature")
+def public_command(args):
+    result=subprocess.run(args,cwd=ROOT,env={"PATH":os.environ.get("PATH",""),"HOME":os.environ.get("HOME",""),"CI":"true"},capture_output=True,text=True,timeout=180)
+    if result.returncode:
+        # Whitelist fixed diagnostic categories; never log a response body,
+        # OAuth state, credentials or endpoint subscription.
+        marker=next((x for x in PUBLIC_MARKERS if x in result.stderr),"read-only hosted check failed")
+        print("PKR_PUBLIC_CHECK "+marker,flush=True)
+        raise RuntimeError(marker)
 def verify_front(mode,source,old=None,output=None):
     if mode=="staging":
-        if output is None:f.u.verify_frontend(source,old)
-        else:f.r.public_pair(source,old,output)
+        if output is None:f.u.verify_frontend(source,old);return
+        for attempt in range(4):
+            try:
+                backend.health(source)
+                f.u.verify_frontend(source,old)
+                public_command(["node","frontend/scripts/check-hosted-cloudflare-stage.cjs","--branded",source,str(output),source])
+                public_command(["node","-e","require('./frontend/scripts/check-hosted-cloudflare-stage.cjs').verifyBackend({sha:process.argv[1]}).catch(e=>{console.error(e.message);process.exitCode=1})",source])
+                return
+            except (ValueError,RuntimeError,OSError,subprocess.SubprocessError) as exc:
+                print("PKR_PUBLIC_CHECK attempt "+str(attempt+1)+": "+type(exc).__name__,flush=True)
+                if attempt==3:raise
+                time.sleep(10*(attempt+1))
     else:
         p.verify_public(p.LIVE,{"main":source})
         p.verify_public(p.HOSTED,{"main":source})
@@ -232,7 +270,8 @@ def artifact_row(run,name,token):
 def resolve_build(mode,token,wait=False):
     global STAGE_ZIP,PROD_BUILD
     if mode=="staging":
-        run=exact_run(STAGE_BUILD["run"],STAGE_SOURCE,pub.BRANCH,token,wait,m.BUILD)
+        run=exact_workflow_run(m.BUILD,STAGE_SOURCE,pub.BRANCH,token,wait)
+        STAGE_BUILD.update(sha=STAGE_SOURCE,tree=STAGE_TREE,run=str(run["id"]))
         a=artifact_row(run["id"],m.ARTIFACT,token)
         STAGE_BUILD["artifact"]=str(a["id"]);STAGE_ZIP=a["digest"][7:]
         # Full source, package metadata, outer hash, inner hash and restored
@@ -247,12 +286,8 @@ def resolve_build(mode,token,wait=False):
 def stage_release_ready(token,wait=False):
     def probe():
         head=pub.github("/git/ref/heads/"+pub.BRANCH,token)["object"]["sha"]
-        require(pub.SHA.fullmatch(head),"Invalid staging identity")
-        if head==STAGE_SOURCE:return None
-        changes=pub.github("/compare/"+STAGE_SOURCE+"..."+head,token)
-        require({x["filename"] for x in changes["files"]}==FILES,"Unexpected staging release-control changes")
-        # Main and staging publication controls must be identical.
-        require(not pub.git("diff","--name-only",head,PROD_SOURCE,"--",*sorted(FILES)),"Staging publication controls differ")
+        require(head==STAGE_SOURCE,"Reviewed staging branch moved")
+        require(not pub.git("diff","--name-only",head,PROD_SOURCE,"--",*sorted(FILES|SHARED_FILES)),"Staging publication controls or app differ")
         runs=pub.github("/actions/workflows/"+WORKFLOW.rsplit("/",1)[-1]+"/runs?head_sha="+head+"&event=push&per_page=20",token)
         matches=[w for w in runs["workflow_runs"] if w["head_sha"]==head and w["head_branch"]==pub.BRANCH and w["event"]=="push" and w["path"]==WORKFLOW]
         require(len(matches)<=1,"Ambiguous staging release")
@@ -285,6 +320,10 @@ def verify_source_ci(mode,token,wait=False):
     exact_run(52744745212,"3064c30560175b33db90995f17a88dad51f261f8","fix/pkr-notification-banner-delivery-20261230",token,wait,".github/workflows/pkr-notification-readiness.yml")
     for run in (52744961131,52744961082,52744961008,52744961089):
         exact_run(run,STAGE_SOURCE,pub.BRANCH,token,wait)
+    # The original notification source already passed the native/Worker tests.
+    # Recovery adds only the separately approved modal patch and release controls.
+    for workflow in (m.BUILD,p.BUILD,".github/workflows/staging-isolation.yml"):
+        exact_workflow_run(workflow,STAGE_SOURCE,pub.BRANCH,token,wait)
     resolve_build(mode,token,wait)
 def publish(mode,head,token,project,output,cli,evidence):
     source,_,old,_=mode_values(mode);api,front=NAMES[mode]
@@ -439,8 +478,8 @@ def rollback_pair(mode,baseline,published,routing,old,evidence):
 def self_test():
     for mode in NAMES:
         source,tree,_,_=mode_values(mode)
-        paths=FILES if mode=="staging" else FILES|APP_FILES
-        parent=source if mode=="staging" else PROD_PARENT
+        paths=FILES|STAGE_DELTA if mode=="staging" else FILES|APP_FILES
+        parent=STAGE_PARENT if mode=="staging" else PROD_PARENT
         guard_scope(mode,paths,RUNTIME_DIFF,parent,tree)
         for bad in ({"worker/migrations/forbidden.sql"},{"worker/wrangler.toml"},{"worker/src/routes/games.ts"}):
             try:guard_scope(mode,paths,bad,parent,tree)
@@ -451,8 +490,8 @@ def self_test():
             except Exception:pass
             else:raise AssertionError("Unexpected application scope accepted")
     require(DB["staging"]!=DB["production"] and KV["staging"]!=KV["production"],"Unsafe data isolation")
-    require(len(APP_FILES)==8 and not APP_FILES&FILES,"Unexpected notification scope")
-    print("PASS exact notification self-test and banner scope, source and staging isolation guards")
+    require(len(APP_FILES)==8 and len(STAGE_DELTA)==10 and len(SHARED_FILES)==17 and not SHARED_FILES&FILES,"Unexpected combined scope")
+    print("PASS exact notification and iPhone modal recovery scope, source and staging isolation guards")
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production","prepare-staging","prepare-production","await-staging","await-production"));parser.add_argument("--cli",type=Path);parser.add_argument("--install",action="store_true");a=parser.parse_args()
     if a.mode=="self-test":self_test();return

@@ -8,7 +8,7 @@ const shards=[
  {name:'gameplay',suites:'room-player-merge reference-seat-sizes seat-table-experience dense-seat-layout'},
  {name:'access-and-layout',suites:'app-experience member-access-guidance unified-player-access room-member-profiles single-header-responsive commercial-journey-browser'},
  {name:'appearance-and-updates',suites:'private-club-browser game-night-polish app-release-updates swipe-data-windows casino-browser shared-player-avatars scheduled-game-start-browser'},
- {name:'all-viewports',suites:'viewport-smoke games-payments-full-width'},
+ {name:'all-viewports',suites:'viewport-smoke games-payments-full-width payments-redesign-browser'},
  {name:'dashboard-overflow',suites:'dashboard-overflow'},
  {name:'design-primary',suites:'tab-contrast five-page-workspace flat-standings games-archive editorial-games-browser clubhouse-route-browser'},
  {name:'smart-host',suites:'smart-host-browser'},

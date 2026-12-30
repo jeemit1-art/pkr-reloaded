@@ -6,6 +6,30 @@ const headers={'access-control-allow-origin':virtual,'access-control-allow-crede
 // WebKit cross-origin response pipeline. Neither origin can contact the internet:
 // this proxy only CONNECTs the two reviewed hostnames to the local fixture.
 // Browser certificate trust is relaxed for this disposable synthetic context ONLY.
+
+// Exercise actual top-layer components, not only their closed page layout.
+async function checkDialogViewport(page,dialog,controls){
+ await dialog.waitFor();const initial=page.viewportSize();
+ try{
+  const sizes=initial.width<=820?[initial,{width:320,height:568},{width:844,height:390},{width:390,height:350},{width:768,height:1024}]:[initial];
+  // The original Safari defect occurred after returning to the initial size.
+  // Include that transition in the geometry and actionability assertions.
+  for(const viewport of [...sizes,initial]){
+   await page.setViewportSize(viewport);
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const geometry=await dialog.evaluate(el=>{const r=el.getBoundingClientRect(),v=window.visualViewport,top=v?.offsetTop||0,left=v?.offsetLeft||0;return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,viewLeft:left,viewTop:top,viewRight:left+(v?.width||innerWidth),viewBottom:top+(v?.height||innerHeight),width:r.width,height:r.height,modal:el.matches(':modal')}});
+   assert(geometry.modal&&geometry.width>0&&geometry.height>0&&geometry.left>=geometry.viewLeft-2&&geometry.top>=geometry.viewTop-2&&geometry.right<=geometry.viewRight+2&&geometry.bottom<=geometry.viewBottom+2,'Dialog outside visual viewport: '+JSON.stringify(geometry));
+   for(const control of controls)await control.click({trial:true});
+   const header=dialog.locator(':scope > .dialog-head');
+   const rect=await header.evaluate(el=>{const b=el.getBoundingClientRect(),v=window.visualViewport;return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,viewTop:v?.offsetTop||0,viewLeft:v?.offsetLeft||0,viewHeight:v?.height||innerHeight,viewWidth:v?.width||innerWidth}});
+   assert(rect.top>=rect.viewTop-2&&rect.bottom<=rect.viewTop+rect.viewHeight+2&&rect.left>=rect.viewLeft-2&&rect.right<=rect.viewLeft+rect.viewWidth+2,'Dialog header escaped after scrolling: '+JSON.stringify(rect));
+  }
+ }finally{
+  const current=page.viewportSize();
+  if(current.width!==initial.width||current.height!==initial.height)await page.setViewportSize(initial);
+ }
+}
+
 async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'pkr-https-fixture-'));
  const key=path.join(scratch,'key.pem'),cert=path.join(scratch,'cert.pem');
@@ -100,7 +124,7 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  const server=await localFixture(fixture,calls,unexpected,unexpectedWrites,network);let browser,context;
  try{
  browser=await engine.launch({proxy:{server:server.proxy}});
- context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:true});
+ context=await browser.newContext({viewport:{width,height:width<=820?844:900},isMobile:width<=820,hasTouch:width<=820,serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:true});
  // Real browser network stack uses the loopback fixture for both exact origins.
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>{errors.push(e.message);network.push({event:'pageerror',message:e.message,stack:e.stack?.slice(0,500)})});
  page.on('requestfailed',r=>{const u=new URL(r.url());network.push({event:'requestfailed',method:r.method(),path:u.origin+u.pathname,error:r.failure()?.errorText})});
@@ -118,7 +142,54 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  for(const section of ['Games','Players','Results','Payments']){await nav.getByRole('button',{name:section,exact:true}).click();await page.getByRole('heading',{name:section,exact:true,level:1}).waitFor();if(section==='Results'){await page.getByRole('img',{name:/Cumulative saved net result/}).waitFor();assert.equal(await page.getByText('Results need review',{exact:true}).count(),0);}
  if(section==='Payments'){await page.getByTestId('clean-payment-rows').getByText('Fixture Host → Player B',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Retry ledger'}).count(),0);}
  await page.waitForLoadState('networkidle');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));const urls=await page.locator('a[href]').evaluateAll(a=>a.map(x=>x.href));assert(!urls.some(x=>x.includes('staging.mypkr.app')||x.includes('api-staging')));await page.screenshot({path:'artifacts/production-rehearsal/'+engine.name()+'-'+role+'-'+width+'-'+section+'.png'});}
+ // Open a recorded payment, exercise both confirmation states without writing,
+ // and then emulate a previously recorded paid transfer in the fixture only.
+ const transferRow=()=>page.getByTestId('clean-payment-rows').getByText('Fixture Host → Player B',{exact:true});
+ const paymentDialog=page.getByRole('dialog',{name:'Payment details',exact:true});
+ await transferRow().click();
+ await checkDialogViewport(page,paymentDialog,[paymentDialog.getByRole('button',{name:'Close',exact:true}),paymentDialog.getByRole('button',{name:'Done',exact:true})]);
+ await paymentDialog.getByRole('button',{name:'Done',exact:true}).click();
+ if(role==='host'){
+  await page.getByRole('button',{name:'Club payments',exact:true}).click();await transferRow().click();
+  await paymentDialog.getByRole('button',{name:'Record paid',exact:true}).click();
+  await checkDialogViewport(page,paymentDialog,[paymentDialog.getByRole('button',{name:'Close',exact:true}),paymentDialog.getByRole('button',{name:'Confirm status update',exact:true}),paymentDialog.getByRole('button',{name:'Cancel update',exact:true})]);
+  await paymentDialog.getByRole('button',{name:'Cancel update',exact:true}).click();await paymentDialog.getByRole('button',{name:'Done',exact:true}).click();
+ }
+ transfer.status='paid';transfer.paid_at=now-3600;
+ await page.getByRole('tab',{name:'History',exact:true}).click();
+ await page.getByRole('button',{name:'Refresh ledger',exact:true}).click();await transferRow().click();
+ await paymentDialog.getByText('Recorded paid',{exact:true}).waitFor();
+ await checkDialogViewport(page,paymentDialog,[paymentDialog.getByRole('button',{name:'Close',exact:true}),paymentDialog.getByRole('button',{name:'Done',exact:true})]);
+ if(role==='host'){
+  await paymentDialog.getByRole('button',{name:'Record unpaid',exact:true}).click();
+  await checkDialogViewport(page,paymentDialog,[paymentDialog.getByRole('button',{name:'Confirm status update',exact:true}),paymentDialog.getByRole('button',{name:'Cancel update',exact:true})]);
+  await paymentDialog.getByRole('button',{name:'Cancel update',exact:true}).click();
+ }
+ await paymentDialog.getByRole('button',{name:'Done',exact:true}).click();
+ // Other shared modal types: club tools, notification centre, cash/tournament
+ // scheduling, sign-out and club switching. Nothing here submits a record.
+ await page.getByRole('button',{name:/^Game-night expenses/}).click();
+ const experience=page.getByRole('dialog',{name:'Game-night expenses',exact:true});
+ await checkDialogViewport(page,experience,[experience.getByRole('button',{name:'Close club tools',exact:true})]);await experience.getByRole('button',{name:'Close club tools',exact:true}).click();
+ await page.getByRole('button',{name:/^Open notification centre/}).click();
+ const notifications=page.getByRole('dialog',{name:'Notifications',exact:true});
+ await checkDialogViewport(page,notifications,[notifications.getByRole('button',{name:'Close notifications',exact:true}),notifications.getByRole('button',{name:'Notification preferences',exact:true})]);await notifications.getByRole('button',{name:'Close notifications',exact:true}).click();
+ if(role==='host'){
+  await nav.getByRole('button',{name:'Games',exact:true}).click();
+  await page.getByRole('button',{name:'Schedule game',exact:true}).filter({visible:true}).first().click();
+  const scheduler=page.locator('dialog.schedule-dialog[open]');
+  await checkDialogViewport(page,scheduler,[scheduler.getByRole('button',{name:'Close scheduler',exact:true}),scheduler.getByRole('button',{name:'Game templates',exact:true})]);
+  await scheduler.getByRole('button',{name:'Tournament',exact:true}).click();
+  await checkDialogViewport(page,scheduler,[scheduler.getByRole('button',{name:'Close scheduler',exact:true}),scheduler.getByRole('button',{name:'Cash game',exact:true})]);
+  await scheduler.getByRole('button',{name:'Close scheduler',exact:true}).click();
+ }
+ await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ const signout=page.getByRole('dialog',{name:'Confirm sign-out',exact:true});
+ await checkDialogViewport(page,signout,[signout.getByRole('button',{name:'Cancel',exact:true}),signout.getByRole('checkbox',{name:'Confirm synchronised changes'})]);await signout.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.getByRole('button',{name:'Switch club',exact:true}).filter({visible:true}).click();
+ const clubs=page.getByRole('dialog',{name:'Select club',exact:true});
+ await checkDialogViewport(page,clubs,[clubs.getByRole('button',{name:'Close club selector',exact:true}),clubs.getByRole('button',{name:'Select club Fixture Second Club',exact:true})]);
  await page.getByRole('button',{name:'Select club Fixture Second Club',exact:true}).click();await page.getByRole('heading',{name:'No upcoming game',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  assert.equal(await page.getByRole('button',{name:/Announcements & catering/}).count(),0);
  if(role==='host'){await nav.getByRole('button',{name:'Games',exact:true}).click();await page.getByRole('tab',{name:'Hosting tools',exact:true}).click();assert.equal(await page.getByRole('heading',{name:'Advanced tournament host tools',exact:true}).count(),0);await page.waitForLoadState('networkidle');}
