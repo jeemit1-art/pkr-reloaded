@@ -28,7 +28,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
     const allowed=body.action==='sent'?row.from===user.id&&['owed','not_received'].includes(row.status):['received','not_received'].includes(body.action)&&row.to===user.id&&row.status==='payer_claimed';
     if(!allowed)return reply({error:'Forbidden'},403);
     status=body.action==='sent'?'payer_claimed':body.action==='received'?'paid':'not_received';
-   }else if(payment[2]==='status'&&method==='PUT'&&role!=='member'&&['paid','owed','not_received'].includes(body.status))status=body.status;
+   }else if(payment[2]==='status'&&method==='PUT'&&role!=='member'&&['paid','owed','not_received'].includes(body.status)){assert.equal(body.reason,'Checked fixture receipt');status=body.status;}
    else return reply({error:'Forbidden'},403);
    writes.push({path,method,body});row.status=status;row.paid_at=status==='paid'?now:null;return reply({ok:true,status});
   }
@@ -58,8 +58,8 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
  // Re-open a recipient record with an available action; disable gate after review.
  await page.getByRole('tab',{name:'Outstanding',exact:true}).click();
  if(role!=='member'){
-  await page.getByRole('button',{name:'Club payments',exact:true}).click();await open(/Player B → Player C.*\$90/);await choose('Record paid');rows[3].amount=9100;await dlg.getByRole('button',{name:'Confirm status update',exact:true}).click();await dlg.getByRole('alert').getByText(/A saved payment changed/).waitFor();assert.equal(writes.length,3);await dlg.getByRole('button',{name:'Refresh records'}).click();await dlg.waitFor({state:'hidden'});
-  await open(/Player B → Player C.*\$91/);await choose('Record paid');await commit();await page.getByText('Verified in the saved ledger as paid.',{exact:true}).waitFor();assert.equal(rows[3].status,'paid');
+  await page.getByRole('button',{name:'Club payments',exact:true}).click();await open(/Player B → Player C.*\$90/);await choose('Record paid');assert(await dlg.getByRole('button',{name:'Confirm status update',exact:true}).isDisabled());await dlg.getByLabel('Correction reason',{exact:true}).fill('Checked fixture receipt');rows[3].amount=9100;await dlg.getByRole('button',{name:'Confirm status update',exact:true}).click();await dlg.getByRole('alert').getByText(/A saved payment changed/).waitFor();assert.equal(writes.length,3);await dlg.getByRole('button',{name:'Refresh records'}).click();await dlg.waitFor({state:'hidden'});
+  await open(/Player B → Player C.*\$91/);await choose('Record paid');assert(await dlg.getByRole('button',{name:'Confirm status update',exact:true}).isDisabled());await dlg.getByLabel('Correction reason',{exact:true}).fill('Checked fixture receipt');await commit();await page.getByText('Verified in the saved ledger as paid.',{exact:true}).waitFor();assert.equal(rows[3].status,'paid');
  }else assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
  await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
  await page.getByRole('navigation',{name:'Account sections'}).waitFor();

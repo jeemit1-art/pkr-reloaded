@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
 const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scripts/launch-fixture.cjs');
 async function checkPaymentDialog(page){
- const dialog=page.getByRole('dialog');await dialog.waitFor();
+ const dialog=page.getByRole('dialog');await dialog.waitFor();const reason=dialog.getByLabel('Correction reason',{exact:true});if(await reason.count()){assert(await dialog.getByRole('button',{name:'Confirm update',exact:true}).isDisabled());await reason.fill('Reviewed fixture evidence');}
  const initial=page.viewportSize();
  try{
   for(const viewport of [initial,{width:320,height:568},{width:844,height:390},{width:390,height:350}]){
