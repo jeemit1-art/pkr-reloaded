@@ -6,9 +6,12 @@ import {useRouter} from 'next/navigation';
 import {api,getToken,type PkrNotification} from '@/lib/api';
 import PkrGlyph from '@/components/PkrGlyph';
 import AppDialog from '@/components/AppDialog';
+import {inviteApi} from '@/lib/invitation-api';
+import {invitedGameAlertPath,verifySavedInvitedGameAlert} from '@/lib/invited-game-alert';
 
 const labels:Record<string,string>={game:'Game night',rsvp:'RSVP',results:'Results',payment:'Payments',host:'Host alert'};
-function safePath(value:string){
+function safePath(value:string,kind:string){
+ const invited=invitedGameAlertPath(value,kind);if(invited)return invited;
  try{
   const url=new URL(value,window.location.origin);
   return url.origin===window.location.origin&&/^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(url.pathname)?
@@ -28,6 +31,7 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  const [inlineOpen,setInlineOpen]=useState(false);
  const requestSequence=useRef(0);
  const identity=useRef<string|null>(null);
+ const opening=useRef(false);
  useEffect(()=>{
   if(placement!=='floating')return;
   const media=window.matchMedia('(min-width: 801px)');
@@ -71,11 +75,18 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
   }catch{if(getToken()===token)setError('Could not update this notification. Try again.')}
   finally{if(getToken()===token)setBusy('')}
  }
- function openItem(item:PkrNotification){
+ async function openItem(item:PkrNotification){
   // Never redirect a live game from a system notification. This control is only shown outside the table.
-  if(!getToken()||getToken()!==identity.current)return;
+  const token=getToken();if(!token||token!==identity.current||opening.current||busy)return;
+  const target=safePath(item.target,item.kind);
+  if(invitedGameAlertPath(item.target,item.kind)){
+   opening.current=true;setBusy(item.id);setError('');
+   try{await verifySavedInvitedGameAlert(item.target,item.kind,item.event_id,inviteApi.game)}catch(e){if(getToken()===token&&identity.current===token)setError(e instanceof Error?e.message:'Invited game unavailable. Refresh alerts.');return}
+   finally{opening.current=false;if(getToken()===token&&identity.current===token)setBusy('')}
+   if(getToken()!==token||identity.current!==token)return;
+  }
   if(!item.read_at)void change(item,'read');
-  setInlineOpen(false);router.push(safePath(item.target));
+  setInlineOpen(false);router.push(target);
  }
  // Preserve the server feature gate. The page reports unavailable states;
  // the shell does not display an enabled inbox when no verified data exists.

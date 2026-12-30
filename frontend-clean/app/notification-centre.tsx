@@ -2,11 +2,13 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {api,fmtDate,getToken,type PkrNotification,type Event} from '@domain/api';
 import {verifyAccess} from './verified-actions';
+import {inviteApi} from '@domain/invitation-api';
+import {invitedGameAlertPath,verifySavedInvitedGameAlert} from '@domain/invited-game-alert';
 import {PushEnrollment} from './push-enrollment';
 import {sameOriginReview,productionWorkspace,workspaceOrigin} from './review-scope';
 
 type Area='Home'|'Games'|'Players'|'Results'|'Payments'|'Account';
-export type AlertDestination={roomId:string;section:Area;tab?:string;gameId?:string};
+export type AlertDestination={roomId:string;section:Area;tab?:string;gameId?:string;invitedGameHref?:string};
 type Inbox={available:boolean;unread:number;items:PkrNotification[];rooms:Event[]};
 const categories={game:'Game night',rsvp:'RSVP',results:'Results',payment:'Payments',host:'Host alert'};
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
@@ -39,6 +41,10 @@ export async function resolveAlert(n:PkrNotification,rooms:Event[]):Promise<Aler
  if(requested&&requested!==room.id)throw Error('The alert points to a different club.');
  const path=url.pathname;
  const route=(section:Area,tab?:string):AlertDestination=>({roomId:room.id,section,tab});
+ if(invitedGameAlertPath(n.target,n.kind)){
+  const invitedGameHref=await verifySavedInvitedGameAlert(n.target,n.kind,room.id,inviteApi.game);
+  return {...route('Games'),invitedGameHref};
+ }
  const game=path.match(/^\/games\/([A-Za-z0-9_-]{1,128})(?:\/(rsvp|lobby|play))?$/);
  if(game&&game[1]!=='live'&&game[1]!=='results'){
   const [saved,list]=await Promise.all([api.games.get(game[1],{cache:'no-store'}),api.games.list(room.id)]);
@@ -87,7 +93,7 @@ export default function NotificationCentre({memberId,icon,onNavigate}:{memberId:
    if(!after.available||!saved||!saved.read_at||kind==='actioned'&&!saved.actioned_at)throw Error('The saved notification status could not be verified.');
    if(!active.current||getToken()!==token)return;
    setData(after);
-   if(target){if(!onNavigate(target))throw Error('The approved club is not available in this workspace. Refresh your account before opening it.');setOpen(false)}
+   if(target){if(target.invitedGameHref){setOpen(false);window.location.assign(target.invitedGameHref)}else{if(!onNavigate(target))throw Error('The approved club is not available in this workspace. Refresh your account before opening it.');setOpen(false)}}
    else setNotice(kind==='actioned'?'Alert archived and verified. No underlying record was changed.':'Alert marked read and verified.');
   }catch(e){if(active.current&&getToken()===token){setError((e instanceof Error?e.message:'Notification action not verified.')+' Refresh alerts before retrying.');setData(null)}}
   finally{lock.current=false;if(active.current){setBusy('');setLoading(false)}}

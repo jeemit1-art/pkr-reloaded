@@ -71,14 +71,16 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   if (event.action === 'dismiss') return;
-  const { gameId, eventId, results_token, url: linked } = event.notification.data || {};
+  const { type, gameId, eventId, results_token, url: linked } = event.notification.data || {};
   const target = linked || (results_token ? '/games/results/'+results_token : gameId ? '/games/'+gameId : eventId ? '/events/'+eventId : '/dashboard');
   // Notification payloads may contain user-controlled values. Never navigate
   // outside the PKR origin or to unsupported protocols on a notification tap.
   let url='/dashboard';
   try{
+    // Waitlist offers may open only the exact offered game's existing private route.
+    const invited=type==='waitlist_offer'&&typeof gameId==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(gameId)&&linked==='/invited-games/'+gameId;
     const candidate=new URL(target,self.location.origin);
-    if(candidate.origin===self.location.origin && /^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(candidate.pathname))
+    if(invited||(candidate.origin===self.location.origin && /^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(candidate.pathname)))
       url=candidate.pathname+candidate.search;
   }catch{ /* safe fallback */ }
   event.waitUntil(
@@ -86,8 +88,8 @@ self.addEventListener('notificationclick', event => {
       // Do not navigate away from a live hand or an active table.
       // Opening a separate window preserves unsaved chip and game state.
       const isLive=c=>{try{return /^\/games\/[^/]+\/(play|tv)\/?$/.test(new URL(c.url).pathname)}catch{return false}};
-      const safe=cs.find(c=>!isLive(c)&&'focus' in c);
-      if(safe){safe.navigate(url);return safe.focus();}
+      const safe=cs.find(c=>!isLive(c)&&typeof c.focus==='function'&&typeof c.navigate==='function');
+      if(safe)return Promise.resolve().then(()=>safe.navigate(url)).catch(()=>null).then(next=>next?next.focus():clients.openWindow(url));
       return clients.openWindow(url);
     })
   );

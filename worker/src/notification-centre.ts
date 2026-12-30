@@ -23,6 +23,9 @@ export function targetFor(payload:NotificationPayload):string{
   const url=payload.data?.url;
   const fallback=typeof payload.data?.eventId==='string'?'/events/'+encodeURIComponent(payload.data.eventId):'/dashboard';
   if(typeof url!=='string')return fallback;
+  const gameId=payload.data?.gameId;
+  // Only an exact, server-identified waitlist destination is newly allowed.
+  if(payload.data?.type==='waitlist_offer'&&typeof gameId==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(gameId)&&url==='/invited-games/'+gameId)return url;
   try{
     const parsed=new URL(url,'https://mypkr.app');
     if(parsed.origin==='https://mypkr.app' && /^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(parsed.pathname))

@@ -1,9 +1,11 @@
 'use client';
 import {useEffect,useState} from 'react';
 import './live-notification-banner.css';
+import {invitedGameAlertPath} from '@/lib/invited-game-alert';
 
 type Banner={title:string;body:string;kind:string;target:string;stamp:number};
-function approvedTarget(v:unknown){
+function approvedTarget(v:unknown,kind:unknown,gameId:unknown){
+ if(typeof gameId==='string'){const invited=invitedGameAlertPath(v,kind,gameId);if(invited)return invited}
  if(typeof v!=='string')return '/dashboard';
  try{
   const url=new URL(v,window.location.origin);
@@ -20,7 +22,7 @@ export default function LiveNotificationBanner({inGame}:{inGame:boolean}){
    const d=event.data;
    if(d?.type!=='pkr:incoming-notification'||typeof d.title!=='string')return;
    setBanner({title:d.title.slice(0,140),body:typeof d.body==='string'?d.body.slice(0,260):'',
-     kind:typeof d.category==='string'?d.category:'general',target:approvedTarget(d.data?.url),stamp:Date.now()});
+     kind:typeof d.category==='string'?d.category:'general',target:approvedTarget(d.data?.url,d.category,d.data?.gameId),stamp:Date.now()});
   };
   navigator.serviceWorker.addEventListener('message',receive);
   return()=>navigator.serviceWorker.removeEventListener('message',receive);
