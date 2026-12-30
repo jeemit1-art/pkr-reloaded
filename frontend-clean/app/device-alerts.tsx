@@ -4,7 +4,7 @@ import {api,getToken} from '@domain/api';
 import {subscribePush,unsubscribePush} from '@domain/push';
 import {verifyAccess} from './verified-actions';
 import {productionWorkspace} from './review-scope';
-import {classifyDevice,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
+import {classifyDevice,showDeviceAlert,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
 
 const originalRegistration=async()=>{
  if(!('serviceWorker'in navigator))return null;
@@ -30,8 +30,8 @@ async function readDevice(roomId:string):Promise<AlertState>{
 /** The prompt is inline and never blocks navigation or gameplay. Every app
  * open and foreground return rechecks permission and server registration.
  * No permission prompt, registration, test send or opt-in occurs on mount. */
-export function DeviceAlerts({roomId,memberId,showEnabled,account,onSettings}:{roomId:string;memberId:string;showEnabled:boolean;account:boolean;onSettings:()=>void}){
- const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:string;account:boolean}){
+ const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
  const active=useRef(false),sequence=useRef(0),lock=useRef(false),lastVisible=useRef(true);
  const settings='/account?room='+encodeURIComponent(roomId)+'#settings-notifications';
  const setup='/install?group='+encodeURIComponent(roomId);
@@ -55,7 +55,7 @@ export function DeviceAlerts({roomId,memberId,showEnabled,account,onSettings}:{r
  async function action(kind:'enable'|'disable'|'test'){
   if(lock.current||!productionWorkspace)return;
   const token=getToken();if(!token)return;
-  lock.current=true;++sequence.current;setBusy(true);setNotice('');
+  lock.current=true;++sequence.current;setBusy(true);setNotice('');setTestResult(null);
   const unchanged=()=>{if(!active.current||getToken()!==token)throw Error('Your account or selected club changed. Reopen notification settings.')};
   try{
    // Browser/OS permission must be requested directly in a user's click.
@@ -82,16 +82,16 @@ export function DeviceAlerts({roomId,memberId,showEnabled,account,onSettings}:{r
      setNotice('Notifications disabled for this club on this device. Your saved inbox remains available.');
     }else{
      const ack=await api.events.testPush(roomId,sub.endpoint);unchanged();
-     setNotice(ack.accepted===true?'Push provider accepted the test. Check your device notification centre; receipt is not confirmed.':'The push service rejected the test. Check registration and retry.');
+     setTestResult({ok:ack.accepted===true,message:ack.accepted===true?'Push provider accepted the test. Check your device notification centre; receipt is not confirmed.':'The push service rejected the test. Check registration and retry.'});
     }
    }
-  }catch(e){if(active.current){setNotice(e instanceof Error?e.message:'Notification action not verified.');setStatus('unknown')}}
+  }catch(e){if(active.current){const message=e instanceof Error?e.message:'Notification action not verified.';if(kind==='test')setTestResult({ok:false,message:'Test not sent or not confirmed: '+message});else{setNotice(message);setStatus('unknown')}}}
   finally{lock.current=false;if(active.current){setBusy(false);void refresh()}}
  }
  // Staging never enrols or sends real pushes. The isolated review workspace
  // retains its own existing test enrollment controls.
  if(!productionWorkspace)return null;
- if(!account&&(status==='enabled'&&!showEnabled||dismissed))return null;
+ if(!showDeviceAlert(status,account,dismissed))return null;
  const copy=alertCopy[status];
  return <section className="panel" aria-label="Device notification status" data-notification-state={status}>
   <header className="section-head"><div><h2>{copy.title}</h2><p>{copy.detail}</p></div><span className={'pill'+(status==='enabled'?' green':'')}>{status==='enabled'?'On':status==='checking'?'Checking':status==='unknown'?'Unverified':'Action needed'}</span></header>
@@ -100,12 +100,12 @@ export function DeviceAlerts({roomId,memberId,showEnabled,account,onSettings}:{r
    {status==='install'&&<a className="btn primary" href={setup}>Set up notifications</a>}
    {status==='blocked'&&<a className="btn primary" href={settings}>Open notification controls</a>}
    {status==='enabled'&&account&&<><button className="btn primary" disabled={busy} onClick={()=>void action('test')}>Send a real test notification</button><button className="btn" disabled={busy} onClick={()=>void action('disable')}>Disable for this club</button></>}
-   {status==='enabled'&&!account&&<button className="btn" onClick={onSettings}>Manage notifications</button>}
    {status!=='enabled'&&<button className="btn" disabled={busy} onClick={()=>void refresh()}>Check again</button>}
    {!account&&status!=='enabled'&&<button className="btn link" disabled={busy} onClick={()=>setDismissed(true)}>Not now</button>}
    {account&&<a className="btn link" href={settings}>Existing device controls</a>}
   </div>}
   {notice&&<p role="status" className="notice">{notice}</p>}
+  {account&&testResult&&<p role={testResult.ok?'status':'alert'} className="notice">{testResult.message}</p>}
   {account&&<p className="muted">Status is for this device and selected club only. Saved alerts are separate from device delivery.</p>}
  </section>
 }
