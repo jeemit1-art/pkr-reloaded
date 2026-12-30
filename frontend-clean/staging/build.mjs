@@ -24,7 +24,12 @@ const env={NODE_ENV:'production',NEXT_PUBLIC_API_URL:'https://api-staging.mypkr.
 for(const key of ['NEXT_PUBLIC_PKR_CLUB_PLANNING_V1','NEXT_PUBLIC_PKR_CLUB_EXTRAS_V1','NEXT_PUBLIC_PKR_FREE_FIRST_GAME_V1'])if(process.env[key]!==undefined){assert(['0','1'].includes(process.env[key]));env[key]=process.env[key]}
 await build({configFile:false,root,base:'/pkr-review/',publicDir:false,plugins:[react()],resolve:{alias:[{find:'@domain',replacement:join(front,'src/lib')},{find:'@/lib',replacement:join(front,'src/lib')},...['react','react-dom','date-fns','swr'].map(name=>({find:name,replacement:join(front,'node_modules',name)}))],dedupe:['react','react-dom']},define:{'process.env':JSON.stringify(env)},css:{postcss:{plugins:[]}},build:{outDir:out,emptyOutDir:false,sourcemap:false,assetsInlineLimit:0}});
 copyFileSync(join(clean,'public/brand.svg'),join(out,'brand.svg'));
-copyFileSync(join(clean,'public/pkr-icon-192.png'),join(out,'icon.png'));
+// Never copy the legacy standalone workspace raster into a hosted tab.
+const approvedIcon=join(front,'public/brand/pkr-powerplay-icon-v3-r2-192.png');
+copyFileSync(approvedIcon,join(out,'icon.png'));
+copyFileSync(approvedIcon,join(out,'icon-v3-r2.png'));
+assert(readFileSync(join(out,'icon.png')).equals(readFileSync(approvedIcon)));
+assert(readFileSync(join(out,'icon-v3-r2.png')).equals(readFileSync(approvedIcon)));
 const proof={schema:1,commit:process.env.GITHUB_SHA,environment:'staging',api_origin:env.NEXT_PUBLIC_API_URL,entry:'/pkr-review/index.html',runtime:'actual-clean-workspace',sharedOrigin:true,gameplay:'existing',serviceWorkerMigration:false,billing:false,defaultDashboard:true,manifestStartUrl:'/dashboard'};
 writeFileSync(join(out,'review-proof.json'),JSON.stringify(proof,null,2)+'\n',{flag:'wx'});
 const html=readFileSync(join(out,'index.html'),'utf8');

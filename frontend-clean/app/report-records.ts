@@ -9,6 +9,7 @@ const cents=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v
 const nonnegative=(v:unknown):v is number=>cents(v)&&v>=0;
 const id=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0;
 const key=(g:string,u:string)=>JSON.stringify([g,u]);
+function unusedIds(value:unknown):string[]|null{if(value===undefined)return [];if(!Array.isArray(value)||value.some(v=>!id(v))||new Set(value).size!==value.length)return null;return [...value].sort()}
 const abort=(s?:AbortSignal)=>{if(s?.aborted)throw new DOMException('Cancelled','AbortError')};
 function gameList(games:Game[],roomId:string){if(!Array.isArray(games))throw Error('Saved game list unavailable.');const seen=new Set<string>();for(const g of games){if(!g||!id(g.id)||g.event_id!==roomId||!nonnegative(g.scheduled_at)||seen.has(g.id))throw Error('Unexpected or duplicate saved game.');seen.add(g.id)}return games}
 function sum(values:number[]):number|null{let n=0;for(const v of values){n+=v;if(!cents(n))return null}return n}
@@ -24,6 +25,14 @@ export function buildReport(games:Game[],details:GameDetail[],leaders:Leaderboar
   const listed=games.find(x=>x.id===g.id)!;
   if((nonnegative(listed.player_count)&&listed.player_count!==g.players.length)||(!g.players.length&&!nonnegative(listed.player_count)))warnings.push('A saved player roster is incomplete.');
   else if(!g.players.length)incomplete.add(g.id);
+  const expectedUnused=unusedIds(listed.reporting_unused_player_ids),detailUnused=unusedIds(g.reporting_unused_player_ids);
+  let excluded=new Set<string>();
+  if(expectedUnused===null||detailUnused===null||JSON.stringify(expectedUnused)!==JSON.stringify(detailUnused))warnings.push('Saved settlement coverage changed. Refresh to verify unused seats.');
+  else if(detailUnused.length){
+   const proven=detailUnused.every(uid=>{const matches=g.players.filter(p=>p?.user_id===uid);const p=matches[0];return matches.length===1&&p.game_id===g.id&&p.buy_ins===0&&p.buy_in_total===0&&p.cashout===null&&p.net===null&&p.settled_at===null});
+   if(!proven||detailUnused.length>=g.players.length)warnings.push('Saved unused-seat evidence is invalid.');
+   else excluded=new Set(detailUnused);
+  }
   for(const player of g.players){
    const k=key(g.id,player?.user_id);
    if(!player||player.game_id!==g.id||!id(player.user_id)||seen.has(k)){warnings.push('Missing, invalid or duplicate player result.');continue}
@@ -31,7 +40,7 @@ export function buildReport(games:Game[],details:GameDetail[],leaders:Leaderboar
    // Explicitly unsaved historical results are different from invalid API fields.
    // The server leaderboard contains non-null saved amounts. Verify every one
    // of those references and track incomplete sessions separately, never infer net.
-   if(player.net===null){incomplete.add(g.id);continue}
+   if(player.net===null){if(!excluded.has(player.user_id))incomplete.add(g.id);continue}
    if(!cents(player.net)){warnings.push('Missing, invalid or duplicate player result.');continue}
    source.set(k,{game:listed,player,historical:!!g.historical_import});
   }
@@ -65,7 +74,7 @@ export async function loadReport(roomId:string,memberId:string,signal?:AbortSign
  await verifyAccess(roomId,memberId);abort(signal);
  const [history,list,leaders]=await Promise.all([api.events.history(roomId),api.games.list(roomId),api.events.leaderboard(roomId).catch(()=>null)]);abort(signal);
  const games=gameList(history,roomId),settled=gameList(list,roomId).filter(g=>g.status==='settled');
- if(games.some(g=>g.status!=='settled')||settled.length!==games.length||settled.some(g=>!games.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at)))throw Error('Saved game lists do not reconcile. Refresh your club before reporting.');
+ if(games.some(g=>g.status!=='settled')||settled.length!==games.length||settled.some(g=>!games.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at&&JSON.stringify(unusedIds(h.reporting_unused_player_ids))===JSON.stringify(unusedIds(g.reporting_unused_player_ids)))))throw Error('Saved game lists do not reconcile. Refresh your club before reporting.');
  const details:GameDetail[]=[];let unavailable=0;
  for(let i=0;i<games.length;i+=4){
   abort(signal);

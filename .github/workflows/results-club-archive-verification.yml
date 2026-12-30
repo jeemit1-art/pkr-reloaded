@@ -1,7 +1,7 @@
 name: PKR results and club archive verification (no deployment)
 on:
   push:
-    branches: [fix/reporting-historical-result-coverage-20261230]
+    branches: [fix/reporting-historical-result-coverage-20261230, fix/pkr-results-unused-seat-all-time-20261230]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: worker/package-lock.json
-      - run: python3 worker/scripts/test-club-lifecycle.py
+      - run: python3 worker/scripts/test-club-lifecycle.py && python3 worker/scripts/test-reporting-unused-seats.py
       - run: npm ci --no-audit --no-fund
         working-directory: worker
       - run: npm run typecheck && npm test
@@ -79,7 +79,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3000 >/dev/null
           failures=0
-          for suite in tests/browser-reports.cjs tests/browser-club-archive.cjs tests/browser-account.cjs; do
+          for suite in tests/browser-reports.cjs tests/browser-club-archive.cjs tests/browser-account.cjs tests/browser-pwa.cjs; do
             echo "::group::$suite"
             if node "$suite"; then
               echo "PASS suite: $suite"
