@@ -5,6 +5,7 @@ import {buildPrivatePayment,normaliseWhatsappPhone,whatsappUrl} from '@domain/wh
 import {paymentRowKey,samePaymentRecord} from '@domain/payment-overview';
 import {isOpenPayment,paymentStateLabel} from '@domain/payment-state';
 import {validCorrectionReason} from '@domain/payment-history-contract';
+import {paymentReview} from '@domain/payment-review';
 import {reconcileSavedGame} from '@domain/saved-reconciliation';
 import {loadRoomTransfers,type RoomTransferLoad,type RoomTransferRecord} from '@domain/room-payment-schedule';
 import {assertLedger,eligible,verifyAccess} from './verified-actions';
@@ -67,7 +68,7 @@ function BulkCorrections({context,load,rows,onReload}:{context:Context;load:Room
    for(const row of expected)groups.set(row.game.id,[...(groups.get(row.game.id)||[]),row]);
    for(const [id,group] of groups){
     const fresh=await freshLedger(context);group.forEach(r=>exact(fresh,r));if(!active.current)throw Error('Original workspace closed.');
-    attempted=true;const ack=await api.games.bulkTransferStatus(id,group.map(r=>r.transfer.id!),next,reason.trim());
+    attempted=true;const ack=await api.games.bulkTransferStatus(id,group.map(r=>r.transfer.id!),next,reason.trim(),group.map(r=>paymentReview(r.game,r.transfer)));
     if(!ack.ok||ack.status!==next||ack.updated!==group.length)throw Error('The server did not confirm the entire batch.');
    }
    const saved=await freshLedger(context);

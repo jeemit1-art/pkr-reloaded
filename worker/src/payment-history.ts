@@ -3,7 +3,7 @@ import {financialBatch} from './financial-audit';
 
 export type PaymentState='owed'|'payer_claimed'|'not_received'|'paid'|'legacy';
 export type PaymentGame={id:string;event_id:string;status:string;results_token:string|null};
-export type PaymentRecord={id:string;game_id:string;from_user:string;to_user:string;amount:number;status:string;paid_at:number|null};
+export type PaymentRecord={id:string;game_id:string;from_user:string;to_user:string;amount:number;status:string;paid_at:number|null;payment_revision?:string|null};
 export type PaymentIntent={action:'sent'|'received'|'not_received'|'host_override'|'host_bulk_paid'|'host_bulk_owed';next:'owed'|'paid'|'not_received'|'payer_claimed';reason?:unknown};
 const known=(s:unknown):s is PaymentState=>s==='owed'||s==='payer_claimed'||s==='not_received'||s==='paid'||s==='legacy';
 export function correctionReason(input:unknown):string|null {
@@ -11,6 +11,11 @@ export function correctionReason(input:unknown):string|null {
  const reason=input.trim();return reason.length>=1&&reason.length<=500?reason:null;
 }
 export function paymentHistoryEnabled(env:Env){return env.PKR_SETTLEMENT_V2==='1'&&env.PKR_PAYMENT_HISTORY_V1==='1';}
+// Latest immutable event ID, not a timestamp or the mutable status. Same-second
+// changes and a reversal back to an identical state still produce a new version.
+// SQL expression uses the constant transfer alias t, never request input.
+export const PAYMENT_REVISION_SQL='(SELECT e.id FROM settlement_confirmation_events e WHERE e.game_id=t.game_id AND e.transfer_id=t.id ORDER BY e.rowid DESC LIMIT 1)';
+export function paymentRevisionSelect(env:Env){return paymentHistoryEnabled(env)?', '+PAYMENT_REVISION_SQL+' AS payment_revision':'';}
 export function reviewedPaymentIntent(record:PaymentRecord,actor:string,intent:PaymentIntent){
  if(!actor||!record.id||!record.game_id||!record.from_user||!record.to_user||record.from_user===record.to_user||!Number.isSafeInteger(record.amount)||record.amount<=0||!known(record.status)||record.status==='legacy'||record.status===intent.next)throw Error('Payment record is not eligible for this transition.');
  const {action,next}=intent;
@@ -32,20 +37,21 @@ export async function recordPaymentTransitions(c:{env:Env;get:(key:'userId')=>un
  if(!paymentHistoryEnabled(c.env)||typeof actor!=='string'||game.status!=='settled'||!records.length||records.length>100||new Set(records.map(t=>t.id)).size!==records.length)throw Error('Payment history transition is not available.');
  const db=c.env.DB;
  const statements:D1PreparedStatement[]=[];
- const reviewed=records.map(t=>{if(t.game_id!==game.id)throw Error('Wrong game');return reviewedPaymentIntent(t,actor,intent)});
+ const reviewed=records.map(t=>{if(t.game_id!==game.id||t.payment_revision!==null&&(typeof t.payment_revision!=='string'||!t.payment_revision))throw Error('Wrong game or missing reviewed version');return reviewedPaymentIntent(t,actor,intent)});
  const rank=reviewed[0].rank;
  for(let i=0;i<records.length;i++){
   const t=records[i],r=reviewed[i],id=crypto.randomUUID();
   if(r.rank!==rank)throw Error('Mixed actor capacities');
   // Use the exact record read before the decision; preserve amount and direction.
   // The settlement-control check applies only to player attestations.
-  statements.push(db.prepare(`UPDATE settlement_transfers SET status=?,paid_at=?,last_reminded_at=?
+  statements.push(db.prepare(`UPDATE settlement_transfers AS t SET status=?,paid_at=?,last_reminded_at=?
    WHERE id=? AND game_id=? AND status=? AND from_user=? AND to_user=? AND amount=? AND paid_at IS ?
+   AND ${PAYMENT_REVISION_SQL} IS ?
    AND EXISTS(SELECT 1 FROM games g JOIN event_members m ON m.event_id=g.event_id
     WHERE g.id=? AND g.event_id=? AND g.status='settled' AND g.results_token IS ? AND m.user_id=?
     AND (CASE m.role WHEN 'host' THEN 3 WHEN 'cohost' THEN 2 WHEN 'member' THEN 1 ELSE 0 END)>=?)
    AND (?=2 OR EXISTS(SELECT 1 FROM settlement_notification_settings s WHERE s.game_id=? AND s.enabled=1))`)
-   .bind(intent.next,intent.next==='paid'?now:null,intent.action==='not_received'?now:null,t.id,game.id,t.status,t.from_user,t.to_user,t.amount,t.paid_at,game.id,game.event_id,game.results_token,actor,rank,rank,game.id));
+   .bind(intent.next,intent.next==='paid'?now:null,intent.action==='not_received'?now:null,t.id,game.id,t.status,t.from_user,t.to_user,t.amount,t.paid_at,t.payment_revision,game.id,game.event_id,game.results_token,actor,rank,rank,game.id));
   statements.push(db.prepare(`INSERT INTO settlement_confirmation_events(id,game_id,transfer_id,actor_id,action,previous_status,new_status,created_at)
    SELECT ?,?,?,?,?,?,?,? WHERE changes()=1`).bind(id,game.id,t.id,actor,intent.action,t.status,intent.next,now));
   // A missing role produces a NOT NULL failure, rolling back the status and event.

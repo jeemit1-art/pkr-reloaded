@@ -2,6 +2,7 @@
 // remain authoritative; this module has no presentation or legacy CSS imports.
 import {api,type Game,type RoomDashboardLayout} from '@domain/api';
 import {validCorrectionReason} from '@domain/payment-history-contract';
+import {paymentReview} from '@domain/payment-review';
 import {canTakePaymentAction,samePaymentRecord,type PaymentAction} from '@domain/payment-overview';
 import {loadRoomTransfers,type RoomTransferRecord,type RoomTransferLoad} from '@domain/room-payment-schedule';
 export type SavedAction=PaymentAction|'record_owed'|'record_not_received';
@@ -46,10 +47,10 @@ export async function savePayment({roomId,memberId,scope,row,action,games,stillA
  try{
   if(manager){
    if(target==='payer_claimed')throw Error('Invalid host correction');
-   const result=await api.games.setTransferStatus(record.game.id,record.transfer.id!,target,reason?.trim());
+   const result=await api.games.setTransferStatus(record.game.id,record.transfer.id!,target,reason?.trim(),paymentReview(row.game,row.transfer));
    if(!result.ok)throw Error('Status update was not acknowledged.');
   }else{
-   const result=await api.games.respondToTransfer(record.game.id,record.transfer.id!,action as 'sent'|'received'|'not_received');
+   const result=await api.games.respondToTransfer(record.game.id,record.transfer.id!,action as 'sent'|'received'|'not_received',paymentReview(row.game,row.transfer));
    if(!result.ok||result.status!==target)throw Error('Confirmation response was not verified.');
   }
   const saved=assertLedger(await loadRoomTransfers(roomId,games),roomId);

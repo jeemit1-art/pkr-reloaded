@@ -5,6 +5,7 @@
 //  - api.billing added for checkout/portal/plan
 import {pushTestRetry,pushTestScope,PushTestRetryError,type PushTestAck} from './push-test-retry';
 import type {PaymentHistoryPage} from './payment-history-contract';
+import type {PaymentReview} from './payment-review';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -347,7 +348,7 @@ export const api = {
         method:'PUT',body:JSON.stringify({cashout,expected_cashout:expectedCashout})}),
     markPaid: (token:string,tid:string) => pub<{ok:boolean}>(`/games/results/${token}/transfers/${tid}/paid`,{method:'POST'}),
     paymentHistory: (gameId:string,tid:string,cursor?:string) => req<PaymentHistoryPage>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/history${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
-    setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received',reason?:string) => req<{ok:boolean;status?:string}>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/status`,{method:'PUT',body:JSON.stringify({status,reason})}),
+    setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received',reason?:string,review?:PaymentReview) => req<{ok:boolean;status?:string}>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/status`,{method:'PUT',body:JSON.stringify({status,reason,review})}),
     settlementControl: (id:string) => req<{game_id:string;enabled:boolean;reminders_enabled:boolean;last_broadcast_at:number|null;outstanding_count:number;can_manage:boolean}>(`/games/${id}/settlement-control`),
     broadcastSettlement: (id:string,reminders_enabled:boolean) => req<{ok:boolean;transfers:number;push_accepted:number;recipients_without_accepted_push:number}>(`/games/${id}/settlement-control/broadcast`,{
       method:'POST',body:JSON.stringify({reminders_enabled}),
@@ -355,11 +356,11 @@ export const api = {
     settlementReminders: (id:string,enabled:boolean) => req<{ok:boolean;reminders_enabled:boolean}>(`/games/${id}/settlement-control/reminders`,{
       method:'PUT',body:JSON.stringify({enabled}),
     }),
-    respondToTransfer: (id:string,tid:string,action:'sent'|'received'|'not_received') => req<{ok:boolean;status:string}>(`/games/${id}/transfers/${tid}/respond`,{
-      method:'POST',body:JSON.stringify({action}),
+    respondToTransfer: (id:string,tid:string,action:'sent'|'received'|'not_received',review?:PaymentReview) => req<{ok:boolean;status:string}>(`/games/${id}/transfers/${tid}/respond`,{
+      method:'POST',body:JSON.stringify({action,review}),
     }),
-    bulkTransferStatus: (id:string,ids:string[],status:'owed'|'paid',reason?:string) => req<{ok:boolean;updated:number;status:string}>(`/games/${id}/transfers/bulk-status`,{
-      method:'POST',body:JSON.stringify({ids,status,reason}),
+    bulkTransferStatus: (id:string,ids:string[],status:'owed'|'paid',reason?:string,reviews?:Array<PaymentReview|undefined>) => req<{ok:boolean;updated:number;status:string}>(`/games/${id}/transfers/bulk-status`,{
+      method:'POST',body:JSON.stringify({ids,status,reason,reviews}),
     }),
     unsettle: (id:string) => req<{ok:boolean;message:string}>(`/games/${id}/unsettle`,{method:'POST'}),
     cancel:   (id:string) => req<{ok:boolean;message:string}>(`/games/${id}/cancel`,{method:'POST'}),
@@ -540,7 +541,7 @@ export interface LeaderboardEntry {
   identity_review_required?:boolean;
 }
 export interface Transfer { from:string; from_name:string; to:string; to_name:string; amount:number;
-  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; }
+  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; payment_revision?:string|null; }
 export interface SettlementResult { settlement_id:string; game_id:string; results:any[]; transfers:Transfer[]; settled_at:number; results_token:string; cached?:boolean; }
 export interface RoomLedgerData { games:Game[]; transfers:Array<Transfer & {game_id:string;from_user?:string;to_user?:string}>; }
 export type RoomDashboardLayout='command'|'live';

@@ -12,6 +12,7 @@ import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Te
 import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory} from './api';
 import {verifyPaymentHistory,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 import {paymentStateLabel} from './payment-state';
+import {paymentReview} from './payment-review';
 import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 import type {Room,RoomMember} from './api';
 import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid,savedResultCoverage} from './records';
@@ -383,7 +384,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
    if(!alive.current)return;
    const projection=personalLedger(records,roomId,memberId),row=projection.items.find(r=>r.transfer.id===id&&r.game.id===gameId);
    if(!row||control.game_id!==gameId||row.transfer.amount!==expected.transfer.amount||row.transfer.status!==expected.transfer.status||row.transfer.from!==expected.transfer.from||row.transfer.to!==expected.transfer.to||!paymentAction(row.transfer,memberId,control.enabled).includes(action))throw Error('This payment is not available for that action. Refresh or ask your host.');
-   const result=await respondToPayment(gameId,id,action).catch(e=>{
+   const result=await respondToPayment(gameId,id,action,paymentReview(expected.game,expected.transfer)).catch(e=>{
     if(e instanceof UnconfirmedWrite)return null;
     throw e;
    });
@@ -491,7 +492,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
      throw Error('Use My records to confirm your own payment or receipt.');
    }
    if(!alive.current)return;
-   const response=await recordManagerPaid(current.game.id,current.transfer.id,reason.trim()).catch(e=>{
+   const response=await recordManagerPaid(current.game.id,current.transfer.id,reason.trim(),paymentReview(expected.game,expected.transfer)).catch(e=>{
     if(e instanceof UnconfirmedWrite)return null;
     throw e;
    });
@@ -517,8 +518,8 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
    if(bulk){
     if(status==='not_received')throw Error('Bulk correction supports paid or unpaid only.');
     const groups=new Map<string,string[]>();for(const row of rows){const ids=groups.get(row.game.id)||[];ids.push(row.transfer.id);groups.set(row.game.id,ids);}
-    for(const [id,ids] of groups){for(let offset=0;offset<ids.length;offset+=100){if(!alive.current)throw Error('Screen changed during update.');attempted=true;const batch=ids.slice(offset,offset+100),result=await bulkManagerPaymentStatus(id,batch,status,reason.trim());if(result.ok!==true||result.status!==status||result.updated!==batch.length)throw Error('Bulk correction may be incomplete.');}}
-   }else{attempted=true;const result=await recordManagerPaymentStatus(rows[0].game.id,rows[0].transfer.id,status,reason.trim());if(result.ok!==true||result.status!==status)throw Error('The response could not be verified.');}
+    for(const [id,ids] of groups){for(let offset=0;offset<ids.length;offset+=100){if(!alive.current)throw Error('Screen changed during update.');attempted=true;const batch=ids.slice(offset,offset+100),result=await bulkManagerPaymentStatus(id,batch,status,reason.trim(),batch.map(tid=>{const original=expected.find(r=>r.game.id===id&&r.transfer.id===tid);return original?paymentReview(original.game,original.transfer):undefined}));if(result.ok!==true||result.status!==status||result.updated!==batch.length)throw Error('Bulk correction may be incomplete.');}}
+   }else{attempted=true;const result=await recordManagerPaymentStatus(rows[0].game.id,rows[0].transfer.id,status,reason.trim(),paymentReview(expected[0].game,expected[0].transfer));if(result.ok!==true||result.status!==status)throw Error('The response could not be verified.');}
    const fresh=await verifiedRoster(),saved=verifiedManagerLedger(await getRoomLedger(roomId),roomId,memberId,fresh);
    if(rows.some(row=>!saved.items.some(item=>samePayment(row,item,status)&&(status==='paid'?typeof item.transfer.paid_at==='number'&&item.transfer.paid_at>0:item.transfer.paid_at==null))))throw Error('Saved correction could not be verified.');
    if(alive.current){setData(saved);setNotice('Verified saved status for '+rows.length+' record(s).');setSelection([]);}

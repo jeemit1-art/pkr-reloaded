@@ -13,7 +13,7 @@ function load(name){
  new Function('require','module','exports',js.outputText)(p=>load(p.replace(/^\.\//,'')),module,module.exports);
  return module.exports;
 }
-const {recordPaymentTransitions,readPaymentHistory,reviewedPaymentIntent,correctionReason,parseHistoryCursor}=load('payment-history');
+const {recordPaymentTransitions,readPaymentHistory,reviewedPaymentIntent,correctionReason,parseHistoryCursor,PAYMENT_REVISION_SQL}=load('payment-history');
 const game={id:'game-a',event_id:'club-a',status:'settled',results_token:'saved-a'};
 const transferId='transfer-125';
 function fixture(audit=true){
@@ -38,7 +38,7 @@ function fixture(audit=true){
  function execute(sql,args){return {success:true,results:[],meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}
  const env={PKR_SETTLEMENT_V2:'1',PKR_PAYMENT_HISTORY_V1:'1',PKR_FINANCIAL_ACTOR_AUDIT:audit?'1':'0',DB:{prepare:prep,batch:async statements=>{db.exec('BEGIN IMMEDIATE');try{const out=statements.map(s=>s.execute());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}}};
  const ctx=actor=>({env,get:()=>actor});
- const saved=(id=transferId)=>db.prepare('SELECT * FROM settlement_transfers WHERE id=?').get(id);
+ const saved=(id=transferId)=>db.prepare('SELECT t.*, '+PAYMENT_REVISION_SQL+' AS payment_revision FROM settlement_transfers t WHERE t.id=?').get(id);
  const events=()=>db.prepare('SELECT * FROM settlement_confirmation_events ORDER BY rowid').all();
  const details=()=>db.prepare('SELECT * FROM pkr_payment_event_details ORDER BY rowid').all();
  const update=(actor,action,next,reason,record=saved(),at=1700000000)=>recordPaymentTransitions(ctx(actor),game,[record],{action,next,reason},at);
@@ -118,4 +118,36 @@ test('PAY07: reject malformed cursors and correction reasons',()=>{
  for(const value of ['-1:0','x','1:','0:NaN','9999999999999999:0','1:2:3'])assert.equal(parseHistoryCursor(value),null);
  assert.deepEqual(parseHistoryCursor(undefined),{at:0,row:0});assert.deepEqual(parseHistoryCursor('1700000000:123'),{at:1700000000,row:123});
  assert.equal(correctionReason('  verified receipt  '),'verified receipt');assert.equal(correctionReason('x'.repeat(501)),null);
+});
+
+const {paymentReview,matchesPaymentReview}=load('payment-review');
+test('PAY18 two independently reviewed conflicting transitions: one committed; both refresh the same result',use(async f=>{
+ const first=f.saved(),second=f.saved();
+ const outcomes=await Promise.allSettled([f.update('host','host_override','paid','Receipt reviewed',first),f.update('cohost','host_override','not_received','Conflicting evidence',second)]);
+ assert.equal(outcomes.filter(x=>x.status==='fulfilled'&&x.value===1).length,1);
+ assert.equal(outcomes.filter(x=>x.status==='fulfilled'&&x.value===0).length,1);
+ assert.equal(f.events().length,1);assert.equal((await f.history('payer')).current_status,f.saved().status);assert.equal((await f.history('recipient')).current_status,f.saved().status);
+}));
+test('PAY18 lost acknowledgement and repeated tap cannot create duplicate event',use(async f=>{
+ const before=f.saved();const review=paymentReview(game,before);assert(review);assert(matchesPaymentReview(review,game,before));
+ // Simulate transport discarding an acknowledged service result.
+ await f.update('payer','sent','payer_claimed',undefined,before);
+ assert.equal(matchesPaymentReview(review,game,f.saved()),false);
+ assert.equal(await f.update('payer','sent','payer_claimed',undefined,before),0);
+ assert.equal(f.events().length,1);assert.equal((await f.history('payer')).current_status,'payer_claimed');
+}));
+test('PAY18 same-second ABA reversal retains unique reviewed version',use(async f=>{
+ const old=f.saved(),review=paymentReview(game,old);await f.update('host','host_override','paid','Receipt');await f.update('host','host_override','owed','Wrong payment');
+ const fresh=f.saved();assert.equal(fresh.status,old.status);assert.equal(fresh.paid_at,old.paid_at);assert.notEqual(fresh.payment_revision,old.payment_revision);
+ assert.equal(matchesPaymentReview(review,game,fresh),false);assert.equal(await f.update('cohost','host_override','paid','Stale prior review',old),0);assert.equal(f.events().length,2);
+ assert.equal(await f.update('cohost','host_override','paid','New review',fresh),1);assert.equal(f.events().length,3);
+}));
+test('PAY18 missing review, altered cents, game token, actor scope or revision rejected',use(async f=>{
+ const row=f.saved(),review=paymentReview(game,row);assert(review);
+ for(const bad of [null,undefined,{},...['game_id','event_id','results_token','transfer_id','from','to','status','paid_at','revision'].map(k=>({...review,[k]:'wrong'})),{...review,amount:1}])assert.equal(matchesPaymentReview(bad,game,row),false);
+ await assert.rejects(f.update('host','host_override','paid','Stale',{...row,payment_revision:undefined}));assert.equal(f.events().length,0);
+}));
+test('PAY18 shared reviewed version contract identical on Worker web and native',()=>{
+ const root=path.resolve(__dirname,'../..'),src=fs.readFileSync(path.join(root,'worker/src/payment-review.ts'),'utf8');
+ assert.equal(src,fs.readFileSync(path.join(root,'frontend/src/lib/payment-review.ts'),'utf8'));assert.equal(src,fs.readFileSync(path.join(root,'native/src/payment-review.ts'),'utf8'));
 });

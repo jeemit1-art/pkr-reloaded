@@ -14,7 +14,7 @@ export type SavedPlayer={
 export type PaymentState='owed'|'payer_claimed'|'paid'|'not_received'|'legacy';
 export type SavedTransfer={
  id:string;game_id:string;from:string;to:string;from_name:string;to_name:string;
- amount:number;status:PaymentState;paid_at?:number|null;
+ amount:number;status:PaymentState;paid_at?:number|null;payment_revision?:string|null;
 };
 export type Ledger={games:SavedGame[];transfers:SavedTransfer[]};
 export type Leader={

@@ -7,6 +7,7 @@ import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isA
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
 import type {PaymentHistoryPage} from './payment-history-contract';
+import type {PaymentReview} from './payment-review';
 
 export type Room={
   id:string;name:string;role?:string;status?:string;member_count?:number;game_count?:number
@@ -332,9 +333,9 @@ export const getRoomDetail=(roomId:string)=>raw<RoomDetail>('/events/'+encodeURI
 export const getLeaders=(roomId:string)=>raw<Leader[]>('/events/'+encodeURIComponent(roomId)+'/leaderboard');
 export const getRoomLedger=(roomId:string)=>raw<Ledger>('/events/'+encodeURIComponent(roomId)+'/settlement-ledger');
 export const getSettlementControl=(gameId:string)=>raw<SettlementControl>('/games/'+encodeURIComponent(gameId)+'/settlement-control');
-export const respondToPayment=(gameId:string,transferId:string,action:PaymentAction)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/respond',{method:'POST',body:{action}});
+export const respondToPayment=(gameId:string,transferId:string,action:PaymentAction,review?:PaymentReview)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/respond',{method:'POST',body:{action,review},retry:false});
 export const getPaymentHistory=(gameId:string,transferId:string,cursor?:string)=>raw<PaymentHistoryPage>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/history'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
-export const recordManagerPaid=(gameId:string,transferId:string,reason?:string)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid',reason},retry:false});
+export const recordManagerPaid=(gameId:string,transferId:string,reason?:string,review?:PaymentReview)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid',reason,review},retry:false});
 export const getRsvp=(gameId:string)=>
   raw<RsvpBoard>('/games/'+encodeURIComponent(gameId)+'/rsvp-board');
 export function invitationRequest<T>(path:string,method:'GET'|'POST'='GET',body?:unknown,publicRead=false){
@@ -473,10 +474,10 @@ export const putDashboardLayout=(roomId:string,layout:AccountDashboardLayout)=>r
 export const getPushRegistrations=(roomId:string)=>raw<{members:{user_id:string;device_count:number}[];definition:string}>('/events/'+encodeURIComponent(roomId)+'/push-registrations');
 
 // Reuse existing authorised payment routes; never automatically retry financial writes.
-export const recordManagerPaymentStatus=(gameId:string,transferId:string,status:'owed'|'paid'|'not_received',reason?:string)=>
- raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status,reason},retry:false});
-export const bulkManagerPaymentStatus=(gameId:string,ids:string[],status:'owed'|'paid',reason?:string)=>
- raw<{ok:boolean;status:PaymentState;updated:number}>('/games/'+encodeURIComponent(gameId)+'/transfers/bulk-status',{method:'POST',body:{ids,status,reason},retry:false});
+export const recordManagerPaymentStatus=(gameId:string,transferId:string,status:'owed'|'paid'|'not_received',reason?:string,review?:PaymentReview)=>
+ raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status,reason,review},retry:false});
+export const bulkManagerPaymentStatus=(gameId:string,ids:string[],status:'owed'|'paid',reason?:string,reviews?:Array<PaymentReview|undefined>)=>
+ raw<{ok:boolean;status:PaymentState;updated:number}>('/games/'+encodeURIComponent(gameId)+'/transfers/bulk-status',{method:'POST',body:{ids,status,reason,reviews},retry:false});
 export const getPrivatePaymentContacts=(roomId:string)=>raw<{contacts:{user_id?:string|null;phone:string;status:string}[]}>('/events/'+encodeURIComponent(roomId)+'/phone-contacts');
 
 export type HostPlanningRecord={event_id:string;kind:string;revision:number;updated_at:number|null;data:unknown};

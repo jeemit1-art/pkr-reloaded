@@ -1,3 +1,4 @@
+import {paymentRevisionSelect} from '../payment-history';
 import {requiredRouteParam} from '../route-params';
 import {hostFeatureCapabilities} from '../host-feature-release';
 import { Hono } from 'hono';
@@ -189,7 +190,7 @@ events.get('/:id/settlement-ledger', authMiddleware, async (c) => {
     `).bind(eventId),
     c.env.DB.prepare(`
       SELECT t.id,t.game_id,t.from_user AS "from",t.to_user AS "to",
-             t.from_name,t.to_name,t.amount,t.status,t.paid_at
+             t.from_name,t.to_name,t.amount,t.status,t.paid_at${paymentRevisionSelect(c.env)}
       FROM settlement_transfers t
       JOIN games g ON g.id=t.game_id
       WHERE g.event_id=? AND g.status='settled'

@@ -1,5 +1,6 @@
 import {financialBatch,financialWrite} from '../financial-audit';
-import {correctionReason,paymentHistoryEnabled,parseHistoryCursor,readPaymentHistory,recordPaymentTransitions} from '../payment-history';
+import {correctionReason,paymentHistoryEnabled,parseHistoryCursor,readPaymentHistory,recordPaymentTransitions,paymentRevisionSelect} from '../payment-history';
+import {matchesPaymentReview} from '../payment-review';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -13,7 +14,7 @@ const payments = new Hono<{ Bindings: Env; Variables: { userId: string } }>();
 // Host / co-host sets status (received, not received, back to owed)
 payments.put('/games/:id/transfers/:tid/status', authMiddleware, async (c) => {
   const gameId = requiredRouteParam(c.req.param('id')), tid = requiredRouteParam(c.req.param('tid'));
-  const { status, reason } = await c.req.json<{ status: string; reason?:unknown }>();
+  const { status, reason, review } = await c.req.json<{ status: string; reason?:unknown; review?:unknown }>();
   if (!['owed', 'paid', 'not_received'].includes(status)) return c.json({ error: 'Invalid status' }, 400);
   const game = await c.env.DB.prepare('SELECT event_id,status FROM games WHERE id=?')
     .bind(gameId).first<{ event_id: string; status: string }>();
@@ -29,8 +30,9 @@ payments.put('/games/:id/transfers/:tid/status', authMiddleware, async (c) => {
     if(!correctionReason(reason))return c.json({error:'Review the current and proposed status and enter a correction reason (1–500 characters).'},400);
     const savedGame=await settledGame(c,gameId);
     if(!savedGame||savedGame.event_id!==game.event_id||savedGame.status!=='settled')return c.json({error:'Saved game changed; refresh and review.'},409);
-    const transfer=await c.env.DB.prepare('SELECT * FROM settlement_transfers WHERE id=? AND game_id=?').bind(tid,gameId).first<PayTransfer>();
+    const transfer=await c.env.DB.prepare('SELECT t.*'+paymentRevisionSelect(c.env)+' FROM settlement_transfers t WHERE id=? AND game_id=?').bind(tid,gameId).first<PayTransfer>();
     if(!transfer)return c.json({error:'Settlement transfer not found in this game'},404);
+    if(!matchesPaymentReview(review,savedGame,transfer))return c.json({error:'Saved payment changed or the reviewed version is missing. Refresh and review.',code:'PAYMENT_REVIEW_STALE'},409);
     if(transfer.status==='legacy'||transfer.status===status)return c.json({error:'Historical or unchanged records cannot be corrected here. Review the saved record.'},409);
     try{
       const updated=await recordPaymentTransitions(c,savedGame,[transfer],{action:'host_override',next:status as 'owed'|'paid'|'not_received',reason});
@@ -70,7 +72,7 @@ interface PayGame {id:string;event_id:string;status:string;results_token:string|
 interface PayTransfer {
   id:string;game_id:string;from_user:string;to_user:string;from_name:string;
   to_name:string;amount:number;status:string;paid_at:number|null;
-  last_reminded_at:number|null;
+  last_reminded_at:number|null;payment_revision?:string|null;
 }
 const safeMoney=(cents:number)=>String.fromCharCode(36)+(cents/100).toFixed(2);
 const v2=(c:any)=>c.env.PKR_SETTLEMENT_V2==='1';
@@ -224,19 +226,20 @@ payments.post('/games/:id/transfers/:tid/respond',authMiddleware,async(c)=>{
     error:'The host has not started settlement notifications for this game.',
     code:'SETTLEMENT_NOT_STARTED',
   },409);
-  const body=await c.req.json().catch(()=>({})) as {action?:unknown};
+  const body=await c.req.json().catch(()=>({})) as {action?:unknown;review?:unknown};
   const action=body.action;
   if(action!=='sent'&&action!=='received'&&action!=='not_received')
     return c.json({error:'Choose sent, received or not_received'},400);
   const tid=requiredRouteParam(c.req.param('tid'));
   const transfer=await c.env.DB.prepare(
-    'SELECT * FROM settlement_transfers WHERE id=? AND game_id=?'
+    'SELECT t.*'+paymentRevisionSelect(c.env)+' FROM settlement_transfers t WHERE id=? AND game_id=?'
   ).bind(tid,game.id).first<PayTransfer>();
   if(!transfer)return c.json({error:'Transfer not found'},404);
   if(transfer.status==='legacy')return c.json({error:'Historical transfers require separate reconciliation'},409);
   const actor=c.get('userId'),payer=action==='sent';
   if(actor!==(payer?transfer.from_user:transfer.to_user))
     return c.json({error:'Only the verified '+(payer?'payer':'recipient')+' may perform this action'},403);
+  if(paymentHistoryEnabled(c.env)&&!matchesPaymentReview(body.review,game,transfer))return c.json({error:'Saved payment changed or the reviewed version is missing. Refresh and review.',code:'PAYMENT_REVIEW_STALE'},409);
   const prev=transfer.status;
   if(payer&&!['owed','not_received'].includes(prev))
     return c.json({error:'This transfer has already been reported as sent or settled'},409);
@@ -276,7 +279,7 @@ payments.post('/games/:id/transfers/bulk-status',authMiddleware,async(c)=>{
   if(!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host only'},403);
   if(await historicalLocked(c,game.id))return c.json({error:'Imported history has no verified payment records'},409);
   if(game.status!=='settled')return c.json({error:'Game not settled'},409);
-  const body=await c.req.json().catch(()=>({})) as {ids?:unknown;status?:unknown;reason?:unknown};
+  const body=await c.req.json().catch(()=>({})) as {ids?:unknown;status?:unknown;reason?:unknown;reviews?:unknown};
   const ids=Array.isArray(body.ids)?body.ids:[];
   if(!ids.length||ids.length>100||!ids.every(x=>typeof x==='string'&&x.length>0&&x.length<=100)||
      new Set(ids).size!==ids.length||!['paid','owed'].includes(String(body.status)))
@@ -284,8 +287,10 @@ payments.post('/games/:id/transfers/bulk-status',authMiddleware,async(c)=>{
   const placeholders=ids.map(()=>'?').join(',');
   if(paymentHistoryEnabled(c.env)){
     if(!correctionReason(body.reason))return c.json({error:'A reviewed correction reason is required for these records.'},400);
-    const selected=await c.env.DB.prepare(`SELECT * FROM settlement_transfers WHERE game_id=? AND id IN (${placeholders})`).bind(game.id,...ids).all<PayTransfer>();
+    const selected=await c.env.DB.prepare(`SELECT t.*${paymentRevisionSelect(c.env)} FROM settlement_transfers t WHERE game_id=? AND id IN (${placeholders})`).bind(game.id,...ids).all<PayTransfer>();
     if(selected.results.length!==ids.length||selected.results.some(t=>t.status==='legacy'))return c.json({error:'Selection includes unknown or unverified historical records. Nothing changed.'},409);
+    const reviews=Array.isArray(body.reviews)?body.reviews:[];
+    if(reviews.length!==ids.length||selected.results.some(t=>reviews.filter(review=>matchesPaymentReview(review,game,t)).length!==1))return c.json({error:'One or more reviewed payment versions changed. Refresh before making a new decision.',code:'PAYMENT_REVIEW_STALE'},409);
     const next=body.status as 'paid'|'owed',changes=selected.results.filter(t=>t.status!==next);
     if(!changes.length)return c.json({ok:true,updated:0,status:next});
     try{

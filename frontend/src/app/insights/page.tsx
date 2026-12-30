@@ -11,6 +11,7 @@ import {loadRoomTransfers} from '@/lib/room-payment-schedule';
 import {samePaymentRecord} from '@/lib/payment-overview';
 import {paymentStateLabel} from '@/lib/payment-state';
 import {validCorrectionReason} from '@/lib/payment-history-contract';
+import {paymentReview} from '@/lib/payment-review';
 import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import PlayerRoomDashboard from '@/components/PlayerRoomDashboard';
 import {PokerClubStage} from '@/components/PokerClubStage';
@@ -152,7 +153,7 @@ export default function InsightsPage(){
      const groups=new Map<string,SettlementRow[]>();for(const row of expected)groups.set(row.game.id,[...(groups.get(row.game.id)||[]),row]);
      for(const [gameId,group] of groups)for(let start=0;start<group.length;start+=100){
        const batch=group.slice(start,start+100);await freshCorrectionRows(batch,club,scope);
-       const result=await api.games.bulkTransferStatus(gameId,batch.map(r=>r.transfer.id!),status,reason.trim());
+       const result=await api.games.bulkTransferStatus(gameId,batch.map(r=>r.transfer.id!),status,reason.trim(),batch.map(r=>paymentReview(r.game,r.transfer)));
        if(!result.ok||result.updated!==batch.length||result.status!==status)throw Error('Bulk correction may be incomplete.');
      }
      await confirmSavedCorrections(expected,club,scope,status);setPaymentNotice(expected.length+' saved corrections verified.');setSelectedTransfers([]);
@@ -198,7 +199,7 @@ export default function InsightsPage(){
    const club=selected,scope=paymentScope.current;paymentLock.current=true;setPaymentBusy(selectionKey(row));setPaymentNotice('');
    try{
      await freshCorrectionRows([row],club,scope);
-     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id,status,reason.trim());
+     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id,status,reason.trim(),paymentReview(row.game,row.transfer));
      if(!result.ok)throw Error('Correction not acknowledged.');
      await confirmSavedCorrections([row],club,scope,status);setPaymentNotice('Verified saved administrative correction.');
    }catch(e){if(paymentScope.current===scope){setPaymentNotice((e instanceof Error?e.message:'Correction could not be verified.')+' Review latest saved records before retrying.');setTransfers([]);setRefreshLedger(n=>n+1)}}

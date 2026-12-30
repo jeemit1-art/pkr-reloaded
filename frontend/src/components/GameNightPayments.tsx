@@ -8,6 +8,7 @@ import {api,fmt,type Event} from '@/lib/api';
 import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/lib/payment-state';
 import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import {validCorrectionReason} from '@/lib/payment-history-contract';
+import {paymentReview} from '@/lib/payment-review';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
 import {buildPrivatePayment,normaliseWhatsappPhone,whatsappUrl,isShareablePayment} from '@/lib/whatsapp-sharing';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad,type RoomTransferRecord} from '@/lib/room-payment-schedule';
@@ -185,17 +186,17 @@ export default function GameNightPayments(){
      const gate=await api.games.settlementControl(row.game.id);
      if(gate.game_id!==row.game.id||!canTakePaymentAction(row,action as PaymentAction,{memberId,canManage,control:gate.enabled===true?'enabled':'not_started'}))throw new Error('Payment confirmation is not available. Refresh or ask your host.');
      attempted=true;
-     const result=await api.games.respondToTransfer(row.game.id,row.transfer.id!,action as 'sent'|'received'|'not_received');
+     const result=await api.games.respondToTransfer(row.game.id,row.transfer.id!,action as 'sent'|'received'|'not_received',paymentReview(pending.row.game,pending.row.transfer));
      if(!result.ok||result.status!==target)throw new Error('The response could not be verified.');
     }else{
      attempted=true;
-     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id!,target as ManagerStatus,reason.trim());
+     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id!,target as ManagerStatus,reason.trim(),paymentReview(pending.row.game,pending.row.transfer));
      if(!result.ok)throw new Error('The response could not be verified.');
     }
    }else{
     const games=new Map<string,string[]>();
     for(const row of fresh){const ids=games.get(row.game.id)||[];ids.push(row.transfer.id!);games.set(row.game.id,ids);}
-    for(const [id,ids] of games){for(let offset=0;offset<ids.length;offset+=100){attempted=true;const batch=ids.slice(offset,offset+100),result=await api.games.bulkTransferStatus(id,batch,pending.status,reason.trim());if(!result.ok||result.status!==pending.status||result.updated!==batch.length)throw new Error('The bulk update may be incomplete.');}}
+    for(const [id,ids] of games){for(let offset=0;offset<ids.length;offset+=100){attempted=true;const batch=ids.slice(offset,offset+100),result=await api.games.bulkTransferStatus(id,batch,pending.status,reason.trim(),batch.map(tid=>{const original=expected.find(r=>r.game.id===id&&r.transfer.id===tid);return original?paymentReview(original.game,original.transfer):undefined}));if(!result.ok||result.status!==pending.status||result.updated!==batch.length)throw new Error('The bulk update may be incomplete.');}}
    }
    const saved=await loadRoomTransfers(roomId);
    if(expected.some(row=>!saved.records.some(item=>paymentRowKey(item)===paymentRowKey(row)&&samePaymentRecord({...row,transfer:{...row.transfer,status:target}},item)&&(target==='paid'?typeof item.transfer.paid_at==='number'&&item.transfer.paid_at>0:item.transfer.paid_at==null))))
