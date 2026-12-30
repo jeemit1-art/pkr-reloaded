@@ -15,6 +15,7 @@ export type Game=SavedGame;
 export type RoomMember={id:string;name:string;role:string;avatar_url?:string|null};
 export type HostFeatureCapabilities={version:1;custom_tournament:boolean;coordination:boolean;advanced_tournament:boolean};
 export type RoomDetail=Room&{members:RoomMember[];host_features?:HostFeatureCapabilities};
+export type ClubArchiveStatus={club_id:string;status:'active'|'ended';unfinished_games:number;unresolved_transfers:number};
 export type SettlementControl={reminders_enabled:boolean;game_id:string;enabled:boolean;can_manage:boolean;outstanding_count:number};
 export type RsvpPlanningPolicy={rsvp_deadline_hours:number;reminder_day:boolean;reminder_soon:boolean;reminder_deadline:boolean};
 export type RsvpPlanning=RsvpPlanningPolicy&{deadline_at:number|null;deadline_closed:boolean};
@@ -317,6 +318,9 @@ export const getMe=()=>raw<Player&NativeHostAccess>('/auth/me');
 // Read the same server-authoritative access state as web; no native purchase link or local unlock.
 export const getHostAccess=()=>raw<NativeHostAccess>('/billing/plan');
 export const getRooms=()=>raw<Room[]>('/events');
+export const getClubArchiveStatus=(id:string)=>raw<ClubArchiveStatus>('/events/'+encodeURIComponent(id)+'/archive-status');
+export const archiveClub=(id:string)=>raw<{ok:boolean;status?:string}>('/events/'+encodeURIComponent(id)+'/end',{method:'POST'});
+export const reopenClub=(id:string)=>raw<{ok:boolean;status?:string}>('/events/'+encodeURIComponent(id)+'/reopen',{method:'POST'});
 export const getGames=(roomId:string)=>raw<Game[]>('/events/'+encodeURIComponent(roomId)+'/games');
 export const getSavedGame=(gameId:string)=>raw<SavedDetail>('/games/'+encodeURIComponent(gameId));
 export const getRoomDetail=(roomId:string)=>raw<RoomDetail>('/events/'+encodeURIComponent(roomId));

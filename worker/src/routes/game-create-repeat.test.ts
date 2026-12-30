@@ -13,7 +13,7 @@ vi.mock('../push',()=>({sendPushToEvent:vi.fn(async()=>{}),sendPushToPlayer:vi.f
 import games from './games';
 import {sendPushToEvent} from '../push';
 
-function fixture(){
+function fixture(clubStatus:'active'|'ended'='active'){
   const created:Array<{id:string;timestamp:number;seats:number}>=[];
   const tournamentStates:any[]=[];
   const tournamentLevels:any[]=[];
@@ -25,7 +25,7 @@ function fixture(){
       return {bind(...args:any[]){
         return {
           async first(){
-            if(sql.includes('SELECT host_id,name,buy_in FROM events'))return {host_id:'host-test',name:'Test Room',buy_in:2000};
+            if(sql.includes('SELECT host_id,name,buy_in,status FROM events'))return {host_id:'host-test',name:'Test Room',buy_in:2000,status:clubStatus};
             if(sql.includes('SELECT name FROM events'))return {name:'Test Room'};
             if(sql.includes('FROM games g WHERE g.id=') || sql.includes('SELECT * FROM games WHERE id='))return {
               id:created[0]?.id,event_id:'room-test',scheduled_at:created[0]?.timestamp,
@@ -58,6 +58,16 @@ beforeEach(()=>vi.clearAllMocks());
 
 describe('bounded repeating poker-night scheduling',()=>{
   const start=1793509200;
+  it('blocks new schedules in an archived club without writing or notifying',async()=>{
+    const f=fixture('ended');
+    const res=await f.post({scheduled_at:start,seats:8});
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({code:'CLUB_ARCHIVED'});
+    expect(f.created).toHaveLength(0);
+    expect(f.freeClaims).toHaveLength(0);
+    expect(f.tournamentStates).toHaveLength(0);
+    expect(sendPushToEvent).not.toHaveBeenCalled();
+  });
   it('creates a single game when recurrence is not requested',async()=>{
     const f=fixture();
     const res=await f.post({scheduled_at:start,seats:8});

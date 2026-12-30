@@ -1,0 +1,98 @@
+name: PKR results and club archive verification (no deployment)
+on:
+  push:
+    branches: [fix/reporting-historical-result-coverage-20261230]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  records-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: python3 worker/scripts/test-club-lifecycle.py
+      - run: npm ci --no-audit --no-fund
+        working-directory: worker
+      - run: npm run typecheck && npm test
+        working-directory: worker
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+      - run: npm test
+        working-directory: native
+      - run: npm ci --no-audit --no-fund
+        working-directory: native
+      - run: npm run typecheck
+        working-directory: native
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend-clean
+    env:
+      CI: 'true'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8787
+      NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-clean/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx --no-install playwright install chromium
+      - name: Run isolated synthetic reporting and archive journeys
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-archive.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          failures=0
+          for suite in tests/browser-reports.cjs tests/browser-club-archive.cjs tests/browser-account.cjs; do
+            echo "::group::$suite"
+            if node "$suite"; then
+              echo "PASS suite: $suite"
+            else
+              failures=$((failures+1))
+              echo "::error title=Browser suite failed::$suite"
+            fi
+            echo "::endgroup::"
+          done
+          test "$failures" -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-results-archive-test-evidence
+          path: frontend-clean/artifacts/
+          if-no-files-found: ignore
