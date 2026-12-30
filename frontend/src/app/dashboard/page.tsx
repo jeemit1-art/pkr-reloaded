@@ -332,13 +332,14 @@ function DashboardInner() {
   // Only hosts can read the private approval queue. The backend enforces host access.
   useEffect(()=>{
     const ownedRooms=events.filter(evt=>evt.status!=='ended' && evt.role==='host');
-    let active=true;
-    const refresh=async()=>{
+    let active=true,sequence=0;
+    previousPendingTotal.current=null;setPendingByRoom({});
+    const refresh=async()=>{const run=++sequence;
       const counts=await Promise.all(ownedRooms.map(async room=>{
         try{if(!user?.id)return [room.id,null] as const;const result=await api.events.approvalQueue(room.id,user.id);return [room.id,result.count] as const;}
         catch{return [room.id,null] as const;}
       }));
-      if(active){
+      if(active&&run===sequence){
         const complete=counts.every(([,n])=>n!==null),total=counts.reduce((sum,[,n])=>sum+(n??0),0);
         if(complete&&previousPendingTotal.current!==null&&total>previousPendingTotal.current)playPkrSound('new-request');
         previousPendingTotal.current=complete?total:null;

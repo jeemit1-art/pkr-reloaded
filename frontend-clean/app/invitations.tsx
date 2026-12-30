@@ -19,7 +19,7 @@ function ApprovalQueuePanel({roomId,memberId}:{roomId:string;memberId:string}){
  const [queue,setQueue]=useState<ApprovalQueue|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  const [review,setReview]=useState<{request:ApprovalRequest;approve:boolean}|null>(null),[verified,setVerified]=useState(false);
  const scope=roomId+':'+memberId,scopeRef=useRef(scope),active=useRef(false),lock=useRef(false),sequence=useRef(0);scopeRef.current=scope;
- useEffect(()=>{active.current=true;setQueue(null);setReview(null);setVerified(false);setNotice('');setError('');setLoading(true);
+ useEffect(()=>{active.current=true;setQueue(null);setReview(null);setVerified(false);setError('');setLoading(true);
   const current=()=>active.current&&scopeRef.current===scope;
   async function refresh(){
    if(lock.current)return;const run=++sequence.current;
@@ -37,7 +37,7 @@ function ApprovalQueuePanel({roomId,memberId}:{roomId:string;memberId:string}){
    const after=await api.events.reviewApproval(roomId,memberId,chosen.request,chosen.approve,current);
    if(current()){setQueue(after);setNotice(approvalOutcome(chosen.request,chosen.approve))}
   }catch(e){if(current()){setQueue(null);setError((e instanceof Error?e.message:'Decision not confirmed.')+' Refresh the saved queue before retrying.')}}
-  finally{lock.current=false;if(current()){setBusy(false);setReview(null);setVerified(false);setRevision(n=>n+1)}}
+  finally{lock.current=false;if(current()){setBusy(false);setReview(null);setVerified(false)}}
  }
  return <Panel title="Membership approvals" sub="Earlier and unified requests, verified against the same private host queue." action={<button className="btn link" disabled={busy} onClick={()=>setRevision(n=>n+1)}>Refresh requests</button>}>
   {notice&&<p role="status" className="notice">{notice}</p>}
