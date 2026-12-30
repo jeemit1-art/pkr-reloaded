@@ -497,6 +497,8 @@ export interface Game {
   id:string; event_id:string; scheduled_at:number; location:string|null; notes:string|null;
   seats:number; status:string; live_token:string|null;
   results_token:string|null; created_at:number; player_count?:number; variance?:number|null;
+  /** Server-verified unused roster IDs; raw roster count remains unchanged. */
+  reporting_unused_player_ids?:string[];
   historical_import?:boolean;historical_date?:string;historical_imported_at?:number;payment_history?:'unverified';
 }
 export interface Rsvp { id:string; game_id:string; display_name:string; whatsapp:string|null; status:string; created_at:number; }

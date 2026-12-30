@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { Env } from '../types';
 import { authMiddleware, optionalAuth, requireEventRole, generateId, getPlanStatus } from '../middleware';
 import { clientSafeEvent, clientSafeGame } from '../public-data';
+import {reportingUnusedSeats,reportingFields} from '../reporting-unused-seats';
 import {ARCHIVE_SQL,REOPEN_SQL,readClubLifecycle} from '../club-lifecycle';
 import { computeRoomLeaderboard } from '../player-leaderboard';
 import {
@@ -530,13 +531,14 @@ events.get('/:id/history', authMiddleware, async (c) => {
     ORDER BY g.scheduled_at DESC
   `).bind(eventId).all<any>();
 
+  const unused=games.results.length?await reportingUnusedSeats(c.env.DB,eventId):new Map<string,string[]>();
   const result = await Promise.all(games.results.map(async (g: any) => {
     const top = await c.env.DB.prepare(`
       SELECT display_name, net FROM game_players
       WHERE game_id=? AND net IS NOT NULL
       ORDER BY net DESC
     `).bind(g.id).all<{display_name:string; net:number}>();
-    return { ...clientSafeGame(g), top_players: top.results };
+    return { ...clientSafeGame(g), ...reportingFields(unused.get(g.id)), top_players: top.results };
   }));
 
   return c.json(result);

@@ -13,7 +13,7 @@ self.addEventListener('fetch',event=>{
 });
 // Payload text, tokens and destinations are never copied to notifications or
 // client messages. A tap opens a fresh authorised inbox instead of gameplay.
-self.addEventListener('push',event=>event.waitUntil(self.registration.showNotification('PKR update',{body:'Open PKR to review your private alerts.',icon:'/pkr-icon-192.png',tag:'pkr-clean-private-alert',data:{kind:'open-inbox'}})));
+self.addEventListener('push',event=>event.waitUntil(self.registration.showNotification('PKR update',{body:'Open PKR to review your private alerts.',icon:'/pkr-icon-v3-r2-192.png',tag:'pkr-clean-private-alert',data:{kind:'open-inbox'}})));
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
  if(event.action==='dismiss')return;
