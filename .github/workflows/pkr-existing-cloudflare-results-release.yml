@@ -1,5 +1,5 @@
 name: PKR protected existing Cloudflare application update
-# Publish the verified notification readiness package; production approval follows successful staging.
+# Reuse the exact combined notification/payment package; validate earlier notification CI against its original SHA.
 on:
   pull_request:
     branches: [release/pkr-store-beta-preflight-20261211, main]
