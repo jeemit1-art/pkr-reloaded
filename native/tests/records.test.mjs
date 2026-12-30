@@ -131,3 +131,15 @@ test('native manager confirmation uses the existing eligible transfer and never 
  for(const status of ['paid','legacy'])assert.equal(canRecordManagerPaid({...row,transfer:{...t,status}}),false);
  assert.equal(canRecordManagerPaid({...row,game:{...row.game,historical_import:true}}),false);
 });
+
+import {savedResultCoverage} from '../src/records.ts';
+test('recorded result coverage distinguishes incomplete historical rosters and actual duplicate or foreign references',()=>{
+ const games=[game('old','club',{player_count:2}),game('recent','club',{player_count:1}),game('empty','club',{player_count:0})];
+ const a={user_id:'member',display_name:'Player',games_played:2,games_won:1,total_net:2000,source_game_players:[{game_id:'old',user_id:'member'},{game_id:'recent',user_id:'member'}]};
+ assert.deepEqual(savedResultCoverage(games,[a],'club').map(g=>g.id),['old','empty']);
+ assert.deepEqual(savedResultCoverage(games.slice(0,2),[a,{...a,user_id:'other',games_played:1,source_game_players:[{game_id:'old',user_id:'other'}]}],'club'),[]);
+ assert.equal(savedResultCoverage(games,[a,{...a,user_id:'other'}],'club'),null);
+ assert.equal(savedResultCoverage(games,[{...a,identity_review_required:true}],'club'),null);
+ assert.equal(savedResultCoverage([game('unknown')],[],'club'),null);
+ assert.equal(savedResultCoverage(games,[{...a,source_game_players:[{game_id:'foreign',user_id:'member'},{game_id:'recent',user_id:'member'}]}],'club'),null);
+});

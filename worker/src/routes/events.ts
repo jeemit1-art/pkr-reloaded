@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { Env } from '../types';
 import { authMiddleware, optionalAuth, requireEventRole, generateId, getPlanStatus } from '../middleware';
 import { clientSafeEvent, clientSafeGame } from '../public-data';
+import {ARCHIVE_SQL,REOPEN_SQL,readClubLifecycle} from '../club-lifecycle';
 import { computeRoomLeaderboard } from '../player-leaderboard';
 import {
   combineRoomPlayerLeaders,mergePairIsSafe,type RoomPlayerMerge
@@ -86,6 +87,8 @@ events.get('/invite/:token', authMiddleware, async (c) => {
   const raw = await c.env.KV.get(`invite:${token}`);
   if (!raw) return c.json({error:'This invite link has expired or already been used. Ask the host to generate a new one.'},404);
   const { eventId, role, email } = JSON.parse(raw);
+  const targetClub=await c.env.DB.prepare('SELECT status FROM events WHERE id=?').bind(eventId).first<{status:string}>();
+  if(targetClub?.status!=='active')return c.json({error:'This club is archived or unavailable.'},409);
   if(!email)return c.json({error:'This unrestricted invitation is no longer valid. Ask the host for a personal invitation.'},403);
   const userId = c.get('userId');
   const claimant=await c.env.DB.prepare('SELECT email FROM users WHERE id=?').bind(userId).first<{email:string}>();
@@ -225,6 +228,8 @@ events.post('/:id/verify-password', authMiddleware, async (c) => {
 events.post('/:id/invite', authMiddleware, async (c) => {
   const eventId = requiredRouteParam(c.req.param('id'));
   if (!await requireEventRole(c,eventId,'host')) return c.json({error:'Only host can invite'},403);
+  const targetClub=await c.env.DB.prepare('SELECT status FROM events WHERE id=?').bind(eventId).first<{status:string}>();
+  if(targetClub?.status!=='active')return c.json({error:'Reopen this club before issuing invitations.'},409);
   const body = await c.req.json().catch(()=>({})) as {role?:string;email?:string};
   const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
   if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))return c.json({error:'Enter the intended member’s email address before generating an invite'},400);
@@ -561,18 +566,42 @@ events.get('/:id/players', authMiddleware, async (c) => {
   }catch{return c.json({error:'Historical player list unavailable'},503);}
 });
 
+events.get('/:id/archive-status',authMiddleware,async c=>{
+  const id=requiredRouteParam(c.req.param('id'));
+  if(!await requireEventRole(c,id,'host'))return c.json({error:'Only the club owner may manage its archive.'},403);
+  const row=await readClubLifecycle(c.env.DB,id,c.get('userId'));
+  if(!row)return c.json({error:'Club ownership or status could not be verified.'},403);
+  c.header('Cache-Control','private, no-store');
+  return c.json(row);
+});
+
 events.post('/:id/end', authMiddleware, async (c) => {
-  const eventId = requiredRouteParam(c.req.param('id'));
-  if (!await requireEventRole(c, eventId, 'host')) return c.json({error:'Only host can end event'},403);
-  await c.env.DB.prepare("UPDATE events SET status='ended' WHERE id=?").bind(eventId).run();
-  return c.json({ok:true});
+  const id=requiredRouteParam(c.req.param('id')),owner=c.get('userId');
+  if(!await requireEventRole(c,id,'host'))return c.json({error:'Only the club owner may archive it.'},403);
+  const before=await readClubLifecycle(c.env.DB,id,owner);
+  if(!before)return c.json({error:'Club ownership or status could not be verified.'},403);
+  if(before.status==='ended')return c.json({ok:true,status:'ended'});
+  if(before.unfinished_games||before.unresolved_transfers)return c.json({error:'Finish or cancel unfinished sessions and resolve outstanding or unverified transfers before archiving.',code:'CLUB_ARCHIVE_BLOCKED',...before},409);
+  await c.env.DB.prepare(ARCHIVE_SQL).bind(id,owner).run();
+  const after=await readClubLifecycle(c.env.DB,id,owner);
+  if(after?.status!=='ended')return c.json({error:'Club status or settlement records changed. Refresh and review before trying again.',code:'CLUB_ARCHIVE_BLOCKED'},409);
+  return c.json({ok:true,status:'ended'});
 });
 
 events.post('/:id/reopen', authMiddleware, async (c) => {
-  const eventId = requiredRouteParam(c.req.param('id'));
-  if (!await requireEventRole(c, eventId, 'host')) return c.json({error:'Only host can reopen event'},403);
-  await c.env.DB.prepare("UPDATE events SET status='active' WHERE id=?").bind(eventId).run();
-  return c.json({ok:true});
+  const id=requiredRouteParam(c.req.param('id')),owner=c.get('userId');
+  if(!await requireEventRole(c,id,'host'))return c.json({error:'Only the club owner may reopen it.'},403);
+  const before=await readClubLifecycle(c.env.DB,id,owner);
+  if(!before)return c.json({error:'Club ownership or status could not be verified.'},403);
+  if(before.status==='active')return c.json({ok:true,status:'active'});
+  const plan=await getPlanStatus(c.env.DB,owner,c.env.PKR_FREE_FIRST_GAME_V1==='1');
+  if(!plan.is_active)return c.json({error:'Active hosting access is required to reopen a club.',code:'UPGRADE_REQUIRED'},402);
+  const limit=plan.max_groups;
+  if(limit!==null&&(!Number.isSafeInteger(limit)||limit<0))return c.json({error:'Hosting limit could not be verified.'},503);
+  await c.env.DB.prepare(REOPEN_SQL).bind(id,owner,limit,limit).run();
+  const after=await readClubLifecycle(c.env.DB,id,owner);
+  if(after?.status!=='active')return c.json({error:'Your active club limit has been reached or the club changed. Review hosting access before reopening.',code:'CLUB_REOPEN_BLOCKED'},409);
+  return c.json({ok:true,status:'active'});
 });
 
 events.delete('/:id/members/:userId', authMiddleware, async (c) => {

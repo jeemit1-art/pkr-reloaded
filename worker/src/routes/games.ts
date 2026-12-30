@@ -125,9 +125,10 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
   // ── Plan gate: check seat limit ──────────────────────────────────────────
   // Entitlements belong to the event owner; a paid co-host must not unlock
   // an unpaid room or be forced to buy a second subscription for a paid room.
-  const event=await c.env.DB.prepare('SELECT host_id,name,buy_in FROM events WHERE id=?')
-    .bind(eventId).first<{host_id:string;name:string;buy_in:number}>();
+  const event=await c.env.DB.prepare('SELECT host_id,name,buy_in,status FROM events WHERE id=?')
+    .bind(eventId).first<{host_id:string;name:string;buy_in:number;status?:string}>();
   if(!event)return c.json({error:'Group not found'},404);
+  if(event.status==='ended')return c.json({error:'Reopen this archived club before scheduling a new game.',code:'CLUB_ARCHIVED'},409);
   const planStatus = await getPlanStatus(c.env.DB,event.host_id,c.env.PKR_FREE_FIRST_GAME_V1==='1');
 
   if (!planStatus.is_active) {

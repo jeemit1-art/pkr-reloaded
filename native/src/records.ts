@@ -2,7 +2,7 @@
 // transfer directions, no fabricated payment evidence and no network writes.
 export type SavedGame={
  id:string;event_id:string;scheduled_at:number;location:string|null;seats:number;
- status:string;results_token:string|null;historical_import?:boolean;
+ status:string;results_token:string|null;historical_import?:boolean;player_count?:number;
  payment_history?:'unverified';format?:string;
 };
 export type SavedPlayer={
@@ -49,6 +49,25 @@ export function verifyDetail(detail:SavedDetail,roomId:string,gameId:string){
   (p.net!=null&&!isCents(p.net)))||new Set(detail.players.map(p=>p.user_id)).size!==detail.players.length)
   throw Error('Saved player records are incomplete or invalid.');
  return detail;
+}
+/** Compare exact server-linked saved result references to each settled game's
+ * persisted roster count. Missing values are not reconstructed or inferred. */
+export function savedResultCoverage(games:SavedGame[],leaders:Leader[],roomId:string):SavedGame[]|null{
+ try{
+  const settled=verifyGames(games,roomId).filter(g=>g.status==='settled');
+  if(!Array.isArray(leaders)||settled.some(g=>!isCents(g.player_count)||g.player_count! < 0))return null;
+  const counts=new Map(settled.map(g=>[g.id,0])),seen=new Set<string>(),owners=new Set<string>();
+  for(const l of leaders){
+   if(!l||!validId(l.user_id)||owners.has(l.user_id)||l.identity_review_required||!Array.isArray(l.source_game_players)||!isCents(l.games_played)||l.games_played!==l.source_game_players.length||!isCents(l.total_net)||!isCents(l.games_won)||l.games_won<0||l.games_won>l.games_played)return null;
+   owners.add(l.user_id);const ownerGames=new Set<string>();
+   for(const r of l.source_game_players){
+    if(!r||!validId(r.game_id)||!validId(r.user_id)||!counts.has(r.game_id)||ownerGames.has(r.game_id))return null;
+    const k=JSON.stringify([r.game_id,r.user_id]);if(seen.has(k))return null;seen.add(k);ownerGames.add(r.game_id);counts.set(r.game_id,counts.get(r.game_id)!+1);
+   }
+  }
+  if(settled.some(g=>counts.get(g.id)! > g.player_count!))return null;
+  return settled.filter(g=>g.player_count===0||counts.get(g.id)! < g.player_count!);
+ }catch{return null}
 }
 function linkedSavedGames(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string){
  const settled=verifyGames(games,roomId).filter(g=>g.status==='settled');

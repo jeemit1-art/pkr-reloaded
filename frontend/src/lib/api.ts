@@ -245,8 +245,9 @@ export const api = {
       {method:'PUT',body:JSON.stringify({layout})}),
     create:         (d:any)          => req<Event>('/events',{method:'POST',body:JSON.stringify(d)}),
     update:         (id:string,d:any)=> req(`/events/${id}`,{method:'PUT',body:JSON.stringify(d)}),
-    end:            (id:string)      => req<{ok:boolean}>(`/events/${id}/end`,{method:'POST'}),
-    reopen:         (id:string)      => req<{ok:boolean}>(`/events/${id}/reopen`,{method:'POST'}),
+    archiveStatus: (id:string) => req<ClubArchiveStatus>(`/events/${encodeURIComponent(id)}/archive-status`,{cache:'no-store'}),
+    end:            (id:string)      => req<{ok:boolean;status?:string}>(`/events/${id}/end`,{method:'POST'}),
+    reopen:         (id:string)      => req<{ok:boolean;status?:string}>(`/events/${id}/reopen`,{method:'POST'}),
     invite:         (id:string,role:string,email:string) => req<{token:string;url:string;role:string;recipient_email:string}>(`/events/${id}/invite`,{method:'POST',body:JSON.stringify({role,email})}),
     recoverContact:(id:string,contactId:string)=>req<{ok:boolean;url:string;whatsapp_url:string}>(`/events/${id}/phone-contacts/${contactId}/recovery`,{method:'POST'}),
     joinRequests:(id:string)=>req<{requests:Array<{id:string;name:string;expected_member:string;phone:string;requested_at:number;recovery?:boolean;rejoin?:boolean;contact_id?:string}>}>(`/events/${id}/join-requests`,{cache:'no-store'}),
@@ -470,6 +471,7 @@ export interface User {
   plan_expires_at?:number|null;
 }
 
+export type ClubArchiveStatus={club_id:string;status:'active'|'ended';unfinished_games:number;unresolved_transfers:number};
 export interface Event {
   id:string; name:string; description:string|null; buy_in:number;
   host_id:string; created_at:number; role?:string; member_count?:number; game_count?:number;
