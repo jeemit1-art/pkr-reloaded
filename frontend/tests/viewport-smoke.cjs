@@ -19,7 +19,7 @@ const members=[{id:'test-user',name:'Alex Morgan',role:'host',email:'test@invali
 const leaders=[{user_id:'test-user',display_name:'Alex Morgan',games_played:1,games_won:1,total_net:7500,biggest_win:7500,biggest_loss:0,last_played:past},{user_id:'member-2',display_name:'Jordan Lee',games_played:1,games_won:0,total_net:-7500,biggest_win:0,biggest_loss:-7500,last_played:past},...Array.from({length:12},(_,i)=>({user_id:'synthetic-'+(i+3),display_name:['Sam Patel','Taylor Reed','Chris Martin','Riley Chen','Casey Brooks','Morgan Price','Jamie Wilson','Drew Foster','Avery James','Blake Smith','Harper Quinn','Cameron Scott'][i],games_played:2,games_won:0,total_net:-9000-i*500,biggest_win:0,biggest_loss:-9000-i*500,last_played:past}))];
 const results={game:finished,event:{name:room.name},players:[],transfers:[{id:'synthetic-transfer',from:'member-2',from_name:'Jordan Lee',to:'test-user',to_name:'Alex Morgan',amount:7500,status:'owed'},{id:'synthetic-owner-paid-historical',from:'historical-payer',from_name:'Historical Player A',to:'historical-recipient',to_name:'Historical Player B',amount:7605900,status:'paid'}]};
 const user={id:'test-user',name:'Alex Morgan',email:'test@invalid.example',avatar_url:null,plan:'pro',is_active:true,trial_active:false,trial_days_left:0};
-let savedPreviewLayout='command',layoutWrites=0;
+let savedPreviewLayout='command',layoutWrites=0,archivedRoomStatus='ended';
 const fixture=(pathname,method,body)=>{
   if(pathname==='/events/test-room/dashboard-layout'&&method==='PUT'){
     const input=JSON.parse(body||'{}');
@@ -36,8 +36,15 @@ const fixture=(pathname,method,body)=>{
   if(method==='GET'&&pathname==='/notifications/preferences')return {available:false,preferences:[]};
   if(method==='GET'&&pathname==='/notifications/quiet-hours')return {available:false,quiet:null};
   if(pathname==='/auth/me')return user;
-  if(pathname==='/events')return [room,archivedRoom];
-  if(pathname==='/events/'+archivedRoom.id+'/reopen'&&method==='POST')return {ok:true};
+  if(pathname==='/events')return [room,{...archivedRoom,status:archivedRoomStatus}];
+  if(pathname==='/events/'+archivedRoom.id+'/reopen'&&method==='POST'){
+    if(archivedRoomStatus!=='ended')return {error:'Synthetic room is not archived'};
+    archivedRoomStatus='active';return {ok:true};
+  }
+  if(pathname==='/events/'+archivedRoom.id)return {...archivedRoom,status:archivedRoomStatus,members:[members[0]]};
+  if(['/games','/history','/leaderboard'].some(s=>pathname==='/events/'+archivedRoom.id+s))return [];
+  if(pathname==='/events/'+archivedRoom.id+'/join-requests')return {requests:[]};
+  if(pathname==='/events/'+archivedRoom.id+'/dashboard-layout')return {event_id:archivedRoom.id,layout:'command',updated_at:null};
   if(pathname==='/events/'+room.id)return {...room,members};
   if(pathname==='/events/'+room.id+'/profiles')return {profiles:[]};
   if(pathname==='/events/'+room.id+'/players')return [];
@@ -265,7 +272,7 @@ async function test(){
     finally{await guestContext.close();}
 
     const context=await browser.newContext({viewport:{width:size.width,height:size.height},deviceScaleFactor:1});
-   savedPreviewLayout='command';layoutWrites=0;
+   savedPreviewLayout='command';layoutWrites=0;archivedRoomStatus='ended';
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-viewport-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();
    let delayedResults=null;
@@ -691,8 +698,18 @@ async function test(){
            errors.push(size.name+' archived room not available after expanding');
          if(size.width>800){
            // Reopening uses a mocked, host-authorised Worker route; no real D1 updates.
+           const reopened=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/events/'+archivedRoom.id+'/reopen');
            await page.getByRole('button',{name:'Reopen poker room Sunday Social Room'}).click();
-           await page.waitForTimeout(180);
+           const response=await reopened;
+           if(!response.ok()||!(await response.json()).ok||archivedRoomStatus!=='active')
+             throw Error(size.name+' synthetic reopen was not acknowledged');
+           // Wait for React state instead of guessing network/render latency.
+           // Require both active cards, the exact reopened room, and no archived section.
+           await page.waitForFunction(()=>{
+             const active=document.querySelector('#pkr-active-rooms');
+             return active?.querySelectorAll('.pkr-room-card').length===2&&
+               active.textContent.includes('Sunday Social Room')&&!document.querySelector('#pkr-archived-rooms');
+           },null,{timeout:12000});
            if(await page.locator('#pkr-active-rooms .pkr-room-card').count()!==2 ||
               await page.locator('#pkr-archived-rooms').count()!==0)
              errors.push(size.name+' reopened room did not return to active list');
