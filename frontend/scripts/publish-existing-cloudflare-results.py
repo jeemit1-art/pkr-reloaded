@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-time protected code-only release of the already tested Results/archive pair.
+"""Protected in-place code-only release of the tested Results/branding pair.
 Reuse the exact restored candidate packages. Never run migrations, edit DNS,
 change billing, write D1 records, or replace any credential. Keep the migration
 workflow disabled. A failed check stops; no automatic data restore or retry.
@@ -28,22 +28,22 @@ f=p.load("final_parity",HERE/"update-branded-stage-final-parity.py")
 r=p.load("production_backup",ROOT/"worker/scripts/deploy-settlement-v2-production.py")
 FILES={"frontend/scripts/publish-existing-cloudflare-results.py",".github/workflows/pkr-existing-cloudflare-results-release.yml"}
 WORKFLOW=".github/workflows/pkr-existing-cloudflare-results-release.yml"
-STAGE_SOURCE="1afb87a831e5b15c5eda1f2b95dd78db5aea4def"
-FAILED_STAGE_REQUEST="32f4367327727811d4c48243258846b1ef470767"
-PROD_SOURCE="01f4b25bf007c8dbb7a67adc00a866f9c3a9c124"
-STAGE_TREE="ba5f9adcbc0448038ae00a545a1374d45332999f"
-PROD_TREE="46950e806e467f6fe15aed19ef15c299bf8f6003"
-STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52693910061","artifact":"18217402710"}
-STAGE_ZIP="4b5e38a2bd703209d91ce507cb9b120f8ca8e5378502b3755ebed7d3ace483c6"
-PROD_BUILD={"main":PROD_SOURCE,"tree":PROD_TREE,"run":"52697360585","attempt":"1","artifact":"18217963663","digest":"60df385b9066b2b34c559772c2ca30bae7b268a376c89cea368219b0e5aa8974"}
-OLD_STAGE="b665df874870d0f9f5b41094d0addd0e8d8f0156"
-OLD_PROD="2d960917249f26c22525da6d9de010577cb35354"
+STAGE_SOURCE="08a191964dcc880cc0cea5768e6b2b4c3d28997d"
+FAILED_STAGE_REQUEST=""
+PROD_SOURCE="aae688fff8fb8fd85771b501b1843f8362be556f"
+STAGE_TREE="046fb4091c8478808a4edf84ad6723673741a510"
+PROD_TREE="84e665ab9c075f8d22f8bada16ed93cb2b50a44a"
+STAGE_BUILD={"sha":STAGE_SOURCE,"tree":STAGE_TREE,"run":"52705988150","artifact":"18221568320"}
+STAGE_ZIP="c7a7f3fe7e0ca600fec91359beb8d4a39338fb98f50d729d60b3207c1552810e"
+PROD_BUILD={"main":PROD_SOURCE,"tree":PROD_TREE,"run":"52708663331","attempt":"1","artifact":"18222727565","digest":"6de362ce1d726f236140d10e246f86735bc7729b0a70ccb9683cb47e4e313d2b"}
+OLD_STAGE="1afb87a831e5b15c5eda1f2b95dd78db5aea4def"
+OLD_PROD="01f4b25bf007c8dbb7a67adc00a866f9c3a9c124"
 NAMES={"staging":(m.API,m.TARGET),"production":(p.API,p.TARGET)}
 BASELINES={
- m.API:{"deploymentId":"5d1ba0ba-dec4-4c81-ae3f-4d70a131efc5","versionId":"60e4f60a-0966-477a-b7dc-de523f2ee94a"},
- m.TARGET:{"deploymentId":"12e4b9ca-8c80-4558-8341-894e55f85d58","versionId":"bea8af4a-73cb-4ea4-8e41-ea45e2a8eb20"},
- p.API:{"deploymentId":"dd46be00-1ce1-4b62-82c1-e61e611239eb","versionId":"c0bbeebc-33a5-4cea-9016-b09d2e308349"},
- p.TARGET:{"deploymentId":"534c70e6-00e2-4698-92cb-0dd9be484bb3","versionId":"563ad18d-1221-42f9-974a-5487f96da649"},
+ m.API:{"deploymentId":"354e2c07-47d4-4ed6-82e5-fd14ec8d93ab","versionId":"ea213e09-6154-4691-8281-659a3424e813"},
+ m.TARGET:{"deploymentId":"c23423ee-706f-4ac8-88f2-899f13af40b6","versionId":"3608d264-a72a-48f4-867d-de72a1b071ea"},
+ p.API:{"deploymentId":"95252713-fea3-4f64-8ede-65f858dd6216","versionId":"b7410e9d-8aeb-4f1f-9cee-25ff4d1fc4cf"},
+ p.TARGET:{"deploymentId":"21617d46-c59e-4efa-aa04-558fdf295fde","versionId":"a2a2b4d5-e6a9-443d-a016-68f927dd3958"},
 }
 DOMAINS={
  "api-staging.mypkr.app":{"id":"d29b73eb9b213b54d88909b7a525dff3e95d444d","service":m.API,"zone_id":m.ZONE},
@@ -52,7 +52,7 @@ DOMAINS={
 }
 DB={"staging":"03577857-fc94-49ed-bd1b-5cd658aa0978","production":"e21a4823-ef28-496a-9f49-fa3e04dc73bf"}
 KV={"staging":"9e86adbcfb5d4817a32dfd4482d3dbf9","production":"35132989116243c6b9a79f7a8151e328"}
-RUNTIME_DIFF={"worker/src/club-lifecycle.ts","worker/src/routes/events.ts","worker/src/routes/games.ts","worker/src/routes/game-create-repeat.test.ts"}
+RUNTIME_DIFF={"worker/src/reporting-unused-seats.ts","worker/src/reporting-unused-seats.test.ts","worker/src/routes/events.ts","worker/src/routes/games.ts"}
 def checked(label,fn,*args,**kwargs):
     print("PKR_CODE_ONLY "+label+" START",flush=True)
     try: result=fn(*args,**kwargs)
@@ -66,7 +66,7 @@ def mode_values(mode):
     return ((STAGE_SOURCE,STAGE_TREE,OLD_STAGE,pub.REF) if mode=="staging" else (PROD_SOURCE,PROD_TREE,OLD_PROD,"refs/heads/main"))
 def guard_scope(mode,paths,worker_paths,parent,tree):
     source,expected_tree,_,_=mode_values(mode)
-    require((parent==source or (mode=="staging" and parent==FAILED_STAGE_REQUEST)) and tree==expected_tree,"Reviewed source or parent moved")
+    require(parent==source and tree==expected_tree,"Reviewed source or parent moved")
     require(set(paths)==FILES,"Release-control-only merge required")
     require(set(worker_paths)==RUNTIME_DIFF,"Unexpected Worker, migration, dependency or config change")
 def context(mode,env):
@@ -85,8 +85,6 @@ def context(mode,env):
     guard_scope(mode,pub.git("diff","--name-only",source,sha).splitlines(),
                 pub.git("diff","--name-only",old,source,"--","worker/src","worker/migrations","worker/package.json","worker/package-lock.json","worker/wrangler.toml","worker/wrangler.staging.toml").splitlines(),
                 parent,pub.git("rev-parse",source+"^{tree}"))
-    if parent!=source:
-        require(set(pub.git("diff","--name-only",source,parent).splitlines())==FILES,"Retry must preserve the exact reviewed application")
     require(env.get("PKR_MIGRATION_ENABLED")=="0" if mode=="production" else env.get("PKR_STAGE_ENABLED")=="1","Existing release switch does not permit this operation")
     return sha
 def current(mode,head,token):
@@ -207,7 +205,7 @@ def private_snapshot(folder):
 def verify_source_ci(mode,token):
     # All original exact-source tests were already completed. Verify the
     # actual successful workflow records rather than relying on a label.
-    for run,expected in ((52692888308,"a345b755313c82c9bd463702932bd763edddc2ab"),(52695987035,"9236e0096879ac3e8ad7ca00cdd3e76437e052fd"),(52697360555,PROD_SOURCE)):
+    for run,expected in ((52703200991,"87a1fee5c5b405864f346e6eaf8602197957a013"),(52705988244,STAGE_SOURCE),(52705988150,STAGE_SOURCE),(52705988099,STAGE_SOURCE),(52708663331,PROD_SOURCE)):
         d=pub.github("/actions/runs/"+str(run),token)
         require(d["head_sha"]==expected and d["status"]=="completed" and d["conclusion"]=="success"
                 and d["repository"]["full_name"]==pub.REPO,"Approved application tests unavailable")
@@ -365,7 +363,6 @@ def self_test():
     for mode in NAMES:
         source,tree,_,_=mode_values(mode)
         guard_scope(mode,FILES,RUNTIME_DIFF,source,tree)
-        if mode=="staging":guard_scope(mode,FILES,RUNTIME_DIFF,FAILED_STAGE_REQUEST,tree)
         for bad in ({"worker/migrations/forbidden.sql"},set(RUNTIME_DIFF)|{"worker/wrangler.toml"}):
             try:guard_scope(mode,FILES,bad,source,tree)
             except Exception:pass
