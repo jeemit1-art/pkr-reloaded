@@ -29,7 +29,7 @@ r=p.load("production_backup",ROOT/"worker/scripts/deploy-settlement-v2-productio
 FILES={"frontend/scripts/publish-existing-cloudflare-results.py",".github/workflows/pkr-existing-cloudflare-results-release.yml"}
 WORKFLOW=".github/workflows/pkr-existing-cloudflare-results-release.yml"
 STAGE_SOURCE="220ae6f0e6225ef28ddc9e2e37ad2d374de9fcce"
-STAGE_PARENT="4fc10184086cae8b7da069d40f029ecaacaa614e"
+STAGE_PARENT="092ff9146acf3faeb2f05d97c7a88e404f173835"
 STAGE_TREE="149a21a6357562e5facc68f3d03f403066332440"
 NOTIFICATION_TEST_SOURCE="fa2dbe472d9b1a46c0c778f04113b38f910ea8ff"
 PROD_PARENT="95fcb9abfd8450fa384065883b2aec72c806c28b"
@@ -47,7 +47,7 @@ OLD_STAGE="c72cb92cde017465ea6e6db78d83b94951a6584e"
 OLD_PROD="87cc2a3eff0ab9eb7a098a6401bd2d59592adb41"
 NAMES={"staging":(m.API,m.TARGET),"production":(p.API,p.TARGET)}
 BASELINES={
- m.API:{"deploymentId":"e95783e3-7156-48aa-b045-71ca55871542","versionId":"4c82c094-e5de-4b37-b882-18260e537667"},
+ m.API:{"deploymentId":"c7b6986e-622a-4ce3-8b42-196058b66936","versionId":"4c82c094-e5de-4b37-b882-18260e537667"},
  m.TARGET:{"deploymentId":"bb410ce7-b82f-48a5-beb6-e4de99dd319a","versionId":"cca8cf0a-eb16-4a8c-b0f6-ae93c153843a"},
  p.API:{"deploymentId":"ec343986-296b-4605-96bd-c4748d30fd20","versionId":"bd5e4f32-e222-48f0-a4e1-ce377191c8d6"},
  p.TARGET:{"deploymentId":"b7e7643b-c545-4990-9c62-999331a6f336","versionId":"9c1f3ddc-422e-4fc1-a461-3f07026d72ed"},
@@ -143,6 +143,7 @@ def latest_settings(name):
     rows=value["bindings"]
     require(isinstance(rows,list) and len({b["name"] for b in rows})==len(rows),"Duplicate latest bindings")
     return value
+KNOWN_STAGE_ROLLBACKS={"e2799c0e-8fac-464a-a525-05906c315ccc":NOTIFICATION_TEST_SOURCE,"ffa2f804-27b5-492f-b722-23a867c1c55c":STAGE_SOURCE}
 def known_inheritance(mode,before,latest,latest_id,active_id):
     # Wrangler inherits from the most recently uploaded version. Only the
     # specifically observed, already rolled-back staging release may differ
@@ -156,8 +157,8 @@ def known_inheritance(mode,before,latest,latest_id,active_id):
         require(new==sig,"Latest version bindings differ from active")
         return
     require(mode=="staging" and active_id=="4c82c094-e5de-4b37-b882-18260e537667"
-            and latest_id=="e2799c0e-8fac-464a-a525-05906c315ccc","Unexpected inactive upload")
-    wanted=[{**b,"text":NOTIFICATION_TEST_SOURCE} if b["name"]=="PKR_RELEASE_COMMIT" and b["type"]=="plain_text" else b for b in sig]
+            and latest_id in KNOWN_STAGE_ROLLBACKS,"Unexpected inactive upload")
+    wanted=[{**b,"text":KNOWN_STAGE_ROLLBACKS[latest_id]} if b["name"]=="PKR_RELEASE_COMMIT" and b["type"]=="plain_text" else b for b in sig]
     require(new==wanted,"Unexpected inherited binding change")
 def verify_inheritance(mode,name,before):
     baseline=active(name)
@@ -208,22 +209,62 @@ def config(mode,source,old,before):
     if mode=="production":changes["PKR_HOST_FEATURES_APPROVED_COMMIT"]=source
     wanted=[{**b,"text":changes[b["name"]]} if b["name"] in changes and b["type"]=="plain_text" else b for b in api_signature(before)]
     return raw,wanted
+def safe_read_retry(label,operation,sleep=time.sleep,attempts=6):
+    # A deployed version can propagate at different times across domains.
+    # Retry READS only. Never repeat a deployment or relax a success check.
+    for attempt in range(attempts):
+        try:
+            result=operation()
+            print("PKR_PUBLIC_READ "+label+" PASS",flush=True)
+            return result
+        except (RuntimeError,ValueError,OSError,subprocess.SubprocessError) as exc:
+            status=getattr(exc,"status",None)
+            code="HTTP_"+str(status) if type(status) is int and 100<=status<=599 else type(exc).__name__
+            print("PKR_PUBLIC_READ "+label+" attempt "+str(attempt+1)+" FAIL "+code,flush=True)
+            if attempt==attempts-1:raise
+            sleep(min(5*(attempt+1),15))
+def verify_stage_health(kind,source,read=pub.diag.read_public_json):
+    data,_=read(kind)
+    require(data.get("ok") is True and data.get("environment")=="staging"
+            and data.get("release_commit")==source and data.get("staging_commit")==source,"Exact staging health identity not confirmed")
+    require(data.get("features",{}).get("new_paid_checkout_configured") is False,"Staging acquisition unexpectedly enabled")
+    require(all(data.get("offline_pilot",{}).get(k) is True for k in ("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")),"Staging offline features unavailable")
+    host=data.get("host_features",{})
+    require(host.get("version")==1 and all(host.get(k) is True for k in ("custom_tournament","coordination","advanced_tournament","invitations")),"Staging host features unavailable")
+def archive_probe_status(origin,runner=subprocess.run):
+    allowed=("https://api-staging.mypkr.app","https://pkr-reloaded-worker-staging.jeemit1.workers.dev",p.p.API)
+    require(origin in allowed,"Unapproved API probe origin")
+    js="(async()=>{const r=await fetch(process.argv[1],{redirect:'manual',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});process.stdout.write(String(r.status));if(r.body)await r.body.cancel().catch(()=>{})})().catch(()=>process.exitCode=1)"
+    result=runner(["node","-e",js,origin+"/events/pkr-release-probe-invalid-id/archive-status"],cwd=ROOT,env={"PATH":os.environ.get("PATH",""),"CI":"true"},capture_output=True,text=True,timeout=25)
+    require(result.returncode==0 and result.stdout.strip().isdigit() and len(result.stdout.strip())==3,"Anonymous route transport unavailable")
+    code=int(result.stdout.strip())
+    require(100<=code<=599,"Invalid anonymous route status")
+    print("PKR_ARCHIVE_PROBE HTTP_"+str(code),flush=True)
+    return code
+def require_anonymous_denial(code):
+    # A 2xx response, redirect, missing route or other unexpected response
+    # remains a deployment failure. No body or credentials are recorded.
+    require(code in (401,403),"Owner-only route did not deny anonymous access")
 def verify_api(mode,source):
     if mode=="staging":
-        f.verify_capabilities(source)
-        backend.health(source)
+        for kind in ("api-health","branded-api-health"):
+            safe_read_retry(kind,lambda k=kind:verify_stage_health(k,source))
+        origins=("https://api-staging.mypkr.app","https://pkr-reloaded-worker-staging.jeemit1.workers.dev")
     else:
-        for i in range(24):
-            try:
-                h=p.public(p.p.API,"/health")
-                p.health.verify_production(h,source);p.health.verify_host_features(h);break
-            except Exception:
-                if i==23:raise
-                time.sleep(5)
-    # Newly added owner-only route must exist and reject anonymous requests.
-    origin="https://api-staging.mypkr.app" if mode=="staging" else p.p.API
-    js="(async()=>{let r=await fetch(process.argv[1],{redirect:'manual',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});if(![401,403].includes(r.status))process.exitCode=1;await r.body?.cancel()})().catch(()=>process.exitCode=1)"
-    m.cli_command(["node","-e",js,origin+"/events/pkr-release-probe-invalid-id/archive-status"],ROOT)
+        def health():
+            h=p.public(p.p.API,"/health")
+            p.health.verify_production(h,source);p.health.verify_host_features(h)
+        safe_read_retry("production-health",health)
+        origins=(p.p.API,)
+    for origin in origins:
+        def probe(url=origin):
+            code=archive_probe_status(url)
+            if code in (408,425,429,500,502,503,504):
+                raise RuntimeError("Anonymous probe temporarily unavailable")
+            return code
+        # Only retry temporary transport/service failures, not an unsafe response.
+        code=safe_read_retry("archive-transport",probe)
+        require_anonymous_denial(code)
 # Retry only read-only public checks to allow CDN/Worker version propagation.
 # Never retry a mutation or accept a different release. The old publisher
 # swallowed stderr, and its undefined failure formatter masked the error.
@@ -241,10 +282,10 @@ def verify_front(mode,source,old=None,output=None):
         if output is None:f.u.verify_frontend(source,old);return
         for attempt in range(4):
             try:
-                backend.health(source)
-                f.u.verify_frontend(source,old)
-                public_command(["node","frontend/scripts/check-hosted-cloudflare-stage.cjs","--branded",source,str(output),source])
-                public_command(["node","-e","require('./frontend/scripts/check-hosted-cloudflare-stage.cjs').verifyBackend({sha:process.argv[1]}).catch(e=>{console.error(e.message);process.exitCode=1})",source])
+                checked("hosted_api_before_frontend",verify_stage_health,"api-health",source)
+                checked("hosted_frontend_identity",f.u.verify_frontend,source,old)
+                checked("hosted_frontend_suite",public_command,["node","frontend/scripts/check-hosted-cloudflare-stage.cjs","--branded",source,str(output),source])
+                checked("hosted_legacy_api_suite",public_command,["node","-e","require('./frontend/scripts/check-hosted-cloudflare-stage.cjs').verifyBackend({sha:process.argv[1]}).catch(e=>{console.error(e.message);process.exitCode=1})",source])
                 return
             except (ValueError,RuntimeError,OSError,subprocess.SubprocessError) as exc:
                 print("PKR_PUBLIC_CHECK attempt "+str(attempt+1)+": "+type(exc).__name__,flush=True)
@@ -370,11 +411,10 @@ def publish(mode,head,token,project,output,cli,evidence):
     checked("baseline_versions",versions,baseline)
     checked("old_frontend",verify_front,mode,old)
     # Existing API predates the new route; verify existing capabilities only.
+    checked("old_api",verify_api,mode,old)
     if mode=="staging":
-        checked("old_api",f.verify_capabilities,old);backend.schema()
+        backend.schema()
         schema_before=f.schema_inventory()
-    else:
-        h=p.public(p.p.API,"/health");p.health.verify_production(h,old);p.health.verify_host_features(h)
     frontend_binding(front)
     before=settings(api)
     inherited_from=checked("latest_inheritance",verify_inheritance,mode,api,before)
@@ -532,6 +572,8 @@ def self_test():
     latest={**before,"bindings":[{**b,"text":NOTIFICATION_TEST_SOURCE} if b["name"]=="PKR_RELEASE_COMMIT" else dict(b) for b in before["bindings"]]}
     known_inheritance("staging",before,latest,"e2799c0e-8fac-464a-a525-05906c315ccc","4c82c094-e5de-4b37-b882-18260e537667")
     known_inheritance("production",before,before,"same","same")
+    retry_latest={**before,"bindings":[{**b,"text":STAGE_SOURCE} if b["name"]=="PKR_RELEASE_COMMIT" else dict(b) for b in before["bindings"]]}
+    known_inheritance("staging",before,retry_latest,"ffa2f804-27b5-492f-b722-23a867c1c55c","4c82c094-e5de-4b37-b882-18260e537667")
     for mode,doc,lid,aid in [
         ("production",latest,"e2799c0e-8fac-464a-a525-05906c315ccc","4c82c094-e5de-4b37-b882-18260e537667"),
         ("staging",latest,"unknown","4c82c094-e5de-4b37-b882-18260e537667"),
@@ -540,7 +582,28 @@ def self_test():
         try:known_inheritance(mode,before,doc,lid,aid)
         except ValueError:pass
         else:raise AssertionError("Unsafe inheritance accepted")
-    print("PASS exact recovery scope, active version versus latest rollback regression, credential and data isolation guards")
+    # Exercise the same read-only retry and strict identity/route logic used in publication.
+    attempts=[]
+    def temporary():
+        attempts.append(1)
+        if len(attempts)<3:raise RuntimeError("Synthetic temporary failure")
+        return 401
+    require(safe_read_retry("synthetic-retry",temporary,sleep=lambda _:None,attempts=3)==401 and len(attempts)==3,"Bounded retry regression")
+    require_anonymous_denial(401);require_anonymous_denial(403)
+    for status in (200,302,404,500):
+        try:require_anonymous_denial(status)
+        except ValueError:pass
+        else:raise AssertionError("Anonymous denial weakened")
+    health={"ok":True,"environment":"staging","release_commit":STAGE_SOURCE,"staging_commit":STAGE_SOURCE,
+        "features":{"new_paid_checkout_configured":False},
+        "offline_pilot":{k:True for k in ("revisions","stacks","hand_terms","ante_terms","stages","guests","late_policy")},
+        "host_features":{"version":1,**{k:True for k in ("custom_tournament","coordination","advanced_tournament","invitations")}}}
+    verify_stage_health("api-health",STAGE_SOURCE,read=lambda _: (health,{}))
+    for changed in ({**health,"release_commit":OLD_STAGE},{**health,"environment":"production"},{**health,"features":{"new_paid_checkout_configured":True}}):
+        try:verify_stage_health("api-health",STAGE_SOURCE,read=lambda _: (changed,{}))
+        except ValueError:pass
+        else:raise AssertionError("Stale or unsafe health accepted")
+    print("PASS exact recovery scope, known rollback, bounded read-only retries, strict health and anonymous route guards")
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production","prepare-staging","prepare-production","await-staging","await-production"));parser.add_argument("--cli",type=Path);parser.add_argument("--install",action="store_true");a=parser.parse_args()
     if a.mode=="self-test":self_test();return
