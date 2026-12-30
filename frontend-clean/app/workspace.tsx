@@ -46,7 +46,30 @@ function ClubSwitcher({rooms,current,onChoose,onClose,onArchived}:{rooms:Event[]
  return <dialog id="club-switcher" ref={dialog} className="dialog club-switch-dialog" aria-labelledby="club-switch-title" onCancel={e=>{e.preventDefault();onClose()}}><header className="dialog-head"><div><h2 id="club-switch-title">Select club</h2><p className="muted">Your approved club memberships</p></div><button type="button" className="icon-btn" aria-label="Close club selector" onClick={onClose}>×</button></header><div className="dialog-body"><div className="rows">{rooms.map(r=><button type="button" className="row club-choice" key={r.id} aria-label={'Select club '+r.name} aria-pressed={r.id===current} onClick={()=>onChoose(r.id)}><span className="tile-icon"><Icon name="cards"/></span><span className="copy"><strong>{r.name}</strong><small>{r.role==='host'?'Host':r.role==='cohost'?'Co-host':'Player'}</small></span>{r.id===current?<span className="pill green">Current</span>:<Icon name="chevron"/>}</button>)}{!rooms.length&&<p className="empty">No active clubs are available.</p>}</div><button type="button" className="btn" onClick={onArchived}>Archived clubs</button><button type="button" className="btn" onClick={onClose}>Cancel</button></div></dialog>
 }
 function selectSection():Section{const s=decodeURIComponent(window.location.hash.slice(1));return sections.includes(s as Section)?s as Section:'Home'}
+/** Match the currently visible area when Safari chrome, orientation or the
+ * software keyboard changes. Keep normal pinch zoom under browser control. */
+function useDialogViewport(){
+ useEffect(()=>{
+  const root=document.documentElement,viewport=window.visualViewport;
+  const names=['top','right','bottom','left','width','height'] as const;
+  const clear=()=>names.forEach(name=>root.style.removeProperty('--pkr-clean-visible-'+name));
+  const update=()=>{
+   if(!viewport||Math.abs(viewport.scale-1)>0.01||viewport.width<=0||viewport.height<=0){clear();return}
+   const top=Math.max(0,viewport.offsetTop),left=Math.max(0,viewport.offsetLeft);
+   const values=[top,Math.max(0,root.clientWidth-left-viewport.width),Math.max(0,root.clientHeight-top-viewport.height),left,viewport.width,viewport.height];
+   names.forEach((name,i)=>root.style.setProperty('--pkr-clean-visible-'+name,values[i]+'px'));
+  };
+  // Safari may emit the window resize before its visual viewport settles.
+  // Update immediately and again on the next paint; never use stale offsets
+  // as a long-lived modal constraint after orientation/keyboard changes.
+  let frame=0;
+  const refresh=()=>{update();cancelAnimationFrame(frame);frame=requestAnimationFrame(update)};
+  refresh();viewport?.addEventListener('resize',refresh);viewport?.addEventListener('scroll',refresh);window.addEventListener('resize',refresh);
+  return()=>{cancelAnimationFrame(frame);viewport?.removeEventListener('resize',refresh);viewport?.removeEventListener('scroll',refresh);window.removeEventListener('resize',refresh);clear()};
+ },[]);
+}
 export default function Workspace(){
+ useDialogViewport();
  const [section,setSection]=useState<Section>('Home'),[theme,setTheme]=useState<'dark'|'light'>('dark'),[user,setUser]=useState<User|null>(null),[rooms,setRooms]=useState<Event[]>([]),[roomId,setRoomId]=useState(''),[data,setData]=useState<RoomData|null>(null),[detail,setDetail]=useState<Detail|null>(null),[state,setState]=useState<'loading'|'ready'|'signedout'|'error'>('loading'),[roomError,setRoomError]=useState(''),[retry,setRetry]=useState(0),[tab,setTab]=useState('Overview'),[search,setSearch]=useState(''),[inbox,setInbox]=useState(false),[clubOpen,setClubOpen]=useState(false),[experience,setExperience]=useState<ExperienceView|null>(null),[selectedGame,setSelectedGame]=useState<string|null>(null),[selectedGameTab,setSelectedGameTab]=useState('Overview'),[scheduler,setScheduler]=useState<'schedule'|'templates'|'series'|null>(null),[scheduleNotice,setScheduleNotice]=useState(''),[invitationGame,setInvitationGame]=useState(''),[profileId,setProfileId]=useState('');const content=useRef<HTMLElement>(null);
  useEffect(()=>{const sync=()=>{try{setSection(selectSection())}catch{setSection('Home')}};sync();window.addEventListener('hashchange',sync);const t=localStorage.getItem('pkr-clean-theme');if(t==='light')setTheme('light');return()=>window.removeEventListener('hashchange',sync)},[]);
  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('pkr-clean-theme',theme)},[theme]);
