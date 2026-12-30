@@ -71,7 +71,19 @@ html[data-pkr-personal-theme="light"] .pkr-payment-hub :is(select,input){color-s
 .hub-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--v5-line);padding-top:16px}
 .hub-footer p{font-size:12px;flex:1 1 240px}
 .hub-more{justify-self:start}
-dialog.pkr-payment-hub-dialog{position:fixed!important;inset:auto!important;top:50%!important;left:50%!important;transform:translate(-50%,-50%)!important;width:min(calc(100% - 28px),480px)!important;max-width:480px!important;max-height:85dvh!important;margin:0!important;padding:0!important;border:1px solid var(--v5-line)!important;border-radius:14px!important;background:var(--v5-panel)!important;color:var(--v5-ink)!important;overflow:auto!important}
+/* AppDialog already owns the full visual-viewport top-layer shell. A second
+   50% translation on that shell moves it off-screen on iPhone. Centre the
+   inner card instead; keep all actions inside the shared scroll boundary. */
+.pkr-dialog-root .pkr-native-dialog.pkr-payment-hub-dialog[open]{transform:none!important;opacity:1!important;pointer-events:auto!important;overflow-x:hidden!important}
+.pkr-dialog-root .pkr-native-dialog.pkr-payment-hub-dialog>.hub-dialog-inner{
+ box-sizing:border-box!important;flex:0 1 480px!important;width:100%!important;max-width:480px!important;
+ min-width:0!important;min-height:0!important;overflow:auto!important;
+ background:var(--v5-panel)!important;color:var(--v5-ink)!important;
+ border:1px solid var(--v5-line)!important;border-radius:14px!important;
+ grid-template-columns:minmax(0,1fr);align-content:start;overflow-wrap:anywhere;
+}
+.hub-dialog-inner .hub-actions>button{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:480px),(max-height:500px){.pkr-dialog-root .pkr-native-dialog.pkr-payment-hub-dialog>.hub-dialog-inner{padding:16px!important}}
 .hub-dialog-inner{padding:22px;display:grid;gap:14px;font:14px/1.5 var(--v5-font)}
 .hub-dialog-inner>strong{font:700 29px/1.15 var(--v5-font);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media(max-width:720px){
