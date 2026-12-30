@@ -1,5 +1,6 @@
 import type {SavedGame,SavedTransfer,PaymentState} from './records';
 import {isOpenPayment,isDuePayment,paymentBucket} from './payment-state.ts';
+import {validPaymentFilter,paymentSectionIncludes} from './payment-filters.ts';
 export type PaymentSection='outstanding'|'confirmations'|'history'|'reconciliation';
 export type Filters={status:PaymentState|'all';direction:'all'|'pay'|'receive';search:string;from:string;to:string;playerId:string};
 export type Row={game:SavedGame;transfer:SavedTransfer};
@@ -19,8 +20,9 @@ export function nativePaymentRows<T extends Row>(rows:T[],id:string,scope:'mine'
  if(!validDates(f.from,f.to)||scope==='mine'&&(!id||section==='reconciliation'))return [];
  return rows.filter(({game:g,transfer:t})=>{
   if(scope==='mine'&&t.from!==id&&t.to!==id)return false;
-  if(section==='outstanding'&&!isDuePayment(t.status)||section==='confirmations'&&paymentBucket(t.status)!=='confirmation')return false;
-  if(f.status!=='all'&&t.status!==f.status)return false;
+  if(!paymentSectionIncludes(section,t.status))return false;
+  const status=validPaymentFilter(section,f.status);
+  if(status!=='all'&&t.status!==status)return false;
   if(scope==='mine'&&section==='outstanding'&&(f.direction==='pay'&&t.from!==id||f.direction==='receive'&&t.to!==id))return false;
   if(section==='reconciliation'&&f.playerId&&t.from!==f.playerId&&t.to!==f.playerId)return false;
   const name=scope==='club'?t.from_name+' '+t.to_name:t.from===id?t.to_name:t.from_name;

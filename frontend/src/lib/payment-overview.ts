@@ -1,6 +1,7 @@
 import type {Transfer} from '@/lib/api';
 import type {RoomTransferRecord} from '@/lib/room-payment-schedule';
 import {isOpenPayment,isDuePayment,paymentBucket} from './payment-state';
+import {validPaymentFilter,paymentSectionIncludes} from './payment-filters';
 
 export type PaymentScope='mine'|'club';
 export type PaymentFilter='all'|'outstanding'|'paid';
@@ -121,9 +122,9 @@ export function paymentWorkspaceView(params:{get:(name:string)=>string|null},can
 }
 export function workspacePaymentRows(records:RoomTransferRecord[],memberId:string,view:PaymentWorkspaceView,query:PaymentOverviewQuery){
  return filterPaymentOverview(records,view.scope,memberId,{...query,group:'all',status:'all'}).filter(({transfer:t})=>{
-  if(view.section==='outstanding'&&!isDuePayment(t.status)&&!(view.allOpen&&paymentBucket(t.status)==='confirmation'))return false;
-  if(view.section==='confirmations'&&paymentBucket(t.status)!=='confirmation')return false;
-  if(view.status!=='all'&&t.status!==view.status)return false;
+  if(!paymentSectionIncludes(view.section,t.status,false,view.allOpen))return false;
+  const status=validPaymentFilter(view.section,view.status);
+  if(status!=='all'&&t.status!==status)return false;
   if(view.direction==='pay'&&t.from!==memberId||view.direction==='receive'&&t.to!==memberId)return false;
   return !view.playerId||t.from===view.playerId||t.to===view.playerId;
  });

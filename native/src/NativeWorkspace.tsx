@@ -13,6 +13,7 @@ import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettleme
 import {verifyPaymentHistory,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 import {paymentStateLabel} from './payment-state';
 import {paymentReview} from './payment-review';
+import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
 import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 import type {Room,RoomMember} from './api';
 import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid,savedResultCoverage} from './records';
@@ -301,13 +302,13 @@ const paymentSections:readonly {id:PaymentSection;label:string}[]=[{id:'outstand
 const paymentHeading=(section:PaymentSection)=>section==='outstanding'?'Outstanding payments':section==='confirmations'?'Awaiting confirmation':section==='history'?'Payment history':'Club settlement records';
 function NativePaymentFilters({section,scope,filters,onChange,disabled}:{section:PaymentSection;scope:'mine'|'club';filters:Filters;onChange:(f:Filters)=>void;disabled:boolean}){
  const {s,palette}=useThemeStyles(styles),[expanded,setExpanded]=useState(false);
- const statusOptions:Filters['status'][]=section==='outstanding'?['all','owed','not_received']:['all','paid','owed','payer_claimed','not_received','legacy'];
+ const statusOptions:Filters['status'][]=paymentFilterOptions(section);
  return <View style={s.paymentFilters}>
   <TextInput accessibilityLabel="Search payment player" editable={!disabled} value={filters.search} onChangeText={search=>onChange({...filters,search})} placeholder="Search player" placeholderTextColor={palette.muted} style={s.v5Search}/>
   <Action label={expanded?'Hide filters':'Filters & game dates'} disabled={disabled} secondary onPress={()=>setExpanded(v=>!v)}/>
   {expanded&&<>
    {scope==='mine'&&section==='outstanding'&&<><Small>Direction</Small><View style={s.wrap}>{(['all','pay','receive'] as const).map(direction=><Pressable key={direction} disabled={disabled} accessibilityRole="button" accessibilityState={{selected:filters.direction===direction,disabled}} style={[s.v5Segment,filters.direction===direction&&s.v5SegmentSelected]} onPress={()=>onChange({...filters,direction})}><Text style={s.v5TabText}>{direction==='all'?'All':direction==='pay'?'To pay':'To receive'}</Text></Pressable>)}</View></>}
-   {section!=='confirmations'&&<><Small>Status</Small><View style={s.wrap}>{statusOptions.map(status=><Pressable key={status} disabled={disabled} accessibilityRole="button" accessibilityState={{selected:filters.status===status,disabled}} style={[s.v5Segment,filters.status===status&&s.v5SegmentSelected]} onPress={()=>onChange({...filters,status})}><Text style={s.v5TabText}>{status==='all'?'All records':paymentStatus(status)}</Text></Pressable>)}</View></>}
+   {section!=='confirmations'&&<><Small>Status</Small><View style={s.wrap}>{statusOptions.map(status=><Pressable key={status} disabled={disabled} accessibilityRole="button" accessibilityState={{selected:validPaymentFilter(section,filters.status)===status,disabled}} style={[s.v5Segment,filters.status===status&&s.v5SegmentSelected]} onPress={()=>onChange({...filters,status})}><Text style={s.v5TabText}>{status==='all'?'All records':paymentStatus(status)}</Text></Pressable>)}</View></>}
    <Small>Game dates (YYYY-MM-DD)</Small>
    <TextInput accessibilityLabel="Game date from" editable={!disabled} value={filters.from} onChangeText={from=>onChange({...filters,from})} placeholder="From · YYYY-MM-DD" placeholderTextColor={palette.muted} style={s.v5Search}/>
    <TextInput accessibilityLabel="Game date to" editable={!disabled} value={filters.to} onChangeText={to=>onChange({...filters,to})} placeholder="To · YYYY-MM-DD" placeholderTextColor={palette.muted} style={s.v5Search}/>

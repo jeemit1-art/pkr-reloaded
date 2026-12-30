@@ -9,6 +9,7 @@ import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/
 import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import {validCorrectionReason} from '@/lib/payment-history-contract';
 import {paymentReview} from '@/lib/payment-review';
+import {paymentFilterOptions} from '@/lib/payment-filters';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
 import {buildPrivatePayment,normaliseWhatsappPhone,whatsappUrl,isShareablePayment} from '@/lib/whatsapp-sharing';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad,type RoomTransferRecord} from '@/lib/room-payment-schedule';
@@ -106,7 +107,7 @@ export default function GameNightPayments(){
  const balances=paymentParticipantBalances(records);
  const pageRows=visible.slice(0,visibleLimit);
  const amount=(rows:RoomTransferRecord[])=>!ready||partial?'—':fmt(totalTransferCents(rows));
- const statusOptions:PaymentStatusFilter[]=section==='outstanding'?['all','owed','not_received']:section==='confirmations'?['payer_claimed']:['all','paid','owed','payer_claimed','not_received','legacy'];
+ const statusOptions:PaymentStatusFilter[]=paymentFilterOptions(section);
  const hasFilters=view.allOpen||!!query.search||!!query.from||!!query.to||view.direction!=='all'||!!view.playerId||section==='history'&&view.status!=='paid'||section==='outstanding'&&view.status!=='all'||section==='reconciliation'&&view.status!=='all';
  const invalidRange=!!query.from&&!!query.to&&query.from>query.to;
  const clear={paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentSearch:null,paymentFrom:null,paymentTo:null,paymentOpen:null};
@@ -128,7 +129,7 @@ export default function GameNightPayments(){
   setLegacyAnchor(false);
  }
  function goSection(next:PaymentSection,status?:PaymentStatusFilter,direction?:'pay'|'receive',summary=false){
-  updateQuery({...(summary?clear:{paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentOpen:null}),paymentSection:next,
+  updateQuery({...clear,paymentSection:next,
    ...(next==='reconciliation'?{paymentsScope:'club'}:{}),paymentStatus:status||null,paymentGroup:direction||null},true);
  }
  function switchScope(next:'mine'|'club'){updateQuery({...clear,paymentsScope:next,paymentSection:'outstanding'},true);}

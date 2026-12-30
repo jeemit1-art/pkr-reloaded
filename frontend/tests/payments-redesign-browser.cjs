@@ -1,12 +1,13 @@
 'use strict';
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const evidenceDir='artifacts/payment-dialog-viewport';fs.mkdirSync(evidenceDir,{recursive:true});
 const {chromium,webkit}=require('playwright');
 const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scripts/launch-fixture.cjs');
-async function checkPaymentDialog(page){
+async function checkPaymentDialog(page,evidenceName){
  const dialog=page.getByRole('dialog');await dialog.waitFor();const reason=dialog.getByLabel('Correction reason',{exact:true});if(await reason.count()){assert(await dialog.getByRole('button',{name:'Confirm update',exact:true}).isDisabled());await reason.fill('Reviewed fixture evidence');}
  const initial=page.viewportSize();
  try{
-  for(const viewport of [initial,{width:320,height:568},{width:844,height:390},{width:390,height:350}]){
+  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:390,height:350}]){
    await page.setViewportSize(viewport);
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    const geometry=await dialog.locator('.hub-dialog-inner').evaluate(el=>{
@@ -15,6 +16,7 @@ async function checkPaymentDialog(page){
    });
    assert(geometry.width>0&&geometry.height>0&&geometry.left>=geometry.viewLeft-2&&geometry.top>=geometry.viewTop-2&&geometry.right<=geometry.viewRight+2&&geometry.bottom<=geometry.viewBottom+2,'Payment confirmation outside visual viewport: '+JSON.stringify(geometry));
    for(const name of ['Confirm update','Cancel'])await dialog.getByRole('button',{name,exact:true}).click({trial:true});
+   if(evidenceName)await page.screenshot({path:evidenceDir+'/'+evidenceName+'-'+viewport.width+'x'+viewport.height+'.png'});
   }
  }finally{await page.setViewportSize(initial)}
 }
@@ -55,7 +57,7 @@ async function checkPaymentDialog(page){
   await section('History').click();await row('paid').waitFor();assert.equal(await row('foreign').count(),0);
   await page.getByRole('button',{name:'View ledger →',exact:true}).click();await row('out').waitFor();assert.equal(await row('foreign').count(),0);
   if(role!=='member'){
-   await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await checkPaymentDialog(page);await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
+   await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('History').click();await page.locator('.hub-filters').getByLabel('Status',{exact:true}).selectOption('all');await row('foreign').waitFor();await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await checkPaymentDialog(page,engine.name()+'-'+role+'-history-record-paid');await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
    await row('foreign').waitFor();
    // Select an exact status via native history on both supported runtime
    // implementations. The visible ledger must update without a reload.
