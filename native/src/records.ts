@@ -3,7 +3,7 @@
 export type SavedGame={
  id:string;event_id:string;scheduled_at:number;location:string|null;seats:number;
  status:string;results_token:string|null;historical_import?:boolean;player_count?:number;
- payment_history?:'unverified';format?:string;
+ payment_history?:'unverified';format?:string;reporting_unused_player_ids?:string[];
 };
 export type SavedPlayer={
  game_id:string;user_id:string;display_name:string;seat_number:number|null;
@@ -56,17 +56,19 @@ export function savedResultCoverage(games:SavedGame[],leaders:Leader[],roomId:st
  try{
   const settled=verifyGames(games,roomId).filter(g=>g.status==='settled');
   if(!Array.isArray(leaders)||settled.some(g=>!isCents(g.player_count)||g.player_count! < 0))return null;
+  const excluded=new Map<string,Set<string>>(),expected=new Map<string,number>();
+  for(const g of settled){const ids=g.reporting_unused_player_ids===undefined?[]:g.reporting_unused_player_ids;if(!Array.isArray(ids)||ids.some(x=>!validId(x))||new Set(ids).size!==ids.length||(ids.length>0&&ids.length>=g.player_count!))return null;excluded.set(g.id,new Set(ids));expected.set(g.id,g.player_count!-ids.length)}
   const counts=new Map(settled.map(g=>[g.id,0])),seen=new Set<string>(),owners=new Set<string>();
   for(const l of leaders){
    if(!l||!validId(l.user_id)||owners.has(l.user_id)||l.identity_review_required||!Array.isArray(l.source_game_players)||!isCents(l.games_played)||l.games_played!==l.source_game_players.length||!isCents(l.total_net)||!isCents(l.games_won)||l.games_won<0||l.games_won>l.games_played)return null;
    owners.add(l.user_id);const ownerGames=new Set<string>();
    for(const r of l.source_game_players){
-    if(!r||!validId(r.game_id)||!validId(r.user_id)||!counts.has(r.game_id)||ownerGames.has(r.game_id))return null;
+    if(!r||!validId(r.game_id)||!validId(r.user_id)||!counts.has(r.game_id)||ownerGames.has(r.game_id)||excluded.get(r.game_id)?.has(r.user_id))return null;
     const k=JSON.stringify([r.game_id,r.user_id]);if(seen.has(k))return null;seen.add(k);ownerGames.add(r.game_id);counts.set(r.game_id,counts.get(r.game_id)!+1);
    }
   }
-  if(settled.some(g=>counts.get(g.id)! > g.player_count!))return null;
-  return settled.filter(g=>g.player_count===0||counts.get(g.id)! < g.player_count!);
+  if(settled.some(g=>counts.get(g.id)! > expected.get(g.id)!))return null;
+  return settled.filter(g=>expected.get(g.id)===0||counts.get(g.id)! < expected.get(g.id)!);
  }catch{return null}
 }
 function linkedSavedGames(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string){

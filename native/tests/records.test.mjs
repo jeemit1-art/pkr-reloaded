@@ -143,3 +143,13 @@ test('recorded result coverage distinguishes incomplete historical rosters and a
  assert.equal(savedResultCoverage([game('unknown')],[],'club'),null);
  assert.equal(savedResultCoverage(games,[{...a,source_game_players:[{game_id:'foreign',user_id:'member'},{game_id:'recent',user_id:'member'}]}],'club'),null);
 });
+
+test('verified unused roster IDs do not suppress genuinely missing results or overlap settled references',()=>{
+ const a={user_id:'member',display_name:'Player',games_played:1,games_won:1,total_net:2000,source_game_players:[{game_id:'old',user_id:'member'}]};
+ const b={...a,user_id:'other',total_net:-2000,games_won:0,source_game_players:[{game_id:'old',user_id:'other'}]};
+ const old=game('old','club',{player_count:3,reporting_unused_player_ids:['unused']});
+ assert.deepEqual(savedResultCoverage([old],[a,b],'club'),[]);
+ assert.deepEqual(savedResultCoverage([old],[a],'club').map(g=>g.id),['old']);
+ for(const ids of [['member'],['unused','unused'],[''],['a','b','c'],null,'unused'])assert.equal(savedResultCoverage([{...old,reporting_unused_player_ids:ids}],[a,b],'club'),null);
+ assert.deepEqual(savedResultCoverage([{...old,reporting_unused_player_ids:undefined}],[a,b],'club').map(g=>g.id),['old']);
+});
