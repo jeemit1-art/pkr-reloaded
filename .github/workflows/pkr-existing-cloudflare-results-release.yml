@@ -1,4 +1,5 @@
 name: PKR protected existing Cloudflare application update
+# Reuse verified Results and Power Play icon packages; no application rebuild or migration.
 on:
   pull_request:
     branches: [release/pkr-store-beta-preflight-20261211, main]
