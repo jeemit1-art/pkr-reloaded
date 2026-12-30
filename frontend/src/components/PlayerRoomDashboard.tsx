@@ -139,7 +139,7 @@ export default function PlayerRoomDashboard({
   const legacyPayments=mine.filter(item=>item.transfer.status==='legacy').length;
   const paymentsIncomplete=!!ledger?.unavailable.length||legacyPayments>0;
   const receiptsToConfirm=confirmations.filter(item=>item.transfer.to===memberId).length;
-  const outstandingAmount=(cents:number)=>paymentsIncomplete?(cents>0?'≥ '+fmt(cents):'—'):fmt(cents);
+  const outstandingAmount=(cents:number)=>paymentsIncomplete?'—':fmt(cents);
   const ownResult=memberId?leaders.find(item=>item.user_id===memberId):undefined;
   const roomUrl='/events/'+encodeURIComponent(room.id);
   const goTab=(tab:string)=>router.push(roomUrl+'?tab='+tab);
@@ -199,7 +199,7 @@ export default function PlayerRoomDashboard({
           {paymentsIncomplete&&<p className="gn-player-warning" role="status">
             {!!ledger.unavailable.length&&'Some older game payments could not be checked. '}
             {legacyPayments>0&&legacyPayments+' historical '+(legacyPayments===1?'payment record needs':'payment records need')+' host review. '}
-            Totals may be incomplete.
+            Totals are withheld until historical payment evidence is verified.
           </p>}
           <div className="gn-player-balances">
             <button type="button" className="pkr-record-action" aria-label="View underlying records: To pay" onClick={()=>goPaymentGroup('pay')}><span>To pay</span><strong className={owedCents>0?'gn-player-loss':'gn-player-neutral'}>{outstandingAmount(owedCents)}</strong></button>

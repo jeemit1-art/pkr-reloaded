@@ -112,8 +112,8 @@ export default function InsightsPage(){
  const totalPending=outstanding.reduce((sum,row)=>sum+row.transfer.amount,0);
  const unresolvedForPeriod=unavailableGames.filter(game=>period==='all'||
    game.scheduled_at>=Math.floor(Date.now()/1000)-90*86400);
- const amountsIncomplete=unresolvedForPeriod.length>0;
- const pendingTotalText=amountsIncomplete?(outstanding.length?'≥ '+fmt(totalPending):'—'):fmt(totalPending);
+ const amountsIncomplete=unresolvedForPeriod.length>0||filteredTransfers.some(r=>r.transfer.status==='legacy');
+ const pendingTotalText=amountsIncomplete?'—':fmt(totalPending);
  const peopleOwing=new Set(outstanding.map(t=>t.transfer.from)).size;
  const peopleReceiving=new Set(outstanding.map(t=>t.transfer.to)).size;
  const selectionKey=(row:SettlementRow)=>row.game.id+':'+row.transfer.id;
