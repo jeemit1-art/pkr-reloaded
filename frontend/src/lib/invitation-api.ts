@@ -15,6 +15,7 @@ export type GuestGameData={game:GuestGame;planning?:{deadline_at:number|null;dea
 export type Inbox={items:{id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;scheduled_at:number|null;status:string;expires_at:number;revoked_at:number|null;link_state?:string}[]};
 export const scopeText=(scope:InviteScope)=>scope==='club'?'Club membership':scope==='game'?'One game only':'Club and game';
 export const inviteDate=(value:number|null|undefined)=>value?new Date(value*1000).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'}):'';
+export const absoluteInviteDate=(value:number|null|undefined)=>typeof value==='number'&&Number.isSafeInteger(value)?new Date(value*1000).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:'Australia/Brisbane',timeZoneName:'short'}):'Not recorded';
 export const displayMoney=(value:number|null|undefined)=>typeof value==='number'?new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(value/100):'Not recorded';
 
 import {getToken,renewApprovedDevice,saveToken,rememberApprovedDevice,clearToken,hasApprovedDeviceCredential} from './api';
