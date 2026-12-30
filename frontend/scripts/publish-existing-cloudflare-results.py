@@ -29,6 +29,7 @@ r=p.load("production_backup",ROOT/"worker/scripts/deploy-settlement-v2-productio
 FILES={"frontend/scripts/publish-existing-cloudflare-results.py",".github/workflows/pkr-existing-cloudflare-results-release.yml"}
 WORKFLOW=".github/workflows/pkr-existing-cloudflare-results-release.yml"
 STAGE_SOURCE="1afb87a831e5b15c5eda1f2b95dd78db5aea4def"
+FAILED_STAGE_REQUEST="32f4367327727811d4c48243258846b1ef470767"
 PROD_SOURCE="01f4b25bf007c8dbb7a67adc00a866f9c3a9c124"
 STAGE_TREE="ba5f9adcbc0448038ae00a545a1374d45332999f"
 PROD_TREE="46950e806e467f6fe15aed19ef15c299bf8f6003"
@@ -65,7 +66,7 @@ def mode_values(mode):
     return ((STAGE_SOURCE,STAGE_TREE,OLD_STAGE,pub.REF) if mode=="staging" else (PROD_SOURCE,PROD_TREE,OLD_PROD,"refs/heads/main"))
 def guard_scope(mode,paths,worker_paths,parent,tree):
     source,expected_tree,_,_=mode_values(mode)
-    require(parent==source and tree==expected_tree,"Reviewed source or parent moved")
+    require((parent==source or (mode=="staging" and parent==FAILED_STAGE_REQUEST)) and tree==expected_tree,"Reviewed source or parent moved")
     require(set(paths)==FILES,"Release-control-only merge required")
     require(set(worker_paths)==RUNTIME_DIFF,"Unexpected Worker, migration, dependency or config change")
 def context(mode,env):
@@ -77,12 +78,15 @@ def context(mode,env):
             and pub.SHA.fullmatch(sha or "") and pub.git("rev-parse","HEAD")==sha
             and not pub.git("status","--porcelain","--untracked-files=no"),"Protected exact request required")
     event=pub.read_request_json(env["GITHUB_EVENT_PATH"])
-    require(event.get("before")==source and event.get("after")==sha and event.get("ref")==ref
+    parent=pub.git("rev-parse","HEAD^")
+    require(event.get("before")==parent and event.get("after")==sha and event.get("ref")==ref
             and all(event.get(k) is False for k in ("forced","created","deleted"))
             and (event.get("repository") or {}).get("id")==pub.REPO_ID,"Stale request")
     guard_scope(mode,pub.git("diff","--name-only",source,sha).splitlines(),
                 pub.git("diff","--name-only",old,source,"--","worker/src","worker/migrations","worker/package.json","worker/package-lock.json","worker/wrangler.toml","worker/wrangler.staging.toml").splitlines(),
-                pub.git("rev-parse","HEAD^"),pub.git("rev-parse",source+"^{tree}"))
+                parent,pub.git("rev-parse",source+"^{tree}"))
+    if parent!=source:
+        require(set(pub.git("diff","--name-only",source,parent).splitlines())==FILES,"Retry must preserve the exact reviewed application")
     require(env.get("PKR_MIGRATION_ENABLED")=="0" if mode=="production" else env.get("PKR_STAGE_ENABLED")=="1","Existing release switch does not permit this operation")
     return sha
 def current(mode,head,token):
@@ -253,22 +257,32 @@ def publish(mode,head,token,project,output,cli,evidence):
             require(routes()==routing and api_signature(settings(api))==api_signature(before),"Routing or API bindings changed")
             versions(baseline)
             if mode=="production":require(bookmark(mode)==checkpoint,"Live data changed before publication")
-            evidence["state"]="api_publish_requested";save()
-            checked("api_publish",m.cli_command,args,worker,True)
-            new_api=active(api);require(new_api!=baseline[api] and api_signature(settings(api))==wanted,"Published API binding or version mismatch")
-            evidence.update(state="api_published",publishedApi=new_api);save()
-            checked("api_health",verify_api,mode,source)
-            versions({**baseline,api:new_api});require(routes()==routing,"Routing changed after API release")
-            current(mode,head,token)
-            evidence["state"]="frontend_publish_requested";save()
-            checked("frontend_publish",m.cli_command,[str(cli),"deploy","--prebuilt","--no-provision","--message","PKR code-only "+source,"--tag",source],project,True)
-            new_front=active(front);require(new_front!=baseline[front],"Frontend not updated")
-            evidence.update(state="frontend_published",publishedFrontend=new_front);save()
-            checked("public_frontend",verify_front,mode,source,old,output)
-            checked("final_api_health",verify_api,mode,source)
-            versions({**baseline,api:new_api,front:new_front})
-            require(routes()==routing and api_signature(settings(api))==wanted,"Routing or bindings changed")
-            frontend_binding(front)
+            published={}
+            try:
+                evidence["state"]="api_publish_requested";save()
+                checked("api_publish",m.cli_command,args,worker,True)
+                new_api=active(api);require(new_api!=baseline[api],"API not updated")
+                published[api]=new_api
+                evidence.update(state="api_published",publishedApi=new_api);save()
+                require(api_signature(settings(api))==wanted,"Published API binding mismatch")
+                checked("api_health",verify_api,mode,source)
+                versions({**baseline,api:new_api});require(routes()==routing,"Routing changed after API release")
+                current(mode,head,token)
+                evidence["state"]="frontend_publish_requested";save()
+                checked("frontend_publish",m.cli_command,[str(cli),"deploy","--prebuilt","--no-provision","--message","PKR code-only "+source,"--tag",source],project,True)
+                new_front=active(front);require(new_front!=baseline[front],"Frontend not updated")
+                published[front]=new_front
+                evidence.update(state="frontend_published",publishedFrontend=new_front);save()
+                checked("public_frontend",verify_front,mode,source,old,output)
+                checked("final_api_health",verify_api,mode,source)
+                versions({**baseline,api:new_api,front:new_front})
+                require(routes()==routing and api_signature(settings(api))==wanted,"Routing or bindings changed")
+                frontend_binding(front)
+            except Exception:
+                if published:
+                    evidence["state"]="code_rollback_requested";save()
+                    checked("code_rollback",rollback_pair,mode,baseline,published,routing,old,evidence)
+                raise
             if mode=="production":
                 after=checked("final_private_restore",private_snapshot,folder)
                 require(after==original,"Live record or schema comparison changed; inspect concurrent activity. Do not restore data.")
@@ -281,10 +295,77 @@ def publish(mode,head,token,project,output,cli,evidence):
             save()
             print("PASS exact existing "+mode+" application pair; no migration, DNS or billing operation. Signed-in acceptance remains.",flush=True)
         finally:cfg.unlink(missing_ok=True)
+def prepare_tools(mode,install=False):
+    # Same credential-free preparation on PR checks and the deploy runner.
+    # Match the existing audited Cloudflare tools' exact directory contract.
+    require(mode in NAMES and not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY","VERCEL_TOKEN","STRIPE_SECRET_KEY","JWT_SECRET","GOOGLE_CLIENT_SECRET")),"Credential-free dependency preparation required")
+    runner=Path(os.environ["RUNNER_TEMP"])
+    prefix="pkr-cloudflare-candidate.production-candidate.tools." if mode=="production" else "pkr-cloudflare-candidate.branded-tools."
+    with tempfile.TemporaryDirectory(prefix=prefix,dir=runner) as tmp:
+        work=Path(tmp)
+        archive=subprocess.Popen(["git","archive","HEAD"],cwd=ROOT,stdout=subprocess.PIPE)
+        try:
+            subprocess.run(["tar","-x","-C",str(work)],stdin=archive.stdout,check=True,timeout=60)
+        finally:
+            archive.stdout.close()
+            require(archive.wait(timeout=60)==0,"Exact archive failed")
+        env=dict(os.environ)
+        env.pop("VERCEL_ENV",None)
+        env.pop("VERCEL_GIT_COMMIT_SHA",None)
+        for key in ("PKR_BRANDED_STAGE_BUILD","PKR_PRODUCTION_CANDIDATE","PKR_PRODUCTION_REHEARSAL","NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE","NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW"):
+            env.pop(key,None)
+        env.update(CI="true",PKR_CLOUDFLARE_BUILD="1",NEXT_PUBLIC_PKR_ENV=mode,
+                   NEXT_PUBLIC_API_URL="https://api-staging.mypkr.app" if mode=="staging" else p.p.API)
+        if mode=="staging":env["PKR_BRANDED_STAGE_BUILD"]="1"
+        else:env.update(PKR_PRODUCTION_CANDIDATE="1",NEXT_PUBLIC_PKR_PRODUCTION_WORKSPACE="1",NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW="1")
+        front=work/"frontend"
+        def run(*args):
+            subprocess.run(args,cwd=front,env=env,check=True,timeout=300)
+        run("node","scripts/patch-cloudflare-dependencies.cjs")
+        (front/"package-lock.json").unlink()
+        run("python3","scripts/restore-cloudflare-reviewed-lock.py")
+        run("node","scripts/patch-cloudflare-dependencies.cjs","verify")
+        if install:
+            run("npm","ci","--no-audit","--no-fund")
+            run("node","-e",'if(require("./node_modules/cf/package.json").version!=="1.4.0")throw Error("Unreviewed CLI")')
+            # Keep the reviewed installed toolchain, not a second app build.
+            # The prefix remains valid, the tool destination is fixed for the deploy step.
+            target=runner/"pkr-cloudflare-candidate.code-only-tools"
+            require(not target.exists(),"Unexpected previous toolchain")
+            import shutil
+            shutil.move(str(front),str(target))
+            worker=ROOT/"worker"
+            subprocess.run(["npm","ci","--no-audit","--no-fund"],cwd=worker,env=env,check=True,timeout=300)
+            # Worker typecheck and app regressions already passed exact-source CI.
+    print("PASS exact "+mode+" dependency preparation"+(" and pinned CLI installation" if install else ""),flush=True)
+
+def rollback_pair(mode,baseline,published,routing,old,evidence):
+    # Only revert code versions that this job actually observed after its own
+    # publication. Never use force, reset data, or override a newer deploy.
+    api,front=NAMES[mode]
+    require(routes()==routing,"Routing changed; do not automate rollback")
+    for name in baseline:
+        require(active(name)==published.get(name,baseline[name]),"Concurrent deployment; inspect manually")
+    for name in (front,api):
+        if name not in published:continue
+        require(active(name)==published[name],"Deployment changed before rollback")
+        prior=baseline[name]["versionId"]
+        m.cloud("POST",m.SCRIPTS+"/"+name+"/deployments",{"strategy":"percentage","versions":[{"version_id":prior,"percentage":100}],"annotations":{"workers/message":"PKR automatic code rollback after failed health verification"}})
+        require(active(name)["versionId"]==prior,"Prior code version was not restored")
+    require(routes()==routing,"Unexpected routing change")
+    verify_front(mode,old)
+    if mode=="staging":f.verify_capabilities(old)
+    else:
+        h=p.public(p.p.API,"/health");p.health.verify_production(h,old);p.health.verify_host_features(h)
+    evidence["state"]="code_rollback_verified"
+    evidence["dataRestored"]=False
+    m.save(Path(os.environ["RUNNER_TEMP"])/"pkr-code-only-evidence.json",evidence)
+
 def self_test():
     for mode in NAMES:
         source,tree,_,_=mode_values(mode)
         guard_scope(mode,FILES,RUNTIME_DIFF,source,tree)
+        if mode=="staging":guard_scope(mode,FILES,RUNTIME_DIFF,FAILED_STAGE_REQUEST,tree)
         for bad in ({"worker/migrations/forbidden.sql"},set(RUNTIME_DIFF)|{"worker/wrangler.toml"}):
             try:guard_scope(mode,FILES,bad,source,tree)
             except Exception:pass
@@ -295,8 +376,9 @@ def self_test():
     require(DB["staging"]!=DB["production"] and KV["staging"]!=KV["production"],"Unsafe data isolation")
     print("PASS code-only scope, exact source and staging isolation guards")
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production"));parser.add_argument("--cli",type=Path);a=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("self-test","staging","production","prepare-staging","prepare-production"));parser.add_argument("--cli",type=Path);parser.add_argument("--install",action="store_true");a=parser.parse_args()
     if a.mode=="self-test":self_test();return
+    if a.mode.startswith("prepare-"):prepare_tools(a.mode.removeprefix("prepare-"),a.install);return
     head=checked("context",context,a.mode,os.environ)
     token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
     require(bool(token) and bool(os.environ.get("CLOUDFLARE_API_TOKEN")),"Protected environment credentials missing")
@@ -307,4 +389,4 @@ def main():
 if __name__=="__main__":
     try:main()
     except Exception:
-        raise SystemExit("Protected code-only release stopped. Inspect non-secret checkpoint and actual provider state before retry; no automatic database restore.") from None
+        raise SystemExit("Protected code-only release stopped. Inspect retained checkpoint and provider state; known failed code versions are rolled back when safe. No automatic database restore.") from None
