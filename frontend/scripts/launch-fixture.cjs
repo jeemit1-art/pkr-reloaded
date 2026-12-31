@@ -58,7 +58,7 @@ function createFixture(){
   // All requests are intercepted: never fetch live notification records.
   if(p==='/invitations/v1/capabilities')return {enabled:state.invitationsEnabled};
   if(state.invitationsEnabled){
-   if(p==='/invitations/v1/my-games')return {games:[]};
+   if(p==='/invitations/v1/my-games')return {viewer_id:user.id,games:[]};
    if(p==='/invitations/v1/my-invitations')return {items:[]};
    if(p==='/invitations/v1/clubs/'+room.id){
     if(state.role!=='host')throw Error('Forbidden invitation manager fixture');

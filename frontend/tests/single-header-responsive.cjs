@@ -33,7 +33,7 @@ const fixtures=(u,method,withRecords=false)=>{
  if(method!=='GET')return {error:'Unexpected synthetic API mutation: '+method+' '+p};
  // Real public capability contract, followed by the two authenticated empty lists.
  if(p==='/invitations/v1/capabilities')return {enabled:true};
- if(p==='/invitations/v1/my-games')return {games:[]};
+ if(p==='/invitations/v1/my-games')return {viewer_id:user.id,games:[]};
  if(p==='/invitations/v1/my-invitations')return {items:[]};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
