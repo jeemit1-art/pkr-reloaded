@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {useParams,useRouter} from 'next/navigation';
-import {api,saveToken,rememberApprovedDevice} from '@/lib/api';
+import {api,getToken,hasApprovedDeviceCredential,clearToken,rememberApprovedDevice} from '@/lib/api';
+import {finishPhoneInvitation} from '@/lib/invitation-api';
 import {playPkrSound} from '@/lib/sounds';
 import {PkrEntryBrand} from '@/components/SavedRoleSurface';
 
@@ -19,6 +20,7 @@ export default function PhoneInvite(){
  const [error,setError]=useState('');
  const [needsHelp,setNeedsHelp]=useState(false);
  const checkingRef=useRef(false),completedRef=useRef(false);
+ const existingAccount=()=>!!getToken()||hasApprovedDeviceCredential();
 
  useEffect(()=>{
    api.phoneInvites.preview(token).then(setData).catch(e=>setError(e.message||'Invitation expired or unavailable.'));
@@ -28,6 +30,7 @@ export default function PhoneInvite(){
  async function ask(){
    setBusy(true);setError('');
    try{
+     if(existingAccount())throw Error('An existing PKR account is saved. Recover or use that account first.');
      const result=await api.phoneInvites.requestApproval(token,name);
      try{localStorage.setItem('pkr:join-claim:'+token,result.claim);}catch{}
      setClaim(result.claim);
@@ -38,13 +41,15 @@ export default function PhoneInvite(){
 
  async function check(silent=false){
    if(!claim||checkingRef.current||completedRef.current)return;
+   if(existingAccount()){setNeedsHelp(true);setError('A saved account or device credential is present. This invitation will not replace it.');return;}
    checkingRef.current=true;
    if(!silent){setChecking(true);setError('');}
    try{
      const result=await api.phoneInvites.completeApproval(claim,token);
      if(result.ok&&result.token){
+       await finishPhoneInvitation(result.token,result.account_id);
+       try{const rooms=await api.events.list();if(!rooms.some(r=>r.id===result.event_id&&['host','cohost','member'].includes(r.role||'')))throw Error('Restored club membership could not be verified.');}catch(e){if(getToken()===result.token)clearToken();throw e;}
        completedRef.current=true;
-       saveToken(result.token);
        // A successful membership claim is also a verified account login.
        // Remember this approved browser so returning players need not be re-approved.
        void rememberApprovedDevice().catch(()=>{});
@@ -61,7 +66,7 @@ export default function PhoneInvite(){
      const reason=e?.message||'Could not complete joining. Retry Check approval now, or contact the host.';
      // A declined, expired or consumed claim cannot be fixed by endlessly
      // polling. Offer the returning-member recovery guide instead.
-     if(/declin|no longer valid|expired|already redeemed|revoked|replaced/i.test(reason)){
+     if(/declin|no longer valid|expired|already redeemed|revoked|replaced|approved account cannot be verified|fresh recovery invitation/i.test(reason)){
        completedRef.current=true;
        try{localStorage.removeItem('pkr:join-claim:'+token);}catch{}
        setNeedsHelp(true);

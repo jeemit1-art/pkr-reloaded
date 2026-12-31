@@ -249,7 +249,7 @@ export const api = {
   },
   phoneInvites: {
     requestApproval:(token:string,display_name:string)=>pub<{claim:string;status:string}>(`/phone-invites/${encodeURIComponent(token)}/request-approval`,{method:'POST',body:JSON.stringify({display_name})}),
-    completeApproval:(claim:string,invite_token?:string)=>pub<{ok:boolean;token:string;event_id:string;status?:string}>('/phone-invites/complete-approval',{method:'POST',body:JSON.stringify({claim,invite_token})}),
+    completeApproval:(claim:string,invite_token?:string)=>pub<{ok:boolean;token:string;event_id:string;account_id?:string;status?:string}>('/phone-invites/complete-approval',{method:'POST',body:JSON.stringify({claim,invite_token})}),
     preview: (token:string)=>pub<{event_name:string;masked_phone:string;role:string;expires_at:number;approval_required:true;delivery:'manual_whatsapp'}>(`/phone-invites/${encodeURIComponent(token)}`),
   },
   auth: {

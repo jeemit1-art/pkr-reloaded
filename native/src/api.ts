@@ -7,6 +7,7 @@ import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isA
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
 import type {PaymentHistoryPage} from './payment-history-contract';
+import {restoredIdentity} from './invitation-identity';
 import type {PaymentReview} from './payment-review';
 import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
 import {reviewApproval as executeApprovalReview} from './approval-decision';
@@ -89,6 +90,22 @@ export async function setSession(jwt:string){
   return previous?.refreshToken??null;
  });
  void revokeCredential(old);
+}
+// A recovery response may establish a session only on a signed-out device.
+export async function restorePhoneSession(jwt:string,accountId:unknown){
+ assertBase();if(!validAccessToken(jwt)||typeof accountId!=='string'||!accountId)throw Error('Approved account identity unavailable.');
+ const epoch=generation;
+ if(await serialize(readCredentials))throw Error('An existing account is saved. Recover or sign out of that account first.');
+ const response=await fetchWithDeadline(BASE+'/auth/me',{headers:{Authorization:'Bearer '+jwt}},5000);
+ if(!response.ok)throw Error('Restored account could not be verified.');
+ const person=await response.json() as Player;
+ if(!restoredIdentity(accountId,person.id))throw Error('Restored account differs from the approved identity.');
+ await serialize(async()=>{
+  if(epoch!==generation||await readCredentials())throw Error('The original device session changed during recovery.');
+  generation++;await SecureStore.deleteItemAsync(GOOGLE_PENDING);
+  await writeCredentials({token:jwt,refreshToken:null});
+ });
+ return person;
 }
 export async function clearSession():Promise<boolean>{
  generation++;

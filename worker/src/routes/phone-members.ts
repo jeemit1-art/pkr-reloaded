@@ -9,6 +9,7 @@ import {signJWT} from '../jwt';
 import {invitationsReady} from '../invitation-system';
 import {approvalKey,approvalSet,type ApprovalRequest} from '../approval-queue-contract';
 import {UNIFIED_PENDING_SQL,APPROVAL_LIMIT} from '../approval-queue-sql';
+import {sameApprovalAccount} from '../invitation-identity';
 import {sendPushToHosts} from '../push';
 import {normalizeMobile,phoneLookup,encryptPhone,decryptPhone,randomToken,
   maskMobile,phoneMembersReady} from '../phone-security';
@@ -30,7 +31,7 @@ async function getInvite(env:Env,token:string):Promise<Invite|null>{
     'SELECT i.*,c.display_name,c.phone_cipher,e.name AS event_name FROM group_phone_invites i JOIN group_phone_contacts c ON c.id=i.contact_id AND c.event_id=i.event_id JOIN events e ON e.id=i.event_id WHERE i.token_hash=? AND i.consumed_at IS NULL AND i.expires_at>unixepoch()'
   ).bind(hash).first<Invite>();
 }
-type JoinState={event_id:string;invite_id:string;contact_id:string;role:string;display_name:string;claim_hash:string;requested_at:number;approved_at?:number;purpose?:'join'|'recovery'|'rejoin'};
+type JoinState={event_id:string;invite_id:string;contact_id:string;role:string;display_name:string;claim_hash:string;requested_at:number;approved_at?:number;requested_account_id?:string|null;approved_account_id?:string|null;purpose?:'join'|'recovery'|'rejoin'};
 type CurrentInvite={id:string;contact_id:string;role:string;expires_at:number};
 const requestPrefix=(eventId:string)=>'join-request:'+eventId+':';
 function readState(raw:string|null):JoinState|null{
@@ -353,9 +354,11 @@ router.post('/phone-invites/:token/request-approval',async c=>{
   if(await c.env.KV.get(rateKey)||approved.has(invite.id)||legacyMarker==='1'||existing.some(r=>r.state.invite_id===invite.id))
     return c.json({error:'A join request is already pending or approved for this invitation. Return to your original browser or ask the host for a fresh link.'},429);
   if(existing.length>=100)return c.json({error:'Too many pending requests'},429);
+  const contact=await c.env.DB.prepare('SELECT user_id FROM group_phone_contacts WHERE id=? AND event_id=?').bind(invite.contact_id,invite.event_id).first<{user_id:string|null}>();
+  if(!contact)return c.json({error:'Original contact unavailable'},409);
   const claim=randomToken(),hash=await phoneLookup(c.env,'claim',claim);
   const state:JoinState={event_id:invite.event_id,invite_id:invite.id,contact_id:invite.contact_id,
-    role:invite.role,display_name:name,claim_hash:hash,requested_at:Date.now()};
+    role:invite.role,display_name:name,claim_hash:hash,requested_at:Date.now(),requested_account_id:contact.user_id};
   const ttl=Math.max(60,Math.min(172800,invite.expires_at-Math.floor(Date.now()/1000)));
   await rememberClaim(c.env,state,'pending');
   await c.env.KV.put(requestPrefix(invite.event_id)+hash,JSON.stringify(state),{expirationTtl:ttl});
@@ -455,10 +458,12 @@ router.post('/events/:id/join-requests/:requestId/decision',authMiddleware,async
   }
   const ttl=Math.max(60,Math.min(172800,invite.expires_at-Math.floor(Date.now()/1000)));
   if(body.approve){
-    const decision={...state,approved_at:Date.now()};
+    const contact=await c.env.DB.prepare('SELECT user_id FROM group_phone_contacts WHERE id=? AND event_id=?').bind(state.contact_id,id).first<{user_id:string|null}>();
+    if(!contact||state.requested_account_id!==undefined&&!sameApprovalAccount(state.requested_account_id,contact.user_id))return c.json({error:'Original contact identity changed. Issue a new private invitation.'},409);
+    const decision={...state,approved_at:Date.now(),approved_account_id:contact.user_id};
     await c.env.KV.put('approved-join:'+state.claim_hash,JSON.stringify(decision),{expirationTtl:ttl});
     await c.env.KV.put('approved-contact:'+id+':'+state.contact_id,JSON.stringify(decision),{expirationTtl:ttl});
-    await rememberClaim(c.env,state,'approved');
+    await rememberClaim(c.env,decision,'approved');
   }else{
     // A rejected personal link is terminal. The host must issue a new link.
     await c.env.DB.prepare('UPDATE group_phone_invites SET consumed_at=unixepoch() WHERE id=? AND event_id=? AND contact_id=? AND consumed_at IS NULL')
@@ -500,9 +505,10 @@ router.post('/phone-invites/complete-approval',async c=>{
   const contact=await c.env.DB.prepare(
     'SELECT user_id FROM group_phone_contacts WHERE id=? AND event_id=?'
   ).bind(state.contact_id,state.event_id).first<{user_id:string|null}>();
-  if(!contact)return c.json({error:'Invitation no longer valid'},409);
+  if(!contact||!sameApprovalAccount(state.approved_account_id,contact.user_id))return c.json({error:'Original approved account cannot be verified. Ask your host to issue a fresh recovery invitation.'},409);
   const userId=contact.user_id||generateId();
   const account=contact.user_id?await c.env.DB.prepare('SELECT name,email FROM users WHERE id=?').bind(userId).first<{name:string;email:string}>():null;
+  if(contact.user_id&&!account)return c.json({error:'Original account no longer available. Contact your host.'},409);
   const name=account?.name||state.display_name;
   // Every statement is guarded by the same still-live invitation AND exact
   // contact identity. D1 serialises the batch. A racing second claimant or
@@ -544,7 +550,7 @@ router.post('/phone-invites/complete-approval',async c=>{
   } catch {}
   privateHeaders(c);
   return c.json({ok:true,token:await signJWT({sub:userId,email:account?.email||'',name},c.env.JWT_SECRET),
-    event_id:state.event_id});
+    event_id:state.event_id,account_id:userId});
 });
 
 export default router;
