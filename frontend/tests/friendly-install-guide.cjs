@@ -43,7 +43,7 @@ const matrix=[
     }
     if(cfg.registered&&navigator.serviceWorker){
      const sub={endpoint:'https://fixture.invalid/push',toJSON(){return {endpoint:this.endpoint}},options:{}};
-     const reg={pushManager:{getSubscription:async()=>sub},addEventListener(){},removeEventListener(){},update:async()=>{}};
+     const reg={active:{state:'activated',scriptURL:location.origin+'/sw.js'},pushManager:{getSubscription:async()=>sub},addEventListener(){},removeEventListener(){},update:async()=>{}};
      Object.defineProperty(navigator.serviceWorker,'getRegistration',{value:async()=>reg,configurable:true});
      Object.defineProperty(navigator.serviceWorker,'register',{value:async()=>reg,configurable:true});
     }
@@ -58,8 +58,14 @@ const matrix=[
     if(req.method()==='OPTIONS')return send({});
     if(c.roomError&&url.pathname==='/events')return send({error:'Fixture membership service unavailable'},500);
     if(url.pathname==='/auth/transfer/start')return send({code:'ABCDEFGH23456789',expires_in:300});
-    if(url.pathname.endsWith('/subscribe-status'))return send({subscribed:registered});
-    if(url.pathname.endsWith('/test-push'))return send({accepted:true,meaning:'fixture only'});
+    if(url.pathname==='/events/'+room.id+'/subscribe-status'&&req.method()==='POST'){
+     const input=JSON.parse(req.postData()||'{}');return send({subscribed:registered&&input.endpoint==='https://fixture.invalid/push'});
+    }
+    if(url.pathname==='/events/'+room.id+'/test-push'&&req.method()==='POST'){
+     const input=JSON.parse(req.postData()||'{}');
+     if(!registered||input.endpoint!=='https://fixture.invalid/push')return send({error:'Unregistered synthetic device'},403);
+     return send({accepted:true,meaning:'push_service_accepted_not_device_received'});
+    }
     try{return send(fixture.resolve(url,req.method(),req.postData()))}catch{return send({error:'Synthetic endpoint unavailable'},404)}
    });
    const page=await ctx.newPage();page.setDefaultTimeout(12000);const errors=[];page.on('pageerror',e=>errors.push(e.message));

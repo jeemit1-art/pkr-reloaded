@@ -29,7 +29,7 @@ def profile_fields(profile):
     require(profile in PROFILES,"Unrecognised isolated staging package profile")
     return {} if profile == "legacy" else {"stageProfile":"branded","apiOrigin":BRANDED_API}
 REPOSITORY = "jeemit1-art/pkr-reloaded"
-LOCK = "ee82a035859c02bbcf38307acd20b0e046875e947c1021d6fea57299fc585b3e"
+LOCK = "73b4d266dcdb092ad16fa988e71b2e636fab4e37c2b53303c016e9e108c8dceb"
 SUITES = ["commercial-journey-browser", "app-experience", "app-release-updates"]
 MAX_FILES = 20000
 MAX_BYTES = 200 * 1024 * 1024

@@ -80,6 +80,7 @@ function fixture(state,url,method,body){
  if(p==='/events/'+room.id+'/historical-player-visibility')return {hidden_names:[]};
  if(p==='/events/'+room.id+'/dashboard-layout')return {event_id:room.id,layout:state.layout,updated_at:now};
  if(p==='/events/'+room.id+'/join-requests')return {requests:[]};
+ if(p==='/events/'+room.id+'/approval-queue')return {event_id:room.id,viewer_id:user.id,checked_at:now,sources:{legacy_phone:true,unified:false},requests:[],count:0};
  if(p==='/events/'+room.id+'/push-registrations')return {members:[{user_id:user.id,device_count:2}],definition:'registered_devices_not_delivery_confirmation'};
  if(p==='/events/'+room.id+'/phone-contacts')return {contacts:state.inviteAudit?[
   {id:'joined-jordan',display_name:'Jordan Lee',phone:'+61400000001',user_id:'polish-jordan',status:'approved_awaiting_member'},
