@@ -133,6 +133,11 @@ export async function readDashboardInsights(io:DashboardIO,scope:HomeIdentity,cu
  let validatedLedger:DashboardLedger|null=null;
  if(ledger&&history){try{personalBalance(ledger,scope.roomId,scope.memberId,games,history);validatedLedger=ledger}catch{}}
  const activity=recentActivity(scope.roomId,scope.memberId,games,validatedLedger,roster?.id===scope.roomId?roster.members:null,now);
+ await verifyDashboardScope(io,scope);if(!current())throw Error('Club changed.');
+ return {performance,activity:activity.rows,activityPartial:activity.partial,clubs:null};
+}
+export async function readDashboardClubs(io:DashboardIO,scope:HomeIdentity,current:()=>boolean=()=>true,now=Math.floor(Date.now()/1000)){
+ await verifyDashboardScope(io,scope);
  let clubs:ClubHomeRow[]|null=null;
  try{
   const membership=async()=>{const [p,rs]=await Promise.all([io.person(),io.rooms()]);if(p.id!==scope.memberId)throw Error('Account changed');return approvedClubs(rs)};
@@ -146,8 +151,7 @@ export async function readDashboardInsights(io:DashboardIO,scope:HomeIdentity,cu
    return {club,next,balances,tasks:tasks.complete?tasks.tasks.length:null};
   },club=>({club,next:undefined,balances:null,tasks:null}),current);
  }catch{}
- await verifyDashboardScope(io,scope);if(!current())throw Error('Club changed.');
- return {performance,activity:activity.rows,activityPartial:activity.partial,clubs};
+ await verifyDashboardScope(io,scope);if(!current())throw Error('Club changed.');return clubs;
 }
 // Recheck the destination on click. Removed records fall back to their
 // authorised list, rather than following an arbitrary or stale URL.

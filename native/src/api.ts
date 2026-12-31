@@ -17,7 +17,7 @@ export type Room={
 };
 export type Player={id:string;name:string;email:string;avatar_url?:string|null};
 export type Game=SavedGame;
-export type RoomMember={id:string;name:string;role:string;avatar_url?:string|null};
+export type RoomMember={id:string;name:string;role:string;avatar_url?:string|null;joined_at?:number|null};
 export type HostFeatureCapabilities={version:1;custom_tournament:boolean;coordination:boolean;advanced_tournament:boolean};
 export type RoomDetail=Room&{members:RoomMember[];host_features?:HostFeatureCapabilities};
 export type ClubArchiveStatus={club_id:string;status:'active'|'ended';unfinished_games:number;unresolved_transfers:number};

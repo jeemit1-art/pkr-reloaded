@@ -35,7 +35,7 @@ async function readDevice(roomId:string):Promise<AlertState>{
 /** The prompt is inline and never blocks navigation or gameplay. Every app
  * open and foreground return rechecks permission and server registration.
  * No permission prompt, registration, test send or opt-in occurs on mount. */
-export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false}:{roomId:string;memberId:string;account:boolean;host?:boolean;canManage?:boolean}){
+export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false,home=false,openSettings}:{roomId:string;memberId:string;account:boolean;host?:boolean;canManage?:boolean;home?:boolean;openSettings?:()=>void}){
  const retrySeconds=usePushTestRetry(roomId);
  const delivery=useWebDelivery(roomId,memberId,account&&productionWorkspace);
  const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
@@ -99,6 +99,7 @@ export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false
  // Staging never enrols or sends real pushes. The isolated review workspace
  // retains its own existing test enrollment controls.
  if(!productionWorkspace)return null;
+ if(home&&!account&&status==='enabled')return <div className="home-notification-indicator" data-notification-state="enabled"><button type="button" className="btn link" onClick={openSettings} aria-label="Notifications enabled — manage notifications">Notifications enabled · Manage</button></div>;
  if(!showDeviceAlert(status,account,dismissed))return null;
  const copy=alertCopy[status];
  return <section className="panel" aria-label="Device notification status" data-notification-state={status}>

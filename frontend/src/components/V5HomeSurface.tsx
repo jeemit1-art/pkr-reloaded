@@ -21,7 +21,7 @@ type Metric={label:string;value:ReactNode;detail:string;run:()=>void;ariaLabel?:
 export type V5HomeProps={
  sharedLayout?:RoomDashboardLayout|null;roomName:string;role:'Host'|'Co-host'|'Player';game:Game|null;live:boolean;loading?:boolean;error?:string;
  headingAction:Action;primaryAction:Action;secondaryAction?:Action;heroTitle:string;heroSubtitle:string;heroStatus:string;heroMeta?:string;heroMetrics?:Metric[];
- queue:QueueItem[];attention?:ReactNode;metrics:Metric[];personalPayments?:Metric[];upcoming:Game[];history:Game[];onOpenRecord:(id:string)=>void;onCalendar:()=>void;onResults:()=>void;onRetry:()=>void;
+ queue:QueueItem[];attention?:ReactNode;insights?:ReactNode;metrics:Metric[];personalPayments?:Metric[];upcoming:Game[];history:Game[];onOpenRecord:(id:string)=>void;onCalendar:()=>void;onResults:()=>void;onRetry:()=>void;
 };
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
 const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
@@ -46,6 +46,7 @@ function GameRow({game,roomName,settled,onOpen}:{game:Game;roomName:string;settl
 export default function V5HomeSurface(p:V5HomeProps){
  const player=p.role==='Player',command=p.sharedLayout!=='live';
  const now=useHomeClock();
+ const personalSummary=!!p.personalPayments?.length&&<section className="section" aria-label="My payment summary" data-testid="home-payment-summary"><header className="section-heading"><div><h2>My payment summary</h2><p>Personal recorded transfers · selected club</p></div></header><div className="summary-strip v5-summary-strip">{p.personalPayments.map(m=><MetricButton key={m.label} metric={m}/>)}</div></section>;
  const summary=<section className="summary-strip v5-summary-strip" aria-label="Club overview" data-testid="shared-layout-summary">{p.metrics.map(m=><MetricButton key={m.label} metric={m}/>)}</section>;
  const queue=p.sharedLayout==='live'?[...p.queue].sort((a,b)=>Number(b.icon==='calendar')-Number(a.icon==='calendar')):p.queue;
  return <section data-pkr-v5-owned="home" className="v5-owned-home v5-reference v5-home" data-testid={player?'private-club-player-home':'private-club-host-home'} data-workspace={player?'player-home':'host-home'} data-shared-layout={p.sharedLayout||'unavailable'} aria-label={player?'PKR player home':'PKR game night host home'}>
@@ -66,6 +67,7 @@ export default function V5HomeSurface(p:V5HomeProps){
    </section>}
   </div>
   {command&&summary}
+  {command&&personalSummary}
   <div className="split home-records v5-home-records" data-testid="shared-layout-records">
    <section className="section"><header className="section-heading"><div><h2>Coming up</h2><p>Your next scheduled games</p></div><Button kind="link" action={{label:'Calendar',run:p.onCalendar,icon:'arrow'}}/></header>
     <div className="list">{p.upcoming.slice(0,2).map(g=><GameRow key={g.id} game={g} roomName={p.roomName} settled={false} onOpen={()=>p.onOpenRecord(g.id)}/>)}{!p.upcoming.length&&<p className="empty">{p.loading?'Checking scheduled games…':'No further scheduled games.'}</p>}</div>
@@ -75,6 +77,7 @@ export default function V5HomeSurface(p:V5HomeProps){
    </section>
   </div>
   {!command&&summary}
-  {!!p.personalPayments?.length&&<section className="section" aria-label="My payment summary" data-testid="home-payment-summary"><header className="section-heading"><div><h2>My payment summary</h2><p>Personal recorded transfers · selected club</p></div></header><div className="summary-strip v5-summary-strip">{p.personalPayments.map(m=><MetricButton key={m.label} metric={m}/>)}</div></section>}
+  {!command&&personalSummary}
+  {p.insights}
  </section>;
 }

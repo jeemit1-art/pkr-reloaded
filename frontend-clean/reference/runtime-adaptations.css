@@ -294,3 +294,12 @@ dialog.dialog[open] .transfer-dialog-body .actions{margin-top:6px}
 [data-testid="home-attention"] [role="group"] .btn{white-space:normal;min-height:44px;max-width:100%}
 [data-testid="home-attention"] [role="group"] .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:-2px}
 [data-testid="home-attendance-breakdown"]{min-width:0;font-variant-numeric:tabular-nums}
+
+/* Private Home summaries only; no gameplay selectors. */
+.home-insights{display:grid;gap:12px;min-width:0}
+.home-insights .panel{min-width:0;overflow-wrap:anywhere}
+.home-insights .row{width:100%;text-align:left;min-width:0}
+.home-insights .home-club-row{padding:12px 0;border-bottom:1px solid var(--line);min-width:0}
+.home-insights .actions{flex-wrap:wrap}
+.home-notification-indicator{display:flex;justify-content:flex-end;min-width:0}
+.home-notification-indicator .btn{font-size:12px;min-height:36px}

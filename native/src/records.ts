@@ -3,7 +3,7 @@
 import {knownPaymentState,paymentDirection,paymentProjection,paymentStateLabel} from './payment-state.ts';
 export type SavedGame={
  id:string;event_id:string;scheduled_at:number;location:string|null;seats:number;
- status:string;results_token:string|null;historical_import?:boolean;player_count?:number;
+ status:string;results_token:string|null;created_at?:number;historical_import?:boolean;player_count?:number;
  payment_history?:'unverified';format?:string;reporting_unused_player_ids?:string[];
 };
 export type SavedPlayer={

@@ -15,6 +15,8 @@ import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomT
 import {homePaymentQuery,homePaymentMetrics,type HomePaymentTarget} from '@/lib/payment-state';
 import {verifiedHomePaymentAmounts} from '@/lib/home-payment-amounts';
 import HomeAttentionPanel from '@/components/HomeAttentionPanel';
+import DashboardInsightsPanel from '@/components/DashboardInsightsPanel';
+import {profileHref} from '@/lib/player-profile';
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {subscribeClubRefresh} from '@/lib/club-refresh';
 import './RoomDashboardDual.css';
@@ -179,6 +181,7 @@ export default function RoomDashboardDual({
   const pendingCents=totalTransferCents(payments);
   const personalAmounts=verifiedHomePaymentAmounts(ledger,room.id,viewerId||'');
   const goPersonalPayment=(target:HomePaymentTarget)=>router.push(homePaymentQuery(room.id,target));
+ const insights=viewerId?<DashboardInsightsPanel key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} onPerformance={()=>router.push(profileHref(room.id,viewerId))} onGame={id=>router.push('/games/'+encodeURIComponent(id))} onGames={goHistory} onPayments={goPayments} onMembers={goMembers} onClub={(id,target)=>router.push((target==='Payments'?'/payments?paymentsScope=mine&room=':'/dashboard?room=')+encodeURIComponent(id))}/>:undefined;
  const homeAttention=viewerId?<HomeAttentionPanel key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} games={history} featured={featured} onRsvp={id=>router.push('/games/'+encodeURIComponent(id)+'/rsvp')} onPayment={goPersonalPayment} onApprovals={onApprovals||goInvite} onInbox={()=>router.push('/dashboard?room='+encodeURIComponent(room.id)+'#my-invitations')} onChanged={()=>setRefreshKey(v=>v+1)}/>:undefined;
   const incomplete=!!ledgerError||!!ledger?.unavailable.length||!!ledger?.records.some(row=>row.transfer.status==='legacy');
   const paymentLabel=ledgerError||!ledger?'—':incomplete?(payments.length?'≥ '+fmt(pendingCents):'—'):fmt(pendingCents);
@@ -255,7 +258,7 @@ export default function RoomDashboardDual({
       <PrivateClubHostHome sharedLayout={shared.layout} room={room} featured={featured} active={!!active} pendingApprovals={pendingApprovals} onApprovals={onApprovals} totalBuyins={totalBuyins}
        upcoming={current.filter(g=>!isLiveGame(g)&&g.id!==featured?.id)} history={settlements}
        onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))}
-       going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel} personalAmounts={personalAmounts} onPersonalPayment={goPersonalPayment} attention={homeAttention}
+       going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel} personalAmounts={personalAmounts} onPersonalPayment={goPersonalPayment} attention={homeAttention} insights={insights}
        paymentState={ledgerError?'unavailable':!ledger?'loading':incomplete?'partial':'ready'}
        attendanceState={gameError?'unavailable':!featured||gameDetail?.id===featured.id?'ready':'loading'}
        canInvite={viewerIsHost} canManageGames={canManageGames}
@@ -268,6 +271,7 @@ export default function RoomDashboardDual({
        refreshError={refreshError} onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/>
     </div>}
     {homeView==='full'&&homeAttention}
+    {homeView==='full'&&insights}
     {homeView==='full'&&viewerId&&<section aria-label="My payment summary" data-testid="home-payment-summary" className="pkr-dual-highlights">{homePaymentMetrics(personalAmounts).map(m=><button key={m.target} type="button" onClick={()=>goPersonalPayment(m.target)}><span>{m.label}</span><strong>{m.cents===null?'—':fmt(m.cents)}</strong><small>{m.cents===null?'Records incomplete or checking':m.detail}</small></button>)}</section>}
     {homeView==='full'&&<div style={{display:'flex',justifyContent:'flex-end',margin:'0 0 12px'}}><button type="button" className="btn btn-ghost" onClick={()=>selectHomeView('night')}>Back to Home overview</button></div>}
     <section hidden={homeView!=='full'} className={'pkr-dual-root pkr-dual-'+layout} data-testid="dual-dashboard"
