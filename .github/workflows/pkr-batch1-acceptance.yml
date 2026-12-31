@@ -23,8 +23,6 @@ jobs:
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
       PKR_PR_HEAD_SHA: ${{ github.sha }}
-      NPM_CONFIG_USERCONFIG: /dev/null
-      NPM_CONFIG_GLOBALCONFIG: /dev/null
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -33,6 +31,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Prepare separate empty npm configuration files
+        shell: bash
+        run: |
+          set -euo pipefail
+          user_config=$(mktemp "$RUNNER_TEMP/pkr-user.XXXXXXXX")
+          global_config=$(mktemp "$RUNNER_TEMP/pkr-global.XXXXXXXX")
+          test "$user_config" != "$global_config"
+          printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\n' "$user_config" "$global_config" >> "$GITHUB_ENV"
+          NPM_CONFIG_USERCONFIG="$user_config" NPM_CONFIG_GLOBALCONFIG="$global_config" npm config get registry
       - name: Verify exact candidate and protected gameplay boundaries
         shell: bash
         run: |
