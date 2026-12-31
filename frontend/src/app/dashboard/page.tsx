@@ -389,7 +389,7 @@ function DashboardInner() {
   const featuredLeaders=featuredDataScope===featuredScope?rawFeaturedLeaders:[];
   const totalGames = events.reduce((sum, evt) => sum + (Number(evt.game_count) || 0), 0);
   useEffect(()=>{
-    if(!featuredRoom?.id){setFeaturedGames([]);setFeaturedHistory([]);setFeaturedMembers([]);setFeaturedLeaders([]);return;}
+    if(!featuredRoom?.id||!featuredScope){setFeaturedDataScope('');setFeaturedGames([]);setFeaturedHistory([]);setFeaturedMembers([]);setFeaturedLeaders([]);setFeaturedRefreshing(false);return;}
     const gate=refreshGate(()=>featuredScopeRef.current),valid=gate.begin(featuredScope);
     if(loadedFeaturedRoom.current!==featuredRoom.id||featuredDataScope!==featuredScope){
       setFeaturedGames([]);setFeaturedHistory([]);setFeaturedMembers([]);setFeaturedLeaders([]);
@@ -399,8 +399,8 @@ function DashboardInner() {
     Promise.allSettled([api.games.list(featuredRoom.id),api.events.history(featuredRoom.id),api.events.get(featuredRoom.id),api.events.leaderboard(featuredRoom.id)]).then(items=>{
       if(!valid())return;
       const id=featuredRoom.id;
-      if(items[0].status==='fulfilled'&&Array.isArray(items[0].value)&&items[0].value.every(g=>g.event_id===id))setFeaturedGames(previous=>reuseRecords(previous,items[0].value as Game[]));else setFeaturedGames([]);
-      if(items[1].status==='fulfilled'&&Array.isArray(items[1].value)&&items[1].value.every(g=>g.event_id===id))setFeaturedHistory(previous=>reuseRecords(previous,items[1].value as Game[]));else setFeaturedHistory([]);
+      if(items[0].status==='fulfilled'&&Array.isArray(items[0].value)&&items[0].value.every(g=>g.event_id===id))setFeaturedGames(items[0].value);else setFeaturedGames([]);
+      if(items[1].status==='fulfilled'&&Array.isArray(items[1].value)&&items[1].value.every(g=>g.event_id===id))setFeaturedHistory(items[1].value);else setFeaturedHistory([]);
       if(items[2].status==='fulfilled'&&items[2].value.id===id)setFeaturedMembers(items[2].value.members||[]);else setFeaturedMembers([]);
       if(items[3].status==='fulfilled'&&Array.isArray(items[3].value))setFeaturedLeaders(items[3].value);else setFeaturedLeaders([]);
       setFeaturedDataScope(featuredScope);

@@ -55,12 +55,14 @@ function TransferDialog({row,club,existingLedger,onClose,roomId,memberId,canMana
 }
 /** Clean presentation. Shared verified transfer records and authorised status
  * updates; no inferred debts or legacy UI/CSS. */
-export default function Payments({roomId,memberId,canManage,games,club,existingLedger}:{roomId:string;memberId:string;canManage:boolean;games:Game[];club:string;existingLedger:string}){
+export default function Payments({roomId,memberId,canManage,games,club,existingLedger,refreshRevision=0}:{roomId:string;memberId:string;canManage:boolean;games:Game[];club:string;existingLedger:string;refreshRevision?:number}){
  const [scope,setScope]=useState<Scope>('mine'),[view,setView]=useState<View>('Outstanding'),[search,setSearch]=useState(''),[status,setStatus]=useState<Status>('All'),[direction,setDirection]=useState<Direction>('All'),[load,setLoad]=useState<RoomTransferLoad|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[selected,setSelected]=useState<RoomTransferRecord|null>(null),[balancesOpen,setBalancesOpen]=useState(false),[notice,setNotice]=useState(''),[filtersOpen,setFiltersOpen]=useState(false),[from,setFrom]=useState(''),[to,setTo]=useState(''),[person,setPerson]=useState('');
  const effective:Scope=canManage&&scope==='club'?'club':'mine';const activeView:View=effective==='mine'&&view==='Reconciliation'?'Outstanding':view;
  const statuses=paymentFilterOptions(sectionOf(activeView),true).map(filterLabel);
  const activeStatus=filterLabel(validPaymentFilter(sectionOf(activeView),filterKey(status),true));
- useEffect(()=>{let active=true;const controller=new AbortController();setLoad(null);setError('');setSelected(null);void loadRoomTransfers(roomId,games,controller.signal).then(v=>assertLedger(v,roomId)).then(v=>{if(active)setLoad(v)}).catch(()=>{if(active)setError('The saved settlement ledger could not be verified. No amounts have been estimated.')});return()=>{active=false;controller.abort()}},[roomId,memberId,games,retry]);
+ // An open review has its own verified readback. Defer background reads until it closes.
+ const reviewing=selected!==null;
+ useEffect(()=>{if(reviewing)return;let active=true;const controller=new AbortController();setError('');void loadRoomTransfers(roomId,games,controller.signal).then(v=>assertLedger(v,roomId)).then(v=>{if(active)setLoad(v)}).catch(()=>{if(active){setLoad(null);setError('The saved settlement ledger could not be verified. No amounts have been estimated.')}});return()=>{active=false;controller.abort()}},[roomId,memberId,games,retry,refreshRevision,reviewing]);
  const scoped=(load?.records||[]).filter(r=>effective==='club'||isMine(r,memberId));
  const partial=!!load&&(load.unavailable.length>0||scoped.some(r=>r.transfer.status==='legacy'));
  const due=scoped.filter(r=>isDue(r.transfer)),pending=scoped.filter(r=>paymentBucket(r.transfer.status)==='confirmation');

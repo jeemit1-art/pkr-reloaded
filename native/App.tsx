@@ -277,7 +277,7 @@ function Workspace(){
   const a=accountRef.current,id=key.slice(key.indexOf(':')+1);
   if(!a||!key||!a.rooms.some(r=>r.id===id)||scopeRef.current!==key)return;
   const role=a.rooms.find(r=>r.id===id)?.role,accountEpoch=accountRequest.current;
-  const request=++roomRequest.current,valid=()=>!signingOut.current&&request===roomRequest.current&&scopeRef.current===key&&accountEpoch===accountRequest.current&&accountRef.current?.person.id===a.person.id&&accountRef.current.rooms.find(r=>r.id===id)?.role===role;
+  const request=++roomRequest.current,valid=()=>!signingOut.current&&request===roomRequest.current&&scopeRef.current===key&&accountEpoch===accountRequest.current&&accountRef.current?.person.id===a.person.id&&accountRef.current?.rooms.find(r=>r.id===id)?.role===role;
   if(!quiet)setLoading(true);
   try{
    const games=verifyGames(await getGames(id),id),next=(gameSelectionRef.current?games.find(g=>g.id===gameSelectionRef.current&&['active','scheduled','lobby'].includes(g.status)):undefined)||nextGame(games);
@@ -465,7 +465,7 @@ function Workspace(){
   if(!room)return;await action(async()=>{await Share.share({message:'Already approved in '+room.name+'? Open your private PKR dashboard: '+nativeWebOrigin+'/dashboard?room='+encodeURIComponent(room.id)})});
  }
  function refresh(){
-  setRefreshing(true);setRefreshKey(k=>k+1);void Promise.all([loadAccount(),scope?loadRoom(scope,true):Promise.resolve()]).finally(()=>setRefreshing(false));
+  setRefreshing(true);void loadAccount().then(ok=>{if(ok)setRefreshKey(k=>k+1)}).finally(()=>setRefreshing(false));
  }
  function selectRoom(id:string){if(actionLock.current||id===selected)return;roomRequest.current++;setSelected(id);setScreen('home');selectionScope.current='';setGameSelection('');setResultSelection('');setScheduleRequested(false);setGameView('sessions');setPeopleView('directory');setResultView('overview');setPaymentScope('club-records');setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  const navigationItems=<>{tabs.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:screen===t.id,disabled:busy}} disabled={busy} accessibilityLabel={t.label} onPress={()=>{if(t.id==='games'&&screen!=='games')goGames();else if(t.id==='results')goResults();else if(t.id==='players')goPeople();else {setScreen(t.id);setMessage('')}}} style={[wide?s.sideNavItem:s.navItem,screen===t.id?(wide?s.sideNavSelected:s.navSelected):null]}>{screen===t.id&&<View style={wide?s.sideNavIndicator:s.navIndicator}/>}<V5NativeIcon name={t.glyph} size={21} colour={screen===t.id?palette.selectedInk:palette.chromeMuted}/><Text style={[wide?s.sideNavLabel:s.navLabel,screen===t.id?s.navTextSelected:null]}>{t.label}{t.id==='players'&&isHost&&!roomError&&!currentSnapshot.requestError&&currentSnapshot.requests.length?' · '+currentSnapshot.requests.length:''}</Text></Pressable>)}</>;

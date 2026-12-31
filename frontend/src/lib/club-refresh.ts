@@ -24,5 +24,5 @@ export function subscribeClubRefresh(refresh:()=>void,pollMs=30000):()=>void{
  events.forEach(name=>window.addEventListener(name,schedule));
  document.addEventListener('visibilitychange',schedule);
  const poll=pollMs>0?window.setInterval(schedule,pollMs):undefined;
- return()=>{disposed=true;window.clearTimeout(timer);window.clearInterval(poll);events.forEach(name=>window.removeEventListener(name,schedule));document.removeEventListener('visibilitychange',schedule)};
+ return()=>{disposed=true;window.clearTimeout(timer);if(poll!==undefined)window.clearInterval(poll);events.forEach(name=>window.removeEventListener(name,schedule));document.removeEventListener('visibilitychange',schedule)};
 }
