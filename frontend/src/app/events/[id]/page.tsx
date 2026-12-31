@@ -9,6 +9,7 @@ import AppDialog from '@/components/AppDialog';
 import SwipeDismissHandle from '@/components/SwipeDismissHandle';
 
 import { useEffect, useState, useMemo, useRef } from 'react';
+import {refreshGate,subscribeClubRefresh} from '@/lib/club-refresh';
 import { useParams, useRouter } from 'next/navigation';
 import { api, EventDetail, Game, LeaderboardEntry, fmtDate, fmt, fmtSign, type RoomPlayerProfile, type RoomPlayerProfileInput } from '@/lib/api';
 import {playerCountLabel} from '@/lib/game-player-count';
@@ -170,7 +171,10 @@ export default function EventPage() {
       setSelectedInviteGameId(query.get('inviteGame')||'');
       if(requestedTab==='members')setMemberSection('invite');
     }
+    let active=true;setEvent(null);setHistory([]);setLeaders([]);setIsHost(false);setIsGroupOwner(false);
     Promise.all([api.events.get(id), api.auth.me()]).then(([e,u])=>{
+      if(!active)return;
+      if(e.id!==id)throw Error('Unexpected room');
       setEvent(e as any); setUser(u as any);
       const me = e.members.find((m:any)=>m.id===u.id);
       setIsHost(me?.role==='host'||me?.role==='cohost');
@@ -179,10 +183,17 @@ export default function EventPage() {
       if(query.get('share')==='1'&&(me?.role==='host'||me?.role==='cohost'))setShowInstall(true);
       if(query.get('mine')==='profile'&&me)
         setEditingRoomProfile({key:'member:'+u.id,name:me.name,avatarUrl:me.avatar_url||null});
-    }).catch(()=>router.push('/dashboard'));
-    api.events.leaderboard(id).then(setLeaders);
-    api.events.history(id).then(setHistory);
+    }).catch(()=>{if(active)router.push('/dashboard')});
+    api.events.leaderboard(id).then(v=>{if(active)setLeaders(v)}).catch(()=>{});
+    api.events.history(id).then(v=>{if(active)setHistory(v.filter(g=>g.event_id===id))}).catch(()=>{});
+    return()=>{active=false};
   },[id]);
+  const refreshScope=JSON.stringify([id,user?.id||'']);
+  const refreshScopeRef=useRef(refreshScope);refreshScopeRef.current=refreshScope;
+  useEffect(()=>{if(!user?.id)return;const scope=refreshScope,owner=user.id,gate=refreshGate(()=>refreshScopeRef.current);
+    const reload=()=>{const valid=gate.begin(scope);void Promise.all([api.auth.me(),api.events.get(id),api.events.history(id),api.events.leaderboard(id)]).then(([u,e,h,l])=>{if(!valid())return;if(u.id!==owner||e.id!==id||!Array.isArray(e.members))throw Error('Unverified club');const m=e.members.find(v=>v.id===owner);if(!m||!['host','cohost','member'].includes(m.role||''))throw Error('Club access changed');setEvent(e);setUser(u);setIsHost(m.role==='host'||m.role==='cohost');setIsGroupOwner(m.role==='host');setHistory(h.filter(g=>g.event_id===id));setLeaders(l);setGamesRefresh(n=>n+1)}).catch(()=>{if(valid()){setEvent(null);setGames([]);setHistory([]);setLeaders([]);setIsHost(false);setIsGroupOwner(false);router.replace('/dashboard')}})};
+    const off=subscribeClubRefresh(reload);return()=>{gate.dispose();off()};
+  },[refreshScope]);
 
   useEffect(()=>{
     let active=true;setGamesLoading(true);setGamesError('');setGames([]);
