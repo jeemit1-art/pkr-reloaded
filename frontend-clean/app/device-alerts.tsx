@@ -2,13 +2,13 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,getToken} from '@domain/api';
 import {subscribePush,unsubscribePush} from '@domain/push';
-import {usePushTestRetry} from '@domain/use-push-test-retry';
+import {usePushTestRetry} from './use-push-test-retry';
 import {pushTestButtonLabel} from '@domain/push-test-retry';
-import {useWebDelivery,recordedWebTest} from '@domain/use-web-delivery';
+import {useWebDelivery,recordedWebTest} from './use-web-delivery';
 import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@domain/device-delivery';
 import {verifyAccess} from './verified-actions';
 import {productionWorkspace} from './review-scope';
-import {NotificationDeliveryPolicyPanel,NotificationDeliveryReportPanel} from '@domain/notification-delivery-panels';
+import {NotificationDeliveryPolicyPanel,NotificationDeliveryReportPanel} from './notification-delivery-panels';
 import {classifyDevice,showDeviceAlert,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
 
 const originalRegistration=async()=>{

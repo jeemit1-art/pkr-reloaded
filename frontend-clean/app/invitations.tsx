@@ -5,7 +5,7 @@ import {inviteApi,invitationToken,scopeText,inviteDate,absoluteInviteDate,type I
 import {api,getToken} from '@domain/api';
 import {verifyAccess} from './verified-actions';
 import {approvalScope,approvalSource,approvalOutcome,type ApprovalQueue,type ApprovalRequest} from '@domain/approval-queue-contract';
-import InviteHistoryPanel from '@domain/InviteHistoryPanel';
+import InviteHistoryPanel from './InviteHistoryPanel';
 import {accessPreview,canShare,canReplace,remainingLabel,pendingAction} from '@domain/invitation-lifecycle';
 import {guestUpdateLabel} from '@domain/invitation-identity';
 import {PrivateQR} from './private-entry';

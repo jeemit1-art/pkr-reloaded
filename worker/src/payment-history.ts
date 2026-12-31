@@ -112,7 +112,7 @@ export async function readPaymentHistory(env:Env,actor:string,gameId:string,tran
  AND (m.role IN ('host','cohost') OR (m.role='member' AND (t.from_user=? OR t.to_user=?)))
  AND (e.created_at>? OR (e.created_at=? AND e.rowid>?))
  ORDER BY e.created_at,e.rowid LIMIT 101`).bind(actor,gameId,transferId,actor,actor,cursor.at,cursor.at,cursor.row).all<HistoryRow>();
- if(result.success===false||!Array.isArray(result.results))throw Error('Saved payment history could not be verified.');
+ if((result as {success?:unknown}).success===false||!Array.isArray(result.results))throw Error('Saved payment history could not be verified.');
  const rows=result.results.slice(0,100),last=rows.at(-1);
  // Recheck current access AND the saved event set, not merely current status.
  const after=await snapshot();

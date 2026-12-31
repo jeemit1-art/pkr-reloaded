@@ -58,6 +58,7 @@ export default function AccountSettings(){
  const retrySeconds=usePushTestRetry(selected);
  const delivery=useWebDelivery(selected,user?.id,area==='notifications'&&!!user);
  const subscribed=delivery.facts.registered;
+ const installed=delivery.checking?null:delivery.facts.installed;
  const [registrations,setRegistrations]=useState<Registration[]|null>(null);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);

@@ -36,6 +36,8 @@ test('account, privacy, notifications and signout are discoverable outside the p
  assert.ok(app.includes("Sign out of PKR?"));
 });
 test('existing host membership actions still have role checks',()=>{
- assert.ok(app.includes("if(!isHost||!room)return;"));
+ assert.ok(app.includes("if(!isHost||!room||!me||currentSnapshot.requestError)return;const key=scope;"));
+ assert.ok(app.includes("requireScope(key);try{await reviewApproval(room.id,me.id,request,approve,()=>scopeRef.current===key&&!signingOut.current)"),"Approval must retain verified actor, club and current session scope");
+ assert.ok(app.includes("a.rooms.find(r=>r.id===id)?.role==='host'?getApprovalQueue(id,a.person.id)"),"Only the host reads the approval queue");
  assert.ok(app.includes("if(!room||!isHost||inviteName.trim().length<2"));
 });

@@ -8,7 +8,7 @@
     "db:migrate": "wrangler d1 execute DB --config wrangler.toml --local --file=./schema.sql",
     "db:migrate:local": "wrangler d1 execute DB --config wrangler.toml --local --file=./schema.sql",
     "test": "vitest run && npm run test:payment-history",
-    "test:payment-history": "node --test tests/payment-history.cjs tests/payment-history-contract.cjs tests/approval-queue.cjs tests/invitation-lifecycle.cjs tests/invitation-identity.cjs",
+    "test:payment-history": "node --test tests/payment-history.cjs tests/payment-history-contract.cjs tests/approval-queue.cjs tests/invitation-lifecycle.cjs tests/invitation-identity.cjs tests/notification-delivery.cjs",
     "typecheck": "tsc --noEmit",
     "check:staging": "node scripts/check-staging-config.mjs",
     "dev:staging": "npm run check:staging && wrangler dev --config wrangler.staging.toml --local",

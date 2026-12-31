@@ -1,6 +1,6 @@
 'use strict';
 // Node 22, TypeScript transpilation, real isolated SQLite and fictional providers.
-// Run: node --test worker/tests/notification-delivery.test.cjs
+// Run: node --test worker/tests/notification-delivery.cjs
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),cp=require('node:child_process');
 const {DatabaseSync}=require('node:sqlite');
 let ts;try{ts=require('typescript')}catch{ts=require(path.join(cp.execFileSync('npm',['root','-g'],{encoding:'utf8'}).trim(),'typescript'))}

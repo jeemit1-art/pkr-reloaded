@@ -5,7 +5,7 @@ import {canTakePaymentAction,paymentGameDay} from '@domain/payment-overview';
 import {actionLabel,assertLedger,eligible,isManagerAction,targetStatus,savePayment,type SavedAction,UnverifiedWrite} from './verified-actions';
 import {loadRoomTransfers,type RoomTransferLoad,type RoomTransferRecord} from '@domain/room-payment-schedule';
 import {PaymentTools,CsvExport} from './payment-tools';
-import PaymentHistoryPanel from '@domain/PaymentHistoryPanel';
+import PaymentHistoryPanel from './PaymentHistoryPanel';
 import {validCorrectionReason} from '@domain/payment-history-contract';
 import {paymentFilterOptions,paymentSectionIncludes,validPaymentFilter,type FilterSection,type FilterStatus} from '@domain/payment-filters';
 import {isDuePayment,paymentBucket,paymentProjection,paymentDirection,paymentStateLabel,isDisputedPayment} from '@domain/payment-state';
