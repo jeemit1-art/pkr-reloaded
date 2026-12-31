@@ -1,0 +1,64 @@
+name: PKR isolated ws lock security review (no deployment)
+on:
+  push:
+    branches: ['verification/pkr-batch1-ws-review-20261231']
+permissions:
+  contents: read
+jobs:
+  resolve-audit:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/verification/pkr-batch1-ws-review-20261231'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Resolve only the security patch, install and audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for k in CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY VERCEL_TOKEN STRIPE_SECRET_KEY JWT_SECRET GOOGLE_CLIENT_SECRET EXPO_TOKEN; do
+            test -z "${!k:-}"
+          done
+          out="$RUNNER_TEMP/pkr-ws-reviewed"
+          mkdir -p "$out"
+          work=$(mktemp -d "$RUNNER_TEMP/pkr-ws-lock.XXXXXXXX")
+          user_config=$(mktemp "$RUNNER_TEMP/pkr-user.XXXXXXXX")
+          global_config=$(mktemp "$RUNNER_TEMP/pkr-global.XXXXXXXX")
+          export NPM_CONFIG_USERCONFIG="$user_config" NPM_CONFIG_GLOBALCONFIG="$global_config"
+          node frontend/tests/cloudflare-build-config.cjs
+          node -e 'const fs=require("fs"),path=require("path"),a=require("./frontend/scripts/patch-cloudflare-dependencies.cjs");fs.writeFileSync(path.join(process.argv[1],"package.json"),JSON.stringify(a.apply(require("./frontend/package.json")),null,2)+"\n")' "$work"
+          cp frontend/cloudflare/package-lock.json "$work/original-lock.json"
+          cp "$work/original-lock.json" "$work/package-lock.json"
+          cd "$work"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node - <<'NODE'
+          const a=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+          const before=JSON.parse(fs.readFileSync('original-lock.json')),after=JSON.parse(fs.readFileSync('package-lock.json'));
+          const changed=[...new Set([...Object.keys(before.packages),...Object.keys(after.packages)])].filter(k=>JSON.stringify(before.packages[k])!==JSON.stringify(after.packages[k]));
+          a.deepEqual(changed,['node_modules/ws'],'Only the vulnerable ws entry may change');
+          a.equal(after.packages['node_modules/ws'].version,'8.23.4');
+          a.equal(after.packages['node_modules/ws'].resolved,'https://registry.npmjs.org/ws/-/ws-8.23.4.tgz');
+          const data=fs.readFileSync('package-lock.json');
+          a.equal(data.toString(),JSON.stringify(after,null,2)+'\n');
+          console.log('PKR_WS_ENTRY '+JSON.stringify(after.packages['node_modules/ws']));
+          console.log('PKR_LOCK_PROOF '+JSON.stringify({sha256:crypto.createHash('sha256').update(data).digest('hex'),gitBlob:crypto.createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex'),bytes:data.length,packages:Object.keys(after.packages).length-1}));
+          NODE
+          node -e 'const fs=require("fs"),p=require(process.env.GITHUB_WORKSPACE+"/frontend/scripts/patch-cloudflare-dependencies.cjs");console.log(p.checkLock(JSON.parse(fs.readFileSync("package.json")),JSON.parse(fs.readFileSync("package-lock.json"))))'
+          cp package-lock.json "$out/"
+          cp package.json "$out/"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=low --json > "$out/dependency-audit.json"
+          node -e 'const a=require(process.argv[1]);if(a.metadata?.vulnerabilities?.total!==0)throw Error("Review must have zero vulnerabilities");console.log("PKR_AUDIT "+JSON.stringify(a.metadata.vulnerabilities));' "$out/dependency-audit.json"
+      - name: Retain exact audited bytes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-ws-reviewed-lock
+          path: ${{ runner.temp }}/pkr-ws-reviewed/
+          if-no-files-found: ignore
+          retention-days: 7
