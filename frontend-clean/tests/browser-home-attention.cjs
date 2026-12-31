@@ -72,7 +72,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  await page.screenshot({path:out+'/D06-'+engine.name()+'-'+role+'-'+width+'-start.png',fullPage:true});
  game.status='cancelled';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await page.getByRole('heading',{name:'No upcoming game'}).waitFor();assert.equal(await page.getByTestId('home-game-countdown').count(),0);
  extraHistory=true;await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));
- const perf=page.getByTestId('home-performance-open');await perf.filter({hasText:/1 session/}).waitFor();assert.match(await perf.innerText(),/100/);
+ const perf=page.getByTestId('home-performance-open');await perf.filter({hasText:/\$100(?:\.00)?\s*·\s*1 session/}).waitFor();
  const refreshRecords=()=>page.getByRole('button',{name:'Refresh dashboard records',exact:true}).click();
  for(const n of [-5000,0]){net=n;await refreshRecords();await perf.filter({hasText:n===0?/\$0/:/-\$50/}).waitFor()}
  missingDetail=true;await refreshRecords();await page.getByText('Complete personal results unavailable. No estimated total is shown.',{exact:true}).waitFor();missingDetail=false;net=10000;await refreshRecords();await perf.filter({hasText:/1 session/}).waitFor();

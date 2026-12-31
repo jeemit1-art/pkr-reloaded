@@ -18,6 +18,7 @@ import PkrMobileNav from '@/components/PkrMobileNav';
 import CasinoArtwork from '@/components/CasinoArtwork';
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
 import RoomDashboardDual from '@/components/RoomDashboardDual';
+import HomeNotificationStatus from '@/components/HomeNotificationStatus';
 import PlayerRoomDashboard from '@/components/PlayerRoomDashboard';
 import './command-centre.css';
 import {playPkrSound} from '@/lib/sounds';
@@ -575,6 +576,7 @@ function DashboardInner() {
           </section>
         )}
         {!focused&&featuredRoom&&user&&!previewPlayer&&loadedFeaturedRoom.current===featuredRoom.id&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
+        {featuredRoom&&user&&<HomeNotificationStatus key={featuredScope} roomId={featuredRoom.id} memberId={user.id}/>}
         {featuredRoom&&(featuredRoom.role==='member'||previewPlayer
           ?<PlayerRoomDashboard key={featuredScope+':player'} focused={focused} room={featuredRoom} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)}
             leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]} memberId={user?.id} memberName={user?.name}/>
