@@ -650,7 +650,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
  </View>;
 }
 
-export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=false,onAllStandings}:{viewer:string;room:Room;refreshKey:number;section?:'players'|'standings'|'all';preview?:boolean;onAllStandings?:()=>void}){
+export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=false,onAllStandings,onInvitations}:{viewer:string;room:Room;refreshKey:number;section?:'players'|'standings'|'all';preview?:boolean;onAllStandings?:()=>void;onInvitations?:()=>void}){
  const {s,palette}=useThemeStyles(styles);
 
  const [focus,setFocus]=useState(''),[leaderFocus,setLeaderFocus]=useState('');
@@ -681,7 +681,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  return <>
   {showPlayers&&<View style={s.v5Section} testID="v5-native-directory">
    <V5Heading title="Club directory" caption={members?members.length+' approved members · Select a player for details':'Checking approved members'}/>
-   <View style={s.stats}><Stat label={room.role==='host'?'Active usable invitations':'My active received invitations'} value={inviteLoading?'Checking…':inviteCount===null?'Unavailable':String(inviteCount)}/></View><TextInput accessibilityLabel="Search players" value={query} onChangeText={setQuery} placeholder="Search players" placeholderTextColor={palette.muted} style={s.v5Search}/>
+   <View style={s.stats}><Stat label={room.role==='host'?'Active usable invitations':'My active received invitations'} value={inviteLoading?'Checking…':inviteCount===null?'Unavailable':String(inviteCount)}/></View>{onInvitations&&<Action label={room.role==='host'?'Open invitation centre':'Open my invitations'} secondary onPress={onInvitations}/>}<TextInput accessibilityLabel="Search players" value={query} onChangeText={setQuery} placeholder="Search players" placeholderTextColor={palette.muted} style={s.v5Search}/>
    <View style={s.wrap}>{(['all','admins','players'] as const).map(role=><Pressable key={role} accessibilityRole="button" accessibilityState={{selected:role===roleFilter}} onPress={()=>setRoleFilter(role)} style={[s.v5Segment,role===roleFilter&&s.v5SegmentSelected]}><Text style={[s.v5TabText,role===roleFilter&&s.v5TabTextSelected]}>{role==='all'?'All':role==='admins'?'Admins':'Players'}</Text></Pressable>)}</View>
    {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:<View style={s.v5List}>{visibleMembers.map(m=><View key={m.id}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.v5Row}>

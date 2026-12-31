@@ -303,3 +303,6 @@ dialog.dialog[open] .transfer-dialog-body .actions{margin-top:6px}
 .home-insights .actions{flex-wrap:wrap}
 .home-notification-indicator{display:flex;justify-content:flex-end;min-width:0}
 .home-notification-indicator .btn{font-size:12px;min-height:36px}
+
+.home-notification-indicator{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;min-width:0}
+.home-notification-indicator>span{flex:1;min-width:0;overflow-wrap:anywhere}

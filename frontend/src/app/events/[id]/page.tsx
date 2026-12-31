@@ -22,6 +22,7 @@ import StartGameButton,{isStartableGame} from '@/components/StartGameButton';
 import GameTemplates from '@/components/GameTemplates';
 import HostPlanningTools from '@/components/HostPlanningTools';
 import PrivateClubMembersHero from '@/components/PrivateClubMembersHero';
+import PlayerInvitationMetric from '@/components/PlayerInvitationMetric';
 import {WorkspaceAction,WorkspaceEmpty} from '@/components/ProductWorkspace';
 import ms from '@/components/PlayersWorkspace.module.css';
 import { subscribePush, unsubscribePush, ensurePushForRoom, canUsePush, isPWAInstalled, isIOS, isSafari } from '@/lib/push';
@@ -689,6 +690,7 @@ export default function EventPage() {
                 <button type="button" className="tab" key={action.id} aria-current={activeMemberSection===action.id?'page':undefined}
                   onClick={()=>focusMemberSection(action.id,false)}>{action.text}</button>)}
             </nav>
+            {activeMemberSection==='roster'&&user?.id&&<PlayerInvitationMetric key={id+':'+user.id+':'+String(isGroupOwner)} roomId={id} memberId={user.id} host={isGroupOwner} onOpen={()=>isGroupOwner?focusMemberSection('invite',false):router.push('/dashboard?room='+encodeURIComponent(id)+'#my-invitations')}/>}
 
            <div data-member-section="requests" hidden={activeMemberSection!=='requests'}>
            <div id="pkr-members-requests" className="pkr-members-anchor" />
