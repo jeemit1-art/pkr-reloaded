@@ -5,9 +5,14 @@ import {useRouter} from 'next/navigation';
 import {api,getToken} from '@/lib/api';
 import {
   canUsePush,isIOS,isSafari,isPWAInstalled,isInAppBrowser,
-  ensurePushForRoom,isPushSubscribedToEvent,subscribePush,sendRealTestNotification
+  subscribePush
 } from '@/lib/push';
 import ForegroundSoundToggle from '@/components/ForegroundSoundToggle';
+import {usePushTestRetry} from '@/lib/use-push-test-retry';
+import {pushTestButtonLabel} from '@/lib/push-test-retry';
+import {useWebDelivery,recordedWebTest,readWebDelivery} from '@/lib/use-web-delivery';
+import {NotificationDeliveryPolicyPanel} from '@/lib/notification-delivery-panels';
+import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@/lib/device-delivery';
 import PkrBrandMark from '@/components/PkrBrandMark';
 import PkrGlyph from '@/components/PkrGlyph';
 import './guided-setup.css';
@@ -17,12 +22,11 @@ type InstallPromptEvent=Event&{
   prompt:()=>Promise<void>;
   userChoice:Promise<{outcome:'accepted'|'dismissed'}>;
 };
-const verifiedKey=(room:string)=>'pkr:test-confirmed:'+room;
-const confirmedKey=(room:string)=>'pkr:setup-last-tested:'+room;
 
 export default function InstallGuide(){
   const router=useRouter();
   const [group,setGroup]=useState('');
+  const retrySeconds=usePushTestRetry(group);
   const [rooms,setRooms]=useState<Array<{id:string;name:string}>>([]);
   const [deviceReady,setDeviceReady]=useState(false);
   const [roomStatus,setRoomStatus]=useState<'loading'|'ready'|'error'>('loading');
@@ -30,8 +34,7 @@ export default function InstallGuide(){
   const [platform,setPlatform]=useState<Platform>('desktop');
   const [installed,setInstalled]=useState(false);
   const [permission,setPermission]=useState<NotificationPermission|'unsupported'>('unsupported');
-  const [subscribed,setSubscribed]=useState(false);
-  const [checking,setChecking]=useState(true);
+  const [memberId,setMemberId]=useState('');
   const [sessionPresent,setSessionPresent]=useState(false);
   const [browserName,setBrowserName]=useState('');
   const [prompt,setPrompt]=useState<InstallPromptEvent|null>(null);
@@ -39,8 +42,6 @@ export default function InstallGuide(){
   const [transferBusy,setTransferBusy]=useState(false);
   const [transferCode,setTransferCode]=useState('');
   const [transferExpires,setTransferExpires]=useState(0);
-  const [testAccepted,setTestAccepted]=useState(false);
-  const [testConfirmed,setTestConfirmed]=useState(false);
   const [notice,setNotice]=useState('');
   const [noticeArea,setNoticeArea]=useState<'install'|'alerts'>('install');
   const [copied,setCopied]=useState(false);
@@ -75,47 +76,24 @@ export default function InstallGuide(){
   },[]);
 
   useEffect(()=>{
-    if(!deviceReady||!sessionPresent){setRooms([]);setRoomStatus('loading');return;}
+    if(!deviceReady||!sessionPresent){setMemberId('');setRooms([]);setRoomStatus('loading');return;}
     let alive=true;setRoomStatus('loading');
-    api.events.list().then(list=>{
+    Promise.all([api.auth.me(),api.events.list()]).then(([person,list])=>{
       if(!alive)return;
+      setMemberId(person.id);
       const available=list.filter(room=>room.status!=='ended').map(room=>({id:room.id,name:room.name}));
       setRooms(available);setRoomStatus('ready');
       setGroup(current=>current|| (available.length===1?available[0].id:''));
-    }).catch(()=>{if(alive){setRooms([]);setRoomStatus('error');}});
+    }).catch(()=>{if(alive){setMemberId('');setRooms([]);setRoomStatus('error');}});
     return()=>{alive=false};
   },[deviceReady,sessionPresent,roomRetry]);
   const selectedRoom=roomStatus==='ready'?rooms.find(room=>room.id===group):undefined;
   const authorised=Boolean(sessionPresent&&selectedRoom);
-  useEffect(()=>{
-    setTestAccepted(false);setTestConfirmed(false);
-    if(!group||!authorised){setChecking(false);setSubscribed(false);return;}
-    let alive=true;
-    setSubscribed(false);setChecking(true);
-    setSubState();
-    async function check(){
-      try{
-        const actual=await ensurePushForRoom(group);
-        if(alive)setSubscribed(actual);
-      }catch{if(alive)setSubscribed(false);}
-      finally{if(alive)setChecking(false);}
-    }
-    function setSubState(){
-      try{setTestConfirmed(localStorage.getItem(verifiedKey(group))==='yes');}
-      catch{setTestConfirmed(false);}
-    }
-    void check();
-    const refresh=()=>{if(document.visibilityState==='visible')void check()};
-    window.addEventListener('focus',refresh);
-    document.addEventListener('visibilitychange',refresh);
-    window.addEventListener('pkr:push-changed',refresh);
-    return()=>{
-      alive=false;
-      window.removeEventListener('focus',refresh);
-      document.removeEventListener('visibilitychange',refresh);
-      window.removeEventListener('pkr:push-changed',refresh);
-    };
-  },[group,authorised,installed]);
+  const delivery=useWebDelivery(group,memberId,authorised&&!!memberId);
+  const checking=delivery.checking;
+  const subscribed=delivery.facts.registered===true;
+  const testAccepted=delivery.facts.evidence?.outcome==='accepted'&&delivery.facts.evidence.receivedAt===null;
+  const testConfirmed=!!delivery.facts.evidence?.receivedAt;
 
   useEffect(()=>{
     if(!transferExpires)return;
@@ -184,37 +162,29 @@ export default function InstallGuide(){
       }
       const me=await api.auth.me();
       const registered=await subscribePush(group,me.id,me.name);
-      const verified=registered&&await isPushSubscribedToEvent(group);
-      setSubscribed(verified);
+      const verified=registered&&(await readWebDelivery(group,memberId)).registered===true;
       if(!verified)showNotice('PKR could not confirm this device. Check your internet connection and group membership, then retry.');
       else showNotice('Notifications are registered for your poker room. Send a real test to confirm it appears on your phone.');
     }catch(e:any){showNotice(e?.message||'Notifications could not be connected.');}
-    finally{setBusy(false);}
+    finally{setBusy(false);void delivery.recheck();}
   }
   async function test(){
-    if(!group||!registered||busy)return;
-    setBusy(true);setNotice('');setTestAccepted(false);
+    if(!group||!registered||busy||retrySeconds>0)return;
+    setBusy(true);setNotice('');
     try{
-      const accepted=await sendRealTestNotification(group);
-      setTestAccepted(accepted);
-      setTestConfirmed(false);
-      try{localStorage.removeItem(verifiedKey(group));}catch{}
-      if(accepted){
-        try{localStorage.setItem(confirmedKey(group),String(Date.now()));}catch{}
-        showNotice('A real test was accepted by the push service. Check your phone’s notification centre, then confirm below whether it appeared.');
-      }else showNotice('The notification service did not accept the test. Return to Enable alerts and reconnect this room.');
-    }catch(e:any){showNotice(e?.message||'The notification test could not be sent.');}
-    finally{setBusy(false);}
+      const accepted=(await recordedWebTest(group,memberId)).accepted===true;
+      showNotice(accepted?'A real test was accepted by the push service. Check your phone, then confirm whether it appeared.':'The notification service did not accept the test. Recheck this room.');
+    }catch(e){showNotice(e instanceof Error?e.message:'The notification test could not be verified.');}
+    finally{setBusy(false);void delivery.recheck();}
   }
-  function confirmTest(){
+  async function confirmTest(){
     if(!registered||!testAccepted)return;
-    setTestConfirmed(true);setTestAccepted(false);
-    try{localStorage.setItem(verifiedKey(group),'yes')}catch{}
-    showNotice('You confirmed seeing the test on this device. PKR cannot override Silent Mode, Focus or your notification volume.');
+    try{await delivery.confirm();showNotice('You confirmed seeing the test on this device. Phone settings control actual delivery.');}
+    catch(e){showNotice(e instanceof Error?e.message:'Receipt could not be saved.');}
   }
 
   function chooseRoom(id:string){
-    setGroup(id);setSubscribed(false);setTestConfirmed(false);setTestAccepted(false);setNotice('');
+    setGroup(id);setNotice('');
     const url=new URL(window.location.href);
     if(id)url.searchParams.set('group',id);else url.searchParams.delete('group');
     window.history.replaceState(window.history.state,'',url.pathname+url.search);
@@ -310,10 +280,11 @@ export default function InstallGuide(){
           <section id="pkr-setup-alerts" className="pkr-setup-panel pkr-setup-step" aria-label="Step 3: Enable notifications">
             <div className="pkr-setup-step-title"><span className="pkr-setup-number">{registered?'✓':'03'}</span><div><span className="pkr-setup-kicker">STAY CONNECTED</span><h2>Switch on notifications</h2><p>Get game invitations, schedule changes, results and payment reminders.</p></div></div>
             {!installed?<div className="pkr-setup-callout"><strong>Open the installed app first</strong><p>On iPhone and iPad, Home Screen installation is required for background web push notifications on supported devices. Once PKR opens from its icon, sign in and return to this setup page.</p><p>Notifications are optional. Supported browsers may also allow alerts from Account &amp; settings.</p></div>:!authorised?<div className="pkr-setup-callout"><strong>Connect your approved club first</strong><p>Notifications are linked to your membership and this device. Complete Step 2 and select your club.</p></div>:<>
-              <div className="pkr-setup-status-grid"><div><small>Device permission</small><strong>{permission==='granted'?'Allowed':permission==='denied'?'Blocked':permission==='default'?'Not requested':'Unsupported'}</strong></div><div><small>Club registration</small><strong>{checking?'Checking…':registered?'Connected':'Not connected'}</strong></div></div>
+              <div className="pkr-setup-status-grid"><div><small>Device permission</small><strong>{permission==='granted'?'Allowed':permission==='denied'?'Blocked':permission==='default'?'Not requested':'Unsupported'}</strong></div><div><small>Club registration</small><strong>{checking?'Checking…':registrationLabel(delivery.facts.registered)}</strong></div></div>
               {permission==='denied'?<div className="pkr-setup-callout" role="alert"><strong>Notifications are blocked</strong><p>Open your device’s notification settings and allow alerts for PKR (or the browser where applicable). Return here after changing the permission.</p></div>:!registered?<button type="button" className="pkr-setup-primary" disabled={busy||checking||permission==='unsupported'} onClick={()=>void enable()}>{busy?'Connecting…':'Enable notifications'} <PkrGlyph name="bell"/></button>:<div className="pkr-setup-inline-success"><PkrGlyph name="check"/> Alerts are registered for this club.</div>}
-              {permission==='unsupported'&&<p>This device or browser does not currently support PKR push alerts. Use a supported browser or updated device; PKR can still be used without alerts.</p>}
-              {registered&&<div className="pkr-setup-test"><h3>Test your notifications</h3><p>Send a real notification, check your phone's notification centre, then confirm if it arrived.</p><button type="button" className="pkr-setup-secondary" disabled={busy} onClick={()=>void test()}>{busy?'Sending…':'Send a real test notification'}</button>{testAccepted&&<button type="button" className="pkr-setup-primary" onClick={confirmTest}>I received the notification ✓</button>}{testConfirmed&&<p className="pkr-setup-inline-success">✓ You confirmed receiving the test.</p>}</div>}
+              <p>{setupHelp(platform,installed,permission)}</p><button type="button" className="pkr-setup-secondary" disabled={busy||checking} onClick={()=>void delivery.recheck()}>Recheck notification status</button><p>{evidenceLabel(delivery.facts.evidence)}</p>
+              {registered&&<div className="pkr-setup-test"><h3>Test your notifications</h3><p>Send a real notification, check your phone's notification centre, then confirm if it arrived.</p><button type="button" className="pkr-setup-secondary" disabled={busy||retrySeconds>0} onClick={()=>void test()}>{pushTestButtonLabel(retrySeconds,'Send a real test notification',busy)}</button>{testAccepted&&<button type="button" className="pkr-setup-primary" onClick={()=>void confirmTest()}>I received the notification ✓</button>}{testConfirmed&&<p className="pkr-setup-inline-success">✓ You confirmed receiving the test.</p>}</div>}
+              {group&&memberId&&<NotificationDeliveryPolicyPanel key={memberId+':'+group} roomId={group} memberId={memberId}/>}
               <details className="pkr-setup-faq"><summary>Sounds and alert preferences</summary><div><ForegroundSoundToggle/><p>Manage alert categories in <a href="/account#settings-notifications">Account &amp; settings</a>. PKR cannot override Silent Mode, Focus or device volume.</p></div></details>
             </>}
             {notice&&noticeArea==='alerts'&&<div role="status" className="pkr-setup-notice"><PkrGlyph name="help"/><p>{notice}</p></div>}

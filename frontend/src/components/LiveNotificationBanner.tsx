@@ -1,15 +1,11 @@
 'use client';
 import {useEffect,useState} from 'react';
 import './live-notification-banner.css';
+import {notificationInboxPath} from '@/lib/notification-link';
 
 type Banner={title:string;body:string;kind:string;target:string;stamp:number};
-function approvedTarget(v:unknown){
- if(typeof v!=='string')return '/dashboard';
- try{
-  const url=new URL(v,window.location.origin);
-  return url.origin===window.location.origin&&/^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(url.pathname)?
-    url.pathname+url.search:'/dashboard';
- }catch{return '/dashboard'}
+function approvedTarget(data:Record<string,unknown>|undefined,kind:unknown){
+ return notificationInboxPath({kind,eventId:data?.eventId,gameId:data?.gameId,target:data?.url})??'/account/notifications';
 }
 export default function LiveNotificationBanner({inGame}:{inGame:boolean}){
  const [banner,setBanner]=useState<Banner|null>(null);
@@ -20,7 +16,7 @@ export default function LiveNotificationBanner({inGame}:{inGame:boolean}){
    const d=event.data;
    if(d?.type!=='pkr:incoming-notification'||typeof d.title!=='string')return;
    setBanner({title:d.title.slice(0,140),body:typeof d.body==='string'?d.body.slice(0,260):'',
-     kind:typeof d.category==='string'?d.category:'general',target:approvedTarget(d.data?.url),stamp:Date.now()});
+     kind:typeof d.category==='string'?d.category:'general',target:approvedTarget(d.data,d.category),stamp:Date.now()});
   };
   navigator.serviceWorker.addEventListener('message',receive);
   return()=>navigator.serviceWorker.removeEventListener('message',receive);

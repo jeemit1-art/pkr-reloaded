@@ -43,7 +43,7 @@ type Props={
   onRefreshData?:()=>void;
   refreshing?:boolean;
   refreshError?:string;
-  homeMode?:'night'|'full';pendingApprovals?:number;onApprovals?:()=>void;onHomeModeChange?:(mode:'night'|'full')=>void;
+  homeMode?:'night'|'full';pendingApprovals?:number|null;onApprovals?:()=>void;onHomeModeChange?:(mode:'night'|'full')=>void;
 };
 const money=(cents:number|null|undefined)=>Number.isSafeInteger(cents)?fmt(cents as number):'—';
 const shortName=(name:string)=>name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('').toUpperCase();

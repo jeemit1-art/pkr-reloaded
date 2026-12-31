@@ -65,8 +65,8 @@ test('native reference profile periods, chart, tablet shell and management desti
 
 test('native club management binds the existing host-only payment-status API with exact receipt verification',()=>{
  const source=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8'),api=fs.readFileSync(new URL('../src/api.ts',import.meta.url),'utf8');
- for(const marker of ['getMe(),getRoomDetail(roomId)','managerPaidCandidate(expected,ledger,roomId,memberId,roster)','recordManagerPaid(current.game.id,current.transfer.id)','verifyManagerPaid(current,response,saved,roomId,memberId,fresh)','Record this as paid?','e instanceof UnconfirmedWrite','canRecordManagerPaid(row)&&!own'])assert(source.includes(marker),marker);
- assert(api.includes("+'/status',{method:'PUT',body:{status:'paid'},retry:false}"));
+ for(const marker of ['getMe(),getRoomDetail(roomId)','managerPaidCandidate(expected,ledger,roomId,memberId,roster)','recordManagerPaid(current.game.id,current.transfer.id,reason.trim(),paymentReview(expected.game,expected.transfer))','verifyManagerPaid(current,response,saved,roomId,memberId,fresh)','Review administrative correction','accessibilityLabel="Correction reason"','e instanceof UnconfirmedWrite','canRecordManagerPaid(row)&&!own'])assert(source.includes(marker),marker);
+ assert(api.includes("+'/status',{method:'PUT',body:{status:'paid',reason,review},retry:false}"));
 });
 
 test('shared club layout changes normal native Home and uses confirmed server settings',()=>{

@@ -7,6 +7,10 @@ import { subscribePush, canUsePush, isIOS, isPWAInstalled } from '@/lib/push';
 import {buildResultsShare,whatsappUrl} from '@/lib/whatsapp-sharing';
 import {useSavedView} from '@/lib/use-saved-view';
 import {recordedPlayer,recordedBank} from '@/lib/saved-view-records';
+import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
+import {validCorrectionReason} from '@/lib/payment-history-contract';
+import {paymentReview} from '@/lib/payment-review';
+import {paymentStateLabel} from '@/lib/payment-state';
 import {PkrEntryBrand,SavedViewStatus,SavedViewEmpty} from '@/components/SavedRoleSurface';
 
 export default function ResultsPage() {
@@ -80,7 +84,7 @@ export default function ResultsPage() {
     if(!window.confirm(confirmation))return;
     writeLock.current=true;setBusy(t.id);setSettlementNotice('');
     try{
-      await api.games.respondToTransfer(data!.game.id,t.id,action);
+      await api.games.respondToTransfer(data!.game.id,t.id,action,paymentReview(data!.game,t));
       refresh(true);
       setSettlementNotice(action==='sent'
         ?'Marked as sent. The recipient must confirm receipt before the balance is treated as paid.'
@@ -92,9 +96,11 @@ export default function ResultsPage() {
 
   async function bankerSet(t:Transfer,status:'owed'|'paid'|'not_received'){
     if(!t.id||t.status==='legacy'||!fresh||busy||writeLock.current)return;
-    if(!window.confirm('Record '+fmt(t.amount)+' from '+t.from_name+' to '+t.to_name+' as '+status.replace('_',' ')+'? PKR does not transfer funds.'))return;
+    const reason=window.prompt('Administrative correction: '+fmt(t.amount)+' from '+t.from_name+' to '+t.to_name+'\nCurrent: '+paymentStateLabel(t.status)+' → Proposed: '+paymentStateLabel(status)+'\nEnter the verified correction reason (no sensitive information). PKR does not transfer funds.');
+    if(!validCorrectionReason(reason))return;
+    if(!window.confirm('Confirm administrative correction? '+paymentStateLabel(t.status)+' → '+paymentStateLabel(status)+'\nReason: '+reason.trim()))return;
     writeLock.current=true;setBusy(t.id);
-    try{await api.games.setTransferStatus(data!.game.id,t.id,status);refresh(true);setSettlementNotice('Record updated. Checking the saved status.');}
+    try{await api.games.setTransferStatus(data!.game.id,t.id,status,reason.trim(),paymentReview(data!.game,t));const saved=await api.games.get(data!.game.id,{cache:'no-store'});const after=saved.transfers.find(r=>r.id===t.id);if(saved.id!==data!.game.id||saved.event_id!==data!.game.event_id||saved.status!=='settled'||!after||after.amount!==t.amount||after.from!==t.from||after.to!==t.to||after.status!==status||(status==='paid'?!(typeof after.paid_at==='number'&&after.paid_at>0):after.paid_at!=null))throw Error('The saved payment could not be verified.');refresh(true);setSettlementNotice('Verified saved administrative correction.');}
     catch(e:any){setSettlementNotice((e.message||'Could not update')+' Check the saved status before retrying.');refresh(true);}
     finally{writeLock.current=false;setBusy(null);}
   }
@@ -267,6 +273,7 @@ export default function ResultsPage() {
                       )}
                     </div>
                   )}
+                  {t.id&&myUserId&&(isBanker||myUserId===t.from||myUserId===t.to)&&<PaymentHistoryPanel key={game.id+':'+t.id+':'+myUserId+':'+t.status} roomId={game.event_id} gameId={game.id} transferId={t.id} memberId={myUserId}/>}
                   {/* Recorded-as-paid and unreviewed transfers must not offer payment reminders. */}
                   {fresh&&game.variance===0&&t.status!=='paid'&&t.status!=='legacy'&&<div style={{display:'flex',gap:6}}>
                     <button

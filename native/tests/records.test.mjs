@@ -40,8 +40,8 @@ test('only own canonical transfers contribute; received, historical and pending 
  const p=personalLedger(ledger,'club','member');
  assert.equal(p.items.length,5);assert.equal(p.payable,5000);assert.equal(p.receivable,7000);
  assert.equal(p.awaiting,3000);assert.equal(p.unverified,1);assert.equal(p.historicalGames,1);
- assert.equal(paymentStatus('payer_claimed'),'Sent — awaiting receipt');
- assert.equal(paymentStatus('legacy'),'Historical — unverified');
+ assert.equal(paymentStatus('payer_claimed'),'Awaiting confirmation');
+ assert.equal(paymentStatus('legacy'),'Historical / unverified');
 });
 test('incomplete, duplicated, invalid and inferred historical transfers fail closed',()=>{
  const base={games:[game('game')],transfers:[transfer('a','member','other')]};

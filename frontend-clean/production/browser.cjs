@@ -116,7 +116,7 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  for(const engine of [chromium,webkit])for(const role of ['host','member'])for(const width of [390,1440]){
  const now=Math.floor(Date.now()/1000);
    const room={id:'fixture-room',name:'Fixture Poker Club',role,member_count:3,status:'active'},game={id:'fixture-game',event_id:room.id,scheduled_at:now+86400,location:'Fixture session',seats:9,status:'scheduled',player_count:1},saved={...game,id:'settled-game',scheduled_at:now-86400,location:'Saved fixture session',status:'settled'};
-   const secondRoom={...room,id:'fixture-room-two',name:'Fixture Second Club'};saved.player_count=2;const players=[{game_id:saved.id,user_id:'fixture-user',display_name:'Fixture Host',buy_ins:1,buy_in_total:2000,cashout:1000,net:-1000},{game_id:saved.id,user_id:'player-b',display_name:'Player B',buy_ins:1,buy_in_total:2000,cashout:3000,net:1000}];const leaders=players.map(p=>({user_id:p.user_id,display_name:p.display_name,games_played:1,games_won:p.net>0?1:0,total_net:p.net,source_game_players:[{game_id:saved.id,user_id:p.user_id}]}));const transfer={id:'fixture-transfer',game_id:saved.id,from:'fixture-user',from_name:'Fixture Host',to:'player-b',to_name:'Player B',amount:1000,status:'owed',paid_at:null};
+   const secondRoom={...room,id:'fixture-room-two',name:'Fixture Second Club'};saved.player_count=2;const players=[{game_id:saved.id,user_id:'fixture-user',display_name:'Fixture Host',buy_ins:1,buy_in_total:2000,cashout:1000,net:-1000},{game_id:saved.id,user_id:'player-b',display_name:'Player B',buy_ins:1,buy_in_total:2000,cashout:3000,net:1000}];const leaders=players.map(p=>({user_id:p.user_id,display_name:p.display_name,games_played:1,games_won:p.net>0?1:0,total_net:p.net,source_game_players:[{game_id:saved.id,user_id:p.user_id}]}));const transfer={id:'fixture-transfer',game_id:saved.id,from:'fixture-user',from_name:'Fixture Host',to:'player-b',to_name:'Player B',amount:1000,status:'owed',paid_at:null,payment_revision:null};
    const user={id:'fixture-user',name:'Fixture Host',email:'fixture@example.invalid',avatar_url:null,plan:'trial',is_active:true,trial_active:true};
    const members=[{id:user.id,name:user.name,role},{id:'player-b',name:'Player B',role:'member'},{id:'player-c',name:'Player C',role:'member'}];
    const fixture={'/auth/me':user,'/events':[room,secondRoom],'/events/fixture-room-two':{...secondRoom,members,host_features:{version:1,custom_tournament:false,coordination:false,advanced_tournament:false}},'/events/fixture-room-two/games':[],'/events/fixture-room-two/history':[],'/events/fixture-room-two/leaderboard':[],'/events/fixture-room-two/join-requests':{requests:[]},'/events/fixture-room-two/dashboard-layout':{event_id:secondRoom.id,layout:'command'},'/events/fixture-room':{...room,members,host_features:{version:1,custom_tournament:true,coordination:true,advanced_tournament:true}},'/events/fixture-room/games':[game,saved],'/events/fixture-room/history':[saved],'/events/fixture-room/leaderboard':leaders,'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout:'command'},'/events/fixture-room/settlement-ledger':{games:[saved],transfers:[transfer]},'/games/fixture-game':{...game,format:'cash',players:[],rsvps:[],transfers:[]},'/games/fixture-game/rsvp-board':{game,event:room,guests:[],players:[],planning:{rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false}},'/games/settled-game':{...saved,players,rsvps:[],transfers:[transfer]}};
@@ -152,16 +152,22 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  if(role==='host'){
   await page.getByRole('button',{name:'Club payments',exact:true}).click();await transferRow().click();
   await paymentDialog.getByRole('button',{name:'Record paid',exact:true}).click();
+  const reasonpaid=paymentDialog.getByRole('textbox',{name:'Correction reason',exact:true});
+  assert(await paymentDialog.getByRole('button',{name:'Confirm status update',exact:true}).isDisabled(),'Correction requires a verified reason');
+  await reasonpaid.fill('Synthetic receipt review only; cancel without writes');
   await checkDialogViewport(page,paymentDialog,[paymentDialog.getByRole('button',{name:'Close',exact:true}),paymentDialog.getByRole('button',{name:'Confirm status update',exact:true}),paymentDialog.getByRole('button',{name:'Cancel update',exact:true})]);
   await paymentDialog.getByRole('button',{name:'Cancel update',exact:true}).click();await paymentDialog.getByRole('button',{name:'Done',exact:true}).click();
  }
- transfer.status='paid';transfer.paid_at=now-3600;
+ transfer.status='paid';transfer.paid_at=now-3600;transfer.payment_revision='fixture-paid-revision';
  await page.getByRole('tab',{name:'History',exact:true}).click();
  await page.getByRole('button',{name:'Refresh ledger',exact:true}).click();await transferRow().click();
  await paymentDialog.getByText('Recorded paid',{exact:true}).waitFor();
  await checkDialogViewport(page,paymentDialog,[paymentDialog.getByRole('button',{name:'Close',exact:true}),paymentDialog.getByRole('button',{name:'Done',exact:true})]);
  if(role==='host'){
   await paymentDialog.getByRole('button',{name:'Record unpaid',exact:true}).click();
+  const reasonunpaid=paymentDialog.getByRole('textbox',{name:'Correction reason',exact:true});
+  assert(await paymentDialog.getByRole('button',{name:'Confirm status update',exact:true}).isDisabled(),'Correction requires a verified reason');
+  await reasonunpaid.fill('Synthetic receipt review only; cancel without writes');
   await checkDialogViewport(page,paymentDialog,[paymentDialog.getByRole('button',{name:'Confirm status update',exact:true}),paymentDialog.getByRole('button',{name:'Cancel update',exact:true})]);
   await paymentDialog.getByRole('button',{name:'Cancel update',exact:true}).click();
  }

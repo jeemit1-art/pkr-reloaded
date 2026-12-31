@@ -35,10 +35,10 @@ export function PhoneRecovery({token}:{token:string}){
    noExisting();if(localStorage.getItem(key)!==claim)throw Error('The saved private request changed. Refresh first.');
    const result=await api.phoneInvites.completeApproval(claim,token);
    if(result.status==='pending'&&!result.ok){if(alive.current)setNotice('Still waiting for explicit host approval. No membership or account has been restored yet.');return}
-   if(result.ok!==true||typeof result.token!=='string'||!result.token||result.token.length>16384||!idOk(result.event_id))throw Error('Approved access response could not be verified.');
+   if(result.ok!==true||typeof result.token!=='string'||!result.token||result.token.length>16384||!idOk(result.event_id)||!idOk(result.account_id))throw Error('Approved access response could not be verified.');
    if(!alive.current)return;noExisting();credential=result.token;saveToken(credential);
    const [person,rooms]=await Promise.all([api.auth.me(),api.events.list()]);
-   if(!idOk(person.id)||!person.name||getToken()!==credential||!Array.isArray(rooms)||!rooms.some(r=>r.id===result.event_id&&['host','cohost','member'].includes(r.role??'')))throw Error('The restored account and approved club membership could not be verified.');
+   if(!idOk(person.id)||person.id!==result.account_id||!person.name||getToken()!==credential||!Array.isArray(rooms)||!rooms.some(r=>r.id===result.event_id&&['host','cohost','member'].includes(r.role??'')))throw Error('The restored account and approved club membership could not be verified.');
    localStorage.removeItem(key);
    if(remember&&getToken()===credential){const saved=await rememberApprovedDevice();if(!saved&&alive.current)setNotice('Account restored, but device approval could not be confirmed. Review security settings later.')}
    if(alive.current)setRestored({name:person.name,roomId:result.event_id});

@@ -58,7 +58,7 @@ function createFixture(){
   // All requests are intercepted: never fetch live notification records.
   if(p==='/invitations/v1/capabilities')return {enabled:state.invitationsEnabled};
   if(state.invitationsEnabled){
-   if(p==='/invitations/v1/my-games')return {games:[]};
+   if(p==='/invitations/v1/my-games')return {viewer_id:user.id,games:[]};
    if(p==='/invitations/v1/my-invitations')return {items:[]};
    if(p==='/invitations/v1/clubs/'+room.id){
     if(state.role!=='host')throw Error('Forbidden invitation manager fixture');
@@ -68,6 +68,17 @@ function createFixture(){
   if(p==='/notifications')return {available:false,items:[],unread:0};
   if(p==='/notifications/preferences')return {available:false,preferences:[]};
   if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
+  // The fictional backend deliberately has no delivery diagnostics feature.
+  // Explicit, scope-checked unavailable responses exercise the real client
+  // contract without inventing device acceptance or allowing unknown routes.
+  if(p==='/notifications/delivery-policy'||p==='/notifications/delivery-report'){
+   const eventId=url.searchParams.get('event_id');
+   if(eventId!==room.id)throw Error('Unexpected diagnostic club');
+   if(p.endsWith('/delivery-policy'))return {event_id:eventId,available:false,checked_at:now,quiet:null,categories:[]};
+   if(state.role==='member')throw Error('Forbidden diagnostic report');
+   const day=n=>new Date(n*1000).toISOString().slice(0,10);
+   return {event_id:eventId,available:false,from_day:day(now-6*86400),to_day:day(now),rows:[],reminders:null};
+  }
   if(p==='/auth/me')return user;
   if(p==='/events')return [{...room,role:state.role}];
   if(p==='/events/'+room.id)return {...room,role:state.role,members:members.map(m=>m.id===user.id?{...m,role:state.role}:m)};
@@ -79,6 +90,11 @@ function createFixture(){
   if(p==='/events/'+room.id+'/historical-player-visibility')return {hidden_names:[]};
   if(p==='/events/'+room.id+'/players/merges')return {merges:[]};
   if(p==='/events/'+room.id+'/dashboard-layout')return {event_id:room.id,layout:state.layout,updated_at:now};
+  if(p==='/events/'+room.id+'/approval-queue'){
+   if(state.role!=='host')throw Error('Forbidden approval queue fixture');
+   const checked=Math.floor(Date.now()/1000),request={id:'legacy-phone:launch-join-request',source:'legacy-phone',event_id:room.id,request_id:'launch-join-request',invitation_id:'launch-join-request',account_id:null,contact_id:'launch-contact',name:'Robin West',expected_member:'Robin West',phone:'+61491570156',scope:'club',game_id:null,role:'member',requested_at:now-1800,recovery:false,rejoin:false,expires_at:checked+86400,state:'pending'};
+   return {event_id:room.id,viewer_id:user.id,checked_at:checked,sources:{legacy_phone:true,unified:state.invitationsEnabled},requests:[request],count:1};
+  }
   if(p==='/events/'+room.id+'/join-requests')return {requests:[{id:'launch-join-request',name:'Robin West',expected_member:'Robin West',phone:'+61491570156',requested_at:now-1800}]};
   if(p==='/events/'+room.id+'/push-registrations')return {members:members.slice(0,9).map((m,i)=>({user_id:m.id,device_count:i===0?2:1})),definition:'registered_devices_not_delivery_confirmation'};
   if(p==='/events/'+room.id+'/phone-contacts')return {contacts:[]};

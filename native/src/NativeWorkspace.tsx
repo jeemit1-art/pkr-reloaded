@@ -8,8 +8,13 @@ import {profiles as readNativeProfiles} from './api';
 import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {V5NativeIcon} from './V5Home';
-import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
-import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment} from './api';
+import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,Modal,SafeAreaView,KeyboardAvoidingView,Platform} from 'react-native';
+import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory} from './api';
+import {verifyPaymentHistory,mergePaymentHistoryPages,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
+import {paymentStateLabel} from './payment-state';
+import {paymentReview} from './payment-review';
+import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
+import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 import type {Room,RoomMember} from './api';
 import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid,savedResultCoverage} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,Leader,PaymentAction,ProfilePeriod} from './records';
@@ -297,13 +302,13 @@ const paymentSections:readonly {id:PaymentSection;label:string}[]=[{id:'outstand
 const paymentHeading=(section:PaymentSection)=>section==='outstanding'?'Outstanding payments':section==='confirmations'?'Awaiting confirmation':section==='history'?'Payment history':'Club settlement records';
 function NativePaymentFilters({section,scope,filters,onChange,disabled}:{section:PaymentSection;scope:'mine'|'club';filters:Filters;onChange:(f:Filters)=>void;disabled:boolean}){
  const {s,palette}=useThemeStyles(styles),[expanded,setExpanded]=useState(false);
- const statusOptions:Filters['status'][]=section==='outstanding'?['all','owed','not_received']:['all','paid','owed','payer_claimed','not_received','legacy'];
+ const statusOptions:Filters['status'][]=paymentFilterOptions(section);
  return <View style={s.paymentFilters}>
   <TextInput accessibilityLabel="Search payment player" editable={!disabled} value={filters.search} onChangeText={search=>onChange({...filters,search})} placeholder="Search player" placeholderTextColor={palette.muted} style={s.v5Search}/>
   <Action label={expanded?'Hide filters':'Filters & game dates'} disabled={disabled} secondary onPress={()=>setExpanded(v=>!v)}/>
   {expanded&&<>
    {scope==='mine'&&section==='outstanding'&&<><Small>Direction</Small><View style={s.wrap}>{(['all','pay','receive'] as const).map(direction=><Pressable key={direction} disabled={disabled} accessibilityRole="button" accessibilityState={{selected:filters.direction===direction,disabled}} style={[s.v5Segment,filters.direction===direction&&s.v5SegmentSelected]} onPress={()=>onChange({...filters,direction})}><Text style={s.v5TabText}>{direction==='all'?'All':direction==='pay'?'To pay':'To receive'}</Text></Pressable>)}</View></>}
-   {section!=='confirmations'&&<><Small>Status</Small><View style={s.wrap}>{statusOptions.map(status=><Pressable key={status} disabled={disabled} accessibilityRole="button" accessibilityState={{selected:filters.status===status,disabled}} style={[s.v5Segment,filters.status===status&&s.v5SegmentSelected]} onPress={()=>onChange({...filters,status})}><Text style={s.v5TabText}>{status==='all'?'All records':paymentStatus(status)}</Text></Pressable>)}</View></>}
+   {section!=='confirmations'&&<><Small>Status</Small><View style={s.wrap}>{statusOptions.map(status=><Pressable key={status} disabled={disabled} accessibilityRole="button" accessibilityState={{selected:validPaymentFilter(section,filters.status)===status,disabled}} style={[s.v5Segment,filters.status===status&&s.v5SegmentSelected]} onPress={()=>onChange({...filters,status})}><Text style={s.v5TabText}>{status==='all'?'All records':paymentStatus(status)}</Text></Pressable>)}</View></>}
    <Small>Game dates (YYYY-MM-DD)</Small>
    <TextInput accessibilityLabel="Game date from" editable={!disabled} value={filters.from} onChangeText={from=>onChange({...filters,from})} placeholder="From · YYYY-MM-DD" placeholderTextColor={palette.muted} style={s.v5Search}/>
    <TextInput accessibilityLabel="Game date to" editable={!disabled} value={filters.to} onChangeText={to=>onChange({...filters,to})} placeholder="To · YYYY-MM-DD" placeholderTextColor={palette.muted} style={s.v5Search}/>
@@ -314,7 +319,38 @@ function NativePaymentFilters({section,scope,filters,onChange,disabled}:{section
 }
 function NativePaymentMetric({label,value,partial,onPress,disabled,tone}:{label:string;value:number;partial:boolean;onPress:()=>void;disabled:boolean;tone?:'loss'|'gain'}){
  const {s,palette}=useThemeStyles(styles);
- return <Pressable accessibilityRole="button" accessibilityLabel={'View underlying records: '+label} disabled={disabled} onPress={onPress} style={s.profileMetric}><Text style={s.v5Caption}>{label}</Text><Text style={[s.profileMetricValue,tone==='loss'?{color:palette.negative}:tone==='gain'?{color:palette.positive}:null]}>{partial?(value?'≥ '+currency(value):'—'):currency(value)}</Text><Small>View records ›</Small></Pressable>;
+ return <Pressable accessibilityRole="button" accessibilityLabel={'View underlying records: '+label} disabled={disabled} onPress={onPress} style={s.profileMetric}><Text style={s.v5Caption}>{label}</Text><Text style={[s.profileMetricValue,tone==='loss'?{color:palette.negative}:tone==='gain'?{color:palette.positive}:null]}>{partial?'—':currency(value)}</Text><Small>View records ›</Small></Pressable>;
+}
+
+function NativePaymentHistoryPanel(scope:PaymentHistoryScope){
+ const {s}=useThemeStyles(styles);
+ const key=JSON.stringify([scope.roomId,scope.gameId,scope.transferId,scope.memberId]),current=useRef(key);current.current=key;
+ const sequence=useRef(0),lock=useRef(false);
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[data,setData]=useState<PaymentHistoryPage|null>(null),[dataKey,setDataKey]=useState('');
+ useEffect(()=>{sequence.current++;lock.current=false;setOpen(false);setBusy(false);setError('');setData(null);setDataKey('');return()=>{sequence.current++;lock.current=false}},[key]);
+ async function read(append=false){
+  if(lock.current)return;const old=append&&dataKey===key?data:null;if(append&&!old?.next_cursor)return;
+  const id=++sequence.current;lock.current=true;setOpen(true);setBusy(true);setError('');if(!append){setData(null);setDataKey('')}
+  const active=()=>sequence.current===id&&current.current===key;
+  try{
+   if((await getMe()).id!==scope.memberId||!active())throw Error('The original account changed.');
+   const page=verifyPaymentHistory(await getPaymentHistory(scope.gameId,scope.transferId,old?.next_cursor??undefined),scope);
+   if((await getMe()).id!==scope.memberId||!active())return;
+   setData(old?mergePaymentHistoryPages(old,page):page);setDataKey(key);
+  }catch(e){if(active()){setData(null);setDataKey('');setError(errorText(e))}}
+  finally{if(active()){lock.current=false;setBusy(false)}}
+ }
+ const visible=dataKey===key?data:null;
+ if(!open)return <Action label="View payment timeline" secondary disabled={busy} onPress={()=>void read()}/>;
+ return <View style={s.paymentFilters}><Text style={s.rowTitle}>Recorded payment timeline</Text><Small>Saved status changes only. Not bank receipt evidence.</Small>
+  {busy&&<Spinner/>}{error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}
+  {visible&&<><Small>Current saved status: {paymentStateLabel(visible.current_status)}</Small>
+   {(!visible.metadata_enabled||visible.missing_details)&&<Small>Some actor roles or reasons were not recorded. Missing information is not inferred.</Small>}
+   {visible.history_may_be_incomplete&&<Small>Older or unrecorded changes may be missing. An empty timeline does not prove receipt.</Small>}
+   {visible.events.map(e=><View key={e.id} style={s.transfer}><Text style={s.rowTitle}>{historyAction(e.action)}</Text><Small>{new Date(e.created_at*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane'})} (Brisbane)</Small><Small>{historyActor(e)}</Small><Small>{e.previous_status?paymentStateLabel(e.previous_status):'Previous status not recorded'} → {e.new_status?paymentStateLabel(e.new_status):'New status not recorded'}</Small><Small>Reason: {e.reason||'Not recorded'}</Small></View>)}
+   {!visible.events.length&&<Small>No recorded status-change events.</Small>}{visible.next_cursor&&!visible.history_revision&&<Small>More historical events exist, but this server cannot verify a combined timeline. Refresh after the service is updated.</Small>}{visible.next_cursor&&visible.history_revision&&<Action label="Load more history" secondary disabled={busy} onPress={()=>void read(true)}/>}</>}
+  <Action label="Refresh history" secondary disabled={busy} onPress={()=>void read()}/><Action label="Close history" secondary disabled={busy} onPress={()=>{setOpen(false);setData(null);setDataKey('');setError('')}}/>
+ </View>;
 }
 
 export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roomId:string;memberId:string;refreshKey:number;onReviewGame?:(id:string)=>void}){
@@ -348,7 +384,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
    if(!alive.current)return;
    const projection=personalLedger(records,roomId,memberId),row=projection.items.find(r=>r.transfer.id===id&&r.game.id===gameId);
    if(!row||control.game_id!==gameId||row.transfer.amount!==expected.transfer.amount||row.transfer.status!==expected.transfer.status||row.transfer.from!==expected.transfer.from||row.transfer.to!==expected.transfer.to||!paymentAction(row.transfer,memberId,control.enabled).includes(action))throw Error('This payment is not available for that action. Refresh or ask your host.');
-   const result=await respondToPayment(gameId,id,action).catch(e=>{
+   const result=await respondToPayment(gameId,id,action,paymentReview(expected.game,expected.transfer)).catch(e=>{
     if(e instanceof UnconfirmedWrite)return null;
     throw e;
    });
@@ -365,18 +401,19 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
   Alert.alert(title,currency(row.transfer.amount)+' · '+row.counterparty+'. This updates the PKR record only. It does not transfer funds.',[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void perform(row,action)}]);
  }
  
- const visible=nativePaymentRows(data?.items||[],memberId,'mine',section,filters),partial=!!data&&(data.historicalGames>0||data.unverified>0),confirmed=data?.items.filter(r=>r.transfer.status==='paid').reduce((n,r)=>n+r.transfer.amount,0)||0;
+ const visible=nativePaymentRows(data?.items||[],memberId,'mine',section,filters),partial=!!data&&(data.historicalGames>0||data.unverified>0),confirmed=data?.confirmed??0;
  return <View style={s.v5Section} testID="v5-native-payments">
   <Small>Settlement records and confirmations · AUD</Small>
   {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(n=>n+1)}/>:data&&<>
-   <View style={s.v5Balance}><Text style={s.v5SessionStatus}>YOUR OPEN TRANSFERS</Text><Text style={s.v5BalanceValue}>{partial?(data.payable+data.receivable+data.awaiting?'≥ '+currency(data.payable+data.receivable+data.awaiting):'—'):currency(data.payable+data.receivable+data.awaiting)}</Text><Text style={s.v5SessionCaption}>Saved obligations · not game profit</Text><Action label="View ledger" disabled={busy} onPress={()=>navigate('history','all')}/></View>
+   <View style={s.v5Balance}><Text style={s.v5SessionStatus}>YOUR OPEN TRANSFERS</Text><Text style={s.v5BalanceValue}>{partial?'—':currency(data.payable+data.receivable+data.awaiting)}</Text><Text style={s.v5SessionCaption}>Saved obligations · not game profit</Text><Action label="View ledger" disabled={busy} onPress={()=>navigate('history','all')}/></View>
    <View style={s.profileMetrics}>
     <NativePaymentMetric label="To pay" value={data.payable} partial={partial} tone="loss" disabled={busy} onPress={()=>navigate('outstanding','all','pay')}/>
     <NativePaymentMetric label="To receive" value={data.receivable} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('outstanding','all','receive')}/>
     <NativePaymentMetric label="Awaiting confirmation" value={data.awaiting} partial={partial} disabled={busy} onPress={()=>navigate('confirmations')}/>
-    <NativePaymentMetric label="Confirmed paid" value={confirmed} partial={partial} disabled={busy} onPress={()=>navigate('history','paid')}/>
+    <NativePaymentMetric label="Reported not received" value={data.disputed} partial={partial} disabled={busy} onPress={()=>navigate('outstanding','not_received')}/><NativePaymentMetric label="Confirmed paid" value={confirmed} partial={partial} disabled={busy} onPress={()=>navigate('history','paid')}/>
    </View>
-   {partial&&<Text style={s.notice}>Historical payment evidence is incomplete. Unverified amounts are excluded from totals.</Text>}
+   <Small>{data.disputedCount} reported non-receipt record(s), included in amounts awaiting payment. Confirmations are separate.</Small>
+   {partial&&<Text style={s.notice}>Historical payment evidence is incomplete. Totals are withheld until the records are verified.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} options={paymentSections.filter(t=>t.id!=='reconciliation')} disabled={busy} onChange={navigate}/>
    <V5Heading title={paymentHeading(section)} caption={visible.length+' saved records'}/>
    <NativePaymentFilters section={section} scope="mine" filters={filters} onChange={changeFilters} disabled={busy}/>
@@ -384,12 +421,13 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
    {!visible.length&&<Small>{partial?'No matching verified transfers. Historical evidence may be incomplete.':'No matching saved payment records.'}</Small>}
    <View style={s.v5List}>{visible.slice(0,limit).map(row=><View style={s.transfer} key={rowKey(row)}>
     <View style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{row.direction==='pay'?'To ':'From '}{row.counterparty}</Text><Small>{savedDate(row.game.scheduled_at)}</Small></View><Text style={[s.amount,{color:row.direction==='pay'?palette.negative:palette.positive}]}>{currency(row.transfer.amount)}</Text></View>
-    <Text style={s.status}>{paymentStatus(row.transfer.status)}</Text>
+    <Small>{row.transfer.from_name} → {row.transfer.to_name}</Small><Text style={s.status}>{paymentStatus(row.transfer.status)}</Text>{row.transfer.status==='not_received'&&<Small>Review actual receipt with the other player before updating.</Small>}
     {row.transfer.status==='paid'&&typeof row.transfer.paid_at==='number'&&row.transfer.paid_at>0&&<Small>Recorded {savedDate(row.transfer.paid_at)}</Small>}
     {row.transfer.status==='legacy'&&<Small>Historical evidence requires host review.</Small>}
     {isOpen(row.transfer.status)&&controls[row.game.id]!=='enabled'&&<Small>{controls[row.game.id]==='not_started'?'The host has not started confirmations.':controls[row.game.id]==='unavailable'?'Confirmation controls unavailable. Refresh or review the game.':'Checking payment confirmation controls…'}</Small>}
     {row.direction==='pay'&&row.transfer.status==='payer_claimed'&&<Small>Waiting for the recipient to confirm receipt.</Small>}
     {paymentAction(row.transfer,memberId,controls[row.game.id]==='enabled').map(a=><Action key={a} secondary disabled={busy} label={a==='sent'?'Mark as sent':a==='received'?'Confirm received':'Not received'} onPress={()=>confirm(row,a)}/>)}
+    <NativePaymentHistoryPanel key={roomId+':'+memberId+':'+rowKey(row)+':'+row.transfer.status} roomId={roomId} memberId={memberId} gameId={row.game.id} transferId={row.transfer.id}/>
     {onReviewGame&&<Action label="View game" secondary disabled={busy} onPress={()=>onReviewGame(row.game.id)}/>}
    </View>)}</View>
    {visible.length>limit&&<Action label={'Show more records · '+(visible.length-limit)+' remaining'} secondary disabled={busy} onPress={()=>setLimit(n=>n+20)}/>}
@@ -406,9 +444,14 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
  const [section,setSection]=useState<PaymentSection>('outstanding'),[filters,setFilters]=useState<Filters>(initialFilters('outstanding')),[limit,setLimit]=useState(20);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[selection,setSelection]=useState<string[]>([]),[balancesOpen,setBalancesOpen]=useState(false);
  const [historical,setHistorical]=useState<SavedGame[]>([]),[isHost,setIsHost]=useState(false);
+ const [reconcileGames,setReconcileGames]=useState<SavedGame[]>([]),[reconcileOpen,setReconcileOpen]=useState(false),[reconcileReport,setReconcileReport]=useState<SavedReconciliation|null>(null),[reconcileError,setReconcileError]=useState(''),[reconcileBusy,setReconcileBusy]=useState(false);
+ const reconcileRequest=useRef(0);
+ useEffect(()=>{reconcileRequest.current++;setReconcileGames([]);setReconcileOpen(false);setReconcileReport(null);setReconcileError('');setReconcileBusy(false);return()=>{reconcileRequest.current++}},[roomId,memberId]);
  const alive=useRef(false),lock=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  type Row=ReturnType<typeof verifiedManagerLedger>['items'][number];
+ const [review,setReview]=useState<{rows:Row[];status:'owed'|'paid'|'not_received';bulk:boolean;quick:boolean;scope:string}|null>(null),[reason,setReason]=useState('');
+ const reviewScope=roomId+':'+memberId;useEffect(()=>{setReview(null);setReason('')},[reviewScope]);
  function navigate(next:PaymentSection,status?:Filters['status']){
   if(lock.current)return;setSection(next);setFilters({...initialFilters(next),...(status?{status}:{})});setLimit(20);setSelection([]);
  }
@@ -419,8 +462,22 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
    !roster.members.some(m=>m.id===memberId&&['host','cohost'].includes(m.role)))throw Error('Verified host or co-host access is required.');
   return roster;
  }
- async function confirmPaid(expected:Row){
-  if(lock.current||!alive.current)return;
+ async function inspectSettlement(game:SavedGame){
+  if(lock.current||reconcileBusy)return;
+  const request=++reconcileRequest.current;setReconcileBusy(true);setReconcileReport(null);setReconcileError('');
+  const active=()=>alive.current&&reconcileRequest.current===request;
+  try{
+   await verifiedRoster();
+   const [saved,ledger]=await Promise.all([getSavedGame(game.id).catch(()=>null),getRoomLedger(roomId)]);
+   const roster=await verifiedRoster();verifiedManagerLedger(ledger,roomId,memberId,roster);
+   const current=ledger.games.find(g=>g.id===game.id&&g.results_token===game.results_token&&g.scheduled_at===game.scheduled_at);
+   const same=saved&&current&&saved.results_token===game.results_token&&saved.scheduled_at===game.scheduled_at?saved:null;
+   if(active())setReconcileReport(reconcileSavedGame(same,roomId,game.id,current?ledger.transfers.filter(t=>t.game_id===game.id):null));
+  }catch(e){if(active())setReconcileError(errorText(e))}
+  finally{if(active())setReconcileBusy(false)}
+ }
+ async function confirmPaid(expected:Row,reason:string){
+  if(lock.current||!alive.current||!validCorrectionReason(reason))return;
   lock.current=true;setBusy(true);setNotice('');
   try{
    await verifiedRoster();
@@ -435,7 +492,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
      throw Error('Use My records to confirm your own payment or receipt.');
    }
    if(!alive.current)return;
-   const response=await recordManagerPaid(current.game.id,current.transfer.id).catch(e=>{
+   const response=await recordManagerPaid(current.game.id,current.transfer.id,reason.trim(),paymentReview(expected.game,expected.transfer)).catch(e=>{
     if(e instanceof UnconfirmedWrite)return null;
     throw e;
    });
@@ -448,11 +505,11 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
  }
  function reviewPaid(row:Row){
   if(busy||!canRecordManagerPaid(row))return;
-  Alert.alert('Record this as paid?',currency(row.transfer.amount)+' · '+row.transfer.from_name+' to '+row.transfer.to_name+'. Check that the recipient has actually received this amount. This updates the saved PKR record only; no funds move.',[{text:'Cancel',style:'cancel'},{text:'Record paid',onPress:()=>void confirmPaid(row)}]);
+  setReason('');setReview({rows:[row],status:'paid',bulk:false,quick:true,scope:reviewScope});
  }
  
- async function correctStatus(expected:Row[],status:'owed'|'paid'|'not_received',bulk=false){
-  if(lock.current||!alive.current||!expected.length)return;
+ async function correctStatus(expected:Row[],status:'owed'|'paid'|'not_received',bulk:boolean,reason:string){
+  if(lock.current||!alive.current||!expected.length||!validCorrectionReason(reason))return;
   lock.current=true;setBusy(true);setNotice('');let attempted=false;
   try{
    const roster=await verifiedRoster(),initial=verifiedManagerLedger(await getRoomLedger(roomId),roomId,memberId,roster);
@@ -461,8 +518,8 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
    if(bulk){
     if(status==='not_received')throw Error('Bulk correction supports paid or unpaid only.');
     const groups=new Map<string,string[]>();for(const row of rows){const ids=groups.get(row.game.id)||[];ids.push(row.transfer.id);groups.set(row.game.id,ids);}
-    for(const [id,ids] of groups){for(let offset=0;offset<ids.length;offset+=100){if(!alive.current)throw Error('Screen changed during update.');attempted=true;const batch=ids.slice(offset,offset+100),result=await bulkManagerPaymentStatus(id,batch,status);if(result.ok!==true||result.status!==status||result.updated!==batch.length)throw Error('Bulk correction may be incomplete.');}}
-   }else{attempted=true;const result=await recordManagerPaymentStatus(rows[0].game.id,rows[0].transfer.id,status);if(result.ok!==true||result.status!==status)throw Error('The response could not be verified.');}
+    for(const [id,ids] of groups){for(let offset=0;offset<ids.length;offset+=100){if(!alive.current)throw Error('Screen changed during update.');attempted=true;const batch=ids.slice(offset,offset+100),result=await bulkManagerPaymentStatus(id,batch,status,reason.trim(),batch.map(tid=>{const original=expected.find(r=>r.game.id===id&&r.transfer.id===tid);return original?paymentReview(original.game,original.transfer):undefined}));if(result.ok!==true||result.status!==status||result.updated!==batch.length)throw Error('Bulk correction may be incomplete.');}}
+   }else{attempted=true;const result=await recordManagerPaymentStatus(rows[0].game.id,rows[0].transfer.id,status,reason.trim(),paymentReview(expected[0].game,expected[0].transfer));if(result.ok!==true||result.status!==status)throw Error('The response could not be verified.');}
    const fresh=await verifiedRoster(),saved=verifiedManagerLedger(await getRoomLedger(roomId),roomId,memberId,fresh);
    if(rows.some(row=>!saved.items.some(item=>samePayment(row,item,status)&&(status==='paid'?typeof item.transfer.paid_at==='number'&&item.transfer.paid_at>0:item.transfer.paid_at==null))))throw Error('Saved correction could not be verified.');
    if(alive.current){setData(saved);setNotice('Verified saved status for '+rows.length+' record(s).');setSelection([]);}
@@ -471,7 +528,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
  }
  function confirmCorrection(rows:Row[],status:'owed'|'paid'|'not_received',bulk=false){
   if(busy||!rows.length)return;
-  Alert.alert('Correct saved payment status?',rows.length+' original record(s) · '+currency(rows.reduce((n,r)=>n+r.transfer.amount,0))+'. Change to '+paymentStatus(status)+' only after independently verifying the actual payment.',[{text:'Cancel',style:'cancel'},{text:'Confirm update',onPress:()=>void correctStatus(rows,status,bulk)}]);
+  setReason('');setReview({rows,status,bulk,quick:false,scope:reviewScope});
  }
  async function privateReminder(expected:Row){
   if(lock.current||!alive.current||!eligibleCorrection(expected)||!isOpen(expected.transfer.status)||!expected.game.results_token)return;
@@ -493,21 +550,31 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
   async function load(){try{
    await verifiedRoster();if(!active)return;
    const ledger=await getRoomLedger(roomId),fresh=await verifiedRoster(),verified=verifiedManagerLedger(ledger,roomId,memberId,fresh);
-   if(active){setData(verified);setHistorical(ledger.games.filter(g=>g.historical_import||g.payment_history==='unverified'));setIsHost(fresh.members.some(m=>m.id===memberId&&m.role==='host'));}
+   if(active){setData(verified);setReconcileGames(ledger.games);setHistorical(ledger.games.filter(g=>g.historical_import||g.payment_history==='unverified'));setIsHost(fresh.members.some(m=>m.id===memberId&&m.role==='host'));}
   }catch(e){if(active)setError(errorText(e))}finally{if(active)setLoading(false)}}
   void load();return()=>{active=false};
  },[roomId,memberId,refreshKey,reload]);
  const visible=nativePaymentRows(data?.items||[],memberId,'club',section,filters),page=visible.slice(0,limit),partial=!!data&&(data.historicalGames>0||data.unverified>0),selected=visible.filter(r=>selection.includes(rowKey(r))&&eligibleCorrection(r)),balances=nativePlayerBalances(data?.items||[]);
  return <View style={s.v5Section} testID="v5-native-club-payments">
   <Small>Club settlement records and confirmations · AUD</Small>
+  <Modal visible={!!review&&review.scope===reviewScope} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{if(!lock.current)setReview(null)}}>
+   <SafeAreaView style={{flex:1,backgroundColor:palette.bg}}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,paddingBottom:28}}>{review&&<Panel title="Review administrative correction">
+    {review.rows.map(r=><View key={rowKey(r)} style={s.transfer}><Text style={s.rowTitle}>{r.transfer.from_name} → {r.transfer.to_name}</Text><Small>{currency(r.transfer.amount)} · {paymentStatus(r.transfer.status)} → {paymentStatus(review.status)}</Small></View>)}
+    <Small>Enter the reason after checking the actual payment. It is visible to the transfer participants and authorised managers; do not include sensitive information. No funds move.</Small>
+    <TextInput accessibilityLabel="Correction reason" editable={!busy} multiline maxLength={500} value={reason} onChangeText={setReason} placeholder="Verified correction reason" placeholderTextColor={palette.muted} style={[s.v5Search,{minHeight:96,textAlignVertical:'top'}]}/>
+    <Action label={busy?'Verifying saved correction…':'Confirm administrative correction'} disabled={busy||!validCorrectionReason(reason)} onPress={()=>{if(!review||review.scope!==reviewScope||lock.current||!validCorrectionReason(reason))return;void (async()=>{if(review.quick)await confirmPaid(review.rows[0],reason);else await correctStatus(review.rows,review.status,review.bulk,reason);if(alive.current){setReview(null);setReason('')}})()}}/>
+    <Action label="Cancel correction" secondary disabled={busy} onPress={()=>{setReview(null);setReason('')}}/>
+   </Panel>}</ScrollView></KeyboardAvoidingView></SafeAreaView>
+  </Modal>
   {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(n=>n+1)}/>:data&&<>
-   <View style={s.v5Balance}><Text style={s.v5SessionStatus}>CLUB OPEN TRANSFERS</Text><Text style={s.v5BalanceValue}>{partial?(data.outstanding?'≥ '+currency(data.outstanding):'—'):currency(data.outstanding)}</Text><Text style={s.v5SessionCaption}>{partial?'Partial history · unverified amounts excluded':'Verified saved obligations · not game profit'}</Text><Action label="View ledger" disabled={busy} onPress={()=>navigate('history','all')}/></View>
+   <View style={s.v5Balance}><Text style={s.v5SessionStatus}>CLUB OPEN TRANSFERS</Text><Text style={s.v5BalanceValue}>{partial?'—':currency(data.outstanding)}</Text><Text style={s.v5SessionCaption}>{partial?'Partial history · totals withheld':'Verified saved obligations · not game profit'}</Text><Action label="View ledger" disabled={busy} onPress={()=>navigate('history','all')}/></View>
    <View style={s.profileMetrics}>
     <NativePaymentMetric label="Awaiting payment" value={data.awaitingPayment} partial={partial} tone="loss" disabled={busy} onPress={()=>navigate('outstanding')}/>
     <NativePaymentMetric label="Awaiting confirmation" value={data.awaitingReceipt} partial={partial} disabled={busy} onPress={()=>navigate('confirmations')}/>
     <NativePaymentMetric label="Reported not received" value={data.disputed} partial={partial} disabled={busy} onPress={()=>navigate('reconciliation','not_received')}/>
     <NativePaymentMetric label="Confirmed paid" value={data.confirmed} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('history','paid')}/>
    </View>
+   <Small>{data.disputedCount} reported non-receipt record(s), included in Awaiting payment. Confirmations are separate.</Small>
    {partial&&<Text style={s.notice}>Historical or legacy evidence is incomplete. Review it in Reconciliation.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} disabled={busy} options={paymentSections} onChange={navigate}/>
    {section==='reconciliation'&&<View style={s.paymentFilters}>
@@ -515,9 +582,11 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
     <Action label="Disputed payments" secondary disabled={busy} onPress={()=>navigate('reconciliation','not_received')}/>
     <Action label="Historical review" secondary disabled={busy} onPress={()=>navigate('reconciliation','legacy')}/>
     <Action label={balancesOpen?'Hide player balances':'Player balances'} secondary disabled={busy} onPress={()=>setBalancesOpen(v=>!v)}/>
-    {balancesOpen&&<View style={s.v5List}>{balances.map(p=><Pressable key={p.id} accessibilityRole="button" accessibilityState={{selected:filters.playerId===p.id,disabled:busy}} disabled={busy} onPress={()=>changeFilters({...initialFilters('reconciliation'),playerId:p.id})} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{p.name}</Text><Small>To pay {currency(p.payable)} · To receive {currency(p.receivable)}</Small><Small>{p.count} open records {partial?'· incomplete':''}</Small></View><V5NativeIcon name="chevron" size={16}/></Pressable>)}</View>}
+    {balancesOpen&&<View style={s.v5List}>{balances.map(p=><Pressable key={p.id} accessibilityRole="button" accessibilityState={{selected:filters.playerId===p.id,disabled:busy}} disabled={busy} onPress={()=>changeFilters({...initialFilters('reconciliation'),playerId:p.id})} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{p.name}</Text><Small>To pay {partial?'—':currency(p.payable)} · To receive {partial?'—':currency(p.receivable)} · Awaiting confirmation {partial?'—':currency(p.awaiting)}</Small><Small>{p.count} open records {partial?'· incomplete':''}</Small></View><V5NativeIcon name="chevron" size={16}/></Pressable>)}</View>}
     {historical.map(g=><Action key={g.id} label={'Review historical game · '+savedDate(g.scheduled_at)} secondary disabled={busy} onPress={()=>onReviewGame(g.id)}/>)}
-    {isHost&&<Action label="Saved game integrity & club export (web)" secondary disabled={busy} onPress={()=>{void Linking.openURL(nativeWebOrigin+'/payments?room='+encodeURIComponent(roomId)+'&paymentSection=reconciliation&paymentsScope=club').catch(e=>setNotice(errorText(e)));}}/>}
+    <Action label={reconcileOpen?'Hide saved settlement integrity':'Saved settlement integrity'} secondary disabled={busy||reconcileBusy} onPress={()=>{setReconcileOpen(v=>!v);setReconcileReport(null);setReconcileError('')}}/>
+    {reconcileOpen&&<View style={s.paymentFilters}><Small>Read-only original game reconciliation. No guessed buy-ins or payment instructions.</Small>{reconcileGames.map(g=><Action key={g.id} label={'Check '+savedDate(g.scheduled_at)} secondary disabled={busy||reconcileBusy} onPress={()=>void inspectSettlement(g)}/>)}{reconcileBusy&&<Spinner/>}{reconcileError&&<Text accessibilityRole="alert" style={s.notice}>{reconcileError}</Text>}{reconcileReport&&<><Text style={s.rowTitle}>{reconcileReport.state==='verified'?'Original amounts and transfers reconcile.':reconcileReport.state==='incomplete'?'Original evidence incomplete.':'Original settlement requires review.'}</Text><Small>Game {reconcileReport.gameId} · Buy-ins {reconcileReport.state==='incomplete'?'—':currency(reconcileReport.buyins)} · Cash-outs {reconcileReport.state==='incomplete'?'—':currency(reconcileReport.cashouts)} · Net {reconcileReport.state==='incomplete'?'—':currency(reconcileReport.net)} · Transfers {reconcileReport.state==='incomplete'?'—':currency(reconcileReport.transferTotal)} · Variance {currency(reconcileReport.variance)}</Small>{reconcileReport.excludedUnusedSeats.length>0&&<Small>{reconcileReport.excludedUnusedSeats.length} verified unused seats excluded.</Small>}{reconcileReport.issues.map((issue,i)=><Small key={i}>{issue.message}{issue.playerId?' · Player '+issue.playerId:''}{issue.transferId?' · Transfer '+issue.transferId:''}{issue.differenceCents!==undefined?' · '+currency(issue.differenceCents):''}</Small>)}<Small>Not proof of bank receipt.</Small><Action label="Retry reconciliation" secondary disabled={reconcileBusy||busy} onPress={()=>{const game=reconcileGames.find(g=>g.id===reconcileReport.gameId);if(game)void inspectSettlement(game)}}/></>}</View>}
+    {isHost&&<Action label="Club export (web)" secondary disabled={busy} onPress={()=>{void Linking.openURL(nativeWebOrigin+'/payments?room='+encodeURIComponent(roomId)+'&paymentSection=reconciliation&paymentsScope=club').catch(e=>setNotice(errorText(e)));}}/>}
    </View>}
    <V5Heading title={paymentHeading(section)} caption={visible.length+' saved records'}/>
    <NativePaymentFilters section={section} scope="club" filters={filters} onChange={changeFilters} disabled={busy}/>
@@ -531,6 +600,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
    <View style={s.v5List}>{page.map(row=>{const {transfer:t,game:g}=row,own=t.from===memberId||t.to===memberId,key=rowKey(row),editable=eligibleCorrection(row);
     return <View key={key} style={s.managerTransfer}>
      <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={'Review '+t.from_name+' to '+t.to_name+', '+currency(t.amount)+', '+paymentStatus(t.status)} onPress={()=>onReviewGame(g.id)} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{t.from_name} → {t.to_name}</Text><Small>{savedDate(g.scheduled_at)} · {paymentStatus(t.status)}</Small>{t.status==='paid'&&typeof t.paid_at==='number'&&t.paid_at>0&&<Small>Recorded {savedDate(t.paid_at)}</Small>}</View><Text style={s.amount}>{currency(t.amount)}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>
+     <NativePaymentHistoryPanel key={reviewScope+':'+key+':'+t.status} roomId={roomId} memberId={memberId} gameId={g.id} transferId={t.id}/>
      {section==='reconciliation'&&editable&&<View style={s.paymentFilters}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:selection.includes(key),disabled:busy}} disabled={busy} onPress={()=>setSelection(prev=>prev.includes(key)?prev.filter(id=>id!==key):[...prev,key])} style={[s.v5Segment,selection.includes(key)&&s.v5SegmentSelected]}><Text style={s.v5TabText}>{selection.includes(key)?'Selected':'Select record'}</Text></Pressable>
       <Small>Correct saved status</Small><View style={s.wrap}>{(['owed','paid','not_received'] as const).filter(status=>status!==t.status).map(status=><Pressable accessibilityRole="button" key={status} disabled={busy} style={s.v5Segment} onPress={()=>confirmCorrection([row],status)}><Text style={s.v5TabText}>{paymentStatus(status)}</Text></Pressable>)}</View>

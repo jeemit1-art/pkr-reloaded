@@ -38,16 +38,18 @@ const api={events:{
   transfers:token==='token-g1'?payments:[]};},
 }};
 const fmt=n=>(n<0?'-':'')+'$'+(Math.abs(n)/100).toFixed(2),fmtSign=n=>(n>0?'+':'')+fmt(n);
+const stateModule={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/lib/payment-state.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(stateModule,stateModule.exports);
 const moduleObject={exports:{}};
 vm.runInNewContext(code,{module:moduleObject,exports:moduleObject.exports,require(name){
  if(name==='@/lib/api')return {api,fmt,fmtSign,fmtDate:n=>new Date(n*1000).toISOString()};
  if(name==='@/lib/game-status')return statusModule.exports;
+ if(name==='@/lib/payment-state')return stateModule.exports;
  throw new Error('Unexpected import '+name);
 },Date,Map,Math,Promise,DOMException,Number,String,console});
 const {loadRecordDetail:load,isOutstanding,paymentLabel}=moduleObject.exports;
 (async()=>{
  assert.equal(isOutstanding(payments[0]),false);assert.equal(isOutstanding(payments[4]),false);
- assert(payments.slice(1,4).every(isOutstanding));assert.equal(paymentLabel(payments[2]),'Sent - awaiting receipt');
+ assert(payments.slice(1,4).every(isOutstanding));assert.equal(paymentLabel(payments[2]),'Awaiting confirmation');
  assert.equal((await load({kind:'games',title:'All games',roomId:'r1'})).rows.length,3);
  assert.equal((await load({kind:'games',title:'Settled',roomId:'r1',filter:'settled'})).rows.length,2);
  assert.equal((await load({kind:'games',title:'Upcoming',roomId:'r1',filter:'upcoming'})).rows.length,1);

@@ -89,7 +89,7 @@ describe('member approval and same-account recovery',()=>{
     const secret='a'.repeat(64);
     // The public claim hash is derived from the claimant's secret, never the
     // original phone number. This synthetic fixture uses a predictable hash.
-    f.values.set('approved-join:claim:'+secret,JSON.stringify({...f.state,claim_hash:'claim:'+secret}));
+    f.values.set('approved-join:claim:'+secret,JSON.stringify({...JSON.parse(f.values.get('approved-join:claim-hash')!),claim_hash:'claim:'+secret}));
     const claim=await f.post('/phone-invites/complete-approval',{claim:secret});
     expect(claim.status).toBe(200);
     const body=await claim.json() as any;
@@ -97,8 +97,15 @@ describe('member approval and same-account recovery',()=>{
     expect(body.event_id).toBe('room');
     const payload=JSON.parse(atob(body.token.split('.')[1]));
     expect(payload.sub).toBe('existing-member');
+    expect(body.account_id).toBe('existing-member');
     expect(f.queries.some(q=>q.includes('INSERT INTO users'))).toBe(false);
     expect(f.queries.some(q=>q.includes('INSERT INTO event_members'))).toBe(true);
+  });
+  it('rejects an old approval without an original account binding',async()=>{
+    const f=fixture(),secret='c'.repeat(64);
+    f.values.set('approved-join:claim:'+secret,JSON.stringify({...f.state,claim_hash:'claim:'+secret}));
+    expect((await f.post('/phone-invites/complete-approval',{claim:secret})).status).toBe(409);
+    expect(f.queries.some(q=>q.includes('INSERT INTO users'))).toBe(false);
   });
   it('tells rejected applicants that they were declined rather than waiting indefinitely',async()=>{
     const f=fixture();

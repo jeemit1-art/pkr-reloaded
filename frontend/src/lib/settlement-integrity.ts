@@ -1,4 +1,5 @@
 import type {GameDetail,GamePlayer} from '@/lib/api';
+import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 
 /**
  * Historical settlements are never corrected from estimated present-day club rates.
@@ -36,6 +37,7 @@ export type GameIntegritySummary={
  nonZeroSavedNet:boolean;
  needsReview:boolean;
  playerIssues:PlayerIntegrityIssue[];
+ reconciliation:SavedReconciliation;
 };
 
 const cents=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value);
@@ -57,6 +59,7 @@ function investedBasis(player:GamePlayer,defaultBuyin:unknown):{
 export function reviewSettledGame(game:GameDetail):GameIntegritySummary{
  if(game.status!=='settled'||!game.id||!Number.isSafeInteger(game.scheduled_at)||!Array.isArray(game.players))
   throw new Error('Cannot review an invalid or unsettled game');
+ const reconciliation=reconcileSavedGame(game,game.event_id,game.id);
  const savedVariance=cents(game.variance)?game.variance:null;
  let missing=0,mismatches=0,historical=0,recorded=0,savedNet=0,calculated=0,complete=true;
  const playerIssues:PlayerIntegrityIssue[]=[];
@@ -120,8 +123,8 @@ export function reviewSettledGame(game:GameDetail):GameIntegritySummary{
   savedNetCents:savedNet,calculatedVarianceCents:calculatedVariance,
   savedVarianceCents:savedVariance,inconsistentGameVariance,
   emptyPlayerRoster,nonZeroSavedNet,
-  playerIssues,
-  needsReview:emptyPlayerRoster||missing>0||mismatches>0||nonZeroSavedNet||inconsistentGameVariance,
+  playerIssues,reconciliation,
+  needsReview:reconciliation.state!=='verified',
  };
 }
 export function summariseGameIntegrity(games:GameIntegritySummary[]){

@@ -74,3 +74,18 @@ def bad_query(sql):
     return [dict(zip([c[0] for c in cur.description],r)) for r in cur.fetchall()]
 reject(lambda:prod.billing_schema_state(bad_query))
 print("PASS billing schema backup rehearsal, idempotence, existing entitlement preservation and incompatible-schema rejection")
+
+scope=load("check-launch-readiness")
+hs=scope.HOSTING_STAGE;ht=scope.HOSTING_STAGE_TREE
+he={**env,"PKR_HOSTING_MIGRATION_ONLY":"1","PKR_ACCEPTED_STAGE_SHA":hs}
+def hgit(*args):
+    if args[0]=="ls-remote":return hs+" refs/heads/"+scope.BRANCH if args[-1]=="refs/heads/"+scope.BRANCH else a+" refs/heads/main"
+    if args[0]=="status":return ""
+    if args[0]=="diff":return "\n".join(sorted(scope.HOSTING_CONTROL_DIFF))
+    if args[1]=="HEAD":return a
+    return ht if args[1]==hs+"^{tree}" else "d"*40
+hstage={**staging,"staging_commit":hs,"release_commit":hs}
+assert gate.verify_candidate(he,hgit,lambda _:hstage)==a
+reject(lambda:gate.verify_candidate({**he,"PKR_HOSTING_MIGRATION_ONLY":"0"},hgit,lambda _:hstage))
+reject(lambda:gate.verify_candidate(he,lambda *x:hgit(*x)+"\nM\tfrontend-clean/app/workspace.tsx" if x[0]=="diff" else hgit(*x),lambda _:hstage))
+print("PASS hosting candidate gate rejects runtime changes and commercial scope fallback")

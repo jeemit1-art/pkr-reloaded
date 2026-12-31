@@ -8,11 +8,11 @@ const origin='http://127.0.0.1:3000',apiOrigin='http://127.0.0.1:8787',out='arti
  let status='not_requested',mine=null,wrong=false,signedIn=true;const writes=[],unexpected=[];
  await context.addInitScript(()=>localStorage.setItem('pkr_token','fixture-only'));
  await context.route('**/*',async route=>{const r=route.request(),u=new URL(r.url()),m=r.method(),path=u.pathname;if(u.origin===origin)return route.continue();if(u.origin!==apiOrigin)return route.abort();const headers={'access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,OPTIONS,POST','access-control-allow-headers':'authorization,content-type'};if(m==='OPTIONS')return route.fulfill({status:204,headers});const reply=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});
- const claim={status,invitation,access:status==='accepted'?{event_id:game.event_id,game_id:game.id,club_access:false,game_access:true,role:'guest',destination:'game'}:null};
+ const claim={status,viewer_id:user.id,invitation,access:status==='accepted'?{event_id:game.event_id,game_id:game.id,club_access:false,game_access:true,role:'guest',destination:'game'}:null};
  if(path==='/auth/me'&&m==='GET')return signedIn?reply(user):reply({error:'Sign in'},401);
  if(path===prefix+'/capabilities')return reply({enabled:true});
  if(path===prefix+'/preview/'+token&&m==='GET')return reply(preview);
- if(path===prefix+'/claim/'+token){if(wrong)return reply({error:'This invitation belongs to a different account.'},403);if(m==='GET')return reply(claim);if(m==='POST'){writes.push(path);status='pending';return reply({status})}}
+ if(path===prefix+'/claim/'+token){if(wrong)return reply({error:'This invitation belongs to a different account.'},403);if(m==='GET')return reply(claim);if(m==='POST'){assert.deepEqual(r.postDataJSON().review,{viewer_id:user.id,invitation_id:invitation.id});writes.push(path);status='pending';return reply({status,viewer_id:user.id})}}
  if(path===prefix+'/games/'+game.id&&m==='GET')return status==='accepted'?reply({game,club_access:false,planning:{deadline_closed:false,deadline_at:null},choices:[{value:'19:00',label:'7 pm',status:'yes'}],occupied:[2],available:7,mine,waitlist:null,result:null,transfers:[]}):reply({error:'Game access unavailable'},403);
  if(path===prefix+'/games/'+game.id+'/rsvp'&&m==='POST'&&status==='accepted'){const body=r.postDataJSON();writes.push(path);mine={id:'guest-rsvp',display_name:user.name,status:'yes',arrival_option:body.arrival_option,seat_number:body.seat_number};return reply({ok:true,status:'yes'})}
  if(m==='GET'){unexpected.push(path);return reply({error:'Unexpected read'},404)}unexpected.push(path);return reply({error:'Unexpected write'},403);

@@ -1,5 +1,6 @@
 // Non-game planning and personal reporting only. All currency is integer cents.
 import type {ClubExpenseList,Game,RoomLedgerData,Event} from '@domain/api';
+import {knownPaymentState,paymentProjection} from '@domain/payment-state';
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,128}$/.test(v);
 const int=(v:unknown,min=0,max=Number.MAX_SAFE_INTEGER):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
 const text=(v:unknown,min=1,max=240):v is string=>typeof v==='string'&&v.trim().length>=min&&v.length<=max&&!/[<>\x00-\x1f]/.test(v);
@@ -19,18 +20,16 @@ export function personalLedger(room:string,account:string,history:Game[],all:Gam
  if(!saved||!Array.isArray(saved.transfers))throw Error('Saved ledger unavailable.');
  const games=checkedGames(saved.games,room);
  if(games.length!==old.length||games.some(g=>g.status!=='settled'||!old.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at)))throw Error('Saved ledger omitted or changed a game.');
- let owed=0,due=0,incomplete=[...games,...old].some(g=>g.historical_import||g.payment_history==='unverified');
+ let incomplete=[...games,...old,...expected].some(g=>g.historical_import||g.payment_history==='unverified');
  const seen=new Set<string>();
  for(const t of saved.transfers){
-  if(!t||!id(t.id)||!games.some(g=>g.id===t.game_id)||!id(t.from)||!id(t.to)||t.from===t.to||!int(t.amount)||!['owed','paid','not_received','payer_claimed','legacy'].includes(String(t.status)))throw Error('Invalid saved transfer.');
+  if(!t||!id(t.id)||!games.some(g=>g.id===t.game_id)||!id(t.from)||!id(t.to)||t.from===t.to||!int(t.amount,1)||!knownPaymentState(t.status))throw Error('Invalid saved transfer.');
   const key=t.game_id+':'+t.id;if(seen.has(key))throw Error('Duplicate saved transfer.');seen.add(key);
-  if(t.from!==account&&t.to!==account)continue;
-  if(t.status==='legacy'){incomplete=true;continue}
-  if(t.status==='paid')continue;
-  if(t.from===account)owed+=t.amount;else due+=t.amount;
-  if(!int(owed)||!int(due))throw Error('Invalid recorded totals.');
+  if((t.from===account||t.to===account)&&t.status==='legacy')incomplete=true;
  }
- return incomplete?null:{owed,due};
+ const totals=paymentProjection(saved.transfers,account);
+ if(!totals)throw Error('Invalid recorded totals.');
+ return incomplete?null:{owed:totals.payable,due:totals.receivable,awaiting:totals.confirmation,disputed:totals.disputed,disputedCount:totals.disputedCount};
 }
 export function expenseAmount(raw:string){
  if(!/^\d{1,5}(\.\d{1,2})?$/.test(raw.trim()))throw Error('Enter a valid AUD amount.');

@@ -1,12 +1,14 @@
 import type {Env} from './types';
 import {invitationConfigurationReady} from './host-feature-release';
+import {linkState} from './invitation-lifecycle';
+import {recoverOriginalToken} from './invitation-link-restore';
 import {generateId} from './middleware';
 import {phoneLookup,randomToken,normalizeMobile,encryptPhone,maskMobile,decryptPhone} from './phone-security';
 import {sendPushToAccount,sendPushToModerators} from './push';
 import {rsvpDeadlineGuard,publicGamePolicy} from './game-planning-policy';
 export type Scope='club'|'game'|'both';
 export type Audience='account'|'email'|'phone'|'group';
-export type InviteRow={id:string;event_id:string;game_id:string|null;issued_by:string;scope:Scope;role:'member'|'cohost';audience:Audience;recipient_id:string|null;recipient_email:string|null;recipient_phone_cipher:string|null;recipient_name:string;expires_at:number;revoked_at:number|null;share_count:number;last_shared_at:number|null;created_at:number;max_uses:number;event_name:string;game_status:string|null;event_status:string;scheduled_at:number|null;accepted:number};
+export type InviteRow={request_key:string;token_hash:string;id:string;event_id:string;game_id:string|null;issued_by:string;scope:Scope;role:'member'|'cohost';audience:Audience;recipient_id:string|null;recipient_email:string|null;recipient_phone_cipher:string|null;recipient_name:string;expires_at:number;revoked_at:number|null;share_count:number;last_shared_at:number|null;created_at:number;max_uses:number;event_name:string;game_status:string|null;event_status:string;scheduled_at:number|null;accepted:number};
 export type ReplyConfig={times:string[];answers:{value:string;label:string;status:'yes'|'no'|'maybe'}[]};
 const now=()=>Math.floor(Date.now()/1000);
 export const tokenPattern=/^[0-9a-f]{64}$/;
@@ -18,13 +20,7 @@ export async function invitationsReady(env:Env){
  try{return (await env.DB.prepare('SELECT enabled FROM pkr_invitation_policy WHERE id=1').first<{enabled:number}>())?.enabled===1}catch{return false}
 }
 export const invitationSelect="SELECT i.*,e.name AS event_name,e.status AS event_status,g.status AS game_status,g.scheduled_at,(SELECT count(*) FROM pkr_invitation_claims c WHERE c.invitation_id=i.id AND c.status='accepted') AS accepted FROM pkr_invitations i JOIN events e ON e.id=i.event_id LEFT JOIN games g ON g.id=i.game_id";
-export function inviteState(i:InviteRow){
- if(i.revoked_at)return 'revoked';
- if(i.event_status!=='active'||i.game_id&&!openGame(i.game_status))return 'closed';
- if(i.accepted>=i.max_uses)return 'accepted';
- if(i.expires_at<=now())return 'expired';
- return 'active';
-}
+export function inviteState(i:InviteRow){return linkState(i,now())}
 export async function byToken(env:Env,token:string){
  if(!tokenPattern.test(token))return null;
  return env.DB.prepare(invitationSelect+' WHERE i.token_hash=?').bind(await phoneLookup(env,'invitation-v1-token',token)).first<InviteRow>();
@@ -51,7 +47,9 @@ export function validateCreate(body:unknown):CreateInvite|null{
  ||b.max_uses!==undefined&&(!Number.isSafeInteger(b.max_uses)||b.max_uses<1||b.max_uses>50||b.audience!=='group'&&b.max_uses!==1))return null;
  return b;
 }
-export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateInvite){
+export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateInvite,replacementOf?:string){
+ const replacementId=replacementOf?await phoneLookup(env,'invitation-v1-replacement-id',eventId+':'+replacementOf):null;
+ if(replacementId){const saved=await env.DB.prepare(invitationSelect+' WHERE i.event_id=? AND i.id=?').bind(eventId,replacementId).first<InviteRow>();if(saved){if(inviteState(saved)!=='active')throw Error('This replacement is closed. Review the new invitation record.');const phone=saved.recipient_phone_cipher?await decryptPhone(env,saved.recipient_phone_cipher):null;return {row:saved,phone,token:await recoverOriginalToken(saved,phone,(s,v)=>phoneLookup(env,s,v))}}}
  let recipient:string|null=null,email:string|null=null,phone:string|null=null,phoneHash:string|null=null,name='Group invitation';
  if(b.audience==='account'){
   const member=await env.DB.prepare('SELECT u.id,u.name FROM users u JOIN event_members m ON m.user_id=u.id WHERE m.event_id=? AND u.id=?').bind(eventId,b.recipient_id).first<{id:string;name:string}>();
@@ -66,12 +64,13 @@ export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateIn
   const prior=await env.DB.prepare('SELECT a.user_id,u.name AS display_name FROM pkr_invitation_phone_accounts a JOIN users u ON u.id=a.user_id WHERE a.event_id=? AND a.phone_lookup=?').bind(eventId,lookup).first<{user_id:string;display_name:string}>();
   if(known?.user_id&&prior&&known.user_id!==prior.user_id)throw Error('The phone contact has conflicting account links. Review the original identity.');
   const target=prior||known;if(target?.user_id){recipient=target.user_id;name=target.display_name}
+  if(replacementOf&&recipient!==(b.recipient_id||null))throw Error('The saved phone relationship changed. Review the original identity before issuing another invitation.');
  }
  const role=b.role||'member',gameId=b.scope==='club'?null:b.game_id!,limit=b.audience==='group'?(b.max_uses||10):1;
  // Derived opaque token is reproducible only by the server for an identical
  // authenticated issue request. Losing the create response cannot mint duplicates.
  const fingerprint=await phoneLookup(env,'invitation-v1-input',JSON.stringify([b.scope,gameId,role,b.audience,recipient,email,phone,name,limit,b.expires_hours||48]));
- const key=await phoneLookup(env,'invitation-v1-request',actor+':'+eventId+':'+b.request_id);
+ const key=replacementOf?await phoneLookup(env,'invitation-v1-replacement-request',eventId+':'+replacementOf):await phoneLookup(env,'invitation-v1-request',actor+':'+eventId+':'+b.request_id);
  const token=await phoneLookup(env,'invitation-v1-secret',key+':'+fingerprint);
  const hash=await phoneLookup(env,'invitation-v1-token',token);
  const existing=await env.DB.prepare(invitationSelect+' WHERE i.event_id=? AND i.issued_by=? AND i.request_key=?').bind(eventId,actor,key).first<InviteRow & {token_hash:string}>();
@@ -80,26 +79,26 @@ export async function issueInvite(env:Env,eventId:string,actor:string,b:CreateIn
   if(inviteState(existing)!=='active')throw Error('This invitation is closed. Create a fresh invitation.');
   return {row:existing,token,phone};
  }
- const id=generateId(),expires=now()+(b.expires_hours||48)*3600;
+ const id=replacementId||generateId(),created=now(),expires=created+(b.expires_hours||48)*3600;
  const cipher=phone?await encryptPhone(env,phone):null;
- await env.DB.prepare('INSERT INTO pkr_invitations(id,event_id,game_id,issued_by,scope,role,audience,recipient_id,recipient_email,recipient_phone_cipher,recipient_phone_lookup,recipient_name,token_hash,request_key,max_uses,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id,issued_by,request_key) DO NOTHING').bind(id,eventId,gameId,actor,b.scope,role,b.audience,recipient,email,cipher,phoneHash,name,hash,key,limit,expires).run();
- const saved=await env.DB.prepare(invitationSelect+' WHERE i.event_id=? AND i.issued_by=? AND i.request_key=?').bind(eventId,actor,key).first<InviteRow & {token_hash:string}>();
+ const inserted=await env.DB.prepare('INSERT INTO pkr_invitations(id,event_id,game_id,issued_by,scope,role,audience,recipient_id,recipient_email,recipient_phone_cipher,recipient_phone_lookup,recipient_name,token_hash,request_key,max_uses,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING').bind(id,eventId,gameId,actor,b.scope,role,b.audience,recipient,email,cipher,phoneHash,name,hash,key,limit,expires,created).run();
+ const saved=replacementId?await env.DB.prepare(invitationSelect+' WHERE i.event_id=? AND i.id=?').bind(eventId,replacementId).first<InviteRow>():await env.DB.prepare(invitationSelect+' WHERE i.event_id=? AND i.issued_by=? AND i.request_key=?').bind(eventId,actor,key).first<InviteRow>();
  if(!saved||saved.token_hash!==hash||inviteState(saved)!=='active')throw Error('Invitation could not be safely issued.');
- if(saved.id===id)await audit(env,id,actor,'created');
+ if(inserted.meta.changes)await audit(env,id,actor,'created');
  return {row:saved,token,phone};
 }
 export async function invitationSummary(env:Env,i:InviteRow,host=false){
  return {id:i.id,event_id:i.event_id,game_id:i.game_id,club:i.event_name,scope:i.scope,role:i.role,audience:i.audience,
   recipient:host?i.recipient_name:undefined,recipient_id:host?i.recipient_id:undefined,
   masked_phone:host&&i.recipient_phone_cipher?maskMobile(await decryptPhone(env,i.recipient_phone_cipher)):undefined,
-  recipient_email:host?i.recipient_email:undefined,scheduled_at:i.scheduled_at,expires_at:i.expires_at,state:inviteState(i),
+  recipient_email:host?i.recipient_email:undefined,scheduled_at:i.scheduled_at,expires_at:i.expires_at,state:inviteState(i),checked_at:now(),remaining_seconds:Math.max(0,i.expires_at-now()),replace_allowed:host&&i.accepted===0&&i.event_status==='active'&&(!i.game_id||openGame(i.game_status)),
   accepted:i.accepted,max_uses:i.max_uses,share_count:i.share_count,last_shared_at:i.last_shared_at,created_at:i.created_at};
 }
 export async function accessResult(env:Env,i:InviteRow,userId:string){
  const member=await env.DB.prepare('SELECT role FROM event_members WHERE event_id=? AND user_id=?').bind(i.event_id,userId).first<{role:string}>();
  const gameAccess=i.game_id?await hasGameAccess(env,i.game_id,userId):false;
  return {event_id:i.event_id,game_id:i.game_id,club_access:!!member,game_access:gameAccess,role:member?.role||'guest',
-  destination:i.game_id&&gameAccess?'game':member?'club':null};
+  destination:i.game_id&&gameAccess?'game':i.scope!=='game'&&member?'club':null};
 }
 export async function accountRsvp(env:Env,game:{id:string;event_id:string;seats:number;status:string},userId:string,body:any,config:ReplyConfig){
  if(!openGame(game.status))return error('RSVPs are closed for this game.','RSVP_CLOSED',409);

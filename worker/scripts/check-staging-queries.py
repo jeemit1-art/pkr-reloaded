@@ -111,6 +111,13 @@ def main():
     connection.executescript((ROOT / 'migrations/20261227_invitation_system.sql').read_text(encoding='utf-8'))
     connection.executescript((ROOT / 'migrations/20261229_club_coordination.sql').read_text(encoding='utf-8'))
     connection.executescript((ROOT / 'migrations/20261229_tournament_advanced.sql').read_text(encoding='utf-8'))
+    # Batch 1 additive schemas must participate in the disposable SQL compile.
+    # Reapply to test idempotence. Never modify the saved staging baseline.
+    for _ in range(2):
+        for name in ('20261230_notification_delivery.sql', '20261231_payment_history.sql'):
+            connection.executescript((ROOT / 'migrations' / name).read_text(encoding='utf-8'))
+    assert connection.execute('PRAGMA quick_check').fetchone()[0] == 'ok'
+    assert not connection.execute('PRAGMA foreign_key_check').fetchall()
     checked = 0
     dynamic = []
     problems = []

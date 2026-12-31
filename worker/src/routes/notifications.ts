@@ -1,7 +1,8 @@
 import {Hono} from 'hono';
 import type {Env} from '../types';
 import {authMiddleware,requireEventRole} from '../middleware';
-import {categoryFor,notificationCentreEnabled,type NotificationCategory} from '../notification-centre';
+import {notificationCentreEnabled,readDeliveryPolicy,type NotificationCategory} from '../notification-centre';
+import {readDeliveryReport} from '../notification-diagnostics';
 
 const notifications=new Hono<{Bindings:Env;Variables:{userId:string}}>();
 const categories=['game','rsvp','results','payment','host'] as const;
@@ -30,6 +31,20 @@ notifications.patch('/:id',async c=>{
   .bind(now,now,c.req.param('id'),c.get('userId')).run();
  c.header('Cache-Control','private,no-store');
  return c.json({ok:true});
+});
+// The user's own policy is readable by current members. Diagnostics are
+// restricted to the club owner, matching push-registration reporting.
+notifications.get('/delivery-policy',async c=>{
+ const event=c.req.query('event_id')||'';
+ if(!event||!await requireEventRole(c as any,event,'member'))return c.json({error:'Membership required'},403);
+ c.header('Cache-Control','private,no-store');
+ return c.json(await readDeliveryPolicy(c.env,event,c.get('userId')));
+});
+notifications.get('/delivery-report',async c=>{
+ const event=c.req.query('event_id')||'';
+ if(!event||!await requireEventRole(c as any,event,'host'))return c.json({error:'Only the room host can view notification diagnostics'},403);
+ c.header('Cache-Control','private,no-store');
+ return c.json(await readDeliveryReport(c.env,event));
 });
 notifications.get('/preferences',async c=>{
  if(!ready(c))return c.json({available:false,preferences:[]});

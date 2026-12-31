@@ -52,7 +52,7 @@ export default function GameNightAssistant({roomId,userId,games,onSchedule,actio
  return <section className="pkr-smart pkr-smart-assistant" data-testid="game-night-assistant" id="pkr-host-assistant" tabIndex={-1} style={{scrollMarginTop:88}} aria-label="Game Night Assistant">
   <header className="pkr-smart-heading"><div><h2>Game Night Assistant</h2><p>{status}{current?' · '+date(current.scheduled_at):''}</p></div>
    {current&&<button type="button" className="pkr-smart-button" onClick={()=>setRevision(v=>v+1)} disabled={snapshot.loading}>Refresh records</button>}</header>
-  <HostActionCentre key={roomId+':'+userId} roomId={roomId} games={games} openRequest={actionRequest}/>
+  <HostActionCentre key={roomId+':'+userId} roomId={roomId} userId={userId} games={games} openRequest={actionRequest}/>
   {!current?<><p>Start with a date and game setup. Invitations and seat planning follow when a session is saved.</p><div className="pkr-smart-actions"><button type="button" className="pkr-smart-primary" onClick={onSchedule}>Schedule a game</button>{button('Hosting tools','/events/'+encodeURIComponent(roomId)+'?tab=games#pkr-host-tools')}</div></>:
   <>{snapshot.id===current.id&&snapshot.error&&<p role="alert">{snapshot.error}</p>}
    {!live&&!post&&<>

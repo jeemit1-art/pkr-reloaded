@@ -1,10 +1,12 @@
 import type {SavedGame,SavedTransfer,PaymentState} from './records';
+import {isOpenPayment,isDuePayment,paymentBucket} from './payment-state.ts';
+import {validPaymentFilter,paymentSectionIncludes} from './payment-filters.ts';
 export type PaymentSection='outstanding'|'confirmations'|'history'|'reconciliation';
 export type Filters={status:PaymentState|'all';direction:'all'|'pay'|'receive';search:string;from:string;to:string;playerId:string};
 export type Row={game:SavedGame;transfer:SavedTransfer};
 export const initialFilters=(section:PaymentSection):Filters=>({status:section==='history'?'paid':section==='confirmations'?'payer_claimed':'all',direction:'all',search:'',from:'',to:'',playerId:''});
 export const rowKey=(r:Row)=>r.game.id+':'+r.transfer.id;
-export const isOpen=(s:PaymentState)=>s==='owed'||s==='not_received'||s==='payer_claimed';
+export const isOpen=(s:PaymentState)=>isOpenPayment(s);
 function validDate(value:string){
  if(!value)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const d=new Date(value+'T00:00:00.000Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
@@ -18,8 +20,9 @@ export function nativePaymentRows<T extends Row>(rows:T[],id:string,scope:'mine'
  if(!validDates(f.from,f.to)||scope==='mine'&&(!id||section==='reconciliation'))return [];
  return rows.filter(({game:g,transfer:t})=>{
   if(scope==='mine'&&t.from!==id&&t.to!==id)return false;
-  if(section==='outstanding'&&t.status!=='owed'&&t.status!=='not_received'||section==='confirmations'&&t.status!=='payer_claimed')return false;
-  if(f.status!=='all'&&t.status!==f.status)return false;
+  if(!paymentSectionIncludes(section,t.status))return false;
+  const status=validPaymentFilter(section,f.status);
+  if(status!=='all'&&t.status!==status)return false;
   if(scope==='mine'&&section==='outstanding'&&(f.direction==='pay'&&t.from!==id||f.direction==='receive'&&t.to!==id))return false;
   if(section==='reconciliation'&&f.playerId&&t.from!==f.playerId&&t.to!==f.playerId)return false;
   const name=scope==='club'?t.from_name+' '+t.to_name:t.from===id?t.to_name:t.from_name;
@@ -28,9 +31,9 @@ export function nativePaymentRows<T extends Row>(rows:T[],id:string,scope:'mine'
  }).sort((a,b)=>b.game.scheduled_at-a.game.scheduled_at||rowKey(a).localeCompare(rowKey(b)));
 }
 export function nativePlayerBalances(rows:Row[]){
- const map=new Map<string,{id:string;name:string;payable:number;receivable:number;count:number}>();
- const get=(id:string,name:string)=>{const p=map.get(id)||{id,name,payable:0,receivable:0,count:0};map.set(id,p);return p;};
- for(const {transfer:t} of rows){if(!isOpen(t.status))continue;const payer=get(t.from,t.from_name),recipient=get(t.to,t.to_name);payer.payable+=t.amount;payer.count++;recipient.receivable+=t.amount;recipient.count++;}
+ const map=new Map<string,{id:string;name:string;payable:number;receivable:number;awaiting:number;count:number}>();
+ const get=(id:string,name:string)=>{const p=map.get(id)||{id,name,payable:0,receivable:0,awaiting:0,count:0};map.set(id,p);return p;};
+ for(const {transfer:t} of rows){if(!isOpen(t.status))continue;const payer=get(t.from,t.from_name),recipient=get(t.to,t.to_name);if(isDuePayment(t.status)){payer.payable+=t.amount;recipient.receivable+=t.amount;}else{payer.awaiting+=t.amount;recipient.awaiting+=t.amount;}payer.count++;recipient.count++;}
  return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
 export function eligibleCorrection({game:g,transfer:t}:Row){return g.status==='settled'&&!g.historical_import&&g.payment_history!=='unverified'&&t.game_id===g.id&&!!t.id&&t.status!=='legacy'&&t.from!==t.to&&Number.isSafeInteger(t.amount)&&t.amount>0;}

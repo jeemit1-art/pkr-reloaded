@@ -3,7 +3,7 @@
 from pathlib import Path
 import sqlite3
 from hosting_parity_guard import compile_candidate,original_columns,private_record_snapshot,require_records_preserved
-from invitation_migration_rehearsal import rehearse
+from invitation_migration_rehearsal import rehearse,verify_integrity
 ROOT=Path(__file__).resolve().parents[1]
 for profile in ("staging","production"):
     db=sqlite3.connect(":memory:")
@@ -24,6 +24,14 @@ for profile in ("staging","production"):
     for _ in range(2):
         db.executescript((ROOT/'migrations/20261229_club_coordination.sql').read_text())
         db.executescript((ROOT/'migrations/20261229_tournament_advanced.sql').read_text())
+        # Additive Batch 1 migrations on disposable copies only. No live flags
+        # are enabled and no historical event metadata is fabricated.
+        for name in ('20261230_notification_delivery.sql','20261231_payment_history.sql'):
+            db.executescript((ROOT/'migrations'/name).read_text())
+        for table in ('pkr_notification_delivery_daily','pkr_reminder_dispatch','pkr_payment_event_details'):
+            assert db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]==0, 'Migration must not fabricate history: '+table
+        require_records_preserved(db,original,before)
+        verify_integrity(db)
     require_records_preserved(db,original,before)
     print(profile+' disposable invitation migration and original-record preservation:',compile_candidate(db,True))
     for _ in range(2):

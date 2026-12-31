@@ -1,6 +1,8 @@
 // Application-domain controllers only. The original APIs and financial rules
 // remain authoritative; this module has no presentation or legacy CSS imports.
 import {api,type Game,type RoomDashboardLayout} from '@domain/api';
+import {validCorrectionReason} from '@domain/payment-history-contract';
+import {paymentReview} from '@domain/payment-review';
 import {canTakePaymentAction,samePaymentRecord,type PaymentAction} from '@domain/payment-overview';
 import {loadRoomTransfers,type RoomTransferRecord,type RoomTransferLoad} from '@domain/room-payment-schedule';
 export type SavedAction=PaymentAction|'record_owed'|'record_not_received';
@@ -24,8 +26,9 @@ export async function verifyAccess(roomId:string,memberId:string,required:'membe
  return room;
 }
 export class UnverifiedWrite extends Error { constructor(message:string){super(message);this.name='UnverifiedWrite'} }
-export async function savePayment({roomId,memberId,scope,row,action,games,stillActive}:{roomId:string;memberId:string;scope:'mine'|'club';row:RoomTransferRecord;action:SavedAction;games:Game[];stillActive:()=>boolean}){
+export async function savePayment({roomId,memberId,scope,row,action,games,stillActive,reason}:{roomId:string;memberId:string;scope:'mine'|'club';row:RoomTransferRecord;action:SavedAction;games:Game[];stillActive:()=>boolean;reason?:string}){
  const manager=isManagerAction(action),target=targetStatus(action);
+ if(manager&&!validCorrectionReason(reason))throw Error('Enter a correction reason (1–500 characters) after reviewing the saved and proposed status.');
  if(!eligible(row)||manager&&scope!=='club'||row.game.event_id!==roomId)throw Error('This payment is not eligible for that action.');
  await verifyAccess(roomId,memberId,manager?'manager':'member');
  const fresh=assertLedger(await loadRoomTransfers(roomId,games),roomId);
@@ -44,10 +47,10 @@ export async function savePayment({roomId,memberId,scope,row,action,games,stillA
  try{
   if(manager){
    if(target==='payer_claimed')throw Error('Invalid host correction');
-   const result=await api.games.setTransferStatus(record.game.id,record.transfer.id!,target);
+   const result=await api.games.setTransferStatus(record.game.id,record.transfer.id!,target,reason?.trim(),paymentReview(row.game,row.transfer));
    if(!result.ok)throw Error('Status update was not acknowledged.');
   }else{
-   const result=await api.games.respondToTransfer(record.game.id,record.transfer.id!,action as 'sent'|'received'|'not_received');
+   const result=await api.games.respondToTransfer(record.game.id,record.transfer.id!,action as 'sent'|'received'|'not_received',paymentReview(row.game,row.transfer));
    if(!result.ok||result.status!==target)throw Error('Confirmation response was not verified.');
   }
   const saved=assertLedger(await loadRoomTransfers(roomId,games),roomId);
