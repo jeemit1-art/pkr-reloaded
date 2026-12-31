@@ -98,11 +98,13 @@ jobs:
             export NEXT_PUBLIC_API_URL=http://127.0.0.1:8787
             export NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN=http://127.0.0.1:3000
             unset VERCEL_ENV NEXT_PUBLIC_PKR_ENV
-            suites=(browser-club-refresh browser-club-experience browser-home-attention browser-payment-filters browser-actions browser-payment-tools browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use)
+            suites=(browser-club-refresh browser-club-experience browser-home-attention browser-batch2-exit browser-payment-filters browser-actions browser-payment-tools browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use)
           else
             export NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker-staging.jeemit1.workers.dev NEXT_PUBLIC_PKR_ENV=staging VERCEL_ENV=preview
             suites=(payments-redesign-browser games-payments-full-width unified-invitations-browser member-access-guidance v5-account-and-notifications scheduled-game-start-browser)
           fi
+          # Parse every browser test before provisioning browser containers.
+          for suite in "${suites[@]}"; do node --check "tests/$suite.cjs"; done
           npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
           # Reuse the same pinned browser image as the existing repository CI.
           image=mcr.microsoft.com/playwright:v1.56.1-noble
@@ -143,8 +145,15 @@ jobs:
             frontend-clean/artifacts/payment-filter-evidence/D01-*.png
             frontend-clean/artifacts/payment-filter-evidence/PAY12-*.png
             frontend-clean/artifacts/payment-filter-evidence/PAY13-*.png
-            frontend-clean/artifacts/payment-filter-evidence/D01-*.png
             frontend-clean/artifacts/home-attention/*.png
+          if-no-files-found: error
+          retention-days: 1
+      - name: Retain legacy notification and account browser views
+        if: always() && matrix.component == 'frontend'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Batch2-legacy-notification-views
+          path: frontend/artifacts/v5-account/*.png
           if-no-files-found: error
           retention-days: 1
       - name: Native reviewed lock, genuine types, tests and unsigned JS bundles

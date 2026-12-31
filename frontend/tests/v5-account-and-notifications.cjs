@@ -46,9 +46,12 @@ async function scenario(browser,role,theme,width,engine){
   await page.evaluate(()=>{window.fixtureDevice.visibility(false);window.fixtureDevice.visibility(true)});await status.waitFor();
   await page.evaluate(()=>window.fixtureDevice.setPermission('granted'));registered=true;await page.evaluate(()=>window.dispatchEvent(new Event('pkr:push-changed')));await page.getByTestId('home-notification-status').filter({hasText:'Notifications enabled · Manage'}).waitFor();assert.equal(await status.getByRole('button',{name:'Not now',exact:true}).count(),0);assert.equal(await page.evaluate(()=>window.fixtureDevice.requests),0);assert(pushReads.includes(true));await capture('D14-enabled');
   registered=false;await page.evaluate(()=>window.dispatchEvent(new Event('pkr:push-changed')));await status.getByRole('button',{name:'Not now',exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.fixtureDevice.requests),0);await capture('N07-registration-off');console.log('PASS D14 N07 legacy notification registration, dismissed visit, foreground restore and no permission request '+label);
-  await page.goto(BASE+'/account');
+  await status.getByRole('link').click();
+  await page.waitForURL(u=>u.pathname==='/account'&&u.searchParams.get('room')===room.id&&u.hash==='#settings-notifications');
   const account=page.locator('[data-pkr-v5-owned="account"]');await account.waitFor();
   const nav=account.getByRole('navigation',{name:'Account sections'});
+  await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();
+  await nav.getByRole('button',{name:'My profile',exact:true}).click();
   assert.deepEqual(await nav.getByRole('button').allTextContents(),['My profile','Appearance','Security & devices','Notifications','Subscription','Privacy & support',role==='member'?'My club':'Club settings']);
   assert(await account.getByRole('heading',{name:user.name,exact:true}).isVisible());
   const tabsFit=await nav.evaluate(el=>{const r=el.getBoundingClientRect();return [...el.querySelectorAll('button')].every(b=>{const x=b.getBoundingClientRect();return x.left>=r.left-1&&x.right<=r.right+1&&x.height>=44})});assert(tabsFit,'Every account section must be visible, not horizontally clipped');
