@@ -31,7 +31,7 @@ describe('unified invitation routes with actual migrated SQLite',()=>{
    const spec={scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'invite-1'};
    const invite=await issue(spec),retry=await issue(spec);expect(retry.url).toBe(invite.url);
    const p=await req('/preview/'+invite.token);expect(p.scope).toBe('game');expect(p.location).toBeUndefined();expect(p.email).toBeUndefined();
-   await req('/claim/'+invite.token,'wrong',{},403);
+   await req('/claim/'+invite.token,'wrong',{review:{viewer_id:'wrong',invitation_id:invite.invitation.id}},403);
    await req('/claim/'+invite.token,'wrong',undefined,403);
    const before=await req('/claim/'+invite.token,'guest');expect(before.viewer_id).toBe('guest');expect(before.existing_access.club_access).toBe(false);
    await req('/claim/'+invite.token,'guest',{review:{viewer_id:'wrong',invitation_id:invite.invitation.id}},409);
@@ -92,13 +92,103 @@ describe('unified invitation routes with actual migrated SQLite',()=>{
  it('enforces the same cutoff for invitation RSVPs and waitlist joins',async()=>{
   const {db,req,issue}=fixture();try{
    const invite=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'deadline-invite'});
-   await req('/claim/'+invite.token,'guest',{});
+   await req('/claim/'+invite.token,'guest',{review:{viewer_id:'guest',invitation_id:invite.invitation.id}});
    await req('/clubs/club/'+invite.invitation.id+'/decide','host',{user_id:'guest',approve:true});
    db.prepare("INSERT INTO game_rsvp_arrivals(game_id,options_json) VALUES(?,?) ON CONFLICT(game_id) DO UPDATE SET options_json=excluded.options_json").run('game',JSON.stringify({times:['19:00'],rsvp_deadline_hours:3}));
    await req('/games/game/rsvp','guest',{arrival_option:'19:00',seat_number:null},409);
    await req('/games/game/waitlist','member',{action:'join'},409);
    expect(db.prepare('SELECT count(*) AS n FROM game_rsvp_member_links').get().n).toBe(0);
    expect((await req('/games/game','guest')).planning.deadline_closed).toBe(true);
+  }finally{db.close()}
+ });
+ it('I03 all three invitation scopes grant exactly the requested access to fresh accounts',async()=>{
+  const {db,req,issue}=fixture();try{
+   for(const scope of ['club','game','both']){
+    const user='fresh-'+scope,email=user+'@example.invalid';
+    db.prepare('INSERT INTO users(id,google_sub,email,name) VALUES(?,?,?,?)').run(user,'google:'+user,email,'Fresh '+scope);
+    const inv=await issue({scope,...(scope==='club'?{}:{game_id:'game'}),audience:'email',recipient_name:'Fresh '+scope,email,request_id:'scope-'+scope,expires_hours:24}),id=inv.invitation.id;
+    expect(inv.invitation).toMatchObject({event_id:'club',scope,game_id:scope==='club'?null:'game',role:'member',state:'active'});
+    expect(await req('/preview/'+inv.token)).toMatchObject({club:'Example Club',scope,state:'active',max_uses:1,accepted:0});
+    const review={review:{viewer_id:user,invitation_id:id}};
+    expect((await req('/claim/'+inv.token,user,review)).status).toBe('pending');
+    expect(db.prepare("SELECT count(*) AS n FROM event_members WHERE event_id='club' AND user_id=?").get(user).n).toBe(0);
+    await req('/games/game',user,undefined,404);
+    await req('/clubs/club/'+id+'/decide','host',{user_id:user,approve:true});
+    expect((await req('/claim/'+inv.token,user)).access).toMatchObject({event_id:'club',club_access:scope!=='game',game_access:scope!=='club',destination:scope==='club'?'club':'game',role:scope==='game'?'guest':'member'});
+    expect(db.prepare("SELECT count(*) AS n FROM event_members WHERE event_id='club' AND user_id=?").get(user).n).toBe(scope==='game'?0:1);
+    expect(db.prepare("SELECT count(*) AS n FROM pkr_game_invite_access WHERE game_id='game' AND user_id=? AND revoked_at IS NULL").get(user).n).toBe(scope==='game'?1:0);
+    expect((await req('/claim/'+inv.token,user,review)).status).toBe('accepted');
+    await req('/games/othergame',user,undefined,404);
+    console.log('PASS I03 exact saved scope and new-account isolation',scope);
+   }
+  }finally{db.close()}
+ });
+ it('I04 expiry, revoked and exhausted links cannot grant another access or restore a share',async()=>{
+  const {db,req,issue}=fixture();try{
+   const spec={scope:'game',game_id:'game',audience:'group',max_uses:1,expires_hours:1};
+   const expired=await issue({...spec,request_id:'boundary-expiry'}),eid=expired.invitation.id,ep='/clubs/club/'+eid;
+   db.prepare('UPDATE pkr_invitations SET expires_at=unixepoch()+20 WHERE id=?').run(eid);
+   const before=await req('/preview/'+expired.token);expect(before.state).toBe('active');expect(before.remaining_seconds).toBeGreaterThan(0);expect(before.remaining_seconds).toBeLessThanOrEqual(20);
+   expect(before.expires_at).toBeGreaterThan(before.checked_at);await req(ep+'/share','host',{});
+   db.prepare('UPDATE pkr_invitations SET expires_at=unixepoch() WHERE id=?').run(eid);
+   for(let n=0;n<2;n++){expect(await req('/preview/'+expired.token)).toMatchObject({state:'expired',remaining_seconds:0});await req(ep+'/share','host',{},404);await req(ep+'/resend','host',{},404);await req('/claim/'+expired.token,'guest',{review:{viewer_id:'guest',invitation_id:eid}},404);}
+   const revoked=await issue({...spec,request_id:'boundary-revoked'}),rid=revoked.invitation.id,rp='/clubs/club/'+rid;
+   await req(rp+'/revoke','host',{});expect((await req('/preview/'+revoked.token)).state).toBe('revoked');
+   await req(rp+'/share','host',{},404);await req(rp+'/resend','host',{},404);await req('/claim/'+revoked.token,'guest',{review:{viewer_id:'guest',invitation_id:rid}},404);
+   const full=await issue({...spec,request_id:'boundary-exhausted'}),fid=full.invitation.id,fp='/clubs/club/'+fid;
+   for(const user of ['guest','wrong'])await req('/claim/'+full.token,user,{review:{viewer_id:user,invitation_id:fid}});
+   await req(fp+'/decide','host',{user_id:'guest',approve:true});expect(await req('/preview/'+full.token)).toMatchObject({state:'accepted',accepted:1,max_uses:1});
+   await req(fp+'/decide','host',{user_id:'wrong',approve:true},409);await req(fp+'/resend','host',{},404);await req(fp+'/share','host',{},404);await req('/games/game','wrong',undefined,404);
+   expect(db.prepare("SELECT count(*) AS n FROM pkr_invitation_claims WHERE invitation_id=? AND status='accepted'").get(fid).n).toBe(1);
+   expect(db.prepare("SELECT share_count AS n FROM pkr_invitations WHERE id=?").get(eid).n).toBe(1);
+   console.log('PASS I04 before and exact expiry, revoked and exhausted saved links');
+  }finally{db.close()}
+ });
+ it('I05/I06 chronological timeline follows saved evidence without inferring delivery or acceptance from previews',async()=>{
+  const {db,req,issue}=fixture();try{
+   const inv=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'evidence-timeline'}),id=inv.invitation.id,p='/clubs/club/'+id;
+   await req('/preview/'+inv.token);await req('/claim/'+inv.token,'guest');
+   let h=await req(p+'/history','host');expect(h.events.map(e=>e.kind)).toEqual(['created']);expect(h.actions).toEqual([]);expect(h.warnings.join(' ')).toMatch(/does not establish delivery or acceptance/);
+   await req(p+'/history','member',undefined,403);await req(p+'/history','other',undefined,403);await req('/clubs/otherclub/'+id+'/history','other',undefined,404);
+   expect(await req(p+'/share','host',{})).toMatchObject({ok:true,delivery:'share_initiated_not_delivered'});
+   expect((await req('/claim/'+inv.token,'guest',{review:{viewer_id:'guest',invitation_id:id}})).status).toBe('pending');
+   h=await req(p+'/history','host');expect(h.events.map(e=>e.kind)).toEqual(['created','share_initiated','requested']);expect(h.actions).toMatchObject([{identity:'account:guest',action:'await_host'}]);expect(h.accepted).toBe(0);
+   await req(p+'/decide','host',{user_id:'guest',approve:true});h=await req(p+'/history','host');
+   expect(h.events.map(e=>e.kind)).toEqual(['created','share_initiated','requested','approved','accepted']);expect(h.events.map(e=>e.actor_id)).toEqual(['host','host','guest','host','host']);
+   expect(h.events.map(e=>e.actor_name)).toEqual(['host Player','host Player','guest Player','host Player','host Player']);expect(h.events.map(e=>e.at)).toEqual(h.events.map(e=>e.at).sort((a,b)=>a-b));expect(h.actions).toMatchObject([{identity:'account:guest',action:'complete'}]);expect(h.accepted).toBe(1);
+   const stored=db.prepare("SELECT created_at,decided_at,decided_by,status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id='guest'").get(id);expect(h.events.find(e=>e.kind==='requested').at).toBe(stored.created_at);expect(h.events.find(e=>e.kind==='approved').at).toBe(stored.decided_at);expect(stored.status).toBe('accepted');expect((await req('/my-invitations','guest')).items).toMatchObject([{id,status:'accepted'}]);
+   db.prepare("DELETE FROM pkr_invitation_activity WHERE invitation_id=? AND action='share_initiated'").run(id);const missing=await req(p+'/history','host');expect(missing.events.map(e=>e.kind)).not.toContain('share_initiated');expect(missing.warnings.join(' ')).toMatch(/Missing share times or actors are unknown/);
+   console.log('PASS I05/I06 saved chronology, actor evidence, preview not acceptance, share not delivery');
+  }finally{db.close()}
+ });
+ it('I07 interrupted phone approval resumes on original device with exactly one membership',async()=>{
+  const {db,req,issue}=fixture();try{
+   const inv=await issue({scope:'club',audience:'phone',recipient_name:'Returning fixture',phone:'+61412345679',request_id:'resume-phone'}),id=inv.invitation.id,p='/clubs/club/'+id,device='d'.repeat(64);
+   await req('/phone/'+inv.token+'/request',null,{device_claim:device,display_name:'Returning fixture',confirm:'USE_ORIGINAL_OR_APPROVED_NEW_ACCOUNT'},202);
+   const prior=db.prepare('SELECT account_id FROM pkr_invitation_phone_claims WHERE invitation_id=?').get(id).account_id;
+   await req(p+'/phone-decision','host',{approve:true,confirm:'HOST_VERIFIED_ORIGINAL_OR_NEW_IDENTITY'});
+   let h=await req(p+'/history','host');expect(h.actions).toMatchObject([{identity:'phone:'+prior,action:'resume_phone'}]);expect(h.accepted).toBe(0);expect(db.prepare("SELECT count(*) AS n FROM event_members WHERE event_id='club' AND user_id=?").get(prior).n).toBe(0);
+   await req('/phone/'+inv.token+'/complete',null,{device_claim:'e'.repeat(64)},404);
+   await req('/phone/'+inv.token+'/complete',null,{device_claim:device}); // discard acknowledgement
+   const saved=await req('/phone/'+inv.token+'/complete',null,{device_claim:device});expect(saved.account_id).toBe(prior);expect((await verifyJWT(saved.token,secret)).sub).toBe(prior);expect(saved.access.club_access).toBe(true);
+   expect(db.prepare("SELECT count(*) AS n FROM event_members WHERE event_id='club' AND user_id=?").get(prior).n).toBe(1);expect(db.prepare('SELECT count(*) AS n FROM users WHERE id=?').get(prior).n).toBe(1);
+   h=await req(p+'/history','host');expect(h.actions).toMatchObject([{identity:'phone:'+prior,action:'complete'}]);expect(h.actions).toHaveLength(1);expect(h.events.map(e=>e.kind)).toEqual(['created','requested','approved','completed']);expect(h.accepted).toBe(1);
+   console.log('PASS I07 interrupted completion, original device and identity, one membership');
+  }finally{db.close()}
+ });
+ it('I08 resend preserves the original ID and concurrent confirmed replacements create one successor',async()=>{
+  const {db,req,issue}=fixture();try{
+   const original=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'replace-original'}),id=original.invitation.id,p='/clubs/club/'+id;
+   const resend=await req(p+'/resend','host',{});expect(resend.invitation.id).toBe(id);expect(resend.url).toBe(original.url);expect(db.prepare('SELECT count(*) AS n FROM pkr_invitations').get().n).toBe(1);expect(db.prepare('SELECT share_count AS n FROM pkr_invitations WHERE id=?').get(id).n).toBe(0);
+   await req(p+'/reissue','host',{request_id:'unconfirmed'},400);expect((await req('/preview/'+original.token)).state).toBe('active');
+   const confirm='REPLACE_UNUSED_INVITATION';const [a,b]=await Promise.all([req(p+'/reissue','host',{request_id:'replace-a',confirm}),req(p+'/reissue','host',{request_id:'replace-b',confirm})]);
+   expect(a.invitation.id).toBe(b.invitation.id);expect(a.url).toBe(b.url);expect(a.invitation.id).not.toBe(id);
+   const retry=await req(p+'/reissue','host',{request_id:'replace-c',confirm});expect(retry.url).toBe(a.url);expect(db.prepare('SELECT count(*) AS n FROM pkr_invitations').get().n).toBe(2);
+   expect((await req('/preview/'+original.token)).state).toBe('revoked');await req(p+'/resend','host',{},404);expect((await req(p+'/history','host')).events.map(e=>e.kind)).toEqual(['created','revoked']);
+   const replacement=a.url.split('/').pop(),newId=a.invitation.id;expect((await req('/preview/'+replacement)).state).toBe('active');
+   await req('/claim/'+replacement,'guest',{review:{viewer_id:'guest',invitation_id:newId}});await req('/clubs/club/'+newId+'/decide','host',{user_id:'guest',approve:true});
+   await req('/clubs/club/'+newId+'/reissue','host',{request_id:'replace-accepted',confirm},409);expect(db.prepare('SELECT count(*) AS n FROM pkr_invitations').get().n).toBe(2);
+   console.log('PASS I08 original resend, explicit replacement, concurrent deduplication');
   }finally{db.close()}
  });
  it('supports Unicode account names and rejects external OAuth return destinations',async()=>{
