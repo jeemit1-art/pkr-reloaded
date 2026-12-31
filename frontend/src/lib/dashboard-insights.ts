@@ -1,6 +1,6 @@
 // D08-D15: read-only dashboard projections. No change to gameplay or
 // recorded balances. All personal results are verified against saved identities.
-import {homePaymentActionCounts,homeTaskList,verifyHomeAttendance,homeInboxCounts,type HomePaymentActionCounts,type HomeAttendance,type HomeIdentity,type HomeRole} from './home-attention-contract';
+import {homePaymentActionCounts,homeTaskList,verifyHomeAttendance,homeInboxCounts,countLabel,type HomePaymentActionCounts,type HomeAttendance,type HomeIdentity,type HomeRole} from './home-attention-contract';
 import {homePaymentAmounts,type HomePaymentAmounts} from './payment-state';
 import {readApprovedClubSummaries} from './cross-club-balances';
 export type DashboardClub={id:string;name:string;role?:string;status?:string};
@@ -21,7 +21,7 @@ const integer=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger
 const natural=(x:unknown):x is number=>integer(x)&&x>=0;
 const stamp=(x:unknown):x is number=>integer(x)&&x>0&&x<=253402300799;
 const roles=['host','cohost','member'];
-export function countLabel(n:number|null|undefined,singular:string,plural=singular+'s'){return natural(n)?n+' '+(n===1?singular:plural):plural.charAt(0).toUpperCase()+plural.slice(1)+' unavailable'}
+export {countLabel};
 export function clubLabel(r:DashboardClub,all:readonly DashboardClub[]){return all.some(x=>x.id!==r.id&&x.name.trim().toLowerCase()===r.name.trim().toLowerCase())?r.name+' · '+r.id:r.name}
 export function approvedClubs(raw:DashboardClub[]){
  if(!Array.isArray(raw)||raw.some(r=>!r||!id(r.id)||!id(r.name))||new Set(raw.map(r=>r.id)).size!==raw.length)throw Error('Approved club list unavailable.');

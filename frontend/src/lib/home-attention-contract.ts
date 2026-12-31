@@ -15,6 +15,7 @@ export type HomeInboxCounts={received:number;pending:number};
 export type HomeTask={id:string;kind:'rsvp'|'pay'|'confirm'|'approval'|'inbox';title:string;detail:string;gameId?:string};
 const id=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=256;
 const count=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+export function countLabel(n:number|null|undefined,singular:string,plural=singular+'s'){return count(n)?n+' '+(n===1?singular:plural):plural.charAt(0).toUpperCase()+plural.slice(1)+' unavailable'}
 const stamp=(v:unknown):v is number=>count(v)&&v>0&&v<=253402300799;
 const status=(v:unknown):v is ResponseStatus=>v==='yes'||v==='no'||v==='maybe';
 const seat=(v:unknown,seats:number)=>v===null||count(v)&&v>=1&&v<=seats;
@@ -63,15 +64,15 @@ export const responseOpen=(g:HomeGame,now=Math.floor(Date.now()/1000))=>!g.deadl
 export const homeDate=(at:number)=>new Date(at*1000).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 export function homeTaskList(role:HomeRole,attendance:HomeAttendance|null,payments:HomePaymentActionCounts|null,approvals:number|null,inbox:HomeInboxCounts|null,now=Math.floor(Date.now()/1000)){
  const tasks:HomeTask[]=[];
- if(role==='host'&&count(approvals)&&approvals>0)tasks.push({id:'approval',kind:'approval',title:approvals+' membership '+(approvals===1?'request':'requests'),detail:'Review pending membership approvals'});
- if(payments?.pay)tasks.push({id:'pay',kind:'pay',title:payments.pay+' '+(payments.pay===1?'payment':'payments')+' to pay',detail:'Review your original unpaid transfers'});
- if(payments?.confirm)tasks.push({id:'confirm',kind:'confirm',title:payments.confirm+' '+(payments.confirm===1?'payment':'payments')+' to confirm',detail:'Confirm only money actually received'});
+ if(role==='host'&&count(approvals)&&approvals>0)tasks.push({id:'approval',kind:'approval',title:countLabel(approvals,'membership request'),detail:'Review pending membership approvals'});
+ if(payments?.pay)tasks.push({id:'pay',kind:'pay',title:countLabel(payments.pay,'payment')+' to pay',detail:'Review your original unpaid transfers'});
+ if(payments?.confirm)tasks.push({id:'confirm',kind:'confirm',title:countLabel(payments.confirm,'payment')+' to confirm',detail:'Confirm only money actually received'});
  for(const g of (attendance?.games||[]).slice().sort((a,b)=>a.scheduled_at-b.scheduled_at||a.id.localeCompare(b.id))){
   if(!responseOpen(g,now))continue;
   if(g.waitlist?.status==='offered'&&g.waitlist.expires_at!>now&&g.answer?.status!=='yes')tasks.push({id:'offer:'+g.id,kind:'rsvp',gameId:g.id,title:'Seat availability offer',detail:homeDate(g.scheduled_at)+' · a seat is not held'});
   else if(!g.answer&&!g.waitlist&&g.attendance&&g.attendance.unlinked===0)tasks.push({id:'rsvp:'+g.id,kind:'rsvp',gameId:g.id,title:'RSVP needed',detail:homeDate(g.scheduled_at)});
  }
- if(inbox?.received)tasks.push({id:'inbox',kind:'inbox',title:inbox.received+' '+(inbox.received===1?'invitation':'invitations')+' received',detail:'Review your private invitation inbox'});
+ if(inbox?.received)tasks.push({id:'inbox',kind:'inbox',title:countLabel(inbox.received,'invitation')+' received',detail:'Review your private invitation inbox'});
  return {tasks,complete:!!attendance&&attendance.complete&&attendance.games.every(g=>!responseOpen(g,now)||!!g.answer||!!g.waitlist||!!g.attendance&&g.attendance.unlinked===0)&&!!payments&&!!inbox&&(role!=='host'||count(approvals))};
 }
 export function savedResponseLabel(g:HomeGame,now=Math.floor(Date.now()/1000)){
