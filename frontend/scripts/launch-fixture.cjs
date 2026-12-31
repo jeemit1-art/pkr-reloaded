@@ -68,6 +68,17 @@ function createFixture(){
   if(p==='/notifications')return {available:false,items:[],unread:0};
   if(p==='/notifications/preferences')return {available:false,preferences:[]};
   if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
+  // The fictional backend deliberately has no delivery diagnostics feature.
+  // Explicit, scope-checked unavailable responses exercise the real client
+  // contract without inventing device acceptance or allowing unknown routes.
+  if(p==='/notifications/delivery-policy'||p==='/notifications/delivery-report'){
+   const eventId=url.searchParams.get('event_id');
+   if(eventId!==room.id)throw Error('Unexpected diagnostic club');
+   if(p.endsWith('/delivery-policy'))return {event_id:eventId,available:false,checked_at:now,quiet:null,categories:[]};
+   if(state.role==='member')throw Error('Forbidden diagnostic report');
+   const day=n=>new Date(n*1000).toISOString().slice(0,10);
+   return {event_id:eventId,available:false,from_day:day(now-6*86400),to_day:day(now),rows:[],reminders:null};
+  }
   if(p==='/auth/me')return user;
   if(p==='/events')return [{...room,role:state.role}];
   if(p==='/events/'+room.id)return {...room,role:state.role,members:members.map(m=>m.id===user.id?{...m,role:state.role}:m)};
