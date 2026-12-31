@@ -79,6 +79,11 @@ function createFixture(){
   if(p==='/events/'+room.id+'/historical-player-visibility')return {hidden_names:[]};
   if(p==='/events/'+room.id+'/players/merges')return {merges:[]};
   if(p==='/events/'+room.id+'/dashboard-layout')return {event_id:room.id,layout:state.layout,updated_at:now};
+  if(p==='/events/'+room.id+'/approval-queue'){
+   if(state.role!=='host')throw Error('Forbidden approval queue fixture');
+   const checked=Math.floor(Date.now()/1000),request={id:'legacy-phone:launch-join-request',source:'legacy-phone',event_id:room.id,request_id:'launch-join-request',invitation_id:'launch-join-request',account_id:null,contact_id:'launch-contact',name:'Robin West',expected_member:'Robin West',phone:'+61491570156',scope:'club',game_id:null,role:'member',requested_at:now-1800,recovery:false,rejoin:false,expires_at:checked+86400,state:'pending'};
+   return {event_id:room.id,viewer_id:user.id,checked_at:checked,sources:{legacy_phone:true,unified:state.invitationsEnabled},requests:[request],count:1};
+  }
   if(p==='/events/'+room.id+'/join-requests')return {requests:[{id:'launch-join-request',name:'Robin West',expected_member:'Robin West',phone:'+61491570156',requested_at:now-1800}]};
   if(p==='/events/'+room.id+'/push-registrations')return {members:members.slice(0,9).map((m,i)=>({user_id:m.id,device_count:i===0?2:1})),definition:'registered_devices_not_delivery_confirmation'};
   if(p==='/events/'+room.id+'/phone-contacts')return {contacts:[]};
