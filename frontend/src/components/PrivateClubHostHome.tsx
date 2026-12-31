@@ -3,7 +3,8 @@ import type {ComponentProps} from 'react';
 import type GameNightHostHome from '@/components/GameNightHostHome';
 import {fmt,type Game,type RoomDashboardLayout} from '@/lib/api';
 import V5HomeSurface,{type V5HomeProps} from './V5HomeSurface';
-type Props=ComponentProps<typeof GameNightHostHome>&{sharedLayout?:RoomDashboardLayout|null;upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void;pendingApprovals?:number|null;onApprovals?:()=>void;totalBuyins?:number|null};
+import {homePaymentMetrics,type HomePaymentAmounts,type HomePaymentTarget} from '@/lib/payment-state';
+type Props=ComponentProps<typeof GameNightHostHome>&{sharedLayout?:RoomDashboardLayout|null;upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void;pendingApprovals?:number|null;onApprovals?:()=>void;totalBuyins?:number|null;personalAmounts?:HomePaymentAmounts|null;onPersonalPayment?:(target:HomePaymentTarget)=>void};
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
 const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 export default function PrivateClubHostHome(p:Props){
@@ -26,7 +27,7 @@ export default function PrivateClubHostHome(p:Props){
   heroSubtitle={game?(game.location?.trim()||p.room.name)+' · Scheduled '+time(game.scheduled_at):'Schedule a game to invite your players.'}
   heroStatus={live?'Live now':done?'Saved session':game?'Scheduled':'Your next poker night'}
   heroMetrics={game&&!done?[{label:live?'Players seated':'Confirmed RSVPs',value:ready?(live?p.seated:p.going.length)+' / '+game.seats:'—',detail:'',run:p.onRsvp,record:live?{kind:'players',title:'Seated players',gameId:game.id,filter:'seated'}:{kind:'rsvps',title:'Confirmed RSVPs',gameId:game.id,filter:'yes'}},{label:live?'Recorded buy-ins':'Table seats',value:live?p.totalBuyins!=null?fmt(p.totalBuyins):'—':game.seats,detail:'',run:p.onGame,record:live?{kind:'players',title:'Recorded buy-ins',gameId:game.id,measure:'buyins'}:{kind:'seats',title:'Table seats',gameId:game.id}}]:[]}
-  queue={queue} metrics={[
+  queue={queue} personalPayments={p.onPersonalPayment?homePaymentMetrics(p.personalAmounts??null).map(m=>({label:m.label,value:m.cents===null?'—':fmt(m.cents),detail:m.cents===null?'Records incomplete or checking':m.detail,run:()=>p.onPersonalPayment?.(m.target)})):undefined} metrics={[
    {label:'Club members',value:p.room.member_count??'—',detail:'Active roster',run:p.onMembers,record:{kind:'members',title:'Room members',roomId:p.room.id}},
    {label:'Games played',value:p.history?.length??'—',detail:'Saved settled games',run:p.onResults,record:{kind:'games',title:'Completed games',roomId:p.room.id,filter:'settled'}},
    {label:'Next game',value:next?date(next.scheduled_at,{day:'2-digit',month:'short'}):'—',detail:'View calendar',run:p.onCalendar},

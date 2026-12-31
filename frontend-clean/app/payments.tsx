@@ -9,7 +9,7 @@ import PaymentHistoryPanel from './PaymentHistoryPanel';
 import {validCorrectionReason} from '@domain/payment-history-contract';
 import {paymentAgeLabel} from '@domain/payment-age';
 import {paymentFilterOptions,paymentSectionIncludes,validPaymentFilter,type FilterSection,type FilterStatus} from '@domain/payment-filters';
-import {isDuePayment,paymentBucket,paymentProjection,paymentDirection,paymentStateLabel,isDisputedPayment} from '@domain/payment-state';
+import {isDuePayment,paymentBucket,paymentProjection,paymentDirection,paymentStateLabel,isDisputedPayment,homePaymentDestination,type HomePaymentTarget} from '@domain/payment-state';
 
 type Scope='mine'|'club';
 type View='Outstanding'|'Confirmations'|'History'|'Reconciliation';
@@ -56,8 +56,9 @@ function TransferDialog({row,club,existingLedger,onClose,roomId,memberId,canMana
 }
 /** Clean presentation. Shared verified transfer records and authorised status
  * updates; no inferred debts or legacy UI/CSS. */
-export default function Payments({roomId,memberId,canManage,games,club,existingLedger,refreshRevision=0}:{roomId:string;memberId:string;canManage:boolean;games:Game[];club:string;existingLedger:string;refreshRevision?:number}){
- const [scope,setScope]=useState<Scope>('mine'),[view,setView]=useState<View>('Outstanding'),[search,setSearch]=useState(''),[status,setStatus]=useState<Status>('All'),[direction,setDirection]=useState<Direction>('All'),[load,setLoad]=useState<RoomTransferLoad|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[selected,setSelected]=useState<RoomTransferRecord|null>(null),[balancesOpen,setBalancesOpen]=useState(false),[notice,setNotice]=useState(''),[filtersOpen,setFiltersOpen]=useState(false),[from,setFrom]=useState(''),[to,setTo]=useState(''),[person,setPerson]=useState('');
+export default function Payments({roomId,memberId,canManage,games,club,existingLedger,refreshRevision=0,initialTarget}:{roomId:string;memberId:string;canManage:boolean;games:Game[];club:string;existingLedger:string;refreshRevision?:number;initialTarget?:HomePaymentTarget}){
+ const destination=homePaymentDestination(initialTarget);
+ const [scope,setScope]=useState<Scope>('mine'),[view,setView]=useState<View>(destination.section==='confirmations'?'Confirmations':'Outstanding'),[search,setSearch]=useState(''),[status,setStatus]=useState<Status>('All'),[direction,setDirection]=useState<Direction>(destination.direction==='pay'?'To pay':destination.direction==='receive'?'To receive':'All'),[load,setLoad]=useState<RoomTransferLoad|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[selected,setSelected]=useState<RoomTransferRecord|null>(null),[balancesOpen,setBalancesOpen]=useState(false),[notice,setNotice]=useState(''),[filtersOpen,setFiltersOpen]=useState(false),[from,setFrom]=useState(''),[to,setTo]=useState(''),[person,setPerson]=useState('');
  const effective:Scope=canManage&&scope==='club'?'club':'mine';const activeView:View=effective==='mine'&&view==='Reconciliation'?'Outstanding':view;
  const statuses=paymentFilterOptions(sectionOf(activeView),true).map(filterLabel);
  const activeStatus=filterLabel(validPaymentFilter(sectionOf(activeView),filterKey(status),true));

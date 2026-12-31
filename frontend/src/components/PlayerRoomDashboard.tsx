@@ -6,7 +6,8 @@ import {api,fmt,fmtDate,fmtSign,type Event,type Game,type GameDetail,type Leader
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '@/lib/room-payment-schedule';
 import {subscribeClubRefresh} from '@/lib/club-refresh';
-import {isDuePayment,paymentBucket,paymentStateLabel} from '@/lib/payment-state';
+import {isDuePayment,paymentBucket,paymentStateLabel,homePaymentQuery,type HomePaymentTarget} from '@/lib/payment-state';
+import {verifiedHomePaymentAmounts} from '@/lib/home-payment-amounts';
 import PlayerGameNightAccess from './PlayerGameNightAccess';
 import PrivateClubPlayerHome from './PrivateClubPlayerHome';
 import {useSharedDashboardLayout} from '@/lib/shared-dashboard-layout';
@@ -177,7 +178,7 @@ export default function PlayerRoomDashboard({
   const approvedHome=<PrivateClubPlayerHome sharedLayout={shared.layout} room={room} next={next} liveSeats={liveSeats} liveBuyins={Number.isSafeInteger(liveBuyins)?fmt(liveBuyins as number):undefined} upcoming={upcoming.filter(g=>g.id!==next?.id&&!isLiveGame(g))} history={settled} onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))} paymentLabel={memberId&&ledger?outstandingAmount(owedCents):'—'} paymentCaption={ledgerError?'Records unavailable':!ledger?'Checking records…':paymentsIncomplete?'Partial history — review records':'Your outstanding payments'} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
       onGame={()=>next?openGame(next):goTab('games')} onLive={goLive} onRsvp={goRsvp}
       onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))} onGames={()=>goTab('games')} onRefresh={()=>setGameRefresh(value=>value+1)}
-      onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')}/>;
+      onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')} personalAmounts={verifiedHomePaymentAmounts(ledger,room.id,memberId||'')} onPersonalPayment={(target:HomePaymentTarget)=>router.push(homePaymentQuery(room.id,target))}/>;
   if(focused&&!paymentsOnly)return <section data-testid="player-dashboard" aria-label="Player dashboard">{approvedHome}</section>;
   return <section className={'pkr-player-home pkr-game-night-player'+(paymentsOnly?' payments-only':'')}
     data-testid="player-dashboard" aria-label={paymentsOnly?'My payments':'Player dashboard'}>

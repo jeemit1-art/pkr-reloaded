@@ -53,3 +53,28 @@ export function paymentProjection(rows:readonly PaymentLike[],memberId?:string):
  result.open=result.due+result.confirmation;
  return Object.values(result).every(n=>Number.isSafeInteger(n)&&n>=0)?result:null;
 }
+
+// D01: Home always uses the authenticated member's obligations, even for
+// a host. A disputed obligation remains due; a reported-sent transfer is
+// separate. Incomplete evidence must never appear as $0.
+export type HomePaymentTarget='pay'|'receive'|'confirmations';
+export type HomePaymentAmounts={payable:number;receivable:number;confirmation:number};
+export function homePaymentAmounts(rows:readonly PaymentLike[]|null,memberId:string,missingEvidence=false):HomePaymentAmounts|null{
+ if(!rows||!memberId||missingEvidence)return null;
+ const p=paymentProjection(rows,memberId);
+ return p&&!p.unverifiedCount?{payable:p.payable,receivable:p.receivable,confirmation:p.confirmation}:null;
+}
+export function homePaymentMetrics(amounts:HomePaymentAmounts|null){
+ return [
+  {target:'pay' as const,label:'To pay',cents:amounts?.payable??null,detail:'Includes reported non-receipt'},
+  {target:'receive' as const,label:'To receive',cents:amounts?.receivable??null,detail:'Includes reported non-receipt'},
+  {target:'confirmations' as const,label:'Awaiting confirmation',cents:amounts?.confirmation??null,detail:'Reported sent, not recorded paid'},
+ ];
+}
+export function homePaymentDestination(target?:HomePaymentTarget):{section:'outstanding'|'confirmations';direction:'all'|'pay'|'receive'}{
+ return target==='confirmations'?{section:'confirmations',direction:'all'}:{section:'outstanding',direction:target==='pay'||target==='receive'?target:'all'};
+}
+export function homePaymentQuery(roomId:string,target:HomePaymentTarget){
+ const d=homePaymentDestination(target);
+ return '/payments?room='+encodeURIComponent(roomId)+'&paymentsScope=mine&paymentSection='+d.section+'&paymentGroup='+d.direction;
+}

@@ -14,6 +14,7 @@ import {verifyPaymentHistory,mergePaymentHistoryPages,historyAction,historyActor
 import {paymentStateLabel} from './payment-state';
 import {paymentReview} from './payment-review';
 import {paymentAgeLabel} from './payment-age';
+import {homePaymentDestination,type HomePaymentTarget} from './payment-state';
 import {verifyReminderReport,reminderSummary,type ReminderReport} from './payment-reminder-contract';
 import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
 import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
@@ -377,11 +378,12 @@ function NativeReminderHistory(scope:PaymentHistoryScope){
  return <View style={s.paymentFilters}><Text style={s.rowTitle}>Payment reminder history</Text>{busy&&<Spinner/>}{error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}{data?.key===key&&reminderSummary(data.report).map((text,i)=><Small key={i}>{text}</Small>)}<Action label="Refresh reminder history" secondary disabled={busy} onPress={()=>void read()}/><Action label="Close reminder history" secondary disabled={busy} onPress={()=>{setOpen(false);setData(null);setError('')}}/></View>;
 }
 
-export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roomId:string;memberId:string;refreshKey:number;onReviewGame?:(id:string)=>void}){
+export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame,initialTarget}:{roomId:string;memberId:string;refreshKey:number;onReviewGame?:(id:string)=>void;initialTarget?:HomePaymentTarget}){
+ const destination=homePaymentDestination(initialTarget);
  const {s,palette}=useThemeStyles(styles);
  type Projection=ReturnType<typeof personalLedger>;
  const [data,setData]=useState<Projection|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
- const [section,setSection]=useState<PaymentSection>('outstanding'),[filters,setFilters]=useState<Filters>(initialFilters('outstanding')),[limit,setLimit]=useState(20);
+ const [section,setSection]=useState<PaymentSection>(destination.section),[filters,setFilters]=useState<Filters>({...initialFilters(destination.section),direction:destination.direction}),[limit,setLimit]=useState(20);
  const [controls,setControls]=useState<Record<string,'enabled'|'not_started'|'unavailable'>>({});
  const alive=useRef(false),lock=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);

@@ -19,7 +19,7 @@ type Metric={label:string;value:ReactNode;detail:string;run:()=>void;record?:Com
 export type V5HomeProps={
  sharedLayout?:RoomDashboardLayout|null;roomName:string;role:'Host'|'Co-host'|'Player';game:Game|null;live:boolean;loading?:boolean;error?:string;
  headingAction:Action;primaryAction:Action;secondaryAction?:Action;heroTitle:string;heroSubtitle:string;heroStatus:string;heroMeta?:string;heroMetrics?:Metric[];
- queue:QueueItem[];metrics:Metric[];upcoming:Game[];history:Game[];onOpenRecord:(id:string)=>void;onCalendar:()=>void;onResults:()=>void;onRetry:()=>void;
+ queue:QueueItem[];metrics:Metric[];personalPayments?:Metric[];upcoming:Game[];history:Game[];onOpenRecord:(id:string)=>void;onCalendar:()=>void;onResults:()=>void;onRetry:()=>void;
 };
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
 const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
@@ -71,5 +71,6 @@ export default function V5HomeSurface(p:V5HomeProps){
    </section>
   </div>
   {!command&&summary}
+  {!!p.personalPayments?.length&&<section className="section" aria-label="My payment summary" data-testid="home-payment-summary"><header className="section-heading"><div><h2>My payment summary</h2><p>Personal recorded transfers · selected club</p></div></header><div className="summary-strip v5-summary-strip">{p.personalPayments.map(m=><MetricButton key={m.label} metric={m}/>)}</div></section>}
  </section>;
 }
