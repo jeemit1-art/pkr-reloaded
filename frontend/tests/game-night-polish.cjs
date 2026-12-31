@@ -46,7 +46,14 @@ const allTransfers=[
  {id:'polish-unrelated',from:'polish-other-alex',from_name:user.name,to:'polish-taylor',to_name:'Taylor Reed',amount:4700,status:'owed'},
 ];
 
-function fixtureState(){return {layout:'command',layoutWrites:0,upcoming:true,noOwnPay:false};}
+// The payment-scope fixture deliberately includes names/IDs and amounts unrelated
+// to these result rosters. The integrity scenario instead uses independent,
+// fully reconciled original obligations for both games.
+const integrityTransfers=[
+ {id:'integrity-finished',game_id:finished.id,from:'polish-jordan',from_name:'Jordan Lee',to:user.id,to_name:user.name,amount:7500,status:'owed',paid_at:null},
+ {id:'integrity-older',game_id:older.id,from:user.id,from_name:user.name,to:'polish-jordan',to_name:'Jordan Lee',amount:2500,status:'owed',paid_at:null},
+];
+function fixtureState(){return {layout:'command',layoutWrites:0,upcoming:true,noOwnPay:false,integrityFixture:false,integrityTransferIssue:false};}
 function fixture(state,url,method,body){
  const p=url.pathname;
  if(method==='OPTIONS')return {};
@@ -58,6 +65,7 @@ function fixture(state,url,method,body){
  if(method!=='GET')throw new Error('Unexpected API mutation: '+method+' '+p);
  if(p==='/invitations/v1/capabilities')return {enabled:false};
  const transfers=allTransfers.filter(item=>!state.noOwnPay||item.id!=='polish-own-pay');
+ const transfersFor=game=>state.integrityFixture?integrityTransfers.filter(t=>t.game_id===game.id).map(t=>({...t,amount:t.amount+(state.integrityTransferIssue&&game.id===finished.id?100:0)})):game.id===finished.id?transfers:[];
  // Account-based room appearance now mounts the notification inbox and its
  // personal preference endpoints. Keep those requests synthetic, not blocked.
  if(p==='/notifications')return {notifications:[],items:[],unread_count:0,unread:0};
@@ -89,12 +97,12 @@ function fixture(state,url,method,body){
   {id:'former',display_name:'Former Guest',phone:'+61400000004',user_id:'former-id',status:'removed',returning:true},
   {id:'expired',display_name:'Expired Guest',phone:'+61400000005',user_id:null,status:'expired',returning:false}
  ]:[]};
- if(p==='/events/'+room.id+'/settlement-ledger')return {games:[finished,older],transfers:transfers.map(item=>({...item,game_id:finished.id}))};
+ if(p==='/events/'+room.id+'/settlement-ledger')return {games:[finished,older],transfers:[finished,older].flatMap(game=>transfersFor(game).map(item=>({...item,game_id:game.id})))};
  if(p==='/games/'+upcoming.id)return {...upcoming,status:state.live?'active':upcoming.status,players:seated,rsvps:state.noConfirmed?rsvps.filter(r=>r.status!=='yes'):rsvps};
  if(p==='/games/'+upcoming.id+'/rsvp-board')return {game:upcoming,event:room,players:seated,guests:state.noConfirmed?rsvps.filter(r=>r.status!=='yes'):rsvps,options:['19:00','20:00']};
  for(const game of [finished,older]){
-  if(p==='/games/'+game.id){const players=playersFor(game);if(state.integrityIssue&&game.id===finished.id)players[0]={...players[0],net:8000};return {...game,players,rsvps:[],transfers:game.id===finished.id?transfers:[]};}
-  if(p==='/games/results/'+game.results_token){state.resultReads=(state.resultReads||0)+1;return {game:state.unreconciled?{...game,variance:100}:game,event:room,players:playersFor(game),transfers:game.id===finished.id?transfers:[]};}
+  if(p==='/games/'+game.id){const players=playersFor(game);if(state.integrityIssue&&game.id===finished.id)players[0]={...players[0],net:8000};return {...game,players,rsvps:[],transfers:transfersFor(game)};}
+  if(p==='/games/results/'+game.results_token){state.resultReads=(state.resultReads||0)+1;return {game:state.unreconciled?{...game,variance:100}:game,event:room,players:playersFor(game),transfers:transfersFor(game)};}
   if(p==='/games/'+game.id+'/settlement-control')return {game_id:game.id,enabled:true,reminders_enabled:false,last_broadcast_at:null};
  }
  if(p==='/push/vapid-key')return {key:'synthetic-unusable-vapid-key'};
@@ -508,7 +516,8 @@ async function checkPayments(page,state,label){
 }
 
 async function checkFinancialIntegrityReview(page,state,label){
- state.integrityIssue=false;state.memberMode=false;
+ state.integrityIssue=false;state.memberMode=false;state.integrityFixture=true;state.integrityTransferIssue=false;
+ try{
  await gotoFixturePage(page,BASE+'/payments?room='+room.id+'&paymentsScope=club');
  await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
  assert.equal(await page.getByTestId('pkr-finance-integrity').count(),0,'Financial review must not mount on the default screen');
@@ -521,12 +530,19 @@ async function checkFinancialIntegrityReview(page,state,label){
  const review=page.getByTestId('pkr-finance-integrity');
  await review.waitFor({state:'visible'});
  await page.waitForFunction(()=>document.querySelector('[data-testid="pkr-finance-integrity"] .pkr-finance-integrity-metrics strong')?.textContent==='2 / 2');
- await review.getByText('No differences detected against the available figures.',{exact:false}).waitFor();
+ await review.getByText('All checked games reconcile to their original recorded amounts and transfers. This does not confirm receipt of any transfer.',{exact:true}).waitFor();
  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
  assert.equal(await review.getByRole('link',{name:'Open saved game'}).count(),0);
  await screenshot(page,label+'-payments-host-integrity-balanced');
- // Synthetic in-memory mismatch only: no production data, no Worker writes.
- state.integrityIssue=true;
+ // A balanced player roster with an incorrect original transfer must NOT pass.
+ state.integrityTransferIssue=true;
+ await review.getByRole('button',{name:'Recheck'}).click();
+ await review.getByText('Original incoming less outgoing transfers differ from saved signed result.',{exact:false}).first().waitFor();
+ assert.equal(await review.getByRole('link',{name:'Open saved game'}).count(),1);
+ assert.equal(await review.getByText('All checked games reconcile to their original recorded amounts and transfers. This does not confirm receipt of any transfer.',{exact:true}).count(),0);
+ await screenshot(page,label+'-payments-host-integrity-transfer-mismatch');
+ // Synthetic in-memory arithmetic mismatch only: no production data or writes.
+ state.integrityTransferIssue=false;state.integrityIssue=true;
  await review.getByRole('button',{name:'Recheck'}).click();
  await page.waitForFunction(()=>document.querySelector('[data-testid="pkr-finance-integrity"] .pkr-finance-integrity-metrics strong')?.textContent==='2 / 2'
   && document.querySelectorAll('[data-testid="pkr-finance-integrity"] .pkr-finance-integrity-row').length===1);
@@ -543,7 +559,7 @@ async function checkFinancialIntegrityReview(page,state,label){
  await page.locator('.pkr-gn-payment-totals[aria-busy="false"]').waitFor();
  assert.equal(await page.getByRole('button',{name:/Saved game integrity review/}).count(),0,
   'Ordinary member must not see the host audit');
- state.memberMode=false;
+ }finally{state.memberMode=false;state.integrityFixture=false;state.integrityIssue=false;state.integrityTransferIssue=false;}
 }
 
 async function checkInviteDirectory(page,state,label){
