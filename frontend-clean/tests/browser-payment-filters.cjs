@@ -29,6 +29,8 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
   const home=()=>nav.getByRole('button',{name:'Home',exact:true}).click(),homeSummary=page.getByTestId('home-payment-summary');
   async function expectHome(values){
    await page.locator('[data-testid="home-payment-summary"][aria-busy="false"]').waitFor();
+   assert.equal(await homeSummary.count(),1,'Exactly one Home payment summary');
+   assert.equal(await page.getByTestId('payments-page-summary').count(),0,'Payment workspace is removed when Home opens');
    for(const [target,value] of Object.entries(values)){
     const field=homeSummary.getByTestId('home-payment-'+target).locator('.value');
     await field.filter({hasText:value}).waitFor();assert.equal(await field.innerText(),value);
@@ -44,7 +46,8 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
    homeCase=name;await home();await expectHome(expected);
    for(const [target,title] of [['pay','To pay'],['receive','To receive'],['confirmations','Awaiting confirmation']]){
     await homeSummary.getByTestId('home-payment-'+target).click();
-    const payment=page.locator('.payment-summary').first();
+    const payment=page.getByTestId('payments-page-summary').locator('.payment-summary');
+    await payment.waitFor();await homeSummary.waitFor({state:'detached'});
     const metric=payment.getByRole('button',{name:new RegExp('^'+title+'\\s')}).locator('.value');
     await metric.filter({hasText:expected[target]}).waitFor();
     assert.equal(await metric.innerText(),expected[target]);
@@ -66,6 +69,11 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
  await page.getByTestId('payments-page-summary').getByRole('heading',{name:'My payment summary',exact:true}).waitFor();
  assert.equal(await nav.getByRole('button',{name:'Payments',exact:true}).getAttribute('aria-current'),'page');
  await page.getByTestId('home-payment-summary').waitFor({state:'detached'});
+ // All widths exercise history-driven navigation, including the formerly failing 320px case.
+ await page.goBack();await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByTestId('payments-page-summary').waitFor({state:'detached'});
+ await page.goForward();await page.getByTestId('payments-page-summary').waitFor();await page.getByTestId('home-payment-summary').waitFor({state:'detached'});
+ assert.equal(await nav.getByRole('button',{name:'Payments',exact:true}).getAttribute('aria-current'),'page');
+ console.log('PASS D01 exclusive Home and Payments, history back/forward '+engine.name()+' '+role+' '+width);
  const rows=page.getByTestId('clean-payment-rows'),tab=name=>page.getByRole('tab',{name,exact:true});
  const status=page.getByRole('combobox',{name:'Status',exact:true}),direction=page.getByRole('combobox',{name:'Direction',exact:true}),search=page.getByRole('searchbox',{name:'Search payment records'});
  const due='Fixture Host → Player B',paid='Fixture Host → Player C',pending='Player B → Fixture Host',foreign='Player C → Player B';
@@ -108,7 +116,7 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
  assert.deepEqual(errors,[]);assert(calls.length>0&&calls.every(c=>c==='GET'));
  console.log('PASS PAY12 '+engine.name()+' '+role+' '+width+': today, prior-month and paid exclusion'+(role==='member'?'':' plus missing date'));
  console.log('PASS PAY03 paid history, search clear, legal status choices, direction and tab resets; '+engine.name()+' '+role+' '+width);
- }finally{await context.close()}
+ }catch(e){await page.screenshot({path:out+'/navigation-failed-'+engine.name()+'-'+role+'-'+width+'.png',fullPage:true}).catch(()=>{});console.error('Failed case',engine.name(),role,width,await page.locator('.content').evaluate(el=>({headings:[...el.querySelectorAll('h1,h2')].map(x=>x.textContent),home:el.querySelectorAll('[data-testid="home-payment-summary"]').length,payments:el.querySelectorAll('[data-testid="payments-page-summary"]').length})).catch(()=>null));throw e}finally{await context.close()}
  }
  }finally{await browser.close()}
 }})().catch(e=>{console.error(e);process.exitCode=1});

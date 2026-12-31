@@ -20,7 +20,8 @@ for(const status of ['checking','enabled','off','blocked','install','unsupported
  assert.equal(showDeviceAlert(status,false,false),!['checking','enabled'].includes(status),'No permanent banner on a registered Home');
 }
 const ui=fs.readFileSync(path.join(__dirname,'../app/device-alerts.tsx'),'utf8');
-assert(ui.includes('visibilitychange')&&ui.includes('pageshow')&&ui.includes('setDismissed(false)'));
+assert(ui.includes('visibilitychange')&&ui.includes('pageshow')&&ui.includes('useNotificationVisit(memberId,roomId,status===\'enabled\')'));
+const visitHook=fs.readFileSync(path.join(__dirname,'../app/use-notification-visit.ts'),'utf8');assert(visitHook.includes('visit.subscribe(read)')&&visitHook.includes('browserNotificationVisit()?.registered(scope)'));
 assert(ui.includes("if(kind==='enable'&&currentPermission()==='default')"));
 assert(ui.includes("if(lock.current||!productionWorkspace)return"));
 assert(ui.includes('await verifyAccess(roomId,memberId)')&&ui.includes('await api.events.testPush(roomId,sub.endpoint)'));
