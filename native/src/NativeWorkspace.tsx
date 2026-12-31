@@ -10,7 +10,7 @@ import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {V5NativeIcon} from './V5Home';
 import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,Modal,SafeAreaView,KeyboardAvoidingView,Platform} from 'react-native';
 import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory} from './api';
-import {verifyPaymentHistory,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
+import {verifyPaymentHistory,mergePaymentHistoryPages,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 import {paymentStateLabel} from './payment-state';
 import {paymentReview} from './payment-review';
 import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
@@ -336,8 +336,7 @@ function NativePaymentHistoryPanel(scope:PaymentHistoryScope){
    if((await getMe()).id!==scope.memberId||!active())throw Error('The original account changed.');
    const page=verifyPaymentHistory(await getPaymentHistory(scope.gameId,scope.transferId,old?.next_cursor??undefined),scope);
    if((await getMe()).id!==scope.memberId||!active())return;
-   if(old&&(old.current_status!==page.current_status||old.metadata_enabled!==page.metadata_enabled||page.events.some(e=>old.events.some(p=>p.id===e.id))||page.next_cursor===old.next_cursor))throw Error('Payment history changed. Reload the history.');
-   setData(old?{...page,missing_details:old.missing_details||page.missing_details,events:[...old.events,...page.events]}:page);setDataKey(key);
+   setData(old?mergePaymentHistoryPages(old,page):page);setDataKey(key);
   }catch(e){if(active()){setData(null);setDataKey('');setError(errorText(e))}}
   finally{if(active()){lock.current=false;setBusy(false)}}
  }
@@ -349,7 +348,7 @@ function NativePaymentHistoryPanel(scope:PaymentHistoryScope){
    {(!visible.metadata_enabled||visible.missing_details)&&<Small>Some actor roles or reasons were not recorded. Missing information is not inferred.</Small>}
    {visible.history_may_be_incomplete&&<Small>Older or unrecorded changes may be missing. An empty timeline does not prove receipt.</Small>}
    {visible.events.map(e=><View key={e.id} style={s.transfer}><Text style={s.rowTitle}>{historyAction(e.action)}</Text><Small>{new Date(e.created_at*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane'})} (Brisbane)</Small><Small>{historyActor(e)}</Small><Small>{e.previous_status?paymentStateLabel(e.previous_status):'Previous status not recorded'} → {e.new_status?paymentStateLabel(e.new_status):'New status not recorded'}</Small><Small>Reason: {e.reason||'Not recorded'}</Small></View>)}
-   {!visible.events.length&&<Small>No recorded status-change events.</Small>}{visible.next_cursor&&<Action label="Load more history" secondary disabled={busy} onPress={()=>void read(true)}/>}</>}
+   {!visible.events.length&&<Small>No recorded status-change events.</Small>}{visible.next_cursor&&!visible.history_revision&&<Small>More historical events exist, but this server cannot verify a combined timeline. Refresh after the service is updated.</Small>}{visible.next_cursor&&visible.history_revision&&<Action label="Load more history" secondary disabled={busy} onPress={()=>void read(true)}/>}</>}
   <Action label="Refresh history" secondary disabled={busy} onPress={()=>void read()}/><Action label="Close history" secondary disabled={busy} onPress={()=>{setOpen(false);setData(null);setDataKey('');setError('')}}/>
  </View>;
 }

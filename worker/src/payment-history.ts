@@ -77,18 +77,28 @@ export function parseHistoryCursor(value:string|undefined):HistoryCursor|null{
  return Number.isSafeInteger(at)&&at>=0&&Number.isSafeInteger(row)&&row>=0?{at,row}:null;
 }
 type HistoryRow={sequence:number;id:string;action:string;previous_status:string|null;new_status:string|null;created_at:number;actor_id:string|null;actor_name:string|null;actor_role:string|null;actor_capacity:string|null;reason:string|null};
+// Bind the page to the exact saved transfer and event set. Count and latest
+// immutable event ID detect a same-status correction/reversal as well as a
+// removed historical row. The game result token never leaves the server.
+type HistorySnapshot={event_id:string;status:string;results_token:string|null;amount:number;from_user:string;to_user:string;paid_at:number|null;event_count:number;last_event:string|null};
+const HISTORY_SNAPSHOT_SQL=`SELECT g.event_id,t.status,g.results_token,t.amount,t.from_user,t.to_user,t.paid_at,
+ (SELECT COUNT(*) FROM settlement_confirmation_events e WHERE e.game_id=t.game_id AND e.transfer_id=t.id) AS event_count,
+ ${PAYMENT_REVISION_SQL} AS last_event
+ FROM settlement_transfers t JOIN games g ON g.id=t.game_id
+ JOIN event_members m ON m.event_id=g.event_id AND m.user_id=?
+ WHERE t.game_id=? AND t.id=? AND g.status='settled'
+ AND (m.role IN ('host','cohost') OR (m.role='member' AND (t.from_user=? OR t.to_user=?)))`;
+function snapshotValue(s:HistorySnapshot,metadata:boolean){return JSON.stringify([s.event_id,s.status,s.results_token,s.amount,s.from_user,s.to_user,s.paid_at,s.event_count,s.last_event,metadata]);}
+async function snapshotRevision(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),n=>n.toString(16).padStart(2,'0')).join('');}
 // Read-only, exact-transfer scope. A current participant or a manager of the
 // same club may read history. Old events are never reattributed to today's role.
 export async function readPaymentHistory(env:Env,actor:string,gameId:string,transferId:string,cursor:HistoryCursor){
  if(env.PKR_SETTLEMENT_V2!=='1')throw Error('Settlement history is not activated.');
  const db=env.DB;
- const record=await db.prepare(`SELECT g.event_id,t.status FROM settlement_transfers t JOIN games g ON g.id=t.game_id
- JOIN event_members m ON m.event_id=g.event_id AND m.user_id=?
- WHERE t.game_id=? AND t.id=? AND g.status='settled'
- AND (m.role IN ('host','cohost') OR (m.role='member' AND (t.from_user=? OR t.to_user=?)))`)
- .bind(actor,gameId,transferId,actor,actor).first<{event_id:string;status:string}>();
+ const snapshot=()=>db.prepare(HISTORY_SNAPSHOT_SQL).bind(actor,gameId,transferId,actor,actor).first<HistorySnapshot>();
+ const record=await snapshot();
  if(!record)return null;
- const enabled=paymentHistoryEnabled(env);
+ const enabled=paymentHistoryEnabled(env),version=snapshotValue(record,enabled);
  const metadata=enabled?'d.actor_role,d.actor_capacity,d.reason':'NULL AS actor_role,NULL AS actor_capacity,NULL AS reason';
  const join=enabled?'LEFT JOIN pkr_payment_event_details d ON d.event_id=e.id':'';
  // Rowid is only a stable tie-breaker, not a fabricated timestamp. Preserve
@@ -102,16 +112,13 @@ export async function readPaymentHistory(env:Env,actor:string,gameId:string,tran
  AND (m.role IN ('host','cohost') OR (m.role='member' AND (t.from_user=? OR t.to_user=?)))
  AND (e.created_at>? OR (e.created_at=? AND e.rowid>?))
  ORDER BY e.created_at,e.rowid LIMIT 101`).bind(actor,gameId,transferId,actor,actor,cursor.at,cursor.at,cursor.row).all<HistoryRow>();
+ if(result.success===false||!Array.isArray(result.results))throw Error('Saved payment history could not be verified.');
  const rows=result.results.slice(0,100),last=rows.at(-1);
- // Recheck current access and status after the read, including removed members.
- const after=await db.prepare(`SELECT g.event_id,t.status FROM settlement_transfers t JOIN games g ON g.id=t.game_id
- JOIN event_members m ON m.event_id=g.event_id AND m.user_id=?
- WHERE t.game_id=? AND t.id=? AND g.status='settled'
- AND (m.role IN ('host','cohost') OR (m.role='member' AND (t.from_user=? OR t.to_user=?)))`)
- .bind(actor,gameId,transferId,actor,actor).first<{event_id:string;status:string}>();
- if(!after||after.event_id!==record.event_id||after.status!==record.status)throw Error('Payment history changed. Refresh the saved record.');
+ // Recheck current access AND the saved event set, not merely current status.
+ const after=await snapshot();
+ if(!after||snapshotValue(after,paymentHistoryEnabled(env))!==version)throw Error('Payment history changed. Refresh the saved record.');
  return {event_id:record.event_id,game_id:gameId,transfer_id:transferId,viewer_id:actor,current_status:record.status,
-  metadata_enabled:enabled,history_may_be_incomplete:true,
-  missing_details:rows.some(r=>!r.actor_id||!r.actor_role||!r.actor_capacity||r.actor_capacity==='administrator'&&!r.reason||!r.previous_status||!r.new_status),
+  history_revision:await snapshotRevision(version),metadata_enabled:enabled,history_may_be_incomplete:true,
+  missing_details:rows.some(r=>!r.actor_id||!r.actor_name||!r.actor_role||!r.actor_capacity||r.actor_capacity==='administrator'&&!r.reason||!r.previous_status||!r.new_status),
   events:rows.map(({sequence,...row})=>row),next_cursor:result.results.length>100&&last?`${last.created_at}:${last.sequence}`:null};
 }

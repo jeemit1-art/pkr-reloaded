@@ -151,3 +151,35 @@ test('PAY18 shared reviewed version contract identical on Worker web and native'
  const root=path.resolve(__dirname,'../..'),src=fs.readFileSync(path.join(root,'worker/src/payment-review.ts'),'utf8');
  assert.equal(src,fs.readFileSync(path.join(root,'frontend/src/lib/payment-review.ts'),'utf8'));assert.equal(src,fs.readFileSync(path.join(root,'native/src/payment-review.ts'),'utf8'));
 });
+
+// PAY07: history pagination must not silently splice pages from different
+// saved versions, even when a correction reverses to the original status.
+test('PAY07: timeline revision changes after a same-status correction and reversal',use(async f=>{
+ const before=await f.history('host');assert.match(before.history_revision,/^[a-f0-9]{64}$/);
+ await f.update('host','host_override','paid','Reviewed receipt');
+ await f.update('host','host_override','owed','Reverse mistaken receipt');
+ const after=await f.history('host');
+ assert.equal(before.current_status,after.current_status);assert.notEqual(before.history_revision,after.history_revision);
+ assert.equal((await f.history('payer')).history_revision,after.history_revision);
+ assert.equal(after.events.length,2);
+}));
+test('PAY07: concurrent correction and reversal during a history read must fail closed',use(async f=>{
+ const original=f.env.DB.prepare;
+ let injected=false;
+ f.env.DB.prepare=(sql)=>{
+  const statement=original(sql);
+  if(!sql.includes('SELECT e.rowid AS sequence'))return statement;
+  return {...statement,bind:(...args)=>{const bound=statement.bind(...args);return {...bound,all:async()=>{
+   const result=await bound.all();
+   if(!injected){injected=true;await f.update('host','host_override','paid','Correction during read');await f.update('host','host_override','owed','Reversal during read');}
+   return result;
+  }}}};
+ };
+ await assert.rejects(f.history('payer'),/history changed/i);assert.equal(injected,true);
+ assert.equal(f.events().length,2);assert.equal(f.saved().status,'owed');
+}));
+test('PAY07: a failed D1 history read is not presented as an empty verified timeline',use(async f=>{
+ const original=f.env.DB.prepare;
+ f.env.DB.prepare=(sql)=>{const statement=original(sql);if(!sql.includes('SELECT e.rowid AS sequence'))return statement;return {...statement,bind:(...args)=>({...statement.bind(...args),all:async()=>({success:false,results:[]})})};};
+ await assert.rejects(f.history('host'),/history.*(unavailable|verified)/i);
+}));

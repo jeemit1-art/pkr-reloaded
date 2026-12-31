@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,getToken} from './api';
 import {paymentStateLabel} from './payment-state';
-import {verifyPaymentHistory,historyActor,historyAction,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
+import {verifyPaymentHistory,mergePaymentHistoryPages,historyActor,historyAction,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 
 // Fetch only when opened; the token and requested account/club/transfer must
 // still match when each page returns. No history is persisted on the device.
@@ -25,8 +25,7 @@ export default function PaymentHistoryPanel(scope:PaymentHistoryScope){
   try{
    const page=verifyPaymentHistory(await api.games.paymentHistory(gameId,transferId,old?.next_cursor??undefined),scope);
    if(!active())return;
-   if(old&&(old.current_status!==page.current_status||old.metadata_enabled!==page.metadata_enabled||page.events.some(e=>old.events.some(p=>p.id===e.id))||page.next_cursor===old.next_cursor))throw Error('Payment history changed. Reload the history.');
-   setData(old?{...page,missing_details:old.missing_details||page.missing_details,events:[...old.events,...page.events]}:page);setDataKey(key);
+   setData(old?mergePaymentHistoryPages(old,page):page);setDataKey(key);
   }catch(e){if(active()){setData(null);setDataKey('');setError(e instanceof Error?e.message:'Payment history is unavailable.')}}
   finally{if(request.current===id){busyRef.current=false;setBusy(false)}}
  }
@@ -39,7 +38,8 @@ export default function PaymentHistoryPanel(scope:PaymentHistoryScope){
   {(!visible.metadata_enabled||visible.missing_details)&&<p>Some historical actor roles or reasons were not recorded. Missing information is not inferred.</p>}
   {visible.history_may_be_incomplete&&<p>Older or unrecorded changes may be missing. An empty timeline does not prove a payment has or has not been made.</p>}
   {visible.events.length?<ol>{visible.events.map(e=><li key={e.id}><strong>{historyAction(e.action)}</strong><p>{new Date(e.created_at*1000).toLocaleString('en-AU',{timeZone:'Australia/Brisbane'})} (Brisbane) · {historyActor(e)}</p><p>{e.previous_status?paymentStateLabel(e.previous_status):'Previous status not recorded'} → {e.new_status?paymentStateLabel(e.new_status):'New status not recorded'}</p><p>Reason: {e.reason||'Not recorded'}</p></li>)}</ol>:<p>No recorded status-change events.</p>}
-  {visible.next_cursor&&<button type="button" className="btn" disabled={busy} onClick={()=>void read(true)}>Load more history</button>}</>}
+  {visible.next_cursor&&!visible.history_revision&&<p>More historical events exist, but this server cannot verify a combined timeline. Refresh after the service is updated.</p>}
+  {visible.next_cursor&&visible.history_revision&&<button type="button" className="btn" disabled={busy} onClick={()=>void read(true)}>Load more history</button>}</>}
   <button type="button" className="btn" disabled={busy} onClick={()=>void read()}>Refresh history</button><button type="button" className="btn" disabled={busy} onClick={()=>{setOpen(false);setData(null);setDataKey('');setError('')}}>Close history</button>
  </section>;
 }
