@@ -17,7 +17,7 @@ async function checkPaymentDialog(page,evidenceName){
    });
    assert(geometry.width>0&&geometry.height>0&&geometry.left>=geometry.viewLeft-2&&geometry.top>=geometry.viewTop-2&&geometry.right<=geometry.viewRight+2&&geometry.bottom<=geometry.viewBottom+2,'Payment confirmation outside visual viewport: '+JSON.stringify(geometry));
    for(const name of ['Confirm update','Cancel'])await dialog.getByRole('button',{name,exact:true}).click({trial:true});
-   if(evidenceName)await page.screenshot({path:evidenceDir+'/'+evidenceName+'-'+viewport.width+'x'+viewport.height+'.png'});
+   if(evidenceName){const path=evidenceDir+'/'+evidenceName+'-'+viewport.width+'x'+viewport.height+'.png';await page.screenshot({path});assert(fs.statSync(path).size>1000);console.log('PASS PAY02 visual viewport and reachable actions',evidenceName,viewport.width+'x'+viewport.height,JSON.stringify(geometry),path);}
   }
  }finally{await page.setViewportSize(initial)}
 }
@@ -62,7 +62,7 @@ async function checkPaymentDialog(page,evidenceName){
   await assertRecordedTimeline(row('paid'),timeline,evidenceDir+'/'+engine.name()+'-'+role+'-payment-history.png');assert.deepEqual(writes,[]);
   await page.getByRole('button',{name:'View ledger →',exact:true}).click();await row('out').waitFor();assert.equal(await row('foreign').count(),0);
   if(role!=='member'){
-   await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('History').click();await page.locator('.hub-filters').getByLabel('Status',{exact:true}).selectOption('all');await row('foreign').waitFor();await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await checkPaymentDialog(page,engine.name()+'-'+role+'-history-record-paid');await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
+   await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('History').click();await page.locator('.hub-filters').getByLabel('Status',{exact:true}).selectOption('all');await row('foreign').waitFor();await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await checkPaymentDialog(page,engine.name()+'-'+role+'-history-record-paid');await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);console.log('PASS PAY02 History Record paid cancel and close without mutation',engine.name(),role);await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
    await row('foreign').waitFor();
    // Select an exact status via native history on both supported runtime
    // implementations. The visible ledger must update without a reload.

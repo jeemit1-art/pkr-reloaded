@@ -98,7 +98,7 @@ jobs:
             export NEXT_PUBLIC_API_URL=http://127.0.0.1:8787
             export NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN=http://127.0.0.1:3000
             unset VERCEL_ENV NEXT_PUBLIC_PKR_ENV
-            suites=(browser-actions browser-payment-tools browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use)
+            suites=(browser-payment-filters browser-actions browser-payment-tools browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use)
           else
             export NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker-staging.jeemit1.workers.dev NEXT_PUBLIC_PKR_ENV=staging VERCEL_ENV=preview
             suites=(payments-redesign-browser games-payments-full-width unified-invitations-browser member-access-guidance v5-account-and-notifications scheduled-game-start-browser)
@@ -131,6 +131,14 @@ jobs:
             echo '::endgroup::'
           done
           exit "$failed"
+      - name: Retain required synthetic payment viewport captures
+        if: always() && matrix.component == 'frontend'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PAY02-viewport-captures
+          path: frontend/artifacts/payment-dialog-viewport/*-history-record-paid-*.png
+          if-no-files-found: error
+          retention-days: 1
       - name: Native reviewed lock, genuine types, tests and unsigned JS bundles
         if: matrix.component == 'native'
         working-directory: native
