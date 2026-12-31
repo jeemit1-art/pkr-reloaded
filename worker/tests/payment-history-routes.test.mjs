@@ -33,7 +33,7 @@ function fixture(){
  const env={DB:{prepare:statement,async batch(statements){db.exec('BEGIN IMMEDIATE');try{const result=statements.map(s=>s.execute());db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}},JWT_SECRET:secret,PKR_SETTLEMENT_V2:'1',PKR_PAYMENT_HISTORY_V1:'1',PKR_FINANCIAL_ACTOR_AUDIT:'0'};
  const saved=()=>db.prepare('SELECT t.*,'+PAYMENT_REVISION_SQL+' AS payment_revision FROM settlement_transfers t WHERE t.id=?').get('transfer-a');
  const review=()=>paymentReview(game,saved());
- async function call(suffix,user,method='GET',body,expected=200){const token=user?await signJWT({sub:user,email:user+'@example.invalid',name:user},secret):null;const res=await payments.request('https://fixture.invalid'+path+suffix,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})},env);const data=await res.json();expect(res.status,JSON.stringify(data)).toBe(expected);return {data,cache:res.headers.get('Cache-Control')};}
+ async function call(suffix,user,method='GET',body,expected=200){const token=user?await signJWT({sub:user,email:user+'@example.invalid',name:user},secret):null;const res=await payments.request('https://fixture.invalid'+path+suffix,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})},env);const data=await res.json();if(Array.isArray(expected))expect(expected,JSON.stringify(data)).toContain(res.status);else expect(res.status,JSON.stringify(data)).toBe(expected);return {status:res.status,data,cache:res.headers.get('Cache-Control')};}
  return {db,env,saved,review,call};
 }
 describe('PAY07 authenticated saved timeline',()=>{
@@ -55,6 +55,15 @@ describe('PAY07 authenticated saved timeline',()=>{
   expect(h.events).toHaveLength(5);expect(h.events[0].actor_id).toBeNull();expect(h.missing_details).toBe(true);expect(f.saved()).toMatchObject({amount:12500,status:'owed',paid_at:null});
   expect((await f.call('/history','recipient')).data.history_revision).toBe(h.history_revision);
   f.db.exec("DELETE FROM event_members WHERE event_id='club-a' AND user_id='recipient'");await f.call('/history','recipient','GET',undefined,403);
+ }finally{f.db.close()}});
+ it('PAY18 two independently authenticated conflicting corrections and replay after lost acknowledgement',async()=>{const f=fixture();try{
+  const before=structuredClone(f.review());const host={status:'paid',reason:'Host reviewed receipt',review:before},cohost={status:'not_received',reason:'Co-host disputed receipt',review:structuredClone(before)};
+  const outcomes=await Promise.all([f.call('/status','host','PUT',host,[200,409]),f.call('/status','cohost','PUT',cohost,[200,409])]);
+  expect(outcomes.map(x=>x.status).sort()).toEqual([200,409]);const winner=outcomes[0].status===200?{user:'host',body:host}:{user:'cohost',body:cohost};const saved=f.saved();expect(saved.status).toBe(winner.body.status);expect(saved.amount).toBe(12500);
+  const [h,c]=await Promise.all([f.call('/history','host'),f.call('/history','cohost')]);expect(h.data.current_status).toBe(saved.status);expect(c.data.current_status).toBe(saved.status);expect(h.data.history_revision).toBe(c.data.history_revision);expect(h.data.events).toEqual(c.data.events);expect(h.data.events).toHaveLength(2);expect(h.data.events[1]).toMatchObject({actor_id:winner.user,new_status:saved.status,reason:winner.body.reason});
+  // Deliberately discard the winning acknowledgement and replay its original reviewed request.
+  await f.call('/status',winner.user,'PUT',winner.body,409);expect(f.saved()).toEqual(saved);
+  const [afterHost,afterCoHost]=await Promise.all([f.call('/history','host'),f.call('/history','cohost')]);for(const a of [afterHost,afterCoHost]){expect(a.data.history_revision).toBe(h.data.history_revision);expect(a.data.events).toEqual(h.data.events);expect(a.data.current_status).toBe(saved.status)}
  }finally{f.db.close()}});
  it('detects a changed timeline between pages even when the saved status is unchanged',async()=>{const f=fixture();try{
   const insert=f.db.prepare('INSERT INTO settlement_confirmation_events VALUES(?,?,?,?,?,?,?,?)');

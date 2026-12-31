@@ -1,7 +1,7 @@
 // Deliberate synthetic mutation testing. Every request except the local app
 // and explicit in-memory API routes is blocked. Never contact staging.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
-const {paymentHistoryFixture,assertRecordedTimeline}=require('../../frontend/tests/payment-history-browser-fixture.cjs');
+const {paymentHistoryFixture,assertRecordedTimeline,assertReversedTimeline}=require('../../frontend/tests/payment-history-browser-fixture.cjs');
 const origin='http://127.0.0.1:3000',apiOrigin='http://127.0.0.1:8787',out='artifacts';fs.mkdirSync(out,{recursive:true});
 (async()=>{const browser=await chromium.launch();try{
 for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
@@ -19,7 +19,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
   if(method==='OPTIONS')return route.fulfill({status:204,headers});
   const reply=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});
   const data={'/auth/me':user,'/events':[room],'/events/fixture-room':{...room,members:[{id:user.id,name:user.name,role},{id:'other',name:'Player B',role:'member'}]},'/events/fixture-room/games':[upcoming,game],'/events/fixture-room/history':[game],'/events/fixture-room/leaderboard':[],'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout},'/events/fixture-room/settlement-ledger':{games:[game],transfers:rows},'/games/settled-game/settlement-control':{game_id:game.id,enabled:gate,can_manage:role!=='member'},'/notifications/preferences':{available:true,preferences},'/notifications/quiet-hours':{available:true,quiet},'/games/upcoming-game':{...upcoming,format:'cash',players:[],rsvps:[],transfers:[]},'/games/upcoming-game/rsvp-board':{game:upcoming,event:room,guests:[],players:[],planning}};
-  if(method==='GET'&&path===timeline.path){if(rows[1].status!=='paid')return reply({error:'Fixture receipt not saved'},409);const h=timeline.resolve(u);return reply(h.body,h.status);}
+  if(method==='GET'&&path===timeline.path){if(rows[1].status!==timeline.status())return reply({error:'Fixture timeline does not match saved transfer'},409);const h=timeline.resolve(u);return reply(h.body,h.status);}
   if(method==='GET')return reply(data[path]||{error:'Unknown read route'},path in data?200:404);
   const body=req.postDataJSON();
   const payment=path.match(/^\/games\/settled-game\/transfers\/([^/]+)\/(respond|status)$/);
@@ -31,7 +31,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
     const allowed=body.action==='sent'?row.from===user.id&&['owed','not_received'].includes(row.status):['received','not_received'].includes(body.action)&&row.to===user.id&&row.status==='payer_claimed';
     if(!allowed)return reply({error:'Forbidden'},403);
     status=body.action==='sent'?'payer_claimed':body.action==='received'?'paid':'not_received';
-   }else if(payment[2]==='status'&&method==='PUT'&&role!=='member'&&['paid','owed','not_received'].includes(body.status)){assert.equal(body.reason,'Checked fixture receipt');status=body.status;}
+   }else if(payment[2]==='status'&&method==='PUT'&&role!=='member'&&['paid','owed','not_received'].includes(body.status)){assert.equal(body.reason,body.status==='owed'?'Reversed mistaken fixture receipt':'Checked fixture receipt');status=body.status;if(row.id==='received'&&status==='owed'){assert.equal(row.status,'paid');assert.equal(body.review?.transfer_id,'received');assert.equal(body.review?.status,'paid');assert.equal(body.review?.amount,7500);timeline.recordReversal({actorId:user.id,actorName:user.name,actorRole:role,reason:body.reason,at:now+1});}}
    else return reply({error:'Forbidden'},403);
    writes.push({path,method,body});row.status=status;row.paid_at=status==='paid'?now:null;return reply({ok:true,status});
   }
@@ -64,6 +64,13 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
  if(role!=='member'){
   await page.getByRole('button',{name:'Club payments',exact:true}).click();await open(/Player B → Player C.*\$90/);await choose('Record paid');assert(await dlg.getByRole('button',{name:'Confirm status update',exact:true}).isDisabled());await dlg.getByLabel('Correction reason',{exact:true}).fill('Checked fixture receipt');rows[3].amount=9100;await dlg.getByRole('button',{name:'Confirm status update',exact:true}).click();await dlg.getByRole('alert').getByText(/A saved payment changed/).waitFor();assert.equal(writes.length,3);await dlg.getByRole('button',{name:'Refresh records'}).click();await dlg.waitFor({state:'hidden'});
   await open(/Player B → Player C.*\$91/);await choose('Record paid');assert(await dlg.getByRole('button',{name:'Confirm status update',exact:true}).isDisabled());await dlg.getByLabel('Correction reason',{exact:true}).fill('Checked fixture receipt');await commit();await page.getByText('Verified in the saved ledger as paid.',{exact:true}).waitFor();assert.equal(rows[3].status,'paid');
+  // PAY08: cancel a reviewed reversal, then record it and reload the application.
+  await page.getByRole('tab',{name:'History',exact:true}).click();await open(/Player B → Fixture Player.*\$75/);
+  await choose('Record unpaid');const reversal=dlg.getByRole('region',{name:'Confirm payment status'});await reversal.getByText('Current status: Recorded paid → Proposed status: Outstanding',{exact:true}).waitFor();
+  const priorWrites=writes.length,priorEvents=timeline.events.length,priorPaidAt=rows[1].paid_at;
+  assert(await dlg.getByRole('button',{name:'Confirm status update',exact:true}).isDisabled());await dlg.getByLabel('Correction reason',{exact:true}).fill('Reversed mistaken fixture receipt');await dlg.getByRole('button',{name:'Cancel update'}).click();assert.equal(writes.length,priorWrites);assert.equal(rows[1].status,'paid');assert.equal(rows[1].paid_at,priorPaidAt);assert.equal(timeline.events.length,priorEvents);
+  await choose('Record unpaid');await dlg.getByLabel('Correction reason',{exact:true}).fill('Reversed mistaken fixture receipt');await commit();await page.getByText('Verified in the saved ledger as outstanding.',{exact:false}).waitFor();assert.equal(writes.length,priorWrites+1);assert.equal(rows[1].amount,7500);assert.equal(rows[1].status,'owed');assert.equal(rows[1].paid_at,null);
+  await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('heading',{name:'Game night',exact:true}).waitFor().catch(()=>{});await goto('Payments');await ledger.waitFor();await page.getByRole('button',{name:'Club payments',exact:true}).click();await page.getByRole('tab',{name:'Outstanding',exact:true}).click();await open(/Player B → Fixture Player.*\$75/);await assertReversedTimeline(dlg,timeline,user.name,role,'Reversed mistaken fixture receipt',out+'/reversal-after-reload-'+role+'-'+width+'.png');await dlg.getByRole('button',{name:'Close',exact:true}).click();assert.equal(writes.length,priorWrites+1);console.log('PASS PAY08 explicit reversal and original receipt after full reload',role,width);
  }else assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
  await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
  await page.getByRole('navigation',{name:'Account sections'}).waitFor();
@@ -79,7 +86,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
  await goto('Games');await page.getByRole('button',{name:'Game details',exact:true}).click();await page.getByRole('heading',{name:'Session information',exact:true}).waitFor();await page.getByRole('tab',{name:'RSVPs & sharing',exact:true}).click();await page.getByRole('heading',{name:'RSVP and invitations',exact:true}).waitFor();
  if(role!=='member'){await page.getByRole('spinbutton',{name:'Hours before game'}).fill('12');await page.getByRole('button',{name:'Save deadline and reminders',exact:true}).click();await page.getByText('RSVP planning policy saved.',{exact:true}).waitFor();assert.equal(planning.rsvp_deadline_hours,12);assert.equal(planning.deadline_at,upcoming.scheduled_at-43200)}else assert.equal(await page.getByRole('heading',{name:'RSVP policies',exact:true}).count(),0);
  await page.screenshot({path:out+'/verified-actions-'+role+'-'+width+'.png'});
- assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.equal(writes.length,role==='host'?8:role==='cohost'?7:5);console.log('PASS verified payment and account actions',role,width);
+ assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert.equal(writes.length,role==='host'?9:role==='cohost'?8:5);console.log('PASS verified payment and account actions',role,width);
  }catch(e){await page.screenshot({path:out+'/actions-failure-'+role+'-'+width+'.png',fullPage:true}).catch(()=>{});console.error('FAILED verified actions',role,width);throw e}finally{await context.close()}
 }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
