@@ -1,11 +1,13 @@
 // Deliberate synthetic mutation testing. Every request except the local app
 // and explicit in-memory API routes is blocked. Never contact staging.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {paymentHistoryFixture,assertRecordedTimeline}=require('../../frontend/tests/payment-history-browser-fixture.cjs');
 const origin='http://127.0.0.1:3000',apiOrigin='http://127.0.0.1:8787',out='artifacts';fs.mkdirSync(out,{recursive:true});
 (async()=>{const browser=await chromium.launch();try{
 for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
  const now=Math.floor(Date.now()/1000),room={id:'fixture-room',name:'Fixture Poker Club',role,status:'active',member_count:2},user={id:'fixture-user',name:'Fixture Player',email:'fixture@example.invalid',avatar_url:null},game={id:'settled-game',event_id:room.id,scheduled_at:now-86400,location:'Saved session',status:'settled',seats:9,results_token:'fixture-results'},rows=[{id:'sent',game_id:game.id,from:user.id,from_name:user.name,to:'other',to_name:'Player B',amount:12500,status:'owed',paid_at:null},{id:'received',game_id:game.id,from:'other',from_name:'Player B',to:user.id,to_name:user.name,amount:7500,status:'payer_claimed',paid_at:null},{id:'disputed',game_id:game.id,from:'other',from_name:'Player B',to:user.id,to_name:user.name,amount:5000,status:'payer_claimed',paid_at:null},{id:'third-party',game_id:game.id,from:'other',from_name:'Player B',to:'third',to_name:'Player C',amount:9000,status:'owed',paid_at:null}];
+ const timeline=paymentHistoryFixture({roomId:room.id,gameId:game.id,transferId:'received',viewerId:user.id,viewerName:user.name,viewerRole:role,at:game.scheduled_at+60});
  const upcoming={...game,id:'upcoming-game',scheduled_at:now+86400*3,location:'Upcoming fixture',status:'scheduled',results_token:null};let planning={rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false};
  let gate=true,layout='command',quiet=null;const preferences=[{category:'game',enabled:true},{category:'payment',enabled:true},{category:'host',enabled:true}],writes=[],unexpected=[];
  await context.addInitScript(()=>localStorage.setItem('pkr_token','fixture-only'));
@@ -17,6 +19,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
   if(method==='OPTIONS')return route.fulfill({status:204,headers});
   const reply=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});
   const data={'/auth/me':user,'/events':[room],'/events/fixture-room':{...room,members:[{id:user.id,name:user.name,role},{id:'other',name:'Player B',role:'member'}]},'/events/fixture-room/games':[upcoming,game],'/events/fixture-room/history':[game],'/events/fixture-room/leaderboard':[],'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout},'/events/fixture-room/settlement-ledger':{games:[game],transfers:rows},'/games/settled-game/settlement-control':{game_id:game.id,enabled:gate,can_manage:role!=='member'},'/notifications/preferences':{available:true,preferences},'/notifications/quiet-hours':{available:true,quiet},'/games/upcoming-game':{...upcoming,format:'cash',players:[],rsvps:[],transfers:[]},'/games/upcoming-game/rsvp-board':{game:upcoming,event:room,guests:[],players:[],planning}};
+  if(method==='GET'&&path===timeline.path){if(rows[1].status!=='paid')return reply({error:'Fixture receipt not saved'},409);const h=timeline.resolve(u);return reply(h.body,h.status);}
   if(method==='GET')return reply(data[path]||{error:'Unknown read route'},path in data?200:404);
   const body=req.postDataJSON();
   const payment=path.match(/^\/games\/settled-game\/transfers\/([^/]+)\/(respond|status)$/);
@@ -52,6 +55,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
  await open(/Fixture Player → Player B.*\$125/);await choose('Mark as sent');await dlg.getByRole('button',{name:'Cancel update'}).click();assert.equal(writes.length,0);
  await choose('Mark as sent');await commit();await page.getByText('Marked as sent. The recipient still needs to confirm.',{exact:true}).waitFor();assert.equal(rows[0].status,'payer_claimed');assert.equal(writes.length,1);
  await page.getByRole('tab',{name:'Confirmations',exact:true}).click();await open(/Player B → Fixture Player.*\$75/);await choose('Confirm received');await commit();await page.getByText('Verified in the saved ledger as paid.',{exact:true}).waitFor();assert.equal(rows[1].status,'paid');assert.equal(rows[1].paid_at,now);
+ await page.getByRole('tab',{name:'History',exact:true}).click();await open(/Player B → Fixture Player.*\$75/);await assertRecordedTimeline(dlg,timeline,out+'/payment-history-'+role+'-'+width+'.png');assert.equal(writes.length,2);await dlg.getByRole('button',{name:'Close',exact:true}).click();await dlg.waitFor({state:'hidden'});await page.getByRole('tab',{name:'Confirmations',exact:true}).click();
  await open(/Player B → Fixture Player.*\$50/);await choose('Report not received');await commit();await page.getByText('Verified as not received.',{exact:true}).waitFor();assert.equal(rows[2].status,'not_received');assert.equal(writes.length,3);
  // Stale record must be rejected without writing.
  await page.getByRole('tab',{name:'Confirmations',exact:true}).click();await open(/Fixture Player → Player B.*\$125/);await dlg.getByRole('button',{name:'Close',exact:true}).click();

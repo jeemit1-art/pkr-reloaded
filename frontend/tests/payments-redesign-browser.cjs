@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
+const {paymentHistoryFixture,assertRecordedTimeline}=require('./payment-history-browser-fixture.cjs');
 const evidenceDir='artifacts/payment-dialog-viewport';fs.mkdirSync(evidenceDir,{recursive:true});
 const {chromium,webkit}=require('playwright');
 const {BASE,API,room,user,settled,createFixture,initialStorage}=require('../scripts/launch-fixture.cjs');
@@ -26,6 +27,7 @@ async function checkPaymentDialog(page,evidenceName){
  try{for(const role of ['host','cohost','member']){
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'}),fixture=createFixture();fixture.state.role=role;fixture.state.invitationsEnabled=true;
   const game=settled[0],other='launch-player-1',third='launch-player-2',writes=[];
+  const timeline=paymentHistoryFixture({roomId:room.id,gameId:game.id,transferId:'paid',viewerId:user.id,viewerName:user.name,viewerRole:role,at:game.scheduled_at+60});
   const record=(id,from,to,status)=>({id,game_id:game.id,from,to,from_name:from===user.id?'Alex Morgan':'Jordan Lee',to_name:to===user.id?'Alex Morgan':'Jordan Lee',status,amount:2500,paid_at:status==='paid'?game.scheduled_at+3600:null});
   const transfers=[record('out',user.id,other,'owed'),record('in',other,user.id,'payer_claimed'),record('paid',other,user.id,'paid'),record('foreign',third,other,'owed')];
   await context.addInitScript(storage=>Object.entries(storage).forEach(([k,v])=>localStorage.setItem(k,v)),initialStorage);
@@ -34,6 +36,8 @@ async function checkPaymentDialog(page,evidenceName){
    if(url.origin===BASE)return route.continue();if(url.origin!==API)return route.abort();
    try{
     let value;
+    const history=method==='GET'?timeline.resolve(url):null;
+    if(history)return route.fulfill({status:history.status,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(history.body)});
     if(method==='GET'&&p==='/events/'+room.id+'/settlement-ledger')value={games:[game],transfers};
     else if(method==='GET'&&p==='/games/'+game.id+'/settlement-control')value={game_id:game.id,enabled:true};
     else if(method==='GET'||method==='OPTIONS'||p==='/auth/device-session/start')value=fixture.resolve(url,method,req.postData());
@@ -55,6 +59,7 @@ async function checkPaymentDialog(page,evidenceName){
   await page.getByRole('button',{name:'View underlying records: Awaiting confirmation',exact:true}).click();await row('in').waitFor();assert.equal(await row('out').count(),0);
   await row('in').getByRole('button',{name:'Confirm received',exact:true}).waitFor();
   await section('History').click();await row('paid').waitFor();assert.equal(await row('foreign').count(),0);
+  await assertRecordedTimeline(row('paid'),timeline,evidenceDir+'/'+engine.name()+'-'+role+'-payment-history.png');assert.deepEqual(writes,[]);
   await page.getByRole('button',{name:'View ledger →',exact:true}).click();await row('out').waitFor();assert.equal(await row('foreign').count(),0);
   if(role!=='member'){
    await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('History').click();await page.locator('.hub-filters').getByLabel('Status',{exact:true}).selectOption('all');await row('foreign').waitFor();await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await checkPaymentDialog(page,engine.name()+'-'+role+'-history-record-paid');await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();
