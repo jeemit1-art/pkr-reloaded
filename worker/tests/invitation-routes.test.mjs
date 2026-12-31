@@ -23,6 +23,21 @@ function fixture(){
  const issue=async(spec)=>{const v=await req('/clubs/club','host',{invitations:[spec]},201);expect(v.results[0].ok,JSON.stringify(v)).toBe(true);return {...v.results[0],token:v.results[0].url.split('/').pop()}};
  return {db,env,req,issue};
 }
+// Immutable historical fixture, not a live game or money operation.
+function historicalRecords(db,user,tag){
+ const game='history-'+tag,transfer='balance-'+tag;
+ db.prepare("INSERT INTO games(id,event_id,scheduled_at,status,location) VALUES(?,'club',unixepoch()-86400,'settled','Fictional historical session')").run(game);
+ db.prepare("INSERT INTO game_players(game_id,user_id,display_name,buy_ins,buy_in_total,cashout,net,settled_at) VALUES(?,?,?,1,10000,7500,-2500,unixepoch()-86000)").run(game,user,'Historical player '+tag);
+ db.prepare("INSERT INTO game_players(game_id,user_id,display_name,buy_ins,buy_in_total,cashout,net,settled_at) VALUES(?,'host','Original host',1,10000,12500,2500,unixepoch()-86000)").run(game);
+ db.prepare("INSERT INTO settlement_transfers(id,game_id,from_user,to_user,from_name,to_name,amount,status) VALUES(?,?,?,'host',?,'Original host',2500,'owed')").run(transfer,game,user,'Historical player '+tag);
+ return ()=>({
+  membership:db.prepare("SELECT * FROM event_members WHERE event_id='club' AND user_id=?").get(user),
+  games:db.prepare("SELECT * FROM games WHERE id=?").all(game),
+  players:db.prepare("SELECT * FROM game_players WHERE game_id=? ORDER BY user_id").all(game),
+  transfers:db.prepare("SELECT * FROM settlement_transfers WHERE game_id=? ORDER BY id").all(game)
+ });
+}
+
 describe('unified invitation routes with actual migrated SQLite',()=>{
  it('keeps guest access game-only, enforces host and recipient, preserves cross-device RSVP identity',async()=>{
   const {db,env,req,issue}=fixture();try{
@@ -189,6 +204,77 @@ describe('unified invitation routes with actual migrated SQLite',()=>{
    await req('/claim/'+replacement,'guest',{review:{viewer_id:'guest',invitation_id:newId}});await req('/clubs/club/'+newId+'/decide','host',{user_id:'guest',approve:true});
    await req('/clubs/club/'+newId+'/reissue','host',{request_id:'replace-accepted',confirm},409);expect(db.prepare('SELECT count(*) AS n FROM pkr_invitations').get().n).toBe(2);
    console.log('PASS I08 original resend, explicit replacement, concurrent deduplication');
+  }finally{db.close()}
+ });
+ it('I09 an existing member and wrong signed-in account cannot move historical identity, games or balances',async()=>{
+  const {db,req,issue}=fixture();try{
+   const history=historicalRecords(db,'member','member'),before=history();
+   db.prepare("UPDATE users SET name=(SELECT name FROM users WHERE id='member'),email=(SELECT email FROM users WHERE id='member') WHERE id='wrong'").run();
+   const i=await issue({scope:'club',audience:'account',recipient_id:'member',request_id:'historical-existing-account'}),id=i.invitation.id;
+   const review={review:{viewer_id:'member',invitation_id:id}};
+   const original=await req('/claim/'+i.token,'member');expect(original.viewer_id).toBe('member');expect(original.existing_access).toMatchObject({club_access:true,role:'member'});
+   await req('/claim/'+i.token,'wrong',undefined,403);await req('/claim/'+i.token,'wrong',{review:{viewer_id:'wrong',invitation_id:id}},403);
+   await req('/claim/'+i.token,'wrong',review,409);
+   for(let n=0;n<3;n++){const saved=await req('/claim/'+i.token,'member',review);expect(saved).toMatchObject({viewer_id:'member',status:'accepted',access:{club_access:true,role:'member'}});expect(history()).toEqual(before);}
+   expect(db.prepare("SELECT count(*) AS n FROM pkr_invitation_claims WHERE invitation_id=?").get(id).n).toBe(1);
+   expect(db.prepare("SELECT count(*) AS n FROM users").get().n).toBe(5);
+   expect(db.prepare("SELECT count(*) AS n FROM event_members WHERE event_id='club' AND user_id='wrong'").get().n).toBe(0);
+   console.log('PASS I09 existing and wrong account with identical name/email; repeat claim leaves original history and balance unchanged');
+  }finally{db.close()}
+ });
+ it('I10 returning phone-only account retains exact historical records and does not merge a lookalike',async()=>{
+  const {db,req,issue}=fixture();try{
+   const spec={scope:'club',audience:'phone',recipient_name:'Returning phone player',phone:'+61412345670',request_id:'historical-phone-original'};
+   const first=await issue(spec),body={device_claim:'a'.repeat(64),display_name:spec.recipient_name,confirm:'USE_ORIGINAL_OR_APPROVED_NEW_ACCOUNT'};
+   const approve={approve:true,confirm:'HOST_VERIFIED_ORIGINAL_OR_NEW_IDENTITY'};
+   await req('/phone/'+first.token+'/request',null,body,202);
+   await req('/clubs/club/'+first.invitation.id+'/phone-decision','host',approve);
+   const joined=await req('/phone/'+first.token+'/complete',null,{device_claim:body.device_claim}),user=joined.account_id;
+   expect((await verifyJWT(joined.token,secret)).sub).toBe(user);
+   const history=historicalRecords(db,user,'phone'),before=history();
+   db.prepare("INSERT INTO users(id,google_sub,email,name) VALUES('lookalike','google:lookalike','',?)").run(spec.recipient_name);
+   const recovery=await issue({...spec,request_id:'historical-phone-recovery'}),device='b'.repeat(64);
+   expect(recovery.invitation.recipient_id).toBe(user);
+   await req('/phone/'+recovery.token+'/request',null,{...body,device_claim:device},202);
+   expect(db.prepare('SELECT account_id,recovery,status FROM pkr_invitation_phone_claims WHERE invitation_id=?').get(recovery.invitation.id)).toMatchObject({account_id:user,recovery:1,status:'pending'});
+   await req('/phone/'+recovery.token+'/complete',null,{device_claim:device},202);
+   await req('/clubs/club/'+recovery.invitation.id+'/phone-decision','member',approve,403);
+   await req('/clubs/club/'+recovery.invitation.id+'/phone-decision','host',approve);
+   await req('/phone/'+recovery.token+'/complete',null,{device_claim:'c'.repeat(64)},404);
+   const recovered=await req('/phone/'+recovery.token+'/complete',null,{device_claim:device});expect(recovered.account_id).toBe(user);expect((await verifyJWT(recovered.token,secret)).sub).toBe(user);expect(recovered.access.club_access).toBe(true);
+   expect(history()).toEqual(before);
+   expect(db.prepare("SELECT count(*) AS n FROM users WHERE google_sub LIKE 'approval:%'").get().n).toBe(1);
+   expect(db.prepare("SELECT count(*) AS n FROM event_members WHERE user_id='lookalike'").get().n).toBe(0);
+   expect(db.prepare("SELECT count(*) AS n FROM settlement_transfers WHERE from_user='lookalike' OR to_user='lookalike'").get().n).toBe(0);
+   // A separately approved phone number with the same display name is a new identity.
+   const other=await issue({...spec,phone:'+61412345671',request_id:'different-phone-same-name'}),otherDevice='d'.repeat(64);
+   expect(other.invitation.recipient_id).toBeNull();
+   await req('/phone/'+other.token+'/request',null,{...body,device_claim:otherDevice},202);
+   await req('/clubs/club/'+other.invitation.id+'/phone-decision','host',approve);
+   const separate=await req('/phone/'+other.token+'/complete',null,{device_claim:otherDevice});expect(separate.account_id).not.toBe(user);expect(separate.account_id).not.toBe('lookalike');expect(history()).toEqual(before);
+   console.log('PASS I10 new-device host-approved recovery preserves exact old user ID, game rows and balances; same name/email is not a merge');
+  }finally{db.close()}
+ });
+ it('I14 guest-only inbox returns actual personal waitlist offer and current game changes, then removes revoked access',async()=>{
+  const {db,req,issue}=fixture();try{
+   const i=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'guest-current-updates'});
+   await req('/claim/'+i.token,'guest',{review:{viewer_id:'guest',invitation_id:i.invitation.id}});
+   await req('/clubs/club/'+i.invitation.id+'/decide','host',{user_id:'guest',approve:true});
+   // Fill the only seat, join as the guest, and free the seat through actual RSVP routes.
+   await req('/games/game/rsvp','member',{arrival_option:'19:00',seat_number:1});
+   const queued=await req('/games/game/waitlist','guest',{action:'join'});expect(queued.waitlist.status).toBe('waiting');
+   await req('/games/game/rsvp','member',{arrival_option:'not-coming',seat_number:null});
+   const offer=db.prepare("SELECT status,expires_at FROM game_waitlist WHERE game_id='game' AND user_id='guest'").get();expect(offer.status).toBe('offered');expect(offer.expires_at).toBeGreaterThan(Math.floor(Date.now()/1000));
+   const changed=Math.floor(Date.now()/1000)+10800;db.prepare("UPDATE games SET scheduled_at=?,location=? WHERE id='game'").run(changed,'Changed fictional venue');
+   const inbox=await req('/my-games','guest');expect(inbox.viewer_id).toBe('guest');expect(inbox.games).toHaveLength(1);expect(inbox.games[0]).toMatchObject({id:'game',event_id:'club',scheduled_at:changed,location:'Changed fictional venue',status:'scheduled',waitlist_status:'offered',waitlist_expires_at:offer.expires_at});
+   expect(Object.keys(inbox.games[0]).sort()).toEqual(['id','event_id','scheduled_at','location','status','club','waitlist_status','waitlist_expires_at','checked_at'].sort());
+   expect((await req('/my-games','wrong')).games).toEqual([]);await req('/clubs/club','guest',undefined,403);await req('/games/othergame','guest',undefined,404);
+   expect((await req('/games/game','guest')).waitlist).toMatchObject(offer);
+   await req('/games/game/revoke-access','host',{user_id:'guest'});
+   expect((await req('/my-games','guest')).games).toEqual([]);await req('/games/game','guest',undefined,404);await req('/games/game/waitlist','guest',{action:'join'},404);
+   expect(db.prepare("SELECT status FROM game_waitlist WHERE game_id='game' AND user_id='guest'").get().status).toBe('withdrawn');
+   expect(db.prepare("SELECT count(*) AS n FROM event_members WHERE event_id='club' AND user_id='guest'").get().n).toBe(0);
+   console.log('PASS I14 real waitlist offer, changed venue/time, exact authorised guest inbox and revoked-access isolation');
   }finally{db.close()}
  });
  it('supports Unicode account names and rejects external OAuth return destinations',async()=>{

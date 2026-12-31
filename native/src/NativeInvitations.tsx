@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Alert,Linking,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,Linking,Platform,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import {restorePhoneSession,getSession,getMe,ensureApprovedDeviceSession,nativeEnvironment} from './api';
@@ -9,6 +9,7 @@ import type {Palette} from './theme-tokens';
 import {inviteApi,invitationToken,scopeText,inviteDate,absoluteInviteDate,displayMoney,type InviteScope,type InviteAudience,type InviteCreate,type InvitationCentreData,type ShareInvite,type InvitationItem,type InviteClaim,type InvitePreview,type GuestGame,type GuestGameUpdate,type GuestGameData,type Inbox} from './invitation-api';
 
 import {inviteQr} from './invitation-qr';
+import {finishNativeShare} from './invitation-share-evidence';
 import {accessPreview,canShare,canReplace,remainingLabel,timelineLabel,pendingAction,type InvitationHistory} from './invitation-lifecycle';
 import {guestUpdateLabel} from './invitation-identity';
 function NativeInviteQr({url}:{url:string}){
@@ -54,8 +55,8 @@ export function NativeInvitationCentre({clubId,initialGame='',onApprovals}:{club
   if(channel==='whatsapp'){if(!r.whatsapp_url?.startsWith('https://wa.me/'))throw Error('Invalid WhatsApp link.');await Linking.openURL(r.whatsapp_url)}
   else if(channel==='email')await Linking.openURL('mailto:'+encodeURIComponent(r.email||'')+'?subject='+encodeURIComponent('PKR invitation')+'&body='+encodeURIComponent(r.message||r.url!))
   else if(channel==='qr'){setQr(old=>old===r.url?'':r.url!);return}
-  else {const result=await Share.share({message:r.message||r.url!});if(result.action===Share.dismissedAction){a.setNotice('Share cancelled. No delivery is recorded.');return}}
-  await inviteApi.hostAction(clubId,r.invitation!.id,'share').catch(()=>{});await refresh();a.setNotice('Share initiated. PKR cannot confirm message delivery.');
+  else {const result=await Share.share({message:r.message||r.url!});const notice=await finishNativeShare(Platform.OS,result.action,async()=>{const saved=await inviteApi.hostAction(clubId,r.invitation!.id,'share');if(!saved.ok)throw Error('Share action could not be recorded. No delivery confirmation.');await refresh()});a.setNotice(notice);return}
+  const saved=await inviteApi.hostAction(clubId,r.invitation!.id,'share');if(!saved.ok)throw Error('Share action could not be recorded. No delivery confirmation.');await refresh();a.setNotice('Share initiated. PKR cannot confirm message delivery.');
  })};
   function manage(i:InvitationItem,action:'revoke'|'reissue'|'resend'){const act=()=>void a.act(async()=>{const r=await inviteApi.hostAction(clubId,i.id,action,action==='reissue'?{request_id:Crypto.randomUUID(),confirm:'REPLACE_UNUSED_INVITATION'}:{});if(action!=='revoke'){if(!r.ok||!r.url||r.invitation?.event_id!==clubId||action==='resend'&&r.invitation?.id!==i.id)throw Error('Saved link could not be verified.');setShares([r]);setQr('')}await refresh()});if(action==='resend'){if(canShare(i))act();return}Alert.alert(action==='revoke'?'Revoke unused link?':'Replace unused invitation?', 'The original link and any pending requests will be closed. History and accepted access are retained. If issuance fails, retry replacement of the original record.',[{text:'Cancel',style:'cancel'},{text:'Continue',onPress:act}])}
  if(!data)return <Panel title="Invitations"><Note>{a.error||'Checking invitation service…'}</Note><Action label="Retry" secondary onPress={()=>void refresh()}/></Panel>;
