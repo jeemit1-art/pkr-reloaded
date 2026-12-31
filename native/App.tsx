@@ -170,6 +170,7 @@ function Workspace(){
  const alertPermission:Permission=deviceAlerts.scope===scope?deviceAlerts.permission:'unknown';
  const alertRegistered=deviceAlerts.scope===scope?deviceAlerts.registered:null;
  const alertEvidence=deviceAlerts.scope===scope?deviceAlerts.evidence:null;
+ useEffect(()=>{if(alertState==='enabled'&&scope)setDismissedAlerts(old=>old.includes(scope)?old.filter(x=>x!==scope):old)},[scope,alertState]);
  const alertTitle:Record<NativeAlertState,string>={checking:'Checking notifications',enabled:'Notifications enabled',off:'Notifications not enabled',blocked:'Notifications blocked',unavailable:'Device delivery unavailable',unknown:'Notification status not verified'};
  const requestedGame=selectionScope.current===scope?gameSelection:'';
  const requestedResult=selectionScope.current===scope?resultSelection:'';
@@ -231,7 +232,8 @@ function Workspace(){
   };
   const sub=Notifications.addNotificationResponseReceivedListener(response);
   let mounted=true;void Notifications.getLastNotificationResponseAsync().then(r=>{if(mounted&&r)response(r)}).catch(()=>{});
-  const foreground=AppState.addEventListener('change',state=>{if(state==='active'){setDismissedAlerts([]);void loadAccount().then(ok=>{if(ok)notification()})}});
+  let previousState=AppState.currentState;
+  const foreground=AppState.addEventListener('change',state=>{const returned=state==='active'&&previousState!=='active';previousState=state;if(returned){setDismissedAlerts([]);void loadAccount().then(ok=>{if(ok)notification()})}});
   void loadAccount();
   return()=>{mounted=false;sub.remove();foreground.remove()};
  },[loadAccount]);
