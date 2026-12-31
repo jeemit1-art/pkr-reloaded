@@ -3,7 +3,8 @@ import {deliveryDiagnosticsEnabled} from './notification-diagnostics';
 // Atomic reservation prevents two overlapping cron invocations from sending
 // the same occurrence. An uncertain outcome stays visible in the audit table
 // and is not retried automatically; a human may investigate it separately.
-export async function dispatchReminder(env:Env,eventId:string,key:string,now:number,send:()=>Promise<number>):Promise<number>{
+export type ReminderObservation={started:()=>Promise<void>;finished:(accepted:number)=>Promise<void>};
+export async function dispatchReminder(env:Env,eventId:string,key:string,now:number,send:()=>Promise<number>,observation?:ReminderObservation):Promise<number>{
  if(env.PKR_ENV==='staging')return 0;
  if(!deliveryDiagnosticsEnabled(env)){
   // Original gated deployment path: maintain pre-existing KV behaviour.
@@ -17,6 +18,8 @@ export async function dispatchReminder(env:Env,eventId:string,key:string,now:num
  if(key.startsWith('game-reminder:')&&await env.KV.get(key))return 0;
  const reserved=await env.DB.prepare("INSERT OR IGNORE INTO pkr_reminder_dispatch(reminder_key,event_id,claimed_at,state) VALUES(?,?,?,'claimed')").bind(key,eventId,now).run();
  if(reserved.meta.changes!==1)return 0;
+ // Optional observation records only this acquired occurrence, never a skipped duplicate.
+ try{await observation?.started()}catch{console.error('PKR payment reminder observation unavailable')}
  let accepted=0;
  try{
   accepted=await send();if(!Number.isSafeInteger(accepted)||accepted<0)throw Error('Invalid push acknowledgement');
@@ -27,5 +30,6 @@ export async function dispatchReminder(env:Env,eventId:string,key:string,now:num
  // A failed status write must never trigger a second send. The reservation
  // itself is already durable and an unresolved claim is diagnosable.
  try{await env.DB.prepare("UPDATE pkr_reminder_dispatch SET state=?,finished_at=?,accepted=? WHERE reminder_key=? AND state='claimed'").bind(accepted>0?'accepted':'not_confirmed',now,accepted,key).run()}catch{console.error('PKR reminder acknowledgement recording unavailable')}
+ try{await observation?.finished(accepted)}catch{console.error('PKR payment reminder outcome unavailable')}
  return accepted;
 }

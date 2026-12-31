@@ -9,11 +9,12 @@ import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {V5NativeIcon} from './V5Home';
 import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,Modal,SafeAreaView,KeyboardAvoidingView,Platform} from 'react-native';
-import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory} from './api';
+import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory,getPaymentReminderHistory} from './api';
 import {verifyPaymentHistory,mergePaymentHistoryPages,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 import {paymentStateLabel} from './payment-state';
 import {paymentReview} from './payment-review';
 import {paymentAgeLabel} from './payment-age';
+import {verifyReminderReport,reminderSummary,type ReminderReport} from './payment-reminder-contract';
 import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
 import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 import type {Room,RoomMember} from './api';
@@ -323,7 +324,8 @@ function NativePaymentMetric({label,value,partial,onPress,disabled,tone}:{label:
  return <Pressable accessibilityRole="button" accessibilityLabel={'View underlying records: '+label} disabled={disabled} onPress={onPress} style={s.profileMetric}><Text style={s.v5Caption}>{label}</Text><Text style={[s.profileMetricValue,tone==='loss'?{color:palette.negative}:tone==='gain'?{color:palette.positive}:null]}>{partial?'—':currency(value)}</Text><Small>View records ›</Small></Pressable>;
 }
 
-function NativePaymentHistoryPanel(scope:PaymentHistoryScope){
+function NativePaymentHistoryPanel(scope:PaymentHistoryScope){return <><NativePaymentTimeline {...scope}/><NativeReminderHistory {...scope}/></>}
+function NativePaymentTimeline(scope:PaymentHistoryScope){
  const {s}=useThemeStyles(styles);
  const key=JSON.stringify([scope.roomId,scope.gameId,scope.transferId,scope.memberId]),current=useRef(key);current.current=key;
  const sequence=useRef(0),lock=useRef(false);
@@ -352,6 +354,27 @@ function NativePaymentHistoryPanel(scope:PaymentHistoryScope){
    {!visible.events.length&&<Small>No recorded status-change events.</Small>}{visible.next_cursor&&!visible.history_revision&&<Small>More historical events exist, but this server cannot verify a combined timeline. Refresh after the service is updated.</Small>}{visible.next_cursor&&visible.history_revision&&<Action label="Load more history" secondary disabled={busy} onPress={()=>void read(true)}/>}</>}
   <Action label="Refresh history" secondary disabled={busy} onPress={()=>void read()}/><Action label="Close history" secondary disabled={busy} onPress={()=>{setOpen(false);setData(null);setDataKey('');setError('')}}/>
  </View>;
+}
+
+function NativeReminderHistory(scope:PaymentHistoryScope){
+ const {s}=useThemeStyles(styles),key=JSON.stringify([scope.roomId,scope.gameId,scope.transferId,scope.memberId]),current=useRef(key);current.current=key;
+ const sequence=useRef(0),lock=useRef(false);
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[data,setData]=useState<{key:string;report:ReminderReport}|null>(null);
+ useEffect(()=>{sequence.current++;lock.current=false;setOpen(false);setBusy(false);setError('');setData(null);return()=>{sequence.current++;lock.current=false}},[key]);
+ async function read(){
+  if(lock.current)return;lock.current=true;const id=++sequence.current;
+  const active=()=>sequence.current===id&&current.current===key;
+  setOpen(true);setBusy(true);setError('');setData(null);
+  try{
+   if((await getMe()).id!==scope.memberId||!active())throw Error('The original account changed.');
+   const report=verifyReminderReport(await getPaymentReminderHistory(scope.gameId,scope.transferId),scope);
+   if((await getMe()).id!==scope.memberId||!active())return;
+   setData({key,report});
+  }catch(e){if(active())setError(errorText(e))}
+  finally{if(active()){lock.current=false;setBusy(false)}}
+ }
+ if(!open)return <Action label="View reminder history" secondary disabled={busy} onPress={()=>void read()}/>;
+ return <View style={s.paymentFilters}><Text style={s.rowTitle}>Payment reminder history</Text>{busy&&<Spinner/>}{error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}{data?.key===key&&reminderSummary(data.report).map((text,i)=><Small key={i}>{text}</Small>)}<Action label="Refresh reminder history" secondary disabled={busy} onPress={()=>void read()}/><Action label="Close reminder history" secondary disabled={busy} onPress={()=>{setOpen(false);setData(null);setError('')}}/></View>;
 }
 
 export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roomId:string;memberId:string;refreshKey:number;onReviewGame?:(id:string)=>void}){

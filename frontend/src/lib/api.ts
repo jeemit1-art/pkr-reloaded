@@ -363,6 +363,7 @@ export const api = {
         method:'PUT',body:JSON.stringify({cashout,expected_cashout:expectedCashout})}),
     markPaid: (token:string,tid:string) => pub<{ok:boolean}>(`/games/results/${token}/transfers/${tid}/paid`,{method:'POST'}),
     paymentHistory: (gameId:string,tid:string,cursor?:string) => req<PaymentHistoryPage>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/history${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
+    paymentReminderHistory: (gameId:string,tid:string)=>req<unknown>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/reminder-history`,{cache:'no-store'}),
     setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received',reason?:string,review?:PaymentReview) => req<{ok:boolean;status?:string}>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/status`,{method:'PUT',body:JSON.stringify({status,reason,review})}),
     settlementControl: (id:string) => req<{game_id:string;enabled:boolean;reminders_enabled:boolean;last_broadcast_at:number|null;outstanding_count:number;can_manage:boolean}>(`/games/${id}/settlement-control`),
     broadcastSettlement: (id:string,reminders_enabled:boolean) => req<{ok:boolean;transfers:number;push_accepted:number;recipients_without_accepted_push:number}>(`/games/${id}/settlement-control/broadcast`,{

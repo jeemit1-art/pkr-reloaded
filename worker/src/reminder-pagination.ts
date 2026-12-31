@@ -16,4 +16,7 @@ export async function visitReminderPages<T extends {id:string}>(read:(after:stri
 export function gameReminderKey(id:string,slot:'day'|'soon'|'deadline',version:number){return 'game-reminder:'+id+':'+slot+':'+version}
 // Payment reminder occurrence is a rolling 24-hour interval anchored to the
 // saved last confirmed reminder (or initial eligible time), not the cron time.
-export function paymentReminderKey(id:string,anchor:number,now:number){return 'payment-reminder:'+id+':'+Math.max(0,Math.floor((now-anchor)/86400))+':'+anchor}
+export const PAYMENT_REMINDER_GRACE=6*3600;
+export const PAYMENT_REMINDER_GAP=24*3600;
+export function paymentReminderAnchor(created:number,broadcast:number,last:number|null){return Math.max(broadcast+PAYMENT_REMINDER_GAP,created+PAYMENT_REMINDER_GRACE,last===null?0:last+PAYMENT_REMINDER_GAP)}
+export function paymentReminderKey(id:string,anchor:number,now:number){return 'payment-reminder:'+id+':'+Math.max(0,Math.floor((now-anchor)/PAYMENT_REMINDER_GAP))+':'+anchor}

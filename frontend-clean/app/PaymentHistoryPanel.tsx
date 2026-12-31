@@ -2,11 +2,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {api,getToken} from '@domain/api';
 import {paymentStateLabel} from '@domain/payment-state';
+import {verifyReminderReport,reminderSummary,type ReminderReport} from '@domain/payment-reminder-contract';
 import {verifyPaymentHistory,mergePaymentHistoryPages,historyActor,historyAction,type PaymentHistoryPage,type PaymentHistoryScope} from '@domain/payment-history-contract';
 
 // Fetch only when opened; the token and requested account/club/transfer must
 // still match when each page returns. No history is persisted on the device.
-export default function PaymentHistoryPanel(scope:PaymentHistoryScope){
+export default function PaymentHistoryPanel(scope:PaymentHistoryScope){return <><PaymentTimeline {...scope}/><ReminderHistoryPanel {...scope}/></>}
+function PaymentTimeline(scope:PaymentHistoryScope){
  const {roomId,gameId,transferId,memberId}=scope,key=JSON.stringify([roomId,gameId,transferId,memberId]);
  const current=useRef(key);current.current=key;
  const request=useRef(0),busyRef=useRef(false);
@@ -42,4 +44,25 @@ export default function PaymentHistoryPanel(scope:PaymentHistoryScope){
   {visible.next_cursor&&visible.history_revision&&<button type="button" className="btn" disabled={busy} onClick={()=>void read(true)}>Load more history</button>}</>}
   <button type="button" className="btn" disabled={busy} onClick={()=>void read()}>Refresh history</button><button type="button" className="btn" disabled={busy} onClick={()=>{setOpen(false);setData(null);setDataKey('');setError('')}}>Close history</button>
  </section>;
+}
+
+function ReminderHistoryPanel(scope:PaymentHistoryScope){
+ const key=JSON.stringify([scope.roomId,scope.gameId,scope.transferId,scope.memberId]),current=useRef(key);current.current=key;
+ const sequence=useRef(0),lock=useRef(false);
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[data,setData]=useState<{key:string;report:ReminderReport}|null>(null);
+ useEffect(()=>{
+  const reset=()=>{sequence.current++;lock.current=false;setOpen(false);setBusy(false);setError('');setData(null)};
+  reset();window.addEventListener('pkr:session-changed',reset);window.addEventListener('storage',reset);
+  return()=>{sequence.current++;lock.current=false;window.removeEventListener('pkr:session-changed',reset);window.removeEventListener('storage',reset)};
+ },[key]);
+ async function read(){
+  const token=getToken();if(lock.current||!token)return;lock.current=true;const id=++sequence.current;
+  const active=()=>sequence.current===id&&current.current===key&&getToken()===token;
+  setOpen(true);setBusy(true);setError('');setData(null);
+  try{const report=verifyReminderReport(await api.games.paymentReminderHistory(scope.gameId,scope.transferId),scope);if(active())setData({key,report})}
+  catch(e){if(active())setError(e instanceof Error?e.message:'Recorded reminder history unavailable.')}
+  finally{if(active()){lock.current=false;setBusy(false)}}
+ }
+ if(!open)return <button type="button" className="btn" disabled={busy} onClick={()=>void read()}>View reminder history</button>;
+ return <section aria-label="Payment reminder history" className="payment-notice"><h3>Payment reminder history</h3>{busy&&<p role="status">Checking recorded reminders…</p>}{error&&<p role="alert">{error}</p>}{data?.key===key&&reminderSummary(data.report).map((text,i)=><p key={i}>{text}</p>)}<div className="actions"><button type="button" className="btn" disabled={busy} onClick={()=>void read()}>Refresh reminder history</button><button type="button" className="btn" disabled={busy} onClick={()=>{setOpen(false);setData(null);setError('')}}>Close reminder history</button></div></section>;
 }
