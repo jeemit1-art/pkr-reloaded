@@ -27,11 +27,11 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
  const nav=page.locator(width<=820?'.bottom':'.sidebar');
  if(width===390||width===1440){
   const home=()=>nav.getByRole('button',{name:'Home',exact:true}).click(),homeSummary=page.getByTestId('home-payment-summary');
-  const money=async(scope,metric)=>scope.getByRole('button',{name:new RegExp('^'+metric+'\\s')}).locator('.value').innerText();
   async function expectHome(values){
+   await page.locator('[data-testid="home-payment-summary"][aria-busy="false"]').waitFor();
    for(const [target,value] of Object.entries(values)){
     const field=homeSummary.getByTestId('home-payment-'+target).locator('.value');
-    await field.getByText(value,{exact:true}).waitFor();assert.equal(await field.innerText(),value);
+    await field.filter({hasText:value}).waitFor();assert.equal(await field.innerText(),value);
    }
   }
   const cases=[
@@ -46,7 +46,7 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
     await homeSummary.getByTestId('home-payment-'+target).click();
     const payment=page.locator('.payment-summary').first();
     const metric=payment.getByRole('button',{name:new RegExp('^'+title+'\\s')}).locator('.value');
-    await metric.getByText(expected[target],{exact:true}).waitFor();
+    await metric.filter({hasText:expected[target]}).waitFor();
     assert.equal(await metric.innerText(),expected[target]);
     assert.equal(await page.getByRole('tab',{name:target==='confirmations'?'Confirmations':'Outstanding',exact:true}).getAttribute('aria-selected'),'true');
     assert.equal(await page.getByRole('combobox',{name:'Direction',exact:true}).inputValue(),target==='pay'?'To pay':target==='receive'?'To receive':'All');
