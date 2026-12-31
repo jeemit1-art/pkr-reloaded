@@ -284,3 +284,13 @@ dialog.dialog[open] .transfer-dialog-body .actions{margin-top:6px}
  dialog.dialog[open] :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}
  dialog.dialog[open]>.dialog-head{margin-bottom:10px}
 }
+
+/* Home pre-game tasks only. Preserve the approved hero and all live tables. */
+[data-testid="home-attention"]{min-width:0;overflow-wrap:anywhere}
+[data-testid="home-attention"] .queue-row{width:100%;min-width:0;text-align:left;justify-content:space-between}
+[data-testid="home-attention"] .queue-row>span:first-child{min-width:0;display:grid;gap:3px}
+[data-testid="home-attention"] [data-testid="home-personal-rsvp"]{margin-top:12px;min-width:0;display:grid;gap:8px}
+[data-testid="home-attention"] [role="group"]{display:flex;flex-wrap:wrap;gap:6px}
+[data-testid="home-attention"] [role="group"] .btn{white-space:normal;min-height:44px;max-width:100%}
+[data-testid="home-attention"] [role="group"] .btn[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:-2px}
+[data-testid="home-attendance-breakdown"]{min-width:0;font-variant-numeric:tabular-nums}

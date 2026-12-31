@@ -10,7 +10,7 @@ export default function HomeAttentionPanel(p:Props){
  const can=!!featured&&responseOpen(featured,h.now)&&!h.loading&&!h.busy;
  function open(t:HomeTask){if(t.kind==='approval')p.onApprovals?.();else if(t.kind==='pay')p.onPayment('pay');else if(t.kind==='confirm')p.onPayment('confirmations');else if(t.kind==='inbox')p.onInbox();else if(t.gameId)p.onRsvp(t.gameId)}
  return <section className="panel queue" data-testid="home-attention" aria-label="Needs your attention" aria-busy={h.loading||h.busy}>
-  <header className="section-head"><div><h2>Needs attention</h2><small>{h.tasks.tasks.length} verified {h.tasks.tasks.length===1?'action':'actions'}</small></div></header>
+  <header className="section-head"><div><h2>Needs attention</h2><small>{h.loading?'Checking actions…':h.tasks.tasks.length+' verified '+(h.tasks.tasks.length===1?'action':'actions')}</small></div></header>
   {h.tasks.tasks.map(t=><button type="button" key={t.id} className="queue-row" data-testid={'home-task-'+t.kind} disabled={h.loading||h.busy} onClick={()=>open(t)}><span><strong>{t.title}</strong><small>{t.detail}</small></span><span aria-hidden="true">›</span></button>)}
   {!h.tasks.tasks.length&&<p role="status" className="empty">{h.loading?'Checking saved actions…':h.tasks.complete?'You’re up to date. No actions needed.':'Some action records are unavailable. Review saved records before assuming there is nothing to do.'}</p>}
   {!!h.tasks.tasks.length&&!h.tasks.complete&&!h.loading&&<p className="muted">Some action records are unavailable; these are the verified actions only.</p>}

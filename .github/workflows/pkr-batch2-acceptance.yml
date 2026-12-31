@@ -84,7 +84,7 @@ jobs:
           fi
           npm ci --no-audit --no-fund
           failed=0
-          if [[ '${{ matrix.component }}' == frontend-clean ]]; then npm test || failed=1; else node --experimental-strip-types --test tests/club-refresh.test.mjs tests/cross-club-balances.test.mjs tests/payment-age.test.mjs tests/payment-reminder-contract.test.mjs tests/home-payment-amounts.test.mjs || failed=1; fi
+          if [[ '${{ matrix.component }}' == frontend-clean ]]; then npm test || failed=1; else node --experimental-strip-types --test tests/club-refresh.test.mjs tests/cross-club-balances.test.mjs tests/payment-age.test.mjs tests/payment-reminder-contract.test.mjs tests/home-payment-amounts.test.mjs tests/home-attention-contract.test.mjs || failed=1; fi
           npm run typecheck || failed=1
           npm run build || failed=1
           exit "$failed"
@@ -98,7 +98,7 @@ jobs:
             export NEXT_PUBLIC_API_URL=http://127.0.0.1:8787
             export NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN=http://127.0.0.1:3000
             unset VERCEL_ENV NEXT_PUBLIC_PKR_ENV
-            suites=(browser-club-refresh browser-club-experience browser-payment-filters browser-actions browser-payment-tools browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use)
+            suites=(browser-club-refresh browser-club-experience browser-home-attention browser-payment-filters browser-actions browser-payment-tools browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use)
           else
             export NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker-staging.jeemit1.workers.dev NEXT_PUBLIC_PKR_ENV=staging VERCEL_ENV=preview
             suites=(payments-redesign-browser games-payments-full-width unified-invitations-browser member-access-guidance v5-account-and-notifications scheduled-game-start-browser)
@@ -142,6 +142,7 @@ jobs:
             frontend-clean/artifacts/payment-filter-evidence/PAY12-*.png
             frontend-clean/artifacts/payment-filter-evidence/PAY13-*.png
             frontend-clean/artifacts/payment-filter-evidence/D01-*.png
+            frontend-clean/artifacts/home-attention/*.png
           if-no-files-found: error
           retention-days: 1
       - name: Native reviewed lock, genuine types, tests and unsigned JS bundles

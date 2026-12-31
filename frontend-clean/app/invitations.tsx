@@ -3,6 +3,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {sameOriginReview,productionWorkspace,workspaceOrigin,invitationOrigins} from './review-scope';
 import {inviteApi,invitationToken,scopeText,inviteDate,absoluteInviteDate,type InviteCreate,type InviteScope,type InviteAudience,type InvitationCentreData,type InvitationItem,type ShareInvite,type Inbox,type GuestGameUpdate} from '@domain/invitation-api';
 import {api,getToken} from '@domain/api';
+import {subscribeClubRefresh} from '@domain/club-refresh';
 import {verifyAccess} from './verified-actions';
 import {approvalScope,approvalSource,approvalOutcome,type ApprovalQueue,type ApprovalRequest} from '@domain/approval-queue-contract';
 import InviteHistoryPanel from './InviteHistoryPanel';
@@ -120,7 +121,13 @@ export function InvitationDesk({roomId,memberId,mode,initialGame,existing,host}:
 export function MyInvitations({memberId,openClub}:{memberId:string;openClub:(id:string)=>void}){
  const [items,setItems]=useState<Inbox['items']>([]),[games,setGames]=useState<GuestGameUpdate[]>([]),[input,setInput]=useState(''),[state,setState]=useState<'loading'|'ready'|'unavailable'>('loading'),[error,setError]=useState(''),[retry,setRetry]=useState(0),[opening,setOpening]=useState(false);const openingLock=useRef(false),alive=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
- useEffect(()=>{let live=true;setState('loading');setItems([]);setGames([]);setError('');void(async()=>{if((await api.auth.me()).id!==memberId||!(await inviteApi.capabilities()).enabled)throw Error('Invitation access unavailable');const [i,g]=await Promise.all([inviteApi.inbox(),inviteApi.myGames()]);if(g.viewer_id!==memberId||!Array.isArray(i.items)||!Array.isArray(g.games))throw Error('Invalid inbox account');if(live){setItems(i.items);setGames(g.games);setState('ready')}})().catch(()=>{if(live)setState('unavailable')});return()=>{live=false}},[memberId,retry]);
+ useEffect(()=>{let live=true,sequence=0;setState('loading');setItems([]);setGames([]);setError('');
+  const refresh=async()=>{const ticket=++sequence,valid=()=>live&&ticket===sequence;
+   try{if((await api.auth.me()).id!==memberId||!(await inviteApi.capabilities()).enabled)throw Error('Invitation access unavailable');const [i,g]=await Promise.all([inviteApi.inbox(),inviteApi.myGames()]);if(g.viewer_id!==memberId||i.viewer_id!==undefined&&i.viewer_id!==memberId||!Array.isArray(i.items)||!Array.isArray(g.games))throw Error('Invalid inbox account');if(valid()){setItems(i.items);setGames(g.games);setState('ready')}}
+   catch{if(valid()){setItems([]);setGames([]);setState('unavailable')}}
+  };
+  void refresh();const off=subscribeClubRefresh(()=>void refresh());return()=>{live=false;sequence++;off()};
+ },[memberId,retry]);
  async function open(){
   if(openingLock.current)return;
   const raw=input.trim(),token=invitationToken(raw);

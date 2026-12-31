@@ -24,7 +24,7 @@ export function verifyHomeAttendance(raw:unknown,scope:HomeIdentity):HomeAttenda
  check(r&&r.event_id===scope.roomId&&r.viewer_id===scope.memberId&&r.role===scope.role&&stamp(r.checked_at)&&typeof r.complete==='boolean'&&Array.isArray(r.games)&&r.games.length<=100);
  const seen=new Set<string>();
  for(const g of r.games){
-  check(g&&id(g.id)&&!seen.has(g.id)&&g.event_id===scope.roomId&&stamp(g.scheduled_at)&&['scheduled','lobby'].includes(g.status)&&count(g.seats)&&g.seats>=2&&g.seats<=15&&count(g.available)&&g.available<=g.seats&&typeof g.registered==='boolean'&&seat(g.assigned_seat,g.seats)&&(!g.assigned_seat||g.registered)&&typeof g.deadline_closed==='boolean'&&(g.deadline_at===null||stamp(g.deadline_at)&&g.deadline_at<=g.scheduled_at)&&g.deadline_closed===(g.deadline_at!==null&&g.deadline_at<=r.checked_at)&&Array.isArray(g.choices)&&g.choices.length>0);
+  check(g&&id(g.id)&&!seen.has(g.id)&&g.event_id===scope.roomId&&stamp(g.scheduled_at)&&['scheduled','lobby'].includes(g.status)&&count(g.seats)&&g.seats>=1&&g.seats<=15&&count(g.available)&&g.available<=g.seats&&typeof g.registered==='boolean'&&seat(g.assigned_seat,g.seats)&&(!g.assigned_seat||g.registered)&&typeof g.deadline_closed==='boolean'&&(g.deadline_at===null||stamp(g.deadline_at)&&g.deadline_at<=g.scheduled_at)&&g.deadline_closed===(g.deadline_at!==null&&g.deadline_at<=r.checked_at)&&Array.isArray(g.choices)&&g.choices.length>0);
   check(g.choices.every(c=>c&&id(c.value)&&id(c.label)&&status(c.status))&&new Set(g.choices.map(c=>c.value)).size===g.choices.length);
   const a=g.answer,w=g.waitlist,b=g.attendance;
   check(a===null||a&&id(a.id)&&status(a.status)&&typeof a.choice==='string'&&seat(a.seat_number,g.seats)&&(a.status==='yes'||a.seat_number===null));
@@ -90,7 +90,7 @@ export function gameCountdown(game:{status:string;scheduled_at:number}|null|unde
 const responseKey=(g:HomeGame)=>JSON.stringify([g.scheduled_at,g.status,g.answer,g.registered,g.assigned_seat,g.waitlist,g.deadline_at]);
 type RsvpIO={read:()=>Promise<HomeGame>;respond:(choice:string,seat:number|null)=>Promise<{ok:boolean}>;join:()=>Promise<{ok:boolean}>;active:()=>boolean;now?:()=>number};
 const needsPlace=(g:HomeGame)=>!g.registered&&g.answer?.status!=='yes';
-export type RsvpResult={game:HomeGame;outcome:'saved'|'full'|'waiting'};
+export type RsvpResult={game:HomeGame;outcome:'saved'|'already_saved'|'full'|'waiting'};
 export async function saveHomeRsvp(original:HomeGame,choice:string,io:RsvpIO):Promise<RsvpResult>{
  const before=await io.read(),now=io.now?.()??Math.floor(Date.now()/1000);
  if(before.id!==original.id||before.event_id!==original.event_id||responseKey(before)!==responseKey(original)||!responseOpen(before,now))throw Error('The game, deadline or saved response changed. Refresh attendance before trying again.');
@@ -99,6 +99,7 @@ export async function saveHomeRsvp(original:HomeGame,choice:string,io:RsvpIO):Pr
  if(selected.status==='yes'&&before.available===0&&needsPlace(before))return {game:before,outcome:'full'};
  const requestedSeat=selected.status==='yes'&&!before.registered?before.answer?.seat_number??null:null;
  if(!io.active())throw Error('Selected account or club changed.');
+ if(before.answer?.status===selected.status&&before.answer.choice===choice&&before.answer.seat_number===requestedSeat)return {game:before,outcome:'already_saved'};
  let failure:unknown;
  try{if(!(await io.respond(choice,requestedSeat)).ok)throw Error('RSVP was not acknowledged.')}catch(e){failure=e}
  const after=await io.read();
