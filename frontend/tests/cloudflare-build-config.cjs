@@ -30,8 +30,9 @@ const fixture={lockfileVersion:3,packages:{'':{dependencies:patched.dependencies
 const entry=(name,version)=>({version,resolved:'https://registry.npmjs.org/'+name+'/-/x.tgz',integrity:'sha512-ZmljdGlvbmFs'});
 for(const [name,version] of Object.entries({...patched.dependencies,...patched.devDependencies}))fixture.packages['node_modules/'+name]=entry(name,version);
 for(const [name,versions] of Object.entries(policy.requiredPatchedVersions))fixture.packages['node_modules/'+name]=entry(name,versions[0]);
-assert.equal(checkLock(patched,fixture).patches.length,5);
-for(const [name,version] of Object.entries({picomatch:'2.3.1',fflate:'0.7.3',semver:'7.8.5','postcss-selector-parser':'6.1.2'})){
+assert.equal(checkLock(patched,fixture).patches.length,Object.keys(policy.requiredPatchedVersions).length);
+assert.equal(patched.overrides.ws,'8.23.4');
+for(const [name,version] of Object.entries({picomatch:'2.3.1',fflate:'0.7.3',semver:'7.8.5','postcss-selector-parser':'6.1.2',ws:'8.23.1'})){
  const bad=structuredClone(fixture);bad.packages['node_modules/'+name].version=version;assert.throws(()=>checkLock(patched,bad));
 }
 const nested=structuredClone(fixture);nested.packages['node_modules/vite/node_modules/picomatch']=entry('picomatch','4.0.7');checkLock(patched,nested);
