@@ -544,10 +544,16 @@ async function checkFinancialIntegrityReview(page,state,label){
  // Synthetic in-memory arithmetic mismatch only: no production data or writes.
  state.integrityTransferIssue=false;state.integrityIssue=true;
  await review.getByRole('button',{name:'Recheck'}).click();
+ // Both the previous transfer mismatch and the new arithmetic mismatch
+ // have exactly one flagged game. Wait for the NEW result, not the same
+ // unchanged row count; never replace this with a fixed sleep.
+ await review.getByText(/1 saved arithmetic difference/).waitFor({state:'visible'});
  await page.waitForFunction(()=>document.querySelector('[data-testid="pkr-finance-integrity"] .pkr-finance-integrity-metrics strong')?.textContent==='2 / 2'
   && document.querySelectorAll('[data-testid="pkr-finance-integrity"] .pkr-finance-integrity-row').length===1);
  assert.equal(await review.getByRole('link',{name:'Open saved game'}).count(),1);
  assert.match(await review.innerText(),/1 saved arithmetic difference/);
+ assert.match(await review.innerText(),/Transfers: \$75\.00/);
+ assert.equal(await review.getByText(/Transfers: \$76\.00/).count(),0,'The preceding transfer fixture must not remain visible');
   const details=review.locator('.pkr-finance-integrity-players');
   assert.equal(await details.count(),1);
   await details.locator('summary').click();
