@@ -75,7 +75,7 @@ export function homeTaskList(role:HomeRole,attendance:HomeAttendance|null,paymen
  return {tasks,complete:!!attendance&&attendance.complete&&!!payments&&!!inbox&&(role!=='host'||count(approvals))};
 }
 export function savedResponseLabel(g:HomeGame,now=Math.floor(Date.now()/1000)){
- const answer=g.answer?g.choices.find(c=>c.value===g.answer!.choice&&c.status===g.answer!.status)?.label||({yes:'Confirmed',no:'Declined',maybe:'Tentative'}[g.answer.status]):'Unanswered';
+ const answer=g.answer?({yes:'Confirmed',no:'Declined',maybe:'Tentative'}[g.answer.status])+(g.choices.find(c=>c.value===g.answer!.choice&&c.status===g.answer!.status)?.label?' · '+g.choices.find(c=>c.value===g.answer!.choice&&c.status===g.answer!.status)!.label:''):'Unanswered';
  const waiting=g.waitlist&&(g.waitlist.status==='waiting'||g.waitlist.expires_at!>now)?g.waitlist.status==='offered'?' · Availability offered (not held)':' · On waitlist':'';
  return answer+waiting+(g.assigned_seat!==null?' · Assigned seat '+g.assigned_seat:g.answer?.seat_number!==null&&g.answer?.seat_number!==undefined?' · Reserved seat '+g.answer.seat_number:'');
 }

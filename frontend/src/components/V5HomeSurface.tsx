@@ -1,5 +1,7 @@
 'use client';
 import type {ReactNode,ComponentProps} from 'react';
+import {useHomeClock} from '@/lib/use-home-attention';
+import {gameCountdown} from '@/lib/home-attention-contract';
 import type {Game,RoomDashboardLayout} from '@/lib/api';
 import TableArtwork from '@/components/TableArtwork';
 import RecordMetric from '@/components/RecordMetric';
@@ -15,11 +17,11 @@ function Icon({name}:{name:IconName}){
 }
 type Action={label:string;run:()=>void;icon?:IconName;disabled?:boolean};
 type QueueItem={title:string;detail:string;icon:IconName;run:()=>void;tone?:'warn'|'pay';label?:string};
-type Metric={label:string;value:ReactNode;detail:string;run:()=>void;record?:ComponentProps<typeof RecordMetric>['request']};
+type Metric={label:string;value:ReactNode;detail:string;run:()=>void;ariaLabel?:string;record?:ComponentProps<typeof RecordMetric>['request']};
 export type V5HomeProps={
  sharedLayout?:RoomDashboardLayout|null;roomName:string;role:'Host'|'Co-host'|'Player';game:Game|null;live:boolean;loading?:boolean;error?:string;
  headingAction:Action;primaryAction:Action;secondaryAction?:Action;heroTitle:string;heroSubtitle:string;heroStatus:string;heroMeta?:string;heroMetrics?:Metric[];
- queue:QueueItem[];metrics:Metric[];personalPayments?:Metric[];upcoming:Game[];history:Game[];onOpenRecord:(id:string)=>void;onCalendar:()=>void;onResults:()=>void;onRetry:()=>void;
+ queue:QueueItem[];attention?:ReactNode;metrics:Metric[];personalPayments?:Metric[];upcoming:Game[];history:Game[];onOpenRecord:(id:string)=>void;onCalendar:()=>void;onResults:()=>void;onRetry:()=>void;
 };
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
 const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
@@ -29,7 +31,7 @@ function Button({action,kind=''}:{action:Action;kind?:'primary'|'link'|''}){
 function MetricButton({metric,hero=false}:{metric:Metric;hero?:boolean}){
  const inner=hero?<><strong>{metric.value}</strong><small>{metric.label}</small></>:<><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></>;
  if(metric.record)return <RecordMetric bare className={hero?'hero-stat':'stat'} request={metric.record}>{inner}</RecordMetric>;
- return <button className={hero?'hero-stat':'stat'} type="button" onClick={metric.run}>{inner}</button>;
+ return <button className={hero?'hero-stat':'stat'} type="button" aria-label={metric.ariaLabel} onClick={metric.run}>{inner}</button>;
 }
 function GameRow({game,roomName,settled,onOpen}:{game:Game;roomName:string;settled:boolean;onOpen:()=>void}){
  return <button type="button" className="row record-row" onClick={onOpen}>
@@ -43,6 +45,7 @@ function GameRow({game,roomName,settled,onOpen}:{game:Game;roomName:string;settl
  * by existing authorised controllers; no demonstration state or writes. */
 export default function V5HomeSurface(p:V5HomeProps){
  const player=p.role==='Player',command=p.sharedLayout!=='live';
+ const now=useHomeClock();
  const summary=<section className="summary-strip v5-summary-strip" aria-label="Club overview" data-testid="shared-layout-summary">{p.metrics.map(m=><MetricButton key={m.label} metric={m}/>)}</section>;
  const queue=p.sharedLayout==='live'?[...p.queue].sort((a,b)=>Number(b.icon==='calendar')-Number(a.icon==='calendar')):p.queue;
  return <section data-pkr-v5-owned="home" className="v5-owned-home v5-reference v5-home" data-testid={player?'private-club-player-home':'private-club-host-home'} data-workspace={player?'player-home':'host-home'} data-shared-layout={p.sharedLayout||'unavailable'} aria-label={player?'PKR player home':'PKR game night host home'}>
@@ -51,15 +54,16 @@ export default function V5HomeSurface(p:V5HomeProps){
   <div className="home-grid v5-home-grid" data-testid="shared-layout-game">
    <article className="hero v5-hero" data-pkr-workspace-feature="true" aria-label={p.game?'Next game details':'Next game'} aria-busy={p.loading}>
     <div className="hero-inner v5-hero-inner"><div className="hero-head v5-hero-head"><span className={p.live?'live':'hero-state'}>{p.heroStatus}</span>{p.heroMeta&&<span>{p.heroMeta}</span>}</div>
+     {p.game&&!p.live&&gameCountdown(p.game,now)&&<small data-testid="home-game-countdown">{gameCountdown(p.game,now)} · Brisbane</small>}
      <h2 data-pkr-feature-title="true">{p.heroTitle}</h2><p className="hero-sub" data-pkr-feature-caption="true">{p.heroSubtitle}</p>
      {!!p.heroMetrics?.length&&<div className="hero-stats">{p.heroMetrics.map(m=><MetricButton key={m.label} metric={m} hero/>)}</div>}
     </div><TableArtwork/>
     <div className="hero-actions v5-hero-actions"><Button action={p.primaryAction} kind="primary"/>{p.secondaryAction&&<Button action={p.secondaryAction}/>}</div>
    </article>
-   <section className="queue v5-queue" aria-label="Needs your attention">
+   {p.attention||<section className="queue v5-queue" aria-label="Needs your attention">
     <header className="section-heading v5-section-heading"><h2>{player?'Your next actions':'Needs your attention'}</h2><span className="eyebrow">{queue.length} {queue.length===1?'item':'items'}</span></header>
     {queue.map(item=><button key={item.title} type="button" className="queue-row v5-queue-row" onClick={item.run} aria-label={item.label}><span className={'queue-icon '+(item.tone||'')}><Icon name={item.icon}/></span><span><strong>{item.title}</strong><small>{item.detail}</small></span><Icon name="chevron"/></button>)}
-   </section>
+   </section>}
   </div>
   {command&&summary}
   <div className="split home-records v5-home-records" data-testid="shared-layout-records">

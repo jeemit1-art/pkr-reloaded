@@ -8,6 +8,7 @@ import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '
 import {subscribeClubRefresh} from '@/lib/club-refresh';
 import {isDuePayment,paymentBucket,paymentStateLabel,homePaymentQuery,type HomePaymentTarget} from '@/lib/payment-state';
 import {verifiedHomePaymentAmounts} from '@/lib/home-payment-amounts';
+import HomeAttentionPanel from '@/components/HomeAttentionPanel';
 import PlayerGameNightAccess from './PlayerGameNightAccess';
 import PrivateClubPlayerHome from './PrivateClubPlayerHome';
 import {useSharedDashboardLayout} from '@/lib/shared-dashboard-layout';
@@ -175,7 +176,8 @@ export default function PlayerRoomDashboard({
     ?'/games/live/'+encodeURIComponent(next.live_token)
     :'/games/'+encodeURIComponent(next.id));};
 
-  const approvedHome=<PrivateClubPlayerHome sharedLayout={shared.layout} room={room} next={next} liveSeats={liveSeats} liveBuyins={Number.isSafeInteger(liveBuyins)?fmt(liveBuyins as number):undefined} upcoming={upcoming.filter(g=>g.id!==next?.id&&!isLiveGame(g))} history={settled} onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))} paymentLabel={memberId&&ledger?outstandingAmount(owedCents):'—'} paymentCaption={ledgerError?'Records unavailable':!ledger?'Checking records…':paymentsIncomplete?'Partial history — review records':'Your outstanding payments'} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
+  const homeAttention=memberId?<HomeAttentionPanel key={ledgerKey} scope={{roomId:room.id,memberId,role:'member'}} revision={paymentRefresh+gameRefresh} games={history} featured={next} onRsvp={id=>router.push('/games/'+encodeURIComponent(id)+'/rsvp')} onPayment={target=>router.push(homePaymentQuery(room.id,target))} onInbox={()=>router.push('/dashboard?room='+encodeURIComponent(room.id)+'#my-invitations')} onChanged={()=>{setPaymentRefresh(v=>v+1);setGameRefresh(v=>v+1)}}/>:undefined;
+ const approvedHome=<PrivateClubPlayerHome attention={homeAttention} sharedLayout={shared.layout} room={room} next={next} liveSeats={liveSeats} liveBuyins={Number.isSafeInteger(liveBuyins)?fmt(liveBuyins as number):undefined} upcoming={upcoming.filter(g=>g.id!==next?.id&&!isLiveGame(g))} history={settled} onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))} paymentLabel={memberId&&ledger?outstandingAmount(owedCents):'—'} paymentCaption={ledgerError?'Records unavailable':!ledger?'Checking records…':paymentsIncomplete?'Partial history — review records':'Your outstanding payments'} loading={loadingGames} error={gameError||''} upcomingCount={upcoming.length}
       onGame={()=>next?openGame(next):goTab('games')} onLive={goLive} onRsvp={goRsvp}
       onCalendar={()=>router.push('/schedule?room='+encodeURIComponent(room.id))} onGames={()=>goTab('games')} onRefresh={()=>setGameRefresh(value=>value+1)}
       onResults={goResults} onPayments={goPayments} onMembers={()=>goTab('members')} personalAmounts={verifiedHomePaymentAmounts(ledger,room.id,memberId||'')} onPersonalPayment={(target:HomePaymentTarget)=>router.push(homePaymentQuery(room.id,target))}/>;

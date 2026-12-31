@@ -14,6 +14,7 @@ import {CasinoStageArt} from '@/components/PokerClubStage';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad} from '@/lib/room-payment-schedule';
 import {homePaymentQuery,homePaymentMetrics,type HomePaymentTarget} from '@/lib/payment-state';
 import {verifiedHomePaymentAmounts} from '@/lib/home-payment-amounts';
+import HomeAttentionPanel from '@/components/HomeAttentionPanel';
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {subscribeClubRefresh} from '@/lib/club-refresh';
 import './RoomDashboardDual.css';
@@ -178,6 +179,7 @@ export default function RoomDashboardDual({
   const pendingCents=totalTransferCents(payments);
   const personalAmounts=verifiedHomePaymentAmounts(ledger,room.id,viewerId||'');
   const goPersonalPayment=(target:HomePaymentTarget)=>router.push(homePaymentQuery(room.id,target));
+ const homeAttention=viewerId?<HomeAttentionPanel key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} games={history} featured={featured} onRsvp={id=>router.push('/games/'+encodeURIComponent(id)+'/rsvp')} onPayment={goPersonalPayment} onApprovals={onApprovals||goInvite} onInbox={()=>router.push('/dashboard?room='+encodeURIComponent(room.id)+'#my-invitations')} onChanged={()=>setRefreshKey(v=>v+1)}/>:undefined;
   const incomplete=!!ledgerError||!!ledger?.unavailable.length||!!ledger?.records.some(row=>row.transfer.status==='legacy');
   const paymentLabel=ledgerError||!ledger?'—':incomplete?(payments.length?'≥ '+fmt(pendingCents):'—'):fmt(pendingCents);
   const paymentHint=ledgerError?'Payments unavailable':incomplete?'Total unverified':payments.length+' pending transfer'+(payments.length===1?'':'s');
@@ -253,7 +255,7 @@ export default function RoomDashboardDual({
       <PrivateClubHostHome sharedLayout={shared.layout} room={room} featured={featured} active={!!active} pendingApprovals={pendingApprovals} onApprovals={onApprovals} totalBuyins={totalBuyins}
        upcoming={current.filter(g=>!isLiveGame(g)&&g.id!==featured?.id)} history={settlements}
        onOpenRecord={id=>router.push('/games/'+encodeURIComponent(id))}
-       going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel} personalAmounts={personalAmounts} onPersonalPayment={goPersonalPayment}
+       going={going} seated={seated.length} payments={payments} paymentLabel={paymentLabel} personalAmounts={personalAmounts} onPersonalPayment={goPersonalPayment} attention={homeAttention}
        paymentState={ledgerError?'unavailable':!ledger?'loading':incomplete?'partial':'ready'}
        attendanceState={gameError?'unavailable':!featured||gameDetail?.id===featured.id?'ready':'loading'}
        canInvite={viewerIsHost} canManageGames={canManageGames}
@@ -265,6 +267,7 @@ export default function RoomDashboardDual({
        onAccount={goNotificationSettings} onRoom={openRoom} refreshing={refreshing}
        refreshError={refreshError} onRefresh={()=>{setRefreshKey(v=>v+1);onRefreshData?.();}}/>
     </div>}
+    {homeView==='full'&&homeAttention}
     {homeView==='full'&&viewerId&&<section aria-label="My payment summary" data-testid="home-payment-summary" className="pkr-dual-highlights">{homePaymentMetrics(personalAmounts).map(m=><button key={m.target} type="button" onClick={()=>goPersonalPayment(m.target)}><span>{m.label}</span><strong>{m.cents===null?'—':fmt(m.cents)}</strong><small>{m.cents===null?'Records incomplete or checking':m.detail}</small></button>)}</section>}
     {homeView==='full'&&<div style={{display:'flex',justifyContent:'flex-end',margin:'0 0 12px'}}><button type="button" className="btn btn-ghost" onClick={()=>selectHomeView('night')}>Back to Home overview</button></div>}
     <section hidden={homeView!=='full'} className={'pkr-dual-root pkr-dual-'+layout} data-testid="dual-dashboard"
