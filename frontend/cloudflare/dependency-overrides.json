@@ -50,6 +50,12 @@
     ],
     "semver": [
       "GHSA-rfgr-cjwv-66j6"
+    ],
+    "ws": [
+      "GHSA-rx28-c24h-x234",
+      "GHSA-w7p6-25gg-jppr",
+      "GHSA-8862-65x6-997w",
+      "GHSA-25qv-j4h4-x525"
     ]
   },
   "overrides": {
@@ -75,7 +81,8 @@
     },
     "sharp": {
       "semver": "7.8.6"
-    }
+    },
+    "ws": "8.23.4"
   },
   "requiredPatchedVersions": {
     "browserslist": [
@@ -93,6 +100,9 @@
     ],
     "semver": [
       "7.8.6"
+    ],
+    "ws": [
+      "8.23.4"
     ]
   }
 }

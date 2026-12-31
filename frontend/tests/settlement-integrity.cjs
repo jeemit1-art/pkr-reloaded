@@ -11,7 +11,8 @@ const output=ts.transpileModule(implementation,{
  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}
 }).outputText;
 const mod={};
-new Function('exports',output)(mod);
+const strict={};new Function('exports',ts.transpileModule(fs.readFileSync(path.join(root,'src/lib/saved-reconciliation.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(strict);
+new Function('exports','require',output)(mod,name=>{assert.equal(name,'./saved-reconciliation');return strict});
 const {reviewSettledGame,summariseGameIntegrity}=mod;
 const fixture=(players,variance=0)=>({
  id:'fictional-game-1',event_id:'fictional-room',scheduled_at:1795770000,
@@ -29,7 +30,9 @@ assert.equal(balanced.mismatchPlayers,0,'Legacy fallback must respect counted bu
 assert.equal(balanced.missingPlayers,0);
 assert.equal(balanced.nonZeroSavedNet,false);
 assert.equal(balanced.inconsistentGameVariance,false);
-assert.equal(balanced.needsReview,false);
+assert.equal(balanced.needsReview,true,'An estimated historical buy-in is not verified financial evidence');
+const exact=reviewSettledGame({...fixture([player('A',2,10000,14000,4000),player('B',1,5000,1000,-4000)]),transfers:[{id:'original-transfer',from:'B',to:'A',amount:4000,status:'owed',paid_at:null}]});
+assert.equal(exact.reconciliation.state,'verified');assert.equal(exact.needsReview,false);
 assert.equal(balanced.calculatedVarianceCents,0);
 const mismatch=reviewSettledGame(fixture([
  player('fictional-A',1,5000,8000,2500),
@@ -77,9 +80,9 @@ assert.equal(historical.playerIssues[0].netCents,1000);
 assert.equal(historical.playerIssues[0].comparisonNetCents,3000);
 assert.match(historical.playerIssues[0].explanation,/not proof/);
 const zeroSaved=reviewSettledGame(fixture([player('fictional-zero',1,0,5000,0)]));
-assert.equal(zeroSaved.needsReview,false,'An estimated matching balance is not an arithmetic difference');
+assert.equal(zeroSaved.needsReview,true,'A matching estimate does not close an evidence gap');
 assert.deepEqual(summariseGameIntegrity([balanced,mismatch,incomplete,empty,historical]),{
- checked:5,flagged:4,incomplete:1,differences:2,historical:1,recorded:1,nonZero:3,
+ checked:5,flagged:5,incomplete:1,differences:2,historical:1,recorded:1,nonZero:3,
 });
 const page=fs.readFileSync(path.join(root,'src/components/GameNightPayments.tsx'),'utf8');
 const view=fs.readFileSync(path.join(root,'src/components/FinancialIntegrityReview.tsx'),'utf8');

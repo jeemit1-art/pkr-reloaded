@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {finishNativeShare} from '../src/invitation-share-evidence.ts';
+test('I06 cancellation or ambiguous Android share sheet never writes a milestone',async()=>{
+ let records=0;const record=async()=>{records++};
+ assert.match(await finishNativeShare('ios','dismissedAction',record),/cancelled/);
+ assert.match(await finishNativeShare('android','sharedAction',record),/outcome unavailable/);
+ assert.match(await finishNativeShare('android','dismissedAction',record),/cancelled/);
+ assert.match(await finishNativeShare('ios','unexpected',record),/outcome unavailable/);
+ assert.equal(records,0);
+ const ios=await finishNativeShare('ios','sharedAction',record);
+ assert.equal(records,1);assert.match(ios,/cannot confirm message delivery/);
+ await assert.rejects(()=>finishNativeShare('ios','sharedAction',async()=>{throw Error('write failed')}),/write failed/);
+ const source=readFileSync(new URL('../src/NativeInvitations.tsx',import.meta.url),'utf8');
+ assert.match(source,/finishNativeShare\(Platform\.OS,result\.action,async\(\)=>\{const saved=await inviteApi\.hostAction\(clubId,r\.invitation!\.id,'share'\)/);
+ assert.match(source,/else if\(channel==='qr'\)\{setQr.*return\}/);
+ assert(!source.includes("hostAction(clubId,r.invitation!.id,'share').catch(()=>{})"));
+ console.log('PASS I06 actual native share-result handler: cancel and ambiguous Android return cause zero writes; iOS share is initiated only');
+});

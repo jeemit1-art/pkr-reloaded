@@ -6,14 +6,17 @@ import {useRouter} from 'next/navigation';
 import {api,getToken,type PkrNotification} from '@/lib/api';
 import PkrGlyph from '@/components/PkrGlyph';
 import AppDialog from '@/components/AppDialog';
+import {inviteApi} from '@/lib/invitation-api';
+import {resolveNotification,parseNotificationQuery,unavailableAlert,type AlertInput} from '@/lib/notification-link';
 
 const labels:Record<string,string>={game:'Game night',rsvp:'RSVP',results:'Results',payment:'Payments',host:'Host alert'};
-function safePath(value:string){
- try{
-  const url=new URL(value,window.location.origin);
-  return url.origin===window.location.origin&&/^\/(dashboard|events|games|schedule|insights|install|payments|results|account)(\/|$)/.test(url.pathname)?
-    url.pathname+url.search:'/dashboard';
- }catch{return '/dashboard'}
+async function verifiedLink(input:AlertInput){
+ const v=await resolveNotification(input,await api.events.list(),id=>api.games.list(id),id=>inviteApi.game(id));
+ if(v.gameId&&v.area!=='invited-game'){
+  const saved=await api.games.get(v.gameId,{cache:'no-store'});
+  if(saved.id!==v.gameId||saved.event_id!==v.roomId||saved.status!==v.status)throw Error(unavailableAlert);
+ }
+ return v;
 }
 export default function NotificationCentre({placement='floating'}:{placement?:'floating'|'inline'|'page'}={}){
  const router=useRouter();const pathname=usePathname();
@@ -28,6 +31,18 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  const [inlineOpen,setInlineOpen]=useState(false);
  const requestSequence=useRef(0);
  const identity=useRef<string|null>(null);
+ const opening=useRef(false);
+ const [routeError,setRouteError]=useState('');
+ useEffect(()=>{
+  if(placement!=='page')return;
+  const query=new URLSearchParams(window.location.search);if(!query.has('open'))return;
+  const input=parseNotificationQuery(Array.from(query.entries())),token=getToken();
+  if(!input){setRouteError(unavailableAlert);return}
+  if(!token){setRouteError('Sign in with your original PKR account, then reopen the alert.');return}
+  let alive=true;
+  void verifiedLink(input).then(v=>{if(alive&&getToken()===token)router.replace(v.path)}).catch(()=>{if(alive&&getToken()===token)setRouteError(unavailableAlert)});
+  return()=>{alive=false};
+ },[placement,pathname,router]);
  useEffect(()=>{
   if(placement!=='floating')return;
   const media=window.matchMedia('(min-width: 801px)');
@@ -71,11 +86,16 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
   }catch{if(getToken()===token)setError('Could not update this notification. Try again.')}
   finally{if(getToken()===token)setBusy('')}
  }
- function openItem(item:PkrNotification){
-  // Never redirect a live game from a system notification. This control is only shown outside the table.
-  if(!getToken()||getToken()!==identity.current)return;
+ async function openItem(item:PkrNotification){
+  const token=getToken();if(!token||token!==identity.current||opening.current||busy)return;
+  opening.current=true;setBusy(item.id);setError('');
+  let destination:string|undefined;
+  try{const v=await verifiedLink({kind:item.kind,eventId:item.event_id,target:item.target});destination=v.path}
+  catch{if(getToken()===token&&identity.current===token)setError(unavailableAlert)}
+  finally{opening.current=false;if(getToken()===token&&identity.current===token)setBusy('')}
+  if(!destination||getToken()!==token||identity.current!==token)return;
   if(!item.read_at)void change(item,'read');
-  setInlineOpen(false);router.push(safePath(item.target));
+  setInlineOpen(false);router.push(destination);
  }
  // Preserve the server feature gate. The page reports unavailable states;
  // the shell does not display an enabled inbox when no verified data exists.
@@ -92,6 +112,7 @@ export default function NotificationCentre({placement='floating'}:{placement?:'f
  }
  return <main className="pkr-primary-page v5-notifications-frame" data-pkr-v5-owned="notifications-frame"><div className="v5-owned-inbox" data-pkr-v5-owned="notification-inbox" data-testid="pkr-notification-centre">
   <header className="page-head"><div><h1>Notifications</h1><p>Actionable updates from your club.</p></div><button type="button" className="btn" disabled={!signedIn} onClick={()=>void refresh()}><PkrGlyph name="refresh" size={17}/> Refresh alerts</button></header>
+  {routeError&&<div role="alert" className="notice">{routeError}</div>}
   {!loaded?<p role="status" className="empty">Checking notification records…</p>:!signedIn?<p className="empty">Sign in to view your notifications. <a href="/mobile-login">Open sign-in</a></p>:error&&!available?<div role="alert" className="notice">{error}</div>:!available?<p role="status" className="empty">Notification records are not available for this account.</p>:<>
    <nav className="inbox-tabs" data-pkr-horizontal-scroll="true" aria-label="Notification filters">
     {(['all','unread','action'] as const).map(v=><button key={v} type="button" onClick={()=>setFilter(v)} aria-pressed={filter===v}>{v==='all'?'All':v==='unread'?'Unread':'To action'}</button>)}

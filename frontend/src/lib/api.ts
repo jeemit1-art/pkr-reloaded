@@ -3,6 +3,11 @@
 //  - User type has plan fields
 //  - req() fires 'pkr:upgrade_required' CustomEvent on 402 (catches all gated actions)
 //  - api.billing added for checkout/portal/plan
+import {pushTestRetry,pushTestScope,PushTestRetryError,type PushTestAck} from './push-test-retry';
+import type {PaymentHistoryPage} from './payment-history-contract';
+import type {PaymentReview} from './payment-review';
+import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
+import {reviewApproval as executeApprovalReview} from './approval-decision';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -160,6 +165,17 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
     throw new Error(data.error || 'Upgrade required');
   }
 
+  // N01: preserve the server's retry interval only for the real web push test.
+  if(res.status===429&&opts?.method==='POST'&&/^\/events\/[^/]+\/test-push$/.test(path)){
+    const failure=await res.json().catch(()=>null);
+    throw new PushTestRetryError(failure?.retry_after_seconds??res.headers.get('Retry-After'));
+  }
+  // Only an explicit self-test refusal is evidence of non-acceptance. Other
+  // transport, authentication and rate-limit errors retain their original semantics.
+  if(res.status===503&&opts?.method==='POST'&&/^\/events\/[^/]+\/test-push$/.test(path)){
+    const refusal=await res.clone().json().catch(()=>null);
+    if(refusal?.accepted===false&&refusal.meaning==='push_service_accepted_not_device_received')return refusal as T;
+  }
   if (!res.ok) { const e = await res.json().catch(()=>null); throw new Error(typeof e?.error==='string'&&e.error?e.error:`HTTP ${res.status}`); }
   const result = await res.json();
   // Foreground financial confirmations are based on a successful server write.
@@ -196,6 +212,17 @@ export interface HostPlanningRecord {event_id:string;kind:string;revision:number
 export interface GameChangeHistoryPage {game_id:string;kind:'players'|'payments'|'actions';rows:Record<string,unknown>[];next_offset:number|null;note:string;}
 export type HistoricalInput={source_id:string;date:string;time:string;venue:string;rows:{source_name:string;member_id:string;buy_ins:number;buy_in_total:number;cashout:number}[]};
 export type HistoricalPreview={preview_hash:string;review:Omit<HistoricalInput,'rows'>&{event_id:string;total:number;rows:(HistoricalInput['rows'][number]&{member_name:string;net:number})[];payment_history:'unverified'};conflicts:{id:string;scheduled_at:number;status:string}[];already_imported:string|null;can_import:boolean};
+async function readApprovalQueue(roomId:string,viewerId?:string):Promise<ApprovalQueue>{
+ return verifyApprovalQueue(await req<unknown>('/events/'+encodeURIComponent(roomId)+'/approval-queue',{cache:'no-store'}),roomId,viewerId);
+}
+async function submitApprovalReview(roomId:string,viewerId:string,request:ApprovalRequest,approve:boolean,current?:()=>boolean):Promise<ApprovalQueue>{
+ try{return await executeApprovalReview(roomId,viewerId,request,approve,{
+  read:()=>readApprovalQueue(roomId,viewerId),
+  write:(path,body)=>req<unknown>(path,{method:'POST',body:JSON.stringify(body)},true),current
+ })}
+ finally{if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('pkr:approval-queue-changed',{detail:{roomId}}))}
+}
+
 export const api = {
   hostPlanning:{
     previewHistorical:(roomId:string,session:HistoricalInput)=>req<HistoricalPreview>('/events/'+encodeURIComponent(roomId)+'/historical-imports/preview',{method:'POST',body:JSON.stringify(session)}),
@@ -205,6 +232,8 @@ export const api = {
     history:(gameId:string,kind:'players'|'payments'|'actions',offset:number)=>req<GameChangeHistoryPage>('/games/'+encodeURIComponent(gameId)+'/change-history?kind='+kind+'&offset='+offset,{cache:'no-store'}),
   },
   notifications:{
+    deliveryPolicy:(event_id:string)=>req<unknown>('/notifications/delivery-policy?event_id='+encodeURIComponent(event_id),{cache:'no-store'}),
+    deliveryReport:(event_id:string)=>req<unknown>('/notifications/delivery-report?event_id='+encodeURIComponent(event_id),{cache:'no-store'}),
     list:(event_id?:string)=>req<{items:PkrNotification[];unread:number;available:boolean}>(
       '/notifications'+(event_id?'?event_id='+encodeURIComponent(event_id):'')),
     update:(id:string,action:'read'|'actioned')=>req<{ok:boolean}>(
@@ -212,15 +241,15 @@ export const api = {
     preferences:(event_id:string)=>req<{available:boolean;preferences:Array<{category:'game'|'rsvp'|'results'|'payment'|'host';enabled:boolean}>}>(
       '/notifications/preferences?event_id='+encodeURIComponent(event_id)),
     setPreference:(event_id:string,category:string,enabled:boolean)=>req<{ok:boolean}>(
-      '/notifications/preferences',{method:'PUT',body:JSON.stringify({event_id,category,enabled})}),
+      '/notifications/preferences',{method:'PUT',body:JSON.stringify({event_id,category,enabled})}).then(result=>{if(result.ok&&typeof window!=='undefined')window.dispatchEvent(new Event('pkr:notification-policy-changed'));return result}),
     quietHours:(event_id:string)=>req<{available:boolean;quiet:{start_hour:number;end_hour:number;timezone:string}|null}>(
       '/notifications/quiet-hours?event_id='+encodeURIComponent(event_id)),
     setQuietHours:(event_id:string,enabled:boolean,start_hour:number,end_hour:number,timezone:string)=>req<{ok:boolean}>(
-      '/notifications/quiet-hours',{method:'PUT',body:JSON.stringify({event_id,enabled,start_hour,end_hour,timezone})}),
+      '/notifications/quiet-hours',{method:'PUT',body:JSON.stringify({event_id,enabled,start_hour,end_hour,timezone})}).then(result=>{if(result.ok&&typeof window!=='undefined')window.dispatchEvent(new Event('pkr:notification-policy-changed'));return result}),
   },
   phoneInvites: {
     requestApproval:(token:string,display_name:string)=>pub<{claim:string;status:string}>(`/phone-invites/${encodeURIComponent(token)}/request-approval`,{method:'POST',body:JSON.stringify({display_name})}),
-    completeApproval:(claim:string,invite_token?:string)=>pub<{ok:boolean;token:string;event_id:string;status?:string}>('/phone-invites/complete-approval',{method:'POST',body:JSON.stringify({claim,invite_token})}),
+    completeApproval:(claim:string,invite_token?:string)=>pub<{ok:boolean;token:string;event_id:string;account_id?:string;status?:string}>('/phone-invites/complete-approval',{method:'POST',body:JSON.stringify({claim,invite_token})}),
     preview: (token:string)=>pub<{event_name:string;masked_phone:string;role:string;expires_at:number;approval_required:true;delivery:'manual_whatsapp'}>(`/phone-invites/${encodeURIComponent(token)}`),
   },
   auth: {
@@ -250,6 +279,8 @@ export const api = {
     reopen:         (id:string)      => req<{ok:boolean;status?:string}>(`/events/${id}/reopen`,{method:'POST'}),
     invite:         (id:string,role:string,email:string) => req<{token:string;url:string;role:string;recipient_email:string}>(`/events/${id}/invite`,{method:'POST',body:JSON.stringify({role,email})}),
     recoverContact:(id:string,contactId:string)=>req<{ok:boolean;url:string;whatsapp_url:string}>(`/events/${id}/phone-contacts/${contactId}/recovery`,{method:'POST'}),
+    approvalQueue:readApprovalQueue,
+    reviewApproval:submitApprovalReview,
     joinRequests:(id:string)=>req<{requests:Array<{id:string;name:string;expected_member:string;phone:string;requested_at:number;recovery?:boolean;rejoin?:boolean;contact_id?:string}>}>(`/events/${id}/join-requests`,{cache:'no-store'}),
     decideJoin:(id:string,requestId:string,approve:boolean)=>req<{ok:boolean;approved:boolean;contact_id?:string}>(`/events/${id}/join-requests/${requestId}/decision`,{method:'POST',body:JSON.stringify({approve})}),
     phoneContacts:  (id:string) => req<{contacts:PrivateGroupContact[]}>(`/events/${id}/phone-contacts`,{cache:'no-store'}),
@@ -265,9 +296,9 @@ export const api = {
       method:'POST',body:JSON.stringify({endpoint})
     }),
     testPush:       (eventId:string,endpoint:string) =>
-      req<{accepted:boolean;meaning:string}>(`/events/${encodeURIComponent(eventId)}/test-push`,{
+      pushTestRetry.run(pushTestScope(eventId,getToken()),()=>req<PushTestAck>(`/events/${encodeURIComponent(eventId)}/test-push`,{
         method:'POST',body:JSON.stringify({endpoint})
-      }),
+      })),
     subscribe:      (eventId:string,sub:any,userId?:string,displayName?:string) =>
       req(`/events/${eventId}/subscribe`,{method:'POST',body:JSON.stringify({...sub,userId,display_name:displayName})}),
     unsubscribe:    (eventId:string,endpoint:string) =>
@@ -331,7 +362,8 @@ export const api = {
       req<{ok:boolean;cashout:number|null}>(`/games/${id}/cashout/${userId}`,{
         method:'PUT',body:JSON.stringify({cashout,expected_cashout:expectedCashout})}),
     markPaid: (token:string,tid:string) => pub<{ok:boolean}>(`/games/results/${token}/transfers/${tid}/paid`,{method:'POST'}),
-    setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received') => req<{ok:boolean}>(`/games/${gameId}/transfers/${tid}/status`,{method:'PUT',body:JSON.stringify({status})}),
+    paymentHistory: (gameId:string,tid:string,cursor?:string) => req<PaymentHistoryPage>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/history${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
+    setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received',reason?:string,review?:PaymentReview) => req<{ok:boolean;status?:string}>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/status`,{method:'PUT',body:JSON.stringify({status,reason,review})}),
     settlementControl: (id:string) => req<{game_id:string;enabled:boolean;reminders_enabled:boolean;last_broadcast_at:number|null;outstanding_count:number;can_manage:boolean}>(`/games/${id}/settlement-control`),
     broadcastSettlement: (id:string,reminders_enabled:boolean) => req<{ok:boolean;transfers:number;push_accepted:number;recipients_without_accepted_push:number}>(`/games/${id}/settlement-control/broadcast`,{
       method:'POST',body:JSON.stringify({reminders_enabled}),
@@ -339,11 +371,11 @@ export const api = {
     settlementReminders: (id:string,enabled:boolean) => req<{ok:boolean;reminders_enabled:boolean}>(`/games/${id}/settlement-control/reminders`,{
       method:'PUT',body:JSON.stringify({enabled}),
     }),
-    respondToTransfer: (id:string,tid:string,action:'sent'|'received'|'not_received') => req<{ok:boolean;status:string}>(`/games/${id}/transfers/${tid}/respond`,{
-      method:'POST',body:JSON.stringify({action}),
+    respondToTransfer: (id:string,tid:string,action:'sent'|'received'|'not_received',review?:PaymentReview) => req<{ok:boolean;status:string}>(`/games/${id}/transfers/${tid}/respond`,{
+      method:'POST',body:JSON.stringify({action,review}),
     }),
-    bulkTransferStatus: (id:string,ids:string[],status:'owed'|'paid') => req<{ok:boolean;updated:number;status:string}>(`/games/${id}/transfers/bulk-status`,{
-      method:'POST',body:JSON.stringify({ids,status}),
+    bulkTransferStatus: (id:string,ids:string[],status:'owed'|'paid',reason?:string,reviews?:Array<PaymentReview|undefined>) => req<{ok:boolean;updated:number;status:string}>(`/games/${id}/transfers/bulk-status`,{
+      method:'POST',body:JSON.stringify({ids,status,reason,reviews}),
     }),
     unsettle: (id:string) => req<{ok:boolean;message:string}>(`/games/${id}/unsettle`,{method:'POST'}),
     cancel:   (id:string) => req<{ok:boolean;message:string}>(`/games/${id}/cancel`,{method:'POST'}),
@@ -524,7 +556,7 @@ export interface LeaderboardEntry {
   identity_review_required?:boolean;
 }
 export interface Transfer { from:string; from_name:string; to:string; to_name:string; amount:number;
-  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; }
+  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; payment_revision?:string|null; }
 export interface SettlementResult { settlement_id:string; game_id:string; results:any[]; transfers:Transfer[]; settled_at:number; results_token:string; cached?:boolean; }
 export interface RoomLedgerData { games:Game[]; transfers:Array<Transfer & {game_id:string;from_user?:string;to_user?:string}>; }
 export type RoomDashboardLayout='command'|'live';

@@ -6,6 +6,11 @@ import {decodeCredentials,encodeCredentials,validAccessToken,validRefreshToken,i
 import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
+import type {PaymentHistoryPage} from './payment-history-contract';
+import {restoredIdentity} from './invitation-identity';
+import type {PaymentReview} from './payment-review';
+import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
+import {reviewApproval as executeApprovalReview} from './approval-decision';
 
 export type Room={
   id:string;name:string;role?:string;status?:string;member_count?:number;game_count?:number
@@ -85,6 +90,22 @@ export async function setSession(jwt:string){
   return previous?.refreshToken??null;
  });
  void revokeCredential(old);
+}
+// A recovery response may establish a session only on a signed-out device.
+export async function restorePhoneSession(jwt:string,accountId:unknown){
+ assertBase();if(!validAccessToken(jwt)||typeof accountId!=='string'||!accountId)throw Error('Approved account identity unavailable.');
+ const epoch=generation;
+ if(await serialize(readCredentials))throw Error('An existing account is saved. Recover or sign out of that account first.');
+ const response=await fetchWithDeadline(BASE+'/auth/me',{headers:{Authorization:'Bearer '+jwt}},5000);
+ if(!response.ok)throw Error('Restored account could not be verified.');
+ const person=await response.json() as Player;
+ if(!restoredIdentity(accountId,person.id))throw Error('Restored account differs from the approved identity.');
+ await serialize(async()=>{
+  if(epoch!==generation||await readCredentials())throw Error('The original device session changed during recovery.');
+  generation++;await SecureStore.deleteItemAsync(GOOGLE_PENDING);
+  await writeCredentials({token:jwt,refreshToken:null});
+ });
+ return person;
 }
 export async function clearSession():Promise<boolean>{
  generation++;
@@ -217,6 +238,10 @@ async function raw<T>(
     response=await request(newJwt);
   }
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
+  if(response.status===503&&method==='POST'&&/^\/events\/[^/]+\/native-test-push$/.test(path)){
+    const refusal=await response.clone().json().catch(()=>null);
+    if(refusal?.accepted===false&&refusal.meaning==='expo_queue_accepted_not_device_delivered')return refusal as T;
+  }
   if(!response.ok){
     const error=await responseError(response);
     if(token&&isAuthenticationRejection(response.status,error)){
@@ -327,8 +352,9 @@ export const getRoomDetail=(roomId:string)=>raw<RoomDetail>('/events/'+encodeURI
 export const getLeaders=(roomId:string)=>raw<Leader[]>('/events/'+encodeURIComponent(roomId)+'/leaderboard');
 export const getRoomLedger=(roomId:string)=>raw<Ledger>('/events/'+encodeURIComponent(roomId)+'/settlement-ledger');
 export const getSettlementControl=(gameId:string)=>raw<SettlementControl>('/games/'+encodeURIComponent(gameId)+'/settlement-control');
-export const respondToPayment=(gameId:string,transferId:string,action:PaymentAction)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/respond',{method:'POST',body:{action}});
-export const recordManagerPaid=(gameId:string,transferId:string)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid'},retry:false});
+export const respondToPayment=(gameId:string,transferId:string,action:PaymentAction,review?:PaymentReview)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/respond',{method:'POST',body:{action,review},retry:false});
+export const getPaymentHistory=(gameId:string,transferId:string,cursor?:string)=>raw<PaymentHistoryPage>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/history'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+export const recordManagerPaid=(gameId:string,transferId:string,reason?:string,review?:PaymentReview)=>raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status:'paid',reason,review},retry:false});
 export const getRsvp=(gameId:string)=>
   raw<RsvpBoard>('/games/'+encodeURIComponent(gameId)+'/rsvp-board');
 export function invitationRequest<T>(path:string,method:'GET'|'POST'='GET',body?:unknown,publicRead=false){
@@ -340,6 +366,15 @@ export const saveRsvp=(gameId:string,body:{
 })=>raw<{ok:boolean;edit_token?:string;account_bound?:boolean}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
   method:'POST',body
 });
+export async function getApprovalQueue(roomId:string,viewerId?:string):Promise<ApprovalQueue>{
+ return verifyApprovalQueue(await raw<unknown>('/events/'+encodeURIComponent(roomId)+'/approval-queue'),roomId,viewerId);
+}
+export async function reviewApproval(roomId:string,viewerId:string,request:ApprovalRequest,approve:boolean,current?:()=>boolean):Promise<ApprovalQueue>{
+ return executeApprovalReview(roomId,viewerId,request,approve,{
+  read:()=>getApprovalQueue(roomId,viewerId),
+  write:(path,body)=>raw<unknown>(path,{method:'POST',body,retry:false}),current
+ });
+}
 export const getJoinRequests=(roomId:string)=>
   raw<{requests:JoinRequest[]}>('/events/'+encodeURIComponent(roomId)+'/join-requests');
 export const decideJoin=(roomId:string,requestId:string,approve:boolean)=>
@@ -383,6 +418,8 @@ export type NoticePreferences={available:boolean;preferences:{category:NoticeCat
 export type QuietHours={start_hour:number;end_hour:number;timezone:string};
 export const getNotices=(roomId:string)=>raw<{items:Notice[];unread:number;available:boolean}>('/notifications?event_id='+encodeURIComponent(roomId));
 export const markNoticeRead=(id:string)=>raw<{ok:boolean}>('/notifications/'+encodeURIComponent(id),{method:'PATCH',body:{action:'read'}});
+export const getNotificationDeliveryPolicy=(roomId:string)=>raw<unknown>('/notifications/delivery-policy?event_id='+encodeURIComponent(roomId));
+export const getNotificationDeliveryReport=(roomId:string)=>raw<unknown>('/notifications/delivery-report?event_id='+encodeURIComponent(roomId));
 export const getNoticePreferences=(roomId:string)=>raw<NoticePreferences>('/notifications/preferences?event_id='+encodeURIComponent(roomId));
 export const saveNoticePreference=(roomId:string,category:NoticeCategory,enabled:boolean)=>raw<{ok:boolean}>('/notifications/preferences',{method:'PUT',body:{event_id:roomId,category,enabled},retry:false});
 export const getQuietHours=(roomId:string)=>raw<{available:boolean;quiet:QuietHours|null}>('/notifications/quiet-hours?event_id='+encodeURIComponent(roomId));
@@ -465,10 +502,10 @@ export const putDashboardLayout=(roomId:string,layout:AccountDashboardLayout)=>r
 export const getPushRegistrations=(roomId:string)=>raw<{members:{user_id:string;device_count:number}[];definition:string}>('/events/'+encodeURIComponent(roomId)+'/push-registrations');
 
 // Reuse existing authorised payment routes; never automatically retry financial writes.
-export const recordManagerPaymentStatus=(gameId:string,transferId:string,status:'owed'|'paid'|'not_received')=>
- raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status},retry:false});
-export const bulkManagerPaymentStatus=(gameId:string,ids:string[],status:'owed'|'paid')=>
- raw<{ok:boolean;status:PaymentState;updated:number}>('/games/'+encodeURIComponent(gameId)+'/transfers/bulk-status',{method:'POST',body:{ids,status},retry:false});
+export const recordManagerPaymentStatus=(gameId:string,transferId:string,status:'owed'|'paid'|'not_received',reason?:string,review?:PaymentReview)=>
+ raw<{ok:boolean;status:PaymentState}>('/games/'+encodeURIComponent(gameId)+'/transfers/'+encodeURIComponent(transferId)+'/status',{method:'PUT',body:{status,reason,review},retry:false});
+export const bulkManagerPaymentStatus=(gameId:string,ids:string[],status:'owed'|'paid',reason?:string,reviews?:Array<PaymentReview|undefined>)=>
+ raw<{ok:boolean;status:PaymentState;updated:number}>('/games/'+encodeURIComponent(gameId)+'/transfers/bulk-status',{method:'POST',body:{ids,status,reason,reviews},retry:false});
 export const getPrivatePaymentContacts=(roomId:string)=>raw<{contacts:{user_id?:string|null;phone:string;status:string}[]}>('/events/'+encodeURIComponent(roomId)+'/phone-contacts');
 
 export type HostPlanningRecord={event_id:string;kind:string;revision:number;updated_at:number|null;data:unknown};

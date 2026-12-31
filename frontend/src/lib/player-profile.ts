@@ -1,5 +1,6 @@
 import {api,type Game,type GamePlayer,type EventMember,type LeaderboardEntry,type Transfer} from './api';
 import {loadRoomTransfers,type RoomTransferRecord} from './room-payment-schedule';
+import {paymentProjection} from './payment-state';
 
 /** Presentation-only read model. All amounts are integer cents from authenticated
  * settled games. A leaderboard identity is never joined by display name. */
@@ -114,15 +115,9 @@ export async function loadProfilePayments(profile:PlayerProfileData,signal?:Abor
  return {rows,complete,warning};
 }
 export function paymentTotals(data:ProfilePayments,playerId:string){
- const total=(direction:'from'|'to',paid:boolean)=>{
-  if(!data.complete)return null;
-  let n=0;
-  for(const {transfer:t} of data.rows){if(t[direction]!==playerId||t.status==='legacy'||(t.status==='paid')!==paid)continue;
-   if(!nonnegative(t.amount)||!cents(n+t.amount))return null;n+=t.amount;
-  }
-  return n;
- };
- return {toPay:total('from',false),toReceive:total('to',false),paid:total('from',true),received:total('to',true)};
+ const p=data.complete?paymentProjection(data.rows.map(r=>r.transfer),playerId):null;
+ const verified=p&&!p.unverifiedCount?p:null;
+ return {toPay:verified?.payable??null,toReceive:verified?.receivable??null,awaiting:verified?.confirmation??null,paid:verified?.paidOut??null,received:verified?.paidIn??null,disputed:verified?.disputed??null};
 }
 export function playerMonth(ts:number){return new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Brisbane',year:'numeric',month:'short'}).format(ts*1000);}
 export function profileMonths(rows:ProfileRecord[]){

@@ -16,7 +16,7 @@ const origin='http://127.0.0.1:3000',api='http://127.0.0.1:8787';
     if(scenario==='lost-response')return route.abort();return reply(club,201)
    }
    if(method!=='GET')throw Error('Unexpected write '+method+' '+u.pathname);
-   const data={'/auth/me':me,'/events':rooms,'/events/new-club':{...club,members:[member]},'/events/new-club/games':[],'/events/new-club/history':[],'/events/new-club/leaderboard':[],'/events/new-club/join-requests':{requests:[]},'/events/new-club/dashboard-layout':{event_id:club.id,layout:'command'},'/invitations/v1/capabilities':{enabled:true},'/invitations/v1/my-invitations':{items:[]},'/invitations/v1/my-games':{games:[]}};
+   const data={'/auth/me':me,'/events':rooms,'/events/new-club':{...club,members:[member]},'/events/new-club/games':[],'/events/new-club/history':[],'/events/new-club/leaderboard':[],'/events/new-club/join-requests':{requests:[]},'/events/new-club/dashboard-layout':{event_id:club.id,layout:'command'},'/invitations/v1/capabilities':{enabled:true},'/invitations/v1/my-invitations':{items:[]},'/invitations/v1/my-games':{viewer_id:me.id,games:[]}};
    return reply(data[u.pathname]??{error:'Unavailable'},u.pathname in data?200:404)
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);await page.getByRole('heading',{name:'No available clubs',exact:true}).waitFor();

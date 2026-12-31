@@ -3,7 +3,7 @@ import type {ComponentProps} from 'react';
 import type GameNightHostHome from '@/components/GameNightHostHome';
 import {fmt,type Game,type RoomDashboardLayout} from '@/lib/api';
 import V5HomeSurface,{type V5HomeProps} from './V5HomeSurface';
-type Props=ComponentProps<typeof GameNightHostHome>&{sharedLayout?:RoomDashboardLayout|null;upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void;pendingApprovals?:number;onApprovals?:()=>void;totalBuyins?:number|null};
+type Props=ComponentProps<typeof GameNightHostHome>&{sharedLayout?:RoomDashboardLayout|null;upcoming?:Game[];history?:Game[];onOpenRecord?:(id:string)=>void;pendingApprovals?:number|null;onApprovals?:()=>void;totalBuyins?:number|null};
 const date=(t:number,opts:Intl.DateTimeFormatOptions)=>new Date(t*1000).toLocaleDateString('en-AU',{...opts,timeZone:'Australia/Brisbane'});
 const time=(t:number)=>new Date(t*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'});
 export default function PrivateClubHostHome(p:Props){
@@ -13,7 +13,7 @@ export default function PrivateClubHostHome(p:Props){
  const payment=p.paymentState==='ready'||p.paymentState==='partial'&&p.payments.length?p.paymentLabel:'—';
  const next=p.upcoming?.[0]||(!live&&!done?game:null);
  const queue:V5HomeProps['queue']=[];
- if(p.canInvite&&typeof p.pendingApprovals==='number'&&p.pendingApprovals>0)queue.push({title:p.pendingApprovals+' membership '+(p.pendingApprovals===1?'request':'requests'),detail:'Review pending approvals',icon:'userplus',tone:'warn',run:p.onApprovals||p.onInvite});
+ if(p.canInvite&&(p.pendingApprovals===null||typeof p.pendingApprovals==='number'&&p.pendingApprovals>0))queue.push({title:p.pendingApprovals===null?'Approval records unavailable':p.pendingApprovals+' membership '+(p.pendingApprovals===1?'request':'requests'),detail:p.pendingApprovals===null?'Refresh the verified approval queue':'Review pending approvals',icon:'userplus',tone:'warn',run:p.onApprovals||p.onInvite});
  queue.push({title:payment!=='—'?payment+' outstanding':'Outstanding payments',detail:paymentCaption,icon:'wallet',tone:'pay',run:p.onPayments,label:'View underlying records: Outstanding payments'});
  if(game&&!done)queue.push({title:'Upcoming game RSVP',detail:ready?p.going.length+' confirmed · '+p.seated+' assigned':'Review attendance records',icon:'calendar',run:p.onRsvp});
  else queue.push({title:'Upcoming games',detail:'Check the club calendar',icon:'calendar',run:p.onCalendar});

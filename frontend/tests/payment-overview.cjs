@@ -5,7 +5,9 @@ const path=require('node:path');
 const ts=require('typescript');
 const source=fs.readFileSync(path.resolve(__dirname,'../src/lib/payment-overview.ts'),'utf8');
 const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
-const exposed={};new Function('exports',output)(exposed);
+const state={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/lib/payment-state.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(state,state.exports);
+const filters={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/lib/payment-filters.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText)(filters,filters.exports);
+const exposed={};new Function('exports','require',output)(exposed,name=>{if(name==='./payment-state')return state.exports;assert.equal(name,'./payment-filters');return filters.exports});
 const {readPaymentOverviewQuery,filterPaymentOverview,paymentSummaryRecords,paymentGameDay,canTakePaymentAction}=exposed;
 const query=(value='')=>readPaymentOverviewQuery(new URLSearchParams(value));
 const row=(id,from,to,status,at='2026-11-26T14:00:00Z')=>({
@@ -86,7 +88,8 @@ assert.equal(workspace('paymentSection=reconciliation&paymentsScope=club',false)
 assert.equal(workspace('paymentSection=reconciliation&paymentsScope=club',false).section,'history');
 assert.deepEqual(ids('paymentSection=reconciliation&paymentsScope=club&paymentPlayer=another-sam'),['unrelated']);
 assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').payable,2500);
-assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').receivable,2500);
+assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').receivable,0);
+assert.equal(paymentParticipantBalances(records).find(p=>p.id==='member').awaiting,2500);
 assert(samePaymentRecord(owed,owed));
 assert(!samePaymentRecord(owed,{...owed,transfer:{...owed.transfer,amount:1}}));
 assert(!samePaymentRecord(owed,{...owed,transfer:{...owed.transfer,to:'other'}}));

@@ -171,7 +171,7 @@ async function checkMobileSessionRecovery(engine,type){
     }else if(method==='GET'&&url.pathname==='/invitations/v1/capabilities'){
      data={enabled:true,account_rsvp:true};
     }else if(method==='GET'&&url.pathname==='/invitations/v1/my-games'){
-     data={games:[]};
+     data={viewer_id:user.id,games:[]};
     }else if(method==='GET'&&url.pathname==='/invitations/v1/my-invitations'){
      data={items:[]};
     }else{

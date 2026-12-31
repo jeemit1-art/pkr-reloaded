@@ -5,6 +5,11 @@ import {useRouter,useSearchParams} from 'next/navigation';
 import AppDialog from '@/components/AppDialog';
 import FinancialIntegrityReview from '@/components/FinancialIntegrityReview';
 import {api,fmt,type Event} from '@/lib/api';
+import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/lib/payment-state';
+import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
+import {validCorrectionReason} from '@/lib/payment-history-contract';
+import {paymentReview} from '@/lib/payment-review';
+import {paymentFilterOptions} from '@/lib/payment-filters';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
 import {buildPrivatePayment,normaliseWhatsappPhone,whatsappUrl,isShareablePayment} from '@/lib/whatsapp-sharing';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad,type RoomTransferRecord} from '@/lib/room-payment-schedule';
@@ -17,7 +22,7 @@ type Pending={kind:'single';row:RoomTransferRecord;action:Action}|{kind:'bulk';r
 type LedgerState={roomId:string;memberId:string;phase:'loading'|'ready'|'error';data?:RoomTransferLoad;error?:string};
 const gameDate=(stamp:number)=>new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'short',year:'numeric',timeZone:'Australia/Brisbane'}).format(new Date(stamp*1000));
 const sections:readonly {id:PaymentSection;label:string}[]=[{id:'outstanding',label:'Outstanding'},{id:'confirmations',label:'Confirmations'},{id:'history',label:'History'},{id:'reconciliation',label:'Reconciliation'}];
-const labels:Record<PaymentStatusFilter,string>={all:'All records',owed:'Payment due',payer_claimed:'Sent · awaiting confirmation',not_received:'Not received',paid:'Confirmed paid',legacy:'Historical · needs review'};
+const labels:Record<PaymentStatusFilter,string>={all:'All records',owed:paymentStateLabel('owed'),payer_claimed:paymentStateLabel('payer_claimed'),not_received:paymentStateLabel('not_received'),paid:paymentStateLabel('paid'),legacy:paymentStateLabel('legacy')};
 const actionLabels:Record<Action,string>={sent:'Mark as sent',received:'Confirm received',not_received:'Report not received',record_paid:'Record paid',record_owed:'Record unpaid',record_not_received:'Record not received'};
 const statusFor=(action:Action):ManagerStatus|'payer_claimed'=>action==='sent'?'payer_claimed':action==='received'||action==='record_paid'?'paid':action==='record_owed'?'owed':'not_received';
 const isManagerAction=(a:Action)=>a==='record_paid'||a==='record_owed'||a==='record_not_received';
@@ -44,6 +49,7 @@ export default function GameNightPayments(){
  const [ledgerState,setLedgerState]=useState<LedgerState|null>(null),[ledgerRefresh,setLedgerRefresh]=useState(0);
  const [controls,setControls]=useState<Record<string,PaymentControlState>>({});
  const [notice,setNotice]=useState(''),[pending,setPending]=useState<Pending|null>(null),[actionError,setActionError]=useState('');
+ const [reason,setReason]=useState('');
  const [busy,setBusy]=useState(false),[visibleLimit,setVisibleLimit]=useState(20),[selection,setSelection]=useState<string[]>([]);
  const [integrityOpen,setIntegrityOpen]=useState(false),[groupOpen,setGroupOpen]=useState(false);
  const lock=useRef(false),recordsHeading=useRef<HTMLHeadingElement>(null);
@@ -93,15 +99,15 @@ export default function GameNightPayments(){
  const ready=!!ledger&&!loadingAccount&&!accountError&&!!memberId;
  const records=useMemo(()=>(ledger?.records||[]).filter(({transfer:t})=>scope==='club'||t.from===memberId||t.to===memberId),[ledger,scope,memberId]);
  const partial=!!ledger&&(ledger.unavailable.length>0||records.some(r=>r.transfer.status==='legacy'));
- const open=outstandingRoomTransfers(records),due=open.filter(r=>r.transfer.status!=='payer_claimed'),confirmation=open.filter(r=>r.transfer.status==='payer_claimed');
- const paid=records.filter(r=>r.transfer.status==='paid'),disputed=records.filter(r=>r.transfer.status==='not_received');
+ const open=outstandingRoomTransfers(records),due=open.filter(r=>isDuePayment(r.transfer.status)),confirmation=open.filter(r=>paymentBucket(r.transfer.status)==='confirmation');
+ const paid=records.filter(r=>paymentBucket(r.transfer.status)==='paid'),disputed=records.filter(r=>isDisputedPayment(r.transfer.status));
  const payable=scope==='mine'?due.filter(r=>r.transfer.from===memberId):due;
  const receivable=scope==='mine'?due.filter(r=>r.transfer.to===memberId):confirmation;
  const visible=workspacePaymentRows(records,memberId||'',view,query);
  const balances=paymentParticipantBalances(records);
  const pageRows=visible.slice(0,visibleLimit);
- const amount=(rows:RoomTransferRecord[])=>!ready?'—':partial?(rows.length?'≥ '+fmt(totalTransferCents(rows)):'—'):fmt(totalTransferCents(rows));
- const statusOptions:PaymentStatusFilter[]=section==='outstanding'?['all','owed','not_received']:section==='confirmations'?['payer_claimed']:['all','paid','owed','payer_claimed','not_received','legacy'];
+ const amount=(rows:RoomTransferRecord[])=>!ready||partial?'—':fmt(totalTransferCents(rows));
+ const statusOptions:PaymentStatusFilter[]=paymentFilterOptions(section);
  const hasFilters=view.allOpen||!!query.search||!!query.from||!!query.to||view.direction!=='all'||!!view.playerId||section==='history'&&view.status!=='paid'||section==='outstanding'&&view.status!=='all'||section==='reconciliation'&&view.status!=='all';
  const invalidRange=!!query.from&&!!query.to&&query.from>query.to;
  const clear={paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentSearch:null,paymentFrom:null,paymentTo:null,paymentOpen:null};
@@ -123,7 +129,7 @@ export default function GameNightPayments(){
   setLegacyAnchor(false);
  }
  function goSection(next:PaymentSection,status?:PaymentStatusFilter,direction?:'pay'|'receive',summary=false){
-  updateQuery({...(summary?clear:{paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentOpen:null}),paymentSection:next,
+  updateQuery({...clear,paymentSection:next,
    ...(next==='reconciliation'?{paymentsScope:'club'}:{}),paymentStatus:status||null,paymentGroup:direction||null},true);
  }
  function switchScope(next:'mine'|'club'){updateQuery({...clear,paymentsScope:next,paymentSection:'outstanding'},true);}
@@ -147,7 +153,7 @@ export default function GameNightPayments(){
   return canTakePaymentAction(row,action as PaymentAction,{memberId,canManage,control:controls[row.game.id]});
  }
  function chooseAction(row:RoomTransferRecord,action:Action){
-  if(!lock.current&&allowed(row,action)){setActionError('');setPending({kind:'single',row,action});}
+  if(!lock.current&&allowed(row,action)){setActionError('');setReason('');setPending({kind:'single',row,action});}
  }
  async function verifyManager(){
   const [identity,available]=await Promise.all([api.auth.me(),api.events.list()]);
@@ -169,7 +175,7 @@ export default function GameNightPayments(){
   if(!pending||lock.current||!memberId)return;
   const expected=pending.kind==='single'?[pending.row]:pending.rows;
   const manager=pending.kind==='bulk'||isManagerAction(pending.action);
-  if(manager&&(!canManage||scope!=='club'))return;
+  if(manager&&(!canManage||scope!=='club'||!validCorrectionReason(reason)))return;
   const target=pending.kind==='single'?statusFor(pending.action):pending.status;
   lock.current=true;setBusy(true);setActionError('');setNotice('');
   let attempted=false;
@@ -181,17 +187,17 @@ export default function GameNightPayments(){
      const gate=await api.games.settlementControl(row.game.id);
      if(gate.game_id!==row.game.id||!canTakePaymentAction(row,action as PaymentAction,{memberId,canManage,control:gate.enabled===true?'enabled':'not_started'}))throw new Error('Payment confirmation is not available. Refresh or ask your host.');
      attempted=true;
-     const result=await api.games.respondToTransfer(row.game.id,row.transfer.id!,action as 'sent'|'received'|'not_received');
+     const result=await api.games.respondToTransfer(row.game.id,row.transfer.id!,action as 'sent'|'received'|'not_received',paymentReview(pending.row.game,pending.row.transfer));
      if(!result.ok||result.status!==target)throw new Error('The response could not be verified.');
     }else{
      attempted=true;
-     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id!,target as ManagerStatus);
+     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id!,target as ManagerStatus,reason.trim(),paymentReview(pending.row.game,pending.row.transfer));
      if(!result.ok)throw new Error('The response could not be verified.');
     }
    }else{
     const games=new Map<string,string[]>();
     for(const row of fresh){const ids=games.get(row.game.id)||[];ids.push(row.transfer.id!);games.set(row.game.id,ids);}
-    for(const [id,ids] of games){for(let offset=0;offset<ids.length;offset+=100){attempted=true;const batch=ids.slice(offset,offset+100),result=await api.games.bulkTransferStatus(id,batch,pending.status);if(!result.ok||result.status!==pending.status||result.updated!==batch.length)throw new Error('The bulk update may be incomplete.');}}
+    for(const [id,ids] of games){for(let offset=0;offset<ids.length;offset+=100){attempted=true;const batch=ids.slice(offset,offset+100),result=await api.games.bulkTransferStatus(id,batch,pending.status,reason.trim(),batch.map(tid=>{const original=expected.find(r=>r.game.id===id&&r.transfer.id===tid);return original?paymentReview(original.game,original.transfer):undefined}));if(!result.ok||result.status!==pending.status||result.updated!==batch.length)throw new Error('The bulk update may be incomplete.');}}
    }
    const saved=await loadRoomTransfers(roomId);
    if(expected.some(row=>!saved.records.some(item=>paymentRowKey(item)===paymentRowKey(row)&&samePaymentRecord({...row,transfer:{...row.transfer,status:target}},item)&&(target==='paid'?typeof item.transfer.paid_at==='number'&&item.transfer.paid_at>0:item.transfer.paid_at==null))))
@@ -209,7 +215,7 @@ export default function GameNightPayments(){
  function chooseBulk(status:'paid'|'owed'){
   const rows=visible.filter(r=>selection.includes(paymentRowKey(r))&&eligible(r)&&r.transfer.status!==status);
   if(!canManage||scope!=='club'||lock.current||!rows.length)return;
-  setActionError('');setPending({kind:'bulk',rows,status});
+  setActionError('');setReason('');setPending({kind:'bulk',rows,status});
  }
  async function privateReminder(row:RoomTransferRecord){
   if(lock.current||!canManage||scope!=='club'||!row.game.results_token||!eligible(row)||!isShareablePayment(row.transfer.status))return;
@@ -234,7 +240,7 @@ export default function GameNightPayments(){
   finally{lock.current=false;setBusy(false);}
  }
  const summaryMetrics=scope==='mine'?
-  [{label:'To pay',rows:payable,tone:'loss',section:'outstanding' as const,direction:'pay' as const,status:'all' as const},{label:'To receive',rows:receivable,tone:'gain',section:'outstanding' as const,direction:'receive' as const,status:'all' as const},{label:'Awaiting confirmation',rows:confirmation,tone:'warn',section:'confirmations' as const,direction:undefined,status:'payer_claimed' as const},{label:'Confirmed paid',rows:paid,tone:'neutral',section:'history' as const,direction:undefined,status:'paid' as const}]:
+  [{label:'To pay',rows:payable,tone:'loss',section:'outstanding' as const,direction:'pay' as const,status:'all' as const},{label:'To receive',rows:receivable,tone:'gain',section:'outstanding' as const,direction:'receive' as const,status:'all' as const},{label:'Awaiting confirmation',rows:confirmation,tone:'warn',section:'confirmations' as const,direction:undefined,status:'payer_claimed' as const},{label:'Reported not received',rows:disputed,tone:'warn',section:'outstanding' as const,direction:undefined,status:'not_received' as const},{label:'Confirmed paid',rows:paid,tone:'neutral',section:'history' as const,direction:undefined,status:'paid' as const}]:
   [{label:'Awaiting payment',rows:payable,tone:'loss',section:'outstanding' as const,direction:undefined,status:'all' as const},{label:'Awaiting confirmation',rows:confirmation,tone:'warn',section:'confirmations' as const,direction:undefined,status:'payer_claimed' as const},{label:'Reported not received',rows:disputed,tone:'warn',section:'reconciliation' as const,direction:undefined,status:'not_received' as const},{label:'Confirmed paid',rows:paid,tone:'gain',section:'history' as const,direction:undefined,status:'paid' as const}];
  return <div className="pkr-gn-payment-workspace pkr-payment-hub-shell" data-payment-section={section}>
   <main className="pkr-gn-payments pkr-ed-workspace v5-reference pkr-payment-hub" aria-label="Payments workspace" aria-busy={loading||busy}>
@@ -248,10 +254,10 @@ export default function GameNightPayments(){
     <span className="hub-read-status">AUD · {loading?'Checking records':partial?'Partial records':ready?'Records loaded':'Not available'}</span>
    </div>
    <section className="hub-summary" aria-label="Payment summary">
-    <div className="hub-summary-title"><div><span className="hub-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(open)}</strong><p>{ready?open.length+' open records · not game profit':'Checking saved records'}</p><p>Reported-sent transfers are shown under Awaiting confirmation.</p></div><button type="button" disabled={!ready||busy} className="hub-primary" onClick={()=>goSection('history','all',undefined,true)}>View ledger →</button></div>
+    <div className="hub-summary-title"><div><span className="hub-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(open)}</strong><p>{ready?open.length+' open records · not game profit':'Checking saved records'}</p><p>Reported-sent transfers are shown under Awaiting confirmation. Reported non-receipt remains included in amounts awaiting payment.</p></div><button type="button" disabled={!ready||busy} className="hub-primary" onClick={()=>goSection('history','all',undefined,true)}>View ledger →</button></div>
     <div className="hub-metrics pkr-gn-payment-totals" aria-busy={loading}>{summaryMetrics.map(m=><button type="button" key={m.label} className={'hub-metric '+m.tone} disabled={!ready||busy} aria-label={'View underlying records: '+m.label} onClick={()=>goSection(m.section,m.status,m.direction,true)}><span>{m.label}</span><strong>{amount(m.rows)}</strong><small>{ready?m.rows.length+' records':'—'}</small></button>)}</div>
    </section>
-   {partial&&<aside className="hub-notice warning" role="status"><strong>Some historical or game records need review.</strong><p>Amounts may be incomplete; unavailable records are not treated as paid or zero.</p><div className="hub-actions">{!!ledger?.unavailable.length&&<button type="button" onClick={refresh} disabled={busy}>Retry unavailable records</button>}{records.some(r=>r.transfer.status==='legacy')&&<button type="button" disabled={busy} onClick={()=>goSection(scope==='club'?'reconciliation':'history','legacy',undefined,true)}>View historical records</button>}</div>{!!ledger?.unavailable.length&&<details><summary>Unavailable games ({ledger.unavailable.length})</summary>{ledger.unavailable.map(g=><button key={g.id} type="button" disabled={busy} onClick={()=>router.push('/games/'+encodeURIComponent(g.id))}>Review {gameDate(g.scheduled_at)} →</button>)}</details>}</aside>}
+   {partial&&<aside className="hub-notice warning" role="status"><strong>Some historical or game records need review.</strong><p>Totals are withheld; unavailable records are not treated as paid or zero. Individual saved records remain visible.</p><div className="hub-actions">{!!ledger?.unavailable.length&&<button type="button" onClick={refresh} disabled={busy}>Retry unavailable records</button>}{records.some(r=>r.transfer.status==='legacy')&&<button type="button" disabled={busy} onClick={()=>goSection(scope==='club'?'reconciliation':'history','legacy',undefined,true)}>View historical records</button>}</div>{!!ledger?.unavailable.length&&<details><summary>Unavailable games ({ledger.unavailable.length})</summary>{ledger.unavailable.map(g=><button key={g.id} type="button" disabled={busy} onClick={()=>router.push('/games/'+encodeURIComponent(g.id))}>Review {gameDate(g.scheduled_at)} →</button>)}</details>}</aside>}
    {notice&&<p className="hub-notice" role="status">{notice}</p>}
    <nav className="hub-tabs" aria-label="Payment sections">{sections.filter(s=>s.id!=='reconciliation'||scope==='club').map(s=><button key={s.id} type="button" aria-current={section===s.id?'page':undefined} aria-pressed={section===s.id} aria-label={s.label} disabled={busy} onClick={()=>goSection(s.id)}>{s.label}{ready&&s.id==='confirmations'&&<span>{confirmation.length}</span>}</button>)}</nav>
    {loading?<div className="hub-empty" role="status"><h2>Loading payment records</h2><p>Checking saved settlements.</p></div>:accountError||ledgerError?<div className="hub-empty" role="alert"><h2>Payments could not be loaded</h2><p>{accountError||ledgerError}</p><button type="button" onClick={refresh}>Try again</button></div>:!roomId?<div className="hub-empty"><h2>{requestedRoom?'Club unavailable':'No poker club yet'}</h2><p>{requestedRoom?'Choose an authorised club above.':'Join a club to see saved settlement records.'}</p><button type="button" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:ready&&<>
@@ -265,8 +271,8 @@ export default function GameNightPayments(){
       {room?.role==='host'&&<button type="button" disabled={busy} onClick={()=>setIntegrityOpen(v=>!v)} aria-expanded={integrityOpen}>Saved game integrity review</button>}
       {room?.role==='host'&&<button type="button" disabled={busy} onClick={()=>router.push('/events/'+encodeURIComponent(roomId)+'?tab=night')}>Club tools &amp; export ↗</button>}
      </div></div>
-     {groupOpen&&<div className="hub-panel"><h3>Player balances</h3><p>Gross amounts from original open records, including reported-sent transfers. These are not new netted payment instructions.</p>
-      {balances.length?balances.map(person=><button className="hub-person-row" type="button" key={person.id} disabled={busy} aria-pressed={view.playerId===person.id} onClick={()=>updateQuery({...clear,paymentStatus:'all',paymentPlayer:person.id})}><strong>{person.name}</strong><span>To pay {partial?(person.payable?'≥ '+fmt(person.payable):'—'):fmt(person.payable)}</span><span>To receive {partial?(person.receivable?'≥ '+fmt(person.receivable):'—'):fmt(person.receivable)}</span><small>{person.count} records →</small></button>):<p>No recorded open balances.</p>}
+     {groupOpen&&<div className="hub-panel"><h3>Player balances</h3><p>Original open records only. Reported-sent amounts are shown separately under Awaiting confirmation; disputed amounts remain due. No new netted payment instructions.</p>
+      {balances.length?balances.map(person=><button className="hub-person-row" type="button" key={person.id} disabled={busy} aria-pressed={view.playerId===person.id} onClick={()=>updateQuery({...clear,paymentStatus:'all',paymentPlayer:person.id})}><strong>{person.name}</strong><span>To pay {partial?'—':fmt(person.payable)}</span><span>To receive {partial?'—':fmt(person.receivable)}</span><span>Awaiting confirmation {partial?'—':fmt(person.awaiting)}</span><small>{person.count} records →</small></button>):<p>No recorded open balances.</p>}
      </div>}
      {room?.role==='host'&&integrityOpen&&<div className="hub-panel"><FinancialIntegrityReview key={roomId} roomId={roomId}/></div>}
     </section>}
@@ -287,7 +293,7 @@ export default function GameNightPayments(){
       return <article className="hub-record" key={key} data-payment-record={key}>
        <div className="hub-record-main">
         {section==='reconciliation'&&eligible(row)&&<input type="checkbox" aria-label={'Select '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} checked={selection.includes(key)} disabled={busy} onChange={e=>setSelection(prev=>e.target.checked?[...prev,key]:prev.filter(k=>k!==key))}/>}
-        <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span>{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
+        <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span><small>{t.from_name} → {t.to_name}</small>{isDisputedPayment(status)&&<small>Review actual receipt with the other player before updating.</small>}{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
         <strong className="hub-record-amount">{fmt(t.amount)}</strong>
         <button type="button" disabled={busy} className="hub-detail" onClick={()=>openGame(row)}>View game →</button>
        </div>
@@ -298,6 +304,7 @@ export default function GameNightPayments(){
         {own&&status==='payer_claimed'&&payer&&<small>Waiting for the recipient to confirm receipt.</small>}
         {own&&status==='owed'&&!payer&&<small>Waiting for the payer to mark this as sent.</small>}
         {own&&status!=='paid'&&status!=='legacy'&&controls[row.game.id]!=='enabled'&&<small role="status">{controls[row.game.id]==='not_started'?'The host has not started confirmations for this game.':controls[row.game.id]==='unavailable'?'Confirmation controls unavailable. Refresh or review the game.':'Checking payment confirmation controls…'}</small>}
+        {t.id&&memberId&&(own||canManage)&&<PaymentHistoryPanel key={roomId+':'+memberId+':'+row.game.id+':'+t.id+':'+status} roomId={roomId} memberId={memberId} gameId={row.game.id} transferId={t.id}/>}
         {status==='legacy'&&<small>Historical payment evidence requires host review; this record cannot be edited.</small>}
         {section==='reconciliation'&&eligible(row)&&<label className="hub-correction">Correct saved status<select aria-label={'Correct status for '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} value={status} disabled={busy} onChange={e=>chooseAction(row,e.target.value==='paid'?'record_paid':e.target.value==='owed'?'record_owed':'record_not_received')}><option value="owed">Outstanding</option><option value="paid">Confirmed paid</option><option value="not_received">Not received</option>{status==='payer_claimed'&&<option value="payer_claimed" disabled>Sent · awaiting confirmation</option>}</select></label>}
         {scope==='club'&&eligible(row)&&isShareablePayment(status)&&row.game.results_token&&<button type="button" disabled={busy} onClick={()=>void privateReminder(row)}>Private reminder ↗</button>}
@@ -314,9 +321,11 @@ export default function GameNightPayments(){
    <div className="hub-dialog-inner"><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
     <strong>{fmt(pending.kind==='bulk'?totalTransferCents(pending.rows):pending.row.transfer.amount)}</strong>
     <p>{pending.kind==='bulk'?pending.rows.length+' original records':pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>
+    {pending.kind==='single'?<p>Current: {paymentStateLabel(pending.row.transfer.status)} → Proposed: {paymentStateLabel(statusFor(pending.action))}</p>:<ul>{pending.rows.map(r=><li key={paymentRowKey(r)}>{r.transfer.from_name} → {r.transfer.to_name} · {fmt(r.transfer.amount)} · {paymentStateLabel(r.transfer.status)} → {paymentStateLabel(pending.status)}</li>)}</ul>}
+    {(pending.kind==='bulk'||isManagerAction(pending.action))&&<label>Administrative correction reason (no sensitive information)<textarea aria-label="Correction reason" maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>}
     <p>Verify the actual payment before changing its status. This changes the saved record only, not the funds.</p>
     {actionError&&<p role="alert" className="hub-notice warning">{actionError}</p>}
-    <div className="hub-actions"><button type="button" className="hub-primary" disabled={busy} onClick={()=>void confirmAction()}>{busy?'Verifying saved record…':'Confirm update'}</button><button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>
+    <div className="hub-actions"><button type="button" className="hub-primary" disabled={busy||(pending.kind==='bulk'||isManagerAction(pending.action))&&!validCorrectionReason(reason)} onClick={()=>void confirmAction()}>{busy?'Verifying saved record…':'Confirm update'}</button><button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>
    </div>
   </AppDialog>}
  </div>;

@@ -1,3 +1,4 @@
+import {paymentRevisionSelect} from '../payment-history';
 import {requiredRouteParam} from '../route-params';
 import {hostFeatureCapabilities} from '../host-feature-release';
 import { Hono } from 'hono';
@@ -189,7 +190,7 @@ events.get('/:id/settlement-ledger', authMiddleware, async (c) => {
     `).bind(eventId),
     c.env.DB.prepare(`
       SELECT t.id,t.game_id,t.from_user AS "from",t.to_user AS "to",
-             t.from_name,t.to_name,t.amount,t.status,t.paid_at
+             t.from_name,t.to_name,t.amount,t.status,t.paid_at${paymentRevisionSelect(c.env)}
       FROM settlement_transfers t
       JOIN games g ON g.id=t.game_id
       WHERE g.event_id=? AND g.status='settled'
@@ -388,7 +389,7 @@ events.post('/:id/test-push', authMiddleware, async(c)=>{
   try{
     if(await c.env.KV.get(rateKey)){
       c.header('Retry-After',String(testCooldownSeconds));
-      return c.json({error:'Please wait at least 60 seconds before testing again.'},429);
+      return c.json({error:'Please wait at least '+testCooldownSeconds+' seconds before testing again.',retry_after_seconds:testCooldownSeconds},429);
     }
     await c.env.KV.put(rateKey,'1',{expirationTtl:testCooldownSeconds});
   }catch{
@@ -397,7 +398,7 @@ events.post('/:id/test-push', authMiddleware, async(c)=>{
   }
   const accepted=await sendPushTestToDevice(c.env,eventId,userId,endpoint);
   c.header('Cache-Control','private, no-store');
-  return c.json({accepted,meaning:'push_service_accepted_not_device_received',
+  return c.json({accepted,meaning:'push_service_accepted_not_device_received',retry_after_seconds:testCooldownSeconds,
     ...(accepted?{}:{error:'The push service did not accept this test. Reconnect notifications and retry.'})},
     accepted?200:503);
 });

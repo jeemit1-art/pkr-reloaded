@@ -3,6 +3,7 @@
 import {useEffect,useState} from 'react';
 import {canUsePush,getNotificationPermission,isIOS,isPWAInstalled,showTestNotification} from '@/lib/push';
 import './notification-style.css';
+import {pushTestButtonLabel} from '@/lib/push-test-retry';
 
 export const notificationSamples = {
  game:{label:'Game night',type:'GAME NIGHT',title:'The night is on.',message:'A new game is scheduled. Check the details and RSVP.',tone:'blue'},
@@ -15,10 +16,11 @@ export const notificationSamples = {
 type SampleKey=keyof typeof notificationSamples;
 
 export default function NotificationStyleTester({
-  canSendReal,realBusy,realStatus,onSendReal,
+  canSendReal,realBusy,realStatus,onSendReal,retrySeconds=0,
 }:{
   canSendReal:boolean;
   realBusy:boolean;
+  retrySeconds?:number;
   realStatus:string;
   onSendReal:()=>Promise<void>;
 }){
@@ -57,7 +59,7 @@ export default function NotificationStyleTester({
   }
 
   function sendRealTest(){
-    if(!canSendReal||realBusy)return;
+    if(!canSendReal||realBusy||retrySeconds>0)return;
     // A real push checks delivery; do not display a synthetic banner as proof.
     void onSendReal();
   }
@@ -99,9 +101,9 @@ export default function NotificationStyleTester({
         onClick={()=>void localDeviceTest()} data-testid="test-local-device-notification">
         {sendingDevice?'Requesting…':'Test device appearance'}
       </button>
-      <button type="button" className="pkr-primary-outline" disabled={!canSendReal||realBusy}
+      <button type="button" className="pkr-primary-outline" disabled={!canSendReal||realBusy||retrySeconds>0}
         onClick={sendRealTest} data-testid="test-real-push-notification">
-        {realBusy?'Sending…':'Send real push test'}
+        {pushTestButtonLabel(retrySeconds,'Send real push test',realBusy)}
       </button>
     </div>
     <p className="pkr-notify-explain">The bright PKR banner is an in-app example only. The device appearance button shows a genuine system notification without sending it from the server. The real push test checks server acceptance for this club.</p>

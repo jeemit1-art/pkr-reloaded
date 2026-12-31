@@ -2,12 +2,17 @@
 import RecordMetric from '@/components/RecordMetric';
 import PkrGlyph from '@/components/PkrGlyph';
 
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useState,useRef} from 'react';
 import {useRouter,usePathname} from 'next/navigation';
 import {api,fmt,fmtDate,fmtSign,type Event,type Game,type LeaderboardEntry,type Transfer} from '@/lib/api';
 import {isCurrentGame,isUnfinishedGame} from '@/lib/game-status';
 import {playerCountLabel} from '@/lib/game-player-count';
 import {loadRoomTransfers} from '@/lib/room-payment-schedule';
+import {samePaymentRecord} from '@/lib/payment-overview';
+import {paymentStateLabel} from '@/lib/payment-state';
+import {validCorrectionReason} from '@/lib/payment-history-contract';
+import {paymentReview} from '@/lib/payment-review';
+import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import PlayerRoomDashboard from '@/components/PlayerRoomDashboard';
 import {PokerClubStage} from '@/components/PokerClubStage';
 import './settlement-filter.css';
@@ -36,6 +41,7 @@ export default function InsightsPage(){
  const [paymentBusy,setPaymentBusy]=useState<string|null>(null);
  const [selectedTransfers,setSelectedTransfers]=useState<string[]>([]);
  const [paymentNotice,setPaymentNotice]=useState('');
+ const paymentLock=useRef(false),paymentScope=useRef('');paymentScope.current=(myUserId||'')+':'+selected;
  const [contacts,setContacts]=useState<PrivateGroupContact[]>([]);
  const [transferPage,setTransferPage]=useState(0);
  const [period,setPeriod]=useState<'all'|'90d'>('all');
@@ -107,45 +113,53 @@ export default function InsightsPage(){
  const totalPending=outstanding.reduce((sum,row)=>sum+row.transfer.amount,0);
  const unresolvedForPeriod=unavailableGames.filter(game=>period==='all'||
    game.scheduled_at>=Math.floor(Date.now()/1000)-90*86400);
- const amountsIncomplete=unresolvedForPeriod.length>0;
- const pendingTotalText=amountsIncomplete?(outstanding.length?'≥ '+fmt(totalPending):'—'):fmt(totalPending);
+ const amountsIncomplete=unresolvedForPeriod.length>0||filteredTransfers.some(r=>r.transfer.status==='legacy');
+ const pendingTotalText=amountsIncomplete?'—':fmt(totalPending);
  const peopleOwing=new Set(outstanding.map(t=>t.transfer.from)).size;
  const peopleReceiving=new Set(outstanding.map(t=>t.transfer.to)).size;
  const selectionKey=(row:SettlementRow)=>row.game.id+':'+row.transfer.id;
  const selectable=pageTransfers.filter(row=>row.transfer.id&&row.transfer.status!=='legacy');
  const selectedHere=selectable.filter(row=>selectedTransfers.includes(selectionKey(row)));
- async function bulkPaymentStatus(status:'paid'|'owed'){
-   if(!canManagePayments||paymentBusy||!selectedTransfers.length)return;
-   const selected=transfers.filter(row=>row.transfer.id&&selectedTransfers.includes(selectionKey(row))
-     &&row.transfer.status!=='legacy');
-   if(selected.length!==selectedTransfers.length){
-     setPaymentNotice('Selection changed. Refresh the settlement list and try again.');return;
-   }
-   const label=status==='paid'?'paid':'unpaid';
-   if(!window.confirm('Mark '+selected.length+' selected transfers '+label+
-     '? This updates the PKR payment record only. Verify actual receipts first.'))return;
-   const groups=new Map<string,string[]>();
-   for(const row of selected){
-     const ids=groups.get(row.game.id)||[];
-     ids.push(row.transfer.id!);groups.set(row.game.id,ids);
-   }
-   setPaymentBusy('bulk');setPaymentNotice('');
-   let count=0;
-   try{
-     for(const [gameId,ids] of groups){
-       const updated=await api.games.bulkTransferStatus(gameId,ids,status);
-       count+=updated.updated;
-       setTransfers(previous=>previous.map(item=>
-         item.game.id===gameId&&item.transfer.id&&ids.includes(item.transfer.id)
-           ?{...item,transfer:{...item.transfer,status,paid_at:status==='paid'?Math.floor(Date.now()/1000):null}}:item));
-     }
-     setPaymentNotice(count+' transfer(s) marked '+label+'.');
-     setSelectedTransfers([]);
-   }catch(e:any){
-     setPaymentNotice(count+' updated before an error: '+(e?.message||'Please refresh and review.'));
-   }finally{setPaymentBusy(null)}
+ async function checkCorrectionScope(scope:string,club:string){
+  const [me,approved]=await Promise.all([api.auth.me(),api.events.list()]);
+  if(paymentScope.current!==scope||scope!==me.id+':'+club||!approved.some(r=>r.id===club&&(r.role==='host'||r.role==='cohost')))throw Error('The verified account or club changed. Refresh and review.');
  }
-
+ async function freshCorrectionRows(expected:SettlementRow[],club:string,scope:string){
+  await checkCorrectionScope(scope,club);
+  const ledger=await loadRoomTransfers(club);
+  await checkCorrectionScope(scope,club);
+  for(const row of expected)if(!ledger.records.some(r=>samePaymentRecord(row,r)))throw Error('A saved transfer changed. Refresh and review.');
+  return ledger;
+ }
+ async function confirmSavedCorrections(expected:SettlementRow[],club:string,scope:string,status:'paid'|'owed'|'not_received'){
+  await checkCorrectionScope(scope,club);
+  const saved=await loadRoomTransfers(club);
+  await checkCorrectionScope(scope,club);
+  if(expected.some(row=>!saved.records.some(r=>samePaymentRecord({...row,transfer:{...row.transfer,status}},r)&&(status==='paid'?typeof r.transfer.paid_at==='number'&&r.transfer.paid_at>0:r.transfer.paid_at==null))))throw Error('The saved correction could not be verified.');
+  setTransfers(saved.records);setUnavailableGames(saved.unavailable);
+ }
+ async function bulkPaymentStatus(status:'paid'|'owed'){
+   if(!canManagePayments||paymentBusy||paymentLock.current||!selectedTransfers.length)return;
+   const rows=transfers.filter(row=>row.transfer.id&&selectedTransfers.includes(selectionKey(row))&&row.transfer.status!=='legacy');
+   if(rows.length!==selectedTransfers.length){setPaymentNotice('Selection changed. Refresh the settlement list and try again.');return}
+   const expected=rows.filter(r=>r.transfer.status!==status);
+   if(!expected.length)return;
+   const reason=window.prompt('Administrative correction of '+expected.length+' original records to '+paymentStateLabel(status)+'. Enter the verified reason (no sensitive information).');
+   if(!validCorrectionReason(reason))return;
+   if(!window.confirm(expected.map(r=>r.transfer.from_name+' → '+r.transfer.to_name+' '+fmt(r.transfer.amount)+': '+paymentStateLabel(r.transfer.status)+' → '+paymentStateLabel(status)).join('\n')+'\nReason: '+reason.trim()+'\nThis changes records only. Confirm?'))return;
+   const club=selected,scope=paymentScope.current;paymentLock.current=true;setPaymentBusy('bulk');setPaymentNotice('');
+   try{
+     await freshCorrectionRows(expected,club,scope);
+     const groups=new Map<string,SettlementRow[]>();for(const row of expected)groups.set(row.game.id,[...(groups.get(row.game.id)||[]),row]);
+     for(const [gameId,group] of groups)for(let start=0;start<group.length;start+=100){
+       const batch=group.slice(start,start+100);await freshCorrectionRows(batch,club,scope);
+       const result=await api.games.bulkTransferStatus(gameId,batch.map(r=>r.transfer.id!),status,reason.trim(),batch.map(r=>paymentReview(r.game,r.transfer)));
+       if(!result.ok||result.updated!==batch.length||result.status!==status)throw Error('Bulk correction may be incomplete.');
+     }
+     await confirmSavedCorrections(expected,club,scope,status);setPaymentNotice(expected.length+' saved corrections verified.');setSelectedTransfers([]);
+   }catch(e){if(paymentScope.current===scope){setPaymentNotice((e instanceof Error?e.message:'Correction could not be verified.')+' Review latest saved records before retrying.');setTransfers([]);setSelectedTransfers([]);setRefreshLedger(n=>n+1)}}
+   finally{paymentLock.current=false;if(paymentScope.current===scope)setPaymentBusy(null)}
+ }
  const balances=useMemo(()=>{
   const map=new Map<string,{name:string;net:number}>();
   for(const {transfer} of filteredTransfers){
@@ -179,27 +193,17 @@ export default function InsightsPage(){
    }
  },[loadingRooms,loadingDetails,rooms.length,selected]);
  async function setPaymentStatus(row:SettlementRow,status:'owed'|'paid'|'not_received'){
-   if(!canManagePayments||!row.transfer.id||row.game.status!=='settled'||row.transfer.status==='legacy')return;
-   const current=row.transfer.status==='paid'?'paid':row.transfer.status==='not_received'?'not_received':'owed';
-   if(status===current)return;
-   const verb=status==='paid'?'Paid':status==='not_received'?'Not received':'Pending';
-   const confirmed=window.confirm(
-     'Change the payment from '+row.transfer.from_name+' to '+row.transfer.to_name+
-     ' ('+fmt(row.transfer.amount)+') to '+verb+'?\\n\\nThis updates the PKR record only. It does not transfer money.'
-   );
-   if(!confirmed)return;
-   const key=row.game.id+':'+row.transfer.id;
-   setPaymentBusy(key);setPaymentNotice('');
+   if(!canManagePayments||paymentBusy||paymentLock.current||!row.transfer.id||row.game.status!=='settled'||row.transfer.status==='legacy'||row.transfer.status===status)return;
+   const reason=window.prompt('Administrative correction: '+row.transfer.from_name+' → '+row.transfer.to_name+' ('+fmt(row.transfer.amount)+'). Current: '+paymentStateLabel(row.transfer.status)+' → Proposed: '+paymentStateLabel(status)+'. Enter verified reason (no sensitive information).');
+   if(!validCorrectionReason(reason)||!window.confirm('Confirm saved administrative correction? '+paymentStateLabel(row.transfer.status)+' → '+paymentStateLabel(status)+'\nReason: '+reason.trim()+'\nNo money is transferred.'))return;
+   const club=selected,scope=paymentScope.current;paymentLock.current=true;setPaymentBusy(selectionKey(row));setPaymentNotice('');
    try{
-     await api.games.setTransferStatus(row.game.id,row.transfer.id,status);
-     setTransfers(previous=>previous.map(item=>
-       item.game.id===row.game.id&&item.transfer.id===row.transfer.id
-       ?{...item,transfer:{...item.transfer,status,paid_at:status==='paid'?Math.floor(Date.now()/1000):null}}:item
-     ));
-     setPaymentNotice('Payment status updated to '+verb+'.');
-   }catch(e){
-     setPaymentNotice('Could not change payment status: '+(e instanceof Error?e.message:'Please try again.'));
-   }finally{setPaymentBusy(null);}
+     await freshCorrectionRows([row],club,scope);
+     const result=await api.games.setTransferStatus(row.game.id,row.transfer.id,status,reason.trim(),paymentReview(row.game,row.transfer));
+     if(!result.ok)throw Error('Correction not acknowledged.');
+     await confirmSavedCorrections([row],club,scope,status);setPaymentNotice('Verified saved administrative correction.');
+   }catch(e){if(paymentScope.current===scope){setPaymentNotice((e instanceof Error?e.message:'Correction could not be verified.')+' Review latest saved records before retrying.');setTransfers([]);setRefreshLedger(n=>n+1)}}
+   finally{paymentLock.current=false;if(paymentScope.current===scope)setPaymentBusy(null)}
  }
  async function sendPrivateReminder(row:SettlementRow){
    if(!paymentsFocus||!canManagePayments||!row.transfer.id||!row.game.results_token||!isShareablePayment(row.transfer.status)||
@@ -404,6 +408,7 @@ export default function InsightsPage(){
            </span>}
          </td>
         <td className="pkr-payment-row-actions"><button type="button" onClick={()=>router.push(item.game.results_token?'/games/results/'+encodeURIComponent(item.game.results_token):'/games/'+item.game.id)}>View results →</button>
+         {item.transfer.id&&myUserId&&(canManagePayments||item.transfer.from===myUserId||item.transfer.to===myUserId)&&<PaymentHistoryPanel key={selected+':'+myUserId+':'+item.game.id+':'+item.transfer.id+':'+item.transfer.status} roomId={selected} memberId={myUserId} gameId={item.game.id} transferId={item.transfer.id}/>}
          {paymentsFocus&&canManagePayments&&!!item.transfer.id&&!!item.game.results_token&&item.game.status==='settled'&&isShareablePayment(item.transfer.status)&&
           <button type="button" disabled={paymentBusy!==null} onClick={()=>void sendPrivateReminder(item)}>
            {paymentBusy==='reminder:'+item.game.id+':'+item.transfer.id?'Verifying…':'Private reminder ↗'}

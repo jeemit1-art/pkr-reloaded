@@ -6,6 +6,10 @@ import {decryptPhone,phoneLookup,maskMobile} from '../phone-security';
 import {signJWT} from '../jwt';
 import {decodeSettings} from './rsvp-board';
 import {publicGamePolicy,rsvpDeadlineGuard} from '../game-planning-policy';
+import {invitationHistory,originalExpiryHours,type AccountEvidence,type PhoneEvidence,type AuditEvidence} from '../invitation-lifecycle';
+import {ACTIVE_INVITE_SQL,recoverOriginalToken} from '../invitation-link-restore';
+import {recipientMatches,reviewedClaim,recoverablePhoneAccount} from '../invitation-identity';
+import {GUEST_UPDATES_SQL} from '../guest-invitation-updates';
 import {invitationsReady,invitationSelect,inviteState,byToken,validateCreate,issueInvite,invitationSummary,accessResult,hasGameAccess,audit,accountRsvp,advanceInvitationWaitlist,openGame,safeId,tokenPattern,type InviteRow,type CreateInvite} from '../invitation-system';
 
 const router=new Hono<{Bindings:Env}>();
@@ -24,11 +28,12 @@ const gameRecord=(env:Env,id:string)=>env.DB.prepare('SELECT g.id,g.event_id,g.s
 router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true}));
 router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  const id=(c.req.param('eventId')||'');if(!await host(c,id))return c.json({error:'Host only'},403);
- const [rows,members,games,claims]=await Promise.all([
+ const [rows,members,games,claims,club]=await Promise.all([
   c.env.DB.prepare(invitationSelect+' WHERE i.event_id=? ORDER BY i.created_at DESC,i.id LIMIT 200').bind(id).all<InviteRow>(),
   c.env.DB.prepare('SELECT u.id,u.name,m.role FROM users u JOIN event_members m ON m.user_id=u.id WHERE m.event_id=? ORDER BY u.name,u.id').bind(id).all(),
   c.env.DB.prepare("SELECT id,scheduled_at,location,status,seats FROM games WHERE event_id=? AND status IN ('scheduled','lobby') ORDER BY scheduled_at,id LIMIT 100").bind(id).all(),
-  c.env.DB.prepare('SELECT c.invitation_id,c.user_id,c.status,c.created_at,c.decided_at,u.name AS player,u.email,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_claims c JOIN pkr_invitations i ON i.id=c.invitation_id JOIN users u ON u.id=c.user_id WHERE i.event_id=? ORDER BY c.created_at DESC LIMIT 500').bind(id).all()
+  c.env.DB.prepare('SELECT c.invitation_id,c.user_id,c.status,c.created_at,c.decided_at,u.name AS player,u.email,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_claims c JOIN pkr_invitations i ON i.id=c.invitation_id JOIN users u ON u.id=c.user_id WHERE i.event_id=? ORDER BY c.created_at DESC LIMIT 500').bind(id).all(),
+  c.env.DB.prepare('SELECT id,name FROM events WHERE id=?').bind(id).first<{id:string;name:string}>()
  ]);
  const [items,activity,attendance,unlinked,guestAccounts,phoneClaims]=await Promise.all([
   Promise.all(rows.results.map(r=>invitationSummary(c.env,r,true))),
@@ -38,7 +43,8 @@ router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
   c.env.DB.prepare("SELECT a.game_id,u.id,u.name FROM pkr_game_invite_access a JOIN games g ON g.id=a.game_id JOIN users u ON u.id=a.user_id WHERE g.event_id=? AND g.status IN ('scheduled','lobby') AND a.revoked_at IS NULL").bind(id).all(),
   c.env.DB.prepare("SELECT p.invitation_id,p.requested_name,p.recovery,p.status,p.created_at,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_phone_claims p JOIN pkr_invitations i ON i.id=p.invitation_id WHERE i.event_id=? ORDER BY p.created_at DESC LIMIT 200").bind(id).all()
  ]);
- return c.json({items,members:members.results,games:games.results,claims:claims.results,activity:activity.results,attendance:attendance.results,unlinked:unlinked.results,guest_accounts:guestAccounts.results,phone_claims:phoneClaims.results,limit:200});
+ if(!club||!await host(c,id))return unavailable(c);
+ return c.json({event_id:club.id,club:club.name,items,members:members.results,games:games.results,claims:claims.results,activity:activity.results,attendance:attendance.results,unlinked:unlinked.results,guest_accounts:guestAccounts.results,phone_claims:phoneClaims.results,limit:200});
 });
 router.post(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  const eventId=(c.req.param('eventId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
@@ -61,9 +67,35 @@ router.post(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  }
  return c.json({results},201);
 });
+router.get(prefix+'/clubs/:eventId/:invitationId/history',authMiddleware,async c=>{
+ const eventId=c.req.param('eventId')||'',id=c.req.param('invitationId')||'';
+ if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const i=await invite(c.env,id,eventId);if(!i)return unavailable(c);
+ const [issuer,accounts,phones,events]=await Promise.all([
+  c.env.DB.prepare('SELECT name FROM users WHERE id=?').bind(i.issued_by).first<{name:string}>(),
+  c.env.DB.prepare('SELECT c.user_id,u.name AS player,c.status,c.created_at,c.decided_at,c.decided_by,d.name AS decision_actor FROM pkr_invitation_claims c LEFT JOIN users u ON u.id=c.user_id LEFT JOIN users d ON d.id=c.decided_by WHERE c.invitation_id=? ORDER BY c.created_at,c.user_id LIMIT 2001').bind(id).all<AccountEvidence>(),
+  c.env.DB.prepare('SELECT p.account_id,p.requested_name,p.recovery,p.status,p.created_at,p.decided_at,p.decided_by,d.name AS decision_actor,p.completed_at FROM pkr_invitation_phone_claims p LEFT JOIN users d ON d.id=p.decided_by WHERE p.invitation_id=?').bind(id).all<PhoneEvidence>(),
+  c.env.DB.prepare('SELECT a.id,a.actor_id,u.name AS actor_name,a.action,a.created_at FROM pkr_invitation_activity a LEFT JOIN users u ON u.id=a.actor_id WHERE a.invitation_id=? ORDER BY a.created_at,a.id LIMIT 2001').bind(id).all<AuditEvidence>()
+ ]);
+ if(!accounts.success||!phones.success||!events.success||accounts.results.length>2000||events.results.length>2000)return c.json({error:'Complete invitation history unavailable.'},503);
+ const fresh=await invite(c.env,id,eventId);
+ if(!fresh||fresh.accepted!==i.accepted||fresh.revoked_at!==i.revoked_at||fresh.share_count!==i.share_count||!await host(c,eventId))return conflict(c,'Invitation changed while reading history. Refresh.');
+ return c.json(invitationHistory({...fresh,issuer_name:issuer?.name??null},accounts.results,phones.results,events.results,Math.floor(Date.now()/1000)));
+});
+router.post(prefix+'/clubs/:eventId/:invitationId/resend',authMiddleware,async c=>{
+ const eventId=c.req.param('eventId')||'',id=c.req.param('invitationId')||'';
+ if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const i=await invite(c.env,id,eventId);if(!i||inviteState(i)!=='active')return unavailable(c);
+ const phone=i.recipient_phone_cipher?await decryptPhone(c.env,i.recipient_phone_cipher):null;
+ const token=await recoverOriginalToken(i,phone,(s,v)=>phoneLookup(c.env,s,v));
+ const fresh=await invite(c.env,id,eventId);if(!fresh||fresh.token_hash!==i.token_hash||inviteState(fresh)!=='active'||!await host(c,eventId))return unavailable(c);
+ const url=c.env.FRONTEND_URL.replace(/\/$/,'')+'/invitations/accept/'+token;
+ const message='Your existing private PKR invitation for '+i.event_name+': '+url;
+ return c.json({ok:true,invitation:await invitationSummary(c.env,fresh,true),url,message,whatsapp_url:'https://wa.me/'+(phone?phone.slice(1):'')+'?text='+encodeURIComponent(message),email:i.recipient_email});
+});
 router.post(prefix+'/clubs/:eventId/:invitationId/share',authMiddleware,async c=>{
  const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||'');if(!await host(c,eventId))return c.json({error:'Host only'},403);
- const r=await c.env.DB.prepare('UPDATE pkr_invitations SET share_count=share_count+1,last_shared_at=unixepoch() WHERE id=? AND event_id=? AND revoked_at IS NULL AND expires_at>unixepoch()').bind(id,eventId).run();
+ const r=await c.env.DB.prepare('UPDATE pkr_invitations SET share_count=share_count+1,last_shared_at=unixepoch() WHERE id=? AND event_id=? AND '+ACTIVE_INVITE_SQL).bind(id,eventId).run();
  if(!r.meta.changes)return unavailable(c);
  await audit(c.env,id,c.get('userId'),'share_initiated');return c.json({ok:true,delivery:'share_initiated_not_delivered'});
 });
@@ -77,15 +109,19 @@ router.post(prefix+'/clubs/:eventId/:invitationId/revoke',authMiddleware,async c
 router.post(prefix+'/clubs/:eventId/:invitationId/reissue',authMiddleware,async c=>{
  const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
  const old=await invite(c.env,id,eventId);if(!old)return unavailable(c);
- const body=await c.req.json().catch(()=>null) as {request_id?:string}|null;
- if(!safeId(body?.request_id))return bad(c,'A new request ID is required.');
+ const body=await c.req.json().catch(()=>null) as {request_id?:string;confirm?:string}|null;
+ if(!safeId(body?.request_id)||body?.confirm!=='REPLACE_UNUSED_INVITATION')return bad(c,'Confirm replacement of the original unused invitation.');
  if(old.accepted>0)return conflict(c,'Accepted access must be managed separately. Create a new invitation for additional recipients.');
- const spec:CreateInvite={scope:old.scope,game_id:old.game_id,role:old.role,audience:old.audience,recipient_id:old.recipient_id||undefined,recipient_name:old.recipient_name,email:old.recipient_email||undefined,phone:old.recipient_phone_cipher?await decryptPhone(c.env,old.recipient_phone_cipher):undefined,max_uses:old.max_uses,request_id:body.request_id};
- // Revoke first. If creation fails, retry the same request; the old link stays revoked.
- const changed=await c.env.DB.prepare("UPDATE pkr_invitations SET revoked_at=COALESCE(revoked_at,unixepoch()) WHERE id=? AND event_id=? AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims WHERE invitation_id=? AND status='accepted')").bind(id,eventId,id).run();
- if(!changed.meta.changes)return conflict(c,'Invitation was accepted concurrently. Manage the accepted access instead.');
- const {row,token,phone}=await issueInvite(c.env,eventId,actor,spec);
- await audit(c.env,id,actor,'revoked');
+ if(old.event_status!=='active'||old.game_id&&!openGame(old.game_status))return conflict(c,'The club or game is closed.');
+ const spec:CreateInvite={scope:old.scope,game_id:old.game_id,role:old.role,audience:old.audience,recipient_id:old.recipient_id||undefined,recipient_name:old.recipient_name,email:old.recipient_email||undefined,phone:old.recipient_phone_cipher?await decryptPhone(c.env,old.recipient_phone_cipher):undefined,max_uses:old.max_uses,expires_hours:originalExpiryHours(old.created_at,old.expires_at),request_id:body.request_id};
+ // Old link is revoked before issuing its uniquely identified successor.
+ // Retrying after an interrupted response returns the same replacement, never an additional link.
+ if(old.revoked_at===null){
+  const changed=await c.env.DB.prepare("UPDATE pkr_invitations SET revoked_at=unixepoch() WHERE id=? AND event_id=? AND revoked_at IS NULL AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims WHERE invitation_id=? AND status='accepted')").bind(id,eventId,id).run();
+  if(changed.meta.changes)await audit(c.env,id,actor,'revoked');
+ }
+ const revoked=await invite(c.env,id,eventId);if(!revoked||revoked.revoked_at===null||revoked.accepted>0||!await host(c,eventId))return conflict(c,'Original invitation changed; refresh.');
+ const {row,token,phone}=await issueInvite(c.env,eventId,actor,spec,id);
  const url=c.env.FRONTEND_URL.replace(/\/$/,'')+'/invitations/accept/'+token;
  const message='Your new private PKR invitation for '+row.event_name+': '+url+'\nUse this link instead of the previous invitation.';
  return c.json({ok:true,invitation:await invitationSummary(c.env,row,true),url,message,whatsapp_url:'https://wa.me/'+(phone?phone.slice(1):'')+'?text='+encodeURIComponent(message),email:row.recipient_email});
@@ -107,34 +143,50 @@ router.post(prefix+'/clubs/:eventId/:invitationId/decide',authMiddleware,async c
 router.get(prefix+'/preview/:token',async c=>{
  const i=await byToken(c.env,(c.req.param('token')||''));if(!i)return unavailable(c);
  // Only the opaque-link context. No location, contact data, roster or money.
- return c.json({club:i.event_name,scope:i.scope,scheduled_at:i.scheduled_at,state:inviteState(i),expires_at:i.expires_at,requires_sign_in:i.audience!=='phone',phone_claim_supported:i.audience==='phone',approval_required:i.audience!=='account'});
+ return c.json({club:i.event_name,scope:i.scope,scheduled_at:i.scheduled_at,state:inviteState(i),expires_at:i.expires_at,checked_at:Math.floor(Date.now()/1000),remaining_seconds:Math.max(0,i.expires_at-Math.floor(Date.now()/1000)),accepted:i.accepted,max_uses:i.max_uses,requires_sign_in:i.audience!=='phone',phone_claim_supported:i.audience==='phone',approval_required:i.audience!=='account'});
 });
+async function claimContext(env:Env,i:InviteRow,user:string){
+ const person=await env.DB.prepare('SELECT id,email,name FROM users WHERE id=?').bind(user).first<{id:string;email:string;name:string}>();
+ if(!person||i.recipient_id&&i.recipient_id!==user)return null;
+ const saved=await env.DB.prepare('SELECT status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id=?').bind(i.id,user).first<{status:string}>();
+ // Previously granted access belongs to its saved account, even if its email later changes.
+ if(saved?.status!=='accepted'&&!recipientMatches(i,person))return null;
+ return {person,saved,existing_access:await accessResult(env,i,user)};
+}
 router.get(prefix+'/claim/:token',authMiddleware,async c=>{
- const i=await byToken(c.env,(c.req.param('token')||''));if(!i)return unavailable(c);
- const user=c.get('userId');
- if(i.recipient_id&&i.recipient_id!==user)return c.json({error:'This invitation belongs to a different account. Sign in to the intended account.',code:'WRONG_ACCOUNT'},403);
- const saved=await c.env.DB.prepare('SELECT status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id=?').bind(i.id,user).first<{status:string}>();
- const access=saved?.status==='accepted'?await accessResult(c.env,i,user):null;
- return c.json({status:saved?.status||'not_requested',invitation:await invitationSummary(c.env,i),access});
+ const i=await byToken(c.env,c.req.param('token')||'');if(!i)return unavailable(c);
+ const user=c.get('userId'),context=await claimContext(c.env,i,user);
+ if(!context)return c.json({error:'This invitation belongs to a different account. Switch to the intended original PKR account.',code:'WRONG_ACCOUNT'},403);
+ return c.json({viewer_id:user,status:context.saved?.status||'not_requested',invitation:await invitationSummary(c.env,i),existing_access:context.existing_access,access:context.saved?.status==='accepted'?context.existing_access:null});
 });
 router.post(prefix+'/claim/:token',authMiddleware,async c=>{
- const i=await byToken(c.env,(c.req.param('token')||''));if(!i)return unavailable(c);
- const user=c.get('userId');
- if(i.recipient_id&&i.recipient_id!==user)return c.json({error:'This invitation belongs to a different account. Switch to the intended account.',code:'WRONG_ACCOUNT'},403);
- const existing=await c.env.DB.prepare('SELECT status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id=?').bind(i.id,user).first<{status:string}>();
- if(existing)return c.json({status:existing.status,access:existing.status==='accepted'?await accessResult(c.env,i,user):null,existing:true});
+ const i=await byToken(c.env,c.req.param('token')||'');if(!i)return unavailable(c);
+ const user=c.get('userId'),body=await c.req.json().catch(()=>null) as {review?:unknown}|null;
+ if(!reviewedClaim(body?.review,user,i.id))return conflict(c,'The reviewed invitation or signed-in account changed. Refresh before accepting.');
+ const context=await claimContext(c.env,i,user);
+ if(!context)return c.json({error:'This invitation belongs to a different account. Switch to the intended original PKR account.',code:'WRONG_ACCOUNT'},403);
+ const response=async(status:string,existing=false)=>c.json({viewer_id:user,status,existing,access:status==='accepted'?await accessResult(c.env,i,user):null});
+ if(context.saved)return response(context.saved.status,true);
  if(inviteState(i)!=='active')return unavailable(c);
- const person=await c.env.DB.prepare('SELECT id,email,name FROM users WHERE id=?').bind(user).first<{id:string;email:string;name:string}>();
- if(!person)return c.json({error:'Sign in to your PKR account first.'},401);
- if(i.audience==='email'&&person.email.trim().toLowerCase()!==i.recipient_email)return c.json({error:'This invitation was issued to a different email. Use that account.',code:'WRONG_ACCOUNT'},403);
- // Phone and group bearer links never bypass approval, including known phones.
+ // Phone and group bearer links never bypass host approval. Existing roles are preserved.
  const status=i.audience==='account'&&i.recipient_id===user?'accepted':'pending';
- await c.env.DB.prepare('INSERT INTO pkr_invitation_claims(invitation_id,user_id,status,decided_at) VALUES(?,?,?,CASE WHEN ?=\'accepted\' THEN unixepoch() ELSE NULL END) ON CONFLICT(invitation_id,user_id) DO NOTHING').bind(i.id,user,status,status).run();
+ let inserted=false;
+ try{
+  const write=await c.env.DB.prepare("INSERT INTO pkr_invitation_claims(invitation_id,user_id,status,decided_at) VALUES(?,?,?,CASE WHEN ?='accepted' THEN unixepoch() ELSE NULL END) ON CONFLICT(invitation_id,user_id) DO NOTHING").bind(i.id,user,status,status).run();
+  inserted=write.meta.changes===1;
+ }catch{
+  // A competing request may have completed this same account claim before this insert.
+  const raced=await c.env.DB.prepare('SELECT status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id=?').bind(i.id,user).first<{status:string}>();
+  if(raced)return response(raced.status,true);
+  return conflict(c,'Invitation or intended account changed. Refresh before retrying.');
+ }
  const saved=await c.env.DB.prepare('SELECT status FROM pkr_invitation_claims WHERE invitation_id=? AND user_id=?').bind(i.id,user).first<{status:string}>();
- if(!saved)return conflict(c,'Could not record invitation request. Refresh.');
- await audit(c.env,i.id,user,saved.status==='accepted'?'accepted':'requested');
- if(saved.status==='pending')try{c.executionCtx.waitUntil(sendPushToHosts(c.env,i.event_id,{title:'PKR invitation request',body:person.name+' requested access. Review their identity and invitation scope in Players.',data:{type:'join_request',eventId:i.event_id,url:'/events/'+encodeURIComponent(i.event_id)+'?tab=members&view=invite'}}))}catch{}
- return c.json({status:saved.status,access:saved.status==='accepted'?await accessResult(c.env,i,user):null});
+ if(!saved)return conflict(c,'Could not confirm the saved invitation request.');
+ if(inserted){
+  await audit(c.env,i.id,user,saved.status==='accepted'?'accepted':'requested');
+  if(saved.status==='pending')try{c.executionCtx.waitUntil(sendPushToHosts(c.env,i.event_id,{title:'PKR invitation request',body:context.person.name+' requested access. Review their identity and invitation scope in Players.',data:{type:'join_request',eventId:i.event_id,url:'/events/'+encodeURIComponent(i.event_id)+'?tab=members&view=requests'}}))}catch{}
+ }
+ return response(saved.status,!inserted);
 });
 
 type PhoneClaim={invitation_id:string;account_id:string;requested_name:string;recovery:number;status:string;completed_at:number|null;device_hash:string};
@@ -151,7 +203,7 @@ router.post(prefix+'/phone/:token/request',async c=>{
  const known=await c.env.DB.prepare('SELECT user_id FROM group_phone_contacts WHERE event_id=? AND phone_lookup=?').bind(i.event_id,lookup).first<{user_id:string|null}>();
  const linked=await c.env.DB.prepare('SELECT user_id FROM pkr_invitation_phone_accounts WHERE event_id=? AND phone_lookup=?').bind(i.event_id,lookup).first<{user_id:string}>();
  if([known?.user_id,linked?.user_id].some(u=>u&&u!==i.recipient_id))return conflict(c,'This phone has an existing account. Ask the host to issue a fresh recovery invitation.');
- if(i.recipient_id){const target=await c.env.DB.prepare("SELECT id FROM users WHERE id=? AND email='' AND google_sub LIKE 'approval:%'").bind(i.recipient_id).first();if(!target)return c.json({error:'This existing account uses Google sign-in. Sign in to the original account rather than requesting a phone login.'},403);}
+ if(i.recipient_id){const target=await c.env.DB.prepare('SELECT id,email,google_sub FROM users WHERE id=?').bind(i.recipient_id).first<{id:string;email:string;google_sub:string}>();if(!recoverablePhoneAccount(target,i.recipient_id))return c.json({error:'This existing account uses Google sign-in or is no longer recoverable. Sign in to the original account rather than requesting a phone login.'},403);}
  const account=i.recipient_id||generateId();
  await c.env.DB.prepare("INSERT INTO pkr_invitation_phone_claims(invitation_id,device_hash,account_id,phone_lookup,requested_name,recovery,status) VALUES(?,?,?,?,?,?,'pending')").bind(i.id,hash,account,lookup,name,i.recipient_id?1:0).run();
  await audit(c.env,i.id,account,'requested');
@@ -194,18 +246,19 @@ router.post(prefix+'/phone/:token/complete',async c=>{
  if(!claim.completed_at||Math.floor(Date.now()/1000)-claim.completed_at>600)return c.json({status:'closed',error:'The approved sign-in window ended. Recover the original account.'},409);
  const access=await accessResult(c.env,i,claim.account_id);
  if(!access.destination)return c.json({error:'The host removed access. Contact your host.'},403);
- const user=await c.env.DB.prepare('SELECT id,email,name FROM users WHERE id=?').bind(claim.account_id).first<{id:string;email:string;name:string}>();
- if(!user)return unavailable(c);
- return c.json({status:'accepted',access,token:await signJWT({sub:user.id,email:user.email,name:user.name},c.env.JWT_SECRET)});
+ const user=await c.env.DB.prepare('SELECT id,email,name,google_sub FROM users WHERE id=?').bind(claim.account_id).first<{id:string;email:string;name:string;google_sub:string}>();
+ if(!user||!recoverablePhoneAccount(user,claim.account_id))return c.json({error:'Use your original linked Google account or ask the host for recovery.'},409);
+ return c.json({status:'accepted',account_id:user.id,access,token:await signJWT({sub:user.id,email:user.email,name:user.name},c.env.JWT_SECRET)});
 });
 
 router.get(prefix+'/my-games',authMiddleware,async c=>{
- const rows=await c.env.DB.prepare("SELECT g.id,g.event_id,g.scheduled_at,g.status,e.name AS club FROM pkr_game_invite_access a JOIN games g ON g.id=a.game_id JOIN events e ON e.id=g.event_id WHERE a.user_id=? AND a.revoked_at IS NULL ORDER BY g.scheduled_at DESC LIMIT 100").bind(c.get('userId')).all();
- return c.json({games:rows.results});
+ const user=c.get('userId'),rows=await c.env.DB.prepare(GUEST_UPDATES_SQL).bind(user).all();
+ if(!rows.success)return c.json({error:'Current game updates unavailable. Refresh your invitation inbox.'},503);
+ return c.json({viewer_id:user,games:rows.results});
 });
 router.get(prefix+'/my-invitations',authMiddleware,async c=>{
- const rows=await c.env.DB.prepare('SELECT i.id,i.event_id,i.game_id,i.scope,e.name AS club,g.scheduled_at,c.status,i.expires_at,i.revoked_at FROM pkr_invitation_claims c JOIN pkr_invitations i ON i.id=c.invitation_id JOIN events e ON e.id=i.event_id LEFT JOIN games g ON g.id=i.game_id WHERE c.user_id=? ORDER BY c.created_at DESC LIMIT 100').bind(c.get('userId')).all();
- return c.json({items:rows.results});
+ const rows=await c.env.DB.prepare(invitationSelect.replace('SELECT i.*,','SELECT i.*,claim.status AS claim_status,')+' JOIN pkr_invitation_claims claim ON claim.invitation_id=i.id WHERE claim.user_id=? ORDER BY claim.created_at DESC LIMIT 100').bind(c.get('userId')).all<InviteRow&{claim_status:string}>();
+ return c.json({items:rows.results.map(i=>({id:i.id,event_id:i.event_id,game_id:i.game_id,scope:i.scope,club:i.event_name,scheduled_at:i.scheduled_at,status:i.claim_status,expires_at:i.expires_at,revoked_at:i.revoked_at,link_state:inviteState(i)}))});
 });
 router.get(prefix+'/games/:gameId',authMiddleware,async c=>{
  const id=(c.req.param('gameId')||''),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);

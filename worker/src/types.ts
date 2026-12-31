@@ -21,6 +21,8 @@ export interface Env {
   PKR_PUSH_ROOMS_V2?: string;
   // Additive and disabled until migration is tested and applied.
   PKR_NOTIFICATION_CENTRE_V1?: string;
+  // Explicitly enable only after additive notification delivery migration and isolated acceptance.
+  PKR_NOTIFICATION_DELIVERY_V2?: string;
   // Native Expo/Apple/Android push stays off until signed builds and
   // APNs/FCM credentials have passed real-device tests.
   PKR_NATIVE_PUSH_ENABLED?: string;
@@ -28,6 +30,8 @@ export interface Env {
   EXPO_ACCESS_TOKEN?: string;
   // Only enable after applying/validating 20261027_settlement_v2.sql in D1.
   PKR_SETTLEMENT_V2?: string;
+  // Additive payment history migration and isolated acceptance required before enabling.
+  PKR_PAYMENT_HISTORY_V1?: string;
   // Additive club polls, queues, requests and seasons; off until staged D1 migration.
   PKR_CLUB_PLANNING_V1?: string;
   // Both require isolated D1 migration, explicit staging acceptance, and rollout.

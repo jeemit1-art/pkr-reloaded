@@ -2,8 +2,13 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,getToken} from '@domain/api';
 import {subscribePush,unsubscribePush} from '@domain/push';
+import {usePushTestRetry} from './use-push-test-retry';
+import {pushTestButtonLabel} from '@domain/push-test-retry';
+import {useWebDelivery,recordedWebTest} from './use-web-delivery';
+import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@domain/device-delivery';
 import {verifyAccess} from './verified-actions';
 import {productionWorkspace} from './review-scope';
+import {NotificationDeliveryPolicyPanel,NotificationDeliveryReportPanel} from './notification-delivery-panels';
 import {classifyDevice,showDeviceAlert,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
 
 const originalRegistration=async()=>{
@@ -30,7 +35,9 @@ async function readDevice(roomId:string):Promise<AlertState>{
 /** The prompt is inline and never blocks navigation or gameplay. Every app
  * open and foreground return rechecks permission and server registration.
  * No permission prompt, registration, test send or opt-in occurs on mount. */
-export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:string;account:boolean}){
+export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false}:{roomId:string;memberId:string;account:boolean;host?:boolean;canManage?:boolean}){
+ const retrySeconds=usePushTestRetry(roomId);
+ const delivery=useWebDelivery(roomId,memberId,account&&productionWorkspace);
  const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
  const active=useRef(false),sequence=useRef(0),lock=useRef(false),lastVisible=useRef(true);
  const settings='/account?room='+encodeURIComponent(roomId)+'#settings-notifications';
@@ -54,6 +61,7 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
  },[refresh]);
  async function action(kind:'enable'|'disable'|'test'){
   if(lock.current||!productionWorkspace)return;
+  if(kind==='test'&&retrySeconds>0)return;
   const token=getToken();if(!token)return;
   lock.current=true;++sequence.current;setBusy(true);setNotice('');setTestResult(null);
   const unchanged=()=>{if(!active.current||getToken()!==token)throw Error('Your account or selected club changed. Reopen notification settings.')};
@@ -81,12 +89,12 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
      if(after==='enabled'||after==='unknown')throw Error('Opt-out could not be verified.');
      setNotice('Notifications disabled for this club on this device. Your saved inbox remains available.');
     }else{
-     const ack=await api.events.testPush(roomId,sub.endpoint);unchanged();
+     const ack=await recordedWebTest(roomId,memberId);unchanged();
      setTestResult({ok:ack.accepted===true,message:ack.accepted===true?'Push provider accepted the test. Check your device notification centre; receipt is not confirmed.':'The push service rejected the test. Check registration and retry.'});
     }
    }
   }catch(e){if(active.current){const message=e instanceof Error?e.message:'Notification action not verified.';if(kind==='test')setTestResult({ok:false,message:'Test not sent or not confirmed: '+message});else{setNotice(message);setStatus('unknown')}}}
-  finally{lock.current=false;if(active.current){setBusy(false);void refresh()}}
+  finally{lock.current=false;if(active.current){setBusy(false);void refresh();void delivery.recheck()}}
  }
  // Staging never enrols or sends real pushes. The isolated review workspace
  // retains its own existing test enrollment controls.
@@ -99,13 +107,15 @@ export function DeviceAlerts({roomId,memberId,account}:{roomId:string;memberId:s
    {status==='off'&&<button className="btn primary" disabled={busy} onClick={()=>void action('enable')}>Enable notifications</button>}
    {status==='install'&&<a className="btn primary" href={setup}>Set up notifications</a>}
    {status==='blocked'&&<a className="btn primary" href={settings}>Open notification controls</a>}
-   {status==='enabled'&&account&&<><button className="btn primary" disabled={busy} onClick={()=>void action('test')}>Send a real test notification</button><button className="btn" disabled={busy} onClick={()=>void action('disable')}>Disable for this club</button></>}
+   {status==='enabled'&&account&&<><button className="btn primary" disabled={busy||retrySeconds>0} onClick={()=>void action('test')}>{pushTestButtonLabel(retrySeconds,'Send a real test notification',busy)}</button><button className="btn" disabled={busy} onClick={()=>void action('disable')}>Disable for this club</button></>}
    {status!=='enabled'&&<button className="btn" disabled={busy} onClick={()=>void refresh()}>Check again</button>}
    {!account&&status!=='enabled'&&<button className="btn link" disabled={busy} onClick={()=>setDismissed(true)}>Not now</button>}
    {account&&<a className="btn link" href={settings}>Existing device controls</a>}
   </div>}
   {notice&&<p role="status" className="notice">{notice}</p>}
   {account&&testResult&&<p role={testResult.ok?'status':'alert'} className="notice">{testResult.message}</p>}
-  {account&&<p className="muted">Status is for this device and selected club only. Saved alerts are separate from device delivery.</p>}
+  {account&&<><p>Device permission: {permissionLabel(delivery.facts.permission)}</p><p>Club registration: {delivery.checking?'Checking…':registrationLabel(delivery.facts.registered)}</p><p>{evidenceLabel(delivery.facts.evidence)}</p>{delivery.facts.evidence?.outcome==='accepted'&&!delivery.facts.evidence.receivedAt&&<button className="btn" disabled={busy||delivery.checking||delivery.facts.registered!==true} onClick={()=>void delivery.confirm().then(()=>setNotice('Receipt confirmed on this device.')).catch(e=>setNotice(e instanceof Error?e.message:'Receipt could not be saved.'))}>I received the test</button>}<p className="muted">{setupHelp(delivery.facts.platform,delivery.facts.installed,delivery.facts.permission)}</p><button className="btn" disabled={busy||delivery.checking} onClick={()=>{void refresh();void delivery.recheck()}}>Recheck notification status</button><p className="muted">Status is for this device and selected club only. Saved alerts are separate from device delivery.</p></>}
+  {account&&<NotificationDeliveryPolicyPanel roomId={roomId} memberId={memberId} canManage={canManage}/>}
+  {account&&host&&<NotificationDeliveryReportPanel roomId={roomId} memberId={memberId} host/>}
  </section>
 }

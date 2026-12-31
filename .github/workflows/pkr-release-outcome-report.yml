@@ -1,0 +1,29 @@
+name: PKR read-only release outcome report
+# T01: separate on-demand report. Do not alter the original exact job sets,
+# triggers, environment protections, publication scripts or deployment authority.
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Completed PKR release or candidate workflow run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  report:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Replay release outcome tests locally
+        run: python3 .github/scripts/test-pkr-release-summary.py
+      - name: Read the completed workflow and report exact outcome
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: python3 .github/scripts/pkr-release-summary.py report-run --run-id "$SOURCE_RUN_ID"

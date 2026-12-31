@@ -1,6 +1,7 @@
 // Staging-only visual regression smoke: all API responses are intercepted with synthetic data.
 // Never contact a real database or use real player records.
 const { chromium } = require('playwright');
+const assert=require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const BASE = 'http://127.0.0.1:3000';
@@ -17,7 +18,9 @@ const oldUnfinished={...upcoming,id:'test-old-unfinished',status:'active',schedu
 const syntheticMemberAvatar='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#2d292b"/><circle cx="32" cy="25" r="13" fill="#f0a18c"/><path d="M10 64c0-30 44-30 44 0" fill="#f0a18c"/></svg>');
 const members=[{id:'test-user',name:'Alex Morgan',role:'host',email:'test@invalid.example',avatar_url:syntheticMemberAvatar,joined_at:past},{id:'member-2',name:'Jordan Lee',role:'member',email:'demo@invalid.example',avatar_url:null,joined_at:past}];
 const leaders=[{user_id:'test-user',display_name:'Alex Morgan',games_played:1,games_won:1,total_net:7500,biggest_win:7500,biggest_loss:0,last_played:past},{user_id:'member-2',display_name:'Jordan Lee',games_played:1,games_won:0,total_net:-7500,biggest_win:0,biggest_loss:-7500,last_played:past},...Array.from({length:12},(_,i)=>({user_id:'synthetic-'+(i+3),display_name:['Sam Patel','Taylor Reed','Chris Martin','Riley Chen','Casey Brooks','Morgan Price','Jamie Wilson','Drew Foster','Avery James','Blake Smith','Harper Quinn','Cameron Scott'][i],games_played:2,games_won:0,total_net:-9000-i*500,biggest_win:0,biggest_loss:-9000-i*500,last_played:past}))];
-const results={game:finished,event:{name:room.name},players:[],transfers:[{id:'synthetic-transfer',from:'member-2',from_name:'Jordan Lee',to:'test-user',to_name:'Alex Morgan',amount:7500,status:'owed'},{id:'synthetic-owner-paid-historical',from:'historical-payer',from_name:'Historical Player A',to:'historical-recipient',to_name:'Historical Player B',amount:7605900,status:'paid'}]};
+const results={game:finished,event:{name:room.name},players:[],transfers:[{id:'synthetic-transfer',from:'member-2',from_name:'Jordan Lee',to:'test-user',to_name:'Alex Morgan',amount:7500,status:'owed',paid_at:null,payment_revision:null},{id:'synthetic-owner-paid-historical',from:'historical-payer',from_name:'Historical Player A',to:'historical-recipient',to_name:'Historical Player B',amount:7605900,status:'paid',paid_at:past,payment_revision:null}]};
+const correctionReason='Synthetic verified receipt for viewport test';
+let correctionWrites=0;
 const user={id:'test-user',name:'Alex Morgan',email:'test@invalid.example',avatar_url:null,plan:'pro',is_active:true,trial_active:false,trial_days_left:0};
 let savedPreviewLayout='command',layoutWrites=0,archivedRoomStatus='ended';
 const fixture=(pathname,method,body)=>{
@@ -66,7 +69,14 @@ const fixture=(pathname,method,body)=>{
   if(pathname==='/games/'+upcoming.id)return {...upcoming,players:[],rsvps:[]};
   if(pathname==='/games/'+finished.id)return {...finished,players:[],rsvps:[]};
   if(pathname==='/games/results/synthetic-results')return results;
-  if(pathname==='/games/test-finished/transfers/synthetic-transfer/status'&&method==='PUT')return {ok:true,status:'paid'};
+  if(pathname==='/events/'+room.id+'/settlement-ledger')return {games:[finished],transfers:results.transfers.map(t=>({...t,game_id:finished.id}))};
+  if(pathname==='/games/test-finished/transfers/synthetic-transfer/status'&&method==='PUT'){
+    const input=JSON.parse(body||'{}'),t=results.transfers[0];
+    assert.equal(t.status,'owed');assert.equal(input.status,'paid');assert.equal(input.reason,correctionReason);
+    assert.deepEqual(input.review,{game_id:finished.id,event_id:room.id,results_token:finished.results_token,transfer_id:t.id,from:t.from,to:t.to,amount:t.amount,status:t.status,paid_at:null,revision:t.payment_revision});
+    t.status='paid';t.paid_at=past+60;t.payment_revision='fixture-paid-revision';correctionWrites++;
+    return {ok:true,status:'paid'};
+  }
   if(pathname==='/games/'+upcoming.id+'/rsvp-board')return {event:room,game:upcoming,players:[],guests:[],options:['19:00','20:00'],
     responses:[{value:'late',label:'Running late',status:'yes'},
       {value:'maybe',label:'May not come',status:'maybe'},
@@ -272,7 +282,8 @@ async function test(){
     finally{await guestContext.close();}
 
     const context=await browser.newContext({viewport:{width:size.width,height:size.height},deviceScaleFactor:1});
-   savedPreviewLayout='command';layoutWrites=0;archivedRoomStatus='ended';
+   savedPreviewLayout='command';layoutWrites=0;archivedRoomStatus='ended';correctionWrites=0;
+   Object.assign(results.transfers[0],{status:'owed',paid_at:null,payment_revision:null});
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-viewport-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();
    let delayedResults=null;
@@ -781,15 +792,23 @@ async function test(){
        await page.getByRole('tab',{name:'Who Pays Who'}).click();
        const settlement=page.locator('#pkr-settlement');
        if(!await settlement.isVisible())errors.push(size.name+' settlement centre disappeared');
-       const paymentSelect=page.locator('.pkr-payment-status-select').first();
+       const paymentSelect=page.getByLabel('Payment status for Jordan Lee to Alex Morgan',{exact:true});
        if(await paymentSelect.count()){
-         page.once('dialog',dialog=>dialog.accept());
-         await paymentSelect.selectOption('paid');
-         const paidNotice=settlement.getByText('Payment status updated to Paid.');
-         await paidNotice.waitFor({state:'visible',timeout:12000}).catch(()=>
-           errors.push(size.name+' payment update confirmation missing'));
-         if(await paymentSelect.inputValue()!=='paid')
-           errors.push(size.name+' payment status did not update to paid');
+         const prompts=[];
+         const confirmCorrection=async dialog=>{
+           prompts.push(dialog.type());
+           if(dialog.type()==='prompt'){assert.match(dialog.message(),/reason/i);await dialog.accept(correctionReason);}
+           else if(dialog.type()==='confirm'){assert(dialog.message().includes(correctionReason));await dialog.accept();}
+           else {await dialog.dismiss();throw Error('Unexpected correction dialog');}
+         };
+         page.on('dialog',confirmCorrection);
+         try{
+           await paymentSelect.selectOption('paid');
+           await settlement.getByText('Verified saved administrative correction.',{exact:true}).waitFor({state:'visible',timeout:12000});
+           assert.equal(await paymentSelect.inputValue(),'paid');
+           assert.deepEqual(prompts,['prompt','confirm']);
+           assert.equal(correctionWrites,1);assert.equal(results.transfers[0].paid_at,past+60);
+         }finally{page.off('dialog',confirmCorrection);}
        }else errors.push(size.name+' host cannot select payment status in Insights');
        if(size.width>800){
          const nav=page.locator('.pkr-primary-sidebar nav button');

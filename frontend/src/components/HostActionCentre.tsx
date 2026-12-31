@@ -5,12 +5,13 @@ import {api,type Game,type ClubMemberRequest} from '@/lib/api';
 import {isLiveGame} from '@/lib/game-status';
 import {hostReviewGames,transferReview} from '@/lib/smart-host';
 import {loadRoomTransfers} from '@/lib/room-payment-schedule';
+import {canReviewMembership} from '@/lib/invitation-identity';
 
 const planningEnabled=process.env.NEXT_PUBLIC_PKR_CLUB_PLANNING_V1==='1';
-type Snapshot={joins:number|null;payments:ReturnType<typeof transferReview>|null;paymentsPartial:boolean;requests:ClubMemberRequest[]|null;requestPartial:boolean;loading:boolean};
-const empty:Snapshot={joins:null,payments:null,paymentsPartial:false,requests:null,requestPartial:false,loading:true};
+type Snapshot={membershipOwner:boolean;joins:number|null;payments:ReturnType<typeof transferReview>|null;paymentsPartial:boolean;requests:ClubMemberRequest[]|null;requestPartial:boolean;loading:boolean};
+const empty:Snapshot={membershipOwner:false,joins:null,payments:null,paymentsPartial:false,requests:null,requestPartial:false,loading:true};
 const labels:Record<string,string>={buyin:'Buy-in / chips',cashout:'Cash-out',tournament_rebuy:'Tournament rebuy',addon:'Add-on'};
-export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:string;games:Game[];openRequest?:number}){
+export default function HostActionCentre({roomId,userId,games,openRequest=0}:{roomId:string;userId:string;games:Game[];openRequest?:number}){
  const router=useRouter(),[open,setOpen]=useState(false),[revision,setRevision]=useState(0),[state,setState]=useState<Snapshot>(empty);
  const [decision,setDecision]=useState<{request:ClubMemberRequest;status:'approved'|'declined'|'resolved'}|null>(null),[deciding,setDeciding]=useState(false),[notice,setNotice]=useState('');
  useEffect(()=>{if(openRequest>0)setOpen(true)},[openRequest]);
@@ -35,8 +36,11 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
   async function load(){
    const request=++sequence;
    setState({...empty,loading:true});
+   const role=await Promise.all([api.auth.me(),api.events.list()]).then(([me,rooms])=>me.id===userId?rooms.find(r=>r.id===roomId)?.role:null).catch(()=>null);
+   if(!active||sequence!==request)return;
+   const membershipOwner=canReviewMembership(role);
    const [joins,ledger,requests]=await Promise.allSettled([
-    api.events.joinRequests(roomId),
+    membershipOwner?api.events.approvalQueue(roomId,userId):Promise.resolve(null),
     loadRoomTransfers(roomId,undefined,controller.signal),
     planningEnabled?Promise.allSettled(liveIds.slice(0,10).map(id=>api.club.memberRequests(id).then(r=>{
       if(!r.can_manage||r.game_status!=='active'||!Array.isArray(r.requests)||r.requests.some(x=>x.game_id!==id))throw Error('Unexpected request records');
@@ -47,7 +51,7 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
    const requestResults=requests.status==='fulfilled'?requests.value:null;
    const records=requestResults?.flatMap(r=>r.status==='fulfilled'?r.value:[])||[];
    setState({
-    joins:joins.status==='fulfilled'&&Array.isArray(joins.value.requests)?joins.value.requests.length:null,
+    membershipOwner,joins:joins.status==='fulfilled'?joins.value?.count??null:null,
     payments:ledger.status==='fulfilled'?transferReview(ledger.value.records.map(x=>x.transfer)):null,
     paymentsPartial:ledger.status==='fulfilled'&&ledger.value.unavailable.length>0,
     requests:requestResults?records.filter(x=>x.status==='pending'||x.status==='approved'):null,
@@ -57,11 +61,11 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
   }
   void load();
   const focus=()=>{if(document.visibilityState==='visible')void load()};
-  window.addEventListener('focus',focus);
-  return()=>{active=false;controller.abort();window.removeEventListener('focus',focus)};
+  window.addEventListener('focus',focus);window.addEventListener('pkr:approval-queue-changed',focus);
+  return()=>{active=false;controller.abort();window.removeEventListener('focus',focus);window.removeEventListener('pkr:approval-queue-changed',focus)};
  // A stable list of live game IDs is the scope for this read.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[open,roomId,liveKey,revision]);
+ },[open,roomId,userId,liveKey,revision]);
  const url='/events/'+encodeURIComponent(roomId);
  const payments=state.payments;
  const payCount=payments?payments.owed+payments.claimed+payments.disputed:null;
@@ -71,7 +75,7 @@ export default function HostActionCentre({roomId,games,openRequest=0}:{roomId:st
   {open&&<>
    <div className="pkr-smart-actions"><button type="button" className="pkr-smart-button" disabled={state.loading} onClick={()=>setRevision(v=>v+1)}>Refresh actions</button></div>
    {state.loading?<p role="status">Checking club records…</p>:<div className="pkr-smart-records">
-    <div><span><strong>{state.joins===null?'—':state.joins} membership approvals</strong><small>{state.joins===null?'Approval records unavailable or restricted to the owner.':'Approve only recognised members.'}</small></span>{jump('Players',url+'?tab=members')}</div>
+    {state.membershipOwner?<div><span><strong>{state.joins===null?'—':state.joins} membership approvals</strong><small>{state.joins===null?'Approval records unavailable.':'Approve only recognised members.'}</small></span>{jump('Review approvals',url+'?tab=members&view=requests')}</div>:<div><span><strong>Membership approvals</strong><small>Reserved for the club host. Permitted game and player requests remain available.</small></span></div>}
     <div><span><strong>{state.requests===null?'—':(state.requestPartial?'At least ':'')+state.requests.length} open player requests</strong><small>{!planningEnabled?'Player requests are not enabled.':state.requests===null?'Request records unavailable.':state.requestPartial?'Some request records may be missing.':'Pending approval or approved but not resolved.'}</small></span>{jump('Game Night',url+'?tab=night'+(liveIds[0]?'&game='+encodeURIComponent(liveIds[0]):''))}</div>
     <div><span><strong>{unfinished.length} loaded unfinished sessions</strong><small>Past due or completed but not settled.</small></span>{jump('Games',url+'?tab=games')}</div>
     <div><span><strong>{payCount===null?'—':(state.paymentsPartial?'At least ':'')+payCount} recorded payment actions</strong><small>{payments?payments.claimed+' awaiting receipt confirmation · '+payments.disputed+' reported not received · '+payments.unverified+' unverified/legacy records': 'Settlement records could not be verified.'}</small></span>{jump('Payments','/payments?room='+encodeURIComponent(roomId)+'&paymentsScope=club')}</div>

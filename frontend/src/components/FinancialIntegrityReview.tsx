@@ -109,7 +109,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
     {state.unavailable.length} saved {state.unavailable.length===1?'game was':'games were'} unavailable. These records have not been verified and must not be treated as balanced.
    </p>}
   {completed&&flagged.length===0&&<p role="status" className="pkr-finance-integrity-notice">
-   No differences detected against the available figures. Historical buy-ins may still need evidence; this does not confirm receipt of any transfer.
+   All checked games reconcile to their original recorded amounts and transfers. This does not confirm receipt of any transfer.
   </p>}
   {flagged.length>0&&<div className="pkr-finance-integrity-results">
    <h4>Games requiring review</h4>
@@ -129,6 +129,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
      </span>
      <Link href={'/games/'+encodeURIComponent(game.gameId)}>Open saved game</Link>
       </div>
+      {game.reconciliation.issues.length>0&&<details open><summary>Original settlement reconciliation</summary><p>Game {game.gameId} · {game.reconciliation.state==='incomplete'?'Incomplete evidence':'Difference identified'}</p><p>Buy-ins: {game.reconciliation.state==='incomplete'||game.reconciliation.buyins===null?'Not verified':aud(game.reconciliation.buyins)} · Cash-outs: {game.reconciliation.state==='incomplete'||game.reconciliation.cashouts===null?'Not verified':aud(game.reconciliation.cashouts)} · Signed results: {game.reconciliation.state==='incomplete'||game.reconciliation.net===null?'Not verified':aud(game.reconciliation.net)} · Transfers: {game.reconciliation.state==='incomplete'||game.reconciliation.transferTotal===null?'Not verified':aud(game.reconciliation.transferTotal)}</p>{game.reconciliation.issues.map((issue,i)=><p key={i}>{issue.message}{issue.playerId?' · Player '+issue.playerId:''}{issue.transferId?' · Transfer '+issue.transferId:''}{issue.differenceCents!==undefined?' · '+aud(issue.differenceCents):''}</p>)}</details>}
       {game.playerIssues.length>0&&<details className="pkr-finance-integrity-players">
         <summary>Player records to review ({game.playerIssues.length})</summary>
         <div className="pkr-finance-integrity-player-list">
@@ -162,6 +163,6 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
     </div>)}
    {state.unavailable.length>10&&<p>Additional unavailable games: {state.unavailable.length-10}</p>}
   </div>}
-  <p className="pkr-finance-integrity-footnote">Read-only. Historical buy-in comparisons use today's club default when an original amount was not saved, so they are not conclusive. Confirm the original settlement, buy-in and cash-out evidence before correcting records. This check cannot alter players, cash balances, transfers or payment statuses.</p>
+  <p className="pkr-finance-integrity-footnote">Read-only. The original settlement check uses recorded amounts only; the separate historical comparison can use today's club default for diagnostic purposes and is never proof of reconciliation. Confirm the original settlement, buy-in and cash-out evidence before correcting records. This check cannot alter players, cash balances, transfers or payment statuses.</p>
  </section>;
 }
