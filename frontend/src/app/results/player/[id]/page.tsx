@@ -4,6 +4,7 @@ import {useParams,useRouter,useSearchParams} from 'next/navigation';
 import {fmt,fmtDate,fmtSign} from '@/lib/api';
 import {loadPlayerProfile,loadProfilePayments,paymentTotals,profileTotals,profileMonths,playerMonth,type PlayerProfileData,type ProfilePayments,type ProfileRecord} from '@/lib/player-profile';
 import {paymentLabel} from '@/lib/record-details';
+import {resultSettlementNote} from '@/lib/player-financial-view';
 import RoomPlayerAvatar,{useRoomPlayerAvatarSources} from '@/components/RoomPlayerAvatar';
 import {WorkspaceAction,WorkspaceEmpty,WorkspaceSection} from '@/components/ProductWorkspace';
 import RecordMetric from '@/components/RecordMetric';
@@ -122,21 +123,21 @@ function ProfileRoute(){
     {history.length>limit&&<WorkspaceAction onClick={()=>setLimit(x=>x+25)}>Show more games</WorkspaceAction>}
     <RecordMetric bare className={styles.quiet} request={{kind:'player',title:current.name+' — original game history',roomId:current.roomId,playerId:current.playerId,playerName:current.name}}>Open original underlying records</RecordMetric>
    </WorkspaceSection>}
-   {view==='settlements'&&current.canReviewPayments&&<WorkspaceSection title="Settlement records" detail="Separate from poker results">
+   {view==='settlements'&&current.canReviewPayments&&<WorkspaceSection title="Settlement records" detail="Separate from poker results"><p className={styles.meta}>{resultSettlementNote}</p>
     {paymentError?<div role="alert" className={styles.notice}>{paymentError}<WorkspaceAction onClick={()=>setPaymentRetry(x=>x+1)}>Retry</WorkspaceAction></div>:!payments||!pt?<p role="status">Checking saved payment records…</p>:<>
      {payments.warning&&<p role="status" className={styles.notice}>{payments.warning} Complete totals are withheld.</p>}
      <div className="v5-owned-profile-metrics" data-pkr-v5-owned="profile-metrics">
       <Metric label="To pay" value={money(pt.toPay)}/><Metric label="To receive" value={money(pt.toReceive)}/><Metric label="Awaiting confirmation" value={money(pt.awaiting)}/><Metric label="Reported not received (included in due)" value={money(pt.disputed)}/><Metric label="Paid" value={money(pt.paid)}/><Metric label="Received" value={money(pt.received)}/>
      </div>
      {payments.rows.slice(0,limit).map(({game,transfer:t},i)=><button key={game.id+':'+(t.id||i)} type="button" className={styles.financeRow} onClick={()=>router.push('/games/'+encodeURIComponent(game.id))}>
-      <span><strong>{t.from===current.playerId?'To '+t.to_name:'From '+t.from_name}</strong><small>{fmtDate(game.scheduled_at)}</small></span><span><small>Payment status</small><strong>{paymentLabel(t)}</strong></span><span><small>Amount</small><strong data-tone={t.from===current.playerId?'loss':'gain'}>{fmt(t.amount)}</strong></span><PkrGlyph name="chevron-right" size={17}/>
+      <span><strong>{t.from===current.playerId?'To '+t.to_name:'From '+t.from_name}</strong><small>{fmtDate(game.scheduled_at)}</small><small>Game {game.id} · Transfer {t.id}</small></span><span><small>Payment status</small><strong>{paymentLabel(t)}</strong></span><span><small>Amount</small><strong data-tone={t.from===current.playerId?'loss':'gain'}>{fmt(t.amount)}</strong></span><PkrGlyph name="chevron-right" size={17}/>
      </button>)}
      {!payments.rows.length&&<WorkspaceEmpty title="No verified transfer records" description="Payments appear here only from the saved settlement ledger."/>}
      {payments.rows.length>limit&&<WorkspaceAction onClick={()=>setLimit(v=>v+25)}>Show more transfers</WorkspaceAction>}
      <WorkspaceAction onClick={()=>router.push('/payments?room='+encodeURIComponent(roomId)+'&paymentsScope='+(current.viewerId===current.playerId?'mine':'club'))}>Open payment workspace</WorkspaceAction>
     </>}
    </WorkspaceSection>}
-   <p className={styles.meta}>Saved game records only. No money moves through this profile. Missing values are not treated as zero.</p>
+   <p className={styles.meta}>{resultSettlementNote} Saved records only. No money moves through this profile. Missing values are not treated as zero.</p>
   </>}
  </div></main>;
 }

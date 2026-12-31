@@ -101,6 +101,7 @@ export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false
  if(!productionWorkspace)return null;
  if(home&&!account&&status==='enabled')return <div className="home-notification-indicator" data-notification-state="enabled"><button type="button" className="btn link" onClick={openSettings} aria-label="Notifications enabled — manage notifications">Notifications enabled · Manage</button></div>;
  if(!showDeviceAlert(status,account,dismissed))return null;
+ if(!account){if(!home)return null;return <div className="home-notification-indicator" data-testid="home-notification-reminder" data-notification-state={status}><span>{alertCopy[status].title}</span><button type="button" className="btn link" onClick={openSettings}>Manage notifications</button><button type="button" className="btn link" onClick={()=>setDismissed(true)}>Not now</button></div>}
  const copy=alertCopy[status];
  return <section className="panel" aria-label="Device notification status" data-notification-state={status}>
   <header className="section-head"><div><h2>{copy.title}</h2><p>{copy.detail}</p></div><span className={'pill'+(status==='enabled'?' green':'')}>{status==='enabled'?'On':status==='checking'?'Checking':status==='unknown'?'Unverified':'Action needed'}</span></header>
