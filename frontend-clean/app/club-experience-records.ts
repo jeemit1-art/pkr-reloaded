@@ -24,12 +24,12 @@ export function personalLedger(room:string,account:string,history:Game[],all:Gam
  const seen=new Set<string>();
  for(const t of saved.transfers){
   if(!t||!id(t.id)||!games.some(g=>g.id===t.game_id)||!id(t.from)||!id(t.to)||t.from===t.to||!int(t.amount,1)||!knownPaymentState(t.status))throw Error('Invalid saved transfer.');
-  const key=t.game_id+':'+t.id;if(seen.has(key))throw Error('Duplicate saved transfer.');seen.add(key);
+  const key=t.id;if(seen.has(key))throw Error('Duplicate saved transfer.');seen.add(key);
   if((t.from===account||t.to===account)&&t.status==='legacy')incomplete=true;
  }
  const totals=paymentProjection(saved.transfers,account);
  if(!totals)throw Error('Invalid recorded totals.');
- return incomplete?null:{owed:totals.payable,due:totals.receivable,awaiting:totals.confirmation,disputed:totals.disputed,disputedCount:totals.disputedCount};
+ return incomplete?null:{owed:totals.payable,due:totals.receivable,awaiting:totals.confirmation,confirmationPay:totals.confirmationPay,confirmationReceive:totals.confirmationReceive,disputed:totals.disputed,disputedCount:totals.disputedCount};
 }
 export function expenseAmount(raw:string){
  if(!/^\d{1,5}(\.\d{1,2})?$/.test(raw.trim()))throw Error('Enter a valid AUD amount.');

@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Linking,Platform,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,AppState,Linking,Platform,Share,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {Action,Panel} from './NativeWorkspace';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
@@ -8,6 +8,7 @@ import {useHostFeature} from './use-host-feature';
 import type {ClubCoordination,ClubMealChoice,ClubMeal,ClubAnnouncement} from './api';
 import {currency,savedDate,type SavedGame,type SavedDetail} from './records';
 import {activeClubs,checkedGames,personalLedger,consolidatedPersonalClubBalance,type PersonalClubBalance,verifyClubAccess,linkedPlan,personalRows,recordGroups,personalCsv,checkedExpenses,expenseAmount,verifiedProposal,verifyProposalSaved,categories,type Category,type ClubSharedExpense,type ExpenseProposal} from './native-club-experience-records';
+import {readApprovedClubSummaries} from './cross-club-balances';
 type Scope={roomId:string;memberId:string;manager:boolean};
 type Tool='clubs'|'expenses'|'records'|'display'|'support'|'coordination';
 type Mode='home'|'payments'|'results'|'account';
@@ -18,12 +19,13 @@ async function access(scope:Scope,manager=false){
  const [room,me]=await Promise.all([api.getRoomDetail(scope.roomId),api.getMe()]);verifyClubAccess(room,me,scope.roomId,scope.memberId,manager);return room;
 }
 type Review<T>={label:string;manager:boolean;submit:(fresh:T)=>Promise<(after:T)=>boolean>};
-function useDesk<T>(read:()=>Promise<T>,scope?:Scope){
+function useDesk<T>(read:()=>Promise<T>,scope?:Scope,refreshOnResume=false){
  const [data,setData]=useState<T|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[note,setNote]=useState(''),[review,setReview]=useState<Review<T>|null>(null);
  const alive=useRef(false),lock=useRef(false);
  async function load(){if(scope)await access(scope);const value=await read();if(scope)await access(scope);return value}
  async function refresh(){if(lock.current)return;lock.current=true;setBusy(true);setError('');setNote('');setReview(null);try{const value=await load();if(alive.current)setData(value)}catch(e){if(alive.current){setData(null);setError(message(e))}}finally{lock.current=false;if(alive.current)setBusy(false)}}
  useEffect(()=>{alive.current=true;void refresh();return()=>{alive.current=false}},[]);
+ useEffect(()=>{if(!refreshOnResume)return;const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh()});const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh()},30000);return()=>{sub.remove();clearInterval(timer)}},[refreshOnResume]);
  function prepare(label:string,manager:boolean,submit:Review<T>['submit']){if(!data||!scope||lock.current||review||manager&&!scope.manager)return;setError('');setNote('');setReview({label,manager,submit})}
  async function confirm(){
   if(!review||!data||!scope||lock.current)return;lock.current=true;setBusy(true);setError('');setNote('');
@@ -44,22 +46,16 @@ function MyClubs({memberId,openClub,openPayments,disabled}:{memberId:string;open
  const {s}=useThemeStyles(styles);
  const d=useDesk(async()=>{
   const session=await api.getSession();if(!session)throw Error('Restore your signed-in account.');
-  const [me,all]=await Promise.all([api.getMe(),api.getRooms()]);if(me.id!==memberId||await api.getSession()!==session)throw Error('The current account changed.');
-  const rooms=activeClubs(all);if(rooms.length>40)throw Error('Use the club selector for more than 40 clubs.');
-  const result:Summary[]=[];
-  for(let i=0;i<rooms.length;i+=3)result.push(...await Promise.all(rooms.slice(i,i+3).map(async room=>{
-   try{const scope={roomId:room.id,memberId,manager:false};await access(scope);const games=checkedGames(await api.getGames(room.id),room.id);let balance:PersonalClubBalance|null=null;
-    try{const [history,ledger,leaders]=await Promise.all([api.getNativeHistory(room.id),api.getRoomLedger(room.id),api.getLeaders(room.id)]);balance=personalLedger(room.id,memberId,history,games,ledger,leaders)}catch{}
-    await access(scope);return {room,games:games.filter(g=>['scheduled','lobby','active'].includes(g.status)).sort((a,b)=>a.scheduled_at-b.scheduled_at),balance};
-   }catch{return {room,games:null,balance:null}}
-  })));
-  const [after,latest]=await Promise.all([api.getMe(),api.getRooms()]),key=(v:api.Room[])=>activeClubs(v).map(r=>[r.id,r.name,r.role,r.status]).sort();
-  if(after.id!==memberId||await api.getSession()!==session||!equal(key(rooms),key(latest)))throw Error('Account or membership changed. Refresh your saved clubs.');
-  return result;
- });
+  const membership=async()=>{const [after,latest]=await Promise.all([api.getMe(),api.getRooms()]);if(after.id!==memberId||await api.getSession()!==session)throw Error('The current account changed.');return activeClubs(latest)};
+  return readApprovedClubSummaries<api.Room,Summary>(membership,async room=>{
+   const scope={roomId:room.id,memberId,manager:false};await access(scope);const games=checkedGames(await api.getGames(room.id),room.id);let balance:PersonalClubBalance|null=null;
+   try{const [history,ledger,leaders]=await Promise.all([api.getNativeHistory(room.id),api.getRoomLedger(room.id),api.getLeaders(room.id)]);balance=personalLedger(room.id,memberId,history,games,ledger,leaders)}catch{}
+   await access(scope);return {room,games:games.filter(g=>['scheduled','lobby','active'].includes(g.status)).sort((a,b)=>a.scheduled_at-b.scheduled_at),balance};
+  },room=>({room,games:null,balance:null}));
+ },undefined,true);
  const rows=d.busy||disabled?null:d.data,total=rows?consolidatedPersonalClubBalance(rows.map(r=>r.balance)):null;
- const describe=(b:PersonalClubBalance)=>'To pay '+currency(b.payable)+' · To receive '+currency(b.receivable)+' · Awaiting receipt '+currency(b.awaiting);
- return <><Copy>Your own saved payment records only. Amounts awaiting receipt are shown separately. No cross-club netting or funds movement.</Copy><Status d={d}/>{rows&&<><Text style={s.title}>{rows.length} approved clubs</Text>{rows.length===0?<Copy>No verified active club memberships.</Copy>:total?<Copy>{describe(total)}</Copy>:<Text style={s.error}>Some payment evidence is unavailable. Combined totals withheld.</Text>}{rows.map(r=><View key={r.room.id} style={s.record}><Text style={s.title}>{r.room.name}</Text><Copy>{r.games===null?'Schedule unavailable':r.games.length?r.games.length+' current sessions · '+savedDate(r.games[0].scheduled_at):'No current sessions'}</Copy><Copy>{r.balance?describe(r.balance):'Recorded balances unavailable'}</Copy><Action label={'Open club '+r.room.name} secondary disabled={d.busy||disabled} onPress={()=>openClub(r.room.id)}/><Action label={'Open my payments for '+r.room.name} secondary disabled={d.busy||disabled} onPress={()=>openPayments(r.room.id)}/></View>)}</>}</>
+ const describe=(b:PersonalClubBalance)=>'To pay '+currency(b.payable)+' · To receive '+currency(b.receivable)+' · Awaiting confirmation '+currency(b.awaiting)+' · Reported not received '+currency(b.disputed)+' (included in due amounts)';
+ return <><Copy>Your own saved payment records only. Amounts awaiting receipt are shown separately. No cross-club netting or funds movement.</Copy><Status d={d}/>{rows&&<><Text style={s.title}>{rows.length} approved clubs</Text>{rows.length===0?<Copy>No verified active club memberships.</Copy>:total?<Copy>{describe(total)}</Copy>:<Text style={s.error}>Some payment evidence is unavailable. Combined totals withheld.</Text>}{rows.map(r=><View key={r.room.id} style={s.record}><Text style={s.title}>{r.room.name}</Text><Copy>{r.games===null?'Schedule unavailable':r.games.length?r.games.length+' current sessions · '+savedDate(r.games[0].scheduled_at):'No current sessions'}</Copy><Copy>{r.balance?describe(r.balance):'Recorded balances unavailable'}</Copy>{r.balance&&<Copy>Reported sent, awaiting receipt: {currency(r.balance.confirmationPay)} · Incoming, awaiting your confirmation: {currency(r.balance.confirmationReceive)}</Copy>}<Action label={'Open club '+r.room.name} secondary disabled={d.busy||disabled} onPress={()=>openClub(r.room.id)}/><Action label={'Open my payments for '+r.room.name} secondary disabled={d.busy||disabled} onPress={()=>openPayments(r.room.id)}/></View>)}</>}</>
 }
 function Expenses({scope}:{scope:Scope}){
  const {s}=useThemeStyles(styles),d=useDesk(()=>api.getNativeExpenses(scope.roomId).then(v=>checkedExpenses(v,scope.roomId)),scope);
