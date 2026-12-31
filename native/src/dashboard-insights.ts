@@ -1,6 +1,6 @@
 // D08-D15: read-only dashboard projections. No change to gameplay or
 // recorded balances. All personal results are verified against saved identities.
-import {homePaymentActionCounts,homeTaskList,verifyHomeAttendance,type HomeAttendance,type HomeIdentity,type HomeRole} from './home-attention-contract';
+import {homePaymentActionCounts,homeTaskList,verifyHomeAttendance,homeInboxCounts,type HomePaymentActionCounts,type HomeAttendance,type HomeIdentity,type HomeRole} from './home-attention-contract';
 import {homePaymentAmounts,type HomePaymentAmounts} from './payment-state';
 import {readApprovedClubSummaries} from './cross-club-balances';
 export type DashboardClub={id:string;name:string;role?:string;status?:string};
@@ -14,7 +14,7 @@ export type DashboardMember={id:string;role:string;joined_at?:number|null};
 export type PersonalPerformance={net:number;count:number;latest:{gameId:string;net:number;scheduled_at:number}|null;period:'All time'};
 export type Activity={id:string;roomId:string;kind:'game'|'payment'|'membership';title:string;detail:string;at:number;gameId?:string;transferId?:string};
 export type ClubHomeRow={club:DashboardClub;next:DashboardGame|null|undefined;balances:HomePaymentAmounts|null;tasks:number|null};
-export type DashboardIO={person:()=>Promise<{id:string}>;rooms:()=>Promise<DashboardClub[]>;games:(roomId:string)=>Promise<DashboardGame[]>;history:(roomId:string)=>Promise<DashboardGame[]>;leaders:(roomId:string)=>Promise<DashboardLeader[]>;detail:(id:string)=>Promise<DashboardDetail>;ledger:(roomId:string)=>Promise<DashboardLedger>;members:(roomId:string)=>Promise<{id:string;members:DashboardMember[]}>;attendance:(roomId:string)=>Promise<unknown>;approvals:(roomId:string,memberId:string)=>Promise<number>};
+export type DashboardIO={person:()=>Promise<{id:string}>;rooms:()=>Promise<DashboardClub[]>;games:(roomId:string)=>Promise<DashboardGame[]>;history:(roomId:string)=>Promise<DashboardGame[]>;leaders:(roomId:string)=>Promise<DashboardLeader[]>;detail:(id:string)=>Promise<DashboardDetail>;ledger:(roomId:string)=>Promise<DashboardLedger>;members:(roomId:string)=>Promise<{id:string;members:DashboardMember[]}>;attendance:(roomId:string)=>Promise<unknown>;approvals:(roomId:string,memberId:string)=>Promise<number>;inbox:()=>Promise<unknown>};
 export type DashboardInsights={performance:PersonalPerformance|null;activity:Activity[]|null;activityPartial:boolean;clubs:ClubHomeRow[]|null};
 const id=(x:unknown):x is string=>typeof x==='string'&&x.trim().length>0&&x.length<=256;
 const integer=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x);
@@ -80,7 +80,7 @@ export function personalBalance(ledger:DashboardLedger,roomId:string,memberId:st
  const expected=sameHistory(games,history,roomId),list=dashboardGames(ledger.games,roomId);
  if(list.length!==expected.length||list.some(g=>g.status!=='settled'||!expected.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at))||!Array.isArray(ledger.transfers))throw Error('Saved payment history unavailable.');
  const seen=new Set<string>();for(const t of ledger.transfers){
-  if(!t||!id(t.id)||seen.has(t.id)||!list.some(g=>g.id===t.game_id)||!id(t.from)||!id(t.to)||t.from===t.to||!natural(t.amount)||!t.amount||!['owed','not_received','payer_claimed','paid','legacy'].includes(t.status||''))throw Error('Saved transfer unavailable.');
+  if(!t||!id(t.id)||seen.has(t.id)||!list.some(g=>g.id===t.game_id&&!g.historical_import&&g.payment_history!=='unverified')||!id(t.from)||!id(t.to)||t.from===t.to||!natural(t.amount)||!t.amount||!['owed','not_received','payer_claimed','paid','legacy'].includes(t.status||''))throw Error('Saved transfer unavailable.');
   seen.add(t.id);
  }
  if(list.some(g=>g.historical_import||g.payment_history==='unverified')||expected.some(g=>g.historical_import||g.payment_history==='unverified'))return null;
@@ -140,14 +140,17 @@ export async function readDashboardClubs(io:DashboardIO,scope:HomeIdentity,curre
  await verifyDashboardScope(io,scope);
  let clubs:ClubHomeRow[]|null=null;
  try{
+  const rawInbox=await io.inbox().catch(()=>null),inbox=homeInboxCounts(rawInbox,scope.memberId,now);
+  const inboxRows=inbox?(rawInbox as {items:{event_id:string}[]}).items:null;
   const membership=async()=>{const [p,rs]=await Promise.all([io.person(),io.rooms()]);if(p.id!==scope.memberId)throw Error('Account changed');return approvedClubs(rs)};
   clubs=await readApprovedClubSummaries<DashboardClub,ClubHomeRow>(membership,async club=>{
    const s:HomeIdentity={roomId:club.id,memberId:scope.memberId,role:club.role as HomeRole};
    const [gs,hs,ls,attendance,approval]=await Promise.all([io.games(club.id),io.history(club.id).catch(()=>null),io.ledger(club.id).catch(()=>null),io.attendance(club.id).then(a=>verifyHomeAttendance(a,s)).catch(()=>null),s.role==='host'?io.approvals(club.id,scope.memberId).catch(()=>null):Promise.resolve(null)]);
    const next=dashboardGames(gs,club.id).filter(g=>['scheduled','lobby'].includes(g.status)&&g.scheduled_at>=now-86400).sort((a,b)=>a.scheduled_at-b.scheduled_at||a.id.localeCompare(b.id))[0]??null;
-   let balances:HomePaymentAmounts|null=null,payments=null;
+   let balances:HomePaymentAmounts|null=null,payments:HomePaymentActionCounts|null=null;
    if(hs&&ls){try{balances=personalBalance(ls,club.id,scope.memberId,gs,hs);payments=balances?homePaymentActionCounts(ls.transfers,scope.memberId):null}catch{}}
-   const tasks=homeTaskList(s.role,attendance,payments,approval,{received:0,pending:0},now);
+   const clubInbox=inboxRows?homeInboxCounts({viewer_id:scope.memberId,complete:true,items:inboxRows.filter(i=>i.event_id===club.id)},scope.memberId,now):null;
+   const tasks=homeTaskList(s.role,attendance,payments,approval,clubInbox,now);
    return {club,next,balances,tasks:tasks.complete?tasks.tasks.length:null};
   },club=>({club,next:undefined,balances:null,tasks:null}),current);
  }catch{}
@@ -161,5 +164,6 @@ export async function activityDestination(io:DashboardIO,scope:HomeIdentity,even
  if(event.kind==='membership')return {kind:'membership'};
  if(event.kind==='payment')return {kind:'payments'};
  const games=dashboardGames(await io.games(scope.roomId),scope.roomId);
+ await verifyDashboardScope(io,scope);
  return event.gameId&&games.some(g=>g.id===event.gameId&&g.status!=='cancelled')?{kind:'game',gameId:event.gameId}:{kind:'games'};
 }
