@@ -84,7 +84,7 @@ jobs:
           fi
           npm ci --no-audit --no-fund
           failed=0
-          if [[ '${{ matrix.component }}' == frontend-clean ]]; then npm test || failed=1; else node --experimental-strip-types --test tests/club-refresh.test.mjs tests/cross-club-balances.test.mjs tests/payment-age.test.mjs tests/payment-reminder-contract.test.mjs tests/home-payment-amounts.test.mjs tests/home-attention-contract.test.mjs || failed=1; fi
+          if [[ '${{ matrix.component }}' == frontend-clean ]]; then npm test || failed=1; else node --experimental-strip-types --test tests/club-refresh.test.mjs tests/cross-club-balances.test.mjs tests/payment-age.test.mjs tests/payment-reminder-contract.test.mjs tests/home-payment-amounts.test.mjs tests/home-attention-contract.test.mjs tests/dashboard-insights.test.mjs || failed=1; fi
           npm run typecheck || failed=1
           npm run build || failed=1
           exit "$failed"

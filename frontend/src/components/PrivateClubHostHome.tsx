@@ -22,7 +22,7 @@ export default function PrivateClubHostHome(p:Props){
  return <V5HomeSurface sharedLayout={p.sharedLayout} roomName={p.room.name} role={p.room.role==='cohost'?'Co-host':'Host'} game={game} live={live} loading={p.refreshing} error={p.refreshError}
   headingAction={p.canManageGames?{label:'Schedule game',icon:'plus',run:p.onSchedule}:{label:'View games',icon:'arrow',run:p.onRoom}}
   primaryAction={{label:live?'Open live table':done?'View game results':game?p.sharedLayout==='live'?'RSVPs & seats':'View game details':p.canManageGames?'Schedule game':'View calendar',icon:live?'arrow':'calendar',run:game?p.sharedLayout==='live'&&!live&&!done?p.onRsvp:p.onGame:p.canManageGames?p.onSchedule:p.onCalendar,disabled:!game&&p.refreshing}}
-  secondaryAction={game&&!done?{label:live?'Game details':'RSVPs & seats',icon:'cards',run:live?()=>p.onOpenRecord?p.onOpenRecord(game.id):p.onRsvp():p.onRsvp}:undefined}
+  secondaryAction={game&&!done?{label:live||p.sharedLayout==='live'?'Game details':'RSVPs & seats',icon:'cards',run:live||p.sharedLayout==='live'?()=>p.onOpenRecord?p.onOpenRecord(game.id):p.onRsvp():p.onRsvp}:undefined}
   heroTitle={game?p.room.name:p.refreshing?'Checking your schedule…':p.refreshError?'Schedule unavailable':'No game scheduled'}
   heroMeta={game?date(game.scheduled_at,{weekday:'long',day:'numeric',month:'short'}):undefined}
   heroSubtitle={game?(game.location?.trim()||p.room.name)+' · Scheduled '+time(game.scheduled_at):'Schedule a game to invite your players.'}

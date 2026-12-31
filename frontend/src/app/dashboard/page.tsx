@@ -592,7 +592,9 @@ function DashboardInner() {
             window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Select a host plan.'}}));}}}
           onSignOut={()=>{clearToken();void api.auth.logout().finally(()=>router.push('/'));}}
           onRoomSelect={roomId=>{
+            if(!activeRooms.some(r=>r.id===roomId))return;
             setPreferredRoomId(roomId);
+            router.push('/dashboard?room='+encodeURIComponent(roomId));
             try{localStorage.setItem('pkr_preferred_room',roomId);}catch{}
             window.dispatchEvent(new CustomEvent('pkr:room-changed',{detail:roomId}));
           }}
