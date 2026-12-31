@@ -12,6 +12,7 @@ import {samePaymentRecord} from '@/lib/payment-overview';
 import {paymentStateLabel} from '@/lib/payment-state';
 import {validCorrectionReason} from '@/lib/payment-history-contract';
 import {paymentReview} from '@/lib/payment-review';
+import {paymentAgeLabel} from '@/lib/payment-age';
 import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import PlayerRoomDashboard from '@/components/PlayerRoomDashboard';
 import {PokerClubStage} from '@/components/PokerClubStage';
@@ -406,6 +407,7 @@ export default function InsightsPage(){
            :<span className={'pkr-vnext-status '+(item.transfer.status==='paid'?'paid':'pending')}>
              {item.transfer.status==='paid'?'Paid':item.transfer.status==='not_received'?'Not received':item.transfer.status==='payer_claimed'?'Sent · awaiting receipt':item.transfer.status==='legacy'?'Needs review':'Pending'}
            </span>}
+          {paymentAgeLabel(item.game,item.transfer)&&<small style={{display:'block'}} data-testid="payment-age">{paymentAgeLabel(item.game,item.transfer)}</small>}
          </td>
         <td className="pkr-payment-row-actions"><button type="button" onClick={()=>router.push(item.game.results_token?'/games/results/'+encodeURIComponent(item.game.results_token):'/games/'+item.game.id)}>View results →</button>
          {item.transfer.id&&myUserId&&(canManagePayments||item.transfer.from===myUserId||item.transfer.to===myUserId)&&<PaymentHistoryPanel key={selected+':'+myUserId+':'+item.game.id+':'+item.transfer.id+':'+item.transfer.status} roomId={selected} memberId={myUserId} gameId={item.game.id} transferId={item.transfer.id}/>}

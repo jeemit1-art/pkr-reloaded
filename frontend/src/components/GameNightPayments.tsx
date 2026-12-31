@@ -8,6 +8,7 @@ import {api,fmt,type Event} from '@/lib/api';
 import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/lib/payment-state';
 import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import {validCorrectionReason} from '@/lib/payment-history-contract';
+import {paymentAgeLabel} from '@/lib/payment-age';
 import {paymentReview} from '@/lib/payment-review';
 import {paymentFilterOptions} from '@/lib/payment-filters';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
@@ -293,7 +294,7 @@ export default function GameNightPayments(){
       return <article className="hub-record" key={key} data-payment-record={key}>
        <div className="hub-record-main">
         {section==='reconciliation'&&eligible(row)&&<input type="checkbox" aria-label={'Select '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} checked={selection.includes(key)} disabled={busy} onChange={e=>setSelection(prev=>e.target.checked?[...prev,key]:prev.filter(k=>k!==key))}/>}
-        <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span><small>{t.from_name} → {t.to_name}</small>{isDisputedPayment(status)&&<small>Review actual receipt with the other player before updating.</small>}{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
+        <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span><small>{t.from_name} → {t.to_name}</small>{paymentAgeLabel(row.game,t)&&<small data-testid="payment-age">{paymentAgeLabel(row.game,t)}</small>}{isDisputedPayment(status)&&<small>Review actual receipt with the other player before updating.</small>}{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
         <strong className="hub-record-amount">{fmt(t.amount)}</strong>
         <button type="button" disabled={busy} className="hub-detail" onClick={()=>openGame(row)}>View game →</button>
        </div>

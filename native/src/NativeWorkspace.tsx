@@ -13,6 +13,7 @@ import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettleme
 import {verifyPaymentHistory,mergePaymentHistoryPages,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 import {paymentStateLabel} from './payment-state';
 import {paymentReview} from './payment-review';
+import {paymentAgeLabel} from './payment-age';
 import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
 import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 import type {Room,RoomMember} from './api';
@@ -422,6 +423,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
    <View style={s.v5List}>{visible.slice(0,limit).map(row=><View style={s.transfer} key={rowKey(row)}>
     <View style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{row.direction==='pay'?'To ':'From '}{row.counterparty}</Text><Small>{savedDate(row.game.scheduled_at)}</Small></View><Text style={[s.amount,{color:row.direction==='pay'?palette.negative:palette.positive}]}>{currency(row.transfer.amount)}</Text></View>
     <Small>{row.transfer.from_name} → {row.transfer.to_name}</Small><Text style={s.status}>{paymentStatus(row.transfer.status)}</Text>{row.transfer.status==='not_received'&&<Small>Review actual receipt with the other player before updating.</Small>}
+    {paymentAgeLabel(row.game,row.transfer)&&<Small>{paymentAgeLabel(row.game,row.transfer)}</Small>}
     {row.transfer.status==='paid'&&typeof row.transfer.paid_at==='number'&&row.transfer.paid_at>0&&<Small>Recorded {savedDate(row.transfer.paid_at)}</Small>}
     {row.transfer.status==='legacy'&&<Small>Historical evidence requires host review.</Small>}
     {isOpen(row.transfer.status)&&controls[row.game.id]!=='enabled'&&<Small>{controls[row.game.id]==='not_started'?'The host has not started confirmations.':controls[row.game.id]==='unavailable'?'Confirmation controls unavailable. Refresh or review the game.':'Checking payment confirmation controls…'}</Small>}
@@ -599,7 +601,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
    </View>}
    <View style={s.v5List}>{page.map(row=>{const {transfer:t,game:g}=row,own=t.from===memberId||t.to===memberId,key=rowKey(row),editable=eligibleCorrection(row);
     return <View key={key} style={s.managerTransfer}>
-     <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={'Review '+t.from_name+' to '+t.to_name+', '+currency(t.amount)+', '+paymentStatus(t.status)} onPress={()=>onReviewGame(g.id)} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{t.from_name} → {t.to_name}</Text><Small>{savedDate(g.scheduled_at)} · {paymentStatus(t.status)}</Small>{t.status==='paid'&&typeof t.paid_at==='number'&&t.paid_at>0&&<Small>Recorded {savedDate(t.paid_at)}</Small>}</View><Text style={s.amount}>{currency(t.amount)}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>
+     <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={'Review '+t.from_name+' to '+t.to_name+', '+currency(t.amount)+', '+paymentStatus(t.status)} onPress={()=>onReviewGame(g.id)} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{t.from_name} → {t.to_name}</Text><Small>{savedDate(g.scheduled_at)} · {paymentStatus(t.status)}</Small>{paymentAgeLabel(g,t)&&<Small>{paymentAgeLabel(g,t)}</Small>}{t.status==='paid'&&typeof t.paid_at==='number'&&t.paid_at>0&&<Small>Recorded {savedDate(t.paid_at)}</Small>}</View><Text style={s.amount}>{currency(t.amount)}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>
      <NativePaymentHistoryPanel key={reviewScope+':'+key+':'+t.status} roomId={roomId} memberId={memberId} gameId={g.id} transferId={t.id}/>
      {section==='reconciliation'&&editable&&<View style={s.paymentFilters}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:selection.includes(key),disabled:busy}} disabled={busy} onPress={()=>setSelection(prev=>prev.includes(key)?prev.filter(id=>id!==key):[...prev,key])} style={[s.v5Segment,selection.includes(key)&&s.v5SegmentSelected]}><Text style={s.v5TabText}>{selection.includes(key)?'Selected':'Select record'}</Text></Pressable>

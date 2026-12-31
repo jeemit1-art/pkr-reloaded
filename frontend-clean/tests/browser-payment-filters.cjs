@@ -7,8 +7,8 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
  const browser=await engine.launch({headless:true});try{
  for(const role of ['host','cohost','member'])for(const width of [320,390,768,1440]){
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
-  const now=Math.floor(Date.now()/1000),room={id:'fixture-room',name:'Fixture Poker Club',role,member_count:3,status:'active'},game={id:'fixture-game',event_id:room.id,scheduled_at:now+86400,location:'Fixture session',seats:9,status:'scheduled',player_count:1},saved={...game,id:'settled-game',scheduled_at:now-86400,location:'Saved fixture session',status:'settled',results_token:'fixture-results'},historic={...saved,id:'historical-game',historical_import:true,payment_history:'unverified'};
-  const transfers=[{id:'due',game_id:saved.id,from:'fixture-user',from_name:'Fixture Host',to:'player-b',to_name:'Player B',amount:12500,status:'owed'},{id:'pending',game_id:saved.id,from:'player-b',from_name:'Player B',to:'fixture-user',to_name:'Fixture Host',amount:7500,status:'payer_claimed'},{id:'paid',game_id:saved.id,from:'fixture-user',from_name:'Fixture Host',to:'player-c',to_name:'Player C',amount:6000,status:'paid',paid_at:now-80000},{id:'other',game_id:saved.id,from:'player-c',from_name:'Player C',to:'player-b',to_name:'Player B',amount:9000,status:'not_received'}];
+  const now=Math.floor(Date.parse('2026-12-31T15:00:00Z')/1000),room={id:'fixture-room',name:'Fixture Poker Club',role,member_count:3,status:'active'},game={id:'fixture-game',event_id:room.id,scheduled_at:now+86400,location:'Fixture session',seats:9,status:'scheduled',player_count:1},saved={...game,id:'settled-game',scheduled_at:now-86400,location:'Saved fixture session',status:'settled',results_token:'fixture-results'},historic={...saved,id:'historical-game',historical_import:true,payment_history:'unverified'};
+  const transfers=[{id:'due',game_id:saved.id,from:'fixture-user',from_name:'Fixture Host',to:'player-b',to_name:'Player B',amount:12500,status:'owed',created_at:now-600},{id:'pending',game_id:saved.id,from:'player-b',from_name:'Player B',to:'fixture-user',to_name:'Fixture Host',amount:7500,status:'payer_claimed',created_at:Math.floor(Date.parse('2026-11-30T15:00:00Z')/1000)},{id:'paid',game_id:saved.id,from:'fixture-user',from_name:'Fixture Host',to:'player-c',to_name:'Player C',amount:6000,status:'paid',paid_at:now-80000,created_at:now-86400},{id:'other',game_id:saved.id,from:'player-c',from_name:'Player C',to:'player-b',to_name:'Player B',amount:9000,status:'not_received'}];
   let partial=false;const calls=[];await context.addInitScript(()=>localStorage.setItem('pkr_token','isolated-test-only'));
   await context.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin==='http://127.0.0.1:3000')return r.continue();if(u.origin!=='http://127.0.0.1:8787')return r.abort();if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{'access-control-allow-origin':'http://127.0.0.1:3000','access-control-allow-credentials':'true','access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization,content-type'}});
    calls.push(r.request().method());assert.equal(r.request().method(),'GET');
@@ -18,6 +18,7 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
   });
 
  const page=await context.newPage();try{
+ await page.clock.setFixedTime(new Date(now*1000));
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:3000',{waitUntil:'domcontentloaded'});
  await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
@@ -32,9 +33,9 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
   assert.equal(await rows.locator('.payment-row').count(),names.length);
  };
  const choices=async expected=>assert.deepEqual(await status.locator('option').allTextContents(),expected);
- await checkRows([due]);await choices(['All','Outstanding','Reported not received']);assert.equal(await status.inputValue(),'All');
+ await checkRows([due]);assert.equal(await rows.getByTestId('payment-age').innerText(),'Recorded today · due date not recorded');await choices(['All','Outstanding','Reported not received']);assert.equal(await status.inputValue(),'All');
  await status.selectOption('Outstanding');await direction.selectOption('To pay');await search.fill('Player B');await checkRows([due]);
- await tab('History').click();await checkRows([paid]);assert.equal(await direction.inputValue(),'All');assert.equal(await search.inputValue(),'');assert.equal(await status.inputValue(),'All');
+ await tab('History').click();await checkRows([paid]);assert.equal(await rows.getByTestId('payment-age').count(),0);assert.equal(await direction.inputValue(),'All');assert.equal(await search.inputValue(),'');assert.equal(await status.inputValue(),'All');
  await choices(['All','Recorded paid','Historical / unverified']);
  await status.selectOption('Recorded paid');await checkRows([paid]);assert.match(await rows.innerText(),/\$60/);
  await search.fill('does not exist');await page.getByText('No matching payments.',{exact:true}).waitFor();
@@ -43,15 +44,16 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
  await search.fill('Player C');await direction.selectOption('To pay');await tab('Outstanding').click();await checkRows([due]);assert.equal(await search.inputValue(),'');assert.equal(await status.inputValue(),'All');assert.equal(await direction.inputValue(),'All');
  await direction.selectOption('To receive');await page.getByText('No matching payments.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Advanced filters',exact:true}).click();await page.getByRole('button',{name:'Clear filters',exact:true}).click();await checkRows([due]);assert.equal(await direction.inputValue(),'All');
- await tab('Confirmations').click();await checkRows([pending]);await choices(['Awaiting confirmation']);assert.equal(await status.inputValue(),'Awaiting confirmation');
+ await tab('Confirmations').click();await checkRows([pending]);assert.equal(await rows.getByTestId('payment-age').innerText(),'31 days since recording · due date not recorded');await page.screenshot({path:out+'/PAY12-'+engine.name()+'-'+role+'-'+width+'-prior-month.png'});await choices(['Awaiting confirmation']);assert.equal(await status.inputValue(),'Awaiting confirmation');
  await tab('Outstanding').click();await checkRows([due]);assert.equal(await status.inputValue(),'All');
  await page.screenshot({path:out+'/'+engine.name()+'-'+role+'-'+width+'-outstanding.png'});
  if(role!=='member'){
   await page.getByRole('button',{name:'Club payments',exact:true}).click();await checkRows([due,foreign]);
-  await status.selectOption('Reported not received');await checkRows([foreign]);await tab('History').click();await checkRows([paid]);assert.equal(await status.inputValue(),'All');await status.selectOption('Recorded paid');await checkRows([paid]);
+  await status.selectOption('Reported not received');await checkRows([foreign]);assert.equal(await rows.getByTestId('payment-age').innerText(),'Recording date unavailable · due date not recorded');await page.screenshot({path:out+'/PAY12-'+engine.name()+'-'+role+'-'+width+'-unknown.png'});await tab('History').click();await checkRows([paid]);assert.equal(await status.inputValue(),'All');await status.selectOption('Recorded paid');await checkRows([paid]);
   await page.getByRole('button',{name:'My payments',exact:true}).click();await checkRows([due]);assert.equal(await status.inputValue(),'All');assert.equal(await tab('Reconciliation').count(),0);
  }else assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
  assert.deepEqual(errors,[]);assert(calls.length>0&&calls.every(c=>c==='GET'));
+ console.log('PASS PAY12 '+engine.name()+' '+role+' '+width+': today, prior-month and paid exclusion'+(role==='member'?'':' plus missing date'));
  console.log('PASS PAY03 paid history, search clear, legal status choices, direction and tab resets; '+engine.name()+' '+role+' '+width);
  }finally{await context.close()}
  }

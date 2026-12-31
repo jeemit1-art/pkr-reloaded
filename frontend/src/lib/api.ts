@@ -556,7 +556,7 @@ export interface LeaderboardEntry {
   identity_review_required?:boolean;
 }
 export interface Transfer { from:string; from_name:string; to:string; to_name:string; amount:number;
-  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; payment_revision?:string|null; }
+  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; created_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; payment_revision?:string|null; }
 export interface SettlementResult { settlement_id:string; game_id:string; results:any[]; transfers:Transfer[]; settled_at:number; results_token:string; cached?:boolean; }
 export interface RoomLedgerData { games:Game[]; transfers:Array<Transfer & {game_id:string;from_user?:string;to_user?:string}>; }
 export type RoomDashboardLayout='command'|'live';
