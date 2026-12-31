@@ -14,7 +14,7 @@ import {refreshGate,reuseRecords,subscribeClubRefresh} from '@domain/club-refres
 import Payments from './payments';
 import HomePaymentSummary from './home-payment-summary';
 import HomeAttentionPanel from './home-attention';
-import {useHomeClock} from '@domain/use-home-attention';
+import {useHomeClock} from './use-home-attention';
 import {gameCountdown,type HomeRole} from '@domain/home-attention-contract';
 import type {HomePaymentTarget} from '@domain/payment-state';
 import GameHub from './game-hub';

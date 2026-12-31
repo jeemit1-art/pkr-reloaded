@@ -1,5 +1,5 @@
 'use client';
-import {useWebHomeAttention} from '@domain/home-attention-web';
+import {useWebHomeAttention} from './home-attention-web';
 import {homeDate,responseOpen,savedResponseLabel,type HomeIdentity,type HomeTask} from '@domain/home-attention-contract';
 import type {HomePaymentTarget} from '@domain/payment-state';
 import type {Game} from '@domain/api';
