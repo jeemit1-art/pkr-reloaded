@@ -63,8 +63,9 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
   console.log('PASS D01 '+engine.name()+' '+role+' '+width+': zero, disputed, pending, incomplete; Home and personal Payments exact values and filters');
  }
  await nav.getByRole('button',{name:'Payments',exact:true}).click();
+ await page.getByTestId('payments-page-summary').getByRole('heading',{name:'My payment summary',exact:true}).waitFor();
+ assert.equal(await nav.getByRole('button',{name:'Payments',exact:true}).getAttribute('aria-current'),'page');
  await page.getByTestId('home-payment-summary').waitFor({state:'detached'});
- await page.getByRole('heading',{name:'My payment summary',exact:true}).waitFor();
  const rows=page.getByTestId('clean-payment-rows'),tab=name=>page.getByRole('tab',{name,exact:true});
  const status=page.getByRole('combobox',{name:'Status',exact:true}),direction=page.getByRole('combobox',{name:'Direction',exact:true}),search=page.getByRole('searchbox',{name:'Search payment records'});
  const due='Fixture Host → Player B',paid='Fixture Host → Player C',pending='Player B → Fixture Host',foreign='Player C → Player B';
