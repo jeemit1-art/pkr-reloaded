@@ -13,6 +13,7 @@ import PkrGlyph from '@/components/PkrGlyph';
 import {CasinoStageArt} from '@/components/PokerClubStage';
 import {loadRoomTransfers,outstandingRoomTransfers,totalTransferCents,type RoomTransferLoad} from '@/lib/room-payment-schedule';
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
+import {subscribeClubRefresh} from '@/lib/club-refresh';
 import './RoomDashboardDual.css';
 import './RoomDashboardRefit.css';
 import './DashboardDiscoverability.css';
@@ -88,6 +89,7 @@ export default function RoomDashboardDual({
   const homeView=homeMode??savedHomeView;
   const [hostActionRequest,setHostActionRequest]=useState(0);
   const [refreshKey,setRefreshKey]=useState(0);
+  useEffect(()=>subscribeClubRefresh(()=>setRefreshKey(v=>v+1),0),[room.id,viewerId]);
   // Focused Home is the default for a new preference. Retain explicit saved full
   // dashboard preferences and both existing direct URLs.
   useEffect(()=>{
@@ -114,33 +116,34 @@ export default function RoomDashboardDual({
 
 
   useEffect(()=>{
-    let mounted=true;
+    let mounted=true,sequence=0;
     setGameDetail(null);setGameError(false);
     if(!featured)return;
     const refresh=async()=>{
-      try{const result=await api.games.get(featured.id);
-        if(mounted){setGameDetail(result);setGameError(false);}}
-      catch{if(mounted){setGameDetail(null);setGameError(true);}}
+      const request=++sequence;
+      try{const result=await api.games.get(featured.id,{cache:'no-store'});if(result.id!==featured.id||result.event_id!==room.id)throw Error('Unverified game');
+        if(mounted&&request===sequence){setGameDetail(result);setGameError(false);}}
+      catch{if(mounted&&request===sequence){setGameDetail(null);setGameError(true);}}
     };
     void refresh();
     const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},30000);
     return()=>{mounted=false;clearInterval(timer)};
-  },[featured?.id,refreshKey]);
+  },[room.id,viewerId,featured?.id,refreshKey]);
 
   useEffect(()=>{
-    let mounted=true;setLedger(null);setLedgerError(false);
-    const refresh=()=>loadRoomTransfers(room.id).then(x=>{if(mounted){setLedger(x);setLedgerError(false);}})
-      .catch(()=>{if(mounted){setLedger(null);setLedgerError(true);}});
+    let mounted=true,sequence=0;setLedger(null);setLedgerError(false);
+    const refresh=()=>{const request=++sequence;return loadRoomTransfers(room.id).then(x=>{if(mounted&&request===sequence){setLedger(x);setLedgerError(false);}})
+      .catch(()=>{if(mounted&&request===sequence){setLedger(null);setLedgerError(true);}})};
     void refresh();
     const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},45000);
     return()=>{mounted=false;clearInterval(timer)};
-  },[room.id,refreshKey]);
+  },[room.id,viewerId,refreshKey]);
 
   useEffect(()=>{
     let mounted=true;setProfiles([]);
     api.events.profiles(room.id).then(r=>{if(mounted)setProfiles(r.profiles);}).catch(()=>{});
     return()=>{mounted=false};
-  },[room.id]);
+  },[room.id,viewerId,refreshKey]);
 
   const openRoom=()=>router.push('/events/'+encodeURIComponent(room.id));
   const openGame=()=>featured&&router.push('/games/'+encodeURIComponent(featured.id));

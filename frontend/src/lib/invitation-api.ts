@@ -1,5 +1,6 @@
 import type {InvitationHistory} from './invitation-lifecycle';
 import {restoredIdentity} from './invitation-identity';
+import {notifyClubMutation} from './club-refresh';
 export type InviteScope='club'|'game'|'both';
 export type InviteAudience='account'|'email'|'phone'|'group';
 export type InvitationItem={id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;role:'member'|'cohost';audience:InviteAudience;recipient?:string;recipient_id?:string|null;masked_phone?:string;recipient_email?:string;scheduled_at:number|null;expires_at:number;state:string;accepted:number;max_uses:number;share_count:number;created_at:number;checked_at?:number;remaining_seconds?:number;replace_allowed?:boolean};
@@ -31,7 +32,7 @@ async function call<T>(path:string,method='GET',body?:unknown,auth=true,retry=tr
  const data=await response.json().catch(()=>null);
  if(response.status===401&&auth&&retry&&hasApprovedDeviceCredential()&&await renewApprovedDevice())return call<T>(path,method,body,auth,false);
  if(!response.ok)throw new InvitationError(data?.error||'PKR could not confirm this request. Check your connection and retry.',response.status,data?.code);
- return data as T;
+ notifyClubMutation(path,method);return data as T;
 }
 export const inviteApi={
  phoneRequest:(token:string,device_claim:string,display_name:string)=>call<PhoneClaimResult>(PREFIX+'/phone/'+encodeURIComponent(token)+'/request','POST',{device_claim,display_name,confirm:'USE_ORIGINAL_OR_APPROVED_NEW_ACCOUNT'},false),

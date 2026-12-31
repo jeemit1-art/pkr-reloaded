@@ -5,6 +5,7 @@ import {useRouter} from 'next/navigation';
 import {api,fmt,fmtDate,fmtSign,type Event,type Game,type GameDetail,type LeaderboardEntry} from '@/lib/api';
 import {isCurrentGame,isLiveGame} from '@/lib/game-status';
 import {loadRoomTransfers,outstandingRoomTransfers,type RoomTransferLoad} from '@/lib/room-payment-schedule';
+import {subscribeClubRefresh} from '@/lib/club-refresh';
 import {isDuePayment,paymentBucket,paymentStateLabel} from '@/lib/payment-state';
 import PlayerGameNightAccess from './PlayerGameNightAccess';
 import PrivateClubPlayerHome from './PrivateClubPlayerHome';
@@ -60,6 +61,7 @@ export default function PlayerRoomDashboard({
   const [gameSnapshot,setGameSnapshot]=useState<GameSnapshot|null>(null);
   const [paymentRefresh,setPaymentRefresh]=useState(0);
   const [gameRefresh,setGameRefresh]=useState(0);
+  useEffect(()=>subscribeClubRefresh(()=>{setPaymentRefresh(n=>n+1);setGameRefresh(n=>n+1)}),[room.id,memberId]);
   const [shareNotice,setShareNotice]=useState('');
   const [clubToolsOpen,setClubToolsOpen]=useState(false);
   const ledgerKey=room.id+':'+(memberId||'');

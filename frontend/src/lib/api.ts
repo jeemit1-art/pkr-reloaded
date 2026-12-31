@@ -8,6 +8,7 @@ import type {PaymentHistoryPage} from './payment-history-contract';
 import type {PaymentReview} from './payment-review';
 import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
 import {reviewApproval as executeApprovalReview} from './approval-decision';
+import {notifyClubMutation} from './club-refresh';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -28,15 +29,13 @@ export function saveToken(token: string) {
 export function hasAuthSession():boolean {
   try{return Boolean(getToken());}catch{return false;}
 }
-export function subscribeAuthSession(onChange:()=>void):()=>void {
+export function subscribeAuthSession(onChange:()=>void,includeResume=true):()=>void {
   if(typeof window==='undefined')return ()=>{};
   const storage=(event:StorageEvent)=>{if(event.key==='pkr_token'||event.key===null)onChange();};
   const resume=()=>{if(document.visibilityState==='visible')onChange();};
   window.addEventListener(SESSION_CHANGED,onChange);
   window.addEventListener('storage',storage);
-  window.addEventListener('pageshow',onChange);
-  window.addEventListener('focus',resume);
-  document.addEventListener('visibilitychange',resume);
+  if(includeResume){window.addEventListener('pageshow',onChange);window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);}
   return()=>{
     window.removeEventListener(SESSION_CHANGED,onChange);
     window.removeEventListener('storage',storage);
@@ -189,6 +188,7 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
       detail:{kind,gameId,at:Date.now()}
     }));
   }
+  notifyClubMutation(path,opts?.method||'GET');
   return result;
 }
 
@@ -199,7 +199,7 @@ async function pub<T>(path: string, opts?: RequestInit): Promise<T> {
     headers:{'Content-Type':'application/json',...opts?.headers},
   });
   if (!res.ok) { const e = await res.json().catch(()=>({error:'Request failed'})); throw new Error(e.error||`HTTP ${res.status}`); }
-  return res.json();
+  const data=await res.json();notifyClubMutation(path,opts?.method||'GET');return data;
 }
 
 export interface PrivateGroupContact {id:string;display_name:string;phone:string;user_id?:string|null;status:'joined'|'invited'|'awaiting_host_approval'|'approved_awaiting_member'|'removed'|'expired';returning?:boolean;created_at?:number}

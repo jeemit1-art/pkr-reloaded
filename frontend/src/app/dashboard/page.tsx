@@ -23,6 +23,7 @@ import './command-centre.css';
 import {playPkrSound} from '@/lib/sounds';
 import {isPWAInstalled} from '@/lib/push';
 import {isCurrentGame,isUnfinishedGame,isLiveGame} from '@/lib/game-status';
+import {refreshGate,reuseRecords,subscribeClubRefresh} from '@/lib/club-refresh';
 
 function DashboardInner() {
   const router = useRouter();
@@ -49,15 +50,16 @@ function DashboardInner() {
   const [scanStatus, setScanStatus] = useState('');
   const [scanning, setScanning] = useState(false);
   const [manageLoading, setManageLoading] = useState(false);
-  const [featuredGames,setFeaturedGames]=useState<Game[]>([]);
+  const [rawFeaturedGames,setFeaturedGames]=useState<Game[]>([]);
   const [featuredRefresh,setFeaturedRefresh]=useState(0);
   const [featuredRefreshing,setFeaturedRefreshing]=useState(false);
   const [featuredRefreshError,setFeaturedRefreshError]=useState('');
   const loadedFeaturedRoom=useRef('');
+  const [featuredDataScope,setFeaturedDataScope]=useState('');
   const [preferredRoomId,setPreferredRoomId]=useState('');
-  const [featuredHistory,setFeaturedHistory]=useState<Game[]>([]);
-  const [featuredMembers,setFeaturedMembers]=useState<EventMember[]>([]);
-  const [featuredLeaders,setFeaturedLeaders]=useState<import('@/lib/api').LeaderboardEntry[]>([]);
+  const [rawFeaturedHistory,setFeaturedHistory]=useState<Game[]>([]);
+  const [rawFeaturedMembers,setFeaturedMembers]=useState<EventMember[]>([]);
+  const [rawFeaturedLeaders,setFeaturedLeaders]=useState<import('@/lib/api').LeaderboardEntry[]>([]);
   const [search,setSearch]=useState('');
   const [showArchivedRooms,setShowArchivedRooms]=useState(false);
   const [reopeningRoomId,setReopeningRoomId]=useState<string|null>(null);
@@ -146,6 +148,12 @@ function DashboardInner() {
     }
     init();
   },[]);
+
+  const viewerRef=useRef(user?.id||'');viewerRef.current=user?.id||'';
+  useEffect(()=>{if(!user?.id)return;const owner=user.id,gate=refreshGate(()=>viewerRef.current);
+    const refresh=async()=>{const valid=gate.begin(owner);try{const [person,list]=await Promise.all([api.auth.me(),api.events.list()]);if(!valid())return;if(person.id!==owner||!Array.isArray(list))throw Error('Account changed. Reopen your verified account.');setEvents(previous=>reuseRecords(previous,list.sort((a,b)=>(a.status==='ended'?1:-1)-(b.status==='ended'?1:-1))));setAccessError('');setFeaturedRefresh(n=>n+1)}catch(error){if(valid()){setEvents([]);setFeaturedDataScope('');setAccessError(error instanceof Error?error.message:'Club access could not be verified.')}}};
+    const off=subscribeClubRefresh(()=>void refresh());return()=>{gate.dispose();off()};
+  },[user?.id]);
 
   async function startScan() {
     setShowScanner(true);
@@ -373,26 +381,34 @@ function DashboardInner() {
       window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
     }
   },[events,requestedRoomId]);
+  const featuredScope=featuredRoom&&user?JSON.stringify([user.id,featuredRoom.id,featuredRoom.role]):'';
+  const featuredScopeRef=useRef(featuredScope);featuredScopeRef.current=featuredScope;
+  const featuredGames=featuredDataScope===featuredScope?rawFeaturedGames:[];
+  const featuredHistory=featuredDataScope===featuredScope?rawFeaturedHistory:[];
+  const featuredMembers=featuredDataScope===featuredScope?rawFeaturedMembers:[];
+  const featuredLeaders=featuredDataScope===featuredScope?rawFeaturedLeaders:[];
   const totalGames = events.reduce((sum, evt) => sum + (Number(evt.game_count) || 0), 0);
   useEffect(()=>{
     if(!featuredRoom?.id){setFeaturedGames([]);setFeaturedHistory([]);setFeaturedMembers([]);setFeaturedLeaders([]);return;}
-    let active=true;
-    if(loadedFeaturedRoom.current!==featuredRoom.id){
+    const gate=refreshGate(()=>featuredScopeRef.current),valid=gate.begin(featuredScope);
+    if(loadedFeaturedRoom.current!==featuredRoom.id||featuredDataScope!==featuredScope){
       setFeaturedGames([]);setFeaturedHistory([]);setFeaturedMembers([]);setFeaturedLeaders([]);
       loadedFeaturedRoom.current=featuredRoom.id;
     }
     setFeaturedRefreshing(true);setFeaturedRefreshError('');
     Promise.allSettled([api.games.list(featuredRoom.id),api.events.history(featuredRoom.id),api.events.get(featuredRoom.id),api.events.leaderboard(featuredRoom.id)]).then(items=>{
-      if(!active)return;
-      if(items[0].status==='fulfilled')setFeaturedGames(items[0].value);
-      if(items[1].status==='fulfilled')setFeaturedHistory(items[1].value);
-      if(items[2].status==='fulfilled')setFeaturedMembers(items[2].value.members||[]);
-      if(items[3].status==='fulfilled')setFeaturedLeaders(items[3].value);
+      if(!valid())return;
+      const id=featuredRoom.id;
+      if(items[0].status==='fulfilled'&&Array.isArray(items[0].value)&&items[0].value.every(g=>g.event_id===id))setFeaturedGames(previous=>reuseRecords(previous,items[0].value as Game[]));else setFeaturedGames([]);
+      if(items[1].status==='fulfilled'&&Array.isArray(items[1].value)&&items[1].value.every(g=>g.event_id===id))setFeaturedHistory(previous=>reuseRecords(previous,items[1].value as Game[]));else setFeaturedHistory([]);
+      if(items[2].status==='fulfilled'&&items[2].value.id===id)setFeaturedMembers(items[2].value.members||[]);else setFeaturedMembers([]);
+      if(items[3].status==='fulfilled'&&Array.isArray(items[3].value))setFeaturedLeaders(items[3].value);else setFeaturedLeaders([]);
+      setFeaturedDataScope(featuredScope);
       if(items.some(item=>item.status==='rejected'))setFeaturedRefreshError('Some club information is unavailable. Refresh again to check the latest records.');
       setFeaturedRefreshing(false);
     });
-    return()=>{active=false};
-  },[featuredRoom?.id,featuredRefresh]);
+    return()=>gate.dispose();
+  },[featuredScope,featuredRefresh]);
   const upcomingGames=featuredGames.filter(g=>isCurrentGame(g)).sort((a,b)=>a.scheduled_at-b.scheduled_at);
   const unfinishedGames=featuredGames.filter(g=>isUnfinishedGame(g)).sort((a,b)=>b.scheduled_at-a.scheduled_at);
   const nextGame=upcomingGames[0];
@@ -560,9 +576,9 @@ function DashboardInner() {
         )}
         {!focused&&featuredRoom&&user&&!previewPlayer&&loadedFeaturedRoom.current===featuredRoom.id&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
         {featuredRoom&&(featuredRoom.role==='member'||previewPlayer
-          ?<PlayerRoomDashboard key={featuredRoom.id+':player'} focused={focused} room={featuredRoom} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)}
+          ?<PlayerRoomDashboard key={featuredScope+':player'} focused={focused} room={featuredRoom} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)}
             leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]} memberId={user?.id} memberName={user?.name}/>
-          :<RoomDashboardDual key={featuredRoom.id+':host'}
+          :<RoomDashboardDual key={featuredScope+':host'}
           room={featuredRoom} rooms={activeRooms} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} homeMode={homeMode} onHomeModeChange={changeHomeMode}
           pendingApprovals={pendingByRoom[featuredRoom.id]??null} onApprovals={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=requests')}
           history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)} members={loadedFeaturedRoom.current===featuredRoom.id?featuredMembers:[]} leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]}

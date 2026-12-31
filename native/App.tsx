@@ -205,7 +205,7 @@ function Workspace(){
    setLost(false);setAccount({person,rooms:approved});
    void ensureApprovedDeviceSession().catch(()=>{});
    setSelected(old=>approved.some(r=>r.id===old)?old:approved[0]?.id||'');
-   setMessage('');
+   setMessage('');return true;
   }catch(e){
    if(!valid())return;
    setMembership(null);setMembershipVerified(false);
@@ -227,7 +227,7 @@ function Workspace(){
   };
   const sub=Notifications.addNotificationResponseReceivedListener(response);
   let mounted=true;void Notifications.getLastNotificationResponseAsync().then(r=>{if(mounted&&r)response(r)}).catch(()=>{});
-  const foreground=AppState.addEventListener('change',state=>{if(state==='active'){setDismissedAlerts('');void loadAccount();notification()}});
+  const foreground=AppState.addEventListener('change',state=>{if(state==='active'){setDismissedAlerts('');void loadAccount().then(ok=>{if(ok)notification()})}});
   void loadAccount();
   return()=>{mounted=false;sub.remove();foreground.remove()};
  },[loadAccount]);
@@ -276,7 +276,8 @@ function Workspace(){
  const loadRoom=useCallback(async(key:string,quiet=false)=>{
   const a=accountRef.current,id=key.slice(key.indexOf(':')+1);
   if(!a||!key||!a.rooms.some(r=>r.id===id)||scopeRef.current!==key)return;
-  const request=++roomRequest.current,valid=()=>!signingOut.current&&request===roomRequest.current&&scopeRef.current===key;
+  const role=a.rooms.find(r=>r.id===id)?.role,accountEpoch=accountRequest.current;
+  const request=++roomRequest.current,valid=()=>!signingOut.current&&request===roomRequest.current&&scopeRef.current===key&&accountEpoch===accountRequest.current&&accountRef.current?.person.id===a.person.id&&accountRef.current.rooms.find(r=>r.id===id)?.role===role;
   if(!quiet)setLoading(true);
   try{
    const games=verifyGames(await getGames(id),id),next=(gameSelectionRef.current?games.find(g=>g.id===gameSelectionRef.current&&['active','scheduled','lobby'].includes(g.status)):undefined)||nextGame(games);
@@ -304,7 +305,7 @@ function Workspace(){
   void loadRoom(scope);
   const interval=setInterval(()=>{if(AppState.currentState==='active'&&['home','games','players','account'].includes(screen)&&!actionLock.current)void loadRoom(scope,true)},30000);
   return()=>clearInterval(interval);
- },[scope,screen,requestedGame,refreshKey,loadRoom]);
+ },[scope,room?.role,screen,requestedGame,refreshKey,loadRoom]);
  useEffect(()=>{
   if(!scope||!me||!room)return;
   let active=true;const key=scope;
