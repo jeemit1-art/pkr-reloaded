@@ -69,13 +69,13 @@ export function homeTaskList(role:HomeRole,attendance:HomeAttendance|null,paymen
  for(const g of (attendance?.games||[]).slice().sort((a,b)=>a.scheduled_at-b.scheduled_at||a.id.localeCompare(b.id))){
   if(!responseOpen(g,now))continue;
   if(g.waitlist?.status==='offered'&&g.waitlist.expires_at!>now&&g.answer?.status!=='yes')tasks.push({id:'offer:'+g.id,kind:'rsvp',gameId:g.id,title:'Seat availability offer',detail:homeDate(g.scheduled_at)+' · a seat is not held'});
-  else if(!g.answer&&!g.waitlist)tasks.push({id:'rsvp:'+g.id,kind:'rsvp',gameId:g.id,title:'RSVP needed',detail:homeDate(g.scheduled_at)});
+  else if(!g.answer&&!g.waitlist&&g.attendance&&g.attendance.unlinked===0)tasks.push({id:'rsvp:'+g.id,kind:'rsvp',gameId:g.id,title:'RSVP needed',detail:homeDate(g.scheduled_at)});
  }
  if(inbox?.received)tasks.push({id:'inbox',kind:'inbox',title:inbox.received+' '+(inbox.received===1?'invitation':'invitations')+' received',detail:'Review your private invitation inbox'});
- return {tasks,complete:!!attendance&&attendance.complete&&!!payments&&!!inbox&&(role!=='host'||count(approvals))};
+ return {tasks,complete:!!attendance&&attendance.complete&&attendance.games.every(g=>!responseOpen(g,now)||!!g.answer||!!g.waitlist||!!g.attendance&&g.attendance.unlinked===0)&&!!payments&&!!inbox&&(role!=='host'||count(approvals))};
 }
 export function savedResponseLabel(g:HomeGame,now=Math.floor(Date.now()/1000)){
- const answer=g.answer?({yes:'Confirmed',no:'Declined',maybe:'Tentative'}[g.answer.status])+(g.choices.find(c=>c.value===g.answer!.choice&&c.status===g.answer!.status)?.label?' · '+g.choices.find(c=>c.value===g.answer!.choice&&c.status===g.answer!.status)!.label:''):'Unanswered';
+ const answer=g.answer?({yes:'Confirmed',no:'Declined',maybe:'Tentative'}[g.answer.status])+(g.choices.find(c=>c.value===g.answer!.choice&&c.status===g.answer!.status)?.label?' · '+g.choices.find(c=>c.value===g.answer!.choice&&c.status===g.answer!.status)!.label:''):(g.attendance&&g.attendance.unlinked===0?'Unanswered':'No account-linked response recorded · attendance needs review');
  const waiting=g.waitlist&&(g.waitlist.status==='waiting'||g.waitlist.expires_at!>now)?g.waitlist.status==='offered'?' · Availability offered (not held)':' · On waitlist':'';
  return answer+waiting+(g.assigned_seat!==null?' · Assigned seat '+g.assigned_seat:g.answer?.seat_number!==null&&g.answer?.seat_number!==undefined?' · Reserved seat '+g.answer.seat_number:'');
 }
