@@ -3,6 +3,7 @@ import {Image,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-na
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import {referenceLayout} from './reference-presentation';
+import {sharedLayoutName,sharedLayoutPreview,type SharedLayout} from './shared-layout-choice';
 import {V5NativeIcon} from './V5Home';
 import {Panel,Action} from './NativeWorkspace';
 import {getGames,getLeaders,getSavedGame,getRoomLedger,type Player,type Room} from './api';
@@ -18,6 +19,14 @@ export function AccountHeading({title,caption}:{title:string;caption:string}){co
 export function AccountRow({title,caption,children}:{title:string;caption?:string;children?:ReactNode}){const {s}=useThemeStyles(styles);return <View style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{title}</Text>{caption&&<Text style={s.caption}>{caption}</Text>}</View>{children}</View>}
 export function AccountText({children}:{children:ReactNode}){const {s}=useThemeStyles(styles);return <Text style={s.caption}>{children}</Text>}
 export function AccountChoice({title,caption,selected,disabled=false,onPress}:{title:string;caption?:string;selected:boolean;disabled?:boolean;onPress:()=>void}){const {s}=useThemeStyles(styles);return <Pressable accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={[s.choice,selected&&s.choiceSelected,disabled&&s.disabled]}><Text style={s.rowTitle}>{title}</Text>{caption&&<Text style={s.caption}>{caption}</Text>}</Pressable>}
+export function NativeSharedLayoutPreview({layout,proposed}:{layout:SharedLayout;proposed:boolean}){
+ const {s,palette}=useThemeStyles(styles);
+ return <View testID="native-shared-layout-preview" style={{padding:12,borderWidth:1,borderColor:palette.line,borderRadius:10,gap:8,minWidth:0}}>
+  <Text accessibilityRole="header" style={s.rowTitle}>{proposed?'Unsaved preview: ':'Current layout: '}{sharedLayoutName(layout)}</Text>
+  <Text style={s.caption}>Home section order{proposed?' · nothing has changed for members yet.':'.'}</Text>
+  {sharedLayoutPreview(layout).map((label,i)=><View key={label} style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:44}}><Text style={[s.rowTitle,{minWidth:22,textAlign:'center'}]}>{i+1}</Text><Text style={[s.caption,{flex:1,minWidth:0}]}>{label}</Text></View>)}
+ </View>;
+}
 export function AccountLayout({person,room,view,busy,onSelect,onSupport,onSignOut,children}:{person:Player;room?:Room;view:AccountView;busy:boolean;onSelect:(v:AccountView)=>void;onSupport:()=>void;onSignOut:()=>void;children:ReactNode}){
  const {s,palette}=useThemeStyles(styles),{width,fontScale}=useWindowDimensions(),layout=referenceLayout(width),wide=!layout.mobile&&fontScale<1.4,active=view==='records'?'my-profile':view==='inbox'?'notifications':view,manager=room?.role==='host'||room?.role==='cohost';
  return <View testID="v5-native-account" style={[s.root,{gap:layout.gap}]}><View style={s.heading}><Text style={s.eyebrow}>YOUR PKR ACCOUNT</Text><Text accessibilityRole="header" style={[s.title,{fontSize:layout.titleSize,lineHeight:Math.ceil(layout.titleSize*1.12)}]}>Account & settings</Text><Text style={s.caption}>Your personal account, this device’s preferences and the selected club’s settings.</Text></View><View style={[s.workspace,wide&&s.workspaceWide]}>

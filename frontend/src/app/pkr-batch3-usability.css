@@ -150,3 +150,14 @@ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tour
 .pkr-invited-game-workspace :is(button,a.btn){box-sizing:border-box;min-height:44px;max-width:100%;white-space:normal}
 .pkr-invited-game-workspace .inv-seats{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
 .pkr-invited-game-workspace :is(button,a):focus-visible{outline:2px solid var(--v5-active,var(--active,var(--gold)));outline-offset:2px}
+
+/* Shared dashboard preview: local information only, never the live table. */
+.pkr-experience-choice .pkr-shared-layout-preview{display:grid;gap:10px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow-wrap:anywhere}
+.pkr-shared-layout-preview h4,.pkr-shared-layout-preview p{margin:0}
+.pkr-shared-layout-preview ol{display:grid;gap:6px;list-style:none;margin:0;padding:0}
+.pkr-shared-layout-preview li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:center;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--raised)}
+.pkr-shared-layout-preview li>span:first-child{font-weight:700;color:var(--ink);text-align:center}
+.pkr-shared-layout-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pkr-shared-layout-actions button{min-height:44px;flex:1 1 150px;white-space:normal;min-width:0}
+.pkr-shared-layout-actions button:focus-visible{outline:2px solid var(--active);outline-offset:2px}
+@media(max-width:400px){.pkr-experience-choice .pkr-experience-choice-options{grid-template-columns:minmax(0,1fr)}}

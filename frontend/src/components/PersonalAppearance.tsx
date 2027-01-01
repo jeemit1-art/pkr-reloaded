@@ -63,7 +63,7 @@ export function PersonalAppearanceProvider({children}:{children:ReactNode}){
   return()=>{media.removeEventListener('change',sync);window.removeEventListener('storage',storage);apply.current=()=>{};};
  },[pathname]);
  const choose=(value:AppearancePreference)=>{
-  current.current=value;setStorageError(false);try{localStorage.setItem(APPEARANCE_KEY,value)}catch{setStorageError(true)}
+  current.current=value;setStorageError(false);try{localStorage.setItem(APPEARANCE_KEY,value);if(localStorage.getItem(APPEARANCE_KEY)!==value)throw Error('Device preference not confirmed')}catch{setStorageError(true)}
   setPreference(value);apply.current();
  };
  const chooseStyle=(value:VisualStyle)=>{

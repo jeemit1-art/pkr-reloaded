@@ -12,11 +12,11 @@ export default function PersonalHomeViewSettings(){
  },[]);
  function choose(next:HomeView){
    setView(next);
-   setStorageError(false);try{localStorage.setItem(KEY,next);}catch{setStorageError(true)}
+   setStorageError(false);try{localStorage.setItem(KEY,next);if(localStorage.getItem(KEY)!==next)throw Error('Device preference not confirmed');}catch{setStorageError(true)}
    window.dispatchEvent(new CustomEvent('pkr:home-view-preference',{detail:next}));
  }
  return <div className="v5-owned-preferences pkr-personal-home-choice" data-pkr-v5-owned="home-preference">
-  <p>Choose how much detail appears on your Home. The club's shared layout controls which information is prioritised. This preference only affects your own device.</p>
+  <p>Choose how much detail appears on your Home. The club's shared layout controls which information is prioritised. This preference applies to this browser or installed web app only. It is not synced to other devices.</p>
   <div className="pkr-personal-home-options" role="group" aria-label="Personal Home view">
    <button type="button" onClick={()=>choose('full')} disabled={!ready} aria-pressed={view==='full'}>
     <strong>Complete overview</strong><small>Detailed game, RSVP, payment and result records</small>

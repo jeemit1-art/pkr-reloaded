@@ -5,7 +5,7 @@ const {BASE,API,FIXED_TIME,room,initialStorage,createFixture}=require('../script
 const out='artifacts/shared-dashboard-layout';fs.mkdirSync(out,{recursive:true});
 async function run(engine,width,role){
  const browser=await engine.launch({headless:true}),fixture=createFixture(),errors=[],bad=[];
- fixture.state.role=role;
+ fixture.state.role=role;let loseLayoutReply=role==='host';
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
  await context.addInitScript(storage=>{for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);localStorage.setItem('pkr_home_view:v2','night');},initialStorage);
  await context.route('**/*',async route=>{
@@ -16,7 +16,7 @@ async function run(engine,width,role){
   if(method==='OPTIONS')return send({});
   if(method==='PUT'&&url.pathname==='/events/'+room.id+'/dashboard-layout'&&role!=='host'){bad.push('unauthorised layout write');return send({error:'Forbidden'},403)}
   if(method!=='GET'&&!(method==='PUT'&&url.pathname==='/events/'+room.id+'/dashboard-layout')&&!(method==='POST'&&url.pathname==='/auth/device-session/start')){bad.push(method+' '+url.pathname);return send({error:'Unexpected write'},403)}
-  try{return send(fixture.resolve(url,method,req.postData()))}catch(e){return send({error:String(e)},404)}
+  try{const value=fixture.resolve(url,method,req.postData());if(loseLayoutReply&&method==='PUT'&&url.pathname==='/events/'+room.id+'/dashboard-layout'){loseLayoutReply=false;return route.abort()}return send(value)}catch(e){return send({error:String(e)},404)}
  });
  const page=await context.newPage();page.setDefaultTimeout(20000);await page.clock.setFixedTime(new Date(FIXED_TIME));page.on('pageerror',e=>errors.push(e.message));
  const home=page.getByTestId(role==='member'?'private-club-player-home':'private-club-host-home');
@@ -34,15 +34,19 @@ async function run(engine,width,role){
   await options.locator('button[aria-pressed="true"]').waitFor();
   const command=options.getByRole('button',{name:/Command Centre/}),live=options.getByRole('button',{name:/Live Poker/});
   if(role==='host'){
-   await live.click();await settings.getByRole('status').filter({hasText:'Live Poker saved for this club'}).waitFor();
+   await live.click();const preview=settings.getByRole('region',{name:'Dashboard layout preview'});await preview.getByText('Unsaved preview: Live Poker',{exact:true}).waitFor();
+   assert.equal(fixture.state.writes.length,0,'Preview never changes saved club layout');assert.equal(await settings.getAttribute('data-layout'),'command');
+   assert.deepEqual(await preview.locator('li>span:last-child').allTextContents(),['Current or next game and attendance actions','Upcoming games and latest results','Club overview and personal payment summaries']);
+   await preview.getByRole('button',{name:'Cancel preview',exact:true}).click();assert.equal(fixture.state.writes.length,0);assert.equal(await command.getAttribute('aria-pressed'),'true');
+   await live.click();await preview.getByRole('button',{name:'Save shared layout',exact:true}).click();await settings.getByRole('status').filter({hasText:'Live Poker saved for this club'}).waitFor();
    assert.equal(fixture.state.writes.length,1);assert.equal(await live.getAttribute('aria-pressed'),'true');
    await settings.getByRole('link',{name:'View dashboard'}).click();await check('live');
    await page.reload();await check('live');
-   await page.goto(BASE+'/account#settings-club');await options.locator('button[aria-pressed="true"]').waitFor();await command.click();await settings.getByRole('status').filter({hasText:'Command Centre saved for this club'}).waitFor();
+   await page.goto(BASE+'/account#settings-club');await options.locator('button[aria-pressed="true"]').waitFor();await command.click();await settings.getByRole('button',{name:'Save shared layout',exact:true}).click();await settings.getByRole('status').filter({hasText:'Command Centre saved for this club'}).waitFor();
    await settings.getByRole('link',{name:'View dashboard'}).click();await check('command');
    assert.equal(fixture.state.writes.length,2);
   }else{
-   assert.equal(await command.isEnabled(),false);assert.equal(await live.isEnabled(),false);
+   assert.equal(await command.isEnabled(),false);assert.equal(await live.isEnabled(),false);assert.equal(await settings.getByRole('button',{name:'Save shared layout',exact:true}).count(),0);await settings.getByRole('region',{name:'Dashboard layout preview'}).getByText('Current layout: Command Centre',{exact:true}).waitFor();
    await settings.getByRole('link',{name:'View dashboard'}).click();await check('command');
    fixture.state.layout='live';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await check('live');
    assert.equal(fixture.state.writes.length,0);

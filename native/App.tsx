@@ -17,7 +17,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
  type Room,type Player,type Game,type RsvpBoard,type NativeRsvpReceipt,
- getSession,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
+ getSession,getOfflineScope,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
  saveRsvp,getApprovalQueue,reviewApproval,inviteMember,registerNative,unregisterNative,testNative,nativePushAvailability,nativePushStatus,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
@@ -46,6 +46,8 @@ import {inviteApi,invitationToken} from './src/invitation-api';
 import {AccountLayout,AccountHeading,AccountRow,AccountPortrait,AccountText,AccountChoice,AccountRecordSummary,type AccountView} from './src/NativeAccount';
 import NativeClubManagement from './src/NativeClubManagement';
 import {MemberCard} from './src/MemberCard';
+import {saveVerifiedSharedLayout,sharedLayoutName,verifiedSharedLayout} from './src/shared-layout-choice';
+import {NativeSharedLayoutPreview} from './src/NativeAccount';
 import {getDashboardLayout,putDashboardLayout,getPushRegistrations,type AccountDashboardLayout} from './src/api';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
@@ -93,9 +95,10 @@ function Workspace(){
  const [selected,setSelected]=useState(''),[screen,setScreen]=useState<Screen>('home');
  const [accountView,setAccountView]=useState<AccountView>('my-profile'),[recordTab,setRecordTab]=useState<'overview'|'settlements'>('overview'),[advanced,setAdvanced]=useState(false);
  const [homeView,setHomeView]=useState<'night'|'full'>('night'),[sound,setSound]=useState(true),[personalReady,setPersonalReady]=useState(false);
- const personalWrites=useRef<Promise<unknown>>(Promise.resolve());
+ const personalWrites=useRef<Promise<unknown>>(Promise.resolve()),personalRevision=useRef<Record<string,number>>({});
+ const [personalStorageError,setPersonalStorageError]=useState<Record<string,boolean>>({});
  useEffect(()=>{let active=true;Promise.all([SecureStore.getItemAsync('pkr_native_home_view_v2'),SecureStore.getItemAsync('pkr_native_foreground_sound_v1')]).then(([h,s])=>{if(active){setHomeView(h==='full'?'full':'night');accountForegroundSound=s!=='off';setSound(accountForegroundSound)}}).catch(()=>{if(active)setMessage('Personal display preferences could not be loaded.')}).finally(()=>{if(active)setPersonalReady(true)});return()=>{active=false}},[]);
- function storePersonal(key:string,value:string){personalWrites.current=personalWrites.current.catch(()=>{}).then(()=>SecureStore.setItemAsync(key,value)).catch(()=>setMessage('Preference changed for this session; device storage could not be confirmed.'))}
+ function storePersonal(key:string,value:string){const revision=(personalRevision.current[key]||0)+1;personalRevision.current[key]=revision;setPersonalStorageError(v=>({...v,[key]:false}));personalWrites.current=personalWrites.current.catch(()=>{}).then(async()=>{await SecureStore.setItemAsync(key,value);if(await SecureStore.getItemAsync(key)!==value)throw Error('Device preference not confirmed')}).catch(()=>{if(personalRevision.current[key]===revision)setPersonalStorageError(v=>({...v,[key]:true}))})}
  function chooseHome(v:'night'|'full'){setHomeView(v);storePersonal('pkr_native_home_view_v2',v)}
  function chooseSound(v:boolean){accountForegroundSound=v;setSound(v);storePersonal('pkr_native_foreground_sound_v1',v?'on':'off')}
  function openAccount(view:AccountView='my-profile'){setAccountView(view);setScreen('account');setMessage('');setAdvanced(false)}
@@ -134,10 +137,13 @@ function Workspace(){
  const room=rooms.find(r=>r.id===selected),scope=me&&room?me.id+':'+room.id:'';
  const showAccount=screen==='account'||!room;
  const [clubLayout,setClubLayout]=useState<{scope:string;layout:AccountDashboardLayout}|null>(null),[clubLayoutError,setClubLayoutError]=useState(''),[clubLayoutNotice,setClubLayoutNotice]=useState(''),[clubLayoutReload,setClubLayoutReload]=useState(0),[layoutBusy,setLayoutBusy]=useState(false);
+ const [clubLayoutDraft,setClubLayoutDraft]=useState<{scope:string;base:AccountDashboardLayout;next:AccountDashboardLayout}|null>(null);
  const clubLayoutRequest=useRef(0),clubLayoutLock=useRef(false);
  const [registration,setRegistration]=useState<{scope:string;total:number;registered:number}|null>(null);
  const clubLayoutScope=useRef(scope);clubLayoutScope.current=scope;
  const savedClubLayout=clubLayout?.scope===scope?clubLayout.layout:null;
+ const proposedLayout=clubLayoutDraft?.scope===scope?clubLayoutDraft:null;
+ useEffect(()=>{setClubLayoutDraft(null)},[scope,screen,accountView,room?.role]);
  useEffect(()=>{
   setClubLayoutError('');setClubLayoutNotice('');
   if(!room||!scope||!(screen==='home'||showAccount&&accountView==='club'))return;
@@ -145,7 +151,7 @@ function Workspace(){
   const refreshLayout=async()=>{
    if(clubLayoutLock.current)return;
    const request=++clubLayoutRequest.current;
-   try{const r=await getDashboardLayout(room.id);if(!active||request!==clubLayoutRequest.current||clubLayoutScope.current!==scope)return;if(r.event_id!==room.id||!['command','live'].includes(r.layout))throw Error('Shared layout could not be verified.');setClubLayout({scope,layout:r.layout});setClubLayoutError('');}
+   try{const r=await getDashboardLayout(room.id);if(!active||request!==clubLayoutRequest.current||clubLayoutScope.current!==scope)return;setClubLayout({scope,layout:verifiedSharedLayout(r,room.id)});setClubLayoutError('');}
    catch(e){if(active&&request===clubLayoutRequest.current&&clubLayoutScope.current===scope)setClubLayoutError(errorText(e))}
   };
   void refreshLayout();const timer=setInterval(()=>void refreshLayout(),45000);
@@ -155,11 +161,23 @@ function Workspace(){
   setRegistration(null);if(!room||!showAccount||accountView!=='club'||!['host','cohost'].includes(room.role||''))return;
   let active=true;getPushRegistrations(room.id).then(r=>{if(active&&Array.isArray(r.members))setRegistration({scope,total:r.members.length,registered:r.members.filter(m=>m.device_count>0).length})}).catch(()=>{});return()=>{active=false};
  },[scope,showAccount,accountView,refreshKey]);
- async function changeClubLayout(v:AccountDashboardLayout){
-  if(!room||room.role!=='host'||!savedClubLayout||clubLayoutError||clubLayoutLock.current||layoutBusy||busy||v===savedClubLayout)return;
+ function previewClubLayout(next:AccountDashboardLayout){
+  if(!room||room.role!=='host'||!savedClubLayout||clubLayoutLock.current||busy)return;
+  setClubLayoutDraft(next===savedClubLayout?null:{scope,base:savedClubLayout,next});setClubLayoutError('');setClubLayoutNotice('');
+ }
+ async function changeClubLayout(){
+  if(!room||room.role!=='host'||!me||!savedClubLayout||!proposedLayout||clubLayoutLock.current||layoutBusy||busy)return;
+  const key=scope,roomId=room.id,viewer=me.id,proposal=proposedLayout;
+  const active=()=>clubLayoutScope.current===key&&!signingOut.current&&accountRef.current?.person.id===viewer&&accountRef.current.rooms.some(r=>r.id===roomId&&r.role==='host'&&r.status!=='ended');
   clubLayoutLock.current=true;++clubLayoutRequest.current;setLayoutBusy(true);setClubLayoutError('');setClubLayoutNotice('');
-  try{const r=await putDashboardLayout(room.id,v);if(r.event_id!==room.id||r.layout!==v)throw Error('Shared layout save not confirmed.');const saved=await getDashboardLayout(room.id);if(saved.event_id!==room.id||saved.layout!==v)throw Error('Saved layout could not be verified. Reload before trying again.');if(clubLayoutScope.current===scope){setClubLayout({scope,layout:v});setClubLayoutNotice((v==='command'?'Command Centre':'Live Poker')+' saved for this club. Open Home to see the change.')}}
-  catch(e){if(clubLayoutScope.current===scope){setClubLayoutError(errorText(e));setClubLayout(null)}}finally{clubLayoutLock.current=false;setLayoutBusy(false)}
+  try{
+   const device=await getOfflineScope(true);if(!device)throw Error('Sign in to review this club.');
+   const check=async()=>{if(!active()||await getOfflineScope()!==device)throw Error('Account or club changed. Reopen club settings.');};
+   const read=async()=>{await check();const result=await getDashboardLayout(roomId);await check();return result};
+   const saved=await saveVerifiedSharedLayout(read,async next=>{await check();return putDashboardLayout(roomId,next)},roomId,proposal.base,proposal.next,active);
+   await check();if(active()){setClubLayout({scope:key,layout:saved});setClubLayoutDraft(null);setClubLayoutNotice(sharedLayoutName(saved)+' saved for this club. Open Home to see the change.')}
+  }catch(e){if(active())setClubLayoutError(errorText(e))}
+  finally{clubLayoutLock.current=false;setLayoutBusy(false)}
  }
 
  const isHost=room?.role==='host',canManage=isHost||room?.role==='cohost';
@@ -639,7 +657,7 @@ function Workspace(){
      {accountView==='appearance'&&<>
       <AccountHeading title="Appearance" caption="Changes apply only to this device, not other devices or club members."/>
       <Panel title="Colour mode"><AccountText>Same Power Play identity, whichever mode you use.</AccountText><View style={s.accountSegments}>{(['light','dark','system'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:preference===v,disabled:!appearanceReady}} disabled={!appearanceReady} onPress={()=>chooseAppearance(v)} style={[s.accountSegment,{flex:1},preference===v&&s.accountSegmentSelected]}><Text style={[s.accountSegmentText,{textAlign:'center'},preference===v&&s.accountTabTextSelected]}>{v==='dark'?'Dark':v==='light'?'Light':'System'}</Text></Pressable>)}</View>{appearanceStorageError&&<AccountText>Display mode changed for this session; storage could not be confirmed.</AccountText>}</Panel>
-      <Panel title="Home experience"><AccountText>Choose what opens when you tap Home. This does not change your club's shared layout.</AccountText><AccountChoice title="Game Night Focus" caption="Next game, RSVP and the actions you need now." selected={homeView==='night'} disabled={!personalReady} onPress={()=>chooseHome('night')}/><AccountChoice title="Complete overview" caption="Club games, results, payments and detailed tools." selected={homeView==='full'} disabled={!personalReady} onPress={()=>chooseHome('full')}/><Action label="Open Home" secondary onPress={()=>setScreen('home')}/></Panel>
+      <Panel title="Home experience"><AccountText>Choose what opens when you tap Home on this device. This preference is not synced to other devices and does not change your club's shared layout.</AccountText><AccountChoice title="Game Night Focus" caption="Next game, RSVP and the actions you need now." selected={homeView==='night'} disabled={!personalReady} onPress={()=>chooseHome('night')}/><AccountChoice title="Complete overview" caption="Club games, results, payments and detailed tools." selected={homeView==='full'} disabled={!personalReady} onPress={()=>chooseHome('full')}/>{personalStorageError['pkr_native_home_view_v2']&&<Text accessibilityRole="alert" style={s.message}>Home preference changed for this session; device storage could not be confirmed.</Text>}<Action label="Open Home" secondary onPress={()=>setScreen('home')}/></Panel>
       <Panel title="Club-wide layout"><AccountRow title="Club appearance" caption="The shared dashboard is managed separately."><Action label="Open club settings" secondary onPress={()=>openAccount('club')}/></AccountRow></Panel>
      </>}
      {accountView==='devices'&&<>
@@ -656,7 +674,7 @@ function Workspace(){
        <NotificationWorkspace key={'preferences:'+scope} mode="preferences" canManage={canManage} roomId={room.id} refreshKey={refreshKey} onOpen={()=>{}}/>
        {room.role==='host'&&<NativeNotificationDiagnostics key={'notification-diagnostics:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey}/>}
       </>:<Panel title="Device & club alerts"><AccountText>Join an approved club to see its notification preferences.</AccountText></Panel>}
-      <Panel title="Sounds & accessibility"><AccountRow title="In-app sounds" caption="Foreground notifications on this device."><AccountChoice title={sound?'Sounds on':'Sounds off'} selected={sound} disabled={!personalReady} onPress={()=>chooseSound(!sound)}/></AccountRow><AccountText>Background alert sound is controlled by your phone. PKR cannot override Silent mode.</AccountText></Panel>
+      <Panel title="Sounds & accessibility"><AccountRow title="In-app sounds" caption="Foreground notifications on this device."><AccountChoice title={sound?'Sounds on':'Sounds off'} selected={sound} disabled={!personalReady} onPress={()=>chooseSound(!sound)}/></AccountRow>{personalStorageError['pkr_native_foreground_sound_v1']&&<Text accessibilityRole="alert" style={s.message}>Sound preference changed for this session; device storage could not be confirmed.</Text>}<AccountText>Background alert sound is controlled by your phone. PKR cannot override Silent mode.</AccountText></Panel>
      </>}
      {accountView==='inbox'&&<>
       <AccountHeading title="Notification inbox" caption="Your saved club alerts."/><Action label="Notification preferences" secondary onPress={()=>openAccount('notifications')}/>{room?<NotificationWorkspace mode="inbox" canManage={canManage} key={'alerts:'+scope} roomId={room.id} refreshKey={refreshKey} onOpen={item=>setPendingAlert({input:{kind:item.kind,eventId:item.event_id,target:item.target},owner:me.id})}/>:<AccountText>No club connected.</AccountText>}
@@ -675,7 +693,7 @@ function Workspace(){
       <AccountHeading title="Club settings" caption="Club-scoped information, separate from your personal account."/>
        <NativeClubManagement key={'club-management:'+me.id+':'+(room?.id||'none')} memberId={me.id} roomId={room?.id} disabled={busy||layoutBusy} onChanged={()=>{void loadAccount();setRefreshKey(k=>k+1)}}/>
       <Panel title="Club access"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={clubLabel(r,rooms)} selected={r.id===selected} disabled={busy||layoutBusy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Membership" caption={room?.name||'No club connected'}><AccountText>{room?.role==='host'?'Host':room?.role==='cohost'?'Co-host':room?'Player':'Member'}</AccountText></AccountRow><Action label="Players" secondary disabled={!room||busy} onPress={()=>goPeople()}/><Action label="Refresh my rooms" secondary disabled={busy} onPress={()=>void loadAccount()}/></Panel>
-      <Panel title="Shared dashboard layout"><AccountText>{isHost?'Host-only setting · changes Home priorities for the selected club, not live gameplay or personal device preferences.':'Only your host can change this setting.'}</AccountText>{room?<><AccountChoice title="Command Centre" caption="Club overview, payments, results and recent activity." selected={savedClubLayout==='command'} disabled={!isHost||!savedClubLayout||!!clubLayoutError||layoutBusy||busy} onPress={()=>void changeClubLayout('command')}/><AccountChoice title="Live Poker" caption="Seating, RSVPs and table shortcuts." selected={savedClubLayout==='live'} disabled={!isHost||!savedClubLayout||!!clubLayoutError||layoutBusy||busy} onPress={()=>void changeClubLayout('live')}/>{clubLayoutError?<><AccountText>{clubLayoutError}</AccountText><Action label="Reload shared layout" secondary onPress={()=>setClubLayoutReload(v=>v+1)}/></>:!savedClubLayout?<AccountText>Checking saved shared layout…</AccountText>:null}</>:<AccountText>Join a club to see its selected layout.</AccountText>}{layoutBusy&&<AccountText>Saving shared layout…</AccountText>}{clubLayoutNotice&&<AccountText>{clubLayoutNotice}</AccountText>}{room&&savedClubLayout&&!layoutBusy&&<Action label="View dashboard" secondary onPress={()=>setScreen('home')}/>}<AccountText>Both layouts keep the current game at the top. Command Centre places summaries before recent records. Live Poker prioritises RSVP actions and recent records. Your personal Home detail and colour preferences are unchanged.</AccountText></Panel>
+      <Panel title="Shared dashboard layout"><AccountText>{isHost?'Host-only setting · changes Home priorities for '+(room?.name||'the selected club')+', not live gameplay or device preferences.':'Only your host can change this setting.'}</AccountText>{room?<><AccountText>{savedClubLayout?'Saved layout: '+sharedLayoutName(savedClubLayout):'Checking saved shared layout…'}</AccountText><AccountChoice title="Command Centre" caption="Club overview, payments, results and recent activity." selected={(proposedLayout?.next||savedClubLayout)==='command'} disabled={!isHost||!savedClubLayout||layoutBusy||busy} onPress={()=>previewClubLayout('command')}/><AccountChoice title="Live Poker" caption="Seating, RSVPs and table shortcuts." selected={(proposedLayout?.next||savedClubLayout)==='live'} disabled={!isHost||!savedClubLayout||layoutBusy||busy} onPress={()=>previewClubLayout('live')}/>{(proposedLayout?.next||savedClubLayout)&&<NativeSharedLayoutPreview layout={(proposedLayout?.next||savedClubLayout)!} proposed={!!proposedLayout}/>} {proposedLayout&&isHost&&<><Action label="Save shared layout" disabled={layoutBusy||busy} onPress={()=>void changeClubLayout()}/><Action label="Cancel preview" secondary disabled={layoutBusy||busy} onPress={()=>{setClubLayoutDraft(null);setClubLayoutError('');setClubLayoutNotice('')}}/></>}{clubLayoutError&&<><Text accessibilityRole="alert" style={s.message}>{clubLayoutError}</Text><Action label={proposedLayout?'Reload saved layout and discard preview':'Reload shared layout'} secondary disabled={layoutBusy||busy} onPress={()=>{setClubLayoutDraft(null);setClubLayout(null);setClubLayoutReload(v=>v+1)}}/></>}</>:<AccountText>Join a club to see its selected layout.</AccountText>}{layoutBusy&&<Text accessibilityLiveRegion="polite" style={s.muted}>Checking and saving shared layout…</Text>}{clubLayoutNotice&&<Text accessibilityLiveRegion="polite" style={s.message}>{clubLayoutNotice}</Text>}{room&&savedClubLayout&&!layoutBusy&&!proposedLayout&&<Action label="View dashboard" secondary onPress={()=>setScreen('home')}/>}<AccountText>Both layouts keep the current game at the top. Command Centre places summaries before recent records. Live Poker prioritises RSVP actions and recent records. Device Home detail and colour preferences are unchanged.</AccountText></Panel>
       {canManage&&<Panel title="Host administration"><AccountRow title="Member notification setup" caption={registration?.scope===scope?registration.registered+' of '+registration.total+' members have a registered device. Registration does not guarantee delivery.':'Device registration data unavailable.'}><Action label="View registrations" secondary onPress={()=>goPeople()}/></AccountRow>{isHost&&<AccountRow title="Invitations & approvals" caption="Manage access to your club and games."><Action label="Open player management" secondary onPress={()=>goPeople('invitations')}/></AccountRow>}</Panel>}
      </>}
     </AccountLayout>}

@@ -99,6 +99,7 @@ async function chooseSavedLayout(page,mode){
  const choices=setting.getByRole('group',{name:'Poker room appearance choices'});
  await choices.locator('button[aria-pressed="true"]').waitFor();
  await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ await setting.getByRole('button',{name:'Save shared layout',exact:true}).click();
  await setting.getByRole('status').filter({hasText:(mode==='live'?'Live Poker':'Command Centre')+' saved for this club'}).waitFor();
  await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
  await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
