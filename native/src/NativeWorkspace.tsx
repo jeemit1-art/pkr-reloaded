@@ -59,7 +59,7 @@ function Stat({label,value}:{label:string;value:string}){
 // The reference's underline tabs; no alternate chip navigation.
 export function V5SectionTabs<T extends string>({label,value,options,disabled=false,onChange}:{label:string;value:T;options:readonly {id:T;label:string}[];disabled?:boolean;onChange:(id:T)=>void}){
  const {s}=useThemeStyles(styles);
- const scroll=useRef<ScrollView>(null),offset=useRef(0),positions=useRef<Record<string,{x:number;width:number}>>({});
+ const scroll=useRef<React.ComponentRef<typeof ScrollView>>(null),offset=useRef(0),positions=useRef<Record<string,{x:number;width:number}>>({});
  const [viewport,setViewport]=useState(0),[content,setContent]=useState(0);
  const reveal=()=>{const item=positions.current[value];if(!item||viewport<=0)return;const x=offset.current;const next=item.x<x?item.x:item.x+item.width>x+viewport?item.x+item.width-viewport:x;if(Math.abs(next-x)>1)scroll.current?.scrollTo({x:Math.max(0,next),animated:false})};
  useEffect(()=>{reveal()},[value,viewport,content,options.map(o=>o.id).join('|')]);
