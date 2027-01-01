@@ -3,7 +3,7 @@ import * as FS from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
 // Use the already installed filesystem library, and only a destination the
 // user explicitly selects. No server upload or automatic file sharing.
-export async function exportPersonalFile(base:'pkr-my-results'|'pkr-game',extension:'csv'|'ics',text:string,verify:()=>Promise<void>){
+export async function exportPersonalFile(base:'pkr-my-results'|'pkr-game'|'pkr-my-payments'|'pkr-club-payments',extension:'csv'|'ics',text:string,verify:()=>Promise<void>){
  if(!text||text.length>2000000)throw Error('The selected export is empty or too large.');
  const mime=extension==='csv'?'text/csv':'text/calendar',name=base+'-'+Crypto.randomUUID();
  await verify();
