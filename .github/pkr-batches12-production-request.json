@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "main_parent": "b3ad2af289a31c5dea76d4f5275e1b2e0057e82c",
+  "stage": "58e0480ffd144b2ecc1805e4982e06debdc324fd",
+  "stage_run": 53075744600,
+  "migrations": {
+    "worker/migrations/20261230_notification_delivery.sql": "afdd6905a6bef00f83f21b5f9053b41dc14706c95ed94ee297c78a1b50f6954d",
+    "worker/migrations/20261231_payment_history.sql": "acfd6acbe1be39700d4841fb28d0d1067a1db61e4054babd327d2ddd126a9218",
+    "worker/migrations/20261231_payment_reminder_history.sql": "ef2cc2ae24b40e64ea6d7957e9e09eaf8a5ad3c8a32a19f74788d5f3dba59aa3"
+  },
+  "baseline": {
+    "pkr-reloaded-frontend": {
+      "deploymentId": "a5facf61-a74d-4273-acd5-4fbee93c92d2",
+      "versionId": "d0d32b2d-fda7-4dcc-84f8-a62702477aeb"
+    },
+    "pkr-reloaded-worker": {
+      "deploymentId": "71015c1c-92d3-4ed5-ae3b-e3b7b74cf3bf",
+      "versionId": "fee39834-c5b3-4278-971e-6858f16cde01"
+    }
+  },
+  "operation": "existing_production_pair_additive_migrations",
+  "approval": "apply_reviewed_additive_production_migrations",
+  "authenticated_acceptance": {
+    "stage": "58e0480ffd144b2ecc1805e4982e06debdc324fd",
+    "checks": {
+      "host_sign_in_and_home": false,
+      "player_sign_in_and_private_club": false,
+      "payments_and_history": false,
+      "attendance_and_invitations": false,
+      "notification_preferences_and_device": false,
+      "installed_mobile_navigation": false
+    },
+    "reviewer": "",
+    "evidence": "Pending actual signed-in staging acceptance; green CI is not authenticated acceptance."
+  }
+}
