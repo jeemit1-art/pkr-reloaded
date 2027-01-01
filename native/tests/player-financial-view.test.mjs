@@ -1,18 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {dirname,resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import ts from 'typescript';
-const cache=new Map();
-function load(file){
- if(cache.has(file))return cache.get(file).exports;
- const m={exports:{}};cache.set(file,m);
- const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- new Function('require','module','exports',code)(name=>{assert.ok(name.startsWith('.'));return load(resolve(dirname(file),name.endsWith('.ts')?name:name+'.ts'))},m,m.exports);
- return m.exports;
-}
-const d=load(resolve(dirname(fileURLToPath(import.meta.url)),'../src/player-financial-view.ts'));
+import {importNative} from './import-native-source.mjs';
+const d=await importNative('../src/player-financial-view.ts');
 const now=1798675200,room='club',a='player-a',b='player-b';
 const active={id:'i',event_id:room,state:'active',expires_at:now+100,accepted:0,max_uses:1};
 test('PL01 active invitation count excludes expired, revoked and used links',()=>{

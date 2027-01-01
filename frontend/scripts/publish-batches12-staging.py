@@ -34,7 +34,15 @@ WORKFLOW = ".github/workflows/pkr-batches12-staging.yml"
 CONTROL_FILES = {WORKFLOW, "frontend/scripts/publish-batches12-staging.py",
                  ".github/workflows/native-check.yml",
                  ".github/workflows/native-android-pilot.yml",
-                 "frontend-clean/production/browser.cjs"}
+                 "frontend-clean/production/browser.cjs",
+                 "native/tests/import-native-source.mjs",
+                 "native/tests/dashboard-insights.test.mjs",
+                 "native/tests/player-financial-view.test.mjs",
+                 "frontend/scripts/launch-fixture.cjs",
+                 "frontend/scripts/capture-launch-gallery.cjs",
+                 "frontend/tests/game-night-polish.cjs",
+                 "frontend/src/components/HomeAttentionPanel.tsx",
+                 "frontend/src/components/PlayerRoomDashboard.tsx"}
 REQUEST = ".github/pkr-batches12-staging-request.json"
 ACCEPTANCE_BRANCH = "verification/pkr-batch2-acceptance-20261231"
 ACCEPTED_SOURCE = "7857f8f2ee10d7296a820685140ee0a35bea60b5"

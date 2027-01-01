@@ -36,6 +36,40 @@ jobs:
           else
             echo "request=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify native tests without installed dependencies and exact fictional route contracts
+        run: |
+          cd native
+          test ! -d node_modules
+          npm test
+          cd ..
+          node --check frontend/tests/game-night-polish.cjs
+          node --check frontend/scripts/capture-launch-gallery.cjs
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const {createFixture,room,user}=require('./frontend/scripts/launch-fixture.cjs');
+          const f=createFixture();
+          const attendance='/invitations/v1/clubs/'+room.id+'/home-attendance';
+          const inbox='/invitations/v1/my-invitations';
+          for(const route of [attendance,inbox])assert.equal(f.resolve(route).code,'INVITATIONS_NOT_READY');
+          f.state.invitationsEnabled=true;
+          for(const role of ['host','cohost','member']){
+            f.state.role=role;
+            const a=f.resolve(attendance);assert.equal(a.viewer_id,user.id);assert.equal(a.event_id,room.id);
+            assert.equal(a.role,role);assert.equal(a.complete,true);
+            assert.equal(a.games.length,2);
+            for(const g of a.games){
+              const b=g.attendance;assert.equal(b.total,b.confirmed+b.unanswered+b.declined+b.tentative+b.waitlisted);
+              assert.equal(g.event_id,room.id);assert.equal(g.available,g.seats-b.reserved_seats);
+            }
+            assert.deepEqual(f.resolve(inbox),{viewer_id:user.id,complete:true,items:[]});
+          }
+          assert.throws(()=>f.resolve('/invitations/v1/clubs/wrong/home-attendance'));
+          assert.throws(()=>f.resolve(attendance,'POST','{}'));
+          console.log('PASS exact scoped fictional invitation and attendance contracts');
+          NODE
       - name: Verify isolated request and migration safety without credentials
         run: |
           python3 frontend/scripts/publish-batches12-staging.py self-test

@@ -39,6 +39,7 @@ async function contextFor(browser,size,{signedIn=true,role='host'}={}){
     else if(fixture.state.roleSurfaces&&url.pathname==='/phone-invites/launch-phone-invite'){body={event_name:room.name,masked_phone:'04•• ••• 000',role:'member',expires_at:Date.parse(FIXED_TIME)/1000+86400,approval_required:true,delivery:'manual_whatsapp'};}
     else {
      body=fixture.resolve(url,request.method(),request.postData());
+     if(body?.code==='INVITATIONS_NOT_READY')status=503;
      if(fixture.state.roleSurfaces&&request.method()==='GET'&&url.pathname==='/games/'+liveGame.id){
       body={...body,players:body.players.map((p,i)=>i===0?{...p,buy_ins:6,buy_in_total:17500,cashout:20000,net:null}:i===1?{...p,cashout:0,net:null}:p)};
      }

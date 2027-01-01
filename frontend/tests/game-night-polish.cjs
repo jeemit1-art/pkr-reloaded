@@ -64,6 +64,7 @@ function fixture(state,url,method,body){
  }
  if(method!=='GET')throw new Error('Unexpected API mutation: '+method+' '+p);
  if(p==='/invitations/v1/capabilities')return {enabled:false};
+ if(p==='/invitations/v1/my-invitations'||p==='/invitations/v1/clubs/'+room.id+'/home-attendance')return {error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};
  const transfers=allTransfers.filter(item=>!state.noOwnPay||item.id!=='polish-own-pay');
  const transfersFor=game=>state.integrityFixture?integrityTransfers.filter(t=>t.game_id===game.id).map(t=>({...t,amount:t.amount+(state.integrityTransferIssue&&game.id===finished.id?100:0)})):game.id===finished.id?transfers:[];
  // Account-based room appearance now mounts the notification inbox and its
@@ -873,7 +874,7 @@ async function run(){
    if(request.method()==='GET'&&request.resourceType()==='script'&&url.href===QR_LIBRARY)return route.abort('blockedbyclient');
    if(url.origin!==API){unexpected.push('Blocked unexpected external origin: '+url.origin);return route.abort();}
    try{const response=fixture(state,url,request.method(),request.postData());
-    await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(response)});
+    await route.fulfill({status:response?.code==='INVITATIONS_NOT_READY'?503:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(response)});
    }catch(error){unexpected.push(error.message);await route.abort();}
   });
   const page=await context.newPage();page.setDefaultTimeout(20000);observeFixtureApi(page);
