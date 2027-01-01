@@ -2,7 +2,7 @@
 // D02-D07 consolidated browser evidence with isolated account/club fixtures.
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/home-attention';fs.mkdirSync(out,{recursive:true});
-(async()=>{for(const engine of [chromium,webkit]){
+(async()=>{const failures=[];for(const engine of [chromium,webkit]){
  const browser=await engine.launch({headless:true});try{
  for(const role of ['host','cohost','member'])for(const width of [390,1440]){
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
@@ -65,9 +65,35 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  await attention.getByRole('button',{name:'Refresh actions',exact:true}).click();await ready();
  fillRace=true;await personal.getByRole('button',{name:'7 pm',exact:true}).click();await personal.getByText('This game is full. You can join the waitlist. No confirmation was recorded.',{exact:true}).waitFor();assert.equal(answer.status,'maybe');assert.equal(joins,0);
  await personal.getByRole('button',{name:'Join waitlist',exact:true}).click();await saved('On waitlist');assert.equal(joins,1);assert.notEqual(answer.status,'yes');
+ // A verified write triggers an asynchronous account/club refresh, which can
+ // replace the attendance node before the screenshot. Wait for the actual
+ // refreshed, idle snapshot and assert all values in the same DOM evaluation.
+ const expectedCounts='Confirmed 1 · Unanswered 1 · Declined 1 · Tentative 1 · Waitlisted 1',expectedSeats='Reserved seats 2 / 9';
+ const evidenceReady=()=>page.waitForFunction(({expectedCounts,expectedSeats})=>{
+  const panel=document.querySelector('[data-testid="home-attention"]');
+  const breakdown=panel?.querySelector('[data-testid="home-attendance-breakdown"]');
+  const response=panel?.querySelector('[data-testid="home-saved-response"]');
+  return panel?.getAttribute('aria-busy')==='false'&&!!breakdown&&!!response?.textContent?.includes('On waitlist')&&Array.from(breakdown.querySelectorAll('p')).some(p=>p.textContent===expectedCounts)&&Array.from(breakdown.querySelectorAll('p')).some(p=>p.textContent===expectedSeats);
+ },{expectedCounts,expectedSeats},{timeout:10000});
+ await evidenceReady();
  await page.screenshot({path:out+'/D04-D05-'+engine.name()+'-'+role+'-'+width+'-waitlist.png',fullPage:true});
- const breakdown=personal.getByTestId('home-attendance-breakdown');await breakdown.getByText('Confirmed 1 · Unanswered 1 · Declined 1 · Tentative 1 · Waitlisted 1',{exact:true}).waitFor();await breakdown.getByText('Reserved seats 2 / 9',{exact:true}).waitFor();
- await breakdown.scrollIntoViewIfNeeded();await page.screenshot({path:out+'/D07-'+engine.name()+'-'+role+'-'+width+'-breakdown.png'});
+ const breakdown=personal.getByTestId('home-attendance-breakdown');
+ // Only retry a screenshot interrupted by DOM replacement, never retry a
+ // failed attendance assertion, wrong saved response or an actual app error.
+ let captured=false;
+ for(let attempt=0;attempt<3;attempt++){
+  await evidenceReady();
+  try{
+   await breakdown.getByText(expectedCounts,{exact:true}).waitFor();
+   await breakdown.getByText(expectedSeats,{exact:true}).waitFor();
+   const bytes=await breakdown.screenshot({timeout:5000,animations:'disabled'});
+   await evidenceReady();
+   assert.equal(joins,1);assert.notEqual(answer.status,'yes');
+   fs.writeFileSync(out+'/D07-'+engine.name()+'-'+role+'-'+width+'-breakdown.png',bytes);
+   captured=true;break;
+  }catch(e){if(!/not attached to the DOM|detached from the DOM|Element is not attached/i.test(String(e))||attempt===2)throw e}
+ }
+ assert(captured,'Attendance evidence must be captured from a refreshed verified snapshot');
  clock=now+120;await page.clock.fastForward(120000);await page.getByTestId('home-game-countdown').filter({hasText:'Scheduled start reached'}).waitFor();
  await page.screenshot({path:out+'/D06-'+engine.name()+'-'+role+'-'+width+'-start.png',fullPage:true});
  game.status='cancelled';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await page.getByRole('heading',{name:'No upcoming game'}).waitFor();assert.equal(await page.getByTestId('home-game-countdown').count(),0);
@@ -83,7 +109,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  assert.equal(writeCount,2);assert.deepEqual(errors,[]);
  console.log('PASS D08-D13 D15 '+engine.name()+' '+role+' '+width+': signed and incomplete results, private activity, club-specific balances and shared layout');
  console.log('PASS D02-D07 '+engine.name()+' '+role+' '+width+': empty tasks, separate access counters, saved RSVP states and club switch, verified save and full race/waitlist, clock crossing start, distinct breakdown');
- }finally{await context.close()}
+ }catch(e){const label=engine.name()+' '+role+' '+width;failures.push(label+': '+String(e));console.error('FAIL dashboard case '+label,e);await page.screenshot({path:out+'/dashboard-failed-'+engine.name()+'-'+role+'-'+width+'.png',fullPage:true}).catch(()=>{})}finally{await context.close()}
  }
  }finally{await browser.close()}
-}})().catch(e=>{console.error(e);process.exitCode=1});
+}assert.deepEqual(failures,[],'All dashboard role/viewport cases must pass')})().catch(e=>{console.error(e);process.exitCode=1});
