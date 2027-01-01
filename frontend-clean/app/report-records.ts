@@ -1,6 +1,7 @@
 // Read-only reporting. Never use names, current buy-in rates or transfer
 // balances to manufacture historical player results.
-import {api,type Game,type GameDetail,type LeaderboardEntry} from '@domain/api';
+import {api,type Game,type LeaderboardEntry} from '@domain/api';
+import {collectReportingPages,type ReportDetail} from '@domain/batch4-report-pages';
 import {verifyAccess} from './verified-actions';
 import {withinReportPeriod,periodName,type CalendarPeriod,type DateRange} from '@domain/batch4-reporting';
 export type Period=CalendarPeriod;
@@ -15,8 +16,8 @@ const abort=(s?:AbortSignal)=>{if(s?.aborted)throw new DOMException('Cancelled',
 function gameList(games:Game[],roomId:string){if(!Array.isArray(games))throw Error('Saved game list unavailable.');const seen=new Set<string>();for(const g of games){if(!g||!id(g.id)||g.event_id!==roomId||!nonnegative(g.scheduled_at)||seen.has(g.id))throw Error('Unexpected or duplicate saved game.');seen.add(g.id)}return games}
 function sum(values:number[]):number|null{let n=0;for(const v of values){n+=v;if(!cents(n))return null}return n}
 export const total=(rows:SavedPlayer[],field:'net'|'buyin'|'cashout'):number|null=>rows.some(r=>r[field]===null)?null:sum(rows.map(r=>r[field]!));
-export function buildReport(games:Game[],details:GameDetail[],leaders:LeaderboardEntry[]|null,unavailable:number):Report{
- const warnings:string[]=[],rows:SavedPlayer[]=[],names=new Map<string,string>(),source=new Map<string,{game:Game;player:GameDetail['players'][number];historical:boolean}>(),used=new Set<string>(),seen=new Set<string>(),incomplete=new Set<string>();
+export function buildReport(games:Game[],details:ReportDetail[],leaders:LeaderboardEntry[]|null,unavailable:number):Report{
+ const warnings:string[]=[],rows:SavedPlayer[]=[],names=new Map<string,string>(),source=new Map<string,{game:Game;player:ReportDetail['players'][number];historical:boolean}>(),used=new Set<string>(),seen=new Set<string>(),incomplete=new Set<string>();
  if(unavailable)warnings.push(unavailable+' settled game record(s) unavailable.');
  const failedIds=games.filter(g=>!details.some(d=>d.id===g.id)).map(g=>g.id);
  if(details.length!==games.length&&!unavailable)warnings.push('Some saved games were omitted.');
@@ -77,8 +78,9 @@ export async function loadReport(roomId:string,memberId:string,signal?:AbortSign
  const [history,list,leaders]=await Promise.all([api.events.history(roomId),api.games.list(roomId),api.events.leaderboard(roomId).catch(()=>null)]);abort(signal);
  const games=gameList(history,roomId),settled=gameList(list,roomId).filter(g=>g.status==='settled');
  if(games.some(g=>g.status!=='settled')||settled.length!==games.length||settled.some(g=>!games.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at&&JSON.stringify(unusedIds(h.reporting_unused_player_ids))===JSON.stringify(unusedIds(g.reporting_unused_player_ids)))))throw Error('Saved game lists do not reconcile. Refresh your club before reporting.');
- const details:GameDetail[]=[];let unavailable=0;
- for(let i=0;i<games.length;i+=4){
+ const projected=await collectReportingPages(roomId,games,(offset,version)=>api.events.reportPage(roomId,offset,version,signal),()=>!!signal?.aborted);
+ const details:ReportDetail[]=projected||[];let unavailable=0;
+ for(let i=0;projected===null&&i<games.length;i+=4){
   abort(signal);
   const batch=await Promise.allSettled(games.slice(i,i+4).map(async g=>{
    const saved=await api.games.get(g.id,{cache:'no-store',signal});

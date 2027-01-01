@@ -1,5 +1,5 @@
 import type {D1Database,D1PreparedStatement} from '@cloudflare/workers-types';
-import {checkedSeries,seriesShift,type SeriesSnapshot,type SeriesChange} from './batch4-series';
+import {checkedSeries,seriesShift,sameSeriesChanges,type SeriesSnapshot,type SeriesChange} from './batch4-series';
 import {savedGamePolicy} from './game-planning-policy';
 type Stored={id:string;event_id:string;scheduled_at:number;status:string;location:string|null;options_json:string};
 const seriesIdSQL="CASE WHEN json_valid(r.options_json) THEN json_extract(r.options_json,'$.series_id') END";
@@ -36,8 +36,9 @@ export function seriesStatements(db:D1Database,stored:{snapshot:SeriesSnapshot;r
  for(const change of changes)statements.push(db.prepare('DELETE FROM pkr_financial_write_context WHERE game_id=? AND request_id=?').bind(change.id,requestId));
  return statements;
 }
-export async function shiftSeries(db:D1Database,stored:{snapshot:SeriesSnapshot;rows:Stored[]},actor:string,minutes:number){
+export async function shiftSeries(db:D1Database,stored:{snapshot:SeriesSnapshot;rows:Stored[]},actor:string,minutes:number,reviewed:SeriesChange[]){
  const changes=seriesShift(stored.snapshot,minutes),requestId=crypto.randomUUID();
+ if(!sameSeriesChanges(changes,reviewed))throw Error('Reviewed occurrences changed. Preview again.');
  const statements=seriesStatements(db,stored,actor,changes,requestId);
  const results=await db.batch(statements);
  if(results.length!==statements.length||results.some(r=>!r.success||r.meta.changes!==1))throw Error('Series write could not be verified. Refresh before retrying.');

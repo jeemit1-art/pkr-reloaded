@@ -1,3 +1,4 @@
+import {collectReportingPages} from './batch4-report-pages';
 import {useTheme,useThemeStyles} from './theme';
 import {orderedDirectory,periodName,reportWindow,tiedRank,periodNames,type DirectoryOrder,type DateRange} from './batch4-reporting';
 import type {Palette} from './theme-tokens';
@@ -15,7 +16,7 @@ import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {V5NativeIcon} from './V5Home';
 import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,Modal,SafeAreaView,KeyboardAvoidingView,Platform} from 'react-native';
-import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory,getPaymentReminderHistory,getRooms} from './api';
+import {getGames,getSavedGame,getReportPage,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory,getPaymentReminderHistory,getRooms} from './api';
 import {verifyPaymentHistory,mergePaymentHistoryPages,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 import {paymentStateLabel} from './payment-state';
 import {paymentReview} from './payment-review';
@@ -215,7 +216,12 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
     }else{
      try{
       const selection=personalGamesForPeriod(self[0],memberId,games,roomId,period,Date.now(),range);missing=selection.missing;
-      for(let i=0;i<selection.wanted.length;i+=4){
+      const projected=await collectReportingPages(roomId,games,(offset,version)=>getReportPage(roomId,offset,version),()=>!active);
+      if(!active)return;
+      if(projected!==null){const byId=new Map(projected.map(g=>[g.id,g]));
+       for(const game of selection.wanted){try{const saved=byId.get(game.id);if(!saved)throw Error('Saved result unavailable.');const player=personalResult({...game,players:saved.players},roomId,game.id,selection.refs.get(game.id));personal.push({game,player});}catch{missing++;}}
+      }
+      for(let i=0;projected===null&&i<selection.wanted.length;i+=4){
        if(!active)return;
        const batch=selection.wanted.slice(i,i+4);
        const saved=await Promise.allSettled(batch.map(g=>getSavedGame(g.id)));

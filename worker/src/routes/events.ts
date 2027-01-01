@@ -6,6 +6,7 @@ import { Env } from '../types';
 import { authMiddleware, optionalAuth, requireEventRole, generateId, getPlanStatus } from '../middleware';
 import { clientSafeEvent, clientSafeGame } from '../public-data';
 import {reportingUnusedSeats,reportingFields} from '../reporting-unused-seats';
+import {reportPage} from '../batch4-report-page';
 import {ARCHIVE_SQL,REOPEN_SQL,readClubLifecycle} from '../club-lifecycle';
 import { computeRoomLeaderboard } from '../player-leaderboard';
 import {
@@ -532,7 +533,22 @@ events.get('/:id/leaderboard', authMiddleware, async (c) => {
   }
 });
 
-// Game history with top 3 player results per game
+// Bounded, versioned, member-scoped reporting projection.
+events.get('/:id/reporting-page',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ if(!await requireEventRole(c,id,'member'))return c.json({error:'Forbidden'},403);
+ const raw=c.req.query('offset')||'0',offset=Number(raw),version=c.req.query('version')||null;
+ if(!/^\d{1,4}$/.test(raw)||offset>1000||offset%50!==0||(offset>0&&version===null)||version!==null&&!/^[a-f0-9]{64}$/.test(version))return c.json({error:'Invalid report page request'},400);
+ try{const page=await reportPage(c.env.DB,id,offset,version,c.env.PKR_HISTORICAL_IMPORT_V1==='1');
+ if(!page)return c.json({error:'Saved reporting records changed. Refresh all pages.'},409);
+ if(!await requireEventRole(c,id,'member'))return c.json({error:'Forbidden'},403);
+ c.header('Cache-Control','private, no-store');
+ if('legacy' in page)return offset===0&&version===null?c.json({code:'REPORT_LEGACY_REQUIRED'},413):c.json({error:'Saved report scope changed.'},409);
+ return c.json(page);}
+ catch{return c.json({error:'Saved report unavailable. No partial total is returned.'},503);}
+});
+
+// Saved game history
 events.get('/:id/history', authMiddleware, async (c) => {
   const eventId = requiredRouteParam(c.req.param('id'));
   if (!await requireEventRole(c,eventId,'member')) return c.json({error:'Forbidden'},403);
@@ -544,14 +560,10 @@ events.get('/:id/history', authMiddleware, async (c) => {
   `).bind(eventId).all<any>();
 
   const unused=games.results.length?await reportingUnusedSeats(c.env.DB,eventId):new Map<string,string[]>();
-  const result = await Promise.all(games.results.map(async (g: any) => {
-    const top = await c.env.DB.prepare(`
-      SELECT display_name, net FROM game_players
-      WHERE game_id=? AND net IS NOT NULL
-      ORDER BY net DESC
-    `).bind(g.id).all<{display_name:string; net:number}>();
-    return { ...clientSafeGame(g), ...reportingFields(unused.get(g.id)), top_players: top.results };
-  }));
+  const top=await c.env.DB.prepare("SELECT p.game_id,p.display_name,p.net FROM game_players p JOIN games g ON g.id=p.game_id WHERE g.event_id=? AND g.status='settled' AND p.net IS NOT NULL ORDER BY p.game_id,p.net DESC,p.user_id").bind(eventId).all<{game_id:string;display_name:string;net:number}>();
+  const byGame=new Map<string,{display_name:string;net:number}[]>();
+  for(const row of top.results){const list=byGame.get(row.game_id)||[];list.push({display_name:row.display_name,net:row.net});byGame.set(row.game_id,list);}
+  const result=games.results.map((g:any)=>({...clientSafeGame(g),...reportingFields(unused.get(g.id)),top_players:byGame.get(g.id)||[]}));
 
   return c.json(result);
 });

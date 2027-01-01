@@ -285,7 +285,7 @@ games.post('/games/:id/series/reschedule',authMiddleware,async c=>{
   const planned=seriesShift(stored.snapshot,input.minutes!);
   if(!sameSeriesChanges(planned,input.changes))return c.json({error:'The reviewed occurrences changed. Refresh and preview again.'},409);
   const actor=c.get('userId');if(typeof actor!=='string'||!actor)return c.json({error:'Forbidden'},403);
-  const changes=await shiftSeries(c.env.DB,stored,actor,input.minutes!);
+  const changes=await shiftSeries(c.env.DB,stored,actor,input.minutes!,planned);
   const after=await loadSeries(c.env.DB,id,game.event_id);
   if(!after||changes.some(change=>!after.snapshot.occurrences.some(r=>r.id===change.id&&r.scheduled_at===change.to&&r.expected_at===change.to)))return c.json({error:'Saved changes require verification. Refresh before retrying.'},409);
   for(const change of changes){try{c.executionCtx.waitUntil(sendPushToEvent(c.env,game.event_id,{title:'Poker session rescheduled',body:'The game time changed. Review your saved RSVP.',data:{type:'game_changed',gameId:change.id,eventId:game.event_id,url:'/games/'+change.id+'/rsvp',notificationId:change.id+':'+change.to}}))}catch{}}

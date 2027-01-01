@@ -1,3 +1,4 @@
+import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
 import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 import {UnconfirmedWrite,type Receipt} from './settlement-review';
 import * as SecureStore from 'expo-secure-store';
@@ -243,6 +244,7 @@ async function raw<T>(
     const refusal=await response.clone().json().catch(()=>null);
     if(refusal?.accepted===false&&refusal.meaning==='expo_queue_accepted_not_device_delivered')return refusal as T;
   }
+  if(/^\/events\/[^/]+\/reporting-page(?:\?|$)/.test(path)&&(response.status===404||response.status===413&&(await response.clone().json().catch(()=>null))?.code==='REPORT_LEGACY_REQUIRED'))throw new ReportingPageUnavailable('Versioned reporting unavailable for this scope.');
   if(!response.ok){
     const error=await responseError(response);
     if(token&&isAuthenticationRejection(response.status,error)){
@@ -348,6 +350,7 @@ export const getClubArchiveStatus=(id:string)=>raw<ClubArchiveStatus>('/events/'
 export const archiveClub=(id:string)=>raw<{ok:boolean;status?:string}>('/events/'+encodeURIComponent(id)+'/end',{method:'POST'});
 export const reopenClub=(id:string)=>raw<{ok:boolean;status?:string}>('/events/'+encodeURIComponent(id)+'/reopen',{method:'POST'});
 export const getGames=(roomId:string)=>raw<Game[]>('/events/'+encodeURIComponent(roomId)+'/games');
+export const getReportPage=(roomId:string,offset:number,version:string|null)=>raw<ReportPage>('/events/'+encodeURIComponent(roomId)+'/reporting-page?offset='+offset+(version?'&version='+encodeURIComponent(version):''));
 export const getSavedGame=(gameId:string)=>raw<SavedDetail>('/games/'+encodeURIComponent(gameId));
 export const getRoomDetail=(roomId:string)=>raw<RoomDetail>('/events/'+encodeURIComponent(roomId));
 export const getLeaders=(roomId:string)=>raw<Leader[]>('/events/'+encodeURIComponent(roomId)+'/leaderboard');

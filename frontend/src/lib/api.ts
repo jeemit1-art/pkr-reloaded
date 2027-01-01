@@ -1,3 +1,4 @@
+import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
 import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 // frontend/src/lib/api.ts — FULL REPLACEMENT
 // Key changes:
@@ -176,6 +177,7 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
     const refusal=await res.clone().json().catch(()=>null);
     if(refusal?.accepted===false&&refusal.meaning==='push_service_accepted_not_device_received')return refusal as T;
   }
+  if(/^\/events\/[^/]+\/reporting-page(?:\?|$)/.test(path)&&(res.status===404||res.status===413&&(await res.clone().json().catch(()=>null))?.code==='REPORT_LEGACY_REQUIRED'))throw new ReportingPageUnavailable('Versioned reporting unavailable for this scope.');
   if (!res.ok) { const e = await res.json().catch(()=>null); throw new Error(typeof e?.error==='string'&&e.error?e.error:`HTTP ${res.status}`); }
   const result = await res.json();
   // Foreground financial confirmations are based on a successful server write.
@@ -267,6 +269,7 @@ export const api = {
   },
   events: {
     list:           ()               => req<Event[]>('/events'),
+    reportPage:(id:string,offset:number,version:string|null,signal?:AbortSignal)=>req<ReportPage>('/events/'+encodeURIComponent(id)+'/reporting-page?offset='+offset+(version?'&version='+encodeURIComponent(version):''),{cache:'no-store',signal}),
     get:            (id:string)      => req<EventDetail>(`/events/${id}`),
     settlementLedger:(id:string)=>req<RoomLedgerData>(`/events/${encodeURIComponent(id)}/settlement-ledger`),
     dashboardLayout:(id:string)=>req<RoomDashboardLayoutRecord>(`/events/${encodeURIComponent(id)}/dashboard-layout`,{cache:'no-store'}),
