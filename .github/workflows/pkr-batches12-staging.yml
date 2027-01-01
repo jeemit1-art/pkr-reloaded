@@ -78,6 +78,65 @@ jobs:
           python3 frontend/scripts/publish-batches12-staging.py self-test
           python3 -m py_compile frontend/scripts/publish-batches12-staging.py
           python3 worker/scripts/preflight-batches-1-2-release.py --self-test
+  focused-browser-review:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/pkr-batches12-browser-final-20270101'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify focus restoration and build the exact repaired application
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          node tests/page-scroll.cjs
+          npm run build
+      - name: Install isolated browser runner
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
+          npx --no-install playwright install --with-deps chromium webkit
+      - name: Exercise both previously failed access and installed viewport suites
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-focused-browser.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/install >/dev/null
+          node tests/unified-player-access.cjs
+          node tests/single-header-responsive.cjs
+          node tests/app-experience.cjs
+      - name: Retain fictional browser review evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batches12-focused-browser-review
+          path: |
+            artifacts/unified-player-access/
+            artifacts/single-header-responsive/
+            artifacts/app-experience/
+            /tmp/pkr-focused-browser.log
+          if-no-files-found: ignore
+          retention-days: 7
   prepare:
     needs: regression
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && needs.regression.outputs.request == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
