@@ -54,9 +54,12 @@ assert.equal((workspace.match(/\{clubOpen&&<ClubSwitcher/g)||[]).length,1);
 assert(!workspace.includes('clubOpen&&<label')&&!workspace.includes('clubOpen&&<section'));
 assert(workspace.includes('setClubOpen(false);if(id===roomId)return;'));
 const account=fs.readFileSync(path.join(root,'app/account-controls.tsx'),'utf8');
-assert(account.includes('async function signOutCurrentAccount')&&account.includes("ack?.ok!==true")&&account.includes("clearToken();window.location.replace('/mobile-login')"));
+const signout=account.slice(account.indexOf('async function signOutCurrentAccount'),account.indexOf('export function SessionSignOut'));
+assert(signout.includes("ack?.ok!==true")&&signout.includes("window.location.replace(switchAccount?'/mobile-login?help=recover':'/mobile-login')"));
+assert(signout.indexOf("verifyWork();")<signout.indexOf("api.auth.logout()")&&signout.indexOf("ack?.ok!==true")<signout.indexOf("clearToken();")&&signout.indexOf("clearToken();")<signout.indexOf("window.location.replace("));
+assert(signout.includes("localStorage.removeItem('pkr-clean-room')")&&signout.includes("assertAccountExitSafe"));
 assert(account.includes('if(!sameOriginReview)await releaseReviewPushBeforeLogout(memberId)'));
-assert(fs.readFileSync(path.join(root,'app/reference-pages.tsx'),'utf8').includes('<SessionSignOut memberId={user.id}/>'));
+assert(fs.readFileSync(path.join(root,'app/reference-pages.tsx'),'utf8').includes('<SessionSignOut memberId={user.id} retainedWork={retainedWork}/>'));
 console.log('PASS single club chooser and visible verified session sign-out');
 
 const experience=fs.readFileSync(path.join(root,'app/club-experience.tsx'),'utf8');
