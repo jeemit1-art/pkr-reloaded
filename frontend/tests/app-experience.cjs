@@ -296,13 +296,35 @@ async function run(){
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-ui-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();page.setDefaultTimeout(15000);
    trackFixtureRequests(page,{base:BASE,api:API});
-   const unexpected=[];
-   page.on('pageerror',error=>unexpected.push('Client runtime error: '+(error.stack||error.message)));
-   // Do not intercept the allowed API requests: real browser TLS and CORS
-   // must complete against the isolated fixture server. Block all other origins.
-   if(transport){
-    await context.route(url=>url.origin!==BASE&&url.origin!==API,route=>route.abort());
-   }else{
+   const unexpected=[],requestEvidence=[],requestStarts=new WeakMap();
+   let transition=0;
+   function evidence(entry){
+    requestEvidence.push({at:Date.now(),document:page.url(),transition,...entry});
+    if(requestEvidence.length>180)requestEvidence.shift();
+   }
+   page.on('framenavigated',frame=>{if(frame===page.mainFrame()){transition++;evidence({kind:'document'})}});
+   page.on('request',request=>{
+    const u=new URL(request.url());if(u.origin!==API)return;
+    const entry={path:u.pathname,method:request.method(),started:Date.now(),document:page.url(),transition};
+    requestStarts.set(request,entry);
+   });
+   page.on('requestfailed',request=>{
+    const entry=requestStarts.get(request);if(entry)evidence({kind:'failed',request:entry,failure:request.failure()?.errorText||'unknown'});
+   });
+   page.on('response',response=>{
+    const entry=requestStarts.get(response.request());
+    if(entry&&(entry.path==='/auth/me'||entry.path==='/events'))evidence({kind:'response',request:entry,status:response.status(),cors:response.headers()['access-control-allow-origin']||null});
+   });
+   page.on('pageerror',error=>{
+    unexpected.push('Client runtime error: '+(error.stack||error.message));
+    evidence({kind:'runtime-error',message:error.message});
+   });
+   // The closed loopback CONNECT proxy is the WebKit network boundary.
+   // Do not enable Playwright routing at all for WebKit: even a selective
+   // route can activate WebKit request interception for the whole context.
+   // The proxy rejects every external origin except the fictional API and
+   // cannot forward that hostname off the runner.
+   if(!transport){
     await context.route('**/*',async route=>{
      const req=route.request(),url=new URL(req.url());
      if(url.origin===BASE)return route.continue();
@@ -661,7 +683,10 @@ async function run(){
     assert.equal(layoutWrites,2,'Only the two deliberate host layout changes may be saved');
     // No WebKit CORS exception exemption. Every runtime and fixture error is fatal.
     assert.deepEqual([...unexpected,...fixtureErrors],[]);console.log('PASS',engine,name);
-   }catch(error){errors.push(engine+' '+name+': '+error.stack);await page.screenshot({path:path.join(output,engine+'-'+name+'-failure.png')}).catch(()=>{});}
+   }catch(error){
+    console.error('BROWSER REQUEST EVIDENCE '+engine+' '+name+' '+JSON.stringify({requests:requestEvidence,fixtureErrors,counts:transport?.counts()||null}));
+    errors.push(engine+' '+name+': '+error.stack);await page.screenshot({path:path.join(output,engine+'-'+name+'-failure.png')}).catch(()=>{});
+   }
    finally{await context.close();}
   }}finally{try{await browser?.close()}finally{await transport?.close()}}
  }
