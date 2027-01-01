@@ -63,3 +63,19 @@
 html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) :is(dialog.v5-owned-schedule-dialog,dialog.v5-owned-invite-dialog)[open]{top:var(--pkr-visible-top,0px);bottom:auto;height:var(--pkr-visible-height,100dvh);max-height:var(--pkr-visible-height,100dvh)}
 :is(.v5-owned-schedule-dialog .v5-schedule-drawer,.v5-owned-invite-dialog .v5-invite-drawer){max-height:100%;scroll-padding-block:16px max(24px,env(safe-area-inset-bottom));overscroll-behavior:contain}
 :is(.v5-owned-schedule-dialog,.v5-owned-invite-dialog) :is(input,select,textarea){scroll-margin-block:16px;min-width:0;max-width:100%}
+
+/* Batch 3A: keyboard-visible, scrollable non-gameplay payment/record forms. */
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) dialog.pkr-payment-hub-dialog[open]{
+ box-sizing:border-box;position:fixed;inset:auto;top:var(--pkr-visible-top,0px);left:0;right:0;
+ margin:0 auto;max-width:100%;max-height:var(--pkr-visible-height,100dvh);height:auto;
+ overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:16px max(24px,env(safe-area-inset-bottom))
+}
+dialog.pkr-payment-hub-dialog .hub-dialog-inner{
+ box-sizing:border-box;max-width:100%;min-width:0;max-height:var(--pkr-visible-height,100dvh);overflow-y:auto;
+ padding-bottom:max(24px,env(safe-area-inset-bottom));scroll-padding-block:16px max(24px,env(safe-area-inset-bottom))
+}
+dialog.pkr-payment-hub-dialog .hub-dialog-inner :is(input,textarea,select,button){max-width:100%;min-width:0;scroll-margin-block:16px}
+dialog.pkr-payment-hub-dialog .hub-dialog-inner .hub-actions{display:flex;flex-wrap:wrap;gap:8px}
+dialog.pkr-payment-hub-dialog .hub-dialog-inner .hub-actions button{min-height:44px;flex:1 1 120px}
+.pkr-payment-hub .hub-empty button,[data-pkr-v5-owned="players-workspace"] [data-member-section="roster"] .empty-state button{min-height:44px}
+.v5-owned-schedule-page .pkr-vnext-warning{overflow-wrap:anywhere}

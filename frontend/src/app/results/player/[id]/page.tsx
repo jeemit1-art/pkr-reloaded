@@ -1,5 +1,6 @@
 'use client';
 import SectionStrip from '@/components/SectionStrip';
+import {directoryReturnHref} from '@/lib/directory-return';
 import {Suspense,useEffect,useMemo,useState} from 'react';
 import {useParams,useRouter,useSearchParams} from 'next/navigation';
 import {fmt,fmtDate,fmtSign} from '@/lib/api';
@@ -57,7 +58,7 @@ function ProfileRoute(){
   const link=document.createElement('a');link.href=url;link.download='PKR-player-records.csv';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1500);
  }
  return <main className="pkr-primary-page v5-reference v5-player-profile" aria-label="Player profile"><div className={'pkr-primary-page-inner '+styles.root} data-workspace="player-profile">
-  <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>router.push(back)}>‹ Back to {query.get('from')==='account'?'My profile':query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
+  <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>{const origin=current&&query.get('from')==='players'?directoryReturnHref(current.viewerId,roomId,current.playerId):null;if(origin)router.push(origin,{scroll:false});else router.push(back)}}>‹ Back to {query.get('from')==='account'?'My profile':query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
   {!current?<div>{error?<div role="alert" className={styles.notice}><span>{error}</span><WorkspaceAction onClick={()=>setRetry(v=>v+1)}>Try again</WorkspaceAction></div>:<p role="status">Checking player and saved records…</p>}</div>:<>
    <header className="v5-owned-profile-banner profile-banner" data-pkr-v5-owned="profile-banner">
     <div className="profile-head"><RoomPlayerAvatar player={{user_id:current.playerId,display_name:current.name,identity_review_required:current.leader?.identity_review_required}} sources={avatarSources} className="profile-avatar"/>

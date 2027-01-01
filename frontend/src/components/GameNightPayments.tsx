@@ -316,20 +316,20 @@ export default function GameNightPayments(){
         {scope==='club'&&eligible(row)&&status!=='paid'&&<button type="button" disabled={busy} onClick={()=>openGame(row)}>Game reminders &amp; controls →</button>}
        </div>
       </article>;
-     })}</div>:<div className="hub-empty"><h3>{hasFilters?'No matching payments':partial?'No matching verified records':section==='outstanding'?'No outstanding payment due':section==='confirmations'?'No payments awaiting confirmation':'No saved records in this view'}</h3><p>{partial?'Review incomplete historical records before treating the club as settled.':'Change the filters or review the other payment sections.'}</p></div>}
+     })}</div>:<div className="hub-empty"><h3>{hasFilters?'No matching payments':partial?'No matching verified records':section==='outstanding'?'No outstanding payment due':section==='confirmations'?'No payments awaiting confirmation':'No saved records in this view'}</h3><p>{partial?'Review incomplete historical records before treating the club as settled.':hasFilters?'Clear the filters to see other authorised saved payments.':'Review the other payment sections for saved records.'}</p>{hasFilters&&<button type="button" disabled={busy} onClick={()=>updateQuery(clear)}>Clear payment filters</button>}</div>}
      {visible.length>visibleLimit&&<button type="button" disabled={busy} className="hub-more" onClick={()=>setVisibleLimit(n=>n+20)}>Show more records · {visible.length-visibleLimit} remaining</button>}
     </section>
     <footer className="hub-footer"><p>Payments are recorded only. Check the actual transfer independently before confirming a receipt or correcting a saved status.</p><button type="button" disabled={busy} onClick={()=>router.push('/results?room='+encodeURIComponent(roomId))}>Results &amp; history →</button></footer>
    </>}
   </main>
   {pending&&<AppDialog className="pkr-payment-hub-dialog" aria-labelledby="payment-dialog-title" onDismiss={()=>{if(!lock.current)setPending(null);}}>
-   <div className="hub-dialog-inner"><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
+   <div className="hub-dialog-inner" aria-busy={busy}><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
     <strong>{fmt(pending.kind==='bulk'?totalTransferCents(pending.rows):pending.row.transfer.amount)}</strong>
     <p>{pending.kind==='bulk'?pending.rows.length+' original records':pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>
     {pending.kind==='single'?<p>Current: {paymentStateLabel(pending.row.transfer.status)} → Proposed: {paymentStateLabel(statusFor(pending.action))}</p>:<ul>{pending.rows.map(r=><li key={paymentRowKey(r)}>{r.transfer.from_name} → {r.transfer.to_name} · {fmt(r.transfer.amount)} · {paymentStateLabel(r.transfer.status)} → {paymentStateLabel(pending.status)}</li>)}</ul>}
     {(pending.kind==='bulk'||isManagerAction(pending.action))&&<label>Administrative correction reason (no sensitive information)<textarea aria-label="Correction reason" maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>}
     <p>Verify the actual payment before changing its status. This changes the saved record only, not the funds.</p>
-    {actionError&&<p role="alert" className="hub-notice warning">{actionError}</p>}
+    {actionError&&<p role="alert" className="hub-notice warning">{actionError}</p>}{busy&&<p role="status">Checking the saved payment record. Do not submit again.</p>}
     <div className="hub-actions"><button type="button" className="hub-primary" disabled={busy||(pending.kind==='bulk'||isManagerAction(pending.action))&&!validCorrectionReason(reason)} onClick={()=>void confirmAction()}>{busy?'Verifying saved record…':'Confirm update'}</button><button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>
    </div>
   </AppDialog>}

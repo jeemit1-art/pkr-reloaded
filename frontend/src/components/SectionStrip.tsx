@@ -16,8 +16,10 @@ export default function SectionStrip({enabled=true,children,onKeyDown,...props}:
   let frame=0,disposed=false;
   function queue(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(disposed||!node)return;
    setOverflow(node.scrollWidth>node.clientWidth+2);
+   const focused=document.activeElement;
    const selected=node.querySelector<HTMLElement>('button[aria-current="page"],a[aria-current="page"],[aria-selected="true"]');
-   if(selected)reveal(node,selected);
+   const target=focused instanceof HTMLElement&&node.contains(focused)?focused:selected;
+   if(target)reveal(node,target);
   })}
   const resize=new ResizeObserver(queue);
   function observe(){if(!node)return;resize.disconnect();resize.observe(node);for(const child of Array.from(node.children))resize.observe(child)}

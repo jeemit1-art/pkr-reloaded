@@ -1,7 +1,8 @@
 // @refresh
 'use client';
 import SectionStrip from '@/components/SectionStrip';
-import {scrollPageTo} from '@/lib/page-scroll';
+import {scrollPageTo,type PageScrollPosition} from '@/lib/page-scroll';
+import {rememberDirectoryReturn,consumeDirectoryReturn,restoreDirectoryPosition} from '@/lib/directory-return';
 import {lockPageScroll} from '@/lib/overlay-scroll';
 import RecordMetric from '@/components/RecordMetric';
 import {profileHref} from '@/lib/player-profile';
@@ -125,6 +126,17 @@ export default function EventPage() {
   const [roomProfileError,setRoomProfileError]=useState('');
   const [editingRoomProfile,setEditingRoomProfile]=useState<{key:string;name:string;avatarUrl:string|null}|null>(null);
   const [memberFilter,setMemberFilter]=useState<'all'|'admins'|'players'>('all');
+  const returnPosition=useRef<PageScrollPosition|null>(null);
+  useEffect(()=>{
+    if(!event||tab!=='members'||!returnPosition.current)return;
+    const position=returnPosition.current;returnPosition.current=null;
+    return restoreDirectoryPosition(position);
+  },[event,tab]);
+  function openDirectoryProfile(playerId:string){
+    const target=profileHref(id,playerId,'players');
+    if(user?.id)rememberDirectoryReturn(user.id,id,playerId,target,memberQuery,memberFilter);
+    router.push(target);
+  }
   const [phoneNumber,setPhoneNumber]=useState('');
   const [phoneRole,setPhoneRole]=useState<'member'|'cohost'>('member');
   const [phoneBusy,setPhoneBusy]=useState(false);
@@ -179,6 +191,10 @@ export default function EventPage() {
       if(e.id!==id)throw Error('Unexpected room');
       setEvent(e as any); setUser(u as any);
       const me = e.members.find((m:any)=>m.id===u.id);
+      if(me&&requestedTab==='members'){
+        const saved=consumeDirectoryReturn(u.id,id);
+        if(saved){setMemberQuery(saved.query);setMemberFilter(saved.filter);memberDeepLinkScroll.current=true;returnPosition.current=saved.position;}
+      }
       setIsHost(me?.role==='host'||me?.role==='cohost');
       setIsGroupOwner(me?.role==='host');
       if(query.get('newGame')==='1'&&(me?.role==='host'||me?.role==='cohost')){const day=query.get('date');if(day&&/^\d{4}-\d{2}-\d{2}$/.test(day))setForm(f=>({...f,scheduled_at:day+'T19:00'}));setShowCreate(true);}
@@ -902,11 +918,11 @@ export default function EventPage() {
             {(!event.members || event.members.length === 0) ? (
               <div className="empty-state">
                 <div className="empty-state-icon"><PkrGlyph name="members" size={32}/></div>
-                <div className="empty-state-text">No members yet. Use the invite button to add co-hosts or members.</div>
+                <div className="empty-state-text">{isGroupOwner?'No members yet. Invite players or co-hosts to join this club.':'No approved members are recorded for this club.'}{isGroupOwner&&<button type="button" className="btn" onClick={()=>focusMemberSection('invite')}>Open invitations</button>}</div>
               </div>
             ) : (
               <section className="v5-owned-directory" data-pkr-v5-owned="directory" data-testid="member-roster" aria-label="Club member directory"><div className="directory-heading"><div><h2>Club directory</h2><p data-pkr-members-count="true">{visibleMembers.length===event.members.length?event.members.length+' profiles':visibleMembers.length+' of '+event.members.length+' profiles'} · Select a player for details</p></div></div><div className="people-header" aria-hidden="true"><span>Player</span><span>Access</span><span>Games</span><span>All-time net</span><span/></div>
-                {visibleMembers.length===0&&<WorkspaceEmpty title="No matching members" description="Try another search or role filter." icon="search"/>}
+                {visibleMembers.length===0&&<div role="status"><WorkspaceEmpty title="No matching members" description="Try another search or role filter." icon="search"/><button type="button" className="btn" onClick={()=>{setMemberQuery('');setMemberFilter('all')}}>Clear player filters</button></div>}
                 {visibleMembers.map((m:any, i:number) => {
                   const profile=roomProfiles['member:'+m.id];
                   const expanded=expandedMemberId===m.id;
@@ -916,7 +932,7 @@ export default function EventPage() {
                   const gamesPlayed=Number.isSafeInteger(leader?.games_played)&&leader.games_played>=0?leader.games_played:null;
                   const net=Number.isSafeInteger(leader?.total_net)?leader.total_net:null;
                   return <div key={m.id} className="v5-person-row" data-pkr-member-row="true">
-                    <button type="button" className="v5-person-id" data-pkr-member-history="true" aria-label={'Open '+m.name+' player profile'} onClick={()=>router.push(profileHref(id,m.id,'players'))}>
+                    <button type="button" className="v5-person-id" data-pkr-member-history="true" aria-label={'Open '+m.name+' player profile'} onClick={()=>openDirectoryProfile(m.id)}>
                      <span className="v5-person-avatar" data-pkr-member-avatar="true" data-v5-avatar-tone={Array.from(String(m.id)).reduce((total,char)=>total+char.charCodeAt(0),0)%6} aria-hidden="true">
                       {profile?.avatar_data?<img src={profile.avatar_data} alt=""/>:profile?.avatar_emoji?<span>{profile.avatar_emoji}</span>:m.avatar_url?<img src={m.avatar_url} alt=""/>:<span>{(profile?.screen_name||m.name||'?').trim().split(/\s+/).slice(0,2).map((part:string)=>part.charAt(0)).join('').toUpperCase()}</span>}
                      </span>
@@ -926,9 +942,9 @@ export default function EventPage() {
                     <span className="v5-person-games">{gamesPlayed??'—'}</span>
                     <span className="v5-person-net" data-tone={net===null?'neutral':net>0?'gain':net<0?'loss':'neutral'} aria-label={'All-time recorded net '+(net===null?'unavailable':fmtSign(net))}>{net===null?'—':fmtSign(net)}</span>
                     {(canEdit||canRemove||isGroupOwner||!!m.email)?
-                      <button type="button" className="v5-person-more" aria-label={(expanded?'Hide details for ':'Show details for ')+m.name} aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i} onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
+                      <button type="button" className="v5-person-more" aria-label={(expanded?'Less details for ':'Details for ')+m.name} aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i} onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
                         <span className="v5-directory-action-label">{expanded?'Less':'Details'}</span><PkrGlyph name="chevron-right" size={16}/>
-                      </button>:<button className="v5-person-open" type="button" aria-label={'View '+m.name+' details'} onClick={()=>router.push(profileHref(id,m.id,'players'))}><PkrGlyph name="chevron-right" size={16}/></button>}
+                      </button>:<button className="v5-person-open" type="button" aria-label={'View '+m.name+' details'} onClick={()=>openDirectoryProfile(m.id)}><PkrGlyph name="chevron-right" size={16}/></button>}
                     {expanded&&<div id={'pkr-member-extra-'+i} className="v5-person-extra" data-pkr-member-extra="true">
                       {m.email&&<p className={ms.caption}>{m.email}</p>}
                       {isGroupOwner&&<div className={ms.notifications} aria-label={'Notification registration for '+m.name}>

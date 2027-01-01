@@ -26,6 +26,8 @@ async function check(engine,width,height,mode){
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(BASE+'/schedule?room='+encodeURIComponent(room.id),{waitUntil:'domcontentloaded'});
   await page.waitForFunction(m=>document.documentElement.dataset.pkrPersonalTheme===m,mode);
+  await page.getByRole('heading',{name:'Games',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.v5-schedule-frame .eyebrow')?.textContent?.includes('Friday Night Poker'));
   const calendar=page.getByRole('region',{name:'Scrollable month calendar'});await calendar.waitFor({state:'visible'});
   const days=calendar.getByRole('button');await days.first().waitFor({state:'visible'});
   assert((await days.count())>=28,'Saved month must render at least 28 real days');
@@ -40,6 +42,9 @@ async function check(engine,width,height,mode){
   assert(await tabs.last().evaluate(el=>document.activeElement===el),'End moves focus to final real section');
   assert(await tabs.last().evaluate(el=>{const r=el.getBoundingClientRect(),p=el.parentElement.getBoundingClientRect();return r.left>=p.left-2&&r.right<=p.right+2}),'Last section fully visible');
   await page.keyboard.press('Home');assert(await tabs.first().evaluate(el=>document.activeElement===el),'Home moves focus to first section');
+  await page.setViewportSize({width:height,height:width});
+  await page.waitForFunction(()=>{const active=document.activeElement;if(!active?.closest('[data-pkr-batch3-tabs]'))return false;const r=active.getBoundingClientRect(),p=active.parentElement.getBoundingClientRect();return r.left>=p.left-2&&r.right<=p.right+2});
+  await page.setViewportSize({width,height});
   const input=page.getByRole('searchbox',{name:'Search room, place or time'});await input.fill('fictional');assert.equal(await input.inputValue(),'fictional');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'No document-level horizontal overflow');
   await page.screenshot({path:path.join(out,engine.name()+'-'+width+'x'+height+'-'+mode+'.png'),fullPage:true});
