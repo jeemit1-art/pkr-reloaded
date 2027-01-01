@@ -484,6 +484,8 @@ export const api = {
 
 // ── Types ──
 export interface PlanStatus {
+  id:string;
+  access_checked_at:number;
   plan: 'trial' | 'starter' | 'pro' | 'lifetime';
   trial_active: boolean;
   free_game_available?:boolean;

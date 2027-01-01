@@ -17,7 +17,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
  type Room,type Player,type Game,type RsvpBoard,type NativeRsvpReceipt,
- getSession,getOfflineScope,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
+ getSession,getOfflineScope,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getHostAccess,getRooms,getGames,getRsvp,
  saveRsvp,getApprovalQueue,reviewApproval,inviteMember,registerNative,unregisterNative,testNative,nativePushAvailability,nativePushStatus,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
@@ -35,7 +35,7 @@ import {readNativeEvidence,recordNativeEvidence,confirmNativeEvidence} from './s
 import {resolveNotification,nativeNotificationDestination,deferNativeAlert,unavailableAlert,type AlertInput} from './src/notification-link';
 import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
-import {parseMembership,type Membership} from './src/membership-access';
+import {readOwnEntitlement,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 import {NativeClubExperience} from './src/NativeClubExperience';
 import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation,NativeInvitedGame} from './src/NativeInvitations';
@@ -237,12 +237,14 @@ function Workspace(){
    if(!valid())return;
    if(!person?.id||typeof person.name!=='string'||!Array.isArray(list))throw Error('Account records could not be verified.');
    const approved=list.filter(r=>r&&typeof r.id==='string'&&r.status!=='ended'&&['host','cohost','member'].includes(r.role||''));
-   const verifiedMembership=parseMembership(person,person.id);
-   setMembership(verifiedMembership);setMembershipVerified(verifiedMembership!==null);
+   setMembership(null);setMembershipVerified(false);
    setLost(false);setAccount({person,rooms:approved});
    void ensureApprovedDeviceSession().catch(()=>{});
    setSelected(old=>approved.some(r=>r.id===old)?old:approved[0]?.id||'');
-   setMessage('');return true;
+   setMessage('');
+   const verifiedMembership=await readOwnEntitlement(person.id,getMe,getHostAccess,valid).catch(()=>null);
+   if(!valid())return;
+   setMembership(verifiedMembership);setMembershipVerified(verifiedMembership!==null);return true;
   }catch(e){
    if(!valid())return;
    setMembership(null);setMembershipVerified(false);

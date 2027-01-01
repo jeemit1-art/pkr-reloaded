@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {api,clearToken,getToken,hasAuthSession,hasApprovedDeviceCredential,rememberApprovedDevice,fmtDate,type User,type EventDetail} from '@domain/api';
 import {checkedIdentityEvidence,type IdentityEvidence} from '@domain/batch4-identity';
-import {billingAccessLabel} from '@domain/billing-journey';
+import {readOwnEntitlement,membershipView,entitlementEvidence,type Membership} from '@domain/membership-access';
 import {MemberProfile} from './player-admin';
 import {releaseReviewPushBeforeLogout} from './push-connection';
 import {sameOriginReview,productionWorkspace,workspaceOrigin} from './review-scope';
@@ -100,13 +100,35 @@ export function PrivacyControls({memberId}:{memberId:string}){
  return <><Panel title="Privacy and account data" sub="Your records and account rights."><div className="rows">{[['Privacy policy','/privacy'],['Terms of service','/terms'],['Responsible use','/responsible-use'],['Help and account recovery','/support']].map(([label,path])=><a className="row" key={path} href={staging+path}><span className="copy"><strong>{label}</strong><small>Published PKR information</small></span><span className="pill">View</span></a>)}</div><p>For access to personal data or corrections to your original account, contact PKR support. Shared game, settlement and audit records may be retained where legally required.</p></Panel><Panel title="Account deletion" sub="A request for verified processing, separate from subscription cancellation."><p>Synchronise your records and manage any existing subscription before requesting deletion. A request does not confirm cancellation or immediate erasure.</p>{ready?<><p>{request?'Current request: '+request.status:'No deletion request is currently recorded.'}</p>{request&&<p className="muted">Requested {fmtDate(request.requested_at)} · updated {fmtDate(request.updated_at)}</p>}{sameOriginReview?<p className="muted">Account deletion requests remain in the <a className="btn link" href="/account/deletion">{productionWorkspace?'existing account controls':'existing staging account controls'}</a>.</p>:(!request||request.status==='cancelled')&&<><label className="row"><span className="copy">I am requesting deletion of my own PKR account and personal data.</span><input type="checkbox" className="workspace-checkbox" aria-label="Confirm own account deletion" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/></label><button className="btn" disabled={!confirm||busy} onClick={()=>void submit()}>Request account deletion</button></>}</>:!error?<p role="status">Checking deletion request status…</p>:null}<button className="btn" disabled={busy} onClick={()=>{setNotice('');setRetry(n=>n+1)}}>Refresh deletion status</button>{notice&&<p role="status" className="notice">{notice}</p>}{error&&<p role="alert" className="notice">{error}</p>}</Panel></>
 }
 export function SubscriptionControls({memberId}:{memberId:string}){
- const active=useActive(),lock=useRef(false),[person,setPerson]=useState<User|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[portal,setPortal]=useState('');
- useEffect(()=>{let live=true;setPerson(null);setPortal('');setError('');void ownAccount(memberId).then(v=>{if(!['trial','starter','pro','lifetime'].includes(v.plan)||typeof v.is_active!=='boolean')throw Error('Saved plan could not be verified.');if(live)setPerson(v)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Saved subscription unavailable.')});return()=>{live=false}},[memberId,retry]);
+ const active=useActive(),lock=useRef(false),[saved,setSaved]=useState<Membership|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(false),[checking,setChecking]=useState(true),[error,setError]=useState(''),[portal,setPortal]=useState(''),[now,setNow]=useState(Date.now);
+ const generation=useRef(0);
+ useEffect(()=>{
+  const interval=window.setInterval(()=>setNow(Date.now()),1000);
+  const refresh=()=>{if(document.visibilityState==='visible'){setRetry(n=>n+1)}};
+  window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
+  return()=>{window.clearInterval(interval);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)};
+ },[]);
+ useEffect(()=>{
+  const request=++generation.current,session=getToken();
+  let live=true;const valid=()=>live&&active.current&&request===generation.current&&getToken()===session;
+  setSaved(null);setPortal('');setError('');setChecking(true);setNow(Date.now());
+  void readOwnEntitlement(memberId,()=>ownAccount(memberId),()=>api.billing.plan(),valid).then(v=>{if(valid()){setSaved(v);setNow(Date.now())}}).catch(()=>{if(valid())setError('Saved entitlement could not be verified. Refresh your original account or contact support.')}).finally(()=>{if(valid())setChecking(false)});
+  return()=>{live=false};
+ },[memberId,retry]);
+ const view=membershipView(saved,memberId,!checking,now),evidence=entitlementEvidence(saved,memberId,!checking,now);
  async function manage(){
-  if(sameOriginReview||!person||lock.current||!person.billing_portal_available&&!person.has_payment)return;lock.current=true;setBusy(true);setError('');setPortal('');
-  try{const fresh=await ownAccount(memberId);if(!fresh.billing_portal_available&&!fresh.has_payment)throw Error('No existing billing portal is recorded.');if(!active.current)return;const r=await api.billing.portal(),url=new URL(r.url);if(url.protocol!=='https:'||url.hostname!=='billing.stripe.com'||url.username||url.password||url.port)throw Error('The original billing provider URL could not be verified.');if(active.current)setPortal(url.href)}
-  catch(e){if(active.current)setError(e instanceof Error?e.message:'Existing subscription management unavailable.')}
+  if(sameOriginReview||!evidence?.manageExisting||lock.current)return;
+  const request=++generation.current,session=getToken(),valid=()=>active.current&&generation.current===request&&getToken()===session;
+  lock.current=true;setBusy(true);setError('');setPortal('');
+  try{
+   const fresh=await readOwnEntitlement(memberId,()=>ownAccount(memberId),()=>api.billing.plan(),valid);
+   const checked=entitlementEvidence(fresh,memberId,true);if(!checked?.manageExisting)throw Error('No existing billing portal is recorded.');
+   if(!valid())return;
+   const r=await api.billing.portal(),url=new URL(r.url);
+   if(url.protocol!=='https:'||url.hostname!=='billing.stripe.com'||url.username||url.password||url.port)throw Error('The original billing provider URL could not be verified.');
+   await ownAccount(memberId);if(valid()){setSaved(fresh);setNow(Date.now());setPortal(url.href)}
+  }catch{if(valid())setError('Existing subscription management could not be verified. Refresh your original account.')}
   finally{lock.current=false;if(active.current)setBusy(false)}
  }
- return <Panel title="Subscription and entitlement" sub="Saved access and original billing provider.">{person?<><h3>{billingAccessLabel(person)}</h3><p className="muted">Existing entitlement is not changed by this screen. Do not buy another subscription to recover access.</p>{sameOriginReview?<>{productionWorkspace?<><p className="muted">Manage existing billing through your original account. New paid acquisition remains subject to approved release gates.</p><a className="btn" href="/account">Manage existing membership and billing</a></>:<p className="muted">Billing is not enabled from this review page. Existing staging entitlement is shown for reference.</p>}</>:person.billing_portal_available||person.has_payment?<button className="btn" disabled={busy} onClick={()=>void manage()}>Prepare existing billing portal</button>:<a className="btn link" href={staging+'/support'}>Subscription help</a>}{portal&&<><p>The existing provider link is ready. Opening it may return to the live PKR dashboard.</p><a className="btn primary" href={portal} target="_blank" rel="noopener noreferrer">Open existing billing portal</a></>}</>:!error?<p role="status">Checking saved entitlement…</p>:null}<button className="btn link" disabled={busy} onClick={()=>setRetry(n=>n+1)}>Refresh saved entitlement</button>{error&&<p role="alert" className="notice">{error}</p>}</Panel>
+ return <Panel title="Subscription and entitlement" sub="Saved access and original billing provider.">{checking?<p role="status">Checking saved entitlement…</p>:<><h3>{view.label}</h3><p className="muted">{view.detail}</p></>}{evidence&&<><div className="kv"><div><span>Billing source</span><b>{evidence.source}</b></div><div><span>Access status</span><b>{evidence.status}</b></div>{evidence.dateLabel&&<div><span>{evidence.dateLabel}</span><b>{evidence.date}</b></div>}<div><span>Last verified</span><b>{evidence.checked}</b></div>{view.limits&&<div><span>Saved plan limits</span><b>{view.limits}</b></div>}</div><p className="muted">Existing entitlement is not changed by this screen. Do not buy another subscription to recover access.</p>{sameOriginReview?(productionWorkspace?(evidence.manageExisting&&<a className="btn" href="/account">Manage existing membership and billing</a>):<p className="muted">Billing is not enabled from this review page.</p>):evidence.manageExisting&&<button className="btn" disabled={busy} onClick={()=>void manage()}>Prepare existing billing portal</button>}</>}{portal&&evidence?.manageExisting&&<><p>The original provider link is ready. Returning to PKR rechecks the saved entitlement; it does not confirm a change or payment.</p><a className="btn primary" href={portal} target="_blank" rel="noopener noreferrer">Open existing billing portal</a></>}<button className="btn link" disabled={busy||checking} onClick={()=>setRetry(n=>n+1)}>Refresh saved entitlement</button><a className="btn link" href={staging+'/support'}>Subscription help and original-account recovery</a>{error&&<p role="alert" className="notice">{error}</p>}</Panel>
 }
