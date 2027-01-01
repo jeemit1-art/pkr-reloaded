@@ -1,4 +1,5 @@
 'use client';
+import {useReachableTabs} from '@/lib/use-reachable-tabs';
 import {Suspense,useEffect,useMemo,useState} from 'react';
 import {useParams,useRouter,useSearchParams} from 'next/navigation';
 import {fmt,fmtDate,fmtSign} from '@/lib/api';
@@ -23,6 +24,7 @@ function ProfileRoute(){
  const params=useParams(),query=useSearchParams(),router=useRouter();
  const id=typeof params.id==='string'?params.id:'',roomId=query.get('room')||'',back=query.get('from')==='account'?'/account?room='+encodeURIComponent(roomId)+'#settings-my-profile':query.get('from')==='players'?'/events/'+encodeURIComponent(roomId)+'?tab=members':'/results?room='+encodeURIComponent(roomId);
  const [data,setData]=useState<PlayerProfileData|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[view,setView]=useState<View>('overview');
+ const reachable=useReachableTabs(view,!!data,String(data?.canReviewPayments));
  const [period,setPeriod]=useState<Period>('all'),[search,setSearch]=useState(''),[month,setMonth]=useState(''),[limit,setLimit]=useState(25);
  const [payments,setPayments]=useState<ProfilePayments|null>(null),[paymentError,setPaymentError]=useState(''),[paymentRetry,setPaymentRetry]=useState(0);
  const avatarSources=useRoomPlayerAvatarSources(data?.roomId===roomId?roomId:'');
@@ -64,9 +66,9 @@ function ProfileRoute(){
     </div>
     <div className="profile-hero-net"><small>Recorded net result</small><strong data-tone={tone(totals.net)}>{money(totals.net,true)}</strong><span>{period==='all'?'All time':period+' days'} · {filtered.length} verified games</span></div>
    </header>
-   <nav className="v5-owned-profile-tabs" data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
+   <div className="pkr-reachable-tab-bar"><nav ref={reachable.ref} onKeyDown={reachable.onKeyDown} data-pkr-reachable-tabs="true" className="v5-owned-profile-tabs" data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
     {(['overview','history','financials','settlements'] as View[]).filter(x=>x!=='settlements'||current.canReviewPayments).map(x=><button key={x} type="button" aria-current={view===x?'page':undefined} onClick={()=>changeView(x)}>{x==='overview'?'Overview':x==='history'?'Game history':x==='financials'?'Financials':'Settlements'}</button>)}
-   </nav>
+   </nav>{reachable.overflow&&<small className="pkr-tab-overflow-cue">Scroll or use arrow keys for more tabs</small>}</div>
    {view!=='settlements'&&<div className="v5-owned-period-row" data-pkr-v5-owned="profile-period"><span>{period==='all'?'All time':period+' days'} · Linked saved records</span><PeriodControl period={period} onChange={p=>{setPeriod(p);setMonth('');setLimit(25)}}/></div>}
    {current.warning&&<p role="status" className={styles.notice}>{current.warning}</p>}
    {view==='overview'&&<>

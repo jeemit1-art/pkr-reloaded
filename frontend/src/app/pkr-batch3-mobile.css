@@ -1,0 +1,54 @@
+
+/* Batch 3 P08/UI01-UI06: explicit V5 row geometry; no live-table selectors. */
+[data-testid="home-attention"] button[data-testid^="home-task-"]{display:grid!important;grid-template-columns:34px minmax(0,1fr) 16px!important;align-items:center;gap:10px!important;width:100%;min-width:0;min-height:60px;text-align:left;white-space:normal}
+[data-testid="home-attention"] button[data-testid^="home-task-"]>.home-task-icon{display:grid;place-items:center;width:34px;min-width:34px;height:34px;flex:none;gap:0;grid-column:1}
+[data-testid="home-attention"] button[data-testid^="home-task-"]>.home-task-copy{display:grid;gap:4px;min-width:0;width:auto;max-width:none;white-space:normal;overflow-wrap:anywhere;word-break:normal;grid-column:2}
+[data-testid="home-attention"] button[data-testid^="home-task-"]>.home-task-copy :is(strong,small){display:block;white-space:normal;overflow-wrap:anywhere;word-break:normal;max-width:100%;width:auto}
+[data-testid="home-attention"] button[data-testid^="home-task-"]>.home-task-chevron{width:16px;min-width:16px;display:block;text-align:center;grid-column:3;flex:none}
+[data-testid="home-attention"] .home-rsvp-section{display:grid;gap:9px;min-width:0;margin-block:8px;padding-block:12px;border-top:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none}
+[data-testid="home-attention"] .home-rsvp-section .actions{display:flex;flex-wrap:wrap;gap:8px}
+[data-testid="home-attention"] .home-rsvp-section :is(button,.btn){min-height:44px;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+[data-testid="home-insights"]{display:grid;min-width:0;gap:16px}
+[data-testid="home-insights"] [data-testid^="home-activity-"]{display:grid!important;grid-template-columns:minmax(0,1fr) 16px!important;gap:8px;align-items:center;width:100%;min-width:0;min-height:56px;text-align:left;white-space:normal}
+[data-testid="home-insights"] [data-testid^="home-activity-"]>span:first-child{display:grid;gap:4px;min-width:0;width:auto;max-width:none;overflow-wrap:anywhere;word-break:normal}
+[data-testid="home-insights"] [data-testid^="home-activity-"]>span:first-child :is(strong,small){display:block;max-width:100%;width:auto;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+[data-testid="home-insights"] [data-testid^="home-activity-"]>span:last-child{width:16px;min-width:16px;text-align:center;flex:none}
+[data-testid="home-insights"] .home-club-row{min-width:0;display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+[data-testid="home-insights"] :is(.btn,button){max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+[data-testid="home-insights"] .actions{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Explicitly owned non-gameplay V5 surfaces. Existing protected stylesheet,
+   live engine, TV and live player controls are not changed. */
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] .home-insight-section{display:grid;gap:10px;min-width:0;padding:14px 0;border-top:1px solid var(--line);background:none;border-radius:0}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] .section-head{display:flex;align-items:start;justify-content:space-between;gap:8px}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] :is(h2,h3,p,small){margin:0;overflow-wrap:anywhere;white-space:normal}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] h2{font-size:18px;line-height:1.25;color:var(--ink)}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] h3{font-size:14px;color:var(--ink)}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] :is(small,p){font-size:12px;line-height:1.5;color:var(--muted)}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] [data-testid^="home-activity-"]{border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:0;color:var(--ink);padding:10px 0}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] .home-activity-copy{grid-column:1}
+[data-pkr-v5-owned="home"] [data-testid="home-insights"] [data-testid^="home-activity-"]>span:last-child{grid-column:2}
+.pkr-reachable-tab-bar{display:grid;min-width:0;max-width:100%;gap:4px}
+.pkr-tab-overflow-cue{display:block;font-size:11px;line-height:1.4;color:var(--muted,var(--v5-muted,#a5b2c7))}
+[data-pkr-reachable-tabs="true"]{min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain}
+[data-pkr-reachable-tabs="true"] button{min-height:44px;flex:none;white-space:nowrap}
+[data-pkr-reachable-tabs="true"] button:focus-visible{outline:2px solid var(--active,var(--v5-active,#8dbb34));outline-offset:-3px}
+@media(max-width:820px){
+ [data-pkr-v5-owned="home"] .page-head{flex-wrap:wrap;gap:10px}
+ [data-pkr-v5-owned="home"] .page-head>div{min-width:0;overflow-wrap:anywhere}
+ [data-pkr-v5-owned="home"] :is(.head-actions,.hero-actions){flex-wrap:wrap;min-width:0;gap:8px}
+ [data-pkr-v5-owned="home"] :is(.head-actions,.hero-actions) .btn{min-height:44px;white-space:normal;max-width:100%}
+ [data-pkr-v5-owned="players-workspace"] .v5-directory-search{height:auto;min-height:44px;width:100%;min-width:0}
+ [data-pkr-v5-owned="players-workspace"] .v5-directory-search input{min-width:0;font-size:16px}
+ [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-search-label{flex:1 1 100%;min-width:0;max-width:100%}
+ [data-pkr-v5-owned="payment-records"] input[type="search"]{font-size:16px;min-height:44px}
+ [data-pkr-v5-owned="calendar"] .v5-calendar-actions button{min-height:44px;min-width:44px}
+ [data-pkr-v5-owned="calendar"] .v5-calendar-actions{flex-wrap:wrap;gap:6px}
+ [data-pkr-reachable-tabs="true"]{display:flex;flex-wrap:nowrap;overflow-x:auto}
+ [data-pkr-reachable-tabs="true"] button{min-width:max-content;padding-inline:10px}
+}
+@media(max-width:390px){
+ [data-pkr-v5-owned="calendar"] .v5-calendar-grid{grid-template-columns:repeat(7,minmax(38px,1fr));overflow-x:auto;max-width:100%;gap:3px;scrollbar-width:thin}
+ [data-pkr-v5-owned="calendar"] .v5-calendar-grid button{min-height:44px;min-width:0;padding-inline:2px}
+ [data-pkr-v5-owned="home"] [data-testid="home-insights"] .home-insight-section{padding-block:10px}
+}

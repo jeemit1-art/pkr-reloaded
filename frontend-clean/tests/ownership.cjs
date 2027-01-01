@@ -11,7 +11,7 @@ for(const name of cleanFiles){const source=fs.readFileSync(path.join(root,'app',
 for(const value of ['.payment-summary{display:grid;grid-template-columns:1fr 1fr','.segment{display:inline-flex','.payment-row{gap:9px}','.account-grid{display:grid;grid-template-columns:220px minmax(0,1fr)','.tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))','.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))'])assert(css.includes(value),value);
 // React-bearing modules resolve React from this application, not the sibling build.
 // Their reviewed implementations must remain identical apart from domain import paths.
-for(const name of ["PaymentHistoryPanel.tsx","InviteHistoryPanel.tsx","notification-delivery-panels.tsx","use-push-test-retry.ts","use-web-delivery.ts","use-home-attention.ts","use-dashboard-insights.ts","use-notification-visit.ts"]){
+for(const name of ["PaymentHistoryPanel.tsx","InviteHistoryPanel.tsx","notification-delivery-panels.tsx","use-push-test-retry.ts","use-web-delivery.ts","use-home-attention.ts","use-dashboard-insights.ts","use-notification-visit.ts","use-reachable-tabs.ts"]){
  const original=fs.readFileSync(path.resolve(root,'../frontend/src/lib',name),'utf8');
  const clean=fs.readFileSync(path.join(root,'app',name),'utf8');
  assert.equal(clean,original.replace(/from '\.\/([^']+)'/g,"from '@domain/$1'"),'Shared behaviour parity: '+name);

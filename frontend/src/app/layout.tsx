@@ -76,6 +76,7 @@ import './pkr-v5-owned.css';
 import './pkr-unified-invitations.css';
 import './pkr-v5-pre-game.css';
 import './account/account-redesign.css';
+import './pkr-batch3-mobile.css';
 import FinancialNotice from '@/components/FinancialNotice';
 import PersistentNavigation from '@/components/PersistentNavigation';
 
