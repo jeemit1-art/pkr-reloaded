@@ -36,3 +36,6 @@ Exact 9e12f5c clean-workspace-build job 164606477646 failed an obsolete literal 
 
 ## Production preparation handover
 See docs/PKR_BATCH6_PRODUCTION_READINESS.md for the full remaining register and distinct web, paid acquisition and store holds. Prepared exact additive production extension migration contract for the later three Batch 1/2 migration files and empty approved-device registry, using the existing protected exact-SHA approval path. Previously installed exact schema is preserved and partial schema refused; no flag activation. Added redacted offline operational report and synthetic tests to the existing staging gate. No actual release, restore, provider test or owner/independent approval inferred.
+
+## Account entitlement browser regression correction
+Exact 8c8dc63 shared V5 build and Worker isolation passed; account browser job 164611090442 failed `planReads>=6` after a stale error could satisfy the wrong-account check. Test now requires a fresh exact /billing/plan response and completed read cycle on each refresh, including wrong-account refusal, before proceeding. All original assertions and write-denial checks remain. Actual exact-head retest required.
