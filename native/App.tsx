@@ -687,7 +687,7 @@ function Workspace(){
      {accountView==='privacy'&&<>
       <AccountHeading title="Privacy & support" caption="Your data, legal information and help in one place."/>
       <Panel title="Your information"><AccountRow title="My records" caption="Review verified saved results and financial history."><Action label="View my records" secondary disabled={!room||busy} onPress={()=>openRecords()}/></AccountRow><Action label="Contact support" secondary onPress={()=>void Linking.openURL('mailto:support@mypkr.app').catch(()=>setMessage('Could not open email support.'))}/><Action label="Help & support" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></Panel>
-      <PrivacyWorkspace key={me.id}/>
+      <PrivacyWorkspace key={me.id} memberId={me.id}/>
      </>}
      {accountView==='club'&&<>
       <AccountHeading title="Club settings" caption="Club-scoped information, separate from your personal account."/>

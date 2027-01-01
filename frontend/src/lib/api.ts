@@ -253,8 +253,8 @@ export const api = {
     preview: (token:string)=>pub<{event_name:string;masked_phone:string;role:string;expires_at:number;approval_required:true;delivery:'manual_whatsapp'}>(`/phone-invites/${encodeURIComponent(token)}`),
   },
   auth: {
-    deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion'),
-    requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})}),
+    deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion',{cache:'no-store'}),
+    requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})},true),
     me:       () => req<User>('/auth/me',{cache:'no-store'}),
     logout:   () => req('/auth/logout',{method:'POST'}),
     loginUrl: () => `${API}/auth/google`,

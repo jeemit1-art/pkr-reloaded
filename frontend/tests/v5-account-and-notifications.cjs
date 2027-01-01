@@ -12,6 +12,7 @@ async function scenario(browser,role,theme,width,engine){
  ];
  const writes=[],errors=[],profileWrites=[],settingWrites=[];let registered=false;const pushReads=[];
  let savedPreferences=[{category:'game',enabled:true},{category:'payment',enabled:true}],savedQuiet=null,losePreferenceReply=false;
+ let deletionUnavailable=true,deletionWrites=0,savedDeletion=null;
  let ownProfile={profile_key:'member:'+user.id,screen_name:'Alex at the table',avatar_data:null,avatar_emoji:null,phone:null,preferred_contact:'none',private_notes:role==='host'||role==='cohost'?'Existing private note':null,updated_at:123};
  await ctx.addInitScript(({storage,theme})=>{for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);localStorage.setItem('pkr_personal_appearance_v1',theme);localStorage.setItem('pkr_personal_visual_style_v1','private-club');},{storage:initialStorage,theme});
  await ctx.addInitScript(()=>{let permission='default',visible=true;window.fixtureDevice={setPermission:v=>{permission=v},visibility:v=>{visible=v;document.dispatchEvent(new Event('visibilitychange'))},requests:0};Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visible?'visible':'hidden'});if(!window.Notification)window.Notification=function(){};Object.defineProperty(Notification,'permission',{configurable:true,get:()=>permission});Notification.requestPermission=async()=>{window.fixtureDevice.requests++;return permission};if(!window.PushManager)window.PushManager=function(){};const registration={active:{state:'activated',scriptURL:location.origin+'/sw.js'},pushManager:{getSubscription:async()=>permission==='granted'?{endpoint:'https://push.example.invalid/qa-subscription'}:null}};if(navigator.serviceWorker)Object.defineProperty(navigator.serviceWorker,'getRegistration',{configurable:true,value:async()=>registration})});
@@ -21,6 +22,8 @@ async function scenario(browser,role,theme,width,engine){
   const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,PUT,POST,PATCH,OPTIONS'};
   const send=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});
   if(method==='OPTIONS')return send({});
+  if(url.pathname==='/auth/account/deletion'&&method==='GET')return deletionUnavailable?send({error:'Synthetic privacy status unavailable'},503):send({request:savedDeletion});
+  if(url.pathname==='/auth/account/deletion'&&method==='POST'){assert.deepEqual(req.postDataJSON(),{confirm:'DELETE MY ACCOUNT'});deletionWrites++;savedDeletion={id:'synthetic-deletion-request',status:'requested',requested_at:100,updated_at:100};return route.abort()}
   if(url.pathname==='/events/'+room.id+'/subscribe-status'&&method==='POST'){const body=req.postDataJSON();assert.equal(body.endpoint,'https://push.example.invalid/qa-subscription');pushReads.push(registered);return send({subscribed:registered})}
   if(url.pathname==='/notifications'&&method==='GET')return send({available:true,items:notices,unread:notices.filter(n=>!n.read_at).length});
   if(url.pathname==='/notifications/preferences'&&method==='GET')return send({available:true,preferences:savedPreferences});
@@ -106,6 +109,18 @@ async function scenario(browser,role,theme,width,engine){
   await inbox.getByRole('button',{name:'To action',exact:true}).click();await inbox.getByText('Settlement records',{exact:true}).waitFor({state:'hidden'});
   assert.deepEqual(writes,[{id:'synthetic-game-alert',action:'read'},{id:'synthetic-payment-alert',action:'actioned'}]);
   await inbox.getByRole('button',{name:'Notification preferences',exact:true}).click();await page.waitForURL('**/account#settings-notifications');await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();
+  if((role==='host'&&engine==='chromium'&&width===320)||(role==='member'&&engine==='webkit')){
+   await page.goto(BASE+'/account/deletion',{waitUntil:'domcontentloaded'});const privacy=page.getByTestId('account-deletion');
+   await privacy.getByText('Saved deletion status unavailable. Refresh before submitting a request.',{exact:true}).waitFor();
+   assert.equal(await privacy.getByRole('button',{name:'Request account deletion',exact:true}).count(),0);assert.equal(await privacy.getByText('No deletion request is currently recorded.',{exact:true}).count(),0);assert.equal(deletionWrites,0);
+   deletionUnavailable=false;await privacy.getByRole('button',{name:'Refresh status',exact:true}).click();
+   await privacy.getByText('No deletion request is currently recorded.',{exact:true}).waitFor();const submit=privacy.getByRole('button',{name:'Request account deletion',exact:true});assert(await submit.isDisabled());
+   await privacy.getByRole('checkbox').focus();await page.keyboard.press('Space');assert(await submit.isEnabled());
+   await page.setViewportSize({width:320,height:350});await submit.click();
+   await privacy.getByText('Deletion request recorded. This is not confirmation of completed deletion.',{exact:true}).waitFor();await privacy.getByText('Current request: requested',{exact:true}).waitFor();
+   assert.equal(deletionWrites,1);assert.equal(await submit.count(),0);assert(await privacy.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+   await privacy.getByRole('button',{name:'Refresh status',exact:true}).click();await privacy.getByText('Current request: requested',{exact:true}).waitFor();assert.equal(deletionWrites,1);await capture('deletion-verified-synthetic');
+  }
   assert.deepEqual(errors,[]);console.log('PASS '+label+' account sections, header inbox, real fixture receipts and private settings routes');
  }catch(e){await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{});throw e}
  finally{await ctx.close()}

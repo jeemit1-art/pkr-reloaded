@@ -145,7 +145,7 @@ async function checkPaymentDialog(page,evidenceName){
   const cents=value=>{assert.match(value,/^\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{2})?$/,'Expected a valid saved AUD display: '+value);return Math.round(Number(value.replace(/[$,]/g,''))*100)};
   const metricCents=async label=>cents(await metricAmount(label).innerText());
   const otherRow=page.locator('[data-payment-record="'+secondGame.id+':second-out"]');
-  await page.goto(selectedURL.href,{waitUntil:'domcontentloaded'});await row('out').waitFor();
+  await page.goto(role==='member'?BASE+'/games/'+encodeURIComponent(game.id)+'/share?type=payments':selectedURL.href,{waitUntil:'domcontentloaded'});await page.waitForURL(u=>u.pathname==='/payments'&&u.searchParams.get('paymentGame')===game.id&&u.searchParams.get('paymentsScope')==='mine');await row('out').waitFor();
   assert.equal(await metricCents('To pay'),2500);
   assert.equal(await metricCents('Awaiting confirmation'),2500);
   assert.equal(await otherRow.count(),0);assert.equal(await row('foreign').count(),0);
@@ -153,7 +153,7 @@ async function checkPaymentDialog(page,evidenceName){
   assert.equal(await metricCents('To pay'),11500);
   if(role!=='member'){
    const managerURL=new URL(selectedURL);managerURL.searchParams.set('paymentsScope','club');managerURL.searchParams.set('paymentSection','reconciliation');
-   await page.goto(managerURL.href,{waitUntil:'domcontentloaded'});await row('foreign').waitFor();
+   await page.goto(BASE+'/games/'+encodeURIComponent(game.id)+'/share?type=settlements',{waitUntil:'domcontentloaded'});await page.waitForURL(u=>u.pathname===managerURL.pathname&&u.searchParams.get('paymentGame')===game.id&&u.searchParams.get('paymentsScope')==='club'&&u.searchParams.get('paymentSection')==='reconciliation');await row('foreign').waitFor();
    assert.equal(await metricCents('Awaiting payment'),5000);assert.equal(await otherRow.count(),0);
    await page.getByRole('button',{name:'Player balances',exact:true}).click();
    assert(await page.locator('.hub-person-row').count()>0);
