@@ -34,6 +34,7 @@ REQUEST = ".github/pkr-batches12-production-request.json"
 # These reviewed changes are production controls and offline browser tests only.
 CONTROL = {WORKFLOW, "frontend/scripts/publish-batches12-production.py",
            "frontend/tests/app-experience.cjs", "frontend/tests/fixture-https-transport.cjs",
+           "frontend/tests/single-header-responsive.cjs",
            ".github/workflows/pkr-batches12-browser-transport.yml"}
 CHECKS = {"host_sign_in_and_home", "player_sign_in_and_private_club", "payments_and_history",
           "attendance_and_invitations", "notification_preferences_and_device", "installed_mobile_navigation"}

@@ -356,8 +356,16 @@ async function check(engine,size){
   await page.getByTestId('private-club-player-home').locator('[data-pkr-workspace-feature]').waitFor({state:'visible'});
   const actions=page.getByTestId('private-club-player-home').getByRole('region',{name:'Needs your attention',exact:true});
   await actions.waitFor({state:'visible'});
-  assert(await actions.getByRole('button',{name:/My payments/}).isVisible(),'Actual player payment shortcut');
-  assert(await actions.getByRole('button',{name:/Upcoming game RSVP/}).isVisible(),'Actual player RSVP shortcut');
+  // The region renders before the scheduled-game request resolves. Require
+  // the actual saved-game RSVP shortcut, not the temporary "Upcoming games".
+  const paymentsShortcut=actions.getByRole('button',{name:/My payments/});
+  const rsvpShortcut=actions.getByRole('button',{name:/Upcoming game RSVP/});
+  await paymentsShortcut.waitFor({state:'visible'});
+  await rsvpShortcut.waitFor({state:'visible'});
+  assert.equal(await paymentsShortcut.count(),1,'Exactly one actual player payment shortcut');
+  assert.equal(await rsvpShortcut.count(),1,'Exactly one actual player RSVP shortcut');
+  assert(await paymentsShortcut.isVisible(),'Actual player payment shortcut');
+  assert(await rsvpShortcut.isVisible(),'Actual player RSVP shortcut');
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await page.locator('meta[name=apple-mobile-web-app-status-bar-style]').getAttribute('content'),'black','Installed app must request a dark opaque native status bar');
   if(size.installed){
