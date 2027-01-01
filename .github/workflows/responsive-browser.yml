@@ -17,6 +17,9 @@ on:
       - 'frontend/**'
       - '.github/workflows/responsive-browser.yml'
       - '.github/scripts/pkr-ci-plan*.cjs'
+      - '.github/scripts/pkr-browser-artifact*.cjs'
+      - 'frontend-clean/**'
+      - 'worker/**'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -39,17 +42,19 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: node .github/scripts/pkr-ci-plan.test.cjs
+      - run: node .github/scripts/pkr-browser-artifact.test.cjs
       - id: scope
         run: node .github/scripts/pkr-ci-plan.cjs web
       - id: workspace
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
-          required=false
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/pkr-changed-paths"
-            if grep -Eq '^(frontend-clean/|frontend/scripts/build-production-workspace-rehearsal\.sh$)' "$RUNNER_TEMP/pkr-changed-paths"; then required=true; fi
+          required=true
+          # Missing, ambiguous or renamed paths must not omit shared coverage.
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" && git merge-base --is-ancestor "$BASE_SHA" "$GITHUB_SHA"; then
+            git diff --no-renames --name-only "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/pkr-changed-paths"
+            required=$(node -e 'const fs=require("node:fs"),p=require("./.github/scripts/pkr-ci-plan.cjs");console.log(p.cleanWorkspaceRequired(fs.readFileSync(process.argv[1],"utf8").split("\\n").filter(Boolean),process.env.GITHUB_EVENT_NAME))' "$RUNNER_TEMP/pkr-changed-paths")
           fi
           printf 'required=%s\n' "$required" >> "$GITHUB_OUTPUT"
   clean-workspace-rehearsal:
@@ -73,9 +78,56 @@ jobs:
           name: clean-workspace-rehearsal-evidence
           path: ${{ runner.temp }}/pkr-production-workspace-rehearsal
           retention-days: 14
+  clean-workspace-build:
+    needs: plan
+    if: needs.plan.outputs.clean_workspace == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact }}
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8787
+      NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-clean/package-lock.json
+      - name: Verify approved design source, typecheck and build once
+        working-directory: frontend-clean
+        run: |
+          set -euo pipefail
+          unset VERCEL_ENV NEXT_PUBLIC_PKR_ENV
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          npm run typecheck
+      - name: Package exact isolated V5 browser build
+        id: package
+        working-directory: frontend-clean
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/pkr-clean-browser-build"
+          tar --exclude='.next/cache' -czf "$RUNNER_TEMP/pkr-clean-browser-build/build.tar.gz" .next public app/workspace.css app/reference-table-svg.ts next-env.d.ts
+          node ../.github/scripts/pkr-browser-artifact.cjs write "$RUNNER_TEMP/pkr-clean-browser-build" package-lock.json
+          printf 'artifact=pkr-shared-clean-v5-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: ${{ runner.temp }}/pkr-clean-browser-build/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
   clean-workspace-regression:
     name: clean V5 regression (${{ matrix.group }})
-    needs: plan
+    needs: [plan, clean-workspace-build]
     if: needs.plan.outputs.clean_workspace == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -110,13 +162,19 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend-clean/package-lock.json
-      - name: Verify existing V5 design source and genuine build
+      - name: Install exact dependencies for the verified build
+        run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.clean-workspace-build.outputs.artifact }}
+          path: ${{ runner.temp }}/pkr-clean-browser-build
+      - name: Verify same-source, same-run isolated build before restoration
         run: |
           set -euo pipefail
-          npm ci --no-audit --no-fund
-          npm test
-          npm run build
-          npm run typecheck
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node ../.github/scripts/pkr-browser-artifact.cjs verify "$RUNNER_TEMP/pkr-clean-browser-build" package-lock.json
+          tar -xzf "$RUNNER_TEMP/pkr-clean-browser-build/build.tar.gz"
+          node scripts/reference-css.cjs --check
       - name: Verify real V5 runtime with isolated Batch 1–4 browser scenarios
         shell: bash
         run: |
@@ -313,7 +371,7 @@ jobs:
 
   responsive-browser:
     if: always()
-    needs: [plan, shared-build, browser-shard, clean-workspace-rehearsal, clean-workspace-regression]
+    needs: [plan, shared-build, browser-shard, clean-workspace-rehearsal, clean-workspace-build, clean-workspace-regression]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every browser shard and applicable clean workspace rehearsal to pass
@@ -323,8 +381,9 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           CLEAN_REQUIRED: ${{ needs.plan.outputs.clean_workspace }}
           CLEAN_RESULT: ${{ needs.clean-workspace-rehearsal.result }}
+          CLEAN_BUILD: ${{ needs.clean-workspace-build.result }}
           CLEAN_RUNTIME: ${{ needs.clean-workspace-regression.result }}
         run: |
           set -euo pipefail
           test "$PLAN" = success && test "$BUILD" = success && test "$RESULT" = success
-          case "$CLEAN_REQUIRED:$CLEAN_RESULT:$CLEAN_RUNTIME" in true:success:success|false:skipped:skipped) ;; *) exit 1;; esac
+          case "$CLEAN_REQUIRED:$CLEAN_RESULT:$CLEAN_BUILD:$CLEAN_RUNTIME" in true:success:success:success|false:skipped:skipped:skipped) ;; *) exit 1;; esac

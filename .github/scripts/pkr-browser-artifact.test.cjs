@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),{buildIdentity,verifyManifest}=require('./pkr-browser-artifact.cjs');
+const env={GITHUB_SHA:'a'.repeat(40),GITHUB_RUN_ID:'12345',GITHUB_RUN_ATTEMPT:'1',NEXT_PUBLIC_API_URL:'http://127.0.0.1:8787',NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN:'http://127.0.0.1:3000'};
+const lock=Buffer.from('reviewed fixture lock'),node='v22.12.0',hash='b'.repeat(64),identity=buildIdentity(env,lock,node),manifest={...identity,archiveSha256:hash};
+verifyManifest(manifest,identity,hash);
+for(const patch of [{source:'c'.repeat(40)},{run:'54321'},{attempt:'2'},{node:'v22.13.0'},{api:'https://example.invalid'},{purpose:'production-rehearsal'},{lockSha256:'c'.repeat(64)},{archiveSha256:'c'.repeat(64)},{unknown:true}])assert.throws(()=>verifyManifest({...manifest,...patch},identity,hash),/wrong-target/);
+for(const patch of [{NEXT_PUBLIC_API_URL:'https://pkr-reloaded-worker.jeemit1.workers.dev'},{NEXT_PUBLIC_PKR_ENV:'staging'},{VERCEL_ENV:'preview'},{NEXT_PUBLIC_PKR_WORKSPACE_COMMIT:'a'.repeat(40)},{NEXT_PUBLIC_PKR_WORKSPACE_PROFILE:'production'},{GITHUB_SHA:'main'},{GITHUB_RUN_ID:'unknown'}])assert.throws(()=>buildIdentity({...env,...patch},lock,node));
+assert.throws(()=>verifyManifest(manifest,buildIdentity(env,Buffer.from('changed lock'),node),hash));
+assert.throws(()=>verifyManifest(manifest,identity,'c'.repeat(64)));
+console.log('PASS synthetic-only artefact verification; stale source, runtime, configuration, lock and bytes refused');

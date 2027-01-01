@@ -41,6 +41,14 @@ function webPlan(files,routine){
  const needed=new Set(files.flatMap(p=>leaf.get(p)));
  return {mode:'affected',include:all.filter(s=>needed.has(s.name))};
 }
+// Clean workspace consumes @domain from the legacy frontend and Worker
+// contracts. Only proven unrelated native source/tests/assets can omit this
+// additional web job; shared or unknown changes retain full coverage.
+function cleanWorkspaceRequired(files,event){
+ if(event!=='pull_request'&&event!=='push')return true;
+ if(!Array.isArray(files)||!files.length)return true;
+ return files.some(p=>!/^native\/(src\/|tests\/|assets\/|App\.tsx$)/.test(p));
+}
 function brandedOnly({event,ref,repository,protectedRef,head,parent,changed,request,apiChanged}){
  // Optimise only the already-authorised existing branded frontend update.
  // Manual, legacy, initial, production and ambiguous requests retain full checks.
@@ -49,7 +57,7 @@ function brandedOnly({event,ref,repository,protectedRef,head,parent,changed,requ
  return !!q&&q.schema===1&&q.operation==='update_existing_branded_frontend_only'&&q.base_sha===parent&&q.branch===release.slice('refs/heads/'.length)&&q.target==='pkr-reloaded-frontend-branded-staging'&&q.requires_environment_review===true&&['allow_production','allow_api_publish','allow_billing','allow_domain_changes'].every(k=>q[k]===false)&&SHA.test(q.previous_api?.sha||'')&&SHA.test(q.previous_frontend?.sha||'');
 }
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
-const diff=(a,b,...paths)=>git('diff','--name-only',a,b,'--',...paths).split('\n').filter(Boolean);
+const diff=(a,b,...paths)=>git('diff','--no-renames','--name-only',a,b,'--',...paths).split('\n').filter(Boolean);
 function eventData(){return JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));}
 function main(){
  const kind=process.argv[2],env=process.env;let result;
@@ -85,4 +93,4 @@ function main(){
  }else throw Error('Unknown CI plan');
 }
 if(require.main===module)main();
-module.exports={webPlan,brandedOnly,shards,v5};
+module.exports={webPlan,cleanWorkspaceRequired,brandedOnly,shards,v5};

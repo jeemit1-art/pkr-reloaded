@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),{webPlan,brandedOnly,shards,v5}=require('./pkr-ci-plan.cjs');
+const assert=require('node:assert/strict'),{webPlan,cleanWorkspaceRequired,brandedOnly,shards,v5}=require('./pkr-ci-plan.cjs');
 const full=webPlan(['frontend/src/app/account/page.tsx'],false);
 assert.equal(full.mode,'full');assert.deepEqual(full.include,shards);
 for(const files of [null,[],['frontend/src/app/pkr-v5-owned.css'],['frontend/src/lib/api.ts'],['frontend/tests/premium-theme.cjs'],['.github/workflows/responsive-browser.yml'],['native/App.tsx'],['frontend/src/app/account/page.tsx','unknown']]){
@@ -17,3 +17,7 @@ const good={event:{before:parent,after:head,ref,forced:false,created:false,delet
 assert.equal(brandedOnly(good),true);
 for(const bad of [{ref:'refs/heads/main'},{protectedRef:'false'},{repository:'other/repo'},{apiChanged:true},{apiChanged:undefined},{changed:['.github/pkr-branded-frontend-update.json','frontend/src/app/page.tsx']},{changed:['.github/pkr-stage-publish-request.json']},{event:{...good.event,forced:true}},{event:{...good.event,before:head}},{request:{...request,allow_production:true}},{request:{...request,allow_api_publish:true}},{request:{...request,allow_billing:true}},{request:{...request,allow_domain_changes:true}},{request:{...request,requires_environment_review:false}},{request:{...request,target:'pkr-reloaded-frontend'}},{request:{...request,base_sha:head}}])assert.equal(brandedOnly({...good,...bad}),false,JSON.stringify(bad));
 console.log('PASS conservative affected-scope selection, full fallback, exact branded-only release selection and unchanged protected scope');
+
+for(const files of [null,[],['frontend-clean/app/workspace.tsx'],['frontend/src/lib/api.ts'],['worker/src/routes/auth.ts'],['frontend/package-lock.json'],['native/package-lock.json'],['native/App.tsx','unknown'],['.github/workflows/responsive-browser.yml']])assert.equal(cleanWorkspaceRequired(files,'pull_request'),true);
+assert.equal(cleanWorkspaceRequired(['native/App.tsx','native/src/NativeAccount.tsx','native/tests/native-fixture.test.mjs'],'pull_request'),false);
+assert.equal(cleanWorkspaceRequired(['native/App.tsx'],'workflow_dispatch'),true);
