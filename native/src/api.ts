@@ -7,7 +7,7 @@ import {UnconfirmedWrite,type Receipt} from './settlement-review';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {base64url,decodePending,googleMessage,nativeCallback,parseGoogleReturn,type PendingGoogle} from './google-flow';
-import {decodeCredentials,encodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,renewedCredentials,type DeviceCredentials} from './device-credentials';
+import {decodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,renewedCredentials,persistCredentialsVerified,linkedCredentials,UnconfirmedCredentialWrite,type DeviceCredentials} from './device-credentials';
 import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
@@ -64,7 +64,7 @@ function serialize<T>(work:()=>Promise<T>):Promise<T>{
   const next=sessionQueue.then(work,work);sessionQueue=next.catch(()=>undefined);return next;
 }
 const readCredentials=async()=>decodeCredentials(await SecureStore.getItemAsync(KEY));
-const writeCredentials=(record:DeviceCredentials)=>SecureStore.setItemAsync(KEY,encodeCredentials(record));
+const writeCredentials=(record:DeviceCredentials)=>persistCredentialsVerified(record,value=>SecureStore.setItemAsync(KEY,value),()=>SecureStore.getItemAsync(KEY));
 export const getSession=()=>serialize(async()=>(await readCredentials())?.token??null);
 // A random local scope survives token rotation, never a new sign-in. It is
 // not an authentication credential and cannot grant access to the server.
@@ -141,7 +141,7 @@ export async function ensureApprovedDeviceSession():Promise<boolean>{
   const data=await r.json().catch(()=>null) as {refresh_token?:unknown}|null;
   if(!validRefreshToken(data?.refresh_token))return false;
   const credential=data.refresh_token;
-  let saved=false;
+  let saved=false,uncertain=false;
   try{
    saved=await serialize(async()=>{
     const latest=await readCredentials();
@@ -150,7 +150,8 @@ export async function ensureApprovedDeviceSession():Promise<boolean>{
     return true;
    });
    return saved;
-  }finally{if(!saved)void revokeCredential(credential);}
+  }catch(e){uncertain=e instanceof UnconfirmedCredentialWrite;throw e;}
+  finally{if(!saved&&!uncertain)void revokeCredential(credential);}
  })();
  rememberFlight={generation:epoch,promise};
  try{return await promise;}finally{if(rememberFlight?.promise===promise)rememberFlight=null;}
@@ -170,7 +171,7 @@ async function refreshSession(token:string,epoch:number){
     if(r.ok){
      const renewed=parseDeviceRenewal(await r.json().catch(()=>null));
      if(!renewed)throw new Error('PKR could not verify the renewed device session. Your saved sign-in was retained. Refresh and try again.');
-     let stored=false;
+     let stored=false,uncertain=false;
      try{
       const result=await serialize(async()=>{
        const latest=await readCredentials();
@@ -180,7 +181,8 @@ async function refreshSession(token:string,epoch:number){
        return renewed.token;
       });
       return result;
-     }finally{if(!stored)void revokeCredential(renewed.refreshToken);}
+     }catch(e){uncertain=e instanceof UnconfirmedCredentialWrite;throw e;}
+     finally{if(!stored&&!uncertain)void revokeCredential(renewed.refreshToken);}
     }
     const error=await responseError(r);
     if(!isRejectedDeviceCredential(r.status,error))throw new Error('PKR could not verify your saved device ('+r.status+'). Your session was retained. Refresh and try again.');
@@ -327,7 +329,7 @@ export function finishNativeGoogle(url:string):Promise<boolean>{
   const result=await raw<unknown>('/auth/native/exchange',{method:'POST',body:{origin,code:response.code,verifier:pending.verifier,state:pending.state},...(pending.expectedUser?{}:{token:''}),retry:false});
   const credentials=parseDeviceRenewal(result);
   if(!credentials)throw Error('PKR returned an invalid approved-device session.');
-  let stored=false,oldRefresh:string|null=null;
+  let stored=false,uncertain=false,oldRefresh:string|null=null;
   try{
    const person=await raw<Player>('/auth/me',{token:credentials.token,retry:false});
    if(!person?.id||typeof person.name!=='string'||pending.expectedUser&&person.id!==pending.expectedUser)throw Error('The original PKR identity could not be verified.');
@@ -336,12 +338,13 @@ export function finishNativeGoogle(url:string):Promise<boolean>{
     const before=await readCredentials();
     if(!pending.expectedUser&&before)throw Error('The previous PKR account is still signed in.');
     oldRefresh=before?.refreshToken??null;
-    await writeCredentials(credentials);
+    await writeCredentials(linkedCredentials(before,credentials,pending.expectedUser,person.id));
     generation++;stored=true
    });
    if(oldRefresh&&oldRefresh!==credentials.refreshToken)void revokeCredential(oldRefresh);
    return true
-  }finally{if(!stored)void revokeCredential(credentials.refreshToken)}
+  }catch(e){uncertain=e instanceof UnconfirmedCredentialWrite;throw e;}
+  finally{if(!stored&&!uncertain)void revokeCredential(credentials.refreshToken)}
  })
 }
 export type NativeHostAccess={id:string;access_checked_at:number;plan:'trial'|'starter'|'pro'|'lifetime';is_active:boolean;max_groups:number|null;max_seats:number;free_game_available?:boolean;free_game_in_progress?:boolean;has_payment:boolean;plan_expires_at:number|null};
