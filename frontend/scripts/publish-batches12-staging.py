@@ -14,6 +14,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import tomllib
+import uuid
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -30,6 +31,7 @@ r = e.f.r
 rehearsal = load("batch12_private_rehearsal", ROOT / "worker/scripts/preflight-batches-1-2-release.py")
 WORKFLOW = ".github/workflows/pkr-batches12-staging.yml"
 CONTROL_FILES = {WORKFLOW, "frontend/scripts/publish-batches12-staging.py"}
+REQUEST = ".github/pkr-batches12-staging-request.json"
 ACCEPTANCE_BRANCH = "verification/pkr-batch2-acceptance-20261231"
 ACCEPTED_SOURCE = "7857f8f2ee10d7296a820685140ee0a35bea60b5"
 ACCEPTANCE_SUCCESSOR = "02b70c5270a31dd0e0a3ed4827e72cb9b15bec89"
@@ -58,7 +60,8 @@ def validate_request(q, sha, hashes):
             "Complete current staging and production baseline required")
     for item in baseline.values():
         require(isinstance(item, dict) and set(item) == {"deploymentId", "versionId"}
-                and all(isinstance(x, str) and m.UUID.fullmatch(x) for x in item.values()),
+                and all(isinstance(x, str) and m.UUID.fullmatch(x) and str(uuid.UUID(x)) == x
+                        for x in item.values()),
                 "Invalid reviewed deployment identity")
     return q
 
@@ -66,25 +69,36 @@ def context(env=os.environ):
     sha = env.get("GITHUB_SHA", "")
     require(env.get("CI") == "true" and env.get("GITHUB_REPOSITORY") == pub.REPO
             and env.get("GITHUB_REF") == pub.REF and env.get("GITHUB_REF_PROTECTED") == "true"
-            and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and env.get("GITHUB_EVENT_NAME") in ("workflow_dispatch", "push")
             and env.get("GITHUB_WORKFLOW_REF") == pub.REPO + "/" + WORKFLOW + "@" + pub.REF
             and pub.SHA.fullmatch(sha) and pub.git("rev-parse", "HEAD") == sha
             and not pub.git("status", "--porcelain", "--untracked-files=no"),
-            "Protected, exact, manually approved staging dispatch required")
+            "Protected, exact staging release context required")
     event = pub.read_request_json(env["GITHUB_EVENT_PATH"])
     require((event.get("repository") or {}).get("id") == pub.REPO_ID
             and (event.get("repository") or {}).get("full_name") == pub.REPO
             and event.get("ref") in (pub.REF, pub.BRANCH), "Wrong dispatch identity")
-    inputs = event.get("inputs") or {}
-    require(set(inputs) == {"expected_commit", "release_request"}
-            and inputs["expected_commit"] == sha
-            and isinstance(inputs["release_request"], str)
-            and len(inputs["release_request"]) < 16000, "Exact dispatch inputs required")
-    q = validate_request(json.loads(inputs["release_request"]), sha, migration_hashes())
-    # The protected tree must be identical to the verified application
-    # successor apart from this narrowly scoped staging release tooling.
+    if env["GITHUB_EVENT_NAME"] == "push":
+        parent = pub.git("rev-parse", "HEAD^")
+        require(event.get("before") == parent and event.get("after") == sha
+                and event.get("ref") == pub.REF
+                and all(event.get(k) is False for k in ("forced", "created", "deleted"))
+                and pub.git("diff", "--name-only", parent, sha) == REQUEST,
+                "Separate protected release-request-only merge required")
+        q = validate_request(pub.read_request_json(ROOT / REQUEST), parent, migration_hashes())
+        allowed = CONTROL_FILES | {REQUEST}
+    else:
+        inputs = event.get("inputs") or {}
+        require(set(inputs) == {"expected_commit", "release_request"}
+                and inputs["expected_commit"] == sha
+                and isinstance(inputs["release_request"], str)
+                and len(inputs["release_request"]) < 16000, "Exact dispatch inputs required")
+        q = validate_request(json.loads(inputs["release_request"]), sha, migration_hashes())
+        allowed = CONTROL_FILES
+    # The protected tree must match the verified application successor
+    # apart from these staging release controls and the exact request.
     changes = set(pub.git("diff", "--name-only", ACCEPTANCE_SUCCESSOR, sha).splitlines())
-    require(changes == CONTROL_FILES, "Unexpected application or release tooling change")
+    require(changes == allowed, "Unexpected application or release tooling change")
     require(set(pub.git("diff", "--name-only", OLD_STAGE, sha,
                         "--", "worker/migrations").splitlines()) == MIGRATION_PATHS,
             "Unexpected migration scope")
@@ -271,7 +285,8 @@ def publish(identity, q, project, output, work, cli, token):
 
 def self_test():
     sha = "a" * 40
-    baseline = {name: {"deploymentId": "b" * 36, "versionId": "c" * 36} for name in WORKERS}
+    baseline = {name: {"deploymentId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                       "versionId": "cccccccc-cccc-cccc-cccc-cccccccccccc"} for name in WORKERS}
     q = {"schema": 1, "source": ACCEPTANCE_SUCCESSOR, "stage": sha,
          "operation": "batches12_existing_staging_pair", "migrations": migration_hashes(),
          "baseline": baseline, "approval": "apply_reviewed_additive_staging_migrations",
