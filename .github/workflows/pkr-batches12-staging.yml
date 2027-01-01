@@ -47,6 +47,9 @@ jobs:
           cd ..
           node --check frontend/tests/game-night-polish.cjs
           node --check frontend/scripts/capture-launch-gallery.cjs
+          node --check frontend/tests/unified-player-access.cjs
+          node --check frontend/tests/single-header-responsive.cjs
+          node --check frontend/tests/app-experience.cjs
           node <<'NODE'
           const assert=require('node:assert/strict');
           const {createFixture,room,user}=require('./frontend/scripts/launch-fixture.cjs');
