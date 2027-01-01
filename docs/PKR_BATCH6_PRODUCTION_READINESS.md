@@ -43,3 +43,6 @@ The report is scoped to that release and production-labelled observations only. 
 These are policy risk findings, not legal advice or approval. No store submission.
 
 The original master Excel workbook has not been changed. This is an ID-keyed engineering handover, not final 199-item acceptance.
+
+## Cumulative live-schema reconciliation (2 January 2027)
+Read-only Cloudflare schema inventory confirms the four Batches 1–2 tables exist in both stage and production. Neither environment has the Batch 4 member lifecycle schema or Batch 6 approved-device registry. The production rehearsal must include BOTH missing additive migration files, seeded membership policy disabled, no fabricated membership events, and an empty device registry. Existing row digests and any already-installed policy state must be preserved. Updated exact schema contracts and disposable tests; no live migration executed. Stage may activate the membership policy only after exact protected pair verification; device renewal flag remains held. Prior staging frontend 7c94085 and API 58e0480 differ; production frontend 204e812 and API 2825681 differ, as expected after separate frontend-only releases. Verify those baselines again at publication.

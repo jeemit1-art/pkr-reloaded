@@ -17,6 +17,7 @@ EXPECTED_TABLES={
     "20261230_notification_delivery.sql": {"pkr_notification_delivery_daily","pkr_reminder_dispatch"},
     "20261231_payment_history.sql": {"pkr_payment_event_details"},
     "20261231_payment_reminder_history.sql": {"pkr_payment_reminder_observations"},
+    "20270101_member_lifecycle_audit.sql": {"pkr_member_audit_policy","pkr_member_audit_context","pkr_member_audit_events"},
     "20270102_approved_devices.sql": {"pkr_approved_devices"},
 }
 MIGRATIONS=tuple(EXPECTED_TABLES)
@@ -55,6 +56,11 @@ def valid_policy(db,initial=False):
     rows=db.execute("SELECT id,enabled FROM pkr_invitation_policy").fetchall()
     require(rows==[(1,0)] or (not initial and rows==[(1,1)]),"Unexpected invitation policy; no activation or reset")
 
+def valid_membership_policy(db,initial=False):
+    rows=[tuple(row) for row in db.execute("SELECT id,enabled FROM pkr_member_audit_policy")]
+    require(rows==[(1,0)] or (not initial and rows==[(1,1)]),"Unexpected membership audit policy; no activation or reset")
+    require(db.execute("SELECT COUNT(*) FROM pkr_member_audit_context").fetchone()[0]==0,"Unexpected retained membership mutation context")
+
 def rehearse(db,compile_sql=True):
     """Plan only fully absent migrations; reject partial or modified objects.
     Returns exact local before/after inventory and private record hashes for
@@ -69,6 +75,7 @@ def rehearse(db,compile_sql=True):
             require(present==set(added) and all(before[k]==v for k,v in {**added,**changed}.items()),
                     "Partial or modified extension schema; review before any production migration")
             if name==MIGRATIONS[0]:valid_policy(db)
+            if name=="20270101_member_lifecycle_audit.sql":valid_membership_policy(db)
             continue
         require(all(before.get(k)==v for k,v in prior.items()),"Reviewed original RSVP trigger differs")
         missing.append(name);new_tables|=tables
@@ -78,7 +85,8 @@ def rehearse(db,compile_sql=True):
             require(inventory(db)==expected,"Unexpected schema change during extension rehearsal")
             verify_integrity(db);require_records_preserved(db,cols,records)
         if name==MIGRATIONS[0]:valid_policy(db,True)
-        require(all(db.execute('SELECT COUNT(*) FROM "'+t+'"').fetchone()[0]==0 for t in tables-{"pkr_invitation_policy"}),"Unexpected new extension records")
+        if name=="20270101_member_lifecycle_audit.sql":valid_membership_policy(db,True)
+        require(all(db.execute('SELECT COUNT(*) FROM "'+t+'"').fetchone()[0]==0 for t in tables-{"pkr_invitation_policy","pkr_member_audit_policy"}),"Unexpected new extension records")
     result=inventory(db)
     if compile_sql:compile_candidate(db)
     require_records_preserved(db,cols,records)
@@ -91,5 +99,6 @@ def verify_restored(db,plan):
     require(inventory(db)==plan["expected_schema"],"Hosted extension schema differs from exact rehearsal")
     require_records_preserved(db,plan["columns"],plan["records"])
     if "pkr_invitation_policy" in plan["new_tables"]:valid_policy(db,True)
-    require(all(db.execute('SELECT COUNT(*) FROM "'+t+'"').fetchone()[0]==0 for t in plan["new_tables"]-{"pkr_invitation_policy"}),"New extension records appeared during migration")
+    if "pkr_member_audit_policy" in plan["new_tables"]:valid_membership_policy(db,True)
+    require(all(db.execute('SELECT COUNT(*) FROM "'+t+'"').fetchone()[0]==0 for t in plan["new_tables"]-{"pkr_invitation_policy","pkr_member_audit_policy"}),"New extension records appeared during migration")
     compile_candidate(db)

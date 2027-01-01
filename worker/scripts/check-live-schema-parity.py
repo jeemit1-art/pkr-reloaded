@@ -26,10 +26,11 @@ for profile in ("staging","production"):
         db.executescript((ROOT/'migrations/20261229_tournament_advanced.sql').read_text())
         # Additive Batch 1 migrations on disposable copies only. No live flags
         # are enabled and no historical event metadata is fabricated.
-        for name in ('20261230_notification_delivery.sql','20261231_payment_history.sql','20261231_payment_reminder_history.sql', '20270102_approved_devices.sql'):
+        for name in ('20261230_notification_delivery.sql','20261231_payment_history.sql','20261231_payment_reminder_history.sql', '20270101_member_lifecycle_audit.sql', '20270102_approved_devices.sql'):
             db.executescript((ROOT/'migrations'/name).read_text())
-        for table in ('pkr_notification_delivery_daily','pkr_reminder_dispatch','pkr_payment_event_details','pkr_payment_reminder_observations','pkr_approved_devices'):
+        for table in ('pkr_notification_delivery_daily','pkr_reminder_dispatch','pkr_payment_event_details','pkr_payment_reminder_observations','pkr_member_audit_events','pkr_member_audit_context','pkr_approved_devices'):
             assert db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]==0, 'Migration must not fabricate history: '+table
+        assert db.execute('SELECT id,enabled FROM pkr_member_audit_policy').fetchall()==[(1,0)]
         require_records_preserved(db,original,before)
         verify_integrity(db)
     require_records_preserved(db,original,before)

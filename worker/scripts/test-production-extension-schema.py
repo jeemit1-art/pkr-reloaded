@@ -23,6 +23,9 @@ class ExtensionTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT id,enabled FROM pkr_invitation_policy").fetchall(),[(1,1)])
             self.assertEqual(db.execute("SELECT plan FROM users WHERE id='u'").fetchone(),("lifetime",))
             self.assertEqual(db.execute("SELECT COUNT(*) FROM pkr_approved_devices").fetchone(),(0,))
+            self.assertEqual(db.execute("SELECT id,enabled FROM pkr_member_audit_policy").fetchall(),[(1,0)])
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pkr_member_audit_events").fetchone(),(0,))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM pkr_member_audit_context").fetchone(),(0,))
             for table in ("pkr_notification_delivery_daily","pkr_reminder_dispatch","pkr_payment_event_details","pkr_payment_reminder_observations"):
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM "+table).fetchone(),(0,))
     def test_previously_applied_batches_are_preserved(self):
@@ -30,11 +33,18 @@ class ExtensionTests(unittest.TestCase):
             for name in MIGRATIONS[:-1]:
                 db.executescript(sql(name))
             db.execute("INSERT INTO pkr_notification_delivery_daily(event_id,day_utc,channel,attempted,accepted,failed,suppressed) VALUES('e','2027-01-01','web',2,1,1,0)")
+            db.execute("UPDATE pkr_member_audit_policy SET enabled=1 WHERE id=1")
             cols=original_columns(db);before=private_record_snapshot(db,cols)
             plan=rehearse(db,False)
             self.assertEqual(plan["missing"],(MIGRATIONS[-1],))
             require_records_preserved(db,cols,before)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM pkr_approved_devices").fetchone(),(0,))
+    def test_partial_membership_schema_is_refused(self):
+        with self.setup_db() as db:
+            for name in MIGRATIONS:
+                db.executescript(sql(name))
+            db.execute("DROP TRIGGER pkr_member_audit_insert")
+            with self.assertRaisesRegex(RuntimeError,"Partial or modified"):rehearse(db,False)
     def test_partial_device_registry_is_refused(self):
         with self.setup_db() as db:
             for name in MIGRATIONS:
