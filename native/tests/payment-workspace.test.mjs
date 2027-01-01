@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialFilters,nativePaymentSummary,nativePaymentRows,nativePlayerBalances,validDates,eligibleCorrection,samePayment} from '../src/payment-workspace.ts';
+import {initialFilters,nativePaymentCoverage,nativePaymentSummary,nativePaymentRows,nativePlayerBalances,validDates,eligibleCorrection,samePayment} from '../src/payment-workspace.ts';
 const game={id:'g',event_id:'club',status:'settled',scheduled_at:Date.parse('2026-11-26T14:00:00Z')/1000,results_token:'saved'};
 const row=(id,from,to,status,amount=2500)=>({game,transfer:{id,game_id:game.id,from,to,from_name:'Example',to_name:'Example',status,amount}});
 const rows=[row('out','a','b','owed'),row('in','b','a','payer_claimed'),row('paid','b','a','paid'),row('legacy','a','b','legacy'),row('unrelated','c','b','owed')];
@@ -37,4 +37,21 @@ test('confirmation direction filters the verified payer and recipient independen
  const f=initialFilters('confirmations');
  assert.deepEqual(nativePaymentRows([inbound,outbound],'a','mine','confirmations',{...f,direction:'pay'}).map(r=>r.transfer.id),['outbound']);
  assert.deepEqual(nativePaymentRows([inbound,outbound],'a','mine','confirmations',{...f,direction:'receive'}).map(r=>r.transfer.id),['inbound']);
+});
+
+test('profile coverage requires the same authorised selected game in all saved sources',()=>{
+ const other={...game,id:'other'},empty={...game,id:'empty'},old={...game,id:'old',historical_import:true};
+ const all=[game,other,empty,old],history=[...all],ledger=[...all];
+ assert.equal(nativePaymentCoverage(all,history,ledger,'club','g'),true);
+ assert.equal(nativePaymentCoverage(all,history,ledger,'club','empty'),true);
+ assert.equal(nativePaymentCoverage(all,history,ledger,'club','missing'),false);
+ assert.equal(nativePaymentCoverage(all,history,ledger,'club','old'),false);
+ assert.equal(nativePaymentCoverage(all,history,ledger,'club'),false);
+ assert.equal(nativePaymentCoverage([game,other],[game,other],[game,other],'club'),true);
+ assert.equal(nativePaymentCoverage(all,history,[game,empty],'club','g'),true);
+ assert.equal(nativePaymentCoverage(all,history,[game,empty],'club','other'),false);
+ assert.equal(nativePaymentCoverage(all,history,[{...game,scheduled_at:game.scheduled_at+1}],'club','g'),false);
+ assert.equal(nativePaymentCoverage(all,[...history,game],ledger,'club','g'),false);
+ assert.equal(nativePaymentCoverage(all,[{...game,event_id:'foreign'}],ledger,'club','g'),false);
+ assert.equal(nativePaymentCoverage([game],[{...game,payment_history:'unverified'}],[game],'club','g'),false);
 });

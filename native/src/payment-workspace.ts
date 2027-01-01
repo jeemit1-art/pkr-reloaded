@@ -59,3 +59,18 @@ export function nativePaymentSummary<T extends Row>(rows:readonly T[],games:read
  const partial=!projection||scopedGames.some(g=>g.historical_import===true||g.payment_history==='unverified')||projection.unverifiedCount>0;
  return {game,games:scopedGames,rows:scopedRows,projection,partial};
 }
+
+/** Compare saved-game coverage from all three existing authorised sources.
+ * A selected known game can be complete while other historical games are not.
+ * Unknown, duplicate, mismatched or historical selected games never mean zero. */
+export function nativePaymentCoverage(all:readonly SavedGame[],history:readonly SavedGame[],ledger:readonly SavedGame[],roomId:string,gameId=''){
+ const sourceValid=(games:readonly SavedGame[])=>!!roomId&&games.every(g=>!!g.id&&g.event_id===roomId&&g.status==='settled'&&Number.isSafeInteger(g.scheduled_at))&&new Set(games.map(g=>g.id)).size===games.length;
+ if(![all,history,ledger].every(sourceValid))return false;
+ const selected=all.filter(g=>!gameId||g.id===gameId);
+ if(gameId&&selected.length!==1)return false;
+ const same=(games:readonly SavedGame[])=>{
+  const subset=games.filter(g=>!gameId||g.id===gameId);
+  return subset.length===selected.length&&subset.every(g=>selected.some(a=>a.id===g.id&&a.scheduled_at===g.scheduled_at)&&!g.historical_import&&g.payment_history!=='unverified');
+ };
+ return selected.every(g=>!g.historical_import&&g.payment_history!=='unverified')&&same(history)&&same(ledger);
+}

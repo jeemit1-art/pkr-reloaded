@@ -33,7 +33,8 @@ async function checkPaymentDialog(page,evidenceName){
   const secondGame={...game,id:'batch3-second-saved',location:'Second saved session',results_token:'batch3-second-results',scheduled_at:game.scheduled_at-86400};
   const oldGame={...game,id:'batch3-historical-saved',location:'Historical session',results_token:'batch3-old-results',historical_import:true,payment_history:'unverified'};
   const secondTransfer={...record('second-out',user.id,other,'owed'),game_id:secondGame.id,amount:9000};
-  let includeSecond=false,includeHistorical=false;
+  let includeSecond=false,includeHistorical=false,auditTracking=false;
+  const auditReads=[];
   await context.addInitScript(storage=>Object.entries(storage).forEach(([k,v])=>localStorage.setItem(k,v)),initialStorage);
   await context.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),method=req.method(),p=url.pathname;
@@ -44,6 +45,12 @@ async function checkPaymentDialog(page,evidenceName){
     if(history)return route.fulfill({status:history.status,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(history.body)});
     if(method==='GET'&&p==='/events/'+room.id+'/settlement-ledger')value={games:[game,...(includeSecond?[secondGame]:[]),...(includeHistorical?[oldGame]:[])],transfers:[...transfers,...(includeSecond?[secondTransfer]:[])]};
     else if(method==='GET'&&[game.id,secondGame.id].some(id=>p==='/games/'+id+'/settlement-control'))value={game_id:p.split('/')[2],enabled:true};
+    else if(method==='GET'&&auditTracking&&p==='/events/'+room.id+'/games'&&url.searchParams.get('status')==='settled')value=[game,secondGame];
+    else if(method==='GET'&&auditTracking&&p==='/games/'+game.id){auditReads.push(game.id);value=fixture.resolve(url,method,req.postData());}
+    else if(method==='GET'&&auditTracking&&p==='/games/'+secondGame.id){
+     auditReads.push(secondGame.id);const originalURL=new URL(url);originalURL.pathname='/games/'+game.id;const original=fixture.resolve(originalURL,method,req.postData());
+     value={...original,...secondGame,players:original.players.map(player=>({...player,game_id:secondGame.id})),transfers:original.transfers.map(t=>({...t,id:'audit-second-'+t.id,game_id:secondGame.id}))};
+    }
     else if(method==='GET'||method==='OPTIONS'||p==='/auth/device-session/start')value=fixture.resolve(url,method,req.postData());
     else {writes.push({method,p});throw Error('No writes allowed in navigation and cancel test');}
     return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(value)});
@@ -145,6 +152,19 @@ async function checkPaymentDialog(page,evidenceName){
    await page.getByRole('button',{name:'Player balances',exact:true}).click();
    assert(await page.locator('.hub-person-row').count()>0);
    assert(!((await page.locator('.hub-person-row').allTextContents()).join(' ').includes('$115.00')),'Selected-game balances must not include the other session');
+   const reviewButton=page.getByRole('button',{name:'Saved game integrity review',exact:true}),audit=page.getByTestId('pkr-finance-integrity');
+   assert.equal(await audit.count(),0,'Original audit must not be mounted until requested');
+   if(role==='host'){
+    auditTracking=true;await reviewButton.click();await audit.waitFor();
+    await audit.getByText('1 / 1',{exact:true}).waitFor();
+    assert.deepEqual([...new Set(auditReads)],[game.id],'Selected game reads must stay within the original club and game');
+    await reviewButton.click();await audit.waitFor({state:'detached'});
+    auditReads.length=0;
+    await page.getByRole('button',{name:'Show all club games',exact:true}).click();await otherRow.waitFor();
+    await reviewButton.click();await audit.getByText('2 / 2',{exact:true}).waitFor();
+    assert.deepEqual([...new Set(auditReads)].sort(),[game.id,secondGame.id].sort(),'Original all-club review remains available');
+    await reviewButton.click();await audit.waitFor({state:'detached'});auditTracking=false;
+   }else assert.equal(await reviewButton.count(),0,'Host-only integrity review must not be exposed to a co-host');
   }
   includeHistorical=true;
   await page.goto(selectedURL.href,{waitUntil:'domcontentloaded'});await row('out').waitFor();

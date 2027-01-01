@@ -192,7 +192,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
  const [profileTab,setProfileTab]=useState<ProfileSection>(initialProfileTab==='settlements'&&identity?.viewerId!==memberId&&!identity?.canReviewSettlements?'overview':initialProfileTab),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
  const isProfile=presentation==='profile'&&mode==='my',ownSettlements=!!identity&&identity.viewerId===memberId,canReviewSettlements=!!identity&&(ownSettlements||identity.canReviewSettlements===true);
- const [settlementGame,setSettlementGame]=useState('');
+ const [settlementGame,setSettlementGame]=useState(''),[profileReviewGame,setProfileReviewGame]=useState('');
  const [detailId,setDetailId]=useState(initialGameId),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[historyError,setHistoryError]=useState('');
  useEffect(()=>{
@@ -236,7 +236,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
   getSavedGame(detailId).then(d=>verifyDetail(d,roomId,detailId)).then(d=>{if(active)setDetail(d)}).catch(e=>{if(active)setDetailError(errorText(e))});
   return()=>{active=false};
  },[roomId,detailId,reload,refreshKey]);
- function profileNavigate(value:ProfileSection){if(value==='settlements'&&!canReviewSettlements)return;setSettlementGame('');setProfileTab(value);setDetailId('');setDetail(null);setDetailError('');if(value==='history'){setQuery('');setResultFilter('all');setMonth('')}}
+ function profileNavigate(value:ProfileSection){if(value==='settlements'&&!canReviewSettlements)return;setProfileReviewGame('');setSettlementGame('');setProfileTab(value);setDetailId('');setDetail(null);setDetailError('');if(value==='history'){setQuery('');setResultFilter('all');setMonth('')}}
  function historyFilter(value:'all'|'profit'|'loss'|'even',key=''){profileNavigate('history');setResultFilter(value);setMonth(key)}
  function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const coverage=state&&mode==='my'?savedResultCoverage(state.games,state.leaders,roomId):null;
@@ -269,7 +269,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
    {isProfile&&<V5SectionTabs<ProfileSection> label="Player profile sections" value={profileTab} options={[{id:'overview',label:'Overview'},{id:'history',label:'Game history'},{id:'financials',label:'Financials'},...(canReviewSettlements?[{id:'settlements' as const,label:'Settlements'}]:[])]} onChange={profileNavigate}/>}
    {presentation==='profile'&&mode==='club'&&<Action label="Return to player profile" secondary onPress={()=>changeMode('my')}/>}
    {mode==='my'&&(!isProfile||profileTab!=='settlements')&&<View style={s.profilePeriod}><Text style={s.v5Caption}>{periodLabel} · Linked saved records</Text><View style={s.wrap}>{(['30','90','all'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:period===value}} onPress={()=>{if(period!==value){setState(null);setLoading(true);setPeriod(value);setDetailId('');setMonth('');setLimit(20)}}} style={[s.v5Segment,period===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,period===value&&s.v5TabTextSelected]}>{value==='all'?'All time':value+' days'}</Text></Pressable>)}</View></View>} 
-   {isProfile&&profileTab==='settlements'&&canReviewSettlements?<><NativePlayerSettlements key={'profile-payments:'+roomId+':'+memberId+':'+identity!.viewerId} roomId={roomId} viewer={identity!.viewerId} playerId={memberId} revision={refreshKey} gameId={settlementGame||undefined} onClearGame={()=>setSettlementGame('')} onOpenGame={id=>{profileNavigate('history');setDetailId(id)}}/>{ownSettlements&&!settlementGame&&<PaymentsWorkspace key={'own-payments:'+roomId+':'+memberId} roomId={roomId} memberId={memberId} refreshKey={refreshKey}/>}</>:loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
+   {isProfile&&profileTab==='settlements'&&canReviewSettlements?<><NativePlayerSettlements key={'profile-payments:'+roomId+':'+memberId+':'+identity!.viewerId} roomId={roomId} viewer={identity!.viewerId} playerId={memberId} revision={refreshKey} gameId={settlementGame||undefined} onClearGame={()=>setSettlementGame('')} onOpenGame={id=>setProfileReviewGame(id)}/>{ownSettlements&&!settlementGame&&<PaymentsWorkspace key={'own-payments:'+roomId+':'+memberId} roomId={roomId} memberId={memberId} refreshKey={refreshKey}/>}</>:loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
     {mode==='my'&&<>
      {!!historyError&&<Small>{historyError}</Small>}
      {partial!==null&&partial>0&&<Small>{partial} saved session(s) in this period have missing player results. Only saved amounts are shown; combined results may be incomplete.</Small>}
@@ -317,6 +317,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
     {mode==='club'&&state.games.length>clubLimit&&<Action label="Show more saved games" secondary onPress={()=>setClubLimit(v=>v+20)}/>}
    </>}
   </View>
+  {isProfile&&profileTab==='settlements'&&canReviewSettlements&&identity&&profileReviewGame&&<NativePaymentGameReview key={roomId+':'+identity.viewerId+':'+profileReviewGame} roomId={roomId} memberId={identity.viewerId} gameId={profileReviewGame} manager={!ownSettlements} refreshKey={refreshKey} closeLabel="Back to settlements" onClose={()=>setProfileReviewGame('')}/>}
   {!!detailId&&<Panel title={detail?savedDate(detail.scheduled_at):'Game details'} kicker="SAVED RECORD">
    <Action label="Close details" onPress={()=>{setDetailId('');setDetail(null);setDetailError('')}} secondary/>
    {detailError?<Failure message={detailError} retry={()=>setReload(x=>x+1)}/>:!detail?<Spinner/>:<>
@@ -410,7 +411,7 @@ function NativeReminderHistory(scope:PaymentHistoryScope){
  return <View style={s.paymentFilters}><Text style={s.rowTitle}>Payment reminder history</Text>{busy&&<Spinner/>}{error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}{data?.key===key&&reminderSummary(data.report).map((text,i)=><Small key={i}>{text}</Small>)}<Action label="Refresh reminder history" secondary disabled={busy} onPress={()=>void read()}/><Action label="Close reminder history" secondary disabled={busy} onPress={()=>{setOpen(false);setData(null);setError('')}}/></View>;
 }
 
-function NativePaymentGameReview({roomId,memberId,gameId,manager,refreshKey,onClose}:{roomId:string;memberId:string;gameId:string;manager:boolean;refreshKey:number;onClose:()=>void}){
+function NativePaymentGameReview({roomId,memberId,gameId,manager,refreshKey,onClose,closeLabel='Back to payments'}:{roomId:string;memberId:string;gameId:string;manager:boolean;refreshKey:number;onClose:()=>void;closeLabel?:string}){
  const {s,palette}=useThemeStyles(styles),[detail,setDetail]=useState<SavedDetail|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{
   let active=true;setDetail(null);setError('');
@@ -421,8 +422,8 @@ function NativePaymentGameReview({roomId,memberId,gameId,manager,refreshKey,onCl
   return()=>{active=false};
  },[roomId,memberId,gameId,manager,refreshKey,retry]);
  return <Modal visible animationType="slide" onRequestClose={onClose}><SafeAreaView style={[s.grow,{backgroundColor:palette.bg}]} accessibilityViewIsModal><ScrollView contentContainerStyle={{padding:16,paddingBottom:32,gap:12}}>
-  <Action label="Back to payments" secondary onPress={onClose}/>
-  {error?<Failure message={error} retry={()=>setRetry(n=>n+1)}/>:detail?<><NativeGameHub game={detail} viewerId={memberId} refreshKey={refreshKey+retry} onRefresh={()=>setRetry(n=>n+1)}/><Small>{resultSettlementNote}</Small></>:<Spinner/>}
+  <Action label={closeLabel} secondary onPress={onClose}/>
+  {error?<Failure message={error} retry={()=>setRetry(n=>n+1)}/>:detail?<><NativeGameHub game={detail} viewerId={memberId} refreshKey={refreshKey+retry} onRefresh={()=>setRetry(n=>n+1)}/><Panel title="Original saved results"><Small>{detail.location||'Venue not recorded'} · {detail.players.length} players</Small>{(detail.historical_import||detail.payment_history==='unverified')&&<Text style={s.notice}>Reviewed historical results. Payment evidence was not imported.</Text>}{detail.players.map(player=><View key={player.user_id} style={s.resultRow}><View style={s.row}><Text style={[s.rowTitle,s.grow]}>{player.display_name}</Text><Amount value={player.net} sign/></View><View style={s.stats}><Stat label="Buy-ins" value={String(player.buy_ins)}/><Stat label="Recorded in" value={currency(player.buy_in_total)}/><Stat label="Cash-out" value={currency(player.cashout)}/></View></View>)}<Small>{resultSettlementNote}</Small><Small>These are stored results. Missing fields are not estimated.</Small></Panel></>:<Spinner/>}
  </ScrollView></SafeAreaView></Modal>;
 }
 
