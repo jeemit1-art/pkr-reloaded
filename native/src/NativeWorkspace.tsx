@@ -492,7 +492,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,initialTarget,init
     <NativePaymentMetric label="Confirmed paid" value={summary?.paid??0} partial={partial} disabled={busy} onPress={()=>navigate('history','paid')}/>
    </View>
    <View style={s.paymentFilters}><NativePaymentMetric label="Reported not received" value={summary?.disputed??0} partial={partial} disabled={busy} onPress={()=>navigate('outstanding','not_received')}/><Small>Part of To pay or To receive, not an additional obligation.</Small></View>
-   <Small>{summary?.disputedCount??0} reported non-receipt record(s), included in amounts awaiting payment. Confirmations are separate.</Small>
+   <Small>{partial?'Reported non-receipt count is unavailable.':(summary?.disputedCount??0)+' reported non-receipt record(s), included in amounts awaiting payment.'} Confirmations are separate.</Small>
    {partial&&<Text style={s.notice}>Selected payment evidence is incomplete or unavailable. Totals are withheld until the records are verified.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} options={paymentSections.filter(t=>t.id!=='reconciliation')} disabled={busy} onChange={navigate}/>
    <V5Heading title={paymentHeading(section)} caption={visible.length+' saved records'}/>
@@ -603,9 +603,9 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame,initialG
     const groups=new Map<string,string[]>();for(const row of rows){const ids=groups.get(row.game.id)||[];ids.push(row.transfer.id);groups.set(row.game.id,ids);}
     for(const [id,ids] of groups){for(let offset=0;offset<ids.length;offset+=100){if(!alive.current)throw Error('Screen changed during update.');attempted=true;const batch=ids.slice(offset,offset+100),result=await bulkManagerPaymentStatus(id,batch,status,reason.trim(),batch.map(tid=>{const original=expected.find(r=>r.game.id===id&&r.transfer.id===tid);return original?paymentReview(original.game,original.transfer):undefined}));if(result.ok!==true||result.status!==status||result.updated!==batch.length)throw Error('Bulk correction may be incomplete.');}}
    }else{attempted=true;const result=await recordManagerPaymentStatus(rows[0].game.id,rows[0].transfer.id,status,reason.trim(),paymentReview(expected[0].game,expected[0].transfer));if(result.ok!==true||result.status!==status)throw Error('The response could not be verified.');}
-   const fresh=await verifiedRoster(),saved=verifiedManagerLedger(await getRoomLedger(roomId),roomId,memberId,fresh);
+   const fresh=await verifiedRoster(),savedLedger=await getRoomLedger(roomId),saved=verifiedManagerLedger(savedLedger,roomId,memberId,fresh);
    if(rows.some(row=>!saved.items.some(item=>samePayment(row,item,status)&&(status==='paid'?typeof item.transfer.paid_at==='number'&&item.transfer.paid_at>0:item.transfer.paid_at==null))))throw Error('Saved correction could not be verified.');
-   if(alive.current){setData(saved);setNotice('Verified saved status for '+rows.length+' record(s).');setSelection([]);}
+   if(alive.current){setData({...saved,games:savedLedger.games});setNotice('Verified saved status for '+rows.length+' record(s).');setSelection([]);}
   }catch(e){if(alive.current){setNotice(errorText(e)+(attempted?' Review latest records before retrying; some changes may have been applied.':''));setSelection([]);}}
   finally{lock.current=false;if(alive.current){setBusy(false);setReload(n=>n+1)}}
  }
@@ -667,7 +667,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame,initialG
     <NativePaymentMetric label="Reported not received" value={summary?.disputed??0} partial={partial} disabled={busy} onPress={()=>navigate('reconciliation','not_received')}/>
     <NativePaymentMetric label="Confirmed paid" value={summary?.paid??0} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('history','paid')}/>
    </View>
-   <Small>{summary?.disputedCount??0} reported non-receipt record(s), included in Awaiting payment. Confirmations are separate.</Small>
+   <Small>{partial?'Reported non-receipt count is unavailable.':(summary?.disputedCount??0)+' reported non-receipt record(s), included in Awaiting payment.'} Confirmations are separate.</Small>
    {partial&&<Text style={s.notice}>Selected payment evidence is incomplete or unavailable. Review it in Reconciliation.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} disabled={busy} options={paymentSections} onChange={navigate}/>
    {section==='reconciliation'&&<View style={s.paymentFilters}>

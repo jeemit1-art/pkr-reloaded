@@ -30,6 +30,10 @@ async function checkPaymentDialog(page,evidenceName){
   const timeline=paymentHistoryFixture({roomId:room.id,gameId:game.id,transferId:'paid',viewerId:user.id,viewerName:user.name,viewerRole:role,at:game.scheduled_at+60});
   const record=(id,from,to,status)=>({id,game_id:game.id,from,to,from_name:from===user.id?'Alex Morgan':'Jordan Lee',to_name:to===user.id?'Alex Morgan':'Jordan Lee',status,amount:2500,paid_at:status==='paid'?game.scheduled_at+3600:null});
   const transfers=[record('out',user.id,other,'owed'),record('in',other,user.id,'payer_claimed'),record('paid',other,user.id,'paid'),record('foreign',third,other,'owed')];
+  const secondGame={...game,id:'batch3-second-saved',location:'Second saved session',results_token:'batch3-second-results',scheduled_at:game.scheduled_at-86400};
+  const oldGame={...game,id:'batch3-historical-saved',location:'Historical session',results_token:'batch3-old-results',historical_import:true,payment_history:'unverified'};
+  const secondTransfer={...record('second-out',user.id,other,'owed'),game_id:secondGame.id,amount:9000};
+  let includeSecond=false,includeHistorical=false;
   await context.addInitScript(storage=>Object.entries(storage).forEach(([k,v])=>localStorage.setItem(k,v)),initialStorage);
   await context.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),method=req.method(),p=url.pathname;
@@ -38,8 +42,8 @@ async function checkPaymentDialog(page,evidenceName){
     let value;
     const history=method==='GET'?timeline.resolve(url):null;
     if(history)return route.fulfill({status:history.status,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(history.body)});
-    if(method==='GET'&&p==='/events/'+room.id+'/settlement-ledger')value={games:[game],transfers};
-    else if(method==='GET'&&p==='/games/'+game.id+'/settlement-control')value={game_id:game.id,enabled:true};
+    if(method==='GET'&&p==='/events/'+room.id+'/settlement-ledger')value={games:[game,...(includeSecond?[secondGame]:[]),...(includeHistorical?[oldGame]:[])],transfers:[...transfers,...(includeSecond?[secondTransfer]:[])]};
+    else if(method==='GET'&&[game.id,secondGame.id].some(id=>p==='/games/'+id+'/settlement-control'))value={game_id:p.split('/')[2],enabled:true};
     else if(method==='GET'||method==='OPTIONS'||p==='/auth/device-session/start')value=fixture.resolve(url,method,req.postData());
     else {writes.push({method,p});throw Error('No writes allowed in navigation and cancel test');}
     return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(value)});
@@ -122,6 +126,35 @@ async function checkPaymentDialog(page,evidenceName){
    assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
    await page.goto(BASE+'/payments?room='+room.id+'&paymentSection=reconciliation&paymentsScope=club');await page.locator('.hub-records').waitFor();assert.equal(await page.locator('.hub-reconciliation').count(),0);assert.equal(await row('foreign').count(),0);
   }
+  // Production regression: preserve all-club totals and original obligations
+  // while a saved-game destination remains precisely scoped. No fixture writes.
+  includeSecond=true;
+  const selectedURL=new URL('/payments?room='+encodeURIComponent(room.id)+'&paymentsScope=mine&paymentSection=history&paymentStatus=all&paymentGame='+encodeURIComponent(game.id),paymentOrigin);
+  const metricAmount=label=>page.getByRole('button',{name:'View underlying records: '+label,exact:true}).locator('strong');
+  const otherRow=page.locator('[data-payment-record="'+secondGame.id+':second-out"]');
+  await page.goto(selectedURL.href,{waitUntil:'domcontentloaded'});await row('out').waitFor();
+  assert.equal(await metricAmount('To pay').innerText(),'$25.00');
+  assert.equal(await metricAmount('Awaiting confirmation').innerText(),'$25.00');
+  assert.equal(await otherRow.count(),0);assert.equal(await row('foreign').count(),0);
+  await page.getByRole('button',{name:'Show all club games',exact:true}).click();await otherRow.waitFor();
+  assert.equal(await metricAmount('To pay').innerText(),'$115.00');
+  if(role!=='member'){
+   const managerURL=new URL(selectedURL);managerURL.searchParams.set('paymentsScope','club');managerURL.searchParams.set('paymentSection','reconciliation');
+   await page.goto(managerURL.href,{waitUntil:'domcontentloaded'});await row('foreign').waitFor();
+   assert.equal(await metricAmount('Awaiting payment').innerText(),'$50.00');assert.equal(await otherRow.count(),0);
+   await page.getByRole('button',{name:'Player balances',exact:true}).click();
+   assert(await page.locator('.hub-person-row').count()>0);
+   assert(!((await page.locator('.hub-person-row').allTextContents()).join(' ').includes('$115.00')),'Selected-game balances must not include the other session');
+  }
+  includeHistorical=true;
+  await page.goto(selectedURL.href,{waitUntil:'domcontentloaded'});await row('out').waitFor();
+  assert.equal(await metricAmount('To pay').innerText(),'$25.00');
+  assert.equal(await page.getByText('Some historical or game records need review.',{exact:true}).count(),0,'Unrelated imported history cannot withhold selected verified game totals');
+  const historicalURL=new URL(selectedURL);historicalURL.searchParams.set('paymentGame',oldGame.id);
+  await page.goto(historicalURL.href,{waitUntil:'domcontentloaded'});await page.getByText('Some historical or game records need review.',{exact:true}).waitFor();
+  assert.equal(await metricAmount('To pay').innerText(),'—');assert.equal(await page.locator('[data-payment-record]').count(),0);
+  await page.getByRole('button',{name:'Show all club games',exact:true}).click();await otherRow.waitFor();
+  assert.equal(await metricAmount('To pay').innerText(),'—','All-club incomplete history still withholds totals');
   assert.equal(await page.locator('.pkr-vnext-insights').count(),0);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
   await context.close();console.log('PASS unified payment navigation, visual viewport and cancellation: '+engine.name()+' '+role);
  }}finally{await browser.close();}}
