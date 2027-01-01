@@ -3,6 +3,12 @@ on:
   push:
     branches: [release/pkr-store-beta-preflight-20261211, release-request/pkr-start-game-frontend-20261226]
     paths: ['.github/pkr-branded-frontend-update.json']
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211]
+    paths:
+      - 'frontend/scripts/update-branded-stage-frontend.py'
+      - 'frontend/tests/branded-frontend-update.py'
+      - '.github/workflows/branded-frontend-update.yml'
 permissions:
   contents: read
 jobs:

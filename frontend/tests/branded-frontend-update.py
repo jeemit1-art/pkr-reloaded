@@ -34,6 +34,66 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):u.inventory(q,old,read)
         versions[m.API]=prior;domains[0]["service"]=m.LEGACY
         with self.assertRaises(ValueError):u.inventory(q,old,read)
+    def test_post_cutover_inventory(self):
+        modern=deepcopy(q)
+        modern.update(schema=2,allow_database_changes=False,
+                      production_frontend={**q["legacy_frontend"],"sha":"c"*40,
+                        "deploymentId":"11111111-1111-4111-8111-111111111111",
+                        "versionId":"22222222-2222-4222-8222-222222222222"})
+        modern["domains"]["mypkr.app"]={"id":"1"*32,"service":u.PROD_FRONTEND,"zone_id":u.m.ZONE}
+        u.validate_request(modern,modern["base_sha"])
+        for bad in ({**modern,"allow_database_changes":True},
+                    {**modern,"domains":q["domains"]},
+                    {**modern,"schema":1},
+                    {**modern,"target":u.PROD_FRONTEND}):
+            with self.assertRaises(ValueError):u.validate_request(bad,modern["base_sha"])
+        m=u.m
+        versions={m.TARGET:m.baseline_ids(modern["previous_frontend"]),m.API:m.baseline_ids(modern["previous_api"]),
+                  m.LEGACY:m.baseline_ids(modern["legacy_frontend"]),u.PROD:modern["production"],
+                  u.PROD_FRONTEND:m.baseline_ids(modern["production_frontend"])}
+        domains=[{"hostname":h,**v,"enabled":True,"previews_enabled":False} for h,v in modern["domains"].items()]
+        def api_rows(environment,source,db,kv):
+            plain={"PKR_ENV":environment,"PKR_RELEASE_COMMIT":source,
+                   "FRONTEND_URL":m.backend.BRANDED_FRONTEND if environment=="staging" else "https://mypkr.app"}
+            if environment=="staging":
+                plain.update({k:"1" for k in (*m.backend.FLAGS,*u.BATCH12_FLAGS)})
+                plain.update(PKR_STAGE_BRANDED_ORIGINS="1",PKR_STRIPE_NEW_CHECKOUT_V1="0")
+            return ([{"name":"DB","type":"d1","id":db},{"name":"KV","type":"kv_namespace","namespace_id":kv}]
+                    +[{"name":k,"type":"plain_text","text":v} for k,v in plain.items()]
+                    +([{"name":k,"type":"secret_text"} for k in ("PKR_STAGE_GOOGLE_CLIENT_SECRET","PKR_STAGE_JWT_SECRET","PKR_STAGE_CONTACT_KEY")] if environment=="staging" else []))
+        bindings={name:[{"name":"ASSETS","type":"assets"}] for name in (m.TARGET,m.LEGACY,u.PROD_FRONTEND)}
+        bindings[m.API]=api_rows("staging",modern["previous_api"]["sha"],m.backend.DB,m.backend.KV)
+        bindings[u.PROD]=api_rows("production",modern["production_frontend"]["sha"],u.PROD_DB,u.PROD_KV)
+        def read(method,path):
+            self.assertEqual(method,"GET")
+            if path==m.ZPATH:return {"result":{"id":m.ZONE,"name":"mypkr.app","status":"active","account":{"id":u.pub.ACCOUNT}}}
+            if path==m.ZPATH+"/workers/routes":return {"result":[]}
+            if path==m.DPATH:return {"result":domains}
+            for name,row in versions.items():
+                if path==m.SCRIPTS+"/"+name+"/deployments":return {"result":{"deployments":[{"id":row["deploymentId"],"versions":[{"version_id":row["versionId"],"percentage":100}]}]}}
+                if path==m.SCRIPTS+"/"+name+"/versions/"+row["versionId"]:return {"result":{"id":row["versionId"],"resources":{"bindings":bindings[name]}}}
+            raise AssertionError("Unexpected provider read: "+path)
+        self.assertEqual(u.inventory(modern,versions[m.TARGET],read),modern["domains"])
+        old=deepcopy(versions[u.PROD_FRONTEND]);versions[u.PROD_FRONTEND]["versionId"]="3"*36
+        with self.assertRaises(ValueError):u.inventory(modern,versions[m.TARGET],read)
+        versions[u.PROD_FRONTEND]=old
+        bindings[m.API][0]["id"]=u.PROD_DB
+        with self.assertRaises(ValueError):u.inventory(modern,versions[m.TARGET],read)
+        bindings[m.API][0]["id"]=m.backend.DB
+        flag=next(b for b in bindings[m.API] if b["name"]==u.BATCH12_FLAGS[0])
+        flag["text"]="0"
+        with self.assertRaises(ValueError):u.inventory(modern,versions[m.TARGET],read)
+        flag["text"]="1"
+        domains[-1]["service"]=m.TARGET
+        with self.assertRaises(ValueError):u.inventory(modern,versions[m.TARGET],read)
+    def test_existing_batch12_schema_is_read_only(self):
+        def read(method,path,body):
+            self.assertEqual(method,"POST")
+            self.assertEqual(path,"/d1/database/"+u.m.backend.DB+"/query")
+            self.assertTrue(body["sql"].startswith("SELECT name,type FROM sqlite_master WHERE name IN ("))
+            return [{"results":[{"name":name,"type":"table"} for name in u.BATCH12_TABLES]}]
+        u.batch12_schema(read)
+        with self.assertRaises(ValueError):u.batch12_schema(lambda *args:[{"results":[]}])
     def test_proof(self):
         new="a"*40;old="b"*40;rows=[u.proof(old),u.proof(new)]
         u.verify_frontend(new,old,read=lambda kind:(rows.pop(0),{"Cache-Control":"no-store"}),sleep=lambda n:None,clock=lambda:0)
