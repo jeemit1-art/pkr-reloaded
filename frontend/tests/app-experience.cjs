@@ -1,6 +1,7 @@
 /* Browser regression tests. Synthetic responses only; all external API writes are blocked. */
 'use strict';
 const {chromium,webkit}=require('playwright');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const BASE='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const output=path.resolve(__dirname,'../../artifacts/app-experience');fs.mkdirSync(output,{recursive:true});
@@ -30,7 +31,7 @@ function fixture(url,method,body){
    return {refresh_token:'a'.repeat(64),expires_in:45*86400}; // synthetic old-member enrolment
  if(method!=='GET')throw new Error('Unexpected API write: '+method+' '+url.pathname);
  const p=url.pathname;
- if(p==='/invitations/v1/capabilities')return {error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};
+ if(p==='/invitations/v1/capabilities'||p==='/invitations/v1/my-invitations'||p==='/invitations/v1/clubs/'+room.id+'/home-attendance')return {error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};
  if(/^\/games\/(test-finished|test-old)\/settlement-control$/.test(p))return {game_id:p.split('/')[2],enabled:true};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
@@ -88,8 +89,12 @@ async function closeSheet(page){await hitVisible(page.locator('.pkr-record-foote
 // CORS error if a test replaces its document mid-request. Drain outstanding
 // requests before navigating; this does not affect production app behaviour.
 async function gotoFixturePage(page,url,options={}){
- if(page.url().startsWith(BASE))await page.waitForLoadState('networkidle',{timeout:12000});
+ await drainFixtureRequests(page);
  await page.goto(url,{...options,waitUntil:'networkidle'});
+}
+async function reloadFixturePage(page){
+ await drainFixtureRequests(page);
+ await page.reload({waitUntil:'networkidle'});
 }
 async function selectRoomLayoutFromSettings(page,mode){
  // Exercise the real Account navigation; personal appearance is not the shared club setting.
@@ -109,6 +114,7 @@ async function selectRoomLayoutFromSettings(page,mode){
  assert.equal(await choice.getAttribute('aria-pressed'),'true');
  assert.equal(await shared.getAttribute('data-layout'),mode);
  // Validate the new normal Home as well as the retained detailed dashboard.
+ await drainFixtureRequests(page);
  await shared.getByRole('link',{name:'View dashboard',exact:true}).click();
  const home=page.getByTestId('private-club-host-home');
  await home.locator('xpath=self::*[@data-shared-layout="'+mode+'"]').waitFor({state:'visible'});
@@ -156,6 +162,7 @@ async function checkMobileSessionRecovery(engine,type){
    }
   },{ios:engine==='webkit',room:room.id});
   page=await context.newPage();page.setDefaultTimeout(18000);
+  trackFixtureRequests(page,{base:BASE,api:API});
   page.on('pageerror',error=>problems.push('Client runtime error: '+error.message));
   await context.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),method=req.method();
@@ -173,7 +180,7 @@ async function checkMobileSessionRecovery(engine,type){
     }else if(method==='GET'&&url.pathname==='/invitations/v1/my-games'){
      data={viewer_id:user.id,games:[]};
     }else if(method==='GET'&&url.pathname==='/invitations/v1/my-invitations'){
-     data={items:[]};
+     data={viewer_id:user.id,complete:true,items:[]};
     }else{
      data=fixture(url,method,req.postData());
     }
@@ -253,7 +260,7 @@ async function checkMobileSessionRecovery(engine,type){
   assert.equal(new URL(page.url()).pathname,'/account');
   await assertShell();
   // Reload is useful, but must not be required to make the shell appear.
-  await page.reload({waitUntil:'domcontentloaded'});
+  await reloadFixturePage(page);
   await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
   await bottom.waitFor({state:'visible'});await assertShell();
   assert.equal(renewals,1,'A persisted recovered credential must survive reload');
@@ -278,6 +285,7 @@ async function run(){
    // Legacy Command Centre regression deliberately selects the saved original style.
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-ui-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();page.setDefaultTimeout(15000);
+   trackFixtureRequests(page,{base:BASE,api:API});
    const unexpected=[];
    page.on('pageerror',error=>unexpected.push('Client runtime error: '+(error.stack||error.message)));
    await context.route('**/*',async route=>{
@@ -352,6 +360,7 @@ async function run(){
     assert.equal(await page.locator('.pkr-dual-switcher').count(),0,'Room appearance bar belongs in Room settings');
     const settingsButton=page.locator('.pkr-home-room-settings');
     assert(await settingsButton.isVisible(),'Room settings must be accessible from Home');
+    await drainFixtureRequests(page);
     await settingsButton.click();
     const settingsPanel=page.locator('#pkr-account-room-appearance');
     await settingsPanel.waitFor({state:'visible'});
@@ -369,7 +378,7 @@ async function run(){
       // game detail endpoints fail, $0 must not be presented as final.
       simulateMissingSettledGames=true;
       try{
-        await page.reload({waitUntil:'domcontentloaded'});
+        await reloadFixturePage(page);
         await page.getByTestId('room-payment-unverified').waitFor();
         assert.equal(await page.getByTestId('room-outstanding-amount').innerText(),'—',
           'Two unverified settled games must NEVER show a final $0 total');
@@ -384,7 +393,7 @@ async function run(){
         assert.match(await page.getByTestId('room-payment-unverified').innerText(),/Game settled/i,
           'Game settlement status and payment verification must be clearly distinguished');
       }finally{simulateMissingSettledGames=false;}
-      await page.reload({waitUntil:'domcontentloaded'});
+      await reloadFixturePage(page);
       await page.getByTestId('room-outstanding-amount').filter({hasText:'$100'}).waitFor();
     }
     const footerGeometry=await page.locator('.pkr-dual-root .pkr-room-outstanding').evaluate(card=>{
@@ -456,7 +465,7 @@ async function run(){
       await gotoFixturePage(page,BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
       await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
     }
-    await page.reload({waitUntil:'domcontentloaded'});
+    await reloadFixturePage(page);
     await page.locator('[data-testid="dual-dashboard"][data-layout="live"]').waitFor();
     assert.equal(layoutWrites,1,'Reload must reuse the saved server layout, not write again');
     await selectRoomLayoutFromSettings(page,'command');
@@ -467,14 +476,14 @@ async function run(){
     if(engine==='chromium'&&name==='phone'){
       // A regular member sees the host-selected variant but has no choice controls.
       simulateMember=true;
-      await page.reload({waitUntil:'domcontentloaded'});
+      await reloadFixturePage(page);
       await page.getByTestId('player-dashboard').waitFor();
       assert.equal(await page.getByTestId('dual-dashboard').count(),0,'Members now have a dedicated player dashboard');
       assert.equal(await page.getByRole('button',{name:/Live Poker/}).count(),0);
       assert.equal(await page.getByRole('button',{name:/Command Centre/}).count(),0);
       assert.equal(layoutWrites,2,'Member must not issue layout writes');
       simulateMember=false;
-      await page.reload({waitUntil:'domcontentloaded'});
+      await reloadFixturePage(page);
       await page.locator('[data-testid="dual-dashboard"][data-layout="command"]').waitFor();
     }
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('pkr:financial-update',{detail:{kind:'buyin',gameId:'test-game',at:Date.now()}})));
@@ -491,6 +500,7 @@ async function run(){
     await page.getByTestId('room-outstanding-amount').filter({hasText:'$100'}).waitFor();
     assert.equal(await page.locator('.pkr-dual-root .pkr-room-outstanding-row').count(),2);
     if(height>=700){
+      await drainFixtureRequests(page);
       await page.getByRole('button',{name:/View full payment schedule/}).click();
       await page.waitForURL(url=>url.pathname==='/payments'&&url.searchParams.get('room')==='test-room'&&url.searchParams.get('paymentsView')==='ledger'&&url.searchParams.get('payments')==='outstanding');
       // The legacy schedule URL now opens the consolidated host reconciliation workspace.
@@ -528,7 +538,7 @@ async function run(){
       await assertRecords(['test-finished:paid'],'paid');
       assert.deepEqual(await rows.locator('.hub-record-amount').allTextContents(),['$125']);
       if(engine==='chromium'&&name==='phone'){
-        await page.reload({waitUntil:'domcontentloaded'});
+        await reloadFixturePage(page);
         await ledger.locator('.hub-records').waitFor();
         await assertRecords(['test-finished:paid'],'paid');
       }

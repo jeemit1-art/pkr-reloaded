@@ -34,7 +34,13 @@ const fixtures=(u,method,withRecords=false)=>{
  // Real public capability contract, followed by the two authenticated empty lists.
  if(p==='/invitations/v1/capabilities')return {enabled:true};
  if(p==='/invitations/v1/my-games')return {viewer_id:user.id,games:[]};
- if(p==='/invitations/v1/my-invitations')return {items:[]};
+ if(p==='/invitations/v1/my-invitations')return {viewer_id:user.id,complete:true,items:[]};
+ if(p==='/invitations/v1/clubs/'+room.id+'/home-attendance')return {event_id:room.id,viewer_id:user.id,role:room.role,checked_at:now,complete:true,games:[{
+  id:game.id,event_id:room.id,scheduled_at:game.scheduled_at,status:'scheduled',seats:game.seats,available:game.seats-1,
+  choices:[{value:'19:00',label:'19:00',status:'yes'},{value:'not-coming',label:'Not coming',status:'no'}],
+  answer:null,registered:true,assigned_seat:1,waitlist:null,deadline_at:null,deadline_closed:false,
+  attendance:{confirmed:0,unanswered:room.member_count,declined:0,tentative:0,waitlisted:0,total:room.member_count,reserved_seats:1,unlinked:0}
+ }]};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
  if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
