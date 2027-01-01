@@ -7,7 +7,19 @@ from hosting_parity_guard import original_columns,private_record_snapshot,requir
 from invitation_migration_rehearsal import inventory,verify_integrity,TABLES as INVITATION_TABLES,REPLACED
 
 ROOT=Path(__file__).resolve().parents[1]
-MIGRATIONS=("20261227_invitation_system.sql","20261229_club_coordination.sql","20261229_tournament_advanced.sql")
+# Exact existing approved extension set plus later additive application
+# migrations. Installation is separately gated by the reviewed release SHA;
+# presence of an empty device table does not authorise the staging-only flag.
+EXPECTED_TABLES={
+    "20261227_invitation_system.sql": INVITATION_TABLES,
+    "20261229_club_coordination.sql": {"pkr_club_announcements","pkr_club_meal_choices"},
+    "20261229_tournament_advanced.sql": {"pkr_tournament_advanced_snapshots","pkr_tournament_action_clock"},
+    "20261230_notification_delivery.sql": {"pkr_notification_delivery_daily","pkr_reminder_dispatch"},
+    "20261231_payment_history.sql": {"pkr_payment_event_details"},
+    "20261231_payment_reminder_history.sql": {"pkr_payment_reminder_observations"},
+    "20270102_approved_devices.sql": {"pkr_approved_devices"},
+}
+MIGRATIONS=tuple(EXPECTED_TABLES)
 FIXTURE=ROOT/"tests/fixtures/hosting-parity-production-schema.sql"
 
 def sql(name):
@@ -34,9 +46,7 @@ def contract():
             expected_change={REPLACED} if name==MIGRATIONS[0] else set()
             require(changed==expected_change and bool(added),"Unexpected extension migration contract")
             tables={k for k in added if after[k][0]=="table"}
-            require(tables==(INVITATION_TABLES if name==MIGRATIONS[0] else
-                {"pkr_club_announcements","pkr_club_meal_choices"} if name==MIGRATIONS[1] else
-                {"pkr_tournament_advanced_snapshots","pkr_tournament_action_clock"}),"Unexpected migration table scope")
+            require(tables==EXPECTED_TABLES[name],"Unexpected migration table scope")
             result.append((name,{k:after[k] for k in added},{k:before[k] for k in changed},{k:after[k] for k in changed},tables))
         return result
     finally:db.close()
