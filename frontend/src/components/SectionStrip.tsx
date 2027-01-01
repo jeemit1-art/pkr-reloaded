@@ -37,6 +37,8 @@ export default function SectionStrip({enabled=true,children,onKeyDown,...props}:
   const next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowLeft'?Math.max(0,index-1):Math.min(items.length-1,index+1);
   event.preventDefault();items[next].focus({preventScroll:true});reveal(node,items[next]);
  }
- return <><nav {...props} ref={ref} {...(enabled?{'data-pkr-batch3-tabs':'true'}:{})} onKeyDown={keyboard}>{children}</nav>
- {enabled&&overflow&&<p className="pkr-batch3-strip-hint" aria-hidden="true">Swipe or use arrow keys for more sections <span>↔</span></p>}</>;
+ // Preserve the approved V5 spacing: an extra sibling inside a grid
+ // introduced another section gap even on a narrow three-tab directory.
+ // Keep the visible scrollbar and announce the scroll affordance in-place.
+ return <nav {...props} ref={ref} {...(enabled?{'data-pkr-batch3-tabs':'true','data-pkr-batch3-overflow':overflow?'true':'false','aria-description':overflow?'Swipe or use left and right arrow keys to reach more sections.':props['aria-description']}:{})} onKeyDown={keyboard}>{children}</nav>;
 }

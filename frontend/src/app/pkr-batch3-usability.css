@@ -5,11 +5,15 @@
 [data-pkr-batch3-tabs]::-webkit-scrollbar-thumb{background:var(--v5-dim,var(--muted,#8999b3));border-radius:4px}
 [data-pkr-batch3-tabs]>:is(button,a){flex:0 0 auto;min-height:44px;min-width:44px;white-space:nowrap}
 [data-pkr-batch3-tabs]>:is(button,a):focus-visible{outline:2px solid var(--v5-active,var(--active,#c7ff3a));outline-offset:-3px}
-.pkr-batch3-strip-hint{margin:0;padding:0 2px;color:var(--v5-muted,var(--muted,#a5b2c7));font-size:12px;line-height:1.4;display:flex;justify-content:space-between;gap:8px}
-.pkr-batch3-calendar-viewport{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.pkr-batch3-calendar-viewport{display:block;width:100%;max-width:100%;min-width:0!important;overflow-x:auto!important;overscroll-behavior-inline:contain;scrollbar-width:thin}
 .pkr-batch3-calendar-viewport:focus-visible{outline:2px solid var(--active);outline-offset:2px}
-.v5-owned-calendar .v5-calendar-grid{grid-template-columns:repeat(7,minmax(44px,1fr));min-width:326px}
-.v5-owned-calendar .v5-calendar-grid>button{min-width:44px;min-height:48px;padding:5px}
+/* The legacy compact V5 cascade still set 0-width tracks at 320px.
+   Seven 44px cells and six 3px gaps require 326px inside the scroll region. */
+[data-pkr-v5-owned="schedule-page"] .v5-owned-calendar .pkr-batch3-calendar-viewport>.v5-calendar-grid{
+ box-sizing:border-box;display:grid;grid-template-columns:repeat(7,minmax(44px,1fr))!important;
+ width:max(100%,326px)!important;min-width:326px!important;max-width:none!important;gap:3px!important
+}
+[data-pkr-v5-owned="schedule-page"] .pkr-batch3-calendar-viewport>.v5-calendar-grid>button{box-sizing:border-box;min-width:44px!important;min-height:48px!important;padding:5px}
 .v5-owned-calendar .v5-calendar-grid>button small{font-size:11px;line-height:1.25}
 .v5-owned-calendar .v5-calendar-label{font-size:11px}
 .v5-owned-calendar :is(.v5-calendar-actions button,.v5-clear-date){min-height:44px}
@@ -23,7 +27,7 @@
 [data-pkr-v5-owned="home"] :is(.page-head,.section-heading)>div:first-child{min-width:0;overflow-wrap:anywhere}
 [data-pkr-v5-owned="home"] .queue-row>span:nth-child(2){overflow-wrap:anywhere}
 [data-pkr-v5-owned="home"] .summary-strip strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}
-[data-pkr-v5-owned="players-workspace"] .v5-directory-search{box-sizing:border-box;height:44px;min-height:44px}
+[data-pkr-v5-owned="players-workspace"] .v5-owned-directory-tools .v5-directory-search{box-sizing:border-box;height:44px!important;min-height:44px!important}
 [data-pkr-v5-owned="players-workspace"] .v5-directory-search input{min-height:0!important;height:100%;font-size:16px}
 [data-pkr-v5-owned="players-workspace"] .v5-directory-filters button{min-height:44px;margin:0;border-block-width:1px}
 [data-pkr-v5-owned="players-workspace"] .v5-person-row .v5-person-id{min-width:0;min-height:44px}
@@ -79,3 +83,22 @@ dialog.pkr-payment-hub-dialog .hub-dialog-inner .hub-actions{display:flex;flex-w
 dialog.pkr-payment-hub-dialog .hub-dialog-inner .hub-actions button{min-height:44px;flex:1 1 120px}
 .pkr-payment-hub .hub-empty button,[data-pkr-v5-owned="players-workspace"] [data-member-section="roster"] .empty-state button{min-height:44px}
 .v5-owned-schedule-page .pkr-vnext-warning{overflow-wrap:anywhere}
+
+/* Explicit opt-in forms: keep the existing approved sheet chrome, and only
+   add reachability/focus behaviour within the top-layer dialog. */
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) dialog[data-pkr-batch3-dialog][open]{
+ scroll-padding-block:12px max(24px,env(safe-area-inset-bottom))
+}
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) dialog[data-pkr-batch3-dialog] :is(input,textarea,select,button,a,summary):focus-visible{
+ outline:2px solid var(--v5-active,var(--active,var(--accent)));outline-offset:2px;scroll-margin-block:12px
+}
+dialog[data-pkr-batch3-dialog] :is(.modal,.modal-sheet,.pkr-player-profile-sheet,.pkr-player-history-dialog,.gn-player-rsvp-sheet,.v5-invite-drawer,.v5-schedule-drawer,.hub-dialog-inner){
+ min-width:0;overscroll-behavior:contain;scroll-padding-block:12px max(24px,env(safe-area-inset-bottom))
+}
+@media(max-width:800px){
+ dialog[data-pkr-batch3-dialog] :is(input,textarea,select){max-width:100%;min-width:0}
+ dialog[data-pkr-batch3-dialog] :is(.v5-section-heading,.hub-actions,.gn-player-sheet-heading,.pkr-player-profile-footer){flex-wrap:wrap;min-width:0}
+}
+@media(prefers-reduced-motion:reduce){
+ [data-pkr-batch3-tabs],dialog[data-pkr-batch3-dialog],dialog[data-pkr-batch3-dialog]>div{scroll-behavior:auto!important}
+}

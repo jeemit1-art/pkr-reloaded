@@ -643,7 +643,7 @@ function DashboardInner() {
 
         {/* QR Scanner Modal */}
         {showScanner && (
-          <AppDialog style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.92)',zIndex:1000,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:24}} aria-label="Scan invite" onDismiss={()=>{setShowScanner(false);setScanning(false);}}>
+          <AppDialog viewportSafe style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.92)',zIndex:1000,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:24}} aria-label="Scan invite" onDismiss={()=>{setShowScanner(false);setScanning(false);}}>
             <div style={{width:'100%',maxWidth:360,background:'var(--pkr-personal-surface)',borderRadius:12,border:'1px solid var(--pkr-personal-control)',overflow:'hidden'}}>
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'16px 20px',borderBottom:'1px solid var(--pkr-personal-line)'}}>
                 <div style={{fontFamily:"'Playfair Display',serif",fontSize:16,color:'var(--gold)',fontWeight:600}}>Scan Invite QR</div>
@@ -747,7 +747,7 @@ function DashboardInner() {
 
         {/* End event confirm modal */}
         {confirmEndEventId && (
-          <AppDialog className="modal-overlay" onClick={()=>setConfirmEndEventId(null)}>
+          <AppDialog viewportSafe aria-label="Confirm end of club" className="modal-overlay" onClick={()=>setConfirmEndEventId(null)}>
             <div className="modal animate-up" onClick={e=>e.stopPropagation()} style={{maxWidth:360}}>
               <div style={{padding:'24px 24px 16px',borderBottom:'1px solid var(--border-sub)'}}>
                 <div style={{fontSize:16,color:'var(--white)',fontFamily:"'Playfair Display',serif",fontWeight:600,marginBottom:8}}>End Event?</div>

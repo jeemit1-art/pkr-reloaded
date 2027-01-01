@@ -245,9 +245,9 @@ export default function PlayerGameNightAccess({game,memberName}:Props){
         <button type="button" className="gn-player-text-button" disabled={saving} onClick={fullRsvp}>RSVP board</button>
       </div>
     </div>}
-    {rsvpOpen&&<AppDialog className="gn-player-rsvp-dialog" onDismiss={closeSheet} aria-label={heading}
+    {rsvpOpen&&<AppDialog viewportSafe className="gn-player-rsvp-dialog" onDismiss={closeSheet} aria-label={heading}
       onClick={event=>{if(event.target===event.currentTarget)closeSheet();}}>
-      <div className="gn-player-rsvp-sheet">
+      <div className="gn-player-rsvp-sheet" aria-busy={saving||refreshing}>
         <div className="gn-player-sheet-handle" aria-hidden="true"/>
         <header className="gn-player-sheet-heading">
           <div><span className="gn-player-label">Your game night</span><h2>{heading}</h2></div>

@@ -322,7 +322,7 @@ export default function GameNightPayments(){
     <footer className="hub-footer"><p>Payments are recorded only. Check the actual transfer independently before confirming a receipt or correcting a saved status.</p><button type="button" disabled={busy} onClick={()=>router.push('/results?room='+encodeURIComponent(roomId))}>Results &amp; history →</button></footer>
    </>}
   </main>
-  {pending&&<AppDialog className="pkr-payment-hub-dialog" aria-labelledby="payment-dialog-title" onDismiss={()=>{if(!lock.current)setPending(null);}}>
+  {pending&&<AppDialog viewportSafe className="pkr-payment-hub-dialog" aria-labelledby="payment-dialog-title" onDismiss={()=>{if(!lock.current)setPending(null);}}>
    <div className="hub-dialog-inner" aria-busy={busy}><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
     <strong>{fmt(pending.kind==='bulk'?totalTransferCents(pending.rows):pending.row.transfer.amount)}</strong>
     <p>{pending.kind==='bulk'?pending.rows.length+' original records':pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>

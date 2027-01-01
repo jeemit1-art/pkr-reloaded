@@ -726,7 +726,7 @@ export default function EventPage() {
             {isGroupOwner&&activeMemberSection==='invite'&&<InvitationCentre key={id} clubId={id} initialGame={selectedInviteGameId} onAvailability={setUnifiedInviteEnabled} onOpenApprovals={()=>focusMemberSection('requests',false)}/> }
             {isGroupOwner&&<section data-testid="member-invite" className={ms.section}>
               <div className="v5-invite-intro v5-owned-invite-intro" data-pkr-v5-owned="invite-intro"><div><span className="v5-eyebrow">Private club access</span><h2>{unifiedInviteEnabled?'Legacy phone invitations & recovery':'Invite a new player'}</h2><p>{unifiedInviteEnabled?'Recover or reconcile existing legacy phone invitations. Use the unified invitation centre above for new club or game invitations.':'Send a private invitation by WhatsApp or QR, then review their request to join.'}</p><button className="btn primary" type="button" onClick={()=>setV5InviteOpen(true)}><PkrGlyph name="user-add" size={17}/>{unifiedInviteEnabled?'Legacy phone access':'New player invitation'}</button></div><span className="v5-invite-emblem" aria-hidden="true"><PkrGlyph name="qr" size={32}/></span></div>
-              {v5InviteOpen&&!phoneShare&&<AppDialog className="v5-owned-invite-dialog" data-pkr-v5-owned="invite-dialog" aria-label="New player invitation" onDismiss={()=>{if(!phoneBusy)setV5InviteOpen(false)}} onClick={e=>{if(e.target===e.currentTarget&&!phoneBusy)setV5InviteOpen(false)}}><div className="v5-invite-sheet v5-invite-drawer"><div className="v5-section-heading"><h2>New player invitation</h2><button type="button" className="v5-icon-btn" aria-label="Close invitation" disabled={phoneBusy} onClick={()=>setV5InviteOpen(false)}><PkrGlyph name="close"/></button></div>
+              {v5InviteOpen&&!phoneShare&&<AppDialog viewportSafe className="v5-owned-invite-dialog" data-pkr-v5-owned="invite-dialog" aria-label="New player invitation" onDismiss={()=>{if(!phoneBusy)setV5InviteOpen(false)}} onClick={e=>{if(e.target===e.currentTarget&&!phoneBusy)setV5InviteOpen(false)}}><div className="v5-invite-sheet v5-invite-drawer"><div className="v5-section-heading"><h2>New player invitation</h2><button type="button" className="v5-icon-btn" aria-label="Close invitation" disabled={phoneBusy} onClick={()=>setV5InviteOpen(false)}><PkrGlyph name="close"/></button></div>
               
               <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,marginBottom:15}}>
                 Create one private link for each player. Share by WhatsApp or QR, review their request in Approvals, then let them finish joining. A personal link is single-use; it does not verify phone ownership. Existing members should use recovery.
@@ -823,7 +823,7 @@ export default function EventPage() {
                 </div>)}</section>})}
               </div>:<WorkspaceEmpty title="No saved contacts" description="Create a personal invitation to add a private contact." icon="users"/>}
             </section>}
-            {contactToLink&&<AppDialog className="modal-overlay"
+            {contactToLink&&<AppDialog viewportSafe aria-label="Link an existing player account" className="modal-overlay"
               onDismiss={()=>{if(!linkBusy)setContactToLink(null);}}
               onClick={e=>{if(e.currentTarget===e.target&&!linkBusy)setContactToLink(null);}}>
               <div className="modal-sheet" style={{maxWidth:440}}>
@@ -856,7 +856,7 @@ export default function EventPage() {
                 </div>
               </div>
             </AppDialog>}
-            {phoneShare&&<AppDialog className="modal-overlay" onClick={e=>{if(e.currentTarget===e.target)setPhoneShare(null);}}>
+            {phoneShare&&<AppDialog viewportSafe aria-label="Review private invitation link" className="modal-overlay" onClick={e=>{if(e.currentTarget===e.target)setPhoneShare(null);}}>
               <div className="modal-sheet">
                 <h2 style={{fontSize:21,marginBottom:9}}>{phoneShare.purpose==='recovery'?'Private access recovery ready':phoneShare.purpose==='rejoin'?'Private rejoin invitation ready':'Private WhatsApp invite ready'}</h2>
                 <p style={{fontSize:12,color:'var(--muted)',marginBottom:16}}>Send only to {phoneShare.name}.
@@ -885,7 +885,7 @@ export default function EventPage() {
            </div>
             {/* Confirm remove modal */}
             {isGroupOwner&&confirmRemoveMember && (
-              <AppDialog className="modal-overlay" onClick={()=>setConfirmRemoveMember(null)}>
+              <AppDialog viewportSafe aria-label="Confirm membership removal" className="modal-overlay" onClick={()=>setConfirmRemoveMember(null)}>
                 <div className="modal animate-up" onClick={(e)=>e.stopPropagation()} style={{maxWidth:340}}>
                   <div style={{fontSize:16,color:'var(--white)',fontFamily:'var(--font-display),serif',fontWeight:500,marginBottom:8}}>Remove Member?</div>
                   <div style={{fontSize:13,color:'var(--muted)',marginBottom:20,fontFamily:'var(--font-body),sans-serif'}}>
@@ -1028,7 +1028,7 @@ export default function EventPage() {
 
             {/* Merge Players Modal */}
             {showMerge && (
-              <AppDialog className="modal-overlay" onClick={()=>!merging&&setShowMerge(false)}>
+              <AppDialog viewportSafe aria-label="Review duplicate player records" className="modal-overlay" onClick={()=>!merging&&setShowMerge(false)}>
                 <div className="modal animate-up" onClick={e=>e.stopPropagation()} style={{maxWidth:445,maxHeight:'min(85dvh,750px)',overflowY:'auto'}}>
                   <div style={{fontSize:16,color:'var(--white)',fontFamily:'var(--font-display),serif',fontWeight:500,marginBottom:6}}>⟳ Merge Duplicate Players</div>
                   <div style={{fontSize:12,color:'var(--muted)',marginBottom:16,fontFamily:'var(--font-body),sans-serif',lineHeight:1.6}}>
@@ -1173,7 +1173,7 @@ export default function EventPage() {
 
       {/* End event confirm modal */}
       {confirmEndEvent && (
-        <AppDialog className="modal-overlay" onClick={()=>setConfirmEndEvent(false)}>
+        <AppDialog viewportSafe aria-label="Confirm end of club" className="modal-overlay" onClick={()=>setConfirmEndEvent(false)}>
           <div className="modal" onClick={e=>e.stopPropagation()} style={{maxWidth:380}}>
             <div style={{padding:'24px 24px 16px',borderBottom:'1px solid var(--border-sub)'}}>
               <div style={{fontSize:16,color:'var(--white)',fontFamily:"'Playfair Display',serif",fontWeight:600,marginBottom:8}}>End Event?</div>
@@ -1232,7 +1232,7 @@ export default function EventPage() {
 
       {/* Create game modal */}
       {showCreate && (
-        <AppDialog className="v5-owned-schedule-dialog" data-pkr-v5-owned="schedule-dialog" onDismiss={()=>{if(!saving)setShowCreate(false)}} onClick={e=>{if(e.target===e.currentTarget&&!saving)setShowCreate(false);}} aria-labelledby="pkr-create-game-title">
+        <AppDialog viewportSafe className="v5-owned-schedule-dialog" data-pkr-v5-owned="schedule-dialog" onDismiss={()=>{if(!saving)setShowCreate(false)}} onClick={e=>{if(e.target===e.currentTarget&&!saving)setShowCreate(false);}} aria-labelledby="pkr-create-game-title">
           <div className="pkr-classic-create-game-dialog v5-schedule-drawer">
             <div className="pkr-create-game-heading">
               <span className="pkr-create-game-kicker">Schedule · Game details</span>
@@ -1376,7 +1376,7 @@ export default function EventPage() {
 
       {/* Invite modal */}
       {showInvite && (
-        <AppDialog className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowInvite(false);}}>
+        <AppDialog viewportSafe aria-label="Invite a club member" className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowInvite(false);}}>
           <div className="modal-sheet">
             <div className="display" style={{fontSize:18,color:'var(--white)',marginBottom:6,fontWeight:500}}>{inviteRole==='member'?'Member Invite':'Co-host Invite'}</div>
             <div style={{fontSize:12,color:'var(--muted)',marginBottom:16,fontFamily:'var(--font-body),sans-serif'}}>For {inviteEmail} only · single-use · expires in 48 hours. Send through WhatsApp or email; only the invited account can accept.</div>
@@ -1408,7 +1408,7 @@ export default function EventPage() {
 
       {/* Install / Share modal */}
       {showInstall && (
-        <AppDialog className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowInstall(false);}}>
+        <AppDialog viewportSafe aria-label="Share PKR club access" className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)setShowInstall(false);}}>
           <div className="modal-sheet">
             <div className="display" style={{fontSize:18,color:'var(--white)',marginBottom:4,fontWeight:500}}>Share PKR</div>
             <div style={{fontSize:12,color:'var(--muted)',marginBottom:20,fontFamily:'var(--font-body),sans-serif'}}>{event.name}</div>
@@ -1472,7 +1472,7 @@ export default function EventPage() {
         {id:'members',label:'Members',icon:'members',active:tab==='members',onSelect:()=>selectTab('members')}
       ]} />
 
-      {tab==='members'&&editingRoomProfile&&<AppDialog className="modal-overlay pkr-player-profile-overlay"
+      {tab==='members'&&editingRoomProfile&&<AppDialog viewportSafe aria-label="Edit club player details" className="modal-overlay pkr-player-profile-overlay"
         onClick={event=>{if(event.currentTarget===event.target)setEditingRoomProfile(null);}}>
         <div className="pkr-player-profile-sheet" onClick={event=>event.stopPropagation()}>
           <RoomPlayerProfileEditor key={editingRoomProfile.key}
@@ -1701,7 +1701,7 @@ function PlayerHistoryDialog({ player, history, leader, onClose }: {
     };
   },[]);
   return (
-    <AppDialog className="modal-overlay pkr-player-history-overlay" swipeToDismiss onDismiss={onClose}
+    <AppDialog viewportSafe className="modal-overlay pkr-player-history-overlay" swipeToDismiss onDismiss={onClose}
       onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}} aria-label={'Player history for '+player}>
       <section ref={dialogRef} className="pkr-player-history-dialog"
           >

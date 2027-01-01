@@ -288,6 +288,6 @@ export default function AccountSettings(){
     </>}
    </div>
   </div>
-  {editing&&currentPlayer&&user&&<AppDialog className="pkr-player-profile-overlay" onDismiss={()=>setEditing(false)} aria-label="Edit my club player details"><div className="pkr-player-profile-sheet"><RoomPlayerProfileEditor key={scope} profileKey={'member:'+user.id} canonicalName={memberName} avatarFallback={user.avatar_url} initial={profile||null} canEdit canManage={false} onClose={()=>setEditing(false)} onSave={saveMyProfile}/></div></AppDialog>}
+  {editing&&currentPlayer&&user&&<AppDialog viewportSafe className="pkr-player-profile-overlay" onDismiss={()=>setEditing(false)} aria-label="Edit my club player details"><div className="pkr-player-profile-sheet"><RoomPlayerProfileEditor key={scope} profileKey={'member:'+user.id} canonicalName={memberName} avatarFallback={user.avatar_url} initial={profile||null} canEdit canManage={false} onClose={()=>setEditing(false)} onSave={saveMyProfile}/></div></AppDialog>}
  </div></main>;
 }
