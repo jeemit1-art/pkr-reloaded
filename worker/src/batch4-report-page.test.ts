@@ -27,7 +27,16 @@ function fixture(n:number,profile='staging'){
   const transfers=net===0?[]:[{from:net>0?'b':'a',to:net>0?'a':'b',amount:Math.abs(net)}];
   for(const t of transfers)transfer.run('transfer-'+id,id,t.from,t.to,t.amount,'owed');
   settlement.run(sid,id,'request-'+id,JSON.stringify({settlement_id:sid,game_id:id,results_token:token,settled_at:stamp,variance:0,results:rows,transfers}));
-  if(i===0)player.run(id,'unused','Unused seat',3,0,0,null,null,null);
+  if(i===0){
+   // Simulate a historical seat that predates installation of the revision
+   // audit. ONLY the disposable in-memory fixture is altered. Restore the
+   // exact retained trigger immediately, never delete any audit record.
+   const trigger=db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='trg_pkr_player_revision_insert'").get();
+   if(!trigger?.sql)throw Error('Expected original revision trigger');
+   db.exec('DROP TRIGGER trg_pkr_player_revision_insert');
+   try{player.run(id,'unused','Unused seat',3,0,0,null,null,null)}finally{db.exec(trigger.sql)}
+   expect(db.prepare("SELECT COUNT(*) n FROM game_financial_audit WHERE game_id=? AND user_id='unused'").get(id).n).toBe(0);
+  }
  }
  game.run('foreign-game','other',1700000000,'foreign-token');
  player.run('foreign-game','outsider','Player outsider',1,1,10000,99999,89999,1700003600);
@@ -74,7 +83,9 @@ describe('Batch 4 reporting on actual disposable SQLite schema',()=>{
    expect(await reportPage(f.d1,'club',200,page.version,true)).toBeNull();
    f.db.exec("UPDATE game_players SET net=NULL WHERE game_id='g-0050' AND user_id='a'");
    expect(await reportPage(f.d1,'club',50,page.version,true)).toBeNull();
-   const fresh=await pages(f.d1);expect(fresh.details.find(g=>g.id==='g-0050')?.players.find(p=>p.user_id==='a')?.net).toBeNull();
+   f.db.exec("INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins,buy_in_total) VALUES('g-0002','audited-blank','Audited blank',3,0,0)");
+   expect(f.db.prepare("SELECT COUNT(*) n FROM game_financial_audit WHERE game_id='g-0002' AND user_id='audited-blank'").get().n).toBe(1);
+   const fresh=await pages(f.d1);expect(fresh.details.find(g=>g.id==='g-0050')?.players.find(p=>p.user_id==='a')?.net).toBeNull();const audited=fresh.details.find(g=>g.id==='g-0002');expect(audited?.players.find(p=>p.user_id==='audited-blank')?.net).toBeNull();expect(audited?.reporting_unused_player_ids).toBeUndefined();
    const foreign=await pages(f.d1,'other');expect(foreign.details.map(g=>g.id)).toEqual(['foreign-game']);
   }finally{f.db.close()}
  });
