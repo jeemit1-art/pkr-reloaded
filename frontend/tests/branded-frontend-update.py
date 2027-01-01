@@ -4,6 +4,12 @@ from pathlib import Path
 import json
 import unittest
 from copy import deepcopy
+import ast
+import io
+import os
+import tempfile
+from contextlib import ExitStack,redirect_stdout
+from unittest.mock import patch
 root=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location("update",root/"frontend/scripts/update-branded-stage-frontend.py")
 u=importlib.util.module_from_spec(spec);spec.loader.exec_module(u)
@@ -112,6 +118,98 @@ class Tests(unittest.TestCase):
             return [{"results":[{"name":name,"type":"table"} for name in u.BATCH12_TABLES]}]
         u.batch12_schema(read)
         with self.assertRaises(ValueError):u.batch12_schema(lambda *args:[{"results":[]}])
+    def test_every_publisher_phase_is_registered(self):
+        source=root/"frontend/scripts/update-branded-stage-frontend.py"
+        tree=ast.parse(source.read_text())
+        labels=set()
+        for call in ast.walk(tree):
+            if isinstance(call,ast.Call) and isinstance(call.func,ast.Name) and call.func.id=="phase":
+                self.assertTrue(call.args and isinstance(call.args[0],ast.Constant)
+                                and isinstance(call.args[0].value,str),"Every phase must have a fixed label")
+                labels.add(call.args[0].value)
+        self.assertTrue(labels)
+        self.assertEqual(labels-u.pub.diag.LABELS,set(),"Unregistered publisher diagnostic labels")
+        self.assertTrue({"existing_batch12_schema","unchanged_batch12_schema"}<=labels)
+
+    def test_post_cutover_publish_control_flow_without_provider(self):
+        # Execute the complete actual publisher (including the actual phase
+        # dispatcher, evidence writes and schema checks) against fictional
+        # provider and CLI responses. No credentials, network or real CLI.
+        for missing_at in (None,1,2):
+            with self.subTest(missing_at=missing_at),tempfile.TemporaryDirectory() as temp,ExitStack() as stack:
+                work=Path(temp)
+                cli=work/"fictional-cf";cli.touch()
+                modern=modern_fixture()
+                old=u.m.baseline_ids(modern["previous_frontend"])
+                new=u.m.baseline_ids(baseline(99,"f"))
+                identity={"sha":"f"*40,"tree":"a"*40,"run":"1","artifact":"2","digest":"b"*64}
+                checks=[];commands=[];schema_reads=[];deployed=[]
+                def schema_read(method,path,body):
+                    self.assertEqual(method,"POST")
+                    self.assertEqual(path,"/d1/database/"+u.m.backend.DB+"/query")
+                    self.assertTrue(body["sql"].startswith("SELECT name,type FROM sqlite_master WHERE name IN ("))
+                    schema_reads.append(body["sql"])
+                    return [{"results":[{"name":name,"type":"table"} for name in u.BATCH12_TABLES
+                                        if not (len(schema_reads)==missing_at and name==u.BATCH12_TABLES[0])]}]
+                original_schema=u.batch12_schema
+                def inventory(actual,version):
+                    self.assertEqual(actual,modern)
+                    self.assertEqual(version,new if deployed else old)
+                    checks.append(("inventory",bool(deployed)))
+                    return modern["domains"]
+                def run(args,cwd,credentialed=False,timeout=600):
+                    commands.append((args,credentialed))
+                    if args[0]==str(cli):
+                        self.assertEqual(cwd,work)
+                        self.assertEqual(args[1:3],["deploy","--prebuilt"])
+                        self.assertIn("--no-provision",args)
+                        if credentialed:
+                            self.assertNotIn("--dry-run",args)
+                            self.assertEqual(args[-2:],["--tag",identity["sha"]])
+                            self.assertEqual(len(schema_reads),1)
+                            self.assertFalse(deployed)
+                            deployed.append(True)
+                        else:self.assertIn("--dry-run",args)
+                    else:
+                        self.assertEqual(args[0],"node")
+                        self.assertFalse(credentialed)
+                        self.assertTrue(deployed)
+                def no_provider(*args,**kwargs):
+                    self.fail("Unexpected real provider call")
+                stack.enter_context(patch.dict(os.environ,{"PKR_STAGE_FRONTEND_RELEASE_ENABLED":"1"},clear=True))
+                stack.enter_context(patch.object(u.m,"cloud",side_effect=no_provider))
+                stack.enter_context(patch.object(u.m,"current"))
+                stack.enter_context(patch.object(u,"inventory",side_effect=inventory))
+                stack.enter_context(patch.object(u,"api_baseline",return_value={"verified":True}))
+                stack.enter_context(patch.object(u.m.backend,"schema"))
+                stack.enter_context(patch.object(u.m.backend,"health"))
+                stack.enter_context(patch.object(u.m.backend,"verify_cloudflare_frontend"))
+                stack.enter_context(patch.object(u,"batch12_schema",side_effect=lambda:original_schema(schema_read)))
+                stack.enter_context(patch.object(u,"verify_frontend"))
+                stack.enter_context(patch.object(u.m,"cli_command",side_effect=run))
+                active=stack.enter_context(patch.object(u.m,"active",side_effect=lambda read,name:new if name==u.m.TARGET and deployed else old))
+                output=stack.enter_context(redirect_stdout(io.StringIO()))
+                if missing_at is None:
+                    u.publish(identity,modern,work,work,work,cli,"fictional-token")
+                    self.assertEqual(len(schema_reads),2)
+                    self.assertEqual(len(deployed),1)
+                    self.assertEqual(len(commands),4)
+                    self.assertEqual(active.call_count,1)
+                    self.assertEqual(json.loads((work/"rollout-evidence.json").read_text())["state"],"public_staging_verified")
+                    self.assertIn("PKR_STAGE_CHECK existing_batch12_schema PASS",output.getvalue())
+                    self.assertIn("PKR_STAGE_CHECK unchanged_batch12_schema PASS",output.getvalue())
+                else:
+                    with self.assertRaises(ValueError):
+                        u.publish(identity,modern,work,work,work,cli,"fictional-token")
+                    self.assertEqual(len(schema_reads),missing_at)
+                    self.assertEqual(len(deployed),missing_at-1)
+                    if missing_at==1:
+                        self.assertEqual(commands,[])
+                        self.assertFalse((work/"rollout-evidence.json").exists())
+                    else:
+                        self.assertEqual(json.loads((work/"rollout-evidence.json").read_text())["state"],"frontend_published")
+                self.assertEqual(sum(credentialed for _,credentialed in commands),len(deployed))
+
     def test_proof(self):
         new="a"*40;old="b"*40;rows=[u.proof(old),u.proof(new)]
         u.verify_frontend(new,old,read=lambda kind:(rows.pop(0),{"Cache-Control":"no-store"}),sleep=lambda n:None,clock=lambda:0)
