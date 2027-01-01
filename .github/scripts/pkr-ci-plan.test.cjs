@@ -21,3 +21,6 @@ console.log('PASS conservative affected-scope selection, full fallback, exact br
 for(const files of [null,[],['frontend-clean/app/workspace.tsx'],['frontend/src/lib/api.ts'],['worker/src/routes/auth.ts'],['frontend/package-lock.json'],['native/package-lock.json'],['native/App.tsx','unknown'],['.github/workflows/responsive-browser.yml']])assert.equal(cleanWorkspaceRequired(files,'pull_request'),true);
 assert.equal(cleanWorkspaceRequired(['native/App.tsx','native/src/NativeAccount.tsx','native/tests/native-fixture.test.mjs'],'pull_request'),false);
 assert.equal(cleanWorkspaceRequired(['native/App.tsx'],'workflow_dispatch'),true);
+
+assert.equal(cleanWorkspaceRequired(['native/App.tsx','worker/src/index.ts'],'pull_request'),true);
+assert.equal(cleanWorkspaceRequired(['native/src/fixture.ts\nworker/src/index.ts'],'pull_request'),true);

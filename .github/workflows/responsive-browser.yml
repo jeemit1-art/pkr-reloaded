@@ -54,7 +54,7 @@ jobs:
           # Missing, ambiguous or renamed paths must not omit shared coverage.
           if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE_SHA^{commit}" && git merge-base --is-ancestor "$BASE_SHA" "$GITHUB_SHA"; then
             git diff --no-renames --name-only "$BASE_SHA" "$GITHUB_SHA" > "$RUNNER_TEMP/pkr-changed-paths"
-            required=$(node -e 'const fs=require("node:fs"),p=require("./.github/scripts/pkr-ci-plan.cjs");console.log(p.cleanWorkspaceRequired(fs.readFileSync(process.argv[1],"utf8").split("\\n").filter(Boolean),process.env.GITHUB_EVENT_NAME))' "$RUNNER_TEMP/pkr-changed-paths")
+            required=$(node -e 'const fs=require("node:fs"),p=require("./.github/scripts/pkr-ci-plan.cjs");console.log(p.cleanWorkspaceRequired(fs.readFileSync(process.argv[1],"utf8").split("\n").filter(Boolean),process.env.GITHUB_EVENT_NAME))' "$RUNNER_TEMP/pkr-changed-paths")
           fi
           printf 'required=%s\n' "$required" >> "$GITHUB_OUTPUT"
   clean-workspace-rehearsal:

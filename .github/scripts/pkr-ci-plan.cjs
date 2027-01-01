@@ -47,7 +47,7 @@ function webPlan(files,routine){
 function cleanWorkspaceRequired(files,event){
  if(event!=='pull_request'&&event!=='push')return true;
  if(!Array.isArray(files)||!files.length)return true;
- return files.some(p=>!/^native\/(src\/|tests\/|assets\/|App\.tsx$)/.test(p));
+ return files.some(p=>typeof p!=='string'||/[\r\n\0]/.test(p)||!/^native\/(src\/|tests\/|assets\/|App\.tsx$)/.test(p));
 }
 function brandedOnly({event,ref,repository,protectedRef,head,parent,changed,request,apiChanged}){
  // Optimise only the already-authorised existing branded frontend update.
