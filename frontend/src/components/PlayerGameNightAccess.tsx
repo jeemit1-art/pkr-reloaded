@@ -93,7 +93,7 @@ export default function PlayerGameNightAccess({game,memberName}:Props){
           return number>data.game.seats||occupied?'':current;
         });
       }
-      setBoard(data);setError('');setLastUpdated(new Date());
+      setBoard(data);setError('');setLastUpdated(new Date());return data;
     }catch(cause:unknown){
       if(!active.current||request!==requestVersion.current)return;
       // Never retain private attendee data after a failed or revoked read.
@@ -181,11 +181,14 @@ export default function PlayerGameNightAccess({game,memberName}:Props){
         memoryReceipt.current={gameId:game.id,name:memberName.trim(),id:receipt.id||saved.id,token:receipt.edit_token};
       if(storageFailed)
         setStorageNotice('Your RSVP was saved, but this browser could not keep its edit access. Keep this screen open or ask your host if you need to change it later.');
+      const actual=await refresh();
+      if(!isCurrent())return;
+      const exact=actual?.guests.filter(g=>g.id===(receipt.id||saved.id));
+      if(!exact||exact.length!==1||exact[0].status!==status||exact[0].arrival_option!==choice||status==='yes'&&seat&&exact[0].seat_number!==Number(seat))throw Error('The requested RSVP could not be confirmed in saved attendance. Review the board before retrying.');
       choiceDirty.current=false;
       setNotice(receipt.status==='no'?'Your host can see that you cannot attend.':
         receipt.status==='maybe'?'Your maybe response was saved without reserving a seat.':
         'Your RSVP and seat choice have been saved.');
-      await refresh();
       if(isCurrent())setRsvpOpen(false);
     }catch(cause:unknown){
       if(!isCurrent())return;
