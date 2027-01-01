@@ -686,7 +686,8 @@ export default function EventPage() {
         {tab==='leaderboard'&&<StandingsBoard leaders={leaders} settledGames={settled.length} onSelectPlayer={setSelectedPlayer} onSelectProfile={playerId=>router.push(profileHref(id,playerId))} roomId={id}/>}
 
         {/* Host communications and live RSVP management have their own room tab. */}
-        {tab==='night'&&<GameNightTools event={event} games={games} isHost={isHost}
+        {tab==='night'&&<GameNightTools key={id+':'+(user?.id||'')} event={event} games={games} isHost={isHost}
+          scheduleLoading={gamesLoading} scheduleError={gamesError} onRetrySchedule={()=>setGamesRefresh(v=>v+1)}
           isGroupOwner={isGroupOwner} userId={user?.id}
           onMembers={()=>selectTab('members')} onSchedule={()=>setShowCreate(true)}
           onScheduleDate={ts=>{

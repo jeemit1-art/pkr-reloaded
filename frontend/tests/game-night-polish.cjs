@@ -3,6 +3,7 @@
  * unexpected external requests and all unapproved API writes are blocked. */
 'use strict';
 const {openCompleteOverview}=require('./v5-home-navigation.cjs');
+const {waitForInvitationDesk}=require('./invitation-desk-readiness.cjs');
 const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
 const {startFixtureTransport}=require('./fixture-https-transport.cjs');
 const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
@@ -413,7 +414,7 @@ async function checkRsvps(page,state,label){
  await page.getByRole('button',{name:'Close game scheduler',exact:true}).click();
  state.upcoming=true;
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=night');
- await page.locator('.pkr-invite-stats').waitFor();
+ await waitForInvitationDesk(page,upcoming.id);
  assert.equal(await page.locator('.pkr-invite-stats > button').count(),4);
  assert(await page.getByRole('button',{name:/WhatsApp invitation/}).isVisible(),'Invitation must be a visible host action');
  assert(await page.getByRole('button',{name:/WhatsApp update/}).isVisible(),'Actual attendance updates must be available');

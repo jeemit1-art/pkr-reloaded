@@ -17,7 +17,7 @@ import {rsvpChoiceLabel} from '@/lib/rsvp-choices';
 import ClubEngagementPanel from './ClubEngagementPanel';
 import ClubExtrasPanel from './ClubExtrasPanel';
 
-type Props={event:EventDetail;games:Game[];isHost:boolean;isGroupOwner?:boolean;userId?:string|null;onMembers:()=>void;onSchedule:()=>void;onScheduleDate?:(ts:number)=>void};
+type Props={event:EventDetail;games:Game[];scheduleLoading:boolean;scheduleError:string;onRetrySchedule:()=>void;isHost:boolean;isGroupOwner?:boolean;userId?:string|null;onMembers:()=>void;onSchedule:()=>void;onScheduleDate?:(ts:number)=>void};
 type Data={game:GameDetail;board:RsvpBoardData|null;results:ResultsData|null;boardError:string;resultsError:string};
 type ShareKind='invitation'|'update'|'live'|'results';
 const money=(cents:number)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(cents/100);
@@ -25,7 +25,7 @@ const errorMessage=(error:unknown)=>error instanceof Error?error.message:'Unable
 const validTransfer=(value:Transfer)=>!!value.id&&value.amount>0&&Number.isSafeInteger(value.amount)&&
   ['owed','not_received','payer_claimed'].includes(value.status||'');
 
-export default function GameNightTools({event,games,isHost,isGroupOwner=false,userId,onMembers,onSchedule,onScheduleDate}:Props){
+export default function GameNightTools({event,games,scheduleLoading,scheduleError,onRetrySchedule,isHost,isGroupOwner=false,userId,onMembers,onSchedule,onScheduleDate}:Props){
   const router=useRouter();
   const availableGames=useMemo(()=>{
     const future=games.filter(g=>isCurrentGame(g))
@@ -46,15 +46,20 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
   const [paymentBusy,setPaymentBusy]=useState('');
   const [checkedAt,setCheckedAt]=useState<number|null>(null);
 
+  const scheduleReady=!scheduleLoading&&!scheduleError;
+  const selectedAvailable=scheduleReady&&availableGames.some(game=>game.id===selectedId);
   const requested=typeof window==='undefined'?'':new URLSearchParams(window.location.search).get('game')||'';
   useEffect(()=>{
+    // A pending or failed schedule refresh is not evidence of an empty club.
+    // Keep the selected ID while the replacement schedule is being verified.
+    if(!scheduleReady)return;
     if(availableGames.length===0){setSelectedId('');return}
     setSelectedId(old=>{
       if(requested&&availableGames.some(g=>g.id===requested))return requested;
       if(old&&availableGames.some(g=>g.id===old))return old;
       return availableGames[0].id;
     });
-  },[availableGames,requested]);
+  },[availableGames,requested,scheduleReady]);
 
   const fetchSelected=useCallback(async(id:string,quiet=false)=>{
     if(!id)return;
@@ -64,6 +69,8 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
     else setRefreshing(true);
     try{
       const next=await api.games.get(id);
+      if(currentGameRef.current!==id||latestLoad.current!==loadId)return;
+      if(next.id!==id||next.event_id!==event.id)throw Error('Game information could not be verified for this club.');
       const open=['scheduled','lobby'].includes(next.status);
       const [boardResult,resultsResult]=await Promise.allSettled([
         open?api.games.rsvpBoard(id):Promise.resolve(null),
@@ -85,9 +92,13 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
       setState(null);setCheckedAt(null);
       if(!quiet)setNotice(errorMessage(e));
     }finally{if(currentGameRef.current===id&&latestLoad.current===loadId){setLoading(false);setRefreshing(false)}}
-  },[]);
+  },[event.id]);
   useEffect(()=>{
-    if(!selectedId){setLoading(false);setState(null);return}
+    if(!selectedAvailable){
+      currentGameRef.current='';latestLoad.current++;
+      setState(null);setCheckedAt(null);setLoading(true);setRefreshing(false);
+      return;
+    }
     let live=true;
     void fetchSelected(selectedId);
     const poll=window.setInterval(()=>{
@@ -95,8 +106,8 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
     },15000);
     const onFocus=()=>{if(live&&document.visibilityState==='visible')void fetchSelected(selectedId,true)};
     document.addEventListener('visibilitychange',onFocus);
-    return()=>{live=false;window.clearInterval(poll);document.removeEventListener('visibilitychange',onFocus)};
-  },[selectedId,fetchSelected]);
+    return()=>{live=false;latestLoad.current++;currentGameRef.current='';window.clearInterval(poll);document.removeEventListener('visibilitychange',onFocus)};
+  },[selectedId,selectedAvailable,fetchSelected]);
   useEffect(()=>{
     if(!isHost)return;
     let live=true;
@@ -104,7 +115,7 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
     return()=>{live=false};
   },[event.id,isHost]);
 
-  const selectedState=state?.game.id===selectedId?state:null;
+  const selectedState=selectedAvailable&&state?.game.id===selectedId?state:null;
   const board=selectedState?.board;
   const current=selectedState?.game;
   const finished=selectedState?.results;
@@ -294,6 +305,20 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
     </div>
   </details>;
 
+  // Fail closed during a schedule read. Do not offer an empty-state schedule
+  // action or stale RSVP/share controls until the current club list is known.
+  if(!scheduleReady)return <section className="pkr-invite-workflow" aria-label="RSVP and sharing" data-testid="game-night-hub">
+    <header className="pkr-invite-title">
+      <span className="pkr-invite-eyebrow">GAMES / RSVP &amp; SHARING</span>
+      <h1>RSVPs &amp; sharing</h1>
+      <p>Choose a game to manage invitations, attendance and WhatsApp updates.</p>
+    </header>
+    {scheduleLoading?<div className="pkr-invite-loading" role="status">Checking the saved club schedule…</div>:
+      <div className="pkr-invite-loading" role="alert"><p>{scheduleError}</p>
+        <button type="button" onClick={onRetrySchedule}><PkrGlyph name="refresh"/> Retry schedule</button>
+      </div>}
+  </section>;
+
   if(!availableGames.length)return <section className="pkr-invite-workflow" aria-label="RSVP and sharing" data-testid="game-night-hub">
     <header className="pkr-invite-title">
       <span className="pkr-invite-eyebrow">GAMES / RSVP &amp; SHARING</span>
@@ -341,7 +366,7 @@ export default function GameNightTools({event,games,isHost,isGroupOwner=false,us
       </label>
     </header>
     {notice&&<p className="pkr-invite-message" role="status">{notice}</p>}
-    {loading?<div className="pkr-invite-loading" role="status">Checking the latest game information…</div>:
+    {loading||!selectedAvailable?<div className="pkr-invite-loading" role="status">Checking the latest game information…</div>:
     !selectedState?<div className="pkr-invite-loading" role="alert">
       <p>Game information could not be loaded. {notice}</p>
       <button type="button" onClick={()=>void fetchSelected(selectedId)}><PkrGlyph name="refresh"/> Try again</button>

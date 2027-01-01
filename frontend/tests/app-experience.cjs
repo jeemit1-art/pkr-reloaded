@@ -2,6 +2,7 @@
 'use strict';
 const {chromium,webkit}=require('playwright');
 const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
+const {waitForInvitationDesk}=require('./invitation-desk-readiness.cjs');
 const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
 const {startFixtureTransport}=require('./fixture-https-transport.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
@@ -608,6 +609,7 @@ async function run(){
       await page.getByRole('heading',{name:'RSVPs & sharing',exact:true}).waitFor();
       await page.getByRole('heading',{name:'Game invitation'}).waitFor();
       await page.getByRole('button',{name:/Open live RSVP board/}).waitFor();
+      await waitForInvitationDesk(page,'test-game');
       assert.equal(await page.locator('#pkr-share-text').count(),0,'Message composer must be removed');
       assert.equal(await page.getByRole('button',{name:/WhatsApp update/}).isEnabled(),true);
       assert.equal(await page.locator('.pkr-invite-stats strong').count(),4,'RSVP totals must come from PKR');
