@@ -1,5 +1,8 @@
 'use client';
 import SectionStrip from '@/components/SectionStrip';
+import {gameScopedPaymentRows} from '@/lib/payment-game-scope';
+import {rememberPaymentReturn,consumePaymentReturn} from '@/lib/payment-return';
+import {restoreDirectoryPosition} from '@/lib/directory-return';
 
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useRouter,useSearchParams} from 'next/navigation';
@@ -46,7 +49,7 @@ export default function GameNightPayments(){
   return()=>window.removeEventListener('popstate',sync);
  },[routeQuery]);
  const params=useMemo(()=>new URLSearchParams(queryString),[queryString]);
- const query=readPaymentOverviewQuery(params),gameFilter=params.get('paymentGame')||'';
+ const query=readPaymentOverviewQuery(params),gameFilter=params.get('paymentGame')||'',transferFilter=params.get('paymentTransfer')||'';
  const [legacyAnchor,setLegacyAnchor]=useState(false);
  const [rooms,setRooms]=useState<Event[]>([]),[memberId,setMemberId]=useState<string|null>(null),[preferredRoom,setPreferredRoom]=useState('');
  const [loadingAccount,setLoadingAccount]=useState(true),[accountError,setAccountError]=useState(''),[accountRefresh,setAccountRefresh]=useState(0);
@@ -101,6 +104,11 @@ export default function GameNightPayments(){
  const ledgerError=current?.phase==='error'?current.error||'Payment records could not be loaded.':'';
  const loading=loadingAccount||!!roomId&&!!memberId&&!ledger&&!ledgerError&&!accountError;
  const ready=!!ledger&&!loadingAccount&&!accountError&&!!memberId;
+ useEffect(()=>{
+  if(!ready||!memberId||!roomId)return;
+  const saved=consumePaymentReturn(memberId,roomId);if(!saved)return;
+  setVisibleLimit(saved.limit);return restoreDirectoryPosition(saved.position);
+ },[ready,memberId,roomId,queryString]);
  const records=useMemo(()=>(ledger?.records||[]).filter(({game,transfer:t})=>(!gameFilter||game.id===gameFilter)&&(scope==='club'||t.from===memberId||t.to===memberId)),[ledger,scope,memberId,gameFilter]);
  const filteredGame=gameFilter&&ledger?[...ledger.records.map(r=>r.game),...ledger.unavailable,...ledger.gamesWithoutTransfers].find(g=>g.id===gameFilter&&g.event_id===roomId):undefined;
  const partial=!!ledger&&((gameFilter?(!filteredGame||ledger.unavailable.some(g=>g.id===gameFilter)):ledger.unavailable.length>0)||records.some(r=>r.transfer.status==='legacy'));
@@ -108,7 +116,8 @@ export default function GameNightPayments(){
  const paid=records.filter(r=>paymentBucket(r.transfer.status)==='paid'),disputed=records.filter(r=>isDisputedPayment(r.transfer.status));
  const payable=scope==='mine'?due.filter(r=>r.transfer.from===memberId):due;
  const receivable=scope==='mine'?due.filter(r=>r.transfer.to===memberId):confirmation;
- const visible=workspacePaymentRows(records,memberId||'',view,query);
+ const exactAvailable=!transferFilter||gameScopedPaymentRows(records,gameFilter,transferFilter).length===1;
+ const visible=exactAvailable?gameScopedPaymentRows(workspacePaymentRows(records,memberId||'',view,query),gameFilter,transferFilter):[];
  const balances=paymentParticipantBalances(records);
  const pageRows=visible.slice(0,visibleLimit);
  const selectionScope=JSON.stringify([roomId,memberId,scope,section,queryString,accountRefresh,ledgerRefresh]);
@@ -116,9 +125,9 @@ export default function GameNightPayments(){
  const selectedTokens=new Set(selectedView.selected.map(r=>paymentSelectionToken(selectionScope,r)));
  const amount=(rows:RoomTransferRecord[])=>!ready||partial?'—':fmt(totalTransferCents(rows));
  const statusOptions:PaymentStatusFilter[]=paymentFilterOptions(section);
- const hasFilters=view.allOpen||!!query.search||!!query.from||!!query.to||view.direction!=='all'||!!view.playerId||section==='history'&&view.status!=='paid'||section==='outstanding'&&view.status!=='all'||section==='reconciliation'&&view.status!=='all';
+ const hasFilters=!!transferFilter||view.allOpen||!!query.search||!!query.from||!!query.to||view.direction!=='all'||!!view.playerId||section==='history'&&view.status!=='paid'||section==='outstanding'&&view.status!=='all'||section==='reconciliation'&&view.status!=='all';
  const invalidRange=!!query.from&&!!query.to&&query.from>query.to;
- const clear={paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentSearch:null,paymentFrom:null,paymentTo:null,paymentOpen:null};
+ const clear={paymentTransfer:null,paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentSearch:null,paymentFrom:null,paymentTo:null,paymentOpen:null};
  function updateQuery(values:Record<string,string|null>,navigate=false){
   if(lock.current)return;
   const url=new URL(window.location.href);
@@ -154,7 +163,12 @@ export default function GameNightPayments(){
   if(roomId&&memberId)setLedgerState({roomId,memberId,phase:'loading'});
   setLedgerRefresh(n=>n+1);
  }
- function openGame(row:RoomTransferRecord){if(!lock.current)router.push('/games/'+encodeURIComponent(row.game.id));}
+ function openGameId(gameId:string){
+  if(lock.current||!ready||!memberId||!roomId)return;
+  rememberPaymentReturn(memberId,roomId,gameId,visibleLimit);
+  router.push('/games/'+encodeURIComponent(gameId)+'?from=payments');
+ }
+ function openGame(row:RoomTransferRecord){openGameId(row.game.id);}
  function allowed(row:RoomTransferRecord,action:Action){
   if(!ready||!eligible(row)||!memberId)return false;
   if(isManagerAction(action))return canManage&&scope==='club'&&row.transfer.status!==statusFor(action);
@@ -261,7 +275,7 @@ export default function GameNightPayments(){
     {canManage&&<div className="hub-scope" role="group" aria-label="Payment scope">{(['mine','club'] as const).map(s=><button type="button" key={s} aria-pressed={scope===s} disabled={busy} onClick={()=>switchScope(s)}>{s==='mine'?'My payments':'Club payments'}</button>)}</div>}
     <span className="hub-read-status">AUD · {loading?'Checking records':partial?'Partial records':ready?'Records loaded':'Not available'}</span>
    </div>
-   <p className="form-note">{resultSettlementNote}</p>{gameFilter&&<section className="hub-summary" aria-label="Game payment filter"><strong>{filteredGame?.location||'Selected saved game'}</strong><p>Showing transfers for the selected game only.</p>{filteredGame&&<button type="button" className="btn" disabled={busy} onClick={()=>router.push('/games/'+encodeURIComponent(filteredGame.id))}>View saved game results</button>}<button type="button" className="btn" disabled={busy} onClick={()=>updateQuery({paymentGame:null})}>Show all club games</button></section>}
+   <p className="form-note">{resultSettlementNote}</p>{gameFilter&&<section className="hub-summary" aria-label="Game payment filter"><strong>{filteredGame?.location||'Selected saved game'}</strong><p>Showing transfers for the selected game only.</p>{transferFilter&&<p role="status">{!ready?'Checking selected transfer…':exactAvailable?'Showing the selected transfer only; summary covers the selected game.':'Selected transfer is not available in your authorised records.'}</p>}{filteredGame&&<button type="button" className="btn" disabled={busy} onClick={()=>openGameId(filteredGame.id)}>View saved game results</button>}<button type="button" className="btn" disabled={busy} onClick={()=>updateQuery({paymentGame:null,paymentTransfer:null})}>Show all club games</button></section>}
    <section className="hub-summary" aria-label="Payment summary">
     <div className="hub-summary-title"><div><span className="hub-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(open)}</strong><p>{ready?open.length+' open records · not game profit':'Checking saved records'}</p><p>Reported-sent transfers are shown under Awaiting confirmation. Reported non-receipt remains included in amounts awaiting payment.</p></div><button type="button" disabled={!ready||busy} className="hub-primary" onClick={()=>goSection('history','all',undefined,true)}>View ledger →</button></div>
     <div className="hub-metrics pkr-gn-payment-totals" aria-busy={loading}>{summaryMetrics.map(m=><button type="button" key={m.label} className={'hub-metric '+m.tone} disabled={!ready||busy} aria-label={'View underlying records: '+m.label} onClick={()=>goSection(m.section,m.status,m.direction,true)}><span>{m.label}</span><strong>{amount(m.rows)}</strong><small>{ready?m.rows.length+' records':'—'}</small></button>)}</div>

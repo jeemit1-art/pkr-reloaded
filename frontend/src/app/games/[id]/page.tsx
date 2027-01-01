@@ -1,5 +1,7 @@
 "use client";
 import SectionStrip from '@/components/SectionStrip';
+import {gamePaymentHref} from '@/lib/payment-workspace-route';
+import {gamePaymentReturnHref} from '@/lib/payment-return';
 import RecordMetric from '@/components/RecordMetric';
 import AppDialog from '@/components/AppDialog';
 import GroupResultsShareDialog from '@/components/GroupResultsShareDialog';
@@ -182,6 +184,7 @@ export default function GamePage() {
   const recordedTotal=(field:'buy_in_total'|'cashout'|'net')=>{const rows=game.players||[];if(!rows.length||rows.some((p:any)=>!Number.isSafeInteger(p[field])))return null;const value=rows.reduce((n:number,p:any)=>n+p[field],0);return Number.isSafeInteger(value)?value:null;};
 
   const saved=game.status==='settled';
+  const paymentBack=saved&&viewerId?gamePaymentReturnHref(viewerId,game.event_id,id):null;
   const scheduled=['scheduled','lobby'].includes(game.status);
   const board=attendance?.game.id===id&&attendance.event.id===game.event_id?attendance:null;
   const knownSeats=Number.isSafeInteger(game.seats)&&game.seats>0&&game.seats<=100?game.seats:0;
@@ -206,7 +209,7 @@ export default function GamePage() {
     <div className="pkr-app pkr-game-detail pkr-casino" style={{minHeight:'100vh',paddingBottom:80}}>
       <main className="pkr-content pkr-game-detail-shell v5-game-detail-frame">
        <div className="v5-owned-game-detail" data-pkr-v5-owned="game-detail" data-testid="v5-game-detail">
-        <button className="v5-back" aria-label="Back to poker room" type="button" onClick={()=>router.push('/events/'+encodeURIComponent(game.event_id)+'?tab=games'+(saved?'&gamesView=history':''))}><span aria-hidden="true">‹</span> Back to Games</button>
+        <button className="v5-back" aria-label={paymentBack?'Back to Payments':'Back to poker room'} type="button" onClick={()=>paymentBack?router.push(paymentBack,{scroll:false}):router.push('/events/'+encodeURIComponent(game.event_id)+'?tab=games'+(saved?'&gamesView=history':''))}><span aria-hidden="true">‹</span> {paymentBack?'Back to Payments':'Back to Games'}</button>
         <header className="page-head"><div><div className="eyebrow">{saved?'Saved game · Settled':scheduled?'Scheduled session':gameStatusLabel(game)} · {game.event_name||'Private club'}</div><h1>{game.location?.trim()||game.event_name||'Game details'}</h1><p>{dateText}{game.location&&game.event_name?' · '+game.event_name:''}</p></div><div className="head-actions">
           {scheduled&&isHost&&<StartGameButton key={id} gameId={id} status={game.status} canManage={isHost} className="btn primary"/>}
           {scheduled&&!isHost&&<button type="button" className="btn primary" onClick={openRsvp}><PkrGlyph name="table" size={17}/> RSVP &amp; Choose Your Seat</button>}
@@ -231,7 +234,7 @@ export default function GamePage() {
             <div className="saved-transfer-list">{settlementRecords.records.rows.map((row,i)=><RecordMetric key={row.id+':'+i} bare className="saved-transfer-row" request={{kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',roomId:game.event_id,gameIds:[id],...(isHost?{}:{playerId:viewerId})}}><span><strong>{row.label}</strong><small>{row.detail}</small></span><strong data-tone={row.moneyTone==='positive'?'gain':row.moneyTone==='negative'?'loss':'neutral'}>{row.value||'—'}</strong><PkrGlyph name="chevron-right" size={16}/></RecordMetric>)}{!settlementRecords.records.rows.length&&<p className="empty">No visible transfer records for this game.</p>}</div>
           </>:<p role="status" className="empty">Checking saved settlement records…</p>}
           <p className="form-note">A settled result is not proof that payments have been made.</p>
-          <button type="button" className="btn" onClick={()=>router.push('/payments?room='+encodeURIComponent(game.event_id)+(isHost?'':'&paymentsScope=mine'))}>Open payment workspace</button>
+          <button type="button" className="btn" disabled={!viewerId} onClick={()=>router.push(gamePaymentHref(game.event_id,id,isHost))}>Open payment workspace</button>
         </section>}
         {/* Preserve guarded mutations and their existing confirmation dialogs.
             They are deliberately separate from everyday Game Hub actions. */}

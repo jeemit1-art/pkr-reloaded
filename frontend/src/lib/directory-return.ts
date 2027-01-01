@@ -4,7 +4,7 @@ import {hasAuthSession,subscribeAuthSession} from './api';
 import {getPageScroll,scrollPageTo,type PageScrollPosition} from './page-scroll';
 
 export type DirectoryFilter='all'|'admins'|'players';
-type Ticket={viewer:string;room:string;player:string;from:string;to:string;query:string;filter:DirectoryFilter;position:PageScrollPosition;expires:number};
+type Ticket={viewer:string;room:string;player:string;from:string;to:string;query:string;filter:DirectoryFilter;expandedPlayer:string|null;position:PageScrollPosition;expires:number};
 let ticket:Ticket|null=null;
 let unsubscribe:(()=>void)|null=null;
 function clear(){
@@ -17,12 +17,12 @@ function valid(viewer:string,room:string){
  if(!hasAuthSession()||ticket.expires<Date.now()||ticket.viewer!==viewer||ticket.room!==room){clear();return null}
  return ticket;
 }
-export function rememberDirectoryReturn(viewer:string,room:string,player:string,target:string,query:string,filter:DirectoryFilter){
+export function rememberDirectoryReturn(viewer:string,room:string,player:string,target:string,query:string,filter:DirectoryFilter,expandedPlayer:string|null=null){
  clear();
  if(typeof window==='undefined'||!viewer||!room||!player||!hasAuthSession())return;
  const from=new URL(window.location.href),to=new URL(target,from);
  if(from.pathname!=='/events/'+encodeURIComponent(room)||from.searchParams.get('tab')!=='members'||to.origin!==from.origin||to.pathname!=='/results/player/'+encodeURIComponent(player)||to.searchParams.get('room')!==room||to.searchParams.get('from')!=='players')return;
- ticket={viewer,room,player,from:currentPath(),to:to.pathname+to.search+to.hash,query,filter,position:getPageScroll(),expires:Date.now()+10*60*1000};
+ ticket={viewer,room,player,from:currentPath(),to:to.pathname+to.search+to.hash,query,filter,expandedPlayer,position:getPageScroll(),expires:Date.now()+10*60*1000};
  unsubscribe=subscribeAuthSession(()=>{if(!hasAuthSession())clear()},false);
 }
 export function directoryReturnHref(viewer:string,room:string,player:string){
@@ -32,7 +32,7 @@ export function directoryReturnHref(viewer:string,room:string,player:string){
 export function consumeDirectoryReturn(viewer:string,room:string){
  const saved=valid(viewer,room);
  if(!saved||saved.from!==currentPath())return null;
- clear();return {query:saved.query,filter:saved.filter,position:saved.position};
+ clear();return {query:saved.query,filter:saved.filter,expandedPlayer:saved.expandedPlayer,position:saved.position};
 }
 /** Restore after the authenticated roster renders. Stop at the first user
  * interaction, navigation, or bounded timeout; never override deliberate input. */

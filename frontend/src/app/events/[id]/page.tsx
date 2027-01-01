@@ -134,7 +134,7 @@ export default function EventPage() {
   },[event,tab]);
   function openDirectoryProfile(playerId:string){
     const target=profileHref(id,playerId,'players');
-    if(user?.id)rememberDirectoryReturn(user.id,id,playerId,target,memberQuery,memberFilter);
+    if(user?.id)rememberDirectoryReturn(user.id,id,playerId,target,memberQuery,memberFilter,expandedMemberId);
     router.push(target);
   }
   const [phoneNumber,setPhoneNumber]=useState('');
@@ -185,7 +185,7 @@ export default function EventPage() {
       setSelectedInviteGameId(query.get('inviteGame')||'');
       if(requestedTab==='members')setMemberSection('invite');
     }
-    let active=true;setEvent(null);setHistory([]);setLeaders([]);setIsHost(false);setIsGroupOwner(false);
+    let active=true;setEvent(null);setHistory([]);setLeaders([]);setIsHost(false);setIsGroupOwner(false);setMemberQuery('');setMemberFilter('all');setExpandedMemberId(null);
     Promise.all([api.events.get(id), api.auth.me()]).then(([e,u])=>{
       if(!active)return;
       if(e.id!==id)throw Error('Unexpected room');
@@ -193,7 +193,7 @@ export default function EventPage() {
       const me = e.members.find((m:any)=>m.id===u.id);
       if(me&&requestedTab==='members'){
         const saved=consumeDirectoryReturn(u.id,id);
-        if(saved){setMemberQuery(saved.query);setMemberFilter(saved.filter);memberDeepLinkScroll.current=true;returnPosition.current=saved.position;}
+        if(saved){setMemberQuery(saved.query);setMemberFilter(saved.filter);setExpandedMemberId(saved.expandedPlayer&&e.members.some((m:any)=>m.id===saved.expandedPlayer&&(me.role==='host'||me.role==='cohost'||m.id===u.id||!!m.email))?saved.expandedPlayer:null);memberDeepLinkScroll.current=true;returnPosition.current=saved.position;}
       }
       setIsHost(me?.role==='host'||me?.role==='cohost');
       setIsGroupOwner(me?.role==='host');

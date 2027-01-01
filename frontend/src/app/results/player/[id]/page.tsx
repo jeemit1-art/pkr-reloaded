@@ -1,6 +1,7 @@
 'use client';
 import SectionStrip from '@/components/SectionStrip';
 import {directoryReturnHref} from '@/lib/directory-return';
+import {gamePaymentHref} from '@/lib/payment-workspace-route';
 import {Suspense,useEffect,useMemo,useState} from 'react';
 import {useParams,useRouter,useSearchParams} from 'next/navigation';
 import {fmt,fmtDate,fmtSign} from '@/lib/api';
@@ -131,12 +132,12 @@ function ProfileRoute(){
      <div className="v5-owned-profile-metrics" data-pkr-v5-owned="profile-metrics">
       <Metric label="To pay" value={money(pt.toPay)}/><Metric label="To receive" value={money(pt.toReceive)}/><Metric label="Awaiting confirmation" value={money(pt.awaiting)}/><Metric label="Reported not received (included in due)" value={money(pt.disputed)}/><Metric label="Paid" value={money(pt.paid)}/><Metric label="Received" value={money(pt.received)}/>
      </div>
-     {payments.rows.slice(0,limit).map(({game,transfer:t},i)=><button key={game.id+':'+(t.id||i)} type="button" className={styles.financeRow} onClick={()=>router.push('/games/'+encodeURIComponent(game.id))}>
+     {payments.rows.slice(0,limit).map(({game,transfer:t},i)=><button key={game.id+':'+(t.id||i)} type="button" className={styles.financeRow} onClick={()=>router.push(gamePaymentHref(roomId,game.id,current.viewerId!==current.playerId,t.id||undefined,current.playerId))}>
       <span><strong>{t.from===current.playerId?'To '+t.to_name:'From '+t.from_name}</strong><small>{fmtDate(game.scheduled_at)}</small><small>Game {game.id} · Transfer {t.id}</small></span><span><small>Payment status</small><strong>{paymentLabel(t)}</strong></span><span><small>Amount</small><strong data-tone={t.from===current.playerId?'loss':'gain'}>{fmt(t.amount)}</strong></span><PkrGlyph name="chevron-right" size={17}/>
      </button>)}
      {!payments.rows.length&&<WorkspaceEmpty title="No verified transfer records" description="Payments appear here only from the saved settlement ledger."/>}
      {payments.rows.length>limit&&<WorkspaceAction onClick={()=>setLimit(v=>v+25)}>Show more transfers</WorkspaceAction>}
-     <WorkspaceAction onClick={()=>router.push('/payments?room='+encodeURIComponent(roomId)+'&paymentsScope='+(current.viewerId===current.playerId?'mine':'club'))}>Open payment workspace</WorkspaceAction>
+     <WorkspaceAction onClick={()=>router.push(gamePaymentHref(roomId,'',current.viewerId!==current.playerId,undefined,current.playerId))}>Open payment workspace</WorkspaceAction>
     </>}
    </WorkspaceSection>}
    <p className={styles.meta}>{resultSettlementNote} Saved records only. No money moves through this profile. Missing values are not treated as zero.</p>
