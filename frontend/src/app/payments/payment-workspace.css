@@ -183,3 +183,13 @@ html[data-pkr-personal-theme="light"] .pkr-payment-hub :is(select,input){color-s
  .hub-record-main:has(>.hub-row-selection)>.hub-detail{grid-column:2}
  .hub-record-main:not(:has(>.hub-row-selection)){grid-template-columns:minmax(0,1fr) minmax(64px,.45fr);gap:8px}
 }
+
+/* Selected game context is distinct from the four primary balance metrics. */
+.pkr-payment-hub .hub-game-scope{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0;padding:12px 0;border-block:1px solid var(--v5-line)}
+.pkr-payment-hub .hub-game-scope>strong{flex:1 1 100%;overflow-wrap:anywhere}
+.pkr-payment-hub .hub-game-scope>p{flex:1 1 100%;margin:0;overflow-wrap:anywhere}
+.pkr-payment-hub .hub-game-scope>button{min-height:44px;white-space:normal;max-width:100%}
+.pkr-payment-hub .hub-dispute-summary{display:flex!important;align-items:center;justify-content:space-between;gap:12px;min-height:44px;text-align:left;width:100%;min-width:0;border:0!important;border-top:1px solid var(--v5-line)!important;border-radius:0!important;background:transparent!important;padding:12px 16px!important;color:var(--v5-ink)!important}
+.pkr-payment-hub .hub-dispute-summary>span:first-child{min-width:0;display:grid;gap:3px;flex:1 1 120px}
+.pkr-payment-hub .hub-dispute-summary small{font-size:11px;line-height:1.4;color:var(--v5-muted)}
+.pkr-payment-hub .hub-dispute-summary>strong{color:var(--v5-warn);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}

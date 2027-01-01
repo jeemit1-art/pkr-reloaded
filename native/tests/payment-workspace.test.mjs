@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialFilters,nativePaymentRows,nativePlayerBalances,validDates,eligibleCorrection,samePayment} from '../src/payment-workspace.ts';
+import {initialFilters,nativePaymentSummary,nativePaymentRows,nativePlayerBalances,validDates,eligibleCorrection,samePayment} from '../src/payment-workspace.ts';
 const game={id:'g',event_id:'club',status:'settled',scheduled_at:Date.parse('2026-11-26T14:00:00Z')/1000,results_token:'saved'};
 const row=(id,from,to,status,amount=2500)=>({game,transfer:{id,game_id:game.id,from,to,from_name:'Example',to_name:'Example',status,amount}});
 const rows=[row('out','a','b','owed'),row('in','b','a','payer_claimed'),row('paid','b','a','paid'),row('legacy','a','b','legacy'),row('unrelated','c','b','owed')];
@@ -16,4 +16,25 @@ test('balances use original open records; historical records cannot be corrected
  const a=nativePlayerBalances(rows).find(x=>x.id==='a');assert.equal(a.payable,2500);assert.equal(a.receivable,0);assert.equal(a.awaiting,2500);
  assert.equal(eligibleCorrection(rows[0]),true);assert.equal(eligibleCorrection(rows[3]),false);
  assert(samePayment(rows[0],rows[0]));assert(!samePayment(rows[0],{...rows[0],transfer:{...rows[0].transfer,amount:1}}));
+});
+
+test('selected game summary, missing and historical evidence, and no-transfer games',()=>{
+ const other={...game,id:'other'},empty={...game,id:'empty'},historical={...game,id:'old',historical_import:true};
+ const otherRow={game:other,transfer:{...row('other-t','a','b','owed',9000).transfer,game_id:other.id}};
+ const fixture=[...rows.filter(r=>r.transfer.status!=='legacy'),otherRow],games=[game,other,empty,historical];
+ const mine=nativePaymentSummary(fixture,games,'club','g','a');
+ assert.equal(mine.partial,false);assert.equal(mine.projection.payable,2500);assert.equal(mine.projection.confirmation,2500);assert.equal(mine.projection.paid,2500);assert.equal(mine.rows.length,3);
+ const club=nativePaymentSummary(fixture,games,'club','g');assert.equal(club.projection.due,5000);assert.equal(club.projection.open,7500);
+ assert.deepEqual(nativePaymentSummary(fixture,games,'club','empty','a').projection.open,0);
+ assert.equal(nativePaymentSummary(fixture,games,'club','empty','a').partial,false);
+ for(const id of ['foreign','old']){const result=nativePaymentSummary(fixture,games,'club',id,'a');assert.equal(result.partial,true);assert.equal(result.rows.length,0);}
+ assert.equal(nativePaymentSummary(fixture,[...games,{...game,event_id:'another'}],'club','g','a').projection,null);
+ assert.equal(nativePaymentSummary(fixture,games,'club','','a').partial,true);
+ assert.equal(nativePaymentSummary(fixture,[game,other,empty],'club','','a').projection.payable,11500);
+});
+test('confirmation direction filters the verified payer and recipient independently',()=>{
+ const inbound=row('inbound','b','a','payer_claimed'),outbound=row('outbound','a','b','payer_claimed');
+ const f=initialFilters('confirmations');
+ assert.deepEqual(nativePaymentRows([inbound,outbound],'a','mine','confirmations',{...f,direction:'pay'}).map(r=>r.transfer.id),['outbound']);
+ assert.deepEqual(nativePaymentRows([inbound,outbound],'a','mine','confirmations',{...f,direction:'receive'}).map(r=>r.transfer.id),['inbound']);
 });

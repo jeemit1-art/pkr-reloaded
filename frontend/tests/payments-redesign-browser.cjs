@@ -74,6 +74,15 @@ async function checkPaymentDialog(page,evidenceName){
    assert.equal(await row('foreign').count(),0);
    await page.goto(new URL(exact+'foreign',paymentOrigin).href,{waitUntil:'domcontentloaded'});await page.getByText('Selected transfer is not available in your authorised records.').waitFor();
    assert.equal(await row('foreign').count(),0);assert.equal(await row('out').count(),0);
+   await page.goto(new URL('/payments?room='+encodeURIComponent(room.id)+'&paymentTransfer=out',paymentOrigin).href,{waitUntil:'domcontentloaded'});
+   await page.getByRole('region',{name:'Transfer payment filter'}).waitFor();await page.locator('.hub-records').waitFor();
+   assert.equal(await page.locator('[data-payment-record]').count(),0);
+   assert.equal(await page.getByRole('region',{name:'Payment summary'}).locator('.hub-summary-title strong').innerText(),'—');
+   await page.getByRole('button',{name:'Clear transfer filter',exact:true}).click();await row('out').waitFor();
+   await page.goto(new URL('/payments?room='+encodeURIComponent(room.id)+'&paymentGame=unavailable-game',paymentOrigin).href,{waitUntil:'domcontentloaded'});
+   await page.getByText('Selected game is not available in your authorised records.').waitFor();
+   assert.equal(await page.locator('[data-payment-record]').count(),0);
+   assert.equal(await page.getByRole('region',{name:'Payment summary'}).locator('.hub-summary-title strong').innerText(),'—');
    await page.goto(paymentOrigin.href,{waitUntil:'domcontentloaded'});await row('out').waitFor();
   if(role!=='member'){
    await page.getByRole('button',{name:'Club payments',exact:true}).click();await row('foreign').waitFor();await section('History').click();await page.locator('.hub-filters').getByLabel('Status',{exact:true}).selectOption('all');await row('foreign').waitFor();await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await checkPaymentDialog(page,engine.name()+'-'+role+'-history-record-paid');await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);await row('foreign').getByRole('button',{name:'Record paid',exact:true}).click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});assert.equal(writes.length,0);console.log('PASS PAY02 History Record paid cancel and close without mutation',engine.name(),role);await section('Reconciliation').click();await page.locator('.hub-reconciliation').waitFor();

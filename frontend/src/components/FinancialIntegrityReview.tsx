@@ -21,7 +21,7 @@ const aud=(value:number)=>new Intl.NumberFormat('en-AU',{
  style:'currency',currency:'AUD',minimumFractionDigits:2,
 }).format(value/100);
 
-export default function FinancialIntegrityReview({roomId}:{roomId:string}){
+export default function FinancialIntegrityReview({roomId,gameId=''}:{roomId:string;gameId?:string}){
  const [run,setRun]=useState(0);
  const [visibleLimit,setVisibleLimit]=useState(20);
  const [state,setState]=useState<ReviewState>({
@@ -42,7 +42,9 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
     // additionally restricts this diagnostic to the current room host.
     const settled=all.filter(game=>game.event_id===roomId&&game.status==='settled'&&
       typeof game.id==='string'&&Number.isSafeInteger(game.scheduled_at));
-    const ordered=[...settled].sort((a,b)=>b.scheduled_at-a.scheduled_at||
+    const selected=gameId?settled.filter(g=>g.id===gameId):settled;
+    if(gameId&&selected.length!==1)throw Error('The selected saved game could not be verified in this club.');
+    const ordered=[...selected].sort((a,b)=>b.scheduled_at-a.scheduled_at||
       a.id.localeCompare(b.id));
     if(cancelled())return;
     setState(previous=>({...previous,total:ordered.length}));
@@ -77,7 +79,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
   };
   void inspect();
   return()=>{active=false;};
- },[roomId,run]);
+ },[roomId,gameId,run]);
 
  const totals=useMemo(()=>summariseGameIntegrity(state.summaries),[state.summaries]);
  const flagged=useMemo(()=>state.summaries.filter(game=>game.needsReview)
@@ -90,7 +92,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
    aria-label="Read-only settled game review">
   <div className="pkr-finance-integrity-heading">
    <div>
-    <h3>Saved game integrity</h3>
+    <h3>{gameId?'Selected game integrity':'Saved game integrity'}</h3>
     <p>Checks saved player results and distinguishes arithmetic differences from historical buy-ins that were never recorded. Review evidence before changing any result or payment.</p>
    </div>
    <button type="button" onClick={refresh} disabled={state.loading}>Recheck</button>

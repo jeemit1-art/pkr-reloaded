@@ -98,3 +98,12 @@ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tour
   html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"]>.page-head .eyebrow{margin-bottom:6px!important}
  }
 }
+
+/* Personal transfer totals are a separate three-metric section, not extra
+   club-overview tiles. Preserve V5 club summary geometry. */
+@layer pkr-workspace-refinement{
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"] .pkr-personal-payment-strip{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ @media(max-width:800px){
+  html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"] .pkr-personal-payment-strip{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ }
+}

@@ -51,6 +51,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
     assert(Math.abs(measure.hero.y-measure.heading.bottom-measure.gap)<=2,'No inserted banners or controls between the heading and hero in normal fixture state');
     assert(measure.hero.y<=(width<=800?206:247),'Hero must remain in the approved first viewport, allowing up to 20px for different fixture text: '+JSON.stringify(measure));
     assert.equal(await home.locator('.v5-summary-strip>button').count(),4,'Both role summaries retain four real record actions');
+    assert.equal(await home.getByTestId('home-payment-summary').locator('.pkr-personal-payment-strip>button').count(),3,'Separate personal payment actions do not replace club metrics');
     assert.equal(await page.locator('nav[aria-label="Host workspace shortcuts"]:visible').count(),0,'Legacy host shortcuts belong in full overview');
    }
    const heroPaint=await home.locator('.v5-hero').evaluate(el=>{const probe=document.createElement('span');probe.style.backgroundImage='radial-gradient(ellipse at 88% 35%,#21493f 0%,#172e31 38%,#142129 72%,#101923 100%)';document.body.appendChild(probe);const actual=getComputedStyle(el).backgroundImage,expected=getComputedStyle(probe).backgroundImage;probe.remove();return {actual,expected}});
@@ -87,6 +88,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
    await page.getByRole('button',{name:/Jordan Lee/}).first().click();await page.locator('.v5-player-profile').waitFor();await page.getByRole('heading',{name:'Jordan Lee',exact:true}).waitFor();await snap('profile');
    await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.hub-summary').waitFor();await page.locator('.hub-metrics[aria-busy="false"]').waitFor();await page.locator('.hub-records').waitFor();
    const paymentOrder=await page.locator('.pkr-payment-hub').evaluate(el=>{const r=e=>e.getBoundingClientRect(),head=el.querySelector('.hub-heading'),scope=el.querySelector('.hub-context'),summary=el.querySelector('.hub-summary'),metrics=el.querySelector('.hub-metrics'),tabs=el.querySelector('.hub-tabs');return metrics.querySelectorAll('button').length===4&&r(head).bottom<=r(scope).top+2&&(innerWidth<=800?r(scope).bottom<=r(tabs).top+2&&r(tabs).bottom<=r(summary).top+2:r(scope).bottom<=r(summary).top+2&&r(summary).bottom<=r(tabs).top+2)});assert(paymentOrder,'Approved Payments order and four metrics, with mobile tabs above the balance summary');
+   assert(await page.getByRole('button',{name:'View underlying records: Reported not received',exact:true}).isVisible(),'Disputed payments remain directly reviewable');
    await snap('payments');await page.getByRole('button',{name:'View ledger →',exact:true}).click();await page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name:'History',exact:true,pressed:true}).waitFor();assert.equal(await page.locator('.pkr-vnext-insights').count(),0,'Payments must not mount Insights');
    if(role==='host'){await page.getByRole('button',{name:'Club payments',exact:true}).click();await page.getByRole('button',{name:'Reconciliation',exact:true}).click();await page.locator('[data-payment-section="reconciliation"] .hub-reconciliation').waitFor();}else{assert.equal(await page.getByRole('button',{name:'Reconciliation',exact:true}).count(),0);}
    await page.goto(BASE+'/events/'+room.id+'?tab=members',{waitUntil:'domcontentloaded'});
@@ -97,7 +99,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
     await form.getByLabel('Recipient type').selectOption('phone');assert(await form.getByLabel('Player name').isVisible());assert(await form.getByLabel('WhatsApp mobile').isVisible());
     assert(await form.getByRole('button',{name:'Create invitation',exact:true}).isDisabled(),'Empty invitation cannot be created');
     await snap('invitation-form');await form.getByRole('heading',{name:'Invitation activity'}).waitFor();await snap('invitation-centre');
-    assert(await page.getByRole('button',{name:'Legacy phone access',exact:true}).isVisible(),'Original access recovery remains available');
+    assert(await page.getByRole('button',{name:'Review phone access',exact:true}).isVisible(),'Original access recovery remains available');
    }else assert.equal(await page.getByRole('button',{name:'New player invitation',exact:true}).count(),0,'Players must not gain host invitation controls');
    assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);assert.equal(fixture.state.writes.length,0);
    reports.push({label,shell,arrangement,gamesGeometry,pass:true});console.log('PASS '+label);
