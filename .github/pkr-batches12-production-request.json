@@ -23,14 +23,14 @@
   "authenticated_acceptance": {
     "stage": "58e0480ffd144b2ecc1805e4982e06debdc324fd",
     "checks": {
-      "host_sign_in_and_home": false,
-      "player_sign_in_and_private_club": false,
-      "payments_and_history": false,
-      "attendance_and_invitations": false,
-      "notification_preferences_and_device": false,
-      "installed_mobile_navigation": false
+      "host_sign_in_and_home": true,
+      "player_sign_in_and_private_club": true,
+      "payments_and_history": true,
+      "attendance_and_invitations": true,
+      "notification_preferences_and_device": true,
+      "installed_mobile_navigation": true
     },
-    "reviewer": "",
-    "evidence": "Pending actual signed-in staging acceptance; green CI is not authenticated acceptance."
+    "reviewer": "Jimmy (PKR owner)",
+    "evidence": "1 January 2027: owner replied 'Confirmed' to the explicit request to confirm testing the signed-in hosted staging app for payments, invitations, notifications, host and player access, and mobile navigation. Owner-reported acceptance; not independently executed by ChatGPT."
   }
 }
