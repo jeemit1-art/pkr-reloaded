@@ -5,7 +5,7 @@ const {BASE,API,room,upcoming,initialStorage,createFixture}=require('../scripts/
 const token='a'.repeat(64),game={id:upcoming.id,event_id:room.id,club:room.name,scheduled_at:Math.floor(Date.now()/1000)+7200,status:'scheduled',location:'Private game location',seats:9};
 const out='artifacts/unified-invitations';fs.mkdirSync(out,{recursive:true});
 (async()=>{for(const engine of [chromium,webkit]){const browser=await engine.launch({headless:true});try{for(const width of [390,1440]){
- const fixture=createFixture();fixture.state.role='host';let mine=null,accepted=false,requested=false,created=false,capabilityEnabled=true,guestView=false,creates=0,claims=0,decisions=0;const disabledReads=[];
+ const fixture=createFixture();fixture.state.role='host';let mine=null,accepted=false,requested=false,created=false,capabilityEnabled=true,guestView=false,creates=0,claims=0,decisions=0,rsvpWrites=0;const disabledReads=[];
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',locale:'en-AU'});
  await context.addInitScript(({stored,origin})=>{if(location.origin!==origin)return;Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club')},{stored:initialStorage,origin:BASE});
  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();
@@ -21,7 +21,7 @@ const out='artifacts/unified-invitations';fs.mkdirSync(out,{recursive:true});
    if(p==='/preview/'+token)return send({club:room.name,scope:'game',scheduled_at:game.scheduled_at,state:accepted?'accepted':'active',expires_at:game.scheduled_at,requires_sign_in:false,phone_claim_supported:true,approval_required:true});
    if(p==='/claim/'+token){assert.equal(guestView,true);assert.equal(created,true);if(req.method()==='POST'){assert.deepEqual(req.postDataJSON().review,{viewer_id:'fixture-guest',invitation_id:item.id});requested=true;claims++;}const access=accepted?{event_id:room.id,game_id:game.id,game_access:true,club_access:false,role:'guest',destination:'game'}:null;return send({status:accepted?'accepted':requested?'pending':'not_requested',viewer_id:'fixture-guest',invitation:item,existing_access:access,access})}
    if(p==='/clubs/'+room.id+'/'+item.id+'/decide'&&req.method()==='POST'){assert.equal(guestView,false);assert(requested&&!accepted);assert.deepEqual(req.postDataJSON(),{user_id:'fixture-guest',approve:true});decisions++;accepted=true;return send({ok:true,status:'accepted'});}
-   if(p==='/games/'+game.id+'/rsvp'){assert(guestView&&accepted,'Guest RSVP requires approved game access');const b=req.postDataJSON();assert.equal(b.arrival_option,'19:00');assert.equal(b.seat_number,2);mine={id:'saved-rsvp',display_name:'Fixture Guest',status:'yes',arrival_option:'19:00',seat_number:2};return send({ok:true})}
+   if(p==='/games/'+game.id+'/rsvp'){assert(guestView&&accepted,'Guest RSVP requires approved game access');const b=req.postDataJSON();assert.equal(b.arrival_option,'19:00');assert.equal(b.seat_number,2);mine={id:'saved-rsvp',display_name:'Fixture Guest',status:'yes',arrival_option:'19:00',seat_number:2};rsvpWrites++;return route.abort()}
    if(p==='/games/'+game.id){if(!guestView||!accepted)return send({error:'No game access'},404);return send({game,club_access:false,choices:[{value:'19:00',label:'19:00',status:'yes'},{value:'not-coming',label:'Not coming',status:'no'}],mine,available:7,occupied:[1],waitlist:null,result:null,transfers:[]});}
    if(p==='/my-games')return send({viewer_id:guestView?'fixture-guest':fixture.resolve(new URL(API+'/auth/me'),'GET',null).id,games:[]});if(p==='/my-invitations')return send({items:[]});
    return send({error:'Unsupported invitation fixture'},404);
@@ -52,7 +52,9 @@ const out='artifacts/unified-invitations';fs.mkdirSync(out,{recursive:true});
   const guest=page.getByTestId('invited-game');await guest.getByText('Private game location').waitFor();
   await guest.getByRole('button',{name:'19:00',exact:true}).click();assert(await guest.getByRole('button',{name:'1',exact:true}).isDisabled());
   await guest.getByRole('button',{name:'2',exact:true}).click();await guest.getByRole('button',{name:'Save RSVP',exact:true}).click();
-  await guest.getByText('Your RSVP is saved to your PKR account.').waitFor();
+  await guest.getByText('Your RSVP is saved to your PKR account.').waitFor();assert.equal(rsvpWrites,1);
+  await guest.getByRole('button',{name:'Save RSVP',exact:true}).click();await guest.getByText('Your RSVP is saved to your PKR account.').waitFor();assert.equal(rsvpWrites,1,'Rechecking saved RSVP must not send another write');
+  const oldViewport=page.viewportSize();for(const viewport of [{width:320,height:568},{width:768,height:1024},{width:1024,height:768}]){await page.setViewportSize(viewport);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));assert(await guest.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Invited game fits '+viewport.width);await guest.getByRole('button',{name:'Save RSVP',exact:true}).click({trial:true});await guest.getByRole('button',{name:'Refresh game',exact:true}).click({trial:true});}await page.setViewportSize(oldViewport);
   assert.equal(await guest.getByRole('link',{name:'Open full club game'}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth<=4),true);assert.deepEqual(errors,[]);
   await page.screenshot({path:out+'/'+engine.name()+'-'+width+'-guest.png',fullPage:true});

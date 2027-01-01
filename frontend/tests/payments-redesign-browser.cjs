@@ -56,7 +56,7 @@ async function checkPaymentDialog(page,evidenceName){
     return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(value)});
    }catch(e){return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:e.message})});}
   });
-  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(17000);
+  const errors=[];let page=await context.newPage();const monitor=()=>{page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(17000)};monitor();
   await page.goto(BASE+'/payments?room='+room.id,{waitUntil:'domcontentloaded'});await page.locator('.hub-records').waitFor();
   const row=id=>page.locator('[data-payment-record="'+game.id+':'+id+'"]');
   const section=name=>page.getByRole('navigation',{name:'Payment sections'}).getByRole('button',{name,exact:true});
@@ -136,6 +136,10 @@ async function checkPaymentDialog(page,evidenceName){
   // Production regression: preserve all-club totals and original obligations
   // while a saved-game destination remains precisely scoped. No fixture writes.
   includeSecond=true;
+  // Repeated WebKit orientation changes previously exhausted navigation time.
+  // Keep the same isolated role, storage, network fixture, writes and error log,
+  // but use a fresh page for the independent saved-record journey.
+  await page.close();page=await context.newPage();monitor();
   const selectedURL=new URL('/payments?room='+encodeURIComponent(room.id)+'&paymentsScope=mine&paymentSection=history&paymentStatus=all&paymentGame='+encodeURIComponent(game.id),paymentOrigin);
   const metricAmount=label=>page.getByRole('button',{name:'View underlying records: '+label,exact:true}).locator('strong');
   const cents=value=>{assert.match(value,/^\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{2})?$/,'Expected a valid saved AUD display: '+value);return Math.round(Number(value.replace(/[$,]/g,''))*100)};

@@ -95,7 +95,7 @@ function RsvpRoute({id}:{id:string}){
         setArrival('');
       }
       return data;
-    }catch(e:any){if(active())setReadError(e.message||'Could not load the RSVP board.');return undefined;}
+    }catch(e:any){if(active()){setBoard(null);setReadError(e.message||'Could not load the RSVP board.');}return undefined;}
   },[id]);
 
   useEffect(()=>{

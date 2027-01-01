@@ -133,3 +133,20 @@ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tour
 .pkr-rsvp-policy-form .pkr-guest-host-actions{display:flex;flex-wrap:wrap;gap:8px}
 .pkr-rsvp-policy-form .pkr-guest-host-actions button{flex:1 1 160px;white-space:normal}
 .pkr-rsvp-policy-form :is(input,button):focus-visible{outline:2px solid var(--v5-active,var(--active));outline-offset:2px}
+
+/* Read-only drawers and group-safe sharing, outside active gameplay only. */
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-batch3-record-drawer[open]{box-sizing:border-box;top:var(--pkr-visible-top,0px);bottom:auto;height:var(--pkr-visible-height,100dvh);max-height:var(--pkr-visible-height,100dvh);padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.pkr-batch3-record-drawer :is(.pkr-record-heading,.pkr-record-footer,.pkr-record-pagination){min-width:0;flex-wrap:wrap}
+.pkr-batch3-record-drawer .pkr-record-body{scroll-padding-block:12px 16px;min-height:0}
+.pkr-batch3-record-drawer .pkr-record-search input{font-size:16px;min-height:44px;box-sizing:border-box;max-width:100%}
+.pkr-batch3-record-drawer :is(button,input){scroll-margin-block:12px;min-width:0;max-width:100%}
+.pkr-batch3-record-drawer .pkr-record-footer button,.pkr-batch3-record-drawer .pkr-record-pagination button{white-space:normal}
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-batch3-share-dialog[open]>.modal-sheet{box-sizing:border-box;max-height:calc(var(--pkr-visible-height,100dvh) - 24px);overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px 24px}
+.pkr-batch3-share-heading{flex-wrap:wrap;min-width:0}
+.pkr-batch3-share-dialog :is(button,a){min-height:44px;max-width:100%;white-space:normal}
+.pkr-batch3-share-dialog textarea{box-sizing:border-box;max-width:100%;font-size:16px!important}
+@media(max-height:500px){.pkr-batch3-record-drawer[open]{gap:8px;padding-top:10px}.pkr-batch3-record-drawer .pkr-record-heading{padding-bottom:8px}.pkr-batch3-record-drawer .pkr-record-footer{padding-top:8px}}
+.pkr-invited-game-workspace :is(h1,h2,h3,p){overflow-wrap:anywhere;min-width:0}
+.pkr-invited-game-workspace :is(button,a.btn){box-sizing:border-box;min-height:44px;max-width:100%;white-space:normal}
+.pkr-invited-game-workspace .inv-seats{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+.pkr-invited-game-workspace :is(button,a):focus-visible{outline:2px solid var(--v5-active,var(--active,var(--gold)));outline-offset:2px}
