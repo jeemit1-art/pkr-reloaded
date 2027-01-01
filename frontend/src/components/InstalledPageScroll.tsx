@@ -23,7 +23,7 @@ export function installPageScrollController(initialPathname:string){
   let previousRestoration:ScrollRestoration=window.history.scrollRestoration;
   let traversalHref:string|null=null;
   let pending:ScrollTarget|null=null;
-  let frame=0,settleTimer=0,expiryTimer=0;
+  let frame=0,settleTimer=0,expiryTimer=0,focusFrame=0;
   let disposed=false;
   let observedHeader:HTMLElement|null=null;
   const href=()=>window.location.href;
@@ -108,6 +108,31 @@ export function installPageScrollController(initialPathname:string){
     if(reached)settleTimer=window.setTimeout(()=>{clearPending();remember();},350);
   }
 
+  function cancelFocusRestore(){
+    if(focusFrame)window.cancelAnimationFrame(focusFrame);
+    focusFrame=0;
+  }
+  function restoreVisibleFocus(focused:HTMLElement,route:string,remaining=2){
+    if(disposed||!active||pending||href()!==route||document.activeElement!==focused||
+       !mobile.matches||document.querySelector('dialog[open]'))return;
+    const header=document.querySelector<HTMLElement>('.pkr-primary-mobile-utility');
+    const footer=document.querySelector<HTMLElement>('.pkr-primary-bottom-nav');
+    const r=focused.getBoundingClientRect(),top=(header?.getBoundingClientRect().bottom||0)+12;
+    const footerBounds=footer?.getBoundingClientRect();
+    const bottom=(footerBounds&&footerBounds.height>0?footerBounds.top:window.innerHeight)-24;
+    if(r.height>0&&r.height<=bottom-top&&(r.top<top||r.bottom>bottom)){
+      body.scrollTo({top:body.scrollTop+(r.top<top?r.top-top:r.bottom-bottom),behavior:'instant'});
+      if(window.scrollX||window.scrollY)window.scrollTo({left:0,top:0,behavior:'instant'});
+      lastPosition=bodyPosition();saveMemory();
+    }
+    // WebKit can recompute the responsive shell geometry after the scroll
+    // surface changes. Recheck a bounded number of paint frames, never on
+    // subsequent input or a different route.
+    if(remaining>0)focusFrame=window.requestAnimationFrame(()=>{
+      focusFrame=0;restoreVisibleFocus(focused,route,remaining-1);
+    });
+  }
+
   function sync(){
     if(disposed)return;
     const header=document.querySelector<HTMLElement>('.pkr-primary-mobile-utility');
@@ -134,16 +159,11 @@ export function installPageScrollController(initialPathname:string){
       if(restoreFocus){
         const focused=document.activeElement;
         if(typeof HTMLElement!=='undefined'&&focused instanceof HTMLElement&&focused.matches('button,a,input,select,textarea,[tabindex]')&&!focused.closest('dialog,.pkr-primary-mobile-utility,.pkr-universal-bottom-nav')&&!document.querySelector('dialog[open]')){
-          const r=focused.getBoundingClientRect(),top=(header?.getBoundingClientRect().bottom||0)+12;
-          const footer=document.querySelector<HTMLElement>('.pkr-universal-bottom-nav');
-          const bottom=(footer?.getBoundingClientRect().top||window.innerHeight)-12;
-          if(r.height>0&&r.height<=bottom-top&&(r.top<top||r.bottom>bottom)){
-            body.scrollBy({top:r.top<top?r.top-top:r.bottom-bottom,behavior:'instant'});
-            window.scrollTo({left:0,top:0,behavior:'instant'});lastPosition=bodyPosition();saveMemory();
-          }
+          cancelFocusRestore();restoreVisibleFocus(focused,href());
         }
       }
     }else if(!enabled&&active){
+      cancelFocusRestore();
       // A media-query change may already have reset body.scrollTop. Its last
       // scroll event gives us the offset from before CSS switched surfaces.
       const position=pending?.href===href()?pending.position:lastPosition;
@@ -171,7 +191,7 @@ export function installPageScrollController(initialPathname:string){
       if(mobile.matches&&(window.scrollX||window.scrollY))window.scrollTo({left:0,top:0,behavior:'instant'});
     }else remember();
   };
-  const onInput=()=>{clearPending();clearPreservedPageScroll();markPageScrollRestoration(null);remember();};
+  const onInput=()=>{cancelFocusRestore();clearPending();clearPreservedPageScroll();markPageScrollRestoration(null);remember();};
   const onPopState=()=>{
     saveMemory();traversalHref=href();markPageScrollRestoration(traversalHref);schedule();
   };
@@ -203,7 +223,7 @@ export function installPageScrollController(initialPathname:string){
   return {
     routeCommitted(pathname:string){renderedPathname=pathname;sync();schedule();},
     dispose(){
-      disposed=true;window.cancelAnimationFrame(frame);clearPending();
+      disposed=true;window.cancelAnimationFrame(frame);cancelFocusRestore();clearPending();
       mutations.disconnect();headerResize?.disconnect();
       body.removeEventListener('scroll',onBodyScroll);
       window.removeEventListener('scroll',onWindowScroll);
