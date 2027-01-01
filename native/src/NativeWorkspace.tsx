@@ -34,6 +34,7 @@ import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGam
 import type {SavedGame,SavedDetail,SavedPlayer,SavedTransfer,Leader,PaymentAction,ProfilePeriod} from './records';
 import {v5TrendGeometry} from './v5-performance';
 import {avatarSources,avatarInitials} from './batch4-avatar';
+import {privatePaymentDraft,samePaymentDraft,directedDraftLink,maskedDraftPhone,type PaymentDraft} from './batch4-payment-draft';
 import NativeGameHub from './NativeGameHub';
 import {nativePaymentSummary,nativePaymentRows,initialFilters,validDates,rowKey,isOpen,nativePlayerBalances,samePayment,eligibleCorrection,directedPaymentPhone,exactProfileTransfer,type PaymentSection,type Filters} from './payment-workspace';
 
@@ -565,7 +566,11 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame,initialG
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  type Row=ReturnType<typeof verifiedManagerLedger>['items'][number];
  const [review,setReview]=useState<{rows:Row[];status:'owed'|'paid'|'not_received';bulk:boolean;quick:boolean;scope:string;excluded?:number}|null>(null),[reason,setReason]=useState('');
- const reviewScope=roomId+':'+memberId;useEffect(()=>{setReview(null);setReason('')},[reviewScope]);
+ const reviewScope=roomId+':'+memberId;
+ const [reminderDraft,setReminderDraft]=useState<{row:Row;value:PaymentDraft;scope:string}|null>(null),[reminderConfirmed,setReminderConfirmed]=useState(false);
+ const reminderScope=JSON.stringify([roomId,memberId,gameFilter,section,filters,refreshKey,reload]);const reminderCurrent=useRef(reminderScope);reminderCurrent.current=reminderScope;
+ useEffect(()=>{setReminderDraft(null);setReminderConfirmed(false)},[reminderScope]);
+ useEffect(()=>{setReview(null);setReason('')},[reviewScope]);
  function navigate(next:PaymentSection,status?:Filters['status']){
   if(lock.current)return;setSection(next);setFilters({...initialFilters(next),...(status?{status}:{})});setLimit(20);setSelection([]);
  }
@@ -644,22 +649,37 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame,initialG
   if(busy||!rows.length)return;
   setReason('');setReview({rows,status,bulk,quick:false,scope:reviewScope,excluded:bulk?selectedView.selected.length-rows.length:0});
  }
- async function privateReminder(expected:Row){
-  if(lock.current||!alive.current||!eligibleCorrection(expected)||!isOpen(expected.transfer.status)||!expected.game.results_token)return;
-  lock.current=true;setBusy(true);setNotice('');
-  try{
-   const roster=await verifiedRoster(),[ledger,game,contacts]=await Promise.all([getRoomLedger(roomId),getSavedGame(expected.game.id),getPrivatePaymentContacts(roomId)]);
-   const checked=verifiedManagerLedger(ledger,roomId,memberId,roster),row=checked.items.find(r=>rowKey(r)===rowKey(expected));
-   const detail=game as SavedDetail&{variance?:number};
-   if(!row||!samePayment(expected,row)||detail.event_id!==roomId||detail.id!==expected.game.id||detail.status!=='settled'||detail.variance!==0||detail.results_token!==expected.game.results_token)throw Error('Payment or game reconciliation changed. Refresh before reminding.');
-   const t=row.transfer,target=t.status==='payer_claimed'?t.to:t.from;
-   const matches=contacts.contacts.filter(c=>c.status==='joined'&&c.user_id===target),phone=matches.length===1?directedPaymentPhone(matches[0].phone):'';
-   if(!phone)throw Error('No unique verified WhatsApp contact. Review the saved game to contact the intended player privately.');
-   if(!alive.current)return;
-   const note='PKR · Private settlement reminder\n'+savedDate(row.game.scheduled_at)+'\n'+(t.status==='payer_claimed'?'Please check receipt of ':'Please review the outstanding recorded payment of ')+currency(t.amount)+' · '+t.from_name+' → '+t.to_name+'\n'+nativeWebOrigin+'/games/results/'+encodeURIComponent(row.game.results_token||'')+'\nCheck the actual payment before confirming in PKR.';
-   await Linking.openURL('https://wa.me/'+phone+'?text='+encodeURIComponent(note));if(alive.current)setNotice('Private WhatsApp draft opened. Check the recipient and tap Send.');
-  }catch(e){if(alive.current)setNotice('No reminder was sent by PKR. '+errorText(e));}finally{lock.current=false;if(alive.current)setBusy(false)}
+ async function prepareReminder(expected:Row):Promise<PaymentDraft>{
+  if(!eligibleCorrection(expected)||!isOpen(expected.transfer.status))throw Error('This payment is no longer outstanding.');
+  const roster=await verifiedRoster(),[ledger,detail,contacts]=await Promise.all([getRoomLedger(roomId),getSavedGame(expected.game.id),getPrivatePaymentContacts(roomId).catch(()=>({contacts:[]}))]);
+  const checked=verifiedManagerLedger(ledger,roomId,memberId,roster),row=checked.items.find(r=>rowKey(r)===rowKey(expected));
+  if(!row||!samePayment(expected,row)||row.transfer.paid_at!==expected.transfer.paid_at||row.transfer.payment_revision!==expected.transfer.payment_revision||detail.event_id!==roomId||detail.id!==expected.game.id||detail.status!=='settled'||detail.results_token!==expected.game.results_token||detail.scheduled_at!==row.game.scheduled_at||reconcileSavedGame(detail,roomId,row.game.id,ledger.transfers.filter(t=>t.game_id===row.game.id)).state!=='verified')throw Error('Payment or original game reconciliation changed. Refresh before reminding.');
+  const fresh=await verifiedRoster(),t=row.transfer;
+  return privatePaymentDraft(roomId,memberId,detail,t,fresh.members,contacts.contacts,directedPaymentPhone,url=>[
+   t.status==='payer_claimed'?'Hi '+t.to_name+',':'Hi '+t.from_name+',',
+   t.status==='payer_claimed'?t.from_name+' has marked '+currency(t.amount)+' as sent. Please check actual receipt.':'Your recorded outstanding payment is '+currency(t.amount)+' to '+t.to_name+'.',
+   savedDate(detail.scheduled_at),'Review your authorised payment records in PKR:',url,'Private reminder · PKR does not transfer funds.'
+  ].join('\n'),nativeWebOrigin);
  }
+ async function privateReminder(expected:Row){
+  if(lock.current||!alive.current)return;const scope=reminderScope;
+  lock.current=true;setBusy(true);setNotice('');setReminderDraft(null);setReminderConfirmed(false);
+  try{const value=await prepareReminder(expected);if(alive.current&&reminderCurrent.current===scope)setReminderDraft({row:expected,value,scope})}
+  catch(e){if(alive.current&&reminderCurrent.current===scope)setNotice('No reminder was sent by PKR. '+errorText(e))}
+  finally{lock.current=false;if(alive.current)setBusy(false)}
+ }
+ async function openReminder(){
+  const draft=reminderDraft;if(!draft||!reminderConfirmed||!draft.value.phone||lock.current||draft.scope!==reminderCurrent.current)return;
+  lock.current=true;setBusy(true);setNotice('');
+  try{const latest=await prepareReminder(draft.row);if(!alive.current||draft.scope!==reminderCurrent.current)return;
+   if(!samePaymentDraft(draft.value,latest))throw Error('Saved payment or recipient changed. Review a fresh draft.');
+   const url=directedDraftLink(latest);if(!await Linking.canOpenURL(url))throw Error('WhatsApp link unavailable. Nothing was sent.');
+   if(!alive.current||draft.scope!==reminderCurrent.current)return;
+   await Linking.openURL(url);if(alive.current){setReminderDraft(null);setReminderConfirmed(false);setNotice('Private WhatsApp link opened. PKR cannot confirm sending or delivery.')}
+  }catch(e){if(alive.current){setReminderDraft(null);setReminderConfirmed(false);setNotice('No reminder was sent by PKR. '+errorText(e))}}
+  finally{lock.current=false;if(alive.current)setBusy(false)}
+ }
+
  useEffect(()=>{let active=true;setData(null);setLoading(true);setError('');setHistorical([]);setIsHost(false);setSelection([]);
   async function load(){try{
    await verifiedRoster();if(!active)return;
@@ -680,6 +700,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame,initialG
   {gameFilter&&<View><Text style={s.rowTitle}>{scoped.game?.location||'Selected saved game'}</Text><Small>{loading?'Checking selected game…':scoped.game?'Amounts, player balances and integrity review are for this game only.':'Selected game is not available in your authorised records.'}</Small><Action label="Show all club games" secondary disabled={busy} onPress={()=>{onClearGame?.(gameFilter);setGameFilter('');setLimit(20);setSelection([])}}/></View>}
   {reviewGame&&<NativePaymentGameReview key={roomId+':'+memberId+':'+reviewGame} roomId={roomId} memberId={memberId} gameId={reviewGame} manager refreshKey={refreshKey} onClose={()=>setReviewGame('')}/>}
 
+  <Modal visible={!!reminderDraft&&reminderDraft.scope===reminderScope} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{if(!lock.current){setReminderDraft(null);setReminderConfirmed(false)}}}><SafeAreaView accessibilityViewIsModal style={{flex:1,backgroundColor:palette.bg}}><ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>{reminderDraft&&<Panel title="Review private payment reminder"><Small>{maskedDraftPhone(reminderDraft.value)} · Check the exact intended recipient. A draft is not a sent message.</Small><Text selectable style={{color:palette.ink,lineHeight:23}}>{reminderDraft.value.text}</Text>{!reminderDraft.value.phone&&<Small>No unique joined contact. Independently verify the intended recipient before contacting them.</Small>}<Action label={reminderConfirmed?'Confirmed recipient and draft':'I reviewed the recipient and draft'} secondary={!reminderConfirmed} disabled={busy} onPress={()=>setReminderConfirmed(v=>!v)}/><Action label="Open private WhatsApp draft" disabled={busy||!reminderConfirmed||!reminderDraft.value.phone} onPress={()=>void openReminder()}/><Action label="Cancel reminder" secondary disabled={busy} onPress={()=>{setReminderDraft(null);setReminderConfirmed(false)}}/></Panel>}</ScrollView></SafeAreaView></Modal>
   <Modal visible={!!review&&review.scope===reviewScope} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{if(!lock.current)setReview(null)}}>
    <SafeAreaView accessibilityViewIsModal style={{flex:1,backgroundColor:palette.bg}}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1}}><ScrollView accessibilityLabel="Review saved payment correction" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{flexGrow:1,padding:16,paddingBottom:40}}>{review&&<Panel title="Review administrative correction">
     {review.bulk&&<><Text style={s.rowTitle}>{review.rows.length} original records · {currency(review.rows.reduce((total,r)=>total+r.transfer.amount,0))}</Text><Small>Proposed: {paymentStatus(review.status)}. {review.excluded?review.excluded+' selected records already have that status and are excluded.':'All selected records require this change.'} No other record is included.</Small></>}
@@ -729,7 +750,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame,initialG
      {section==='reconciliation'&&editable&&<View style={s.paymentFilters}>
       {selectable&&<Pressable accessibilityRole="checkbox" accessibilityLabel={'Select '+t.from_name+' to '+t.to_name+', '+currency(t.amount)} accessibilityState={{checked,disabled:busy}} disabled={busy} onPress={()=>setSelection(prev=>prev.includes(token)?prev.filter(id=>id!==token):[...prev,token])} style={[s.v5Segment,{minHeight:44},checked&&s.v5SegmentSelected]}><Text style={s.v5TabText}>{checked?'Selected':'Select record'}</Text></Pressable>}
       <Small>Correct saved status</Small><View style={s.wrap}>{(['owed','paid','not_received'] as const).filter(status=>status!==t.status).map(status=><Pressable accessibilityRole="button" key={status} disabled={busy} style={s.v5Segment} onPress={()=>confirmCorrection([row],status)}><Text style={s.v5TabText}>{paymentStatus(status)}</Text></Pressable>)}</View>
-      {isOpen(t.status)&&g.results_token&&<Action label="Private reminder" secondary disabled={busy} onPress={()=>Alert.alert('Open private reminder?','Only the verified intended recipient will be used. Check the draft before sending.',[{text:'Cancel',style:'cancel'},{text:'Open draft',onPress:()=>void privateReminder(row)}])}/>}
+      {isOpen(t.status)&&g.results_token&&<Action label="Private reminder" secondary disabled={busy} onPress={()=>void privateReminder(row)}/>}
      </View>}
      {section!=='reconciliation'&&canRecordManagerPaid(row)&&!own&&<Action label="Record paid" secondary disabled={busy} onPress={()=>reviewPaid(row)}/>}
      {canRecordManagerPaid(row)&&own&&<Small>For your own payment or receipt, use My payments.</Small>}
