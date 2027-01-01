@@ -306,3 +306,35 @@ dialog.dialog[open] .transfer-dialog-body .actions{margin-top:6px}
 
 .home-notification-indicator{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;min-width:0}
 .home-notification-indicator>span{flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* Batch 3: actual V5 workspace responsive/keyboard affordances. Approved
+ * stylesheet remains immutable; no live gameplay styles are imported. */
+.reference-tabs button{min-height:44px}
+.reference-tabs button:focus-visible,.calendar-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.calendar-scroll{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:3px}
+.calendar-scroll .calendar{display:grid;min-width:326px;grid-template-columns:repeat(7,minmax(44px,1fr));gap:3px}
+.calendar-scroll .day{min-width:44px;min-height:52px}
+.calendar-scroll .day button{min-height:44px;width:100%;overflow-wrap:anywhere}
+.calendar-scroll-hint{display:none;margin:0 0 8px}
+.directory-filters,.payment-filters{display:flex;flex-wrap:wrap;align-items:end;gap:8px;min-width:0}
+.directory-filters .search,.payment-filters .search{flex:1 1 220px;min-width:0;min-height:44px}
+.directory-filters .search input,.payment-filters .search input{width:100%;min-width:0;min-height:44px;font-size:16px}
+.directory-filters .field,.payment-filters .field{min-width:0;flex:1 1 140px}
+.directory-filters select,.payment-filters select{min-height:44px;width:100%;max-width:100%;font-size:16px}
+.directory-count{margin:8px 0}
+.player-directory .row,.payment-row{min-height:48px}
+.player-directory .row .copy,.payment-row .copy{min-width:0;overflow-wrap:anywhere}
+.layout-preview ol{padding-left:22px;margin:8px 0 12px;display:grid;gap:6px}
+.payment-row .amount[data-payment-tone="gain"]{color:#8bd6a5}
+.payment-row .amount[data-payment-tone="loss"]{color:#ffb2b2}
+.payment-row .amount[data-payment-tone="warn"]{color:#f3c779}
+.payment-row .amount[data-payment-tone="neutral"]{color:var(--ink)}
+html[data-theme="light"] .payment-row .amount[data-payment-tone="gain"]{color:#176b3b}
+html[data-theme="light"] .payment-row .amount[data-payment-tone="loss"]{color:#a12832}
+html[data-theme="light"] .payment-row .amount[data-payment-tone="warn"]{color:#815310}
+@container pkr (max-width:440px){
+ .calendar-scroll-hint{display:block}
+ .directory-filters .search,.payment-filters .search{flex:1 1 100%;width:100%}
+ .directory-filters .field,.payment-filters .field{flex:1 1 105px}
+ .player-directory .row .copy strong,.payment-row .copy strong{white-space:normal;overflow-wrap:anywhere}
+}

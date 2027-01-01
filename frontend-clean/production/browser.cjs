@@ -141,6 +141,20 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  assert.equal(await page.locator(width<=820?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
  const nav=page.locator(width<=820?'.bottom':'.sidebar');
  await page.getByRole('button',{name:/Announcements & catering/}).waitFor();
+ await nav.getByRole('button',{name:'Players',exact:true}).click();
+ const roleFilter=page.getByRole('combobox',{name:'Player role filter',exact:true});await roleFilter.waitFor();await roleFilter.selectOption('admins');
+ await page.getByRole('button',{name:'Clear player filters',exact:true}).click();
+ await nav.getByRole('button',{name:'Games',exact:true}).click();
+ await page.getByRole('tab',{name:'Calendar',exact:true}).click();
+ await page.getByRole('region',{name:'Scrollable club calendar',exact:true}).waitFor();
+ assert(await page.locator('.calendar .day').evaluateAll(c=>c.length>0&&c.every(d=>d.getBoundingClientRect().width>=43.5)));
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
+ await page.getByRole('button',{name:'Club settings',exact:true}).click();
+ const liveLayout=page.getByRole('button',{name:/Live Poker/});await liveLayout.waitFor();
+ if(role==='host'){await liveLayout.click();await page.getByRole('heading',{name:'Unsaved preview: Live Poker',exact:true}).waitFor();assert.equal(await page.getByTestId('v5-saved-layout').innerText(),'Saved layout: Command Centre');await page.getByRole('button',{name:'Cancel preview',exact:true}).click()}
+ else assert(await liveLayout.isDisabled());
+ console.log('PASS actual production workspace Batch 3 controls without provider writes',engine.name(),role,width);
  await nav.getByRole('button',{name:'Games',exact:true}).click();
  await page.getByRole('heading',{name:'Games',exact:true,level:1}).waitFor();
  if(role==='host'){await page.getByRole('tab',{name:'Hosting tools',exact:true}).click();await page.getByRole('heading',{name:'Advanced tournament host tools',exact:true}).waitFor();}else assert.equal(await page.getByRole('tab',{name:'Hosting tools',exact:true}).count(),0);

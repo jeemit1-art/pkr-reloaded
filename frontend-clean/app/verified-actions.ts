@@ -1,6 +1,7 @@
 // Application-domain controllers only. The original APIs and financial rules
 // remain authoritative; this module has no presentation or legacy CSS imports.
 import {api,type Game,type RoomDashboardLayout} from '@domain/api';
+import {saveVerifiedSharedLayout} from '@domain/shared-layout-choice';
 import {validCorrectionReason} from '@domain/payment-history-contract';
 import {paymentReview} from '@domain/payment-review';
 import {canTakePaymentAction,samePaymentRecord,type PaymentAction} from '@domain/payment-overview';
@@ -60,13 +61,7 @@ export async function savePayment({roomId,memberId,scope,row,action,games,stillA
  }catch{throw new UnverifiedWrite('The payment update could not be verified. Review the latest saved records before retrying; the change may have been applied.')}
 }
 export async function saveClubLayout(roomId:string,memberId:string,current:RoomDashboardLayout,next:RoomDashboardLayout,active:()=>boolean){
- await verifyAccess(roomId,memberId,'host');
- const before=await api.events.dashboardLayout(roomId);
- if(before.event_id!==roomId||before.layout!==current)throw Error('The saved layout changed. Reload and review before saving.');
- if(!active())throw Error('The original workspace has been closed.');
- const saved=await api.events.saveDashboardLayout(roomId,next);
- if(saved.event_id!==roomId||saved.layout!==next)throw Error('The saved layout was not acknowledged.');
- const after=await api.events.dashboardLayout(roomId);
- if(after.event_id!==roomId||after.layout!==next)throw Error('The saved layout could not be verified.');
- return after.layout;
+ const read=async()=>{await verifyAccess(roomId,memberId,'host');const record=await api.events.dashboardLayout(roomId);await verifyAccess(roomId,memberId,'host');return record};
+ const write=async(value:RoomDashboardLayout)=>{await verifyAccess(roomId,memberId,'host');if(!active())throw Error('The original workspace has been closed.');return api.events.saveDashboardLayout(roomId,value)};
+ return saveVerifiedSharedLayout(read,write,roomId,current,next,active);
 }
