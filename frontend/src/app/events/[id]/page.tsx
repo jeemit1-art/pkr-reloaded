@@ -1,5 +1,6 @@
 // @refresh
 'use client';
+import SectionStrip from '@/components/SectionStrip';
 import {scrollPageTo} from '@/lib/page-scroll';
 import {lockPageScroll} from '@/lib/overlay-scroll';
 import RecordMetric from '@/components/RecordMetric';
@@ -681,7 +682,7 @@ export default function EventPage() {
         {tab==='members' && (
           <div className="v5-reference v5-players" data-workspace="players" data-pkr-v5-owned="players-workspace" data-section={activeMemberSection}>
             <PrivateClubMembersHero club={event.name} section={activeMemberSection} onInvite={isGroupOwner&&activeMemberSection==='roster'?()=>focusMemberSection('invite',false):undefined}/>
-            <nav className="v5-owned-tabs" data-pkr-v5-owned="players-tabs" aria-label="Members quick actions">
+            <SectionStrip className="v5-owned-tabs" data-pkr-v5-owned="players-tabs" aria-label="Members quick actions">
               {([
                 {id:'roster',text:'Directory',icon:'members',visible:true},
                 {id:'invite',text:'Invitations',icon:'qr',visible:isGroupOwner},
@@ -689,7 +690,7 @@ export default function EventPage() {
               ] as const).filter(action=>action.visible).map(action=>
                 <button type="button" className="tab" key={action.id} aria-current={activeMemberSection===action.id?'page':undefined}
                   onClick={()=>focusMemberSection(action.id,false)}>{action.text}</button>)}
-            </nav>
+            </SectionStrip>
             {activeMemberSection==='roster'&&user?.id&&<PlayerInvitationMetric key={id+':'+user.id+':'+String(isGroupOwner)} roomId={id} memberId={user.id} host={isGroupOwner} onOpen={()=>isGroupOwner?focusMemberSection('invite',false):router.push('/dashboard?room='+encodeURIComponent(id)+'#my-invitations')}/>}
 
            <div data-member-section="requests" hidden={activeMemberSection!=='requests'}>
@@ -925,7 +926,7 @@ export default function EventPage() {
                     <span className="v5-person-games">{gamesPlayed??'—'}</span>
                     <span className="v5-person-net" data-tone={net===null?'neutral':net>0?'gain':net<0?'loss':'neutral'} aria-label={'All-time recorded net '+(net===null?'unavailable':fmtSign(net))}>{net===null?'—':fmtSign(net)}</span>
                     {(canEdit||canRemove||isGroupOwner||!!m.email)?
-                      <button type="button" className="v5-person-more" aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i} onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
+                      <button type="button" className="v5-person-more" aria-label={(expanded?'Hide details for ':'Show details for ')+m.name} aria-expanded={expanded} aria-controls={'pkr-member-extra-'+i} onClick={()=>setExpandedMemberId(current=>current===m.id?null:m.id)}>
                         <span className="v5-directory-action-label">{expanded?'Less':'Details'}</span><PkrGlyph name="chevron-right" size={16}/>
                       </button>:<button className="v5-person-open" type="button" aria-label={'View '+m.name+' details'} onClick={()=>router.push(profileHref(id,m.id,'players'))}><PkrGlyph name="chevron-right" size={16}/></button>}
                     {expanded&&<div id={'pkr-member-extra-'+i} className="v5-person-extra" data-pkr-member-extra="true">

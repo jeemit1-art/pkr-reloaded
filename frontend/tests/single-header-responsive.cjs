@@ -553,7 +553,7 @@ async function check(engine,size){
   throw error;
  }finally{await browser.close();}
 }
-(async()=>{
+if(require.main===module)(async()=>{
   const failures=[];
   const run=async(engine,size)=>{try{await check(engine,size);}catch(error){
     const message=engine.name()+' '+size.name+': '+error.stack;
@@ -566,3 +566,5 @@ async function check(engine,size){
   await run(chromium,{...installedSizes[2],name:'installed-mobile-wheel-native-viewport'});
   assert.deepEqual(failures,[],'Every responsive header must cover its scrolling content');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+module.exports={fixtures,room,game,user};

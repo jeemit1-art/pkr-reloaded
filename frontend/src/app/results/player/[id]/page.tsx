@@ -1,4 +1,5 @@
 'use client';
+import SectionStrip from '@/components/SectionStrip';
 import {Suspense,useEffect,useMemo,useState} from 'react';
 import {useParams,useRouter,useSearchParams} from 'next/navigation';
 import {fmt,fmtDate,fmtSign} from '@/lib/api';
@@ -64,9 +65,9 @@ function ProfileRoute(){
     </div>
     <div className="profile-hero-net"><small>Recorded net result</small><strong data-tone={tone(totals.net)}>{money(totals.net,true)}</strong><span>{period==='all'?'All time':period+' days'} · {filtered.length} verified games</span></div>
    </header>
-   <nav className="v5-owned-profile-tabs" data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
+   <SectionStrip className="v5-owned-profile-tabs" data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
     {(['overview','history','financials','settlements'] as View[]).filter(x=>x!=='settlements'||current.canReviewPayments).map(x=><button key={x} type="button" aria-current={view===x?'page':undefined} onClick={()=>changeView(x)}>{x==='overview'?'Overview':x==='history'?'Game history':x==='financials'?'Financials':'Settlements'}</button>)}
-   </nav>
+   </SectionStrip>
    {view!=='settlements'&&<div className="v5-owned-period-row" data-pkr-v5-owned="profile-period"><span>{period==='all'?'All time':period+' days'} · Linked saved records</span><PeriodControl period={period} onChange={p=>{setPeriod(p);setMonth('');setLimit(25)}}/></div>}
    {current.warning&&<p role="status" className={styles.notice}>{current.warning}</p>}
    {view==='overview'&&<>

@@ -1,0 +1,40 @@
+'use client';
+import {useEffect,useRef,useState,type HTMLAttributes,type KeyboardEvent} from 'react';
+import {revealSectionOffset} from '@/lib/section-strip-geometry';
+
+type Props=HTMLAttributes<HTMLElement>&{enabled?:boolean};
+function reveal(node:HTMLElement,target:HTMLElement){
+ const outer=node.getBoundingClientRect(),inner=target.getBoundingClientRect();
+ const next=revealSectionOffset(node.scrollLeft,node.clientWidth,node.scrollWidth,node.scrollLeft+inner.left-outer.left-node.clientLeft,inner.width);
+ if(next!==null&&Math.abs(next-node.scrollLeft)>1)node.scrollLeft=next;
+}
+/** Only scroll the strip. Preserve normal button activation and route handlers. */
+export default function SectionStrip({enabled=true,children,onKeyDown,...props}:Props){
+ const ref=useRef<HTMLElement>(null),[overflow,setOverflow]=useState(false);
+ useEffect(()=>{
+  const node=ref.current;if(!enabled||!node)return;
+  let frame=0,disposed=false;
+  function queue(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(disposed||!node)return;
+   setOverflow(node.scrollWidth>node.clientWidth+2);
+   const selected=node.querySelector<HTMLElement>('button[aria-current="page"],a[aria-current="page"],[aria-selected="true"]');
+   if(selected)reveal(node,selected);
+  })}
+  const resize=new ResizeObserver(queue);
+  function observe(){if(!node)return;resize.disconnect();resize.observe(node);for(const child of Array.from(node.children))resize.observe(child)}
+  const mutation=new MutationObserver(()=>{observe();queue()});
+  observe();mutation.observe(node,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-current','aria-selected','disabled']});
+  queue();window.addEventListener('resize',queue);
+  return()=>{disposed=true;cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();window.removeEventListener('resize',queue)};
+ },[enabled]);
+ function keyboard(event:KeyboardEvent<HTMLElement>){
+  onKeyDown?.(event);
+  if(!enabled||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  const node=ref.current;if(!node)return;
+  const items=Array.from(node.querySelectorAll<HTMLElement>('button:not(:disabled),a[href]')).filter(x=>x.getClientRects().length>0);
+  const index=items.indexOf(event.target as HTMLElement);if(index<0)return;
+  const next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowLeft'?Math.max(0,index-1):Math.min(items.length-1,index+1);
+  event.preventDefault();items[next].focus({preventScroll:true});reveal(node,items[next]);
+ }
+ return <><nav {...props} ref={ref} {...(enabled?{'data-pkr-batch3-tabs':'true'}:{})} onKeyDown={keyboard}>{children}</nav>
+ {enabled&&overflow&&<p className="pkr-batch3-strip-hint" aria-hidden="true">Swipe or use arrow keys for more sections <span>↔</span></p>}</>;
+}

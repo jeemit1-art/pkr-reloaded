@@ -1,0 +1,65 @@
+
+/* Batch 3A: owned V5 pre-game surfaces. No shared gameplay/table selectors. */
+[data-pkr-batch3-tabs]{display:flex;min-width:0;max-width:100%;overflow-x:auto!important;overflow-y:hidden;scrollbar-width:thin!important;scrollbar-color:var(--v5-dim,var(--muted,#8999b3)) transparent;scroll-padding-inline:4px;overscroll-behavior-x:contain;gap:clamp(10px,2vw,20px);align-items:stretch}
+[data-pkr-batch3-tabs]::-webkit-scrollbar{display:block!important;height:4px}
+[data-pkr-batch3-tabs]::-webkit-scrollbar-thumb{background:var(--v5-dim,var(--muted,#8999b3));border-radius:4px}
+[data-pkr-batch3-tabs]>:is(button,a){flex:0 0 auto;min-height:44px;min-width:44px;white-space:nowrap}
+[data-pkr-batch3-tabs]>:is(button,a):focus-visible{outline:2px solid var(--v5-active,var(--active,#c7ff3a));outline-offset:-3px}
+.pkr-batch3-strip-hint{margin:0;padding:0 2px;color:var(--v5-muted,var(--muted,#a5b2c7));font-size:12px;line-height:1.4;display:flex;justify-content:space-between;gap:8px}
+.pkr-batch3-calendar-viewport{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.pkr-batch3-calendar-viewport:focus-visible{outline:2px solid var(--active);outline-offset:2px}
+.v5-owned-calendar .v5-calendar-grid{grid-template-columns:repeat(7,minmax(44px,1fr));min-width:326px}
+.v5-owned-calendar .v5-calendar-grid>button{min-width:44px;min-height:48px;padding:5px}
+.v5-owned-calendar .v5-calendar-grid>button small{font-size:11px;line-height:1.25}
+.v5-owned-calendar .v5-calendar-label{font-size:11px}
+.v5-owned-calendar :is(.v5-calendar-actions button,.v5-clear-date){min-height:44px}
+.pkr-batch3-calendar-hint{display:none;font-size:12px;color:var(--muted);margin:4px 0 0}
+.v5-owned-calendar{container-type:inline-size}
+@container (max-width:325px){.pkr-batch3-calendar-hint{display:block}}
+@container (max-width:460px){.pkr-batch3-calendar-word{display:none}}
+[data-pkr-v5-owned="home"] .v5-queue .inv-panel{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:14px 0;margin:0;min-width:0}
+[data-pkr-v5-owned="home"] .v5-queue :is(.queue-row,button){min-height:44px}
+[data-pkr-v5-owned="home"] :is(.section-heading,.hero-actions,.head-actions){flex-wrap:wrap;min-width:0}
+[data-pkr-v5-owned="home"] :is(.page-head,.section-heading)>div:first-child{min-width:0;overflow-wrap:anywhere}
+[data-pkr-v5-owned="home"] .queue-row>span:nth-child(2){overflow-wrap:anywhere}
+[data-pkr-v5-owned="home"] .summary-strip strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}
+[data-pkr-v5-owned="players-workspace"] .v5-directory-search{height:auto;min-height:44px}
+[data-pkr-v5-owned="players-workspace"] .v5-directory-search input{min-height:44px!important;font-size:16px}
+[data-pkr-v5-owned="players-workspace"] .v5-directory-filters button{min-height:44px;margin:0;border-block-width:1px}
+[data-pkr-v5-owned="players-workspace"] .v5-person-row .v5-person-id{min-width:0;min-height:44px}
+[data-pkr-v5-owned="players-workspace"] .v5-person-row .v5-person-copy{overflow-wrap:anywhere}
+[data-pkr-v5-owned="players-workspace"] .v5-person-row :is(.v5-person-more,.v5-person-open){min-width:44px;min-height:44px;justify-content:center}
+[data-pkr-v5-owned="players-workspace"] .v5-person-row .v5-person-net{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;text-align:right;min-width:0}
+@media(min-width:801px){
+ [data-pkr-v5-owned="players-workspace"] .v5-owned-directory :is(.people-header,.v5-person-row){grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(50px,70px) minmax(85px,110px) 44px;gap:10px}
+}
+@media(max-width:800px){
+ [data-pkr-v5-owned="players-workspace"] .v5-owned-directory .v5-person-row{grid-template-columns:minmax(0,1fr) minmax(0,.65fr) 44px;gap:8px}
+}
+.pkr-payment-hub :is(.hub-heading,.hub-context,.hub-summary-title,.hub-filters,.hub-record-heading){min-width:0;flex-wrap:wrap}
+.pkr-payment-hub :is(.hub-heading,.hub-summary-title,.hub-record-heading)>div{min-width:0;overflow-wrap:anywhere}
+.pkr-payment-hub :is(.hub-summary-title strong,.hub-metric strong,.hub-person-row span){font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.pkr-payment-hub :is(.hub-filters,.hub-context) :is(input,select){min-width:0;max-width:100%;min-height:44px;font-size:16px}
+.pkr-payment-hub :is(.hub-filters,.hub-actions,.hub-heading,.hub-record-heading) button{min-height:44px;white-space:normal}
+.pkr-payment-hub .hub-reconciliation>.hub-panel{border:0;border-top:1px solid var(--line,var(--v5-line));border-radius:0;box-shadow:none;background:transparent;padding-inline:0}
+:is([data-pkr-v5-owned="home"],[data-pkr-v5-owned="players-workspace"],[data-pkr-v5-owned="schedule-page"],.pkr-payment-hub) :is(input,select,textarea,button,a,summary):focus-visible{outline:2px solid var(--v5-active,var(--active,#c7ff3a));outline-offset:2px}
+@media(max-width:430px){
+ :is([data-pkr-v5-owned="home"],[data-pkr-v5-owned="players-workspace"],[data-pkr-v5-owned="schedule-page"],.pkr-payment-hub) :is(.page-head,.hub-heading,.section-heading){gap:10px}
+ :is([data-pkr-v5-owned="home"],[data-pkr-v5-owned="schedule-page"]) .head-actions{max-width:100%;min-width:0}
+ [data-pkr-v5-owned="home"] .hero-actions>.btn{flex:1 1 125px;min-width:0;white-space:normal}
+ [data-pkr-v5-owned="schedule-page"] .pkr-schedule-toolbar{display:flex;flex-wrap:wrap;gap:10px}
+ [data-pkr-v5-owned="schedule-page"] .pkr-schedule-toolbar>label{flex:1 1 130px;min-width:0}
+ [data-pkr-v5-owned="schedule-page"] .pkr-schedule-toolbar>label:first-child{flex-basis:100%}
+ [data-pkr-v5-owned="schedule-page"] .pkr-schedule-toolbar button{min-height:44px}
+ .pkr-payment-hub .hub-filters>label{min-width:0;flex:1 1 130px}
+ .pkr-payment-hub .hub-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){
+ [data-pkr-v5-owned="home"] .head-actions{width:100%}
+ [data-pkr-v5-owned="home"] .head-actions>.btn{width:100%;white-space:normal}
+ [data-pkr-v5-owned="players-workspace"] .v5-owned-directory .v5-person-row{gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,.6fr) 44px}
+}
+/* Specifically owned scheduling and invitation dialogs, never gameplay. */
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) :is(dialog.v5-owned-schedule-dialog,dialog.v5-owned-invite-dialog)[open]{top:var(--pkr-visible-top,0px);bottom:auto;height:var(--pkr-visible-height,100dvh);max-height:var(--pkr-visible-height,100dvh)}
+:is(.v5-owned-schedule-dialog .v5-schedule-drawer,.v5-owned-invite-dialog .v5-invite-drawer){max-height:100%;scroll-padding-block:16px max(24px,env(safe-area-inset-bottom));overscroll-behavior:contain}
+:is(.v5-owned-schedule-dialog,.v5-owned-invite-dialog) :is(input,select,textarea){scroll-margin-block:16px;min-width:0;max-width:100%}

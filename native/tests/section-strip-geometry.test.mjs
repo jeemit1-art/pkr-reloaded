@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {revealSectionOffset} from '../src/section-strip-geometry.ts';
+test('reveal selected section without moving outer page',()=>{assert.equal(revealSectionOffset(0,240,500,300,60),124);assert.equal(revealSectionOffset(200,240,500,20,60),16);assert.equal(revealSectionOffset(100,240,500,130,80),100)});
+test('clamp after rotation and enlarged labels',()=>{assert.equal(revealSectionOffset(150,600,500,400,90),0);assert.equal(revealSectionOffset(0,100,400,150,200),146);assert.equal(revealSectionOffset(0,0,400,0,40),null);assert.equal(revealSectionOffset(0,100,400,NaN,40),null);});

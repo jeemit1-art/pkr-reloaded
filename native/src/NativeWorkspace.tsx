@@ -1,6 +1,7 @@
 import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import {isReferencePalette,referenceLayout} from './reference-presentation';
+import {revealSectionOffset} from './section-strip-geometry';
 import {MemberCard} from './MemberCard';
 import NativePlayerSettlements from './NativePlayerSettlements';
 import {activeIssuedInvitations,activeReceivedInvitations,verifiedPlayerAccess,resultSettlementNote} from './player-financial-view';
@@ -58,8 +59,27 @@ function Stat({label,value}:{label:string;value:string}){
 
 // The reference's underline tabs; no alternate chip navigation.
 export function V5SectionTabs<T extends string>({label,value,options,disabled=false,onChange}:{label:string;value:T;options:readonly {id:T;label:string}[];disabled?:boolean;onChange:(id:T)=>void}){
- const {s}=useThemeStyles(styles);
- return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={s.v5TabScroll} contentContainerStyle={s.v5Tabs}>{options.map(option=><Pressable key={option.id} accessibilityRole="tab" accessibilityState={{selected:option.id===value,disabled}} disabled={disabled} onPress={()=>onChange(option.id)} style={[s.v5Tab,option.id===value&&s.v5TabSelected]}><Text style={[s.v5TabText,option.id===value&&s.v5TabTextSelected]}>{option.label}</Text></Pressable>)}</ScrollView>;
+ const {s,palette}=useThemeStyles(styles),enabled=isReferencePalette(palette);
+ const strip=useRef<ScrollView>(null),offset=useRef(0),viewport=useRef(0),content=useRef(0),items=useRef(new Map<T,{x:number;width:number}>());
+ const [overflow,setOverflow]=useState(false);
+ const selected=useRef(value);selected.current=value;
+ function reveal(){
+  if(!enabled)return;
+  const item=items.current.get(selected.current);
+  setOverflow(content.current>viewport.current+2&&viewport.current>0);
+  if(!item)return;
+  const next=revealSectionOffset(offset.current,viewport.current,content.current,item.x,item.width);
+  if(next!==null&&Math.abs(next-offset.current)>1){offset.current=next;strip.current?.scrollTo({x:next,animated:false})}
+ }
+ useEffect(()=>{reveal()},[value,enabled]);
+ if(!enabled){return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={s.v5TabScroll} contentContainerStyle={s.v5Tabs}>{options.map(option=><Pressable key={option.id} accessibilityRole="tab" accessibilityState={{selected:option.id===value,disabled}} disabled={disabled} onPress={()=>onChange(option.id)} style={[s.v5Tab,option.id===value&&s.v5TabSelected]}><Text style={[s.v5TabText,option.id===value&&s.v5TabTextSelected]}>{option.label}</Text></Pressable>)}</ScrollView>;}
+ return <View style={{minWidth:0}}><ScrollView ref={strip} horizontal showsHorizontalScrollIndicator accessibilityLabel={label}
+  onLayout={e=>{viewport.current=e.nativeEvent.layout.width;reveal()}} onContentSizeChange={w=>{content.current=w;reveal()}}
+  onScroll={e=>{offset.current=e.nativeEvent.contentOffset.x}} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" style={s.v5TabScroll} contentContainerStyle={s.v5Tabs}>
+  {options.map(option=><Pressable key={option.id} accessibilityRole="tab" accessibilityState={{selected:option.id===value,disabled}} disabled={disabled}
+   onLayout={e=>{const {x,width}=e.nativeEvent.layout;items.current.set(option.id,{x,width});if(option.id===selected.current)reveal()}}
+   onPress={()=>onChange(option.id)} style={[s.v5Tab,{minWidth:44},option.id===value&&s.v5TabSelected]}><Text style={[s.v5TabText,option.id===value&&s.v5TabTextSelected]}>{option.label}</Text></Pressable>)}
+ </ScrollView>{overflow&&<Text style={s.v5Caption}>Swipe for more sections ↔</Text>}</View>;
 }
 const dayText=(t:number,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-AU',{...options,timeZone:'Australia/Brisbane'}).format(new Date(t*1000));
 function V5Avatar({name,url,emoji,large=false}:{name:string;url?:string|null;emoji?:string|null;large?:boolean}){
@@ -98,6 +118,8 @@ export function V5Calendar({games,onSelect,onSchedule,disabled=false}:{games:Sav
  const {s,palette}=useThemeStyles(styles),today=v5CalendarDate(Math.floor(Date.now()/1000));
  const [month,setMonth]=useState({year:today.year,month:today.month}),[selected,setSelected]=useState<number|null>(null);
  const cells=v5CalendarCells(month.year,month.month);
+ const reference=isReferencePalette(palette),{fontScale}=useWindowDimensions(),[calendarWidth,setCalendarWidth]=useState(0);
+ const minimumCalendarWidth=7*Math.max(48,Math.ceil(44*Math.min(fontScale,1.8))+4);
  const dated=useMemo(()=>games.filter(g=>['scheduled','lobby','active','settled'].includes(g.status)).map(g=>({g,date:v5CalendarDate(g.scheduled_at)})),[games]);
  const current=dated.filter(x=>x.date.year===month.year&&x.date.month===month.month);
  const visible=current.filter(x=>selected===null||x.date.day===selected).map(x=>x.g).sort((a,b)=>a.scheduled_at-b.scheduled_at);
@@ -106,7 +128,12 @@ export function V5Calendar({games,onSelect,onSchedule,disabled=false}:{games:Sav
  return <View style={s.v5Section} testID="v5-native-calendar">
   <View style={s.v5CalendarHead}><V5Heading title={monthTitle} caption="Recorded games and upcoming sessions"/>{onSchedule&&<Action label={selected===null?'Schedule game':'Schedule selected day'} disabled={disabled} onPress={()=>onSchedule(selected===null?undefined:[month.year,String(month.month+1).padStart(2,'0'),String(selected).padStart(2,'0')].join('-'))}/>}</View>
   <View style={s.wrap}><Action label="Previous month" secondary onPress={()=>move(-1)} disabled={disabled}/><Action label="Today" secondary onPress={()=>{setMonth({year:today.year,month:today.month});setSelected(null)}} disabled={disabled}/><Action label="Next month" secondary onPress={()=>move(1)} disabled={disabled}/></View>
-  <View style={s.v5CalendarGrid}>{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><View key={d} style={s.v5CalendarCell}><Text style={s.v5CalendarLabel}>{d}</Text></View>)}{cells.map((day,i)=>{const records=day===null?[]:current.filter(x=>x.date.day===day);return <View key={'d'+i} style={s.v5CalendarCell}>{day!==null&&<Pressable accessibilityRole="button" accessibilityState={{selected:selected===day,disabled}} accessibilityLabel={day+' '+monthTitle+', '+records.length+' games'} disabled={disabled} onPress={()=>setSelected(v=>v===day?null:day)} style={[s.v5CalendarDay,selected===day&&s.v5CalendarSelected]}><Text style={[s.v5CalendarNumber,selected===day&&{color:palette.accentOnSurface}]}>{day}</Text>{!!records.length&&<View style={s.v5CalendarMarker}><Text style={s.v5CalendarCount}>{records.length}</Text></View>}</Pressable>}</View>})}</View>
+  {reference?<View onLayout={e=>setCalendarWidth(e.nativeEvent.layout.width)} style={{minWidth:0}}>
+   <ScrollView horizontal scrollEnabled={calendarWidth<minimumCalendarWidth} showsHorizontalScrollIndicator={calendarWidth<minimumCalendarWidth} keyboardShouldPersistTaps="handled">
+    <View style={[s.v5CalendarGrid,{width:Math.max(calendarWidth,minimumCalendarWidth)}]}>{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><View key={d} style={s.v5CalendarCell}><Text style={s.v5CalendarLabel}>{d}</Text></View>)}{cells.map((day,i)=>{const records=day===null?[]:current.filter(x=>x.date.day===day);return <View key={'d'+i} style={s.v5CalendarCell}>{day!==null&&<Pressable accessibilityRole="button" accessibilityState={{selected:selected===day,disabled}} accessibilityLabel={day+' '+monthTitle+', '+records.length+' games'} disabled={disabled} onPress={()=>setSelected(v=>v===day?null:day)} style={[s.v5CalendarDay,selected===day&&s.v5CalendarSelected]}><Text style={[s.v5CalendarNumber,selected===day&&{color:palette.accentOnSurface}]}>{day}</Text>{!!records.length&&<View style={s.v5CalendarMarker}><Text style={s.v5CalendarCount}>{records.length}</Text></View>}</Pressable>}</View>})}</View>
+   </ScrollView>
+   {calendarWidth>0&&calendarWidth<minimumCalendarWidth&&<Text style={s.v5Caption}>Swipe the calendar to see every day ↔</Text>}
+  </View>:<View style={s.v5CalendarGrid}>{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><View key={d} style={s.v5CalendarCell}><Text style={s.v5CalendarLabel}>{d}</Text></View>)}{cells.map((day,i)=>{const records=day===null?[]:current.filter(x=>x.date.day===day);return <View key={'d'+i} style={s.v5CalendarCell}>{day!==null&&<Pressable accessibilityRole="button" accessibilityState={{selected:selected===day,disabled}} accessibilityLabel={day+' '+monthTitle+', '+records.length+' games'} disabled={disabled} onPress={()=>setSelected(v=>v===day?null:day)} style={[s.v5CalendarDay,selected===day&&s.v5CalendarSelected]}><Text style={[s.v5CalendarNumber,selected===day&&{color:palette.accentOnSurface}]}>{day}</Text>{!!records.length&&<View style={s.v5CalendarMarker}><Text style={s.v5CalendarCount}>{records.length}</Text></View>}</Pressable>}</View>})}</View>}
   {selected!==null&&<Action label="Clear selected day" secondary onPress={()=>setSelected(null)}/>}
   <V5SavedGameList title={selected===null?'This month':String(selected)+' '+monthTitle} games={visible} empty="No recorded games for this selection." disabled={disabled} onSelect={onSelect}/>
  </View>;
@@ -774,5 +801,5 @@ const originalStyles=(palette:Palette)=>StyleSheet.create({
 // when the enclosing scope explicitly selects the reference palette.
 const styles=(p:Palette)=>{
  const base=originalStyles(p);if(!isReferencePalette(p))return base;
- return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:13,padding:17},heading:{...base.heading,fontSize:18},action:{...base.action,borderRadius:9},actionText:{...base.actionText,fontSize:13},secondary:{...base.secondary,backgroundColor:p.raised},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:69},v5Tabs:{...base.v5Tabs,gap:4},v5Tab:{...base.v5Tab,paddingHorizontal:9},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
+ return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:13,padding:17},heading:{...base.heading,fontSize:18},action:{...base.action,borderRadius:9,minHeight:44},profileMetricValue:{...base.profileMetricValue,flexShrink:1},actionText:{...base.actionText,fontSize:13},secondary:{...base.secondary,backgroundColor:p.raised},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:69},v5Tabs:{...base.v5Tabs,gap:4},v5Tab:{...base.v5Tab,paddingHorizontal:9},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
 };
