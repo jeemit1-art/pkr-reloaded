@@ -28,6 +28,8 @@ import {rsvpCutoff} from './src/batch4-schedule';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
 import {NativeNotificationDiagnostics} from './src/NotificationDeliveryPanels';
+import {NativeNotificationRooms} from './src/NativeNotificationRooms';
+import {restorePreferredRegistration} from './src/batch5-notification-rooms';
 import {permissionLabel,registrationLabel,evidenceLabel,setupHelp,type Permission,type DeliveryEvidence} from './src/device-delivery';
 import {readNativeEvidence,recordNativeEvidence,confirmNativeEvidence} from './src/native-delivery';
 import {resolveNotification,nativeNotificationDestination,deferNativeAlert,unavailableAlert,type AlertInput} from './src/notification-link';
@@ -218,6 +220,7 @@ function Workspace(){
  const scopeRef=useRef(scope),accountRef=useRef(account),draftRef=useRef(draft);
  scopeRef.current=scope;accountRef.current=account;draftRef.current=draft;
  const accountRequest=useRef(0),roomRequest=useRef(0),signingOut=useRef(false),actionLock=useRef(false);
+ const restoreAlertFlight=useRef<Promise<void>|null>(null);
  const [pendingAlert,setPendingAlert]=useState<{input:AlertInput;owner:string}|null>(null);
  const [alertGame,setAlertGame]=useState<{id:string;scope:string}|null>(null);
  const notificationSeen=useRef(new Set<string>());
@@ -362,22 +365,30 @@ function Workspace(){
   };void check();return()=>{active=false};
  },[scope,room?.id,me?.id,pushToken,refreshKey,alertCheck]);
  useEffect(()=>{
-  if(!scope||!me||!room||!PROJECT_ID)return;
-  let active=true;
+  if(!scope||!me||!room||!PROJECT_ID||nativeEnvironment!=='production')return;
+  let active=true;const owner=me.id,roomId=room.id,key=scope,role=room.role,preference=()=>SecureStore.getItemAsync(nativeOptInKey(roomId,owner));
+  const valid=()=>active&&scopeRef.current===key&&!signingOut.current&&!actionLock.current&&accountRef.current?.person.id===owner;
   async function restore(){
-   const preferred=await SecureStore.getItemAsync(nativeOptInKey(room!.id,me!.id));
-   if(preferred!=='on'||!active||scopeRef.current!==scope||signingOut.current)return;
-   const permission=await Notifications.getPermissionsAsync();
-   if(!permission.granted||!active)return;
-   if((await nativePushAvailability()).features?.native_push!==true||!active)return;
+   if(!valid()||await preference()!=='on'||!valid())return;
+   if(!(await Notifications.getPermissionsAsync()).granted||!valid())return;
+   if((await nativePushAvailability()).features?.native_push!==true||!valid())return;
    const token=(await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;
-   if(!active||scopeRef.current!==scope||signingOut.current||!token)return;
-   await registerNative(room!.id,token,Platform.OS==='ios'?'ios':'android');
-   if(active&&scopeRef.current===scope){await SecureStore.setItemAsync(nativeDeviceKey,token);setPushToken(token);}
+   if(!token||!valid())return;
+   const authorise=async()=>{const [person,clubs,permission]=await Promise.all([getMe(),getRooms(),Notifications.getPermissionsAsync()]);if(!valid()||!permission.granted||person.id!==owner||clubs.filter(r=>r.id===roomId&&r.role===role&&r.status!=='ended').length!==1)throw Error('Original club or permission changed.')};
+   const result=await restorePreferredRegistration({active:valid,preference,authorise,status:()=>nativePushStatus(roomId,token),register:()=>registerNative(roomId,token,Platform.OS==='ios'?'ios':'android')});
+   if(result!=='skipped'&&valid()){
+    await SecureStore.setItemAsync(nativeDeviceKey,token);
+    if(await SecureStore.getItemAsync(nativeDeviceKey)!==token)throw Error('Device registration could not be retained.');
+    if(valid()){setPushToken(token);setAlertCheck(v=>v+1)}
+   }
   }
-  void restore().catch(()=>{});
+  // Explicit alert actions and sign-out wait for a previously started restore.
+  const previous=restoreAlertFlight.current;
+  const flight=(async()=>{if(previous)await previous;await restore()})().catch(()=>{});
+  restoreAlertFlight.current=flight;
+  void flight.finally(()=>{if(restoreAlertFlight.current===flight)restoreAlertFlight.current=null});
   return()=>{active=false};
- },[scope,me?.id,room?.id]);
+ },[scope,me?.id,room?.id,room?.role]);
 
  async function action(work:()=>Promise<void>){
   if(actionLock.current||signingOut.current)return;
@@ -442,6 +453,8 @@ function Workspace(){
  async function enableAlerts(){
   if(!room||!me)return;const key=scope;
   await action(async()=>{
+   if(restoreAlertFlight.current)await restoreAlertFlight.current;requireScope(key);
+   if(nativeEnvironment!=='production')throw Error('Real native push registration is not enabled for this build.');
    if(!PROJECT_ID)throw Error('Native alerts require a configured EAS project and signed device build.');
    if((await nativePushAvailability()).features?.native_push!==true)throw Error('Native push delivery is not configured for this environment. Your saved inbox remains available.');
    requireScope(key);
@@ -454,15 +467,24 @@ function Workspace(){
    requireScope(key);if(!token)throw Error('Native device registration did not return a token.');
    const r=await registerNative(room.id,token,Platform.OS==='ios'?'ios':'android');
    if(!r.registered)throw Error('The server did not confirm native notification registration.');
-   await SecureStore.setItemAsync(nativeOptInKey(room.id,me.id),'on');await SecureStore.setItemAsync(nativeDeviceKey,token);
-   requireScope(key);if(!(await nativePushStatus(room.id,token)).registered)throw Error('Native registration could not be verified.');requireScope(key);setPushToken(token);setAlertCheck(v=>v+1);await loadRoom(key,true);setMessage('Native notifications registered. Run a delivery test on this device.');
+   requireScope(key);if((await nativePushStatus(room.id,token)).registered!==true)throw Error('Native registration could not be verified.');
+   requireScope(key);const optKey=nativeOptInKey(room.id,me.id);
+   await SecureStore.setItemAsync(nativeDeviceKey,token);await SecureStore.setItemAsync(optKey,'on');
+   if(await SecureStore.getItemAsync(nativeDeviceKey)!==token||await SecureStore.getItemAsync(optKey)!=='on')throw Error('Registration was not confirmed in device storage.');
+   requireScope(key);setPushToken(token);setAlertCheck(v=>v+1);await loadRoom(key,true);setMessage('Native notifications registered. Run a delivery test on this device.');
   });
  }
  async function disableAlerts(){
   if(!room||!me)return;const key=scope;
-  await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);
-   if(token){const r=await unregisterNative(room.id,token);if(!r.ok)throw Error('Opt-out could not be confirmed.')}
-   await SecureStore.setItemAsync(nativeOptInKey(room.id,me.id),'off');requireScope(key);setAlertCheck(v=>v+1);await loadRoom(key,true);setMessage('Notifications disabled for this room.');
+  await action(async()=>{
+   if(restoreAlertFlight.current)await restoreAlertFlight.current;requireScope(key);
+   const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey),optKey=nativeOptInKey(room.id,me.id);requireScope(key);
+   await SecureStore.setItemAsync(optKey,'off');if(await SecureStore.getItemAsync(optKey)!=='off')throw Error('Local opt-out was not confirmed.');
+   try{requireScope(key);if(!token)throw Error('Previous device registration could not be verified. Recheck phone settings.');
+    const r=await unregisterNative(room.id,token);requireScope(key);
+    if(!r.ok||(await nativePushStatus(room.id,token)).registered!==false)throw Error('Server opt-out could not be verified. Local automatic restore is disabled.');
+    requireScope(key);await loadRoom(key,true);setMessage('Notifications disabled for this room and verified.');
+   }finally{setAlertCheck(v=>v+1)}
   });
  }
  async function testAlert(){
@@ -484,6 +506,7 @@ function Workspace(){
   signingOut.current=true;accountRequest.current++;roomRequest.current++;setMembership(null);setMembershipVerified(false);setMembershipChecking(false);setBusy(true);
   let warning=false;
   try{
+   if(restoreAlertFlight.current)await restoreAlertFlight.current;
    const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);
    if(token&&me)for(const r of rooms){
     try{const opted=await SecureStore.getItemAsync(nativeOptInKey(r.id,me.id));if(opted==='on'){await unregisterNative(r.id,token);await SecureStore.deleteItemAsync(nativeOptInKey(r.id,me.id));}}catch{warning=true;}
@@ -675,6 +698,7 @@ function Workspace(){
       <AccountHeading title="Notifications" caption="Control your own alerts without mixing them with host reporting."/>
       <Panel title="Notification inbox"><AccountRow title="Club alerts" caption="Your saved game, result and payment updates."><Action label="Open inbox" secondary onPress={()=>openAccount('inbox')}/></AccountRow></Panel>
       {room?<><Panel title="Device & club alerts"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={clubLabel(r,rooms)} selected={selected===r.id} disabled={busy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Push notifications" caption="Registration and device permission are separate."><AccountText>{alertTitle[alertState]}</AccountText></AccountRow>{alertState==='enabled'?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:alertState==='off'?<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>:alertState==='blocked'?<Action label="Open phone settings" disabled={busy} onPress={()=>void Linking.openSettings().catch(()=>setMessage('Open your phone settings to allow PKR notifications.'))}/>:<AccountText>{alertState==='unavailable'?'Native push delivery is not configured. Your saved inbox is separate.':'Current registration could not be verified.'}</AccountText>}<Action label="Check notification status" secondary disabled={busy} onPress={()=>setAlertCheck(v=>v+1)}/><AccountRow title="Device permission"><AccountText>{permissionLabel(alertPermission)}</AccountText></AccountRow><AccountRow title="Club registration"><AccountText>{registrationLabel(alertRegistered)}</AccountText></AccountRow><AccountRow title="Last delivery test"><AccountText>{evidenceLabel(alertEvidence)}</AccountText></AccountRow>{alertEvidence?.outcome==='accepted'&&!alertEvidence.receivedAt&&<Action label="I received the test" secondary disabled={busy||alertRegistered!==true} onPress={()=>void confirmAlertReceipt()}/>}<AccountText>{setupHelp(Platform.OS==='ios'?'ios':'android',true,alertPermission,true)}</AccountText><AccountText>Push service acceptance is not confirmation of device delivery. Phone settings control background alerts.</AccountText><Action label="Phone setup guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install?group='+encodeURIComponent(room.id)).catch(()=>setMessage('Could not open setup guide.'))}/></Panel>
+       <NativeNotificationRooms key={'club-alerts:'+scope+':'+refreshKey+':'+alertCheck} memberId={me.id} projectId={PROJECT_ID} disabled={busy}/>
        <NotificationWorkspace key={'preferences:'+scope} mode="preferences" canManage={canManage} roomId={room.id} refreshKey={refreshKey} onOpen={()=>{}}/>
        {room.role==='host'&&<NativeNotificationDiagnostics key={'notification-diagnostics:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey}/>}
       </>:<Panel title="Device & club alerts"><AccountText>Join an approved club to see its notification preferences.</AccountText></Panel>}
