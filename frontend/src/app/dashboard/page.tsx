@@ -18,7 +18,6 @@ import PkrMobileNav from '@/components/PkrMobileNav';
 import CasinoArtwork from '@/components/CasinoArtwork';
 import RoomOutstandingCard from '@/components/RoomOutstandingCard';
 import RoomDashboardDual from '@/components/RoomDashboardDual';
-import HomeNotificationStatus from '@/components/HomeNotificationStatus';
 import PlayerRoomDashboard from '@/components/PlayerRoomDashboard';
 import './command-centre.css';
 import {playPkrSound} from '@/lib/sounds';
@@ -576,11 +575,10 @@ function DashboardInner() {
           </section>
         )}
         {!focused&&featuredRoom&&user&&!previewPlayer&&loadedFeaturedRoom.current===featuredRoom.id&&!featuredRefreshing&&!featuredRefreshError&&featuredGames.length===0&&<HostLaunchGuide room={featuredRoom} user={user} onInvite={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=invite')} onSchedule={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?newGame=1')} onPlans={()=>window.dispatchEvent(new CustomEvent('pkr:upgrade_required',{detail:{error:'Review your host subscription before scheduling.'}}))}/>}
-        {featuredRoom&&user&&<HomeNotificationStatus key={featuredScope} roomId={featuredRoom.id} memberId={user.id}/>}
         {featuredRoom&&(featuredRoom.role==='member'||previewPlayer
-          ?<PlayerRoomDashboard key={featuredScope+':player'} focused={focused} room={featuredRoom} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)}
+          ?<PlayerRoomDashboard key={featuredScope+':player'} showDeviceStatus focused={focused} room={featuredRoom} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)}
             leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]} memberId={user?.id} memberName={user?.name}/>
-          :<RoomDashboardDual key={featuredScope+':host'}
+          :<RoomDashboardDual key={featuredScope+':host'} showDeviceStatus
           room={featuredRoom} rooms={activeRooms} games={featuredGames.filter(g=>g.event_id===featuredRoom.id)} homeMode={homeMode} onHomeModeChange={changeHomeMode}
           pendingApprovals={pendingByRoom[featuredRoom.id]??null} onApprovals={()=>router.push('/events/'+encodeURIComponent(featuredRoom.id)+'?tab=members&view=requests')}
           history={featuredHistory.filter(g=>g.event_id===featuredRoom.id)} members={loadedFeaturedRoom.current===featuredRoom.id?featuredMembers:[]} leaders={loadedFeaturedRoom.current===featuredRoom.id?featuredLeaders:[]}
@@ -643,7 +641,7 @@ function DashboardInner() {
 
         {/* QR Scanner Modal */}
         {showScanner && (
-          <AppDialog style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.92)',zIndex:1000,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:24}} aria-label="Scan invite" onDismiss={()=>{setShowScanner(false);setScanning(false);}}>
+          <AppDialog viewportSafe style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.92)',zIndex:1000,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:24}} aria-label="Scan invite" onDismiss={()=>{setShowScanner(false);setScanning(false);}}>
             <div style={{width:'100%',maxWidth:360,background:'var(--pkr-personal-surface)',borderRadius:12,border:'1px solid var(--pkr-personal-control)',overflow:'hidden'}}>
               <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'16px 20px',borderBottom:'1px solid var(--pkr-personal-line)'}}>
                 <div style={{fontFamily:"'Playfair Display',serif",fontSize:16,color:'var(--gold)',fontWeight:600}}>Scan Invite QR</div>
@@ -747,7 +745,7 @@ function DashboardInner() {
 
         {/* End event confirm modal */}
         {confirmEndEventId && (
-          <AppDialog className="modal-overlay" onClick={()=>setConfirmEndEventId(null)}>
+          <AppDialog viewportSafe aria-label="Confirm end of club" className="modal-overlay" onClick={()=>setConfirmEndEventId(null)}>
             <div className="modal animate-up" onClick={e=>e.stopPropagation()} style={{maxWidth:360}}>
               <div style={{padding:'24px 24px 16px',borderBottom:'1px solid var(--border-sub)'}}>
                 <div style={{fontSize:16,color:'var(--white)',fontFamily:"'Playfair Display',serif",fontWeight:600,marginBottom:8}}>End Event?</div>
@@ -777,7 +775,7 @@ function DashboardInner() {
       ]} />
 
       {/* Global upgrade modal — catches all 402s from this page */}
-      <UpgradeModal />
+      <UpgradeModal viewportSafe />
     </div>
   );
 }

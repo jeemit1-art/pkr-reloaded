@@ -1,6 +1,7 @@
 'use strict';
 // Capture the real compiled PKR app. All accounts, games and payments are fictional.
 const assert=require('node:assert/strict');
+const {reviewAndSaveLayout}=require('../tests/shared-layout-browser-journey.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
@@ -169,13 +170,8 @@ const fullDashboard=mode=>async page=>{
  await settle(page);
  await page.goto(BASE+'/account#settings-club',{waitUntil:'domcontentloaded'});
  const setting=page.getByTestId('pkr-room-appearance');
- const appearance=setting.getByRole('group',{name:'Poker room appearance choices'});
- await appearance.locator('button[aria-pressed="true"]').waitFor();
- const choice=appearance.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')});
- if(await choice.getAttribute('aria-pressed')!=='true'){
-  await choice.click();await setting.getByRole('status').filter({hasText:(mode==='live'?'Live Poker':'Command Centre')+' saved for this club'}).waitFor();
- }
- assert.equal(await choice.getAttribute('aria-pressed'),'true');
+ await reviewAndSaveLayout(setting,mode);
+ assert.equal(await setting.getAttribute('data-layout'),mode);
  await settle(page);
  await page.goto(BASE+'/dashboard?room='+room.id+'&home=full',{waitUntil:'domcontentloaded'});
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});

@@ -362,9 +362,10 @@ export function invitationRequest<T>(path:string,method:'GET'|'POST'='GET',body?
   if(!path.startsWith('/invitations/v1/'))return Promise.reject(Error('Invalid invitation API path'));
   return raw<T>(path,{method,body,...(publicRead?{token:'',retry:false}:{})});
 }
+export type NativeRsvpReceipt={ok:boolean;id?:string;edit_token?:string;account_bound?:boolean;status?:string;arrival_option?:string;seat_number?:number|null};
 export const saveRsvp=(gameId:string,body:{
   display_name:string;arrival_option:string;seat_number:number|null;edit_token?:string
-})=>raw<{ok:boolean;edit_token?:string;account_bound?:boolean}>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
+})=>raw<NativeRsvpReceipt>('/games/'+encodeURIComponent(gameId)+'/rsvp-board',{
   method:'POST',body
 });
 export async function getApprovalQueue(roomId:string,viewerId?:string):Promise<ApprovalQueue>{

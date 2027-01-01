@@ -72,7 +72,14 @@ test('native club management binds the existing host-only payment-status API wit
 test('shared club layout changes normal native Home and uses confirmed server settings',()=>{
  const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8'),home=fs.readFileSync(new URL('../src/V5Home.tsx',import.meta.url),'utf8');
  assert(app.includes("screen==='home'||showAccount&&accountView==='club'"));
- assert(app.includes('const saved=await getDashboardLayout(room.id)')&&app.includes('saved.layout!==v'));
+ const save=app.slice(app.indexOf(' async function changeClubLayout(){'),app.indexOf('\n const isHost='));
+ const contract=fs.readFileSync(new URL('../src/shared-layout-choice.ts',import.meta.url),'utf8');
+ assert(save.includes('await getDashboardLayout(roomId)')&&save.includes('return putDashboardLayout(roomId,next)'));
+ assert(save.includes('saveVerifiedSharedLayout(read,')&&save.includes('roomId,proposal.base,proposal.next,active'));
+ assert(save.includes('await check();if(active())')&&save.includes('setClubLayout({scope:key,layout:saved})'));
+ assert(contract.includes('verifiedSharedLayout(await read(),roomId)')&&contract.includes('if(result!==next)')&&contract.includes('const result=verifiedSharedLayout(after,roomId)'));
+ assert(app.includes('label="Save shared layout"')&&app.includes('label="Cancel preview"')&&app.includes('<NativeSharedLayoutPreview'));
+ assert(app.includes('getOfflineScope()!==device'));
  assert(app.includes('label="View dashboard"')&&app.includes("room.role!=='host'"));
  assert(home.includes("command=p.clubLayout!=='live'")&&!home.includes("command=full&&"));
  assert(home.indexOf('testID="shared-layout-game"')<home.indexOf('{command&&summary}'));

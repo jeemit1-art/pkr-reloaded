@@ -5,6 +5,7 @@ import {createPortal} from 'react-dom';
 import {usePathname,useRouter} from 'next/navigation';
 import {loadRecordDetail,type RecordDetail,type RecordRequest} from '@/lib/record-details';
 import {lockPageScroll} from '@/lib/overlay-scroll';
+import {installDialogFocusVisibility} from '@/lib/dialog-focus-visibility';
 import SwipeDismissHandle from './SwipeDismissHandle';
 import {useSwipeDismiss} from './useSwipeDismiss';
 
@@ -50,7 +51,8 @@ function RecordSheet({request,canGoBack,onClose,onBack,onNext}:{request:RecordRe
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const unlock=lockPageScroll();
     element.showModal();heading.current?.focus({preventScroll:true});
-    return()=>{element.close();unlock();if(previous?.isConnected)previous.focus({preventScroll:true});};
+    const dispose=element.classList.contains('pkr-batch3-record-drawer')?installDialogFocusVisibility(element):()=>{};
+    return()=>{dispose();element.close();unlock();if(previous?.isConnected)previous.focus({preventScroll:true});};
   },[]);
   useEffect(()=>{
     const controller=new AbortController();
@@ -71,7 +73,7 @@ function RecordSheet({request,canGoBack,onClose,onBack,onNext}:{request:RecordRe
   const currentPage=Math.min(page,pageCount-1);
   if(typeof document==='undefined')return null;
   const gameplay=!!document.querySelector('#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"]');
-  return createPortal(<dialog ref={dialog} className={gameplay?"pkr-record-dialog":"pkr-record-dialog v5-owned-record-drawer"} data-pkr-v5-owned={gameplay?undefined:"record-drawer"} aria-labelledby="pkr-record-title"
+  return createPortal(<dialog ref={dialog} className={gameplay?"pkr-record-dialog":"pkr-record-dialog v5-owned-record-drawer pkr-batch3-record-drawer"} data-pkr-v5-owned={gameplay?undefined:"record-drawer"} data-pkr-batch3-dialog={gameplay?undefined:"true"} aria-labelledby="pkr-record-title"
     onCancel={event=>{event.preventDefault();onClose();}}
     onClick={event=>{
       if(event.target!==event.currentTarget)return;

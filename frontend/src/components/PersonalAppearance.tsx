@@ -5,15 +5,15 @@ import {APPEARANCE_KEY,VISUAL_STYLE_KEY,DEFAULT_VISUAL_STYLE,isAppearance,isVisu
 
 type AppearanceContext={
  preference:AppearancePreference;choose:(value:AppearancePreference)=>void;
- visualStyle:VisualStyle;chooseStyle:(value:VisualStyle)=>void;ready:boolean;
+ visualStyle:VisualStyle;chooseStyle:(value:VisualStyle)=>void;ready:boolean;storageError:boolean;
 };
-const Context=createContext<AppearanceContext>({preference:'dark',choose:()=>{},visualStyle:DEFAULT_VISUAL_STYLE,chooseStyle:()=>{},ready:false});
+const Context=createContext<AppearanceContext>({preference:'dark',choose:()=>{},visualStyle:DEFAULT_VISUAL_STYLE,chooseStyle:()=>{},ready:false,storageError:false});
 
 export function PersonalAppearanceProvider({children}:{children:ReactNode}){
  const pathname=usePathname()||'';
  const [preference,setPreference]=useState<AppearancePreference>('dark');
  const [visualStyle,setVisualStyle]=useState<VisualStyle>(DEFAULT_VISUAL_STYLE);
- const [ready,setReady]=useState(false);
+ const [ready,setReady]=useState(false),[storageError,setStorageError]=useState(false);
  const current=useRef<AppearancePreference>('dark');
  const currentStyle=useRef<VisualStyle>(DEFAULT_VISUAL_STYLE);
  const apply=useRef<()=>void>(()=>{});
@@ -63,27 +63,27 @@ export function PersonalAppearanceProvider({children}:{children:ReactNode}){
   return()=>{media.removeEventListener('change',sync);window.removeEventListener('storage',storage);apply.current=()=>{};};
  },[pathname]);
  const choose=(value:AppearancePreference)=>{
-  current.current=value;try{localStorage.setItem(APPEARANCE_KEY,value)}catch{}
+  current.current=value;setStorageError(false);try{localStorage.setItem(APPEARANCE_KEY,value);if(localStorage.getItem(APPEARANCE_KEY)!==value)throw Error('Device preference not confirmed')}catch{setStorageError(true)}
   setPreference(value);apply.current();
  };
  const chooseStyle=(value:VisualStyle)=>{
   currentStyle.current=value;try{localStorage.setItem(VISUAL_STYLE_KEY,value)}catch{}
   setVisualStyle(value);apply.current();
  };
- return <Context.Provider value={{preference,choose,visualStyle,chooseStyle,ready}}>{children}</Context.Provider>;
+ return <Context.Provider value={{preference,choose,visualStyle,chooseStyle,ready,storageError}}>{children}</Context.Provider>;
 }
 
 const modes:AppearancePreference[]=['light','dark','system'];
 export function usePersonalAppearance(){return useContext(Context);}
 export function PersonalAppearanceSettings(){
- const {preference,choose,ready}=usePersonalAppearance();
+ const {preference,choose,ready,storageError}=usePersonalAppearance();
  return <section className="pkr-primary-panel pkr-personal-appearance pkr-no-appearance" data-testid="personal-appearance">
-  <div className="pkr-appearance-copy"><h2>Appearance</h2><p>PKR Power Play is the shared product identity. Choose the colour mode for this device.</p></div>
+  <div className="pkr-appearance-copy"><h2>Appearance</h2><p>PKR Power Play is the shared product identity. Choose the colour mode for this device only. It does not change the club’s layout.</p></div>
   <div className="pkr-no-mode-choices" role="group" aria-label="PKR colour mode">
    {modes.map(mode=><button type="button" key={mode} disabled={!ready} aria-pressed={preference===mode}
     onClick={()=>choose(mode)} className={preference===mode?'is-active':''}>
     <strong>{mode==='dark'?'Dark':mode==='light'?'Light':'Follow device'}</strong>
    </button>)}
-  </div>
+  </div>{storageError&&<p role="status">Colour mode changed for this session; saving on this device could not be confirmed.</p>}
  </section>;
 }

@@ -46,7 +46,7 @@ function GameRow({game,roomName,settled,onOpen}:{game:Game;roomName:string;settl
 export default function V5HomeSurface(p:V5HomeProps){
  const player=p.role==='Player',command=p.sharedLayout!=='live';
  const now=useHomeClock();
- const personalSummary=!!p.personalPayments?.length&&<section className="section" aria-label="My payment summary" data-testid="home-payment-summary"><header className="section-heading"><div><h2>My payment summary</h2><p>Personal recorded transfers · selected club</p></div></header><div className="summary-strip v5-summary-strip">{p.personalPayments.map(m=><MetricButton key={m.label} metric={m}/>)}</div></section>;
+ const personalSummary=!!p.personalPayments?.length&&<section className="section" aria-label="My payment summary" data-testid="home-payment-summary"><header className="section-heading"><div><h2>My payment summary</h2><p>Personal recorded transfers · selected club</p></div></header><div className="summary-strip pkr-personal-payment-strip">{p.personalPayments.map(m=><MetricButton key={m.label} metric={m}/>)}</div></section>;
  const summary=<section className="summary-strip v5-summary-strip" aria-label="Club overview" data-testid="shared-layout-summary">{p.metrics.map(m=><MetricButton key={m.label} metric={m}/>)}</section>;
  const queue=p.sharedLayout==='live'?[...p.queue].sort((a,b)=>Number(b.icon==='calendar')-Number(a.icon==='calendar')):p.queue;
  return <section data-pkr-v5-owned="home" className="v5-owned-home v5-reference v5-home" data-testid={player?'private-club-player-home':'private-club-host-home'} data-workspace={player?'player-home':'host-home'} data-shared-layout={p.sharedLayout||'unavailable'} aria-label={player?'PKR player home':'PKR game night host home'}>

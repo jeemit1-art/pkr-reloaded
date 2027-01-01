@@ -10,12 +10,12 @@ const ThemeContext=createContext<ContextValue>({palette:palettes.dark,mode:'dark
 export function ThemeProvider({children}:React.PropsWithChildren){
  const [referenceFontsReady,fontError]=useReferenceFonts();
  const [preference,setPreference]=useState<Appearance>('dark'),[ready,setReady]=useState(false),[storageError,setStorageError]=useState(false);
- const changed=useRef(false),writes=useRef<Promise<unknown>>(Promise.resolve());
+ const changed=useRef(false),writes=useRef<Promise<unknown>>(Promise.resolve()),revision=useRef(0);
  const device=useColorScheme(),mode=resolveAppearance(preference,device);
  useEffect(()=>{let active=true;SecureStore.getItemAsync(KEY).then(v=>{if(active&&!changed.current&&validAppearance(v))setPreference(v)}).catch(()=>{if(active)setStorageError(true)}).finally(()=>{if(active)setReady(true)});return()=>{active=false}},[]);
  function choose(v:Appearance){
-  changed.current=true;setPreference(v);setStorageError(false);
-  writes.current=writes.current.catch(()=>{}).then(()=>SecureStore.setItemAsync(KEY,v)).catch(()=>setStorageError(true));
+  changed.current=true;const current=++revision.current;setPreference(v);setStorageError(false);
+  writes.current=writes.current.catch(()=>{}).then(async()=>{await SecureStore.setItemAsync(KEY,v);if(await SecureStore.getItemAsync(KEY)!==v)throw Error('Device preference not confirmed')}).catch(()=>{if(current===revision.current)setStorageError(true)});
  }
  return <ThemeContext.Provider value={{palette:palettes[mode],mode,preference,choose,ready,storageError,referenceFontsReady:referenceFontsReady&&!fontError}}>{children}</ThemeContext.Provider>;
 }

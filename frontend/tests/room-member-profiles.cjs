@@ -80,7 +80,24 @@ async function runEngine(engine,browserType,width,height){
   await dialog.getByRole('textbox',{name:/Screen name/i}).fill('Ace of Spades');
   await dialog.getByRole('button',{name:'Choose 🃏 avatar'}).click();
   await dialog.getByRole('textbox',{name:/Mobile number/i}).fill('+61 412 999 123');
-  await dialog.getByRole('textbox',{name:/Host notes/i}).fill('Private updated note');
+  const notes=dialog.getByRole('textbox',{name:/Host notes/i});
+  await notes.fill('Private updated note');
+  // Shrink the actual browser viewport to a keyboard-like height, then
+  // verify that the focused real form control remains reachable. This is a
+  // synthetic viewport check, not a claim of a physical keyboard test.
+  const originalViewport=page.viewportSize();
+  assert(originalViewport);
+  assert.equal(await page.locator('dialog[open][data-pkr-batch3-dialog="true"]').count(),1);
+  await page.setViewportSize({width:originalViewport.width,height:340});
+  await notes.focus();
+  await page.waitForFunction(()=>{
+    const el=document.activeElement;
+    if(!(el instanceof HTMLElement)||!el.matches('textarea'))return false;
+    const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=Math.max(2,r.top+Math.min(20,r.height/2));
+    return r.top>=-1&&y<innerHeight&&el.contains(document.elementFromPoint(x,y));
+  });
+  await page.screenshot({path:path.join(out,engine+'-'+width+'-keyboard-like-editor.png')});
+  await page.setViewportSize(originalViewport);
   const view=await page.evaluate(()=>{
     const root=document.querySelector('.pkr-player-profile-sheet');
     const form=document.querySelector('.pkr-player-profile-editor');

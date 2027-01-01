@@ -1,4 +1,8 @@
 'use client';
+import SectionStrip from '@/components/SectionStrip';
+import {gameScopedPaymentRows} from '@/lib/payment-game-scope';
+import {rememberPaymentReturn,consumePaymentReturn} from '@/lib/payment-return';
+import {restoreDirectoryPosition} from '@/lib/directory-return';
 
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useRouter,useSearchParams} from 'next/navigation';
@@ -10,6 +14,7 @@ import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/
 import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import {validCorrectionReason} from '@/lib/payment-history-contract';
 import {paymentAgeLabel} from '@/lib/payment-age';
+import {paymentSelection,paymentSelectionToken,savedPaymentTone} from '@/lib/payment-selection-view';
 import {paymentReview} from '@/lib/payment-review';
 import {paymentFilterOptions} from '@/lib/payment-filters';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
@@ -20,7 +25,7 @@ import {canTakePaymentAction,paymentWorkspaceView,workspacePaymentRows,paymentPa
 
 type ManagerStatus='paid'|'owed'|'not_received';
 type Action=PaymentAction|'record_owed'|'record_not_received';
-type Pending={kind:'single';row:RoomTransferRecord;action:Action}|{kind:'bulk';rows:RoomTransferRecord[];status:'paid'|'owed'};
+type Pending={kind:'single';row:RoomTransferRecord;action:Action}|{kind:'bulk';rows:RoomTransferRecord[];status:'paid'|'owed';excluded:number};
 type LedgerState={roomId:string;memberId:string;phase:'loading'|'ready'|'error';data?:RoomTransferLoad;error?:string};
 const gameDate=(stamp:number)=>new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'short',year:'numeric',timeZone:'Australia/Brisbane'}).format(new Date(stamp*1000));
 const sections:readonly {id:PaymentSection;label:string}[]=[{id:'outstanding',label:'Outstanding'},{id:'confirmations',label:'Confirmations'},{id:'history',label:'History'},{id:'reconciliation',label:'Reconciliation'}];
@@ -44,7 +49,7 @@ export default function GameNightPayments(){
   return()=>window.removeEventListener('popstate',sync);
  },[routeQuery]);
  const params=useMemo(()=>new URLSearchParams(queryString),[queryString]);
- const query=readPaymentOverviewQuery(params),gameFilter=params.get('paymentGame')||'';
+ const query=readPaymentOverviewQuery(params),gameFilter=params.get('paymentGame')||'',transferFilter=params.get('paymentTransfer')||'';
  const [legacyAnchor,setLegacyAnchor]=useState(false);
  const [rooms,setRooms]=useState<Event[]>([]),[memberId,setMemberId]=useState<string|null>(null),[preferredRoom,setPreferredRoom]=useState('');
  const [loadingAccount,setLoadingAccount]=useState(true),[accountError,setAccountError]=useState(''),[accountRefresh,setAccountRefresh]=useState(0);
@@ -99,21 +104,32 @@ export default function GameNightPayments(){
  const ledgerError=current?.phase==='error'?current.error||'Payment records could not be loaded.':'';
  const loading=loadingAccount||!!roomId&&!!memberId&&!ledger&&!ledgerError&&!accountError;
  const ready=!!ledger&&!loadingAccount&&!accountError&&!!memberId;
- const records=useMemo(()=>(ledger?.records||[]).filter(({game,transfer:t})=>(!gameFilter||game.id===gameFilter)&&(scope==='club'||t.from===memberId||t.to===memberId)),[ledger,scope,memberId,gameFilter]);
+ useEffect(()=>{
+  if(!ready||!memberId||!roomId)return;
+  const saved=consumePaymentReturn(memberId,roomId);if(!saved)return;
+  setVisibleLimit(saved.limit);return restoreDirectoryPosition(saved.position);
+ },[ready,memberId,roomId,queryString]);
+ const invalidTransferScope=!!transferFilter&&!gameFilter;
+ const records=useMemo(()=>invalidTransferScope?[]:(ledger?.records||[]).filter(({game,transfer:t})=>(!gameFilter||game.id===gameFilter)&&(scope==='club'||t.from===memberId||t.to===memberId)),[ledger,scope,memberId,gameFilter,invalidTransferScope]);
  const filteredGame=gameFilter&&ledger?[...ledger.records.map(r=>r.game),...ledger.unavailable,...ledger.gamesWithoutTransfers].find(g=>g.id===gameFilter&&g.event_id===roomId):undefined;
- const partial=!!ledger&&((gameFilter?(!filteredGame||ledger.unavailable.some(g=>g.id===gameFilter)):ledger.unavailable.length>0)||records.some(r=>r.transfer.status==='legacy'));
+ const unavailable=(ledger?.unavailable||[]).filter(g=>!gameFilter||g.id===gameFilter);
+ const partial=!!ledger&&(invalidTransferScope||(gameFilter?!filteredGame||unavailable.length>0:unavailable.length>0)||records.some(r=>r.transfer.status==='legacy'));
  const open=outstandingRoomTransfers(records),due=open.filter(r=>isDuePayment(r.transfer.status)),confirmation=open.filter(r=>paymentBucket(r.transfer.status)==='confirmation');
  const paid=records.filter(r=>paymentBucket(r.transfer.status)==='paid'),disputed=records.filter(r=>isDisputedPayment(r.transfer.status));
  const payable=scope==='mine'?due.filter(r=>r.transfer.from===memberId):due;
  const receivable=scope==='mine'?due.filter(r=>r.transfer.to===memberId):confirmation;
- const visible=workspacePaymentRows(records,memberId||'',view,query);
+ const exactAvailable=!transferFilter||gameScopedPaymentRows(records,gameFilter,transferFilter).length===1;
+ const visible=exactAvailable?gameScopedPaymentRows(workspacePaymentRows(records,memberId||'',view,query),gameFilter,transferFilter):[];
  const balances=paymentParticipantBalances(records);
  const pageRows=visible.slice(0,visibleLimit);
+ const selectionScope=JSON.stringify([roomId,memberId,scope,section,queryString,accountRefresh,ledgerRefresh]);
+ const selectedView=paymentSelection(pageRows,roomId,selectionScope,selection,ready&&canManage&&scope==='club'&&section==='reconciliation',eligible);
+ const selectedTokens=new Set(selectedView.selected.map(r=>paymentSelectionToken(selectionScope,r)));
  const amount=(rows:RoomTransferRecord[])=>!ready||partial?'—':fmt(totalTransferCents(rows));
  const statusOptions:PaymentStatusFilter[]=paymentFilterOptions(section);
- const hasFilters=view.allOpen||!!query.search||!!query.from||!!query.to||view.direction!=='all'||!!view.playerId||section==='history'&&view.status!=='paid'||section==='outstanding'&&view.status!=='all'||section==='reconciliation'&&view.status!=='all';
+ const hasFilters=!!transferFilter||view.allOpen||!!query.search||!!query.from||!!query.to||view.direction!=='all'||!!view.playerId||section==='history'&&view.status!=='paid'||section==='outstanding'&&view.status!=='all'||section==='reconciliation'&&view.status!=='all';
  const invalidRange=!!query.from&&!!query.to&&query.from>query.to;
- const clear={paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentSearch:null,paymentFrom:null,paymentTo:null,paymentOpen:null};
+ const clear={paymentTransfer:null,paymentGroup:null,paymentStatus:null,paymentPlayer:null,paymentSearch:null,paymentFrom:null,paymentTo:null,paymentOpen:null};
  function updateQuery(values:Record<string,string|null>,navigate=false){
   if(lock.current)return;
   const url=new URL(window.location.href);
@@ -149,7 +165,12 @@ export default function GameNightPayments(){
   if(roomId&&memberId)setLedgerState({roomId,memberId,phase:'loading'});
   setLedgerRefresh(n=>n+1);
  }
- function openGame(row:RoomTransferRecord){if(!lock.current)router.push('/games/'+encodeURIComponent(row.game.id));}
+ function openGameId(gameId:string){
+  if(lock.current||!ready||!memberId||!roomId)return;
+  rememberPaymentReturn(memberId,roomId,gameId,visibleLimit);
+  router.push('/games/'+encodeURIComponent(gameId)+'?from=payments');
+ }
+ function openGame(row:RoomTransferRecord){openGameId(row.game.id);}
  function allowed(row:RoomTransferRecord,action:Action){
   if(!ready||!eligible(row)||!memberId)return false;
   if(isManagerAction(action))return canManage&&scope==='club'&&row.transfer.status!==statusFor(action);
@@ -216,9 +237,9 @@ export default function GameNightPayments(){
   }finally{lock.current=false;setBusy(false);}
  }
  function chooseBulk(status:'paid'|'owed'){
-  const rows=visible.filter(r=>selection.includes(paymentRowKey(r))&&eligible(r)&&r.transfer.status!==status);
-  if(!canManage||scope!=='club'||lock.current||!rows.length)return;
-  setActionError('');setReason('');setPending({kind:'bulk',rows,status});
+  const rows=selectedView[status];
+  if(!canManage||scope!=='club'||section!=='reconciliation'||lock.current||!rows.length||selectedView.amount===null)return;
+  setActionError('');setReason('');setPending({kind:'bulk',rows,status,excluded:selectedView.selected.length-rows.length});
  }
  async function privateReminder(row:RoomTransferRecord){
   if(lock.current||!canManage||scope!=='club'||!row.game.results_token||!eligible(row)||!isShareablePayment(row.transfer.status))return;
@@ -256,16 +277,18 @@ export default function GameNightPayments(){
     {canManage&&<div className="hub-scope" role="group" aria-label="Payment scope">{(['mine','club'] as const).map(s=><button type="button" key={s} aria-pressed={scope===s} disabled={busy} onClick={()=>switchScope(s)}>{s==='mine'?'My payments':'Club payments'}</button>)}</div>}
     <span className="hub-read-status">AUD · {loading?'Checking records':partial?'Partial records':ready?'Records loaded':'Not available'}</span>
    </div>
-   <p className="form-note">{resultSettlementNote}</p>{gameFilter&&<section className="hub-summary" aria-label="Game payment filter"><strong>{filteredGame?.location||'Selected saved game'}</strong><p>Showing transfers for the selected game only.</p>{filteredGame&&<button type="button" className="btn" disabled={busy} onClick={()=>router.push('/games/'+encodeURIComponent(filteredGame.id))}>View saved game results</button>}<button type="button" className="btn" disabled={busy} onClick={()=>updateQuery({paymentGame:null})}>Show all club games</button></section>}
+   <p className="form-note">{resultSettlementNote}</p>{gameFilter&&<section className="hub-game-scope" aria-label="Game payment filter"><strong>{filteredGame?.location||'Selected saved game'}</strong><p>{!ready?'Checking selected game…':filteredGame?'Showing this game’s saved records and amounts only.':'Selected game is not available in your authorised records.'}</p>{transferFilter&&<p role="status">{!ready?'Checking selected transfer…':exactAvailable?'Showing the selected transfer only; summary covers the selected game.':'Selected transfer is not available in your authorised records.'}</p>}{filteredGame&&<button type="button" className="btn" disabled={busy} onClick={()=>openGameId(filteredGame.id)}>View saved game results</button>}<button type="button" className="btn" disabled={busy} onClick={()=>updateQuery({paymentGame:null,paymentTransfer:null})}>Show all club games</button></section>}
+   {!gameFilter&&transferFilter&&<section className="hub-game-scope" aria-label="Transfer payment filter"><p role="status">The selected transfer requires its original saved game. No transfer records are displayed.</p><button type="button" className="btn" disabled={busy} onClick={()=>updateQuery({paymentTransfer:null})}>Clear transfer filter</button></section>}
    <section className="hub-summary" aria-label="Payment summary">
-    <div className="hub-summary-title"><div><span className="hub-eyebrow">{scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(open)}</strong><p>{ready?open.length+' open records · not game profit':'Checking saved records'}</p><p>Reported-sent transfers are shown under Awaiting confirmation. Reported non-receipt remains included in amounts awaiting payment.</p></div><button type="button" disabled={!ready||busy} className="hub-primary" onClick={()=>goSection('history','all',undefined,true)}>View ledger →</button></div>
-    <div className="hub-metrics pkr-gn-payment-totals" aria-busy={loading}>{summaryMetrics.map(m=><button type="button" key={m.label} className={'hub-metric '+m.tone} disabled={!ready||busy} aria-label={'View underlying records: '+m.label} onClick={()=>goSection(m.section,m.status,m.direction,true)}><span>{m.label}</span><strong>{amount(m.rows)}</strong><small>{ready?m.rows.length+' records':'—'}</small></button>)}</div>
+    <div className="hub-summary-title"><div><span className="hub-eyebrow">{gameFilter?'Selected game · open transfers':scope==='club'?'Club open transfers':'Your open transfers'}</span><strong>{amount(open)}</strong><p>{ready&&!partial?open.length+' open records · not game profit':partial?'Totals unavailable · review saved evidence':'Checking saved records'}</p><p>Reported-sent transfers are shown under Awaiting confirmation. Reported non-receipt remains included in amounts awaiting payment.</p></div><button type="button" disabled={!ready||busy||invalidTransferScope} className="hub-primary" onClick={()=>goSection('history','all',undefined,true)}>View ledger →</button></div>
+    <div className="hub-metrics pkr-gn-payment-totals" aria-busy={loading}>{summaryMetrics.filter(m=>scope==='club'||m.label!=='Reported not received').map(m=><button type="button" key={m.label} className={'hub-metric '+m.tone} disabled={!ready||busy||invalidTransferScope} aria-label={'View underlying records: '+m.label} onClick={()=>goSection(m.section,m.status,m.direction,true)}><span>{m.label}</span><strong>{amount(m.rows)}</strong><small>{ready&&!partial?m.rows.length+' records':'—'}</small></button>)}</div>
+    {scope==='mine'&&<button type="button" className="hub-dispute-summary" disabled={!ready||busy||invalidTransferScope} aria-label="View underlying records: Reported not received" onClick={()=>goSection('outstanding','not_received',undefined,true)}><span><strong>Reported not received</strong><small>Included in amounts awaiting payment, not an additional obligation</small></span><strong>{amount(disputed)}</strong><span aria-hidden="true">→</span></button>}
    </section>
-   {partial&&<aside className="hub-notice warning" role="status"><strong>Some historical or game records need review.</strong><p>Totals are withheld; unavailable records are not treated as paid or zero. Individual saved records remain visible.</p><div className="hub-actions">{!!ledger?.unavailable.length&&<button type="button" onClick={refresh} disabled={busy}>Retry unavailable records</button>}{records.some(r=>r.transfer.status==='legacy')&&<button type="button" disabled={busy} onClick={()=>goSection(scope==='club'?'reconciliation':'history','legacy',undefined,true)}>View historical records</button>}</div>{!!ledger?.unavailable.length&&<details><summary>Unavailable games ({ledger.unavailable.length})</summary>{ledger.unavailable.map(g=><button key={g.id} type="button" disabled={busy} onClick={()=>router.push('/games/'+encodeURIComponent(g.id))}>Review {gameDate(g.scheduled_at)} →</button>)}</details>}</aside>}
+   {partial&&<aside className="hub-notice warning" role="status"><strong>Some historical or game records need review.</strong><p>Totals are withheld; unavailable records are not treated as paid or zero. Individual saved records remain visible.</p><div className="hub-actions">{!!unavailable.length&&<button type="button" onClick={refresh} disabled={busy}>Retry unavailable records</button>}{records.some(r=>r.transfer.status==='legacy')&&<button type="button" disabled={busy} onClick={()=>goSection(scope==='club'?'reconciliation':'history','legacy',undefined,true)}>View historical records</button>}</div>{!!unavailable.length&&<details><summary>Unavailable games ({unavailable.length})</summary>{unavailable.map(g=><button key={g.id} type="button" disabled={busy} onClick={()=>openGameId(g.id)}>Review {gameDate(g.scheduled_at)} →</button>)}</details>}</aside>}
    {notice&&<p className="hub-notice" role="status">{notice}</p>}
-   <nav className="hub-tabs" aria-label="Payment sections">{sections.filter(s=>s.id!=='reconciliation'||scope==='club').map(s=><button key={s.id} type="button" aria-current={section===s.id?'page':undefined} aria-pressed={section===s.id} aria-label={s.label} disabled={busy} onClick={()=>goSection(s.id)}>{s.label}{ready&&s.id==='confirmations'&&<span>{confirmation.length}</span>}</button>)}</nav>
+   <SectionStrip className="hub-tabs" aria-label="Payment sections">{sections.filter(s=>s.id!=='reconciliation'||scope==='club').map(s=><button key={s.id} type="button" aria-current={section===s.id?'page':undefined} aria-pressed={section===s.id} aria-label={s.label} disabled={busy} onClick={()=>goSection(s.id)}>{s.label}{ready&&s.id==='confirmations'&&<span>{confirmation.length}</span>}</button>)}</SectionStrip>
    {loading?<div className="hub-empty" role="status"><h2>Loading payment records</h2><p>Checking saved settlements.</p></div>:accountError||ledgerError?<div className="hub-empty" role="alert"><h2>Payments could not be loaded</h2><p>{accountError||ledgerError}</p><button type="button" onClick={refresh}>Try again</button></div>:!roomId?<div className="hub-empty"><h2>{requestedRoom?'Club unavailable':'No poker club yet'}</h2><p>{requestedRoom?'Choose an authorised club above.':'Join a club to see saved settlement records.'}</p><button type="button" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:ready&&<>
-    {section==='reconciliation'&&<section className="hub-reconciliation" aria-label="Host reconciliation tools">
+    {section==='reconciliation'&&!invalidTransferScope&&<section className="hub-reconciliation" aria-label="Host reconciliation tools">
      <div className="hub-panel"><h2>Reconciliation</h2><p>Review recorded obligations and exceptions. No funds are transferred by PKR.</p><div className="hub-actions">
       <button type="button" disabled={busy||!open.length} onClick={()=>{updateQuery({...clear,paymentSection:'outstanding',paymentOpen:'all',paymentsScope:'club'},true);}}>Send private reminders ↗</button>
       <button type="button" disabled={busy||!records.length} onClick={()=>openGame(open[0]||records[0])}>Automatic 24-hour reminders ↗</button>
@@ -273,32 +296,43 @@ export default function GameNightPayments(){
       <button type="button" disabled={busy} onClick={()=>goSection('reconciliation','legacy',undefined,true)}>Historical review</button>
       <button type="button" disabled={busy} onClick={()=>setGroupOpen(v=>!v)} aria-expanded={groupOpen}>Player balances</button>
       {room?.role==='host'&&<button type="button" disabled={busy} onClick={()=>setIntegrityOpen(v=>!v)} aria-expanded={integrityOpen}>Saved game integrity review</button>}
-      {room?.role==='host'&&<button type="button" disabled={busy} onClick={()=>router.push('/events/'+encodeURIComponent(roomId)+'?tab=night')}>Club tools &amp; export ↗</button>}
+      {room?.role==='host'&&<button type="button" disabled={busy} onClick={()=>router.push('/events/'+encodeURIComponent(roomId)+'?tab=night')}>All club tools &amp; export ↗</button>}
      </div></div>
      {groupOpen&&<div className="hub-panel"><h3>Player balances</h3><p>Original open records only. Reported-sent amounts are shown separately under Awaiting confirmation; disputed amounts remain due. No new netted payment instructions.</p>
       {balances.length?balances.map(person=><button className="hub-person-row" type="button" key={person.id} disabled={busy} aria-pressed={view.playerId===person.id} onClick={()=>updateQuery({...clear,paymentStatus:'all',paymentPlayer:person.id})}><strong>{person.name}</strong><span>To pay {partial?'—':fmt(person.payable)}</span><span>To receive {partial?'—':fmt(person.receivable)}</span><span>Awaiting confirmation {partial?'—':fmt(person.awaiting)}</span><small>{person.count} records →</small></button>):<p>No recorded open balances.</p>}
      </div>}
-     {room?.role==='host'&&integrityOpen&&<div className="hub-panel"><FinancialIntegrityReview key={roomId} roomId={roomId}/></div>}
+     {room?.role==='host'&&integrityOpen&&!invalidTransferScope&&<div className="hub-panel"><FinancialIntegrityReview key={roomId+':'+gameFilter} roomId={roomId} gameId={gameFilter} onOpenGame={openGameId}/></div>}
     </section>}
     <section id="pkr-settlement" className="hub-records" aria-label="Payment records">
      <div className="hub-record-heading"><div><h2 ref={recordsHeading} tabIndex={-1}>{section==='confirmations'?'Awaiting confirmation':section==='history'?'Payment history':section==='reconciliation'?'Club settlement records':'Outstanding payments'}</h2><p aria-live="polite">{visible.length} {visible.length===1?'record':'records'}{view.playerId?' · selected player':''}</p></div>{hasFilters&&<button type="button" disabled={busy} onClick={()=>updateQuery(clear)}>Clear filters</button>}</div>
      <div className="hub-filters">
-      <label>Search player<input type="search" value={query.search} disabled={busy} placeholder="Search a player" onChange={e=>updateQuery({paymentSearch:e.target.value})}/></label>
+      <label className="hub-player-search">Search player<input type="search" value={query.search} disabled={busy} placeholder="Search a player" onChange={e=>updateQuery({paymentSearch:e.target.value})}/></label>
       {(section==='outstanding'||section==='confirmations')&&scope==='mine'&&<label>Direction<select aria-label="Direction" value={view.direction} disabled={busy} onChange={e=>updateQuery({paymentGroup:e.target.value})}><option value="all">All</option><option value="pay">To pay</option><option value="receive">To receive</option></select></label>}
       {section!=='confirmations'&&<label>Status<select aria-label="Status" value={view.status} disabled={busy} onChange={e=>updateQuery({paymentStatus:e.target.value})}>{statusOptions.map(s=><option value={s} key={s}>{labels[s]}</option>)}</select></label>}
       <details className="hub-date-filters"><summary>Date filters{(query.from||query.to)&&' · applied'}</summary><div><label>Game date from<input type="date" value={query.from} max={query.to||undefined} disabled={busy} onChange={e=>updateQuery({paymentFrom:e.target.value})}/></label><label>Game date to<input type="date" value={query.to} min={query.from||undefined} disabled={busy} onChange={e=>updateQuery({paymentTo:e.target.value})}/></label></div></details>
      </div>
      {invalidRange&&<p role="alert" className="hub-notice warning">The start date must be on or before the end date.</p>}
-     {section==='reconciliation'&&pageRows.some(eligible)&&<div className="hub-bulk" aria-label="Bulk record controls"><label><input type="checkbox" disabled={busy} checked={pageRows.filter(eligible).every(r=>selection.includes(paymentRowKey(r)))} onChange={e=>setSelection(e.target.checked?pageRows.filter(eligible).map(paymentRowKey):[])}/> Select visible records</label><span>{selection.length} selected</span><button type="button" disabled={busy||!visible.some(r=>selection.includes(paymentRowKey(r))&&r.transfer.status!=='paid')} onClick={()=>chooseBulk('paid')}>Record selected paid</button><button type="button" disabled={busy||!visible.some(r=>selection.includes(paymentRowKey(r))&&r.transfer.status!=='owed')} onClick={()=>chooseBulk('owed')}>Record selected unpaid</button>{selection.length>0&&<button type="button" disabled={busy} onClick={()=>setSelection([])}>Clear selection</button>}</div>}
+     {section==='reconciliation'&&selectedView.options.length>0&&<div className="hub-bulk" aria-label="Bulk record controls">
+      <label className="hub-select-visible"><input type="checkbox" disabled={busy} checked={selectedView.all}
+       ref={node=>{if(node)node.indeterminate=selectedView.mixed}} onChange={e=>setSelection(e.target.checked?selectedView.tokens:[])}/> Select visible records</label>
+      <div className="hub-selection-summary" role="status"><strong data-testid="payment-selection-count">{selectedView.selected.length} selected</strong><span>{selectedView.amount===null?'Amount unavailable':fmt(selectedView.amount)} · {selectedView.options.length} eligible visible</span>
+       {selectedView.excluded>0&&<small>{selectedView.excluded} visible records cannot be selected.</small>}
+       <small>Changing club, section, filters or refreshing clears the selection. Only selected, visible saved records are reviewed.</small>
+      </div>
+      <button type="button" disabled={busy||selectedView.amount===null||!selectedView.paid.length} onClick={()=>chooseBulk('paid')}>Record selected paid</button>
+      <button type="button" disabled={busy||selectedView.amount===null||!selectedView.owed.length} onClick={()=>chooseBulk('owed')}>Record selected unpaid</button>
+      {selectedView.selected.length>0&&<button type="button" disabled={busy} onClick={()=>setSelection([])}>Clear selection</button>}
+     </div>}
      {pageRows.length?<div className="pkr-gn-payment-list hub-list">{pageRows.map(row=>{
       const t=row.transfer,key=paymentRowKey(row),status=t.status||'legacy',own=t.from===memberId||t.to===memberId,payer=t.from===memberId;
       const rowTitle=scope==='club'?t.from_name+' → '+t.to_name:payer?'To '+t.to_name:'From '+t.from_name;
       const canSend=allowed(row,'sent'),canReceive=allowed(row,'received');
+      const token=paymentSelectionToken(selectionScope,row),selectable=selectedView.options.includes(row),checked=selectedTokens.has(token);
       return <article className="hub-record" key={key} data-payment-record={key}>
        <div className="hub-record-main">
-        {section==='reconciliation'&&eligible(row)&&<input type="checkbox" aria-label={'Select '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} checked={selection.includes(key)} disabled={busy} onChange={e=>setSelection(prev=>e.target.checked?[...prev,key]:prev.filter(k=>k!==key))}/>}
+        {selectable&&<label className="hub-row-selection"><input type="checkbox" aria-label={'Select '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} checked={checked} disabled={busy} onChange={e=>setSelection(prev=>e.target.checked?[...new Set([...prev,token])]:prev.filter(k=>k!==token))}/><span aria-hidden="true">Select</span></label>}
         <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span><small>{t.from_name} → {t.to_name}</small>{paymentAgeLabel(row.game,t)&&<small data-testid="payment-age">{paymentAgeLabel(row.game,t)}</small>}{isDisputedPayment(status)&&<small>Review actual receipt with the other player before updating.</small>}{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
-        <strong className="hub-record-amount">{fmt(t.amount)}</strong>
+        <strong className="hub-record-amount" data-payment-tone={savedPaymentTone(scope,memberId||'',t)}>{fmt(t.amount)}</strong>
         <button type="button" disabled={busy} className="hub-detail" onClick={()=>openGame(row)}>View game →</button>
        </div>
        <div className="hub-record-actions">
@@ -315,20 +349,21 @@ export default function GameNightPayments(){
         {scope==='club'&&eligible(row)&&status!=='paid'&&<button type="button" disabled={busy} onClick={()=>openGame(row)}>Game reminders &amp; controls →</button>}
        </div>
       </article>;
-     })}</div>:<div className="hub-empty"><h3>{hasFilters?'No matching payments':partial?'No matching verified records':section==='outstanding'?'No outstanding payment due':section==='confirmations'?'No payments awaiting confirmation':'No saved records in this view'}</h3><p>{partial?'Review incomplete historical records before treating the club as settled.':'Change the filters or review the other payment sections.'}</p></div>}
+     })}</div>:<div className="hub-empty"><h3>{hasFilters?'No matching payments':partial?'No matching verified records':section==='outstanding'?'No outstanding payment due':section==='confirmations'?'No payments awaiting confirmation':'No saved records in this view'}</h3><p>{partial?'Review incomplete historical records before treating the club as settled.':hasFilters?'Clear the filters to see other authorised saved payments.':'Review the other payment sections for saved records.'}</p>{hasFilters&&<button type="button" disabled={busy} onClick={()=>updateQuery(clear)}>Clear payment filters</button>}</div>}
      {visible.length>visibleLimit&&<button type="button" disabled={busy} className="hub-more" onClick={()=>setVisibleLimit(n=>n+20)}>Show more records · {visible.length-visibleLimit} remaining</button>}
     </section>
     <footer className="hub-footer"><p>Payments are recorded only. Check the actual transfer independently before confirming a receipt or correcting a saved status.</p><button type="button" disabled={busy} onClick={()=>router.push('/results?room='+encodeURIComponent(roomId))}>Results &amp; history →</button></footer>
    </>}
   </main>
-  {pending&&<AppDialog className="pkr-payment-hub-dialog" aria-labelledby="payment-dialog-title" onDismiss={()=>{if(!lock.current)setPending(null);}}>
-   <div className="hub-dialog-inner"><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
+  {pending&&<AppDialog viewportSafe className="pkr-payment-hub-dialog" aria-labelledby="payment-dialog-title" onDismiss={()=>{if(!lock.current)setPending(null);}}>
+   <div className="hub-dialog-inner" aria-busy={busy}><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
     <strong>{fmt(pending.kind==='bulk'?totalTransferCents(pending.rows):pending.row.transfer.amount)}</strong>
-    <p>{pending.kind==='bulk'?pending.rows.length+' original records':pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>
+    <p>{pending.kind==='bulk'?pending.rows.length+' original '+(pending.rows.length===1?'record':'records')+' will change to '+paymentStateLabel(pending.status):pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>
+    {pending.kind==='bulk'&&<p>{pending.excluded?pending.excluded+' selected records already have the intended status and are excluded.':'All selected records require the intended status change.'} No other record is included.</p>}
     {pending.kind==='single'?<p>Current: {paymentStateLabel(pending.row.transfer.status)} → Proposed: {paymentStateLabel(statusFor(pending.action))}</p>:<ul>{pending.rows.map(r=><li key={paymentRowKey(r)}>{r.transfer.from_name} → {r.transfer.to_name} · {fmt(r.transfer.amount)} · {paymentStateLabel(r.transfer.status)} → {paymentStateLabel(pending.status)}</li>)}</ul>}
     {(pending.kind==='bulk'||isManagerAction(pending.action))&&<label>Administrative correction reason (no sensitive information)<textarea aria-label="Correction reason" maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>}
     <p>Verify the actual payment before changing its status. This changes the saved record only, not the funds.</p>
-    {actionError&&<p role="alert" className="hub-notice warning">{actionError}</p>}
+    {actionError&&<p role="alert" className="hub-notice warning">{actionError}</p>}{busy&&<p role="status">Checking the saved payment record. Do not submit again.</p>}
     <div className="hub-actions"><button type="button" className="hub-primary" disabled={busy||(pending.kind==='bulk'||isManagerAction(pending.action))&&!validCorrectionReason(reason)} onClick={()=>void confirmAction()}>{busy?'Verifying saved record…':'Confirm update'}</button><button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>
    </div>
   </AppDialog>}

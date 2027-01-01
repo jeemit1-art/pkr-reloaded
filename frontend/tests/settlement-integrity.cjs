@@ -89,8 +89,12 @@ const view=fs.readFileSync(path.join(root,'src/components/FinancialIntegrityRevi
 const api=fs.readFileSync(path.join(root,'src/lib/api.ts'),'utf8');
 assert(page.includes("room?.role==='host'&&integrityOpen&&"),'Host-only review must fail closed');
 assert(page.includes("aria-expanded={integrityOpen}"),'Host review must be disclosed on demand');
-assert(page.includes("<FinancialIntegrityReview key={roomId} roomId={roomId}/>"),
- 'Review must stay room-scoped and unmounted until opened');
+assert(page.includes("room?.role==='host'&&integrityOpen&&!invalidTransferScope&&<div")&&
+ page.includes("<FinancialIntegrityReview key={roomId+':'+gameFilter} roomId={roomId} gameId={gameFilter} onOpenGame={openGameId}/>"),
+ 'Review must remain host-only, explicitly opened, and remount for each authorised room and selected game');
+assert(view.includes("const selected=gameId?settled.filter(g=>g.id===gameId):settled;")&&
+ view.includes("if(gameId&&selected.length!==1)throw Error")&&view.includes("},[roomId,gameId,run]);"),
+ 'Selected-game review fails closed and never reads the other games');
 assert(page.includes("ledgerState?.roomId===roomId&&ledgerState.memberId===memberId"),'Never display stale records from another club or account');
 assert(view.includes("api.games.list(roomId,'settled')"),'Use authenticated room-scoped saved game list');
 assert(view.includes("api.games.get(game.id)"),'Use existing authenticated saved game API');

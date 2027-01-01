@@ -22,11 +22,12 @@ function MonthGrid({month,day,items,changeMonth,chooseDay}:{month:string;day:str
    <button type="button" onClick={()=>changeMonth(nextMonth(month,-1))} aria-label="Previous month">‹ Previous</button>
    <button type="button" onClick={()=>changeMonth(nextMonth(month,1))} aria-label="Next month">Next ›</button>
   </div></div>
-  <div className="v5-calendar-grid" role="group" aria-label="Calendar days">
+  <div className="pkr-batch3-calendar-viewport" tabIndex={0} role="region" aria-label="Scrollable month calendar"><div className="v5-calendar-grid" style={{minWidth:326,width:'max(100%, 326px)',gridTemplateColumns:'repeat(7,minmax(44px,1fr))'}} role="group" aria-label="Calendar days">
    {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><span key={d} className="v5-calendar-label">{d}</span>)}
    {Array.from({length:offset},(_,i)=><span key={'empty-'+i} aria-hidden="true"/>)}
-   {Array.from({length:days},(_,i)=>{const key=month+'-'+String(i+1).padStart(2,'0'),count=counts.get(key)||0;return <button key={key} type="button" className={count?'v5-calendar-mark':''} aria-pressed={day===key} aria-label={key+', '+count+' '+(count===1?'game':'games')} onClick={()=>chooseDay(day===key?'':key)}><strong>{i+1}</strong>{count>0&&<small>{count} {count===1?'game':'games'}</small>}</button>})}
-  </div>
+   {Array.from({length:days},(_,i)=>{const key=month+'-'+String(i+1).padStart(2,'0'),count=counts.get(key)||0;return <button key={key} type="button" className={count?'v5-calendar-mark':''} aria-pressed={day===key} aria-label={key+', '+count+' '+(count===1?'game':'games')} onClick={()=>chooseDay(day===key?'':key)}><strong>{i+1}</strong>{count>0&&<small><span>{count}</span><span className="pkr-batch3-calendar-word"> {count===1?'game':'games'}</span></small>}</button>})}
+  </div></div>
+  <p className="pkr-batch3-calendar-hint">Swipe the calendar to see every day.</p>
   {day&&<button type="button" className="v5-clear-date" onClick={()=>chooseDay('')}>Clear selected date · show all matching games</button>}
  </section>
 }
@@ -80,9 +81,9 @@ export default function SchedulePage(){
   <div className="v5-schedule-frame">
    <header className="v5-owned-heading"><div className="page-head" data-pkr-workspace-heading><div><div className="eyebrow">{selectedRoom?.name||'Your poker clubs'}</div><h1>Games</h1><p>Schedule, seating and attendance.</p></div>{canSchedule&&selectedRoom&&<div className="head-actions"><button type="button" className="btn primary" data-pkr-workspace-action="primary" onClick={()=>router.push('/events/'+encodeURIComponent(selectedRoom.id)+'?tab=games&newGame=1'+(selectedDay?'&date='+encodeURIComponent(selectedDay):''))}><PkrGlyph name="schedule" size={17}/> Schedule game</button></div>}</div></header>
    <GamesSectionTabs roomId={selectedRoom?.id||''} active="calendar" showTools={canSchedule}/>
-   {error&&<p role="alert" className="pkr-vnext-warning">{error}</p>}{calendarError&&<p role="alert" className="pkr-vnext-warning">{calendarError}</p>}
+   {error&&<div role="alert" className="pkr-vnext-warning"><p>{error}</p><button type="button" className="btn" disabled={loading} onClick={()=>void refresh()}>Retry schedule</button></div>}{calendarError&&<p role="alert" className="pkr-vnext-warning">{calendarError}</p>}
    {!loading&&<MonthGrid month={month} day={selectedDay} items={matches} changeMonth={m=>{setMonth(m);setSelectedDay('')}} chooseDay={setSelectedDay}/>}
-   <div className="pkr-schedule-counts" aria-label="Saved game status totals"><span><strong>{current.length}</strong> upcoming &amp; live</span><span><strong>{live}</strong> live now</span><span><strong>{unfinished.length}</strong> unfinished</span></div>
+   <div className="pkr-schedule-counts" aria-label="Saved game status totals"><span><strong>{loading||error?'—':current.length}</strong> upcoming &amp; live</span><span><strong>{loading||error?'—':live}</strong> live now</span><span><strong>{loading||error?'—':unfinished.length}</strong> unfinished</span></div>
    <section className="pkr-schedule-toolbar" aria-label="Schedule filters">
      <label>Search games
        <input aria-label="Search room, place or time" placeholder="Search room or location…"
@@ -132,12 +133,12 @@ export default function SchedulePage(){
          </div>
        </article>)}
      </section>:
-     <section className="pkr-schedule-empty" aria-label="No matching games">
-       <h2>No matching games</h2>
-       <p>{items.length?'Try clearing the selected day, room, search or status filters.':'Games appear here after a host schedules them.'}</p>
+     <section className="pkr-schedule-empty" aria-label={error?'Schedule unavailable':'No matching games'}>
+       <h2>{error?'Schedule could not be verified':items.length?'No matching games':rooms.length?'No upcoming games':'No clubs available'}</h2>
+       <p>{error?'Some saved records could not be loaded. Do not rely on this as an empty schedule.':items.length?'Clear the day, search or status filters to see other saved games.':rooms.length?'Games appear here after a host schedules them.':'Open Home to review your club access.'}</p>
        <button className="btn btn-primary" type="button"
-         onClick={()=>items.length?(setFilter('all'),setRoomId('all'),setSearch(''),setSelectedDay('')):router.push('/dashboard')}>
-         {items.length?'Clear filters':'Open my rooms →'}
+         onClick={()=>error?void refresh():items.length?(setFilter('all'),setSearch(''),setSelectedDay('')):router.push('/dashboard')}>
+         {error?'Try again':items.length?'Clear filters':'Open my rooms →'}
        </button>
      </section>}
   </div>

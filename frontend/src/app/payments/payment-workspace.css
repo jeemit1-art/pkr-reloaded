@@ -158,3 +158,38 @@ html[data-pkr-personal-theme="light"] .pkr-payment-hub :is(select,input){color-s
   color:var(--v5-muted)!important;-webkit-text-fill-color:var(--v5-muted)!important;
  }
 }
+
+/* PAY14–17: explicit selection controls and one-column mobile ledger. */
+.pkr-payment-hub .hub-selection-summary{flex:1 1 100%;display:grid;gap:4px;min-width:0}
+.hub-selection-summary>strong{font-variant-numeric:tabular-nums;color:var(--v5-ink)}
+.hub-selection-summary :is(span,small){overflow-wrap:anywhere;color:var(--v5-muted)}
+.pkr-payment-hub .hub-select-visible{min-height:44px;align-items:center}
+.pkr-payment-hub .hub-row-selection{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;min-width:44px;cursor:pointer}
+.hub-record-main:has(>.hub-row-selection){grid-template-columns:44px minmax(0,1fr) minmax(72px,auto) auto}
+.pkr-payment-hub .hub-record-amount[data-payment-tone="neutral"]{color:var(--v5-ink)!important;-webkit-text-fill-color:var(--v5-ink)!important}
+.pkr-payment-hub .hub-record-amount[data-payment-tone="gain"]{color:var(--v5-gain)!important;-webkit-text-fill-color:var(--v5-gain)!important}
+.pkr-payment-hub .hub-record-amount[data-payment-tone="loss"]{color:var(--v5-loss)!important;-webkit-text-fill-color:var(--v5-loss)!important}
+.pkr-payment-hub .hub-record-amount[data-payment-tone="warn"]{color:var(--v5-warn)!important;-webkit-text-fill-color:var(--v5-warn)!important}
+@media(max-width:720px){
+ .hub-record-main:has(>.hub-row-selection){grid-template-columns:44px minmax(0,1fr) minmax(60px,auto)}
+ .pkr-payment-hub .hub-player-search{flex:1 1 100%;width:100%}
+ .pkr-payment-hub .hub-date-filters{flex:1 1 100%}
+ .pkr-payment-hub .hub-date-filters>div>label{min-width:0;flex:1 1 130px}
+ .pkr-payment-hub .hub-bulk>button{flex:1 1 140px}
+}
+@media(max-width:360px){
+ .hub-record-main:has(>.hub-row-selection){gap:8px;grid-template-columns:44px minmax(0,1fr)}
+ .hub-record-main:has(>.hub-row-selection)>.hub-record-amount{grid-column:2;text-align:left;justify-self:start}
+ .hub-record-main:has(>.hub-row-selection)>.hub-detail{grid-column:2}
+ .hub-record-main:not(:has(>.hub-row-selection)){grid-template-columns:minmax(0,1fr) minmax(64px,.45fr);gap:8px}
+}
+
+/* Selected game context is distinct from the four primary balance metrics. */
+.pkr-payment-hub .hub-game-scope{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0;padding:12px 0;border-block:1px solid var(--v5-line)}
+.pkr-payment-hub .hub-game-scope>strong{flex:1 1 100%;overflow-wrap:anywhere}
+.pkr-payment-hub .hub-game-scope>p{flex:1 1 100%;margin:0;overflow-wrap:anywhere}
+.pkr-payment-hub .hub-game-scope>button{min-height:44px;white-space:normal;max-width:100%}
+.pkr-payment-hub .hub-dispute-summary{display:flex!important;align-items:center;justify-content:space-between;gap:12px;min-height:44px;text-align:left;width:100%;min-width:0;border:0!important;border-top:1px solid var(--v5-line)!important;border-radius:0!important;background:transparent!important;padding:12px 16px!important;color:var(--v5-ink)!important}
+.pkr-payment-hub .hub-dispute-summary>span:first-child{min-width:0;display:grid;gap:3px;flex:1 1 120px}
+.pkr-payment-hub .hub-dispute-summary small{font-size:11px;line-height:1.4;color:var(--v5-muted)}
+.pkr-payment-hub .hub-dispute-summary>strong{color:var(--v5-warn);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}

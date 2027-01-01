@@ -21,13 +21,19 @@ const aud=(value:number)=>new Intl.NumberFormat('en-AU',{
  style:'currency',currency:'AUD',minimumFractionDigits:2,
 }).format(value/100);
 
-export default function FinancialIntegrityReview({roomId}:{roomId:string}){
+export default function FinancialIntegrityReview({roomId,gameId='',onOpenGame}:{roomId:string;gameId?:string;onOpenGame?:(id:string)=>void}){
  const [run,setRun]=useState(0);
  const [visibleLimit,setVisibleLimit]=useState(20);
  const [state,setState]=useState<ReviewState>({
   loading:true,checked:0,total:0,summaries:[],unavailable:[],error:'',
  });
  const refresh=useCallback(()=>{setVisibleLimit(20);setRun(previous=>previous+1);},[]);
+ function openSavedGame(id:string){return <Link href={'/games/'+encodeURIComponent(id)} onClick={event=>{
+  // Preserve normal browser navigation, including new tabs. The same-tab
+  // Payments controller supplies a short-lived authorised return ticket.
+  if(!onOpenGame||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();onOpenGame(id);
+ }}>Open saved game</Link>}
 
  useEffect(()=>{
   let active=true;
@@ -42,7 +48,9 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
     // additionally restricts this diagnostic to the current room host.
     const settled=all.filter(game=>game.event_id===roomId&&game.status==='settled'&&
       typeof game.id==='string'&&Number.isSafeInteger(game.scheduled_at));
-    const ordered=[...settled].sort((a,b)=>b.scheduled_at-a.scheduled_at||
+    const selected=gameId?settled.filter(g=>g.id===gameId):settled;
+    if(gameId&&selected.length!==1)throw Error('The selected saved game could not be verified in this club.');
+    const ordered=[...selected].sort((a,b)=>b.scheduled_at-a.scheduled_at||
       a.id.localeCompare(b.id));
     if(cancelled())return;
     setState(previous=>({...previous,total:ordered.length}));
@@ -77,7 +85,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
   };
   void inspect();
   return()=>{active=false;};
- },[roomId,run]);
+ },[roomId,gameId,run]);
 
  const totals=useMemo(()=>summariseGameIntegrity(state.summaries),[state.summaries]);
  const flagged=useMemo(()=>state.summaries.filter(game=>game.needsReview)
@@ -90,7 +98,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
    aria-label="Read-only settled game review">
   <div className="pkr-finance-integrity-heading">
    <div>
-    <h3>Saved game integrity</h3>
+    <h3>{gameId?'Selected game integrity':'Saved game integrity'}</h3>
     <p>Checks saved player results and distinguishes arithmetic differences from historical buy-ins that were never recorded. Review evidence before changing any result or payment.</p>
    </div>
    <button type="button" onClick={refresh} disabled={state.loading}>Recheck</button>
@@ -127,7 +135,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
      <span><strong>{gameDate(game.scheduledAt)}</strong>
       <small>{game.playerRecords} {game.playerRecords===1?'player':'players'} · {issues.join(' · ')}</small>
      </span>
-     <Link href={'/games/'+encodeURIComponent(game.gameId)}>Open saved game</Link>
+     {openSavedGame(game.gameId)}
       </div>
       {game.reconciliation.issues.length>0&&<details open><summary>Original settlement reconciliation</summary><p>Game {game.gameId} · {game.reconciliation.state==='incomplete'?'Incomplete evidence':'Difference identified'}</p><p>Buy-ins: {game.reconciliation.state==='incomplete'||game.reconciliation.buyins===null?'Not verified':aud(game.reconciliation.buyins)} · Cash-outs: {game.reconciliation.state==='incomplete'||game.reconciliation.cashouts===null?'Not verified':aud(game.reconciliation.cashouts)} · Signed results: {game.reconciliation.state==='incomplete'||game.reconciliation.net===null?'Not verified':aud(game.reconciliation.net)} · Transfers: {game.reconciliation.state==='incomplete'||game.reconciliation.transferTotal===null?'Not verified':aud(game.reconciliation.transferTotal)}</p>{game.reconciliation.issues.map((issue,i)=><p key={i}>{issue.message}{issue.playerId?' · Player '+issue.playerId:''}{issue.transferId?' · Transfer '+issue.transferId:''}{issue.differenceCents!==undefined?' · '+aud(issue.differenceCents):''}</p>)}</details>}
       {game.playerIssues.length>0&&<details className="pkr-finance-integrity-players">
@@ -159,7 +167,7 @@ export default function FinancialIntegrityReview({roomId}:{roomId:string}){
    {state.unavailable.slice(0,10).map(game=>
     <div className="pkr-finance-integrity-row" key={game.id}>
      <span><strong>{gameDate(game.scheduledAt)}</strong><small>Game could not be loaded</small></span>
-     <Link href={'/games/'+encodeURIComponent(game.id)}>Open saved game</Link>
+     {openSavedGame(game.id)}
     </div>)}
    {state.unavailable.length>10&&<p>Additional unavailable games: {state.unavailable.length-10}</p>}
   </div>}

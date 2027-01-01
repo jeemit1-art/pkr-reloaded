@@ -77,7 +77,7 @@ export default function RoomPlayerProfileEditor({profileKey,canonicalName,avatar
   return <form className="pkr-player-profile-editor" onSubmit={submit} aria-label={'Player profile for '+canonicalName}>
     <header className="pkr-player-profile-header">
       <div><span className="pkr-eyebrow">♠ PRIVATE ROOM PROFILE</span><h2>{canonicalName}</h2>
-        <p>Display details for this poker room. Saved games and settled results keep their original player identity.</p></div>
+        <p>These details belong to this club only. They do not change your personal account, other clubs or the player identity linked to saved games.</p></div>
       <button type="button" onClick={onClose} aria-label="Close player profile">✕</button>
     </header>
     <div className="pkr-player-profile-body">
@@ -88,7 +88,7 @@ export default function RoomPlayerProfileEditor({profileKey,canonicalName,avatar
         </div>
         <div className="pkr-player-profile-avatar-copy">
           <strong>Player avatar</strong>
-          <small>Shown in the member list. Custom photos are reduced to a small image before saving.</small>
+          <small>Visible to members of this club. Custom photos are reduced locally before saving.</small>
           {canEdit&&<label className="pkr-player-profile-upload">Upload photo
             <input type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} aria-label="Choose player avatar photo"/>
           </label>}
@@ -102,7 +102,7 @@ export default function RoomPlayerProfileEditor({profileKey,canonicalName,avatar
       <label className="pkr-player-profile-field">Screen name
         <input type="text" autoComplete="nickname" maxLength={40} disabled={!canEdit} value={screenName}
           placeholder={canonicalName} onChange={e=>setScreenName(e.target.value)}/>
-        <small>For example, “King of Spades”. Your original name remains linked to past game results.</small>
+        <small>Visible to members of this club. Your original account name remains linked to past game results.</small>
       </label>
       <label className="pkr-player-profile-field">Mobile number <span>(private)</span>
         <input type="tel" autoComplete="tel" maxLength={24} disabled={!canEdit} value={phone}
@@ -118,6 +118,7 @@ export default function RoomPlayerProfileEditor({profileKey,canonicalName,avatar
       {canManage&&<label className="pkr-player-profile-field">Host notes <span>(not visible to members)</span>
         <textarea rows={3} maxLength={500} disabled={!canEdit} value={notes}
           placeholder="Optional player preferences or administrative notes" onChange={e=>setNotes(e.target.value)}/>
+        <small>Visible only to authorised hosts and co-hosts of this club. Do not include sensitive personal information.</small>
       </label>}
       {error&&<p role="alert" className="pkr-player-profile-error">{error}</p>}
     </div>
