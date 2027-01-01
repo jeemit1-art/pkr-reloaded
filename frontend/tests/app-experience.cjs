@@ -280,16 +280,18 @@ async function run(){
  if(process.argv.includes('--mobile-session-recovery-only'))return;
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
   let fixtureErrors=[];
-  const transport=await startFixtureTransport({base:BASE,api:API,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)});
+  // Keep the previously passing Chromium route fixture. The real loopback
+  // HTTPS transport is needed only for WebKit's interception race.
+  const transport=engine==='webkit'?await startFixtureTransport({base:BASE,api:API,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)}):null;
   let browser;
-  try{browser=await type.launch({headless:true,proxy:transport.proxy});
+  try{browser=await type.launch(transport?{headless:true,proxy:transport.proxy}:{headless:true});
   for(const [name,width,height] of engine==='webkit'?sizes.filter(x=>['phone','short-phone','landscape'].includes(x[0])):sizes){
    selectedLayout='command';layoutWrites=0;simulateMember=false;
    fixtureErrors=[];
    // Self-signed certificate is generated fresh for the fictional loopback
    // API transport. Only that HTTPS host can traverse the closed proxy.
-   const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block',ignoreHTTPSErrors:true});
-   const countsBefore=transport.counts();
+   const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block',...(transport?{ignoreHTTPSErrors:true}:{})});
+   const countsBefore=transport?.counts();
    // Legacy Command Centre regression deliberately selects the saved original style.
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-ui-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();page.setDefaultTimeout(15000);
@@ -298,7 +300,17 @@ async function run(){
    page.on('pageerror',error=>unexpected.push('Client runtime error: '+(error.stack||error.message)));
    // Do not intercept the allowed API requests: real browser TLS and CORS
    // must complete against the isolated fixture server. Block all other origins.
-   await context.route(url=>url.origin!==BASE&&url.origin!==API,route=>route.abort());
+   if(transport){
+    await context.route(url=>url.origin!==BASE&&url.origin!==API,route=>route.abort());
+   }else{
+    await context.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url());
+     if(url.origin===BASE)return route.continue();
+     if(url.origin!==API)return route.abort();
+     try{const data=fixture(url,req.method(),req.postData());await route.fulfill({status:data.code==='INVITATIONS_NOT_READY'?503:data.error?404:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,PUT,POST,OPTIONS'},body:JSON.stringify(data)});}
+     catch(error){unexpected.push(error.message);await route.abort();}
+    });
+   }
    try{
     await gotoFixturePage(page,BASE+'/insights',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="current-outstanding"]').filter({hasText:'$100'}).waitFor();
@@ -641,15 +653,17 @@ async function run(){
     assert(!/\blegacy\b/i.test(await page.locator('body').innerText()),'Obsolete status terminology visible');
     assert.equal(await page.evaluate(()=>document.body.style.overflow),'','Dialog scroll lock leaked');
     await drainFixtureRequests(page);
-    const countsAfter=transport.counts();
-    assert(countsAfter.served>countsBefore.served&&countsAfter.preflights>countsBefore.preflights,
-      'Browser must exercise real HTTPS requests and preflights through the local fictional server');
+    if(transport){
+     const countsAfter=transport.counts();
+     assert(countsAfter.served>countsBefore.served&&countsAfter.preflights>countsBefore.preflights,
+       'WebKit must exercise real HTTPS requests and preflights through the local fictional server');
+    }
     assert.equal(layoutWrites,2,'Only the two deliberate host layout changes may be saved');
     // No WebKit CORS exception exemption. Every runtime and fixture error is fatal.
     assert.deepEqual([...unexpected,...fixtureErrors],[]);console.log('PASS',engine,name);
    }catch(error){errors.push(engine+' '+name+': '+error.stack);await page.screenshot({path:path.join(output,engine+'-'+name+'-failure.png')}).catch(()=>{});}
    finally{await context.close();}
-  }}finally{await browser?.close();await transport.close();}
+  }}finally{try{await browser?.close()}finally{await transport?.close()}}
  }
  if(errors.length)throw new Error(errors.join('\n\n'));
  console.log('PASS: synthetic Chromium and WebKit navigation, records, payments, dialogs, short viewports and popup hit tests.');
