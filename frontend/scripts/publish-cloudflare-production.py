@@ -152,6 +152,7 @@ const url=process.argv[1];
 const proofOrigins=['https://mypkr.app','https://pkr-reloaded-frontend.jeemit1.workers.dev'];
 const allowed=new Set([...proofOrigins.flatMap(origin=>[
   origin+'/release-proof.json',origin+'/pkr-app/workspace-proof.json']),
+  'https://staging.mypkr.app/pkr-review/review-proof.json',
   'https://mypkr.app/','https://pkr-reloaded-worker.jeemit1.workers.dev/health',
   'https://pkr-reloaded-worker-staging.jeemit1.workers.dev/health']);
 (async()=>{
@@ -197,6 +198,7 @@ def public(origin,path,stage_read=pub.diag.read_public_json,node_read=node_publi
         if path!="/health":require("no-store" in headers.get("Cache-Control","").lower(),"Cached public staging proof")
         return body
     require((origin in (LIVE,HOSTED) and path in ("/release-proof.json","/pkr-app/workspace-proof.json"))
+            or (origin=="https://staging.mypkr.app" and path=="/pkr-review/review-proof.json")
             or (origin in (p.API,health.STAGING.removesuffix("/health")) and path=="/health"),
             "Unapproved public origin")
     return node_read(origin,path)

@@ -49,7 +49,7 @@ class Release(unittest.TestCase):
             if args==("rev-parse","HEAD^"):return parent
             if args[0]=="status":return ""
             if args[0]=="rev-parse" and args[1].endswith("^{tree}"):return "8"*40
-            if args[:2]==("diff","--name-only"):return "" if "--" in args else u.FILE
+            if args[:2]==("diff","--name-only"):return "" if "--" in args or args[2:]==(stage,parent) else u.FILE
             raise AssertionError(args)
         self.assertEqual(u.context(env,git,read),(source,q))
         for key,value in (("GITHUB_REF_PROTECTED","false"),("GITHUB_REF","refs/heads/staging"),("GITHUB_EVENT_NAME","pull_request")):
@@ -58,6 +58,49 @@ class Release(unittest.TestCase):
         with self.assertRaises(ValueError):u.context(env,runtime,read)
         def extra(*args):return u.FILE+"\nfrontend-clean/app/workspace.tsx" if args[:2]==("diff","--name-only") and "--" not in args else git(*args)
         with self.assertRaises(ValueError):u.context(env,extra,read)
+    def test_only_accepted_stage_proof_correction(self):
+        q=fixture();q["stage"]=u.PROOF_CORRECTION_STAGE
+        q["baseline"][u.m.TARGET]["sha"]=q["stage"]
+        delta=set(u.PROOF_CORRECTION_FILES)
+        def git(*args):
+            if args[0]=="rev-parse":return "1"*40 if args[1].startswith(parent) else "2"*40
+            if args[:2]==("diff","--name-only"):
+                if "--" in args:return ""
+                if args[2:]==(parent,source):return u.FILE
+                if args[2:]==(q["stage"],parent):return "\n".join(sorted(delta))
+                if args[2:]==(q["stage"],source):return "\n".join(sorted(delta|{u.FILE}))
+            raise AssertionError(args)
+        u.verify_source(source,q,git)
+        for extra in ("frontend-clean/app/workspace.tsx","native/App.tsx","worker/src/index.ts",".github/workflows/pkr-production-frontend-update.yml"):
+            delta.add(extra)
+            with self.assertRaises(ValueError):u.verify_source(source,q,git)
+            delta.remove(extra)
+        q["stage"]="f"*40
+        with self.assertRaises(ValueError):u.verify_source(source,q,git)
+    def test_real_public_proof_transport(self):
+        # Exercise the real public-check composition, not a mocked public_checks.
+        from types import SimpleNamespace
+        q=fixture()
+        proof={"commit":q["stage"],"environment":"staging","runtime":"actual-clean-workspace","defaultDashboard":True}
+        def run(args,**kw):
+            self.assertEqual(args[-1],"https://staging.mypkr.app/pkr-review/review-proof.json")
+            self.assertIn("'https://staging.mypkr.app/pkr-review/review-proof.json'",args[2])
+            self.assertEqual(set(kw["env"]),{"PATH"})
+            return SimpleNamespace(returncode=0,stdout=json.dumps({"status":200,"cacheControl":"no-store","body":proof}))
+        with patch.object(u.u,"verify_frontend") as stage_check,patch.object(u.p,"verify_public") as production_check,patch.object(u.e,"verify_api") as api_check:
+            read=lambda origin,path:u.p.node_public(origin,path,run)
+            # Real public dispatcher must allow exactly the fixed stage proof.
+            original=u.p.public
+            with patch.object(u.p,"public",side_effect=lambda origin,path:original(origin,path,node_read=read)):
+                u.public_checks(q,source)
+                stage_check.assert_called_once_with(q["stage"])
+                self.assertEqual(production_check.call_count,2)
+                self.assertEqual(api_check.call_count,2)
+            for origin,path in (("https://staging.mypkr.app","/private.json"),("https://mypkr.app","/pkr-review/review-proof.json")):
+                with self.assertRaises(ValueError):original(origin,path,node_read=read)
+            proof["commit"]="0"*40
+            with patch.object(u.p,"public",side_effect=lambda origin,path:original(origin,path,node_read=read)):
+                with self.assertRaises(ValueError):u.public_checks(q,source)
     def test_current_exact_main_and_stage(self):
         q=fixture()
         def git(*args):
