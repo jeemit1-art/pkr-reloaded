@@ -1,4 +1,6 @@
 import {collectReportingPages} from './batch4-report-pages';
+import {NativeCrossClub} from './NativeCrossClub';
+import {monthlyAppearances} from './batch4-cross-club';
 import {useTheme,useThemeStyles} from './theme';
 import {orderedDirectory,periodName,reportWindow,tiedRank,periodNames,type DirectoryOrder,type DateRange} from './batch4-reporting';
 import type {Palette} from './theme-tokens';
@@ -320,6 +322,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
       <V5Performance rows={rows} complete={complete} title="Your performance"/>
       {recordRows(rows.slice(0,limit))}{rows.length>limit&&<Action label="Show more saved records" secondary onPress={()=>setLimit(n=>n+20)}/>}
      </>}
+     {complete&&rows.length>0&&<><V5Heading title="Monthly recorded appearances" caption="Saved results, not physical check-ins or invitation eligibility"/>{monthlyAppearances(rows.map(r=>({gameId:r.game.id,roomId:r.game.event_id,ownerId:memberId,date:r.game.scheduled_at,net:r.player.net as number}))).map(r=><View key={r.month} style={s.row}><Text style={[s.v5Caption,s.grow]}>{r.month}</Text><Text style={s.rowTitle}>{r.appearances} recorded</Text></View>)}<Small>Unknown eligibility and unanswered or cancelled invitations are not counted as absences.</Small></>}
+     {(presentation==='overview'||identity?.viewerId===memberId)&&<NativeCrossClub key={memberId+':'+roomId} viewer={memberId} period={period} range={range} revision={refreshKey+reload}/>}
      <Small>{resultSettlementNote}</Small><Small>Only account-linked saved records are counted. No automatic name matching.</Small>
     </>}
     {mode==='club'&&(state.games.length?state.games.slice(0,clubLimit).map(g=><Pressable key={g.id} accessibilityRole="button" onPress={()=>setDetailId(g.id)} style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{savedDate(g.scheduled_at)}</Text><Small>{g.location||'Venue not recorded'}{g.historical_import?' · Imported history':''}</Small></View><Text style={s.link}>View ›</Text></Pressable>):<Small>No completed games yet.</Small>)}
@@ -736,7 +740,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  useEffect(()=>{if(!showPlayers)return;let active=true,seq=0;const refresh=async()=>{const run=++seq;setInviteLoading(true);setInviteCount(null);try{const access=async()=>verifiedPlayerAccess(viewer,room.id,viewer,await getMe(),await getRooms());const role=await access();if(role!==room.role||!(await inviteApi.capabilities()).enabled)throw Error('Invitation access unavailable');const raw=role==='host'?await inviteApi.centre(room.id):await inviteApi.inbox();if(await access()!==role)throw Error('Club access changed');if(active&&run===seq)setInviteCount(role==='host'?activeIssuedInvitations(raw,room.id):activeReceivedInvitations(raw,room.id,viewer))}catch{if(active&&run===seq)setInviteCount(null)}finally{if(active&&run===seq)setInviteLoading(false)}};void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>{active=false;seq++;clearInterval(timer)}},[room.id,room.role,viewer,refreshKey,reload,showPlayers]);
  useEffect(()=>{
   let active=true;setMembers(null);setLeaders(null);setCoverage(null);setDirectoryProfiles([]);setError('');
-  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),(showStandings||showPlayers)?getLeaders(room.id).catch(e=>{if(showStandings)throw e;return null}):Promise.resolve(null),showPlayers?getMe():Promise.resolve(null),showPlayers?readNativeProfiles(room.id).catch(()=>null):Promise.resolve(null),showStandings?getGames(room.id).catch(()=>null):Promise.resolve(null)]).then(([r,ls,me,pr,games])=>{
+  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null),showPlayers?getMe():Promise.resolve(null),showPlayers?readNativeProfiles(room.id).catch(()=>null):Promise.resolve(null),showStandings?getGames(room.id).catch(()=>null):Promise.resolve(null)]).then(([r,ls,me,pr,games])=>{
    if(!active)return;
    if(showPlayers&&(!r||r.id!==room.id||!Array.isArray(r.members)))throw Error('Club member records could not be verified.');
    if(showStandings&&!Array.isArray(ls))throw Error('Club standings could not be verified.');
@@ -745,8 +749,10 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
   }).catch(e=>{if(active)setError(errorText(e))});
   return()=>{active=false};
  },[room.id,viewer,refreshKey,reload,showPlayers,showStandings]);
+ const [sortLeaders,setSortLeaders]=useState<Leader[]|null>(null);
+ useEffect(()=>{let active=true;setSortLeaders(null);if(!showPlayers||order==='name')return;void getLeaders(room.id).then(async ls=>{const a=checkedRoom(await getRoomDetail(room.id),await getMe(),room.id,viewer);if(a.role!==room.role||!Array.isArray(ls))throw Error('Scope changed');if(active)setSortLeaders(ls)}).catch(()=>{if(active)setSortLeaders(null)});return()=>{active=false}},[room.id,room.role,viewer,order,refreshKey,reload,showPlayers]);
  const profileFor=(id:string)=>directoryProfiles.find(p=>p.profile_key==='member:'+id);
- const visibleMembers=orderedDirectory((members||[]).filter(m=>(!query.trim()||(m.name+' '+(profileFor(m.id)?.screen_name||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost'))),leaders,order,m=>profileFor(m.id)?.screen_name||m.name);
+ const visibleMembers=orderedDirectory((members||[]).filter(m=>(!query.trim()||(m.name+' '+(profileFor(m.id)?.screen_name||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost'))),sortLeaders,order,m=>profileFor(m.id)?.screen_name||m.name);
  const orderedLeaders=(leaders||[]).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name));
  const visibleLeaders=preview?orderedLeaders.slice(0,5):orderedLeaders.filter(l=>l.display_name.toLocaleLowerCase().includes(rankQuery.trim().toLocaleLowerCase()));
  const selectedMember=showPlayers?members?.find(m=>m.id===focus):undefined,selectedLeader=showStandings?leaders?.find(l=>l.user_id===leaderFocus):undefined;

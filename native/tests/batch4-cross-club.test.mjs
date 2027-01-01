@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import * as native from '../src/batch4-cross-club.ts';import * as web from '../../frontend/src/lib/batch4-cross-club.ts';
+const clubs=[{id:'a',name:'Same club name',role:'host'},{id:'b',name:'Same club name',role:'member'}];
+const row=(roomId,gameId,net,ownerId='me')=>({roomId,gameId,ownerId,date:1782871200,net});
+for(const [platform,m] of [['web',web],['native',native]]){
+ test(platform+' only combines stable IDs and withholds combined amount when one club is incomplete',()=>{const a={roomId:'a',name:'wrong supplied name',rows:[row('a','g',3000)]},b={roomId:'b',name:'b',rows:[row('b','h',-1000)]};const both=m.personalContributions(clubs,'me',[a,b]);assert.equal(both.totals.total,2000);assert.equal(both.clubs[0].name,clubs[0].name);const partial=m.personalContributions(clubs,'me',[a,{...b,rows:null}]);assert.equal(partial.totals,null);assert.equal(partial.clubs[0].stats.total,3000);assert.throws(()=>m.personalContributions(clubs,'me',[a,{...b,rows:[row('b','h',-1000,'other')]}]));assert.throws(()=>m.personalContributions(clubs,'me',[a,{...b,rows:[row('b','g',-1000)]}]));assert.equal(m.sameClubScope(clubs,[...clubs].reverse()),true);assert.equal(m.sameClubScope(clubs,[clubs[0]]),false);});
+ test(platform+' monthly appearances remain distinct from invitation eligibility',()=>{assert.equal(m.monthlyAppearances([row('a','g',0)])[0].appearances,1);assert.throws(()=>m.monthlyAppearances([row('a','g',0),row('a','g',0)]));});
+}

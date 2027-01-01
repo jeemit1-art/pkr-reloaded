@@ -18,3 +18,8 @@ Series/readiness tranche (pending checks): G08/G09 newly created weekly/fortnigh
 
 ### Consolidated report transport — R11 / T11
 Added a bounded member-authorised, version-checked, paged result projection for web and native. It retains the original reconciliation and historical unused-seat checks, rejects missing or mismatched pages, and falls back to the existing detail flow only when the initial route is unsupported or a club exceeds the 1,000-session projection limit. Added synthetic 10/50/200-session request-count tests; real Worker/database timing and all-device acceptance remain outstanding. Existing history query now groups results in one read rather than a read per game. Series commit also revalidates the exact reviewed preview at write time.
+
+### Continuation: cross-club and regression repair
+- Prior exact-head native records: 278/280 passed; two source-contract assertions conflicted with changed reporting parameters and directory lookup. Directory now fetches standings separately only when a non-name sort requires them; retained default separate-view query. Updated existing profile period assertion and browser's renamed six-month control.
+- R12: both clients expose an explicit personal cross-club comparison with verified approved-club scope before/after, per-club contributions and combined totals only when complete. Existing scoped history and stable player reference reconciliation retained. Synthetic coverage for duplicate IDs, wrong owners and unavailable club included.
+- R07: monthly saved appearances added without inferring absent players, eligibility or physical attendance; complete invitation/attendance reliability evidence remains to be addressed.
