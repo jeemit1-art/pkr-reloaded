@@ -1192,7 +1192,7 @@ export default function EventPage() {
 
       {/* Fix 6+10: Confirm delete/cancel modal */}
       {confirmDelete && (
-        <AppDialog className="modal-overlay" onClick={()=>setConfirmDelete(null)}>
+        <AppDialog viewportSafe className="modal-overlay pkr-pregame-confirm-dialog" aria-label={confirmDelete.endsWith(':delete')?'Confirm game deletion':'Confirm game cancellation'} onClick={()=>setConfirmDelete(null)}>
           <div className="modal animate-up" onClick={e=>e.stopPropagation()} style={{maxWidth:360}}>
             <div style={{padding:'24px 24px 0'}}>
               <div style={{fontSize:16,color:'var(--white)',fontFamily:'var(--font-display),serif',fontWeight:500,marginBottom:8}}>
@@ -1508,23 +1508,26 @@ function QuickSeatModal({ gameId, onClose, onSeated }: { gameId:string; onClose:
   const [name, setName] = useState('');
   const [wa, setWa]     = useState('');
   const [saving, setSaving] = useState(false);
+  const seatLock=useRef(false);
+  const [seatError,setSeatError]=useState(''),[unconfirmed,setUnconfirmed]=useState(false);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState(null as any);
   const [removingMember, setRemovingMember] = useState(false);
   const [seated, setSeated] = useState([] as any[]);
 
   async function seat() {
-    if (!name.trim()) return;
-    setSaving(true);
+    if (!name.trim()||seatLock.current||unconfirmed) return;
+    seatLock.current=true;setSaving(true);setSeatError('');
     try {
-      await api.games.seat(gameId, { display_name: name.trim(), whatsapp: wa || undefined });
+      const result=await api.games.seat(gameId, { display_name: name.trim(), whatsapp: wa || undefined });
+      if(result?.ok!==true)throw Error('The server did not confirm the saved player.');
       setSeated(s => [...s, name.trim()]);
       setName(''); setWa('');
-    } catch(e:any) { alert(e.message); }
-    finally { setSaving(false); }
+    } catch(e:any) {setUnconfirmed(true);setSeatError((e instanceof Error?e.message:'The player could not be confirmed.')+' Check the saved game roster before trying again.');}
+    finally { seatLock.current=false;setSaving(false); }
   }
 
   return (
-    <AppDialog className="modal-overlay" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <AppDialog viewportSafe className="modal-overlay pkr-pregame-quick-seat" aria-label="Quick Seat Players" onDismiss={()=>{if(!seatLock.current){if(seated.length||unconfirmed)onSeated();else onClose()}}} onClick={e=>{if(e.target===e.currentTarget&&!seatLock.current){if(seated.length||unconfirmed)onSeated();else onClose()}}}>
       <div className="modal-sheet">
         <div className="display" style={{fontSize:18,color:'var(--white)',marginBottom:4,fontWeight:500}}><PkrGlyph name="table"/> Quick Seat Players</div>
         <div style={{fontSize:12,color:'var(--muted)',marginBottom:18,fontFamily:'var(--font-body),sans-serif'}}>Add players before launching the table</div>
@@ -1542,21 +1545,22 @@ function QuickSeatModal({ gameId, onClose, onSeated }: { gameId:string; onClose:
         <div style={{display:'grid',gap:10,marginBottom:14}}>
           <div>
             <div className="lbl" style={{marginBottom:5}}>Name *</div>
-            <input className="inp" placeholder="Player name" value={name} onChange={e=>setName(e.target.value)}
+            <input className="inp" aria-label="Player name" placeholder="Player name" disabled={saving||unconfirmed} value={name} onChange={e=>setName(e.target.value)}
               onKeyDown={e=>e.key==='Enter'&&seat()} autoFocus/>
           </div>
           <div>
             <div className="lbl" style={{marginBottom:5}}>WhatsApp (optional)</div>
-            <input className="inp" placeholder="+61 400 000 000" type="tel" value={wa} onChange={e=>setWa(e.target.value)}/>
+            <input className="inp" aria-label="WhatsApp mobile (optional)" placeholder="+61 400 000 000" type="tel" disabled={saving||unconfirmed} value={wa} onChange={e=>setWa(e.target.value)}/>
           </div>
         </div>
 
-        <div style={{display:'flex',gap:8}}>
-          <button className="btn btn-primary" style={{flex:1}} disabled={!name.trim()||saving} onClick={seat}>
+        {saving&&<p role="status">Saving the player to this game…</p>}{seatError&&<p role="alert">{seatError}</p>}
+        <div className="pkr-pregame-dialog-actions" style={{display:'flex',gap:8}}>
+          <button className="btn btn-primary" style={{flex:1}} disabled={!name.trim()||saving||unconfirmed} onClick={seat}>
             {saving ? 'Seating…' : '+ Seat Player'}
           </button>
-          <button className="btn btn-ghost" onClick={()=>{ onSeated(); }}>
-            {seated.length > 0 ? 'Done' : 'Cancel'}
+          <button className="btn btn-ghost" disabled={saving} onClick={()=>{ onSeated(); }}>
+            {unconfirmed?'Close and refresh roster':seated.length > 0 ? 'Done' : 'Cancel'}
           </button>
         </div>
       </div>

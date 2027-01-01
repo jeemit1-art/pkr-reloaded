@@ -775,7 +775,7 @@ function DashboardInner() {
       ]} />
 
       {/* Global upgrade modal — catches all 402s from this page */}
-      <UpgradeModal />
+      <UpgradeModal viewportSafe />
     </div>
   );
 }

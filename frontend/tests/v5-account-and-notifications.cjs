@@ -10,7 +10,8 @@ async function scenario(browser,role,theme,width,engine){
   {id:'synthetic-game-alert',event_id:room.id,category:'game',kind:'game_scheduled',title:'Upcoming game',body:'Check attendance and seating',target:'/games/'+upcoming.id,created_at:Math.floor(FIXED_TIME/1000),read_at:null,actioned_at:null},
   {id:'synthetic-payment-alert',event_id:room.id,category:'payment',kind:'payment_due',title:'Settlement records',body:'Open the saved payment workspace',target:'/payments?room='+room.id,created_at:Math.floor(FIXED_TIME/1000)-100,read_at:null,actioned_at:null}
  ];
- const writes=[],errors=[],profileWrites=[];let registered=false;const pushReads=[];
+ const writes=[],errors=[],profileWrites=[],settingWrites=[];let registered=false;const pushReads=[];
+ let savedPreferences=[{category:'game',enabled:true},{category:'payment',enabled:true}],savedQuiet=null,losePreferenceReply=false;
  let ownProfile={profile_key:'member:'+user.id,screen_name:'Alex at the table',avatar_data:null,avatar_emoji:null,phone:null,preferred_contact:'none',private_notes:role==='host'||role==='cohost'?'Existing private note':null,updated_at:123};
  await ctx.addInitScript(({storage,theme})=>{for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);localStorage.setItem('pkr_personal_appearance_v1',theme);localStorage.setItem('pkr_personal_visual_style_v1','private-club');},{storage:initialStorage,theme});
  await ctx.addInitScript(()=>{let permission='default',visible=true;window.fixtureDevice={setPermission:v=>{permission=v},visibility:v=>{visible=v;document.dispatchEvent(new Event('visibilitychange'))},requests:0};Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visible?'visible':'hidden'});if(!window.Notification)window.Notification=function(){};Object.defineProperty(Notification,'permission',{configurable:true,get:()=>permission});Notification.requestPermission=async()=>{window.fixtureDevice.requests++;return permission};if(!window.PushManager)window.PushManager=function(){};const registration={active:{state:'activated',scriptURL:location.origin+'/sw.js'},pushManager:{getSubscription:async()=>permission==='granted'?{endpoint:'https://push.example.invalid/qa-subscription'}:null}};if(navigator.serviceWorker)Object.defineProperty(navigator.serviceWorker,'getRegistration',{configurable:true,value:async()=>registration})});
@@ -22,8 +23,10 @@ async function scenario(browser,role,theme,width,engine){
   if(method==='OPTIONS')return send({});
   if(url.pathname==='/events/'+room.id+'/subscribe-status'&&method==='POST'){const body=req.postDataJSON();assert.equal(body.endpoint,'https://push.example.invalid/qa-subscription');pushReads.push(registered);return send({subscribed:registered})}
   if(url.pathname==='/notifications'&&method==='GET')return send({available:true,items:notices,unread:notices.filter(n=>!n.read_at).length});
-  if(url.pathname==='/notifications/preferences'&&method==='GET')return send({available:true,preferences:[{category:'game',enabled:true},{category:'payment',enabled:true}]});
-  if(url.pathname==='/notifications/quiet-hours'&&method==='GET')return send({available:true,quiet:null});
+  if(url.pathname==='/notifications/preferences'&&method==='GET')return send({available:true,preferences:savedPreferences});
+  if(url.pathname==='/notifications/quiet-hours'&&method==='GET')return send({available:true,quiet:savedQuiet});
+  if(url.pathname==='/notifications/preferences'&&method==='PUT'){const body=req.postDataJSON();assert.equal(body.event_id,room.id);settingWrites.push(body);savedPreferences=savedPreferences.map(p=>p.category===body.category?{...p,enabled:body.enabled}:p);if(losePreferenceReply){losePreferenceReply=false;return route.abort()}return send({ok:true})}
+  if(url.pathname==='/notifications/quiet-hours'&&method==='PUT'){const body=req.postDataJSON();assert.equal(body.event_id,room.id);settingWrites.push(body);savedQuiet=body.enabled?{start_hour:body.start_hour,end_hour:body.end_hour,timezone:body.timezone}:null;return send({ok:true})}
   if(url.pathname==='/events/'+room.id+'/profiles'){
    if(method==='GET')return send({profiles:[ownProfile]});
    if(method==='PUT'){const data=JSON.parse(req.postData()||'{}');profileWrites.push(data);if(data.profile_key!==ownProfile.profile_key||data.expected_updated_at!==ownProfile.updated_at||data.private_notes!==ownProfile.private_notes)return send({error:'Invalid identity, revision or host-note change'},409);ownProfile={...ownProfile,...data,updated_at:124};return send({ok:true,profile:ownProfile});}
@@ -82,7 +85,16 @@ async function scenario(browser,role,theme,width,engine){
   await nav.getByRole('button',{name:'Subscription',exact:true}).click();await account.getByRole('heading',{name:'Subscription & entitlement'}).waitFor();await capture('subscription');
   await nav.getByRole('button',{name:'Privacy & support',exact:true}).click();assert(await account.getByRole('link',{name:'Manage account deletion'}).isVisible());await capture('privacy');
   await nav.getByRole('button',{name:'Notifications',exact:true}).click();await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();assert.equal(await account.getByText('Member notification setup',{exact:true}).count(),0);await capture('notification-preferences');
-  assert.deepEqual(writes,[],'Reading settings must not change financial, push or account state');
+  assert.deepEqual(writes,[],'Reading settings must not change financial, push or account state');assert.deepEqual(settingWrites,[]);
+  const alerts=account.locator('.pkr-notification-preferences');await alerts.waitFor();
+  const gameSetting=alerts.getByRole('checkbox',{name:'Game schedules, changes and reminders',exact:true});await gameSetting.waitFor();
+  losePreferenceReply=true;await gameSetting.click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();
+  assert.equal(await gameSetting.isChecked(),false);assert.equal(settingWrites.length,1);
+  await gameSetting.click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();assert.equal(await gameSetting.isChecked(),true);assert.equal(settingWrites.length,2);
+  await alerts.getByLabel('Quiet hours start',{exact:true}).selectOption('21');await alerts.getByLabel('Quiet hours end',{exact:true}).selectOption('7');
+  await alerts.getByRole('checkbox',{name:'Enable quiet hours',exact:true}).click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();assert.equal(savedQuiet.start_hour,21);assert.equal(savedQuiet.end_hour,7);
+  await alerts.getByRole('checkbox',{name:'Enable quiet hours',exact:true}).click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();assert.equal(savedQuiet,null);assert.equal(settingWrites.length,4);
+  assert.deepEqual(writes,[],'Setting changes must not touch other records');
   await bell.click();await page.waitForURL('**/account/notifications');
   const inbox=page.locator('[data-pkr-v5-owned="notification-inbox"]');await inbox.getByText('Upcoming game',{exact:true}).waitFor();
   assert.equal(await page.locator('[data-pkr-v5-owned="inbox-button"]').count(),0,'No duplicate inbox controller');

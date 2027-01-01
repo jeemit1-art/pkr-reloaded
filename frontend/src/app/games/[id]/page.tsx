@@ -288,7 +288,7 @@ export default function GamePage() {
           onClose={()=>setShowResultsShare(false)}/>}
       {/* Confirm modal */}
       {confirm && (
-        <AppDialog className="modal-overlay" onClick={()=>!acting&&setConfirm(null)}>
+        <AppDialog viewportSafe={game.status!=='active'} className={game.status!=='active'?"modal-overlay pkr-pregame-confirm-dialog":"modal-overlay"} onClick={()=>!acting&&setConfirm(null)}>
           <div className="modal animate-up" onClick={(e:any)=>e.stopPropagation()} style={{maxWidth:360}}>
             <div style={{padding:'24px 24px 0'}}>
               <div style={{fontSize:16,color:'var(--white)',fontFamily:'var(--font-display),serif',fontWeight:500,marginBottom:8}}>

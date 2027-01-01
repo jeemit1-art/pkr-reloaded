@@ -109,3 +109,17 @@ dialog[data-pkr-batch3-dialog] :is(.modal,.modal-sheet,.pkr-player-profile-sheet
 .pkr-home-notification-status>a{display:inline-flex;align-items:center;min-height:44px;flex:1 1 160px;min-width:0;overflow-wrap:anywhere;color:var(--v5-muted,var(--muted));font-size:12px;line-height:1.5;text-decoration:underline;text-underline-offset:3px}
 .pkr-home-notification-status>button{min-height:44px;flex:0 0 auto;max-width:100%;white-space:normal}
 .pkr-home-notification-status :is(a,button):focus-visible{outline:2px solid var(--v5-active,var(--active));outline-offset:2px}
+
+/* Explicit non-gameplay opt-ins. Preserve active gameplay presentation. */
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) :is(.pkr-pregame-confirm-dialog,.pkr-pregame-quick-seat,.pkr-pregame-plan-dialog)[open]{max-height:var(--pkr-visible-height,100dvh)!important;overflow-y:auto!important;overscroll-behavior:contain;box-sizing:border-box}
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) :is(.pkr-pregame-confirm-dialog,.pkr-pregame-quick-seat,.pkr-pregame-plan-dialog)[open]>div{max-width:100%!important;max-height:calc(var(--pkr-visible-height,100dvh) - 32px)!important;min-width:0;overflow-y:auto;overflow-wrap:anywhere;scroll-padding-block:16px max(24px,env(safe-area-inset-bottom))}
+.pkr-pregame-quick-seat :is(button,input){min-height:44px;max-width:100%;box-sizing:border-box}.pkr-pregame-dialog-actions{flex-wrap:wrap;min-width:0}.pkr-pregame-dialog-actions>button{flex:1 1 120px;min-width:0;white-space:normal}
+html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) .pkr-notification-drawer[open]{top:var(--pkr-visible-top,0px);bottom:auto;height:var(--pkr-visible-height,100dvh);max-height:var(--pkr-visible-height,100dvh);padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.pkr-notification-drawer .pkr-record-row{flex-wrap:wrap}.pkr-notification-drawer .pkr-record-row>span{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+.pkr-notification-drawer :is(.pkr-record-heading,.pkr-record-footer){flex-wrap:wrap;min-width:0}.pkr-notification-drawer button{min-height:44px;white-space:normal}
+.pkr-notification-preferences .pkr-alert-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--v5-line,var(--line));overflow-wrap:anywhere;cursor:pointer}
+.pkr-notification-preferences .pkr-alert-choice>span{flex:1;min-width:0}.pkr-notification-preferences .pkr-alert-choice>input{flex:none;width:24px;height:24px;margin:0}
+.pkr-notification-preferences .pkr-quiet-hours{display:grid;gap:10px;margin-top:18px;min-width:0}.pkr-notification-preferences .pkr-quiet-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.pkr-notification-preferences :is(select,input:not([type=checkbox]),button){min-height:44px;max-width:100%;min-width:0;box-sizing:border-box}
+.pkr-notification-preferences .pkr-quiet-times>label,.pkr-notification-preferences .pkr-quiet-hours>label:not(.pkr-alert-choice){display:grid;gap:6px;min-width:0}
+.pkr-notification-preferences :is(input,select,button):focus-visible{outline:2px solid var(--v5-active,var(--active));outline-offset:2px}
