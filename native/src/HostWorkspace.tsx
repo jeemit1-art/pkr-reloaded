@@ -153,7 +153,7 @@ function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlaye
   {section==='table'&&<Text style={s.label}>{canSelect?'Select a seat to open its existing controls. ':''}Players contains every full name, entry and saved amount.</Text>}
  </View>;
 }
-export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false,initialDate=''}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean;initialDate?:string}){
+export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false,initialDate='',scheduleToolRevision=0,onRsvp,onTools}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean;initialDate?:string;scheduleToolRevision?:number;onRsvp?:(id:string)=>void;onTools?:()=>void}){
  const {s,palette}=useThemeStyles(styles);
 
  const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(initialGameId),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
@@ -161,6 +161,8 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
  const [draftBlock,setDraftBlock]=useState(true),[handBlock,setHandBlock]=useState(true),[offline,setOffline]=useState(false);
  const [schedule,setSchedule]=useState(initialSchedule),[date,setDate]=useState(initialDate),[time,setTime]=useState('19:00'),[location,setLocation]=useState(''),[notes,setNotes]=useState(''),[seats,setSeats]=useState('9'),[format,setFormat]=useState<ScheduleInput['format']>('cash'),[password,setPassword]=useState(''),[startPassword,setStartPassword]=useState('');
  const [arrivalTimes,setArrivalTimes]=useState('19:00, 20:00, 21:00'),[startingChips,setStartingChips]=useState('10000'),[repeat,setRepeat]=useState<ScheduleInput['repeat']>('none'),[seriesCount,setSeriesCount]=useState('4');
+ const lastToolRequest=useRef(scheduleToolRevision);
+ useEffect(()=>{if(lastToolRequest.current!==scheduleToolRevision){lastToolRequest.current=scheduleToolRevision;setSchedule(true)}},[scheduleToolRevision]);
  const [tournamentCreateUncertain,setTournamentCreateUncertain]=useState(false);
  const [tournamentDraft,setTournamentDraft]=useState(()=>initialTournament((room as Room&{buy_in?:number}).buy_in));
  const [deadlineHours,setDeadlineHours]=useState('0'),[dayReminder,setDayReminder]=useState(true),[soonReminder,setSoonReminder]=useState(true),[deadlineReminder,setDeadlineReminder]=useState(false);
@@ -372,7 +374,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
    <Action label="Refresh saved games" secondary disabled={busy} onPress={()=>setReload(v=>v+1)}/>
   </Panel>
   {!!detail&&<>
-   <NativeGameHub key={detail.id+':'+memberId} game={detail} isHost viewerId={memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)}/>
+   <NativeGameHub key={detail.id+':'+memberId} game={detail} isHost viewerId={memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)} onRsvp={onRsvp?()=>onRsvp(detail.id):undefined} onTools={onTools}/>
    <Panel title={detail.status==='settled'?'Completed game':'Game control'} kicker={detail.status.toUpperCase()}>
     <Body>{savedDate(detail.scheduled_at)} · {detail.location||'Venue not recorded'}</Body>
     {(detail.status==='scheduled'||detail.status==='lobby')&&<><Field label="Game start password (if set)" value={startPassword} onChange={setStartPassword} secret disabled={busy}/><Action label="Start game" disabled={busy} onPress={start}/></>}
