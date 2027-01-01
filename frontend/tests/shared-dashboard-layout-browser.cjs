@@ -1,6 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {chromium,webkit}=require('playwright');
+const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 const {BASE,API,FIXED_TIME,room,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
 const out='artifacts/shared-dashboard-layout';fs.mkdirSync(out,{recursive:true});
 async function run(engine,width,role){
@@ -18,7 +20,7 @@ async function run(engine,width,role){
   if(method!=='GET'&&!(method==='PUT'&&url.pathname==='/events/'+room.id+'/dashboard-layout')&&!(method==='POST'&&url.pathname==='/auth/device-session/start')){bad.push(method+' '+url.pathname);return send({error:'Unexpected write'},403)}
   try{const value=fixture.resolve(url,method,req.postData());if(loseLayoutReply&&method==='PUT'&&url.pathname==='/events/'+room.id+'/dashboard-layout'){loseLayoutReply=false;return route.abort()}return send(value)}catch(e){return send({error:String(e)},404)}
  });
- const page=await context.newPage();page.setDefaultTimeout(20000);await page.clock.setFixedTime(new Date(FIXED_TIME));page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage();trackFixtureRequests(page,{base:BASE,api:API});page.setDefaultTimeout(20000);await page.clock.setFixedTime(new Date(FIXED_TIME));page.on('pageerror',e=>errors.push(e.message));
  const home=page.getByTestId(role==='member'?'private-club-player-home':'private-club-host-home');
  async function check(mode){
   await home.waitFor();await home.locator('xpath=self::*[@data-shared-layout="'+mode+'"]').waitFor();
@@ -38,12 +40,12 @@ async function run(engine,width,role){
    assert.equal(fixture.state.writes.length,0,'Preview never changes saved club layout');assert.equal(await settings.getAttribute('data-layout'),'command');
    assert.deepEqual(await preview.locator('li>span:last-child').allTextContents(),['Current or next game and attendance actions','Upcoming games and latest results','Club overview and personal payment summaries']);
    await preview.getByRole('button',{name:'Cancel preview',exact:true}).click();assert.equal(fixture.state.writes.length,0);assert.equal(await command.getAttribute('aria-pressed'),'true');
-   await live.click();await preview.getByRole('button',{name:'Save shared layout',exact:true}).click();await settings.getByRole('status').filter({hasText:'Live Poker saved for this club'}).waitFor();
+   assert.equal(await reviewAndSaveLayout(settings,'live'),true);
    assert.equal(fixture.state.writes.length,1);assert.equal(await live.getAttribute('aria-pressed'),'true');
-   await settings.getByRole('link',{name:'View dashboard'}).click();await check('live');
-   await page.reload();await check('live');
-   await page.goto(BASE+'/account#settings-club');await options.locator('button[aria-pressed="true"]').waitFor();await command.click();await settings.getByRole('button',{name:'Save shared layout',exact:true}).click();await settings.getByRole('status').filter({hasText:'Command Centre saved for this club'}).waitFor();
-   await settings.getByRole('link',{name:'View dashboard'}).click();await check('command');
+   await drainFixtureRequests(page);await settings.getByRole('link',{name:'View dashboard'}).click();await check('live');
+   await drainFixtureRequests(page);await page.reload();await check('live');
+   await drainFixtureRequests(page);await page.goto(BASE+'/account#settings-club');assert.equal(await reviewAndSaveLayout(settings,'command'),true);
+   await drainFixtureRequests(page);await settings.getByRole('link',{name:'View dashboard'}).click();await check('command');
    assert.equal(fixture.state.writes.length,2);
   }else{
    assert.equal(await command.isEnabled(),false);assert.equal(await live.isEnabled(),false);assert.equal(await settings.getByRole('button',{name:'Save shared layout',exact:true}).count(),0);await settings.getByRole('region',{name:'Dashboard layout preview'}).getByText('Current layout: Command Centre',{exact:true}).waitFor();

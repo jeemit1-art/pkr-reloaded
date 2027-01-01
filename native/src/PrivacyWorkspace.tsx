@@ -8,18 +8,19 @@ import {readDeletionRecord,canRequestDeletion,deletionStatusText,submitVerifiedD
 export default function PrivacyWorkspace({memberId}:{memberId:string}){
  const {s}=useThemeStyles(styles);
  const [open,setOpen]=useState(false),[request,setRequest]=useState<DeletionRecord|null>(null),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
- const lock=useRef(false),alive=useRef(false),scope=useRef(memberId);scope.current=memberId;
+ const lock=useRef(false),alive=useRef(false),scope=useRef(memberId),verifiedDevice=useRef<string|null>(null);scope.current=memberId;
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
- async function load(submit=false,base:DeletionRecord|null=null){
+ async function load(submit=false,base:DeletionRecord|null=null,confirmedDevice:string|null=null){
   if(lock.current||!alive.current||!memberId)return;
   const owner=memberId,active=()=>alive.current&&scope.current===owner;
-  lock.current=true;setBusy(true);setVerified(false);setNotice('');setError('');
+  lock.current=true;verifiedDevice.current=null;setBusy(true);setVerified(false);setNotice('');setError('');
   try{
    const device=await getOfflineScope(true);if(!device)throw Error('Sign in to review your privacy settings.');
+   if(submit&&device!==confirmedDevice)throw Error('Your signed-in session changed. Refresh and review your deletion status again.');
    const check=async()=>{if(!active()||await getOfflineScope()!==device||(await getMe()).id!==owner||!active())throw Error('Your signed-in account changed. Reopen privacy settings.')};
    const read=async()=>{await check();const saved=await getDeletionRequest();await check();return saved};
    const saved=submit?await submitVerifiedDeletion(read,async()=>{await check();return requestAccountDeletion()},base,active):readDeletionRecord(await read());
-   if(active()){setRequest(saved);setVerified(true);if(submit)setNotice('Deletion request recorded. This is not confirmation of completed deletion.')}
+   if(active()){verifiedDevice.current=device;setRequest(saved);setVerified(true);if(submit)setNotice('Deletion request recorded. This is not confirmation of completed deletion.')}
   }catch(e){if(active()){setRequest(null);setError(e instanceof Error?e.message:'Saved deletion status is unavailable. Refresh before submitting.')}}
   finally{lock.current=false;if(active())setBusy(false)}
  }
@@ -32,7 +33,7 @@ export default function PrivacyWorkspace({memberId}:{memberId:string}){
   <Action label={open?'Refresh deletion status':'Manage account deletion'} secondary disabled={busy} onPress={()=>{setOpen(true);void load()}}/>
   {open&&<>
    <Text accessibilityLiveRegion="polite" style={s.body}>{busy?'Checking your saved deletion status…':verified?deletionStatusText(request):'Saved deletion status unavailable. Refresh before submitting a request.'}</Text>
-   {verified&&canRequestDeletion(request)&&<Action label="Request account deletion" disabled={busy} onPress={()=>{const base=request;Alert.alert('Request account deletion?','This submits a request for verified deletion processing. It does not immediately erase your account or shared records. Continue?', [{text:'Cancel',style:'cancel'},{text:'Request deletion',style:'destructive',onPress:()=>void load(true,base)}])}}/>}
+   {verified&&canRequestDeletion(request)&&<Action label="Request account deletion" disabled={busy} onPress={()=>{const base=request,device=verifiedDevice.current;if(!device)return;Alert.alert('Request account deletion?','This submits a request for verified deletion processing. It does not immediately erase your account or shared records. Continue?', [{text:'Cancel',style:'cancel'},{text:'Request deletion',style:'destructive',onPress:()=>void load(true,base,device)}])}}/>}
   </>}
   {!!notice&&<Text accessibilityLiveRegion="polite" style={s.body}>{notice}</Text>}{!!error&&<Text accessibilityRole="alert" style={s.body}>{error}</Text>}
  </Panel>

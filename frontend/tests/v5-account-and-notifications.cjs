@@ -2,6 +2,7 @@
 // Compiled web UI, fictional notifications and read receipts only.
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {BASE,API,FIXED_TIME,room,user,upcoming,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 const out='artifacts/v5-account';fs.mkdirSync(out,{recursive:true});
 async function scenario(browser,role,theme,width,engine){
  const label=engine+'-'+role+'-'+theme+'-'+width,fixture=createFixture();fixture.state.role=role;
@@ -42,8 +43,8 @@ async function scenario(browser,role,theme,width,engine){
   }
   try{return send(fixture.resolve(url,method,req.postData()))}catch(e){return send({error:String(e)},404)}
  });
- const page=await ctx.newPage();page.setDefaultTimeout(12000);await page.clock.setFixedTime(new Date(FIXED_TIME));
- page.on('pageerror',e=>errors.push(e.message));
+ async function freshPage(){const next=await ctx.newPage();trackFixtureRequests(next,{base:BASE,api:API});next.setDefaultTimeout(12000);next.on('pageerror',e=>errors.push(e.message));await next.clock.setFixedTime(new Date(FIXED_TIME));return next}
+ let page=await freshPage();
  const capture=async name=>{await page.evaluate(()=>document.fonts.ready);const geo=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert(geo.scroll<=geo.width+4,JSON.stringify(geo));await page.screenshot({path:out+'/'+label+'-'+name+'.png',fullPage:true,animations:'disabled'});};
  try{
   await page.goto(BASE+'/dashboard?workspace=legacy');
@@ -110,6 +111,11 @@ async function scenario(browser,role,theme,width,engine){
   assert.deepEqual(writes,[{id:'synthetic-game-alert',action:'read'},{id:'synthetic-payment-alert',action:'actioned'}]);
   await inbox.getByRole('button',{name:'Notification preferences',exact:true}).click();await page.waitForURL('**/account#settings-notifications');await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();
   if((role==='host'&&engine==='chromium'&&width===320)||(role==='member'&&engine==='webkit')){
+   // Complete the original notification journey and drain every outstanding
+   // synthetic request before replacing its document. The separate privacy
+   // page keeps the same authorised role, fixture, storage and error log.
+   await drainFixtureRequests(page);assert.deepEqual(errors,[]);
+   await page.close();page=await freshPage();
    await page.goto(BASE+'/account/deletion',{waitUntil:'domcontentloaded'});const privacy=page.getByTestId('account-deletion');
    await privacy.getByText('Saved deletion status unavailable. Refresh before submitting a request.',{exact:true}).waitFor();
    assert.equal(await privacy.getByRole('button',{name:'Request account deletion',exact:true}).count(),0);assert.equal(await privacy.getByText('No deletion request is currently recorded.',{exact:true}).count(),0);assert.equal(deletionWrites,0);
@@ -119,7 +125,7 @@ async function scenario(browser,role,theme,width,engine){
    await page.setViewportSize({width:320,height:350});await submit.click();
    await privacy.getByText('Deletion request recorded. This is not confirmation of completed deletion.',{exact:true}).waitFor();await privacy.getByText('Current request: requested',{exact:true}).waitFor();
    assert.equal(deletionWrites,1);assert.equal(await submit.count(),0);assert(await privacy.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
-   await privacy.getByRole('button',{name:'Refresh status',exact:true}).click();await privacy.getByText('Current request: requested',{exact:true}).waitFor();assert.equal(deletionWrites,1);await capture('deletion-verified-synthetic');
+   await privacy.getByRole('button',{name:'Refresh status',exact:true}).click();await privacy.getByText('Current request: requested',{exact:true}).waitFor();assert.equal(deletionWrites,1);await capture('deletion-verified-synthetic');await drainFixtureRequests(page);
   }
   assert.deepEqual(errors,[]);console.log('PASS '+label+' account sections, header inbox, real fixture receipts and private settings routes');
  }catch(e){await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{});throw e}

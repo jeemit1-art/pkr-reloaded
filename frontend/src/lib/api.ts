@@ -268,10 +268,10 @@ export const api = {
     list:           ()               => req<Event[]>('/events'),
     get:            (id:string)      => req<EventDetail>(`/events/${id}`),
     settlementLedger:(id:string)=>req<RoomLedgerData>(`/events/${encodeURIComponent(id)}/settlement-ledger`),
-    dashboardLayout:(id:string)=>req<RoomDashboardLayoutRecord>(`/events/${encodeURIComponent(id)}/dashboard-layout`),
+    dashboardLayout:(id:string)=>req<RoomDashboardLayoutRecord>(`/events/${encodeURIComponent(id)}/dashboard-layout`,{cache:'no-store'}),
     saveDashboardLayout:(id:string,layout:RoomDashboardLayout)=>req<RoomDashboardLayoutRecord>(
       `/events/${encodeURIComponent(id)}/dashboard-layout`,
-      {method:'PUT',body:JSON.stringify({layout})}),
+      {method:'PUT',body:JSON.stringify({layout})},true),
     create:         (d:any)          => req<Event>('/events',{method:'POST',body:JSON.stringify(d)}),
     update:         (id:string,d:any)=> req(`/events/${id}`,{method:'PUT',body:JSON.stringify(d)}),
     archiveStatus: (id:string) => req<ClubArchiveStatus>(`/events/${encodeURIComponent(id)}/archive-status`,{cache:'no-store'}),
