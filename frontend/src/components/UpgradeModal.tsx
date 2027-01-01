@@ -19,7 +19,7 @@ interface UpgradeDetail {
   plan?: string;
 }
 
-export default function UpgradeModal() {
+export default function UpgradeModal({viewportSafe=false}:{viewportSafe?:boolean}={}) {
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<UpgradeDetail>({});
   const [loading, setLoading] = useState<'starter'|'pro'|null>(null);
@@ -140,7 +140,7 @@ export default function UpgradeModal() {
   };
 
   return (
-    <AppDialog style={s.overlay} onClick={() => setOpen(false)} aria-label="Choose a PKR plan">
+    <AppDialog viewportSafe={viewportSafe} className={viewportSafe?"pkr-pregame-plan-dialog":""} style={s.overlay} onClick={() => setOpen(false)} aria-label="Choose a PKR plan">
       <div style={s.modal} onClick={e => e.stopPropagation()}>
         <button style={s.closeBtn} onClick={() => setOpen(false)} aria-label="Close plan options"><PkrGlyph name="close" size={18}/></button>
 

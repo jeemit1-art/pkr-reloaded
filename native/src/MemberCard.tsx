@@ -67,7 +67,8 @@ export function MemberCard({room,member,viewer,refreshKey,detailsOnly=false,onRo
   {!removed&&!editing&&!detailsOnly&&<ResultsWorkspace key={room.id+':'+member.id} roomId={room.id} memberId={member.id} refreshKey={refreshKey} player={saved?.screen_name||member.name} identity={{viewerId:viewer,club:room.name,canReviewSettlements:manager,role:member.role==='host'?'Host':member.role==='cohost'?'Co-host':'Player',avatarUrl:saved?.avatar_data||(!saved?.avatar_emoji?member.avatar_url:null),avatarEmoji:saved?.avatar_emoji}}/>}
   {detailsOnly&&!editing&&saved&&<View style={{gap:12}}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>{saved.avatar_data?<Image source={{uri:saved.avatar_data}} style={{width:48,height:48,borderRadius:24}}/>:saved.avatar_emoji?<Text style={{fontSize:32}}>{saved.avatar_emoji}</Text>:null}<View style={{flex:1}}><Text style={{color:palette.ink,fontSize:16,fontWeight:'700'}}>{saved.screen_name||member.name}</Text><Text style={{color:palette.muted,fontSize:12}}>Screen name · {room.name}</Text></View></View><Text style={{color:palette.muted}}>Contact preference: {saved.preferred_contact==='none'?'None selected':saved.preferred_contact==='whatsapp'?'WhatsApp':saved.preferred_contact.toUpperCase()}</Text><Text style={{color:palette.muted}}>Your original linked player identity and game records are unchanged.</Text></View>}
   {editable&&saved&&draft&&!removing&&!removed&&(editing?<View style={{gap:10}}>
-   {field('screen_name','Club screen name',40)}
+   <Text style={{color:palette.muted}}>Changes here apply to {room.name} only. Your personal account, other clubs and original saved player identity are unchanged.</Text>
+   {field('screen_name','Club screen name',40)}<Text style={{color:palette.muted}}>Screen name and avatar are visible to members of this club.</Text>
    <Text style={{color:palette.muted}}>Choose a photo from this device or select a preset. Photos are reduced locally before an explicit profile save.</Text>
    {!!draft.avatar_data&&<Image source={{uri:draft.avatar_data}} style={{width:88,height:88,borderRadius:44}} accessibilityLabel="Unsaved profile photo preview"/>}
    <Action label="Choose profile photo" secondary disabled={busy} onPress={()=>void choosePhoto()}/>
@@ -76,7 +77,7 @@ export function MemberCard({room,member,viewer,refreshKey,detailsOnly=false,onRo
    {field('phone','Mobile · visible to this member and club managers',25)}
    <Text style={{color:palette.muted}}>Preferred contact method</Text>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{['none','whatsapp','sms','email'].map(c=><Action key={c} label={c==='whatsapp'?'WhatsApp':c==='sms'?'SMS':c} secondary={draft.preferred_contact!==c} disabled={busy} onPress={()=>setDraft({...draft,preferred_contact:c})}/>)}</View>
-   {manager&&!detailsOnly&&field('private_notes','Host and co-host notes',500)}
+   {manager&&!detailsOnly&&<>{field('private_notes','Host and co-host notes',500)}<Text style={{color:palette.muted}}>Only authorised club hosts and co-hosts can read these notes. Do not include sensitive personal information.</Text></>}
    <Action label="Save club profile" disabled={busy} onPress={()=>void update(true)}/>
    <Action label="Cancel" secondary disabled={busy} onPress={()=>{setDraft(saved);setEditing(false)}}/>
   </View>:<Action label="Edit club profile" secondary disabled={busy} onPress={()=>setEditing(true)}/>)}

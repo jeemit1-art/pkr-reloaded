@@ -10,12 +10,15 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
  try{for(const theme of ['dark','light'])for(const width of [390,1440]){
   const ctx=await browser.newContext({viewport:{width,height:width<500?873:1000},serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU',timezoneId:'Australia/Brisbane'});
   const fixture=createFixture();let live=false;const planning=new Map();
+  let rsvpPolicy={rsvp_deadline_hours:0,reminder_day:true,reminder_soon:true,reminder_deadline:false},policyWrites=0;
   await ctx.addInitScript(({stored,theme})=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme);},{stored:initialStorage,theme});
   await ctx.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());if(u.origin===BASE)return route.continue();if(u.origin!==API&&u.origin!=='http://localhost:8787')return route.abort();
    const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
    const send=(data,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(data)});
    if(req.method()==='OPTIONS')return send({});
+   if(req.method()==='GET'&&u.pathname==='/games/'+upcoming.id+'/rsvp-board')return send({...fixture.resolve(u,req.method(),req.postData()),planning:{...rsvpPolicy,deadline_at:rsvpPolicy.rsvp_deadline_hours?upcoming.scheduled_at-rsvpPolicy.rsvp_deadline_hours*3600:null,deadline_closed:false}});
+   if(req.method()==='PUT'&&u.pathname==='/games/'+upcoming.id+'/rsvp-policy'){policyWrites++;rsvpPolicy=req.postDataJSON();return route.abort();}
    if(req.method()==='POST'&&u.pathname==='/events/'+room.id+'/historical-imports/preview'){
     const data=JSON.parse(req.postData()||'{}');assert.equal(data.source_id,'hist-one');assert.equal(data.time,'19:00');
     assert.deepEqual(data.rows.map(r=>[r.member_id,r.buy_ins,r.buy_in_total,r.cashout]),[[user.id,2,10000,12000],['launch-player-1',2,10000,8000]]);
@@ -42,6 +45,14 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
   const page=await ctx.newPage();page.setDefaultTimeout(10000);await page.clock.setFixedTime(new Date(FIXED_TIME));
   async function geometry(){const metrics=await page.evaluate(()=>Array.from(document.querySelectorAll('.pkr-smart')).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({w:e.clientWidth,scroll:e.scrollWidth})));assert(metrics.length);for(const m of metrics)assert(m.scroll<=m.w+5,JSON.stringify(m));}
   try{
+   await page.goto(BASE+'/games/'+upcoming.id+'/rsvp?settings=1');
+   const policy=page.getByRole('region',{name:'RSVP deadline and reminders'});await wait(policy);
+   await policy.getByLabel('Hours before game',{exact:true}).fill('1');await policy.getByLabel('Two-hour reminder',{exact:true}).uncheck();
+   await policy.getByRole('button',{name:'Save deadline and reminders',exact:true}).click();
+   await wait(policy.getByText('RSVP planning policy saved and verified.',{exact:true}));
+   assert.equal(policyWrites,1);assert.equal(rsvpPolicy.rsvp_deadline_hours,1);assert.equal(rsvpPolicy.reminder_soon,false);
+   assert.equal(await policy.getByLabel('Hours before game',{exact:true}).inputValue(),'1');
+   assert.equal(await policy.getByLabel('Two-hour reminder',{exact:true}).isChecked(),false);
    await page.goto(BASE+'/dashboard?home=night');await wait(page.getByTestId('private-club-host-home'));await openCompleteOverview(page);const assistant=page.getByTestId('game-night-assistant');await wait(assistant);await geometry();assert.equal(await assistant.count(),1);
    const shortcut=page.getByRole('navigation',{name:'Host workspace shortcuts'});
    await wait(shortcut);await shortcut.getByRole('button',{name:'Host action centre',exact:true}).click();
@@ -89,6 +100,7 @@ const csv='session_id,date,venue,player,buy_in,cash_out\nhist-one,2025-03-01,Exa
    await page.goto(BASE+'/games/'+settled[0].id);await page.getByRole('navigation',{name:'Game record sections'}).getByRole('button',{name:'Activity',exact:true}).click();const recap=page.getByTestId('game-night-recap');await wait(recap);await visibleText(recap,/Saved results are reconciled/);await recap.getByRole('button',{name:/Hand records/}).click();await wait(recap.getByText('1 non-voided hand records · 1 voided. Only recorded hands are counted.'));await recap.getByRole('button',{name:'Recorded activity',exact:true}).click();await visibleText(recap,/Session created|Player result saved|RSVP record/);await geometry();
    const changes=recap.getByLabel('Host change history');await changes.getByRole('button',{name:'View changes'}).click();await wait(changes.getByText('Example A · revision 1'));await changes.getByRole('button',{name:'Payment events'}).click();await wait(changes.getByText(/payer_claimed → paid · Example Host/));await changes.getByRole('button',{name:'Who changed what'}).click();await wait(changes.getByText(/Example Host · game players · update/));await visibleText(changes,/Recorded in: \$50 → \$75/);await changes.getByRole('button',{name:'Hide history'}).click();
    await recap.getByRole('button',{name:/Saved game transfers/}).click();const records=page.locator('dialog.pkr-record-dialog[open]');await wait(records);await wait(records.locator('.pkr-record-row').first());assert.equal(await records.locator('.pkr-record-row').count(),transfersFor(settled[0]).length);
+   const originalViewport=page.viewportSize();for(const viewport of [{width:320,height:568},{width:390,height:350},{width:768,height:1024},{width:1024,height:768}]){await page.setViewportSize(viewport);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));assert(await records.evaluate(el=>{const b=el.getBoundingClientRect(),v=window.visualViewport;return b.left>=(v?.offsetLeft||0)-2&&b.top>=(v?.offsetTop||0)-2&&b.right<=(v?.width||innerWidth)+(v?.offsetLeft||0)+2&&b.bottom<=(v?.height||innerHeight)+(v?.offsetTop||0)+2}),JSON.stringify(viewport));await records.getByRole('button',{name:'Close record details',exact:true}).click({trial:true});await records.getByRole('button',{name:'Done',exact:true}).click({trial:true});}await page.setViewportSize(originalViewport);
    if(theme==='dark'&&width===390){
     live=true;await page.goto(BASE+'/games/'+liveGame.id+'/play');await page.getByRole('button',{name:'Open table controls'}).click();const sync=page.getByTestId('table-sync-status');await wait(sync.getByText('No queued changes',{exact:true}));
     await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await wait(sync.getByText('Recovery needed',{exact:true}));

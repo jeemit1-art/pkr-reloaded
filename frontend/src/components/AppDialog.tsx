@@ -3,12 +3,13 @@
 import {useEffect,useId,useRef,useState,type HTMLAttributes} from 'react';
 import {createPortal} from 'react-dom';
 import {lockPageScroll} from '@/lib/overlay-scroll';
+import {installDialogFocusVisibility} from '@/lib/dialog-focus-visibility';
 import {useSwipeDismiss} from './useSwipeDismiss';
 import './swipe-dismiss.css';
 
 /** Top-layer dialog: never trapped by a page's z-index, transform or bottom nav. */
-export default function AppDialog({children,className='',onDismiss,swipeToDismiss=false,...props}:
-  HTMLAttributes<HTMLDialogElement>&{onDismiss?:()=>void;swipeToDismiss?:boolean}){
+export default function AppDialog({children,className='',onDismiss,swipeToDismiss=false,viewportSafe=false,...props}:
+  HTMLAttributes<HTMLDialogElement>&{onDismiss?:()=>void;swipeToDismiss?:boolean;viewportSafe?:boolean}){
   const [mounted,setMounted]=useState(false);
   const ref=useRef<HTMLDialogElement>(null);
   const headingId=useId();
@@ -31,9 +32,13 @@ export default function AppDialog({children,className='',onDismiss,swipeToDismis
       if(focused?.isConnected)focused.focus({preventScroll:true});
     };
   },[mounted,headingId]);
+  useEffect(()=>{
+    if(!mounted||!viewportSafe||!ref.current)return;
+    return installDialogFocusVisibility(ref.current);
+  },[mounted,viewportSafe]);
   if(!mounted)return null;
   return createPortal(<div className="pkr-app pkr-dialog-root">
-    <dialog {...props} ref={ref} className={'modal-overlay pkr-native-dialog '+className}
+    <dialog {...props} ref={ref} {...(viewportSafe?{'data-pkr-batch3-dialog':'true'}:{})} className={'modal-overlay pkr-native-dialog '+className}
       onCancel={event=>{event.preventDefault();if(onDismiss)onDismiss();else ref.current?.click();}}>
       {children}
     </dialog>

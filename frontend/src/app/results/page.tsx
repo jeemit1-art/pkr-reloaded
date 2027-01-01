@@ -1,4 +1,5 @@
 'use client';
+import SectionStrip from '@/components/SectionStrip';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useRouter} from 'next/navigation';
 import {isRestoringPageScroll,scrollPageTo} from '@/lib/page-scroll';
@@ -235,12 +236,12 @@ export default function ResultsPage(){
    </div>
    <PrivateClubResultsHero club={room?.name||'Your private poker club'} roomId={selected}
      leaders={ordered} completed={settled.length} avatarSources={avatarSources} onHistory={()=>setSection('history')} onProfile={()=>router.push(profileHref(selected,'me'))}/>
-  <nav className="pkr-section-tabs v5-owned-tabs" data-pkr-v5-owned="results-tabs" aria-label="Results sections">
+  <SectionStrip className="pkr-section-tabs v5-owned-tabs" data-pkr-v5-owned="results-tabs" aria-label="Results sections">
    {([['overview','Overview'],['standings','Standings'],['history','History'],['insights','Insights']] as const).map(([key,title])=>
     <button type="button" className="tab" key={key} onClick={()=>setSection(key)}
       aria-current={view===key?'page':undefined}><span className="pkr-pc-results-tab-label">{title}</span>
       {key==='history'&&settled.length>0&&<span className="pkr-section-count">{settled.length}</span>}</button>)}
-  </nav>
+  </SectionStrip>
   {error&&<p role="alert" className="pkr-primary-empty">{error}</p>}
   {error&&!busy&&!loading?<div className="pkr-primary-empty"><button type="button" className="pkr-primary-outline" onClick={()=>window.location.reload()}>Retry saved records</button></div>:busy?<p role="status" className="pkr-primary-empty">Loading your poker clubs…</p>:
    rooms.length===0?<div className="pkr-primary-empty">There are no poker clubs yet. <button className="pkr-primary-outline" onClick={()=>router.push('/dashboard')}>Go to Home</button></div>:

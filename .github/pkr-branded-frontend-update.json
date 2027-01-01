@@ -1,7 +1,7 @@
 {
-  "schema": 1,
+  "schema": 2,
   "operation": "update_existing_branded_frontend_only",
-  "base_sha": "278adb8658e0776b62eddd4ad36b5567ca6dcd96",
+  "base_sha": "9a425c463f896a6ffd476c127526b063387f9df3",
   "branch": "release/pkr-store-beta-preflight-20261211",
   "target": "pkr-reloaded-frontend-branded-staging",
   "requires_environment_review": true,
@@ -9,15 +9,16 @@
   "allow_api_publish": false,
   "allow_billing": false,
   "allow_domain_changes": false,
+  "allow_database_changes": false,
   "previous_frontend": {
-    "sha": "a4674f5d4e803114dba1af33413162ccd1671075",
-    "deploymentId": "75ec609d-c55a-4136-9440-32d8a2238d64",
-    "versionId": "c071949c-599e-4319-aac8-ab929331e939"
+    "sha": "3baea5cf1a6d425068a3e7f3b48b125e557ca937",
+    "deploymentId": "15c44e0b-c67e-4810-8744-71bab9629818",
+    "versionId": "86dd4df6-b89e-4775-840c-01dc0e0d43ae"
   },
   "previous_api": {
-    "sha": "a4674f5d4e803114dba1af33413162ccd1671075",
-    "deploymentId": "5d0c7ce3-37d3-4e75-bc76-57f170e47a9e",
-    "versionId": "a869eb96-5f0e-46a3-83b3-ba1fefc4f9ca"
+    "sha": "58e0480ffd144b2ecc1805e4982e06debdc324fd",
+    "deploymentId": "dcdc5ea3-af92-442f-a12f-e62781eb0f74",
+    "versionId": "45f61125-a6b6-4d50-9f69-6a199f8d0cb4"
   },
   "legacy_frontend": {
     "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
@@ -25,8 +26,13 @@
     "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f"
   },
   "production": {
-    "deploymentId": "6c2c7e15-5aa6-4557-9d5e-df94d5c9f103",
-    "versionId": "8454670f-de2d-49ab-af0d-8ce795a5db12"
+    "deploymentId": "dfeb2ac9-66e4-430e-bf7c-ed1767cd5b8a",
+    "versionId": "1c63ebf5-f61b-4d2c-a106-a985f50c9baa"
+  },
+  "production_frontend": {
+    "sha": "282568171d270b2189d28e33790116735425e4ee",
+    "deploymentId": "a3b96838-e2a3-4dd7-92e5-d460f87c6c1f",
+    "versionId": "618ccd1c-f105-4bee-bcd4-c0274719f3e9"
   },
   "domains": {
     "api-staging.mypkr.app": {
@@ -37,6 +43,11 @@
     "staging.mypkr.app": {
       "id": "e0e929c4ee6270974c49dcfada6a71e1f81e2e6e",
       "service": "pkr-reloaded-frontend-branded-staging",
+      "zone_id": "2e05133f01553b43ae8a493c247994f6"
+    },
+    "mypkr.app": {
+      "id": "13e38393350ed6943308902b28f882225db0649e",
+      "service": "pkr-reloaded-frontend",
       "zone_id": "2e05133f01553b43ae8a493c247994f6"
     }
   }

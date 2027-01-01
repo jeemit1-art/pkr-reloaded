@@ -1,5 +1,5 @@
 import type {SavedGame,SavedTransfer,PaymentState} from './records';
-import {isOpenPayment,isDuePayment,paymentBucket} from './payment-state.ts';
+import {isOpenPayment,isDuePayment,paymentBucket,paymentProjection} from './payment-state.ts';
 import {validPaymentFilter,paymentSectionIncludes} from './payment-filters.ts';
 export type PaymentSection='outstanding'|'confirmations'|'history'|'reconciliation';
 export type Filters={status:PaymentState|'all';direction:'all'|'pay'|'receive';search:string;from:string;to:string;playerId:string};
@@ -23,7 +23,7 @@ export function nativePaymentRows<T extends Row>(rows:T[],id:string,scope:'mine'
   if(!paymentSectionIncludes(section,t.status))return false;
   const status=validPaymentFilter(section,f.status);
   if(status!=='all'&&t.status!==status)return false;
-  if(scope==='mine'&&section==='outstanding'&&(f.direction==='pay'&&t.from!==id||f.direction==='receive'&&t.to!==id))return false;
+  if(scope==='mine'&&(section==='outstanding'||section==='confirmations')&&(f.direction==='pay'&&t.from!==id||f.direction==='receive'&&t.to!==id))return false;
   if(section==='reconciliation'&&f.playerId&&t.from!==f.playerId&&t.to!==f.playerId)return false;
   const name=scope==='club'?t.from_name+' '+t.to_name:t.from===id?t.to_name:t.from_name;
   if(f.search.trim()&&!name.toLocaleLowerCase('en-AU').includes(f.search.trim().toLocaleLowerCase('en-AU')))return false;
@@ -44,4 +44,42 @@ export function directedPaymentPhone(input:string|undefined){
  if(/^614\d{8}$/.test(digits))return digits;
  if(original.startsWith('+')&&/^\d{9,15}$/.test(digits)&&!digits.startsWith('0'))return digits;
  return '';
+}
+
+/** Presentation over a previously verified ledger. The game list is needed
+ * even for a zero-transfer game; missing/unverified is never treated as zero. */
+export function nativePaymentSummary<T extends Row>(rows:readonly T[],games:readonly SavedGame[],roomId:string,gameId:string,memberId?:string){
+ const authorised=!!roomId&&games.every(g=>!!g.id&&g.event_id===roomId&&g.status==='settled')&&new Set(games.map(g=>g.id)).size===games.length;
+ const indexed=new Map(games.map(g=>[g.id,g]));
+ const valid=authorised&&rows.every(r=>r.game.event_id===roomId&&r.transfer.game_id===r.game.id&&indexed.has(r.game.id));
+ const game=valid&&gameId?indexed.get(gameId):undefined;
+ const scopedGames=valid?games.filter(g=>!gameId||g.id===gameId):[];
+ const scopedRows=valid&&(!gameId||game)?rows.filter(r=>(!gameId||r.game.id===gameId)&&(memberId===undefined||r.transfer.from===memberId||r.transfer.to===memberId)):[];
+ const projection=valid&&(!gameId||game)?paymentProjection(scopedRows.map(r=>r.transfer),memberId):null;
+ const partial=!projection||scopedGames.some(g=>g.historical_import===true||g.payment_history==='unverified')||projection.unverifiedCount>0;
+ return {game,games:scopedGames,rows:scopedRows,projection,partial};
+}
+
+/** Compare saved-game coverage from all three existing authorised sources.
+ * A selected known game can be complete while other historical games are not.
+ * Unknown, duplicate, mismatched or historical selected games never mean zero. */
+export function nativePaymentCoverage(all:readonly SavedGame[],history:readonly SavedGame[],ledger:readonly SavedGame[],roomId:string,gameId=''){
+ const sourceValid=(games:readonly SavedGame[])=>!!roomId&&games.every(g=>!!g.id&&g.event_id===roomId&&g.status==='settled'&&Number.isSafeInteger(g.scheduled_at))&&new Set(games.map(g=>g.id)).size===games.length;
+ if(![all,history,ledger].every(sourceValid))return false;
+ const selected=all.filter(g=>!gameId||g.id===gameId);
+ if(gameId&&selected.length!==1)return false;
+ const same=(games:readonly SavedGame[])=>{
+  const subset=games.filter(g=>!gameId||g.id===gameId);
+  return subset.length===selected.length&&subset.every(g=>selected.some(a=>a.id===g.id&&a.scheduled_at===g.scheduled_at)&&!g.historical_import&&g.payment_history!=='unverified');
+ };
+ return selected.every(g=>!g.historical_import&&g.payment_history!=='unverified')&&same(history)&&same(ledger);
+}
+
+/** Exact authorised player transfer selection: never substitute another game or a matching name/amount. */
+export function exactProfileTransfer(rows:readonly Row[],roomId:string,gameId:string,transferId:string,playerId:string):SavedTransfer|null{
+ if(!roomId||!gameId||!transferId||!playerId)return null;
+ const found=rows.filter(r=>r.transfer.id===transferId);
+ if(found.length!==1)return null;
+ const {game,transfer}=found[0];
+ return game.id===gameId&&game.event_id===roomId&&game.status==='settled'&&!game.historical_import&&game.payment_history!=='unverified'&&transfer.game_id===gameId&&(transfer.from===playerId||transfer.to===playerId)?transfer:null;
 }

@@ -1,4 +1,7 @@
 'use client';
+import SectionStrip from '@/components/SectionStrip';
+import {directoryReturnHref} from '@/lib/directory-return';
+import {gamePaymentHref} from '@/lib/payment-workspace-route';
 import {Suspense,useEffect,useMemo,useState} from 'react';
 import {useParams,useRouter,useSearchParams} from 'next/navigation';
 import {fmt,fmtDate,fmtSign} from '@/lib/api';
@@ -56,7 +59,7 @@ function ProfileRoute(){
   const link=document.createElement('a');link.href=url;link.download='PKR-player-records.csv';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1500);
  }
  return <main className="pkr-primary-page v5-reference v5-player-profile" aria-label="Player profile"><div className={'pkr-primary-page-inner '+styles.root} data-workspace="player-profile">
-  <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>router.push(back)}>‹ Back to {query.get('from')==='account'?'My profile':query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
+  <div className={styles.actions}><WorkspaceAction kind="quiet" onClick={()=>{const origin=current&&query.get('from')==='players'?directoryReturnHref(current.viewerId,roomId,current.playerId):null;if(origin)router.push(origin,{scroll:false});else router.push(back)}}>‹ Back to {query.get('from')==='account'?'My profile':query.get('from')==='players'?'Players':'Results'}</WorkspaceAction></div>
   {!current?<div>{error?<div role="alert" className={styles.notice}><span>{error}</span><WorkspaceAction onClick={()=>setRetry(v=>v+1)}>Try again</WorkspaceAction></div>:<p role="status">Checking player and saved records…</p>}</div>:<>
    <header className="v5-owned-profile-banner profile-banner" data-pkr-v5-owned="profile-banner">
     <div className="profile-head"><RoomPlayerAvatar player={{user_id:current.playerId,display_name:current.name,identity_review_required:current.leader?.identity_review_required}} sources={avatarSources} className="profile-avatar"/>
@@ -64,9 +67,9 @@ function ProfileRoute(){
     </div>
     <div className="profile-hero-net"><small>Recorded net result</small><strong data-tone={tone(totals.net)}>{money(totals.net,true)}</strong><span>{period==='all'?'All time':period+' days'} · {filtered.length} verified games</span></div>
    </header>
-   <nav className="v5-owned-profile-tabs" data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
+   <SectionStrip className="v5-owned-profile-tabs" data-pkr-v5-owned="profile-tabs" aria-label="Player profile sections">
     {(['overview','history','financials','settlements'] as View[]).filter(x=>x!=='settlements'||current.canReviewPayments).map(x=><button key={x} type="button" aria-current={view===x?'page':undefined} onClick={()=>changeView(x)}>{x==='overview'?'Overview':x==='history'?'Game history':x==='financials'?'Financials':'Settlements'}</button>)}
-   </nav>
+   </SectionStrip>
    {view!=='settlements'&&<div className="v5-owned-period-row" data-pkr-v5-owned="profile-period"><span>{period==='all'?'All time':period+' days'} · Linked saved records</span><PeriodControl period={period} onChange={p=>{setPeriod(p);setMonth('');setLimit(25)}}/></div>}
    {current.warning&&<p role="status" className={styles.notice}>{current.warning}</p>}
    {view==='overview'&&<>
@@ -129,12 +132,12 @@ function ProfileRoute(){
      <div className="v5-owned-profile-metrics" data-pkr-v5-owned="profile-metrics">
       <Metric label="To pay" value={money(pt.toPay)}/><Metric label="To receive" value={money(pt.toReceive)}/><Metric label="Awaiting confirmation" value={money(pt.awaiting)}/><Metric label="Reported not received (included in due)" value={money(pt.disputed)}/><Metric label="Paid" value={money(pt.paid)}/><Metric label="Received" value={money(pt.received)}/>
      </div>
-     {payments.rows.slice(0,limit).map(({game,transfer:t},i)=><button key={game.id+':'+(t.id||i)} type="button" className={styles.financeRow} onClick={()=>router.push('/games/'+encodeURIComponent(game.id))}>
+     {payments.rows.slice(0,limit).map(({game,transfer:t},i)=><button key={game.id+':'+(t.id||i)} type="button" className={styles.financeRow} onClick={()=>router.push(gamePaymentHref(roomId,game.id,current.viewerId!==current.playerId,t.id||undefined,current.playerId))}>
       <span><strong>{t.from===current.playerId?'To '+t.to_name:'From '+t.from_name}</strong><small>{fmtDate(game.scheduled_at)}</small><small>Game {game.id} · Transfer {t.id}</small></span><span><small>Payment status</small><strong>{paymentLabel(t)}</strong></span><span><small>Amount</small><strong data-tone={t.from===current.playerId?'loss':'gain'}>{fmt(t.amount)}</strong></span><PkrGlyph name="chevron-right" size={17}/>
      </button>)}
      {!payments.rows.length&&<WorkspaceEmpty title="No verified transfer records" description="Payments appear here only from the saved settlement ledger."/>}
      {payments.rows.length>limit&&<WorkspaceAction onClick={()=>setLimit(v=>v+25)}>Show more transfers</WorkspaceAction>}
-     <WorkspaceAction onClick={()=>router.push('/payments?room='+encodeURIComponent(roomId)+'&paymentsScope='+(current.viewerId===current.playerId?'mine':'club'))}>Open payment workspace</WorkspaceAction>
+     <WorkspaceAction onClick={()=>router.push(gamePaymentHref(roomId,'',current.viewerId!==current.playerId,undefined,current.playerId))}>Open payment workspace</WorkspaceAction>
     </>}
    </WorkspaceSection>}
    <p className={styles.meta}>{resultSettlementNote} Saved records only. No money moves through this profile. Missing values are not treated as zero.</p>

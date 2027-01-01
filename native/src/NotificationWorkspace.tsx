@@ -7,6 +7,7 @@ import {getNotices,markNoticeRead,getNoticePreferences,saveNoticePreference,getQ
 import type {Notice,NoticeCategory,NoticePreferences,QuietHours} from './api';
 import {savedDate} from './records';
 import {NativeNotificationPolicy} from './NotificationDeliveryPanels';
+import {confirmSavedSetting,preferenceMatches,quietMatches,type QuietSetting} from './notification-setting-readback';
 const categories:readonly {id:NoticeCategory;label:string}[]=[{id:'game',label:'Game updates'},{id:'rsvp',label:'RSVP and attendance'},{id:'results',label:'Saved results'},{id:'payment',label:'Payment record updates'},{id:'host',label:'Host requests'}];
 const validCategory=(x:string):x is NoticeCategory=>categories.some(c=>c.id===x);
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Notification records unavailable.';
@@ -18,7 +19,8 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='al
  const [available,setAvailable]=useState<boolean|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[busy,setBusy]=useState(false);
  const [enabled,setEnabled]=useState(false),[start,setStart]=useState('22'),[end,setEnd]=useState('07'),[timezone,setTimezone]=useState('Australia/Brisbane');
  const [showSettings,setShowSettings]=useState(true);
- const alive=useRef(false),lock=useRef(false);
+ const alive=useRef(false),lock=useRef(false),roomScope=useRef(roomId);
+ roomScope.current=roomId;
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  useEffect(()=>{
   let active=true;setLoading(true);setError('');setItems(null);setPrefs(null);
@@ -37,10 +39,19 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='al
   catch(e){if(alive.current)setError(errorText(e))}
   finally{lock.current=false;if(alive.current){setBusy(false);setReload(v=>v+1)}}
  }
+ async function saveSetting<T>(read:()=>Promise<T>,write:()=>Promise<unknown>,matches:(value:T)=>boolean,apply:(value:T)=>void){
+  if(lock.current||!alive.current||!available)return;
+  const active=()=>alive.current&&roomScope.current===roomId;
+  lock.current=true;setBusy(true);setNotice('');setError('');
+  try{const saved=await confirmSavedSetting(read,write,matches,active);if(active()){apply(saved);setNotice('Saved and verified.')}}
+  catch(e){if(active())setError(errorText(e))}
+  finally{lock.current=false;if(active())setBusy(false)}
+ }
  function quietSave(){
   if(enabled&&(!hour(start)||!hour(end)||Number(start)===Number(end))){setError('Enter different start and finish hours, from 00 to 23.');return;}
   try{new Intl.DateTimeFormat('en-AU',{timeZone:timezone});}catch{setError('Enter a valid timezone.');return;}
-  void run(()=>saveQuietHours(roomId,enabled?{enabled:true,start_hour:Number(start),end_hour:Number(end),timezone}:{enabled:false}),'Quiet hours updated.');
+  const desired:QuietSetting|null=enabled?{start_hour:Number(start),end_hour:Number(end),timezone:timezone.trim()}:null;
+  void saveSetting(()=>getQuietHours(roomId),()=>saveQuietHours(roomId,desired?{enabled:true,...desired}:{enabled:false}),r=>quietMatches(r,desired),r=>{setQuiet(r.quiet);setEnabled(!!r.quiet);if(r.quiet){setStart(String(r.quiet.start_hour).padStart(2,'0'));setEnd(String(r.quiet.end_hour).padStart(2,'0'));setTimezone(r.quiet.timezone)}});
  }
  return <>
   {mode!=='preferences'&&<Panel title="Notification centre" kicker="YOUR CLUB INBOX">
@@ -59,7 +70,7 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='al
   {mode!=='inbox'&&(loading?<ActivityIndicator color={palette.accentOnSurface}/>:error?<Text accessibilityRole="alert" style={s.warning}>{error}</Text>:!available?<Text style={s.body}>Notification preferences are not enabled in this environment.</Text>:null)}
   {mode!=='inbox'&&<NativeNotificationPolicy roomId={roomId} revision={refreshKey+':'+reload} canManage={canManage} settingsOpen={showSettings} onSettings={()=>setShowSettings(v=>!v)}/>}
   {mode!=='inbox'&&showSettings&&available&&prefs&&<Panel title="Club notification preferences">
-   {categories.filter(c=>c.id!=='host'||canManage).map(c=><View key={c.id} style={s.pref}><Text style={s.prefText}>{c.label}</Text><Switch accessibilityLabel={c.label} value={prefs.preferences.find(p=>p.category===c.id)?.enabled===true} disabled={busy||loading||!prefs.preferences.some(p=>p.category===c.id)} onValueChange={v=>void run(()=>saveNoticePreference(roomId,c.id,v),c.label+' preference updated.')}/></View>)}
+   {categories.filter(c=>c.id!=='host'||canManage).map(c=><View key={c.id} style={s.pref}><Text style={s.prefText}>{c.label}</Text><Switch accessibilityLabel={c.label} value={prefs.preferences.find(p=>p.category===c.id)?.enabled===true} disabled={busy||loading||!prefs.preferences.some(p=>p.category===c.id)} onValueChange={v=>void saveSetting(()=>getNoticePreferences(roomId),()=>saveNoticePreference(roomId,c.id,v),r=>preferenceMatches(r,c.id,v),setPrefs)}/></View>)}
    <View style={s.pref}><Text style={s.prefText}>Quiet hours</Text><Switch accessibilityLabel="Quiet hours" value={enabled} disabled={busy} onValueChange={setEnabled}/></View>
    {enabled&&<>
     <Text style={s.body}>Notifications within this window remain in your inbox. Times use the selected timezone.</Text>
@@ -68,7 +79,7 @@ export default function NotificationWorkspace({roomId,refreshKey,onOpen,mode='al
     <Text style={s.caption}>Timezone</Text><TextInput accessibilityLabel="Quiet hours timezone" value={timezone} onChangeText={setTimezone} autoCapitalize="none" autoCorrect={false} editable={!busy} style={s.field}/>
    </>}
    {quiet&&<Text style={s.body}>Saved: {String(quiet.start_hour).padStart(2,'0')}:00 – {String(quiet.end_hour).padStart(2,'0')}:00 · {quiet.timezone}</Text>}
-   <Action label="Save quiet hours" disabled={busy||loading} onPress={quietSave}/>{mode==='preferences'&&!!notice&&<Text accessibilityRole="alert" style={s.warning}>{notice}</Text>}
+   <Action label="Save quiet hours" disabled={busy||loading} onPress={quietSave}/>{busy&&<Text accessibilityLiveRegion="polite" style={s.body}>Checking and saving your setting…</Text>}{mode==='preferences'&&!!notice&&<Text accessibilityLiveRegion="polite" style={s.warning}>{notice}</Text>}
   </Panel>}
  </>;
 }

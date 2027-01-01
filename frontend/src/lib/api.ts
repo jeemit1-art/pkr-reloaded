@@ -253,8 +253,8 @@ export const api = {
     preview: (token:string)=>pub<{event_name:string;masked_phone:string;role:string;expires_at:number;approval_required:true;delivery:'manual_whatsapp'}>(`/phone-invites/${encodeURIComponent(token)}`),
   },
   auth: {
-    deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion'),
-    requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})}),
+    deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion',{cache:'no-store'}),
+    requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})},true),
     me:       () => req<User>('/auth/me',{cache:'no-store'}),
     logout:   () => req('/auth/logout',{method:'POST'}),
     loginUrl: () => `${API}/auth/google`,
@@ -268,10 +268,10 @@ export const api = {
     list:           ()               => req<Event[]>('/events'),
     get:            (id:string)      => req<EventDetail>(`/events/${id}`),
     settlementLedger:(id:string)=>req<RoomLedgerData>(`/events/${encodeURIComponent(id)}/settlement-ledger`),
-    dashboardLayout:(id:string)=>req<RoomDashboardLayoutRecord>(`/events/${encodeURIComponent(id)}/dashboard-layout`),
+    dashboardLayout:(id:string)=>req<RoomDashboardLayoutRecord>(`/events/${encodeURIComponent(id)}/dashboard-layout`,{cache:'no-store'}),
     saveDashboardLayout:(id:string,layout:RoomDashboardLayout)=>req<RoomDashboardLayoutRecord>(
       `/events/${encodeURIComponent(id)}/dashboard-layout`,
-      {method:'PUT',body:JSON.stringify({layout})}),
+      {method:'PUT',body:JSON.stringify({layout})},true),
     create:         (d:any)          => req<Event>('/events',{method:'POST',body:JSON.stringify(d)}),
     update:         (id:string,d:any)=> req(`/events/${id}`,{method:'PUT',body:JSON.stringify(d)}),
     archiveStatus: (id:string) => req<ClubArchiveStatus>(`/events/${encodeURIComponent(id)}/archive-status`,{cache:'no-store'}),

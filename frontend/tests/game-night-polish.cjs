@@ -3,6 +3,10 @@
  * unexpected external requests and all unapproved API writes are blocked. */
 'use strict';
 const {openCompleteOverview}=require('./v5-home-navigation.cjs');
+const {waitForInvitationDesk}=require('./invitation-desk-readiness.cjs');
+const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
+const {startFixtureTransport}=require('./fixture-https-transport.cjs');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -185,10 +189,12 @@ async function gotoFixturePage(page,url){
 }
 
 
-async function selectRoomAppearance(page,mode){
+async function selectRoomAppearance(page,state,mode){
  await gotoFixturePage(page,BASE+'/account#settings-club');
- const options=page.getByRole('group',{name:'Poker room appearance choices'});
- await options.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
+ const previousWrites=state.layoutWrites;
+ assert.equal(await reviewAndSaveLayout(page.getByTestId('pkr-room-appearance'),mode),true);
+ assert.equal(state.layout,mode,'The original fixture must record the confirmed saved layout');
+ assert.equal(state.layoutWrites,previousWrites+1,'Exactly one explicit host save');
  await gotoFixturePage(page,BASE+'/dashboard?room='+room.id+'&home=full');
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
 }
@@ -245,7 +251,7 @@ async function checkFullDashboards(page,state,label){
  await dashboard.waitFor({state:'visible'});
  for(const mode of ['command','live']){
   const name=mode==='command'?'Command Centre':'Live Poker';
-  if(mode==='live')await selectRoomAppearance(page,mode);
+  if(mode==='live')await selectRoomAppearance(page,state,mode);
   await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor();
   assert.equal(await colour(page.locator('.pkr-app.pkr-dashboard'),'backgroundColor'),'rgb(11, 13, 20)','All command layouts must use PKR ink');
   assert.equal(await dashboard.getAttribute('data-layout'),mode);
@@ -271,7 +277,8 @@ async function checkFullDashboards(page,state,label){
   await screenshot(page,label+'-branded-dashboard-'+mode);
  }
  assert.equal(state.layoutWrites,1,'Changing layout must save only the chosen setting');
- await selectRoomAppearance(page,'command');
+ await selectRoomAppearance(page,state,'command');
+ assert.equal(state.layoutWrites,2,'Restoring the original shared layout also requires exactly one save');
 }
 
 
@@ -407,7 +414,7 @@ async function checkRsvps(page,state,label){
  await page.getByRole('button',{name:'Close game scheduler',exact:true}).click();
  state.upcoming=true;
  await gotoFixturePage(page,BASE+'/events/'+room.id+'?tab=night');
- await page.locator('.pkr-invite-stats').waitFor();
+ await waitForInvitationDesk(page,upcoming.id);
  assert.equal(await page.locator('.pkr-invite-stats > button').count(),4);
  assert(await page.getByRole('button',{name:/WhatsApp invitation/}).isVisible(),'Invitation must be a visible host action');
  assert(await page.getByRole('button',{name:/WhatsApp update/}).isVisible(),'Actual attendance updates must be available');
@@ -862,9 +869,11 @@ async function checkDashboardCardReadability(page,state,label){
 async function run(){
  const failures=[];
  for(const [label,type,width,height] of [['chromium-phone',chromium,390,844],['chromium-desktop',chromium,1440,900],['webkit-phone',webkit,390,844]]){
-  const browser=await type.launch({headless:true});
-  const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,serviceWorkers:'block'});
   const state=fixtureState(),unexpected=[],requestFailures=[];
+  // Real HTTPS/CORS via the reviewed loopback fixture, no Internet forwarding.
+  const transport=type===webkit?await startFixtureTransport({base:BASE,api:API,resolve:(url,method,body)=>fixture(state,url,method,body),onFailure:e=>unexpected.push(e.message)}):null;
+  const browser=await type.launch({headless:true,...(transport?{proxy:transport.proxy}:{})});
+  const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,serviceWorkers:'block',...(transport?{ignoreHTTPSErrors:true}:{})});
   await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-polish-test-only');localStorage.setItem('pkr_preferred_room','polish-room');localStorage.setItem('pkr_personal_visual_style_v1','standard');sessionStorage.setItem('pkr_setup_compact_v1','1');});
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
@@ -873,16 +882,19 @@ async function run(){
    // Only this exact presentation script is expected; every other origin stays blocked.
    if(request.method()==='GET'&&request.resourceType()==='script'&&url.href===QR_LIBRARY)return route.abort('blockedbyclient');
    if(url.origin!==API){unexpected.push('Blocked unexpected external origin: '+url.origin);return route.abort();}
+   if(transport)return route.continue();
+   if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'}});
    try{const response=fixture(state,url,request.method(),request.postData());
     await route.fulfill({status:response?.code==='INVITATIONS_NOT_READY'?503:200,contentType:'application/json',headers:{'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'},body:JSON.stringify(response)});
    }catch(error){unexpected.push(error.message);await route.abort();}
   });
-  const page=await context.newPage();page.setDefaultTimeout(20000);observeFixtureApi(page);
+  const page=await context.newPage();page.setDefaultTimeout(20000);observeFixtureApi(page);trackFixtureRequests(page,{base:BASE,api:API});
   page.on('pageerror',error=>unexpected.push(new Date().toISOString()+' '+page.url()+': '+(error.stack||error.message)));
   page.on('requestfailed',request=>{if(new URL(request.url()).origin===API)requestFailures.push({at:new Date().toISOString(),page:page.url(),url:request.url(),method:request.method(),error:request.failure()?.errorText});});
   try{
    if(process.argv.includes('--dashboard-overflow')){
     await checkDashboardCardReadability(page,state,label);
+    await drainFixtureRequests(page);
     assert.deepEqual(unexpected,[],'Unexpected API request or runtime error');
     console.log('PASS',label,'empty and scheduled dashboard card bounds and contrast');
     continue;
@@ -926,11 +938,12 @@ async function run(){
    });
    await stage('personal-appearance',()=>checkPersonalAppearance(page,state,label));
    // Preserve all original network assertions and propagate all stage failures.
+   await drainFixtureRequests(page);
    assert.deepEqual(unexpected,[],'Unexpected API request or runtime error');
    if(stageFailures.length)throw Error(stageFailures.join('\n\n'));
    console.log('PASS',label,'appearance, SVG icons, exact records and payment scope');
   }catch(error){failures.push(label+': '+error.stack);if(requestFailures.length)console.error(label+' failed API requests: '+JSON.stringify(requestFailures));await screenshot(page,label+'-failure').catch(()=>{});}
-  finally{await context.close();await browser.close();}
+  finally{try{await context.close()}finally{try{await browser.close()}finally{await transport?.close()}}}
  }
  if(failures.length)throw new Error(failures.join('\n\n'));
  console.log('PASS: full dashboards, preserved avatars, readable rosters and record sheets, all Players metrics, RSVP totals and Mine/Club payment groups.');

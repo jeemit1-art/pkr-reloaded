@@ -1,4 +1,7 @@
 "use client";
+import SectionStrip from '@/components/SectionStrip';
+import {gamePaymentHref} from '@/lib/payment-workspace-route';
+import {gamePaymentReturnHref} from '@/lib/payment-return';
 import RecordMetric from '@/components/RecordMetric';
 import AppDialog from '@/components/AppDialog';
 import GroupResultsShareDialog from '@/components/GroupResultsShareDialog';
@@ -181,6 +184,7 @@ export default function GamePage() {
   const recordedTotal=(field:'buy_in_total'|'cashout'|'net')=>{const rows=game.players||[];if(!rows.length||rows.some((p:any)=>!Number.isSafeInteger(p[field])))return null;const value=rows.reduce((n:number,p:any)=>n+p[field],0);return Number.isSafeInteger(value)?value:null;};
 
   const saved=game.status==='settled';
+  const paymentBack=saved&&viewerId?gamePaymentReturnHref(viewerId,game.event_id,id):null;
   const scheduled=['scheduled','lobby'].includes(game.status);
   const board=attendance?.game.id===id&&attendance.event.id===game.event_id?attendance:null;
   const knownSeats=Number.isSafeInteger(game.seats)&&game.seats>0&&game.seats<=100?game.seats:0;
@@ -205,7 +209,7 @@ export default function GamePage() {
     <div className="pkr-app pkr-game-detail pkr-casino" style={{minHeight:'100vh',paddingBottom:80}}>
       <main className="pkr-content pkr-game-detail-shell v5-game-detail-frame">
        <div className="v5-owned-game-detail" data-pkr-v5-owned="game-detail" data-testid="v5-game-detail">
-        <button className="v5-back" aria-label="Back to poker room" type="button" onClick={()=>router.push('/events/'+encodeURIComponent(game.event_id)+'?tab=games'+(saved?'&gamesView=history':''))}><span aria-hidden="true">‹</span> Back to Games</button>
+        <button className="v5-back" aria-label={paymentBack?'Back to Payments':'Back to poker room'} type="button" onClick={()=>paymentBack?router.push(paymentBack,{scroll:false}):router.push('/events/'+encodeURIComponent(game.event_id)+'?tab=games'+(saved?'&gamesView=history':''))}><span aria-hidden="true">‹</span> {paymentBack?'Back to Payments':'Back to Games'}</button>
         <header className="page-head"><div><div className="eyebrow">{saved?'Saved game · Settled':scheduled?'Scheduled session':gameStatusLabel(game)} · {game.event_name||'Private club'}</div><h1>{game.location?.trim()||game.event_name||'Game details'}</h1><p>{dateText}{game.location&&game.event_name?' · '+game.event_name:''}</p></div><div className="head-actions">
           {scheduled&&isHost&&<StartGameButton key={id} gameId={id} status={game.status} canManage={isHost} className="btn primary"/>}
           {scheduled&&!isHost&&<button type="button" className="btn primary" onClick={openRsvp}><PkrGlyph name="table" size={17}/> RSVP &amp; Choose Your Seat</button>}
@@ -219,9 +223,9 @@ export default function GamePage() {
         <div className="summary-strip pkr-game-metrics" aria-label={saved?'Saved financial totals':'Saved session details'}>
           {saved?<>{record('Players',players.length,'Recorded attendance',{kind:'players',title:'All game players',gameId:id})}{record('Buy-ins',money(recordedTotal('buy_in_total')),'Recorded in',{kind:'players',title:'Recorded buy-ins',gameId:id,measure:'buyins'})}{record('Cash-outs',money(recordedTotal('cashout')),'Recorded out',{kind:'players',title:'Recorded cash-outs',gameId:id,measure:'cashouts'})}<button type="button" className="stat" onClick={()=>setDetailView('bank')}><span>Bank variance</span><strong data-tone={Number.isSafeInteger(game.variance)?game.variance===0?'gain':'loss':'neutral'}>{net(game.variance)}</strong><small>{Number.isSafeInteger(game.variance)?game.variance===0?'Saved variance is zero':'Review required':'Not recorded'}</small></button></>:scheduled?<>{record('Format',format,'Saved game type',{kind:'game',title:'Saved game configuration',gameId:id})}{record('Confirmed',confirmed===null?'—':confirmed+' / '+(knownSeats||'—'),'RSVP responses',{kind:'rsvps',title:'Confirmed RSVPs',gameId:id,filter:'yes'})}{record('Seats',knownSeats||'—','Configured capacity',{kind:'seats',title:'Table seats',gameId:id})}{record('Entry',Number.isSafeInteger(game.buy_in)&&game.buy_in>=0?fmt(game.buy_in):'—','Configured buy-in',{kind:'game',title:'Configured buy-in',gameId:id})}</>:game.status==='active'?<>{record(cash?'Bought in':'Entered',hubFinancials.participants,'Saved participant records',{kind:'players',title:'Recorded participants',gameId:id,filter:'bought-in'})}{record('Seats',knownSeats||'—','Configured capacity',{kind:'seats',title:'Table seats',gameId:id})}{cash&&isHost?record('Recorded in',money(hubFinancials.totalIn),'Saved buy-ins',{kind:'players',title:'Recorded buy-ins',gameId:id,measure:'buyins'}):record('Format',format,'Saved game type',{kind:'game',title:'Saved game configuration',gameId:id})}{cash&&isHost?record('Cashed out',hubFinancials.cashouts,'Saved cash-out records',{kind:'players',title:'Recorded cash-outs',gameId:id,filter:'cashed-out'}):record('Players',players.length,'Saved player records',{kind:'players',title:'All game players',gameId:id})}</>:<>{record('Format',format,'Saved game type',{kind:'game',title:'Saved game configuration',gameId:id})}{record('Players',players.length,'Saved player records',{kind:'players',title:'All game players',gameId:id})}{record('Seats',knownSeats||'—','Configured capacity',{kind:'seats',title:'Table seats',gameId:id})}{record('Entry',money(game.buy_in),'Configured entry',{kind:'game',title:'Configured buy-in',gameId:id})}</>}
         </div>
-        <nav className="detail-tabs hub-tabs" aria-label={saved?'Game record sections':scheduled?'Scheduled game sections':'Live game sections'}>
+        <SectionStrip enabled={game.status!=='active'} className="detail-tabs hub-tabs" aria-label={saved?'Game record sections':scheduled?'Scheduled game sections':'Live game sections'}>
          {activeTabs.map(([key,label])=><button type="button" key={key} aria-current={detailView===key?'page':undefined} onClick={()=>key==='attendance'?openRsvp():setDetailView(key)}>{label}</button>)}
-        </nav>
+        </SectionStrip>
         <GameHubWorkspace key={id} game={game} board={board} isHost={isHost} viewerId={viewerId} attendanceError={attendanceError} retryAttendance={()=>setAttendanceRetry(n=>n+1)} view={detailView} setView={setDetailView} openRsvp={openRsvp} openNight={openNight} openPlayers={openPlayers} openTable={openTable} openSettings={openSettings} shareResults={()=>setShowResultsShare(true)} refresh={()=>void refreshGame()} refreshing={refreshing} refreshError={refreshError} lastChecked={lastChecked}/>
         {(saved||game.status==='active'&&isHost&&cash)&&detailView==='bank'&&<section aria-label="Recorded player bank amounts"><header className="section-heading"><div><h2>Buy-ins and cash-outs</h2><p>Saved totals by player. Individual deposits are not inferred.</p></div></header><div className="v5-bank-head"><span>Player</span><span>Entries</span><span>Buy-ins</span><span>Cash-out</span><span>Net</span></div>{players.map((p:any,i:number)=><RecordMetric key={p.user_id+':'+i} bare className="v5-bank-row" request={saved?openPlayer(p):{kind:'players',title:'Saved game buy-ins',gameId:id,measure:'buyins'}}><span><strong>{p.display_name}</strong><small>Seat {p.seat_number??'—'}</small></span><span>{Number.isSafeInteger(p.buy_ins)?p.buy_ins:'—'}</span><span>{money(p.buy_in_total)}</span><span>{money(p.cashout)}</span><strong data-tone={tone(p.net)}>{net(p.net)}</strong></RecordMetric>)}{!players.length&&<p className="empty">No verified player records available.</p>}</section>}
         {saved&&detailView==='settlements'&&<section aria-label="Settlement records"><header className="section-heading"><div><h2>Settlement records</h2><p>{isHost?'Club transfers linked to this game':'Your authorised transfers for this game'}</p></div></header>
@@ -230,7 +234,7 @@ export default function GamePage() {
             <div className="saved-transfer-list">{settlementRecords.records.rows.map((row,i)=><RecordMetric key={row.id+':'+i} bare className="saved-transfer-row" request={{kind:'transfers',title:isHost?'Saved game transfers':'My saved game transfers',roomId:game.event_id,gameIds:[id],...(isHost?{}:{playerId:viewerId})}}><span><strong>{row.label}</strong><small>{row.detail}</small></span><strong data-tone={row.moneyTone==='positive'?'gain':row.moneyTone==='negative'?'loss':'neutral'}>{row.value||'—'}</strong><PkrGlyph name="chevron-right" size={16}/></RecordMetric>)}{!settlementRecords.records.rows.length&&<p className="empty">No visible transfer records for this game.</p>}</div>
           </>:<p role="status" className="empty">Checking saved settlement records…</p>}
           <p className="form-note">A settled result is not proof that payments have been made.</p>
-          <button type="button" className="btn" onClick={()=>router.push('/payments?room='+encodeURIComponent(game.event_id)+(isHost?'':'&paymentsScope=mine'))}>Open payment workspace</button>
+          <button type="button" className="btn" disabled={!viewerId} onClick={()=>router.push(gamePaymentHref(game.event_id,id,isHost))}>Open payment workspace</button>
         </section>}
         {/* Preserve guarded mutations and their existing confirmation dialogs.
             They are deliberately separate from everyday Game Hub actions. */}
@@ -284,7 +288,7 @@ export default function GamePage() {
           onClose={()=>setShowResultsShare(false)}/>}
       {/* Confirm modal */}
       {confirm && (
-        <AppDialog className="modal-overlay" onClick={()=>!acting&&setConfirm(null)}>
+        <AppDialog viewportSafe={game.status!=='active'} className={game.status!=='active'?"modal-overlay pkr-pregame-confirm-dialog":"modal-overlay"} onClick={()=>!acting&&setConfirm(null)}>
           <div className="modal animate-up" onClick={(e:any)=>e.stopPropagation()} style={{maxWidth:360}}>
             <div style={{padding:'24px 24px 0'}}>
               <div style={{fontSize:16,color:'var(--white)',fontFamily:'var(--font-display),serif',fontWeight:500,marginBottom:8}}>

@@ -10,8 +10,8 @@ export function foregroundSoundsEnabled():boolean {
   try{return localStorage.getItem(KEY)!=='off';}catch{return false;}
 }
 
-export function setForegroundSoundsEnabled(enabled:boolean):void {
-  try{localStorage.setItem(KEY,enabled?'on':'off');}catch{}
+export function setForegroundSoundsEnabled(enabled:boolean):boolean {
+  try{const value=enabled?'on':'off';localStorage.setItem(KEY,value);return localStorage.getItem(KEY)===value;}catch{return false;}
 }
 
 /**

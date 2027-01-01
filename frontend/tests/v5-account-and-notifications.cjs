@@ -2,6 +2,7 @@
 // Compiled web UI, fictional notifications and read receipts only.
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {BASE,API,FIXED_TIME,room,user,upcoming,initialStorage,createFixture}=require('../scripts/launch-fixture.cjs');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 const out='artifacts/v5-account';fs.mkdirSync(out,{recursive:true});
 async function scenario(browser,role,theme,width,engine){
  const label=engine+'-'+role+'-'+theme+'-'+width,fixture=createFixture();fixture.state.role=role;
@@ -10,7 +11,9 @@ async function scenario(browser,role,theme,width,engine){
   {id:'synthetic-game-alert',event_id:room.id,category:'game',kind:'game_scheduled',title:'Upcoming game',body:'Check attendance and seating',target:'/games/'+upcoming.id,created_at:Math.floor(FIXED_TIME/1000),read_at:null,actioned_at:null},
   {id:'synthetic-payment-alert',event_id:room.id,category:'payment',kind:'payment_due',title:'Settlement records',body:'Open the saved payment workspace',target:'/payments?room='+room.id,created_at:Math.floor(FIXED_TIME/1000)-100,read_at:null,actioned_at:null}
  ];
- const writes=[],errors=[],profileWrites=[];let registered=false;const pushReads=[];
+ const writes=[],errors=[],profileWrites=[],settingWrites=[];let registered=false;const pushReads=[];
+ let savedPreferences=[{category:'game',enabled:true},{category:'payment',enabled:true}],savedQuiet=null,losePreferenceReply=false;
+ let deletionUnavailable=true,deletionWrites=0,savedDeletion=null;
  let ownProfile={profile_key:'member:'+user.id,screen_name:'Alex at the table',avatar_data:null,avatar_emoji:null,phone:null,preferred_contact:'none',private_notes:role==='host'||role==='cohost'?'Existing private note':null,updated_at:123};
  await ctx.addInitScript(({storage,theme})=>{for(const [k,v] of Object.entries(storage))localStorage.setItem(k,v);localStorage.setItem('pkr_personal_appearance_v1',theme);localStorage.setItem('pkr_personal_visual_style_v1','private-club');},{storage:initialStorage,theme});
  await ctx.addInitScript(()=>{let permission='default',visible=true;window.fixtureDevice={setPermission:v=>{permission=v},visibility:v=>{visible=v;document.dispatchEvent(new Event('visibilitychange'))},requests:0};Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visible?'visible':'hidden'});if(!window.Notification)window.Notification=function(){};Object.defineProperty(Notification,'permission',{configurable:true,get:()=>permission});Notification.requestPermission=async()=>{window.fixtureDevice.requests++;return permission};if(!window.PushManager)window.PushManager=function(){};const registration={active:{state:'activated',scriptURL:location.origin+'/sw.js'},pushManager:{getSubscription:async()=>permission==='granted'?{endpoint:'https://push.example.invalid/qa-subscription'}:null}};if(navigator.serviceWorker)Object.defineProperty(navigator.serviceWorker,'getRegistration',{configurable:true,value:async()=>registration})});
@@ -20,10 +23,14 @@ async function scenario(browser,role,theme,width,engine){
   const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,PUT,POST,PATCH,OPTIONS'};
   const send=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});
   if(method==='OPTIONS')return send({});
+  if(url.pathname==='/auth/account/deletion'&&method==='GET')return deletionUnavailable?send({error:'Synthetic privacy status unavailable'},503):send({request:savedDeletion});
+  if(url.pathname==='/auth/account/deletion'&&method==='POST'){assert.deepEqual(req.postDataJSON(),{confirm:'DELETE MY ACCOUNT'});deletionWrites++;savedDeletion={id:'synthetic-deletion-request',status:'requested',requested_at:100,updated_at:100};return route.abort()}
   if(url.pathname==='/events/'+room.id+'/subscribe-status'&&method==='POST'){const body=req.postDataJSON();assert.equal(body.endpoint,'https://push.example.invalid/qa-subscription');pushReads.push(registered);return send({subscribed:registered})}
   if(url.pathname==='/notifications'&&method==='GET')return send({available:true,items:notices,unread:notices.filter(n=>!n.read_at).length});
-  if(url.pathname==='/notifications/preferences'&&method==='GET')return send({available:true,preferences:[{category:'game',enabled:true},{category:'payment',enabled:true}]});
-  if(url.pathname==='/notifications/quiet-hours'&&method==='GET')return send({available:true,quiet:null});
+  if(url.pathname==='/notifications/preferences'&&method==='GET')return send({available:true,preferences:savedPreferences});
+  if(url.pathname==='/notifications/quiet-hours'&&method==='GET')return send({available:true,quiet:savedQuiet});
+  if(url.pathname==='/notifications/preferences'&&method==='PUT'){const body=req.postDataJSON();assert.equal(body.event_id,room.id);settingWrites.push(body);savedPreferences=savedPreferences.map(p=>p.category===body.category?{...p,enabled:body.enabled}:p);if(losePreferenceReply){losePreferenceReply=false;return route.abort()}return send({ok:true})}
+  if(url.pathname==='/notifications/quiet-hours'&&method==='PUT'){const body=req.postDataJSON();assert.equal(body.event_id,room.id);settingWrites.push(body);savedQuiet=body.enabled?{start_hour:body.start_hour,end_hour:body.end_hour,timezone:body.timezone}:null;return send({ok:true})}
   if(url.pathname==='/events/'+room.id+'/profiles'){
    if(method==='GET')return send({profiles:[ownProfile]});
    if(method==='PUT'){const data=JSON.parse(req.postData()||'{}');profileWrites.push(data);if(data.profile_key!==ownProfile.profile_key||data.expected_updated_at!==ownProfile.updated_at||data.private_notes!==ownProfile.private_notes)return send({error:'Invalid identity, revision or host-note change'},409);ownProfile={...ownProfile,...data,updated_at:124};return send({ok:true,profile:ownProfile});}
@@ -36,11 +43,17 @@ async function scenario(browser,role,theme,width,engine){
   }
   try{return send(fixture.resolve(url,method,req.postData()))}catch(e){return send({error:String(e)},404)}
  });
- const page=await ctx.newPage();page.setDefaultTimeout(12000);await page.clock.setFixedTime(new Date(FIXED_TIME));
- page.on('pageerror',e=>errors.push(e.message));
+ // Playwright's clock is installed on the browser context, not on each page.
+ // Reinstalling it on a newly created blank WebKit document can evaluate an
+ // uninitialised __pwClock controller. All real documents inherit its init script.
+ async function freshPage(){const next=await ctx.newPage();trackFixtureRequests(next,{base:BASE,api:API});next.setDefaultTimeout(12000);next.on('pageerror',e=>errors.push(e.message));return next}
+ let page=await freshPage();
+ await page.clock.setFixedTime(new Date(FIXED_TIME));
+ const verifyFixtureClock=async()=>assert.equal(await page.evaluate(()=>Date.now()),new Date(FIXED_TIME).getTime(),'Context fixture clock must persist across document replacement');
  const capture=async name=>{await page.evaluate(()=>document.fonts.ready);const geo=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert(geo.scroll<=geo.width+4,JSON.stringify(geo));await page.screenshot({path:out+'/'+label+'-'+name+'.png',fullPage:true,animations:'disabled'});};
  try{
   await page.goto(BASE+'/dashboard?workspace=legacy');
+  await verifyFixtureClock();
   const status=page.getByTestId('home-notification-status');await status.waitFor();await status.getByRole('button',{name:'Not now',exact:true}).click();await status.waitFor({state:'detached'});
   await page.evaluate(()=>{history.pushState(history.state,'',location.pathname+location.search+'#qa-tab');history.replaceState(history.state,'',location.pathname+location.search);});assert.equal(await status.count(),0);
   await page.evaluate(()=>{window.fixtureDevice.visibility(false);window.fixtureDevice.visibility(true)});await status.waitFor();
@@ -82,7 +95,16 @@ async function scenario(browser,role,theme,width,engine){
   await nav.getByRole('button',{name:'Subscription',exact:true}).click();await account.getByRole('heading',{name:'Subscription & entitlement'}).waitFor();await capture('subscription');
   await nav.getByRole('button',{name:'Privacy & support',exact:true}).click();assert(await account.getByRole('link',{name:'Manage account deletion'}).isVisible());await capture('privacy');
   await nav.getByRole('button',{name:'Notifications',exact:true}).click();await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();assert.equal(await account.getByText('Member notification setup',{exact:true}).count(),0);await capture('notification-preferences');
-  assert.deepEqual(writes,[],'Reading settings must not change financial, push or account state');
+  assert.deepEqual(writes,[],'Reading settings must not change financial, push or account state');assert.deepEqual(settingWrites,[]);
+  const alerts=account.locator('.pkr-notification-preferences');await alerts.waitFor();
+  const gameSetting=alerts.getByRole('checkbox',{name:'Game schedules, changes and reminders',exact:true});await gameSetting.waitFor();
+  losePreferenceReply=true;await gameSetting.click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();
+  assert.equal(await gameSetting.isChecked(),false);assert.equal(settingWrites.length,1);
+  await gameSetting.click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();assert.equal(await gameSetting.isChecked(),true);assert.equal(settingWrites.length,2);
+  await alerts.getByLabel('Quiet hours start',{exact:true}).selectOption('21');await alerts.getByLabel('Quiet hours end',{exact:true}).selectOption('7');
+  await alerts.getByRole('checkbox',{name:'Enable quiet hours',exact:true}).click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();assert.equal(savedQuiet.start_hour,21);assert.equal(savedQuiet.end_hour,7);
+  await alerts.getByRole('checkbox',{name:'Enable quiet hours',exact:true}).click();await alerts.getByText('Saved and verified.',{exact:true}).waitFor();assert.equal(savedQuiet,null);assert.equal(settingWrites.length,4);
+  assert.deepEqual(writes,[],'Setting changes must not touch other records');
   await bell.click();await page.waitForURL('**/account/notifications');
   const inbox=page.locator('[data-pkr-v5-owned="notification-inbox"]');await inbox.getByText('Upcoming game',{exact:true}).waitFor();
   assert.equal(await page.locator('[data-pkr-v5-owned="inbox-button"]').count(),0,'No duplicate inbox controller');
@@ -94,6 +116,23 @@ async function scenario(browser,role,theme,width,engine){
   await inbox.getByRole('button',{name:'To action',exact:true}).click();await inbox.getByText('Settlement records',{exact:true}).waitFor({state:'hidden'});
   assert.deepEqual(writes,[{id:'synthetic-game-alert',action:'read'},{id:'synthetic-payment-alert',action:'actioned'}]);
   await inbox.getByRole('button',{name:'Notification preferences',exact:true}).click();await page.waitForURL('**/account#settings-notifications');await account.getByRole('heading',{name:'Notification preferences',exact:true}).waitFor();
+  if((role==='host'&&engine==='chromium'&&width===320)||(role==='member'&&engine==='webkit')){
+   // Complete the original notification journey and drain every outstanding
+   // synthetic request before replacing its document. The separate privacy
+   // page keeps the same authorised role, fixture, storage and error log.
+   await drainFixtureRequests(page);assert.deepEqual(errors,[]);
+   await page.close();page=await freshPage();
+   await page.goto(BASE+'/account/deletion',{waitUntil:'domcontentloaded'});await verifyFixtureClock();const privacy=page.getByTestId('account-deletion');
+   await privacy.getByText('Saved deletion status unavailable. Refresh before submitting a request.',{exact:true}).waitFor();
+   assert.equal(await privacy.getByRole('button',{name:'Request account deletion',exact:true}).count(),0);assert.equal(await privacy.getByText('No deletion request is currently recorded.',{exact:true}).count(),0);assert.equal(deletionWrites,0);
+   deletionUnavailable=false;await privacy.getByRole('button',{name:'Refresh status',exact:true}).click();
+   await privacy.getByText('No deletion request is currently recorded.',{exact:true}).waitFor();const submit=privacy.getByRole('button',{name:'Request account deletion',exact:true});assert(await submit.isDisabled());
+   await privacy.getByRole('checkbox').focus();await page.keyboard.press('Space');assert(await submit.isEnabled());
+   await page.setViewportSize({width:320,height:350});await submit.click();
+   await privacy.getByText('Deletion request recorded. This is not confirmation of completed deletion.',{exact:true}).waitFor();await privacy.getByText('Current request: requested',{exact:true}).waitFor();
+   assert.equal(deletionWrites,1);assert.equal(await submit.count(),0);assert(await privacy.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+   await privacy.getByRole('button',{name:'Refresh status',exact:true}).click();await privacy.getByText('Current request: requested',{exact:true}).waitFor();assert.equal(deletionWrites,1);await capture('deletion-verified-synthetic');await drainFixtureRequests(page);
+  }
   assert.deepEqual(errors,[]);console.log('PASS '+label+' account sections, header inbox, real fixture receipts and private settings routes');
  }catch(e){await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{});throw e}
  finally{await ctx.close()}

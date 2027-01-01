@@ -1,6 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {chromium}=require('playwright');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
+const {waitForInvitationDesk}=require('./invitation-desk-readiness.cjs');
 const {BASE,API,FIXED_TIME,room,initialStorage,createFixture,upcoming,liveGame,settled}=require('../scripts/launch-fixture.cjs');
 const out='/tmp/pkr-invitation-check';fs.mkdirSync(out,{recursive:true});
 (async()=>{const browser=await chromium.launch({headless:true});const reports=[];
@@ -8,16 +10,20 @@ try{
 for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const theme of (process.env.PKR_THEMES||'dark,light').split(','))for(const width of (process.env.PKR_WIDTHS||'390,768,1440').split(',').map(Number))for(const state of ['empty','upcoming','live']){
  const label=[role,theme,width,state].join(' '),fixture=createFixture();fixture.state.role=role;
  const games=state==='empty'?settled:state==='upcoming'?[upcoming,...settled]:[liveGame,...settled];
+ let heldSchedule=null,failSchedule=false;
  const context=await browser.newContext({viewport:{width,height:width<600?850:1000},deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU'});
  await context.addInitScript(({stored,theme})=>{Object.entries(stored).forEach(([k,v])=>localStorage.setItem(k,v));localStorage.setItem('pkr_personal_visual_style_v1','private-club');localStorage.setItem('pkr_personal_appearance_v1',theme);},{stored:initialStorage,theme});
  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.origin===BASE)return route.continue();if(url.origin!==API&&url.origin!=='http://localhost:8787')return route.abort();
   const headers={'access-control-allow-origin':BASE,'access-control-allow-credentials':'true','access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
   const send=(body,status=200)=>route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(body)});
   if(req.method()==='OPTIONS')return send({});
-  if(url.pathname==='/events/'+room.id+'/games')return send(games);
+  if(url.pathname==='/events/'+room.id+'/games'&&req.method()==='GET'){
+   const hold=heldSchedule;if(hold){heldSchedule=null;await hold;}
+   return failSchedule?send({error:'Synthetic schedule unavailable'},503):send(games);
+  }
   try{return send(fixture.resolve(url,req.method(),req.postData()))}catch{return send({error:'Fixture unavailable'},404)}
  });
- const page=await context.newPage();
+ const page=await context.newPage();trackFixtureRequests(page,{base:BASE,api:API});
  // These historical synthetic fixtures represent a specific game night.
  // Freeze only the browser's date, preserving normal timers and requests.
  await page.clock.setFixedTime(new Date(FIXED_TIME));
@@ -29,6 +35,9 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   if(state==='upcoming')await root.locator('.pkr-invite-stats').waitFor();
   if(state==='live')await root.getByRole('region',{name:'Live table sharing'}).waitFor();
   await page.evaluate(()=>document.fonts.ready);await page.mouse.move(0,0);
+  await drainFixtureRequests(page);
+  if(state==='upcoming')await waitForInvitationDesk(page,upcoming.id);
+  else await root.locator(state==='empty'?'.pkr-invite-empty-hero':'.pkr-invite-session').waitFor();
   const result=await root.evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:r.width,h:r.height};};
    const style=e=>{const c=getComputedStyle(e);return {bg:c.backgroundColor,img:c.backgroundImage,fill:c.webkitTextFillColor,insideLead:!!e.closest('.pkr-invite-empty-hero,.pkr-invite-session'),pad:parseFloat(c.paddingLeft),radius:c.borderRadius,shadow:c.boxShadow,filter:c.filter,font:parseFloat(c.fontSize),border:c.borderLeftWidth};};
@@ -67,7 +76,34 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
    else assert.equal(await root.getByRole('button',{name:/Schedule a game/}).count(),0);
   }
   if(state==='upcoming'){
-   assert.equal(await root.locator('.pkr-invite-stats>button').count(),4);assert(await root.locator('.pkr-invite-person').count()>0);
+   assert.equal(await root.locator('.pkr-invite-stats>button').count(),4);
+   assert.deepEqual(await root.locator('.pkr-invite-stats>button strong').allTextContents(),['6','3','2','1'],'Exact fictional RSVP totals');
+   assert.equal(await root.locator('.pkr-invite-person').count(),9,'All nine recorded fictional responses');
+   if(theme==='light'&&width===768){
+    // Reproduce the pending-list transition for both host and member. Hold
+    // the real fixture response; never disguise a false empty state as success.
+    let release;
+    heldSchedule=new Promise(resolve=>{release=resolve});
+    try{
+     await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));
+     await root.getByRole('status').filter({hasText:'Checking the saved club schedule'}).waitFor();
+     assert.equal(await root.locator('.pkr-invite-empty-hero').count(),0);
+     assert.equal(await root.locator('.pkr-invite-stats').count(),0);
+     assert.equal(await root.getByRole('button',{name:/Schedule a game|WhatsApp invitation/}).count(),0);
+    }finally{release()}
+    await waitForInvitationDesk(page,upcoming.id);
+    failSchedule=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));
+    await root.getByRole('alert').filter({hasText:'The saved club schedule is unavailable.'}).waitFor();
+    assert.equal(await root.locator('.pkr-invite-empty-hero').count(),0);
+    assert.equal(await root.locator('.pkr-invite-stats').count(),0);
+    failSchedule=false;
+    await root.getByRole('button',{name:'Retry schedule',exact:true}).click();
+    await waitForInvitationDesk(page,upcoming.id);
+    assert.deepEqual(await root.locator('.pkr-invite-stats>button strong').allTextContents(),['6','3','2','1']);
+    assert.equal(await root.locator('.pkr-invite-person').count(),9);
+    console.log('PASS verified schedule pending, unavailable, retry and exact RSVP restoration '+label);
+   }
    if(role==='host'){
     assert(await root.getByRole('button',{name:/WhatsApp invitation/}).isVisible());assert(await root.getByRole('button',{name:/WhatsApp update/}).isVisible());
     const follow=root.locator('details.pkr-invite-followup');await follow.locator('summary').click();assert(await follow.locator('.pkr-invite-followup-body').isVisible());
@@ -76,6 +112,7 @@ for(const role of (process.env.PKR_ROLES||'host,member').split(','))for(const th
   const more=root.locator('details.pkr-invite-more');await more.locator('summary').click();
   assert(await more.getByRole('button',{name:/Notification preferences/}).isVisible());
   await more.locator('summary').click();
+  await drainFixtureRequests(page);
   assert.deepEqual(errors,[]);
   if(role==='host'&&width!==768)await root.screenshot({path:out+'/'+label.replaceAll(' ','-')+'.png',animations:'disabled'});
   reports.push({label,pass:true});console.log('PASS '+label);

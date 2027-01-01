@@ -1,0 +1,104 @@
+name: PKR protected existing production frontend-only update
+on:
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211, main]
+    paths: ['frontend/scripts/publish-production-frontend-update.py', 'frontend/tests/production-frontend-update.py', '.github/workflows/pkr-production-frontend-update.yml', '.github/pkr-production-frontend-update.json']
+  push:
+    branches: [main]
+    paths: ['.github/pkr-production-frontend-update.json']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      request: ${{ steps.scope.outputs.request }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$(git diff --name-only HEAD^ HEAD)" == .github/pkr-production-frontend-update.json ]]; then
+            echo "request=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "request=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test exact request, immutable baseline, read-only schema and simulated rollback
+        run: |
+          python3 -m py_compile frontend/scripts/publish-production-frontend-update.py
+          python3 frontend/tests/production-frontend-update.py
+  prepare:
+    needs: regression
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'push' && needs.regression.outputs.request == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.review.outputs.main }}
+      run: ${{ steps.review.outputs.run }}
+      artifact: ${{ steps.review.outputs.artifact }}
+      digest: ${{ steps.review.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify accepted stage and independently restored production package
+        id: review
+        env:
+          CI: 'true'
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-production-frontend-update.py prepare --workspace "$RUNNER_TEMP/pkr-frontend-only-review"
+  publish:
+    needs: prepare
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: pkr-production
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-cloudflare-production
+      cancel-in-progress: false
+    env:
+      CI: 'true'
+      EXPECTED_COMMIT: ${{ needs.prepare.outputs.sha }}
+      BUILD_RUN_ID: ${{ needs.prepare.outputs.run }}
+      BUILD_ARTIFACT_ID: ${{ needs.prepare.outputs.artifact }}
+      BUILD_ARCHIVE_SHA256: ${{ needs.prepare.outputs.digest }}
+      PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install reviewed exact toolchain without provider credentials
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-production --install
+      - name: Publish existing frontend only and verify unchanged production API and schema
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 frontend/scripts/publish-production-frontend-update.py publish --workspace "$RUNNER_TEMP/pkr-frontend-only-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.code-only-tools/node_modules/.bin/cf"
+      - name: Retain non-secret release evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-production-frontend-update-evidence
+          path: ${{ runner.temp }}/pkr-frontend-only-publish/production-frontend-evidence.json
+          retention-days: 14
+          if-no-files-found: ignore

@@ -2,6 +2,8 @@
 'use strict';
 const {chromium,webkit}=require('playwright');
 const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
+const {waitForInvitationDesk}=require('./invitation-desk-readiness.cjs');
+const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
 const {startFixtureTransport}=require('./fixture-https-transport.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const BASE='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
@@ -107,12 +109,9 @@ async function selectRoomLayoutFromSettings(page,mode){
  await account.locator('#settings-panel-club').waitFor({state:'visible'});
  assert.equal(new URL(page.url()).hash,'#settings-club');
  const shared=account.getByTestId('pkr-room-appearance');
- const choices=shared.getByRole('group',{name:'Poker room appearance choices'});
- await choices.locator('button[aria-pressed="true"]').waitFor();
- const choice=choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')});
- await choice.click();
- await shared.getByRole('status').filter({hasText:(mode==='live'?'Live Poker':'Command Centre')+' saved for this club'}).waitFor();
- assert.equal(await choice.getAttribute('aria-pressed'),'true');
+ const previousWrites=layoutWrites;
+ assert.equal(await reviewAndSaveLayout(shared,mode),true);
+ assert.equal(layoutWrites,previousWrites+1,'One explicit host save, not a preview write');
  assert.equal(await shared.getAttribute('data-layout'),mode);
  // Validate the new normal Home as well as the retained detailed dashboard.
  await drainFixtureRequests(page);
@@ -610,6 +609,7 @@ async function run(){
       await page.getByRole('heading',{name:'RSVPs & sharing',exact:true}).waitFor();
       await page.getByRole('heading',{name:'Game invitation'}).waitFor();
       await page.getByRole('button',{name:/Open live RSVP board/}).waitFor();
+      await waitForInvitationDesk(page,'test-game');
       assert.equal(await page.locator('#pkr-share-text').count(),0,'Message composer must be removed');
       assert.equal(await page.getByRole('button',{name:/WhatsApp update/}).isEnabled(),true);
       assert.equal(await page.locator('.pkr-invite-stats strong').count(),4,'RSVP totals must come from PKR');

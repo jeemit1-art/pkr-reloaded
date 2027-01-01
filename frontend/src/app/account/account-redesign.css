@@ -49,3 +49,11 @@ html body [data-pkr-v5-owned="account"].v5-owned-account.pa-account :is(button,a
 .pa-account .pa-nav-label{padding:8px 5px 3px;font-size:10px;letter-spacing:.12em;font-weight:700;text-transform:uppercase;color:var(--muted)}
 .pa-account .pa-profile-edit .pa-button{width:100%}
 @media(max-width:800px){.pa-account .pa-nav-label,.pa-account .pa-nav button .pa-nav-chevron{display:none!important}}
+
+/* Visible session action and a pre-game, keyboard-reachable confirmation. */
+.pa-account .pa-index-signout{width:100%;min-height:44px;justify-content:flex-start;padding-inline:12px}
+.pa-signout-sheet{box-sizing:border-box;width:min(440px,calc(100% - 24px));max-height:calc(var(--pkr-visible-height,100dvh) - 24px);overflow:auto;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--card,#171d29));color:var(--ink,#fff);display:grid;gap:14px;overscroll-behavior:contain}
+.pa-signout-sheet .pa-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pa-signout-sheet .pa-actions>button{min-height:44px;flex:1 1 125px;white-space:normal}
+.pa-signout-sheet p{overflow-wrap:anywhere;line-height:1.5}
+.pa-signout-sheet button:focus-visible{outline:2px solid var(--active,#c7ff3a);outline-offset:2px}

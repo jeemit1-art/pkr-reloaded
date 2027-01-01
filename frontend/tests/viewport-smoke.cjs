@@ -2,6 +2,7 @@
 // Never contact a real database or use real player records.
 const { chromium } = require('playwright');
 const assert=require('node:assert/strict');
+const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const BASE = 'http://127.0.0.1:3000';
@@ -96,10 +97,9 @@ const sizes=[
 async function chooseSavedLayout(page,mode){
  await page.goto(BASE+'/account#settings-club',{waitUntil:'domcontentloaded'});
  const setting=page.getByTestId('pkr-room-appearance');
- const choices=setting.getByRole('group',{name:'Poker room appearance choices'});
- await choices.locator('button[aria-pressed="true"]').waitFor();
- await choices.getByRole('button',{name:new RegExp(mode==='live'?'Live Poker':'Command Centre')}).click();
- await setting.getByRole('status').filter({hasText:(mode==='live'?'Live Poker':'Command Centre')+' saved for this club'}).waitFor();
+ const previousWrites=layoutWrites;
+ assert.equal(await reviewAndSaveLayout(setting,mode),true);
+ assert.equal(layoutWrites,previousWrites+1);
  await page.locator('[data-testid="pkr-room-appearance"][data-layout="'+mode+'"]').waitFor({state:'visible'});
  await page.goto(BASE+'/dashboard?home=full',{waitUntil:'domcontentloaded'});
  await page.locator('[data-testid="dual-dashboard"][data-layout="'+mode+'"]').waitFor({state:'visible'});
