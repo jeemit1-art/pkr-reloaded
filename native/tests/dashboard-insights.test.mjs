@@ -1,18 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {dirname,resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import ts from 'typescript';
-const cache=new Map();
-function load(file){
- if(cache.has(file))return cache.get(file).exports;
- const m={exports:{}};cache.set(file,m);
- const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- new Function('require','module','exports',code)(name=>{assert.ok(name.startsWith('.'));return load(resolve(dirname(file),name.endsWith('.ts')?name:name+'.ts'))},m,m.exports);
- return m.exports;
-}
-const d=load(resolve(dirname(fileURLToPath(import.meta.url)),'../src/dashboard-insights.ts'));
+import {importNative} from './import-native-source.mjs';
+const d=await importNative('../src/dashboard-insights.ts');
 const now=1798675200,room='a',member='me';
 const g={id:'g',event_id:room,status:'settled',scheduled_at:now-600,player_count:2};
 const other={game_id:'g',user_id:'other',net:-10000,buy_in_total:10000,cashout:0};
