@@ -1,6 +1,7 @@
 /* Browser regression tests. Synthetic responses only; all external API writes are blocked. */
 'use strict';
 const {chromium,webkit}=require('playwright');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const BASE='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
 const output=path.resolve(__dirname,'../../artifacts/app-experience');fs.mkdirSync(output,{recursive:true});
@@ -87,26 +88,6 @@ async function closeSheet(page){await hitVisible(page.locator('.pkr-record-foote
 // Safari can reject an in-flight intercepted synthetic API request as a
 // CORS error if a test replaces its document mid-request. Drain outstanding
 // requests before navigating; this does not affect production app behaviour.
-const trackedFixtureRequests=new WeakMap();
-function trackFixtureRequests(page){
- const state={pending:new Set(),changed:Date.now()};
- trackedFixtureRequests.set(page,state);
- page.on('request',r=>{if(new URL(r.url()).origin===API){state.pending.add(r);state.changed=Date.now()}});
- const settled=r=>{if(state.pending.delete(r))state.changed=Date.now()};
- page.on('requestfinished',settled);page.on('requestfailed',settled);
-}
-async function drainFixtureRequests(page){
- if(!page.url().startsWith(BASE))return;
- const state=trackedFixtureRequests.get(page);
- if(!state){await page.waitForLoadState('networkidle',{timeout:12000});return;}
- const deadline=Date.now()+12000;
- // Playwright's document networkidle can already have fired before a later
- // client refresh. Wait for this exact API queue to remain quiet across tasks.
- while(state.pending.size||Date.now()-state.changed<650){
-  if(Date.now()>deadline)throw Error('Synthetic API requests did not settle before navigation: '+[...state.pending].map(r=>new URL(r.url()).pathname).join(', '));
-  await new Promise(resolve=>setTimeout(resolve,50));
- }
-}
 async function gotoFixturePage(page,url,options={}){
  await drainFixtureRequests(page);
  await page.goto(url,{...options,waitUntil:'networkidle'});
@@ -181,6 +162,7 @@ async function checkMobileSessionRecovery(engine,type){
    }
   },{ios:engine==='webkit',room:room.id});
   page=await context.newPage();page.setDefaultTimeout(18000);
+  trackFixtureRequests(page,{base:BASE,api:API});
   page.on('pageerror',error=>problems.push('Client runtime error: '+error.message));
   await context.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),method=req.method();
@@ -303,7 +285,7 @@ async function run(){
    // Legacy Command Centre regression deliberately selects the saved original style.
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-ui-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();page.setDefaultTimeout(15000);
-   trackFixtureRequests(page);
+   trackFixtureRequests(page,{base:BASE,api:API});
    const unexpected=[];
    page.on('pageerror',error=>unexpected.push('Client runtime error: '+(error.stack||error.message)));
    await context.route('**/*',async route=>{
