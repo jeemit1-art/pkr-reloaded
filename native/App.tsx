@@ -4,6 +4,8 @@ import {OfflineRead} from './src/api';
 import {ThemeProvider,Wordmark,Hero,AppearanceControl} from './src/theme';
 import V5Home,{V5NativeIcon} from './src/V5Home';
 import type {HomePaymentTarget} from './src/payment-state';
+import {paymentGameEntry,paymentGameSelection,clearPaymentGame,type PaymentGameTarget} from './src/native-payment-navigation';
+import {nativeRsvpChoices,scopedRsvpBoard,reviewNativeRsvp,verifiedNativeRsvp} from './src/native-rsvp-readback';
 import {useTheme,useThemeStyles,ReferencePresentation} from './src/theme';
 import {applyReferenceFonts} from './src/reference-fonts';
 import {keepOriginalPresentation,presentationPalette,referenceLayout} from './src/reference-presentation';
@@ -14,7 +16,7 @@ import {ActivityIndicator,AppState,Alert,Image,Linking,Platform,Pressable,Refres
 import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
- type Room,type Player,type Game,type RsvpBoard,
+ type Room,type Player,type Game,type RsvpBoard,type NativeRsvpReceipt,
  getSession,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
  saveRsvp,getApprovalQueue,reviewApproval,inviteMember,registerNative,unregisterNative,testNative,nativePushAvailability,nativePushStatus,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
@@ -63,7 +65,7 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'PKR could not complet
 const gameOrder=(a:Game,b:Game)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.scheduled_at-b.scheduled_at;
 const nextGame=(games:Game[])=>upcomingGames(games)[0];
 const rsvpFor=(board:RsvpBoard|null,person:Player)=>board?.guests.find(g=>board.account_bound?g.id===board.my_rsvp_id:g.display_name.trim().toLocaleLowerCase()===person.name.trim().toLocaleLowerCase());
-const choicesFor=(board:RsvpBoard)=>board.responses?.length?board.responses:[...board.options.map(value=>({value,label:value,status:'yes' as const})),{value:'late',label:'Late',status:'yes' as const},{value:'not-coming',label:'Not coming',status:'no' as const}];
+const choicesFor=nativeRsvpChoices;
 let accountForegroundSound=true;
 Notifications.setNotificationHandler({
  handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:accountForegroundSound,shouldSetBadge:true})
@@ -104,7 +106,7 @@ function Workspace(){
  const [resultView,setResultView]=useState<ResultView>('overview');
  const [paymentScope,setPaymentScope]=useState<'club-records'|'mine'>('mine');
  const [paymentTarget,setPaymentTarget]=useState<HomePaymentTarget|undefined>();
- const [paymentGameTarget,setPaymentGameTarget]=useState<{scope:string;gameId:string}|null>(null);
+ const [paymentGameTarget,setPaymentGameTarget]=useState<PaymentGameTarget|null>(null);
  useEffect(()=>{if(screen!=='payments'){setPaymentTarget(undefined);setPaymentGameTarget(null)}},[screen]);
  const {width:windowWidth}=useWindowDimensions();
  const [gameSelection,setGameSelection]=useState(''),[resultSelection,setResultSelection]=useState(''),[scheduleRequested,setScheduleRequested]=useState(false);
@@ -173,6 +175,8 @@ function Workspace(){
  const alertEvidence=deviceAlerts.scope===scope?deviceAlerts.evidence:null;
  useEffect(()=>{if(alertState==='enabled'&&scope)setDismissedAlerts(old=>old.includes(scope)?old.filter(x=>x!==scope):old)},[scope,alertState]);
  const alertTitle:Record<NativeAlertState,string>={checking:'Checking notifications',enabled:'Notifications enabled',off:'Notifications not enabled',blocked:'Notifications blocked',unavailable:'Device delivery unavailable',unknown:'Notification status not verified'};
+ const paymentGame=paymentGameSelection(paymentGameTarget,scope);
+ const clearPaymentGameFilter=(gameId:string)=>setPaymentGameTarget(current=>clearPaymentGame(current,scope,gameId));
  const requestedGame=selectionScope.current===scope?gameSelection:'';
  const requestedResult=selectionScope.current===scope?resultSelection:'';
  gameSelectionRef.current=screen==='games'?requestedGame:'';
@@ -257,7 +261,7 @@ function Workspace(){
     selectionScope.current=owner+':'+v.roomId;
     setGameSelection(d.gameId||'');setResultSelection(d.resultId||'');setScheduleRequested(false);setScheduleDate('');
     setGameView(d.gameView||'sessions');setPeopleView(d.peopleView||'directory');setResultView(d.resultId?'history':'overview');
-    if(d.accountView)setAccountView(d.accountView);if(d.paymentScope)setPaymentScope(d.paymentScope);
+    if(d.accountView)setAccountView(d.accountView);if(d.paymentScope){setPaymentScope(d.paymentScope);setPaymentTarget(undefined);setPaymentGameTarget(paymentGameEntry(owner+':'+v.roomId,v.gameId||''));}
     setAlertGame(d.invitedGameId?{id:d.invitedGameId,scope:owner+':'+v.roomId}:null);
     setScreen(d.screen);setMessage(v.notice||(v.status==='cancelled'?'This game was cancelled. Review your saved club records.':''));
     setPendingAlert(null);
@@ -371,18 +375,33 @@ function Workspace(){
  }
  async function saveResponse(){
   if(rsvpDeadlineClosed){setMessage('The RSVP deadline has passed. Contact the host.');return;}
-  if(!game||!board||!me||!choice||!room||!choices.some(c=>c.value===choice))return;
-  const key=scope;
+  if(!game||!board||!me||!choice||!room||!choiceStatus)return;
+  const key=scope,gameId=game.id,roomId=room.id,viewer=me.id,storageKey=nativeRsvpKey(gameId,viewer);
   await action(async()=>{
    requireScope(key);
-   const edit=await SecureStore.getItemAsync(nativeRsvpKey(game.id,me.id));
-   if(savedRsvp&&!edit&&!board.account_bound)throw Error('An RSVP under your name exists elsewhere. To avoid duplicates, edit it in the original browser or ask your host.');
+   const edit=await SecureStore.getItemAsync(storageKey);
+   const read=async()=>{requireScope(key);const latest=scopedRsvpBoard(await getRsvp(gameId),roomId,gameId);requireScope(key);return latest};
+   const before=await read();
+   if(before.game.scheduled_at!==game.scheduled_at)throw Error('The game time changed. Review the latest RSVP board.');
+   const expected=reviewNativeRsvp(before,{choice,status:choiceStatus,seat},Date.now()/1000);
+   if(!before.account_bound&&!edit&&rsvpFor(before,me))throw Error('An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.');
+   let verified=before.account_bound?verifiedNativeRsvp(before,expected):null,proofUnavailable=false;
+   if(!verified){
+    let receipt:NativeRsvpReceipt|null=null,failure:unknown;
+    try{receipt=await saveRsvp(gameId,{display_name:me.name,arrival_option:expected.choice,seat_number:expected.seat,...(edit?{edit_token:edit}:{})})}catch(e){failure=e}
+    requireScope(key);
+    if(receipt?.ok===true&&receipt.id&&receipt.edit_token&&/^[a-f0-9]{64}$/.test(receipt.edit_token)){
+     try{await SecureStore.setItemAsync(storageKey,receipt.edit_token)}catch{proofUnavailable=true}
+    }
+    let latest:RsvpBoard;
+    try{latest=await read()}catch{throw Error('Could not check the saved RSVP. Refresh the board before trying again.')}
+    verified=verifiedNativeRsvp(latest,expected,receipt,before.account_bound?before.my_rsvp_id:null);
+    if(!verified){await loadRoom(key,true);requireScope(key);throw Error((failure instanceof Error?failure.message+' ':'')+'The requested RSVP was not confirmed. Review your saved response before retrying.')}
+   }
    requireScope(key);
-   const r=await saveRsvp(game.id,{display_name:me.name,arrival_option:choice,seat_number:choiceStatus==='yes'?seat:null,...(edit?{edit_token:edit}:{})});
-   if(!r.ok)throw Error('The RSVP update could not be confirmed.');
-   if(r.edit_token)await SecureStore.setItemAsync(nativeRsvpKey(game.id,me.id),r.edit_token);
-   requireScope(key);setDraft(d=>({...d,dirty:false}));draftRef.current={...draftRef.current,dirty:false};
-   await loadRoom(key,true);setMessage('RSVP saved. Your host can see the update.');
+   const nextDraft={key:key+':'+gameId,choice:verified.arrival_option,seat:verified.seat_number,dirty:false};
+   draftRef.current=nextDraft;setDraft(nextDraft);await loadRoom(key,true);requireScope(key);
+   setMessage('RSVP saved and verified. Your host can see the update.'+(proofUnavailable?' This device could not store the original edit key. Ask your host before changing this response.':''));
   });
  }
  async function decide(request:ApprovalRequest,approve:boolean){
@@ -475,7 +494,7 @@ function Workspace(){
  function refresh(){
   setRefreshing(true);void loadAccount().then(ok=>{if(ok)setRefreshKey(k=>k+1)}).finally(()=>setRefreshing(false));
  }
- function selectRoom(id:string){if(actionLock.current||id===selected||!accountRef.current?.rooms.some(r=>r.id===id&&r.status!=='ended'))return;roomRequest.current++;scopeRef.current='';setSelected(id);setScreen('home');selectionScope.current='';setGameSelection('');setResultSelection('');setScheduleRequested(false);setGameView('sessions');setPeopleView('directory');setResultView('overview');setPaymentScope('club-records');setPaymentTarget(undefined);setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
+ function selectRoom(id:string){if(actionLock.current||id===selected||!accountRef.current?.rooms.some(r=>r.id===id&&r.status!=='ended'))return;roomRequest.current++;scopeRef.current='';setSelected(id);setScreen('home');selectionScope.current='';setGameSelection('');setResultSelection('');setScheduleRequested(false);setGameView('sessions');setPeopleView('directory');setResultView('overview');setPaymentScope('club-records');setPaymentTarget(undefined);setPaymentGameTarget(null);setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  const navigationItems=<>{tabs.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:screen===t.id,disabled:busy}} disabled={busy} accessibilityLabel={t.label} onPress={()=>{if(t.id==='games'&&screen!=='games')goGames();else if(t.id==='results')goResults();else if(t.id==='players')goPeople();else {if(t.id==='payments'){setPaymentTarget(undefined);setPaymentGameTarget(null);}setScreen(t.id);setMessage('')}}} style={[wide?s.sideNavItem:s.navItem,screen===t.id?(wide?s.sideNavSelected:s.navSelected):null]}>{screen===t.id&&<View style={wide?s.sideNavIndicator:s.navIndicator}/>}<V5NativeIcon name={t.glyph} size={21} colour={screen===t.id?palette.selectedInk:palette.chromeMuted}/><Text style={[wide?s.sideNavLabel:s.navLabel,screen===t.id?s.navTextSelected:null]}>{t.label}{t.id==='players'&&isHost&&!roomError&&!currentSnapshot.requestError&&currentSnapshot.requests.length?' · '+currentSnapshot.requests.length:''}</Text></Pressable>)}</>;
  return <ReferencePresentation enabled={!originalPresentation}><SafeAreaView style={s.page}>
   <StatusBar barStyle={mode==='light'?'dark-content':'light-content'}/>
@@ -553,7 +572,7 @@ function Workspace(){
        <Body>Use the scheduler to save or apply a game template. Chip inventory and practice are built into PKR.</Body>
        <Action label="Game templates" secondary onPress={()=>goGames('sessions','',true)}/>
       </Panel><NativeAdvancedTournamentTools key={'advanced:'+scope} roomId={room.id} memberId={me.id} games={currentSnapshot.games} disabled={busy||loading||!!roomError}/><NativePreGameDesk key={'pregame:'+scope+':'+requestedGame} room={room} memberId={me.id} games={currentSnapshot.games} initialGameId={requestedGame} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}} onSession={id=>goGames('sessions',id)}/><NativePlanningTools key={scope} roomId={room.id}/><NativeHistoryDesk key={'history-review:'+scope} room={room} memberId={me.id} host={isHost} disabled={busy||loading||!!roomError} onSaved={id=>{setRefreshKey(k=>k+1);void loadRoom(scope,true);goResults(id)}}/></>}
-      {gameView==='history'&&<ResultsWorkspace key={'games-history:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history" onGamePayments={id=>{setPaymentTarget(undefined);setPaymentGameTarget({scope,gameId:id});setPaymentScope(canManage?'club-records':'mine');setScreen('payments');setMessage('')}}/>}
+      {gameView==='history'&&<ResultsWorkspace key={'games-history:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history" onGamePayments={id=>{setPaymentTarget(undefined);setPaymentGameTarget(paymentGameEntry(scope,id));setPaymentScope(canManage?'club-records':'mine');setScreen('payments');setMessage('')}}/>}
       {gameView==='rsvps'&&<>
        {!board&&!currentSnapshot.rsvpError&&<Panel title="RSVPs & Sharing"><Body>{loading?'Checking the next session…':roomError?'Game records are unavailable.':game?.status==='active'?'The current session is already in progress.':'No RSVP board is available for the next session.'}</Body><Action label="Return to sessions" secondary onPress={()=>setGameView('sessions')}/></Panel>}
       {!!currentSnapshot.rsvpError&&<Panel title="RSVP unavailable"><Body>{currentSnapshot.rsvpError}</Body><Action label="Retry" secondary onPress={()=>void loadRoom(scope)}/></Panel>}
@@ -579,10 +598,10 @@ function Workspace(){
      {screen==='results'&&<>
       <V5SectionTabs<ResultView> label="Results sections" value={resultView} options={[{id:'overview',label:'Overview'},{id:'standings',label:'Standings'},{id:'history',label:'History'}]} disabled={busy} onChange={value=>{setResultSelection('');setResultView(value)}}/>
       {resultView==='overview'&&<><ResultsWorkspace key={'results-overview:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="overview"/><ClubWorkspace viewer={me.id} key={'standings-preview:'+scope} room={room} refreshKey={refreshKey} section="standings" preview onAllStandings={()=>setResultView('standings')}/>{!originalPresentation&&<NativeClubExperience key={'club-tools-results:'+scope} room={room} memberId={me.id} mode="results" disabled={busy||loading||!!roomError} openClub={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id))selectRoom(id)}} openPayments={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id&&r.status==='active')){selectRoom(id);setPaymentScope('mine');setScreen('payments');setMessage('')}}}/>}</>}
-      {resultView==='history'&&<ResultsWorkspace key={'results:'+scope+':'+requestedResult} initialGameId={requestedResult} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history" onGamePayments={id=>{setPaymentTarget(undefined);setPaymentGameTarget({scope,gameId:id});setPaymentScope(canManage?'club-records':'mine');setScreen('payments');setMessage('')}}/>}
+      {resultView==='history'&&<ResultsWorkspace key={'results:'+scope+':'+requestedResult} initialGameId={requestedResult} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history" onGamePayments={id=>{setPaymentTarget(undefined);setPaymentGameTarget(paymentGameEntry(scope,id));setPaymentScope(canManage?'club-records':'mine');setScreen('payments');setMessage('')}}/>}
       {resultView==='standings'&&<><ClubWorkspace viewer={me.id} key={'standings:'+scope} room={room} refreshKey={refreshKey} section="standings"/><ClubPlanningWorkspace key={'seasons:'+scope} room={room} refreshKey={refreshKey} section="results"/></>}
      </>}
-     {screen==='payments'&&<>{canManage&&<V5SectionTabs<'club-records'|'mine'> label="Payment scope" value={paymentScope} options={[{id:'mine',label:'My payments'},{id:'club-records',label:'Club payments'}]} disabled={busy} onChange={v=>{setPaymentTarget(undefined);setPaymentScope(v)}}/>}{canManage&&paymentScope==='club-records'?<V5ClubPayments key={'club-payments:'+scope+':'+(paymentGameTarget?.scope===scope?paymentGameTarget.gameId:'')} initialGameId={paymentGameTarget?.scope===scope?paymentGameTarget.gameId:undefined} roomId={room.id} memberId={me.id} refreshKey={refreshKey} onReviewGame={id=>goGames('sessions',id)}/>:<PaymentsWorkspace key={'payments:'+scope+':'+(paymentTarget||'default')+':'+(paymentGameTarget?.scope===scope?paymentGameTarget.gameId:'')} initialGameId={paymentGameTarget?.scope===scope?paymentGameTarget.gameId:undefined} initialTarget={paymentTarget} roomId={room.id} memberId={me.id} refreshKey={refreshKey} onReviewGame={id=>goGames('sessions',id)}/>}</>}
+     {screen==='payments'&&<>{canManage&&<V5SectionTabs<'club-records'|'mine'> label="Payment scope" value={paymentScope} options={[{id:'mine',label:'My payments'},{id:'club-records',label:'Club payments'}]} disabled={busy} onChange={v=>{setPaymentTarget(undefined);setPaymentScope(v)}}/>}{canManage&&paymentScope==='club-records'?<V5ClubPayments key={'club-payments:'+scope+':'+paymentGame.entryKey} initialGameId={paymentGame.gameId} onClearGame={clearPaymentGameFilter} roomId={room.id} memberId={me.id} refreshKey={refreshKey} onReviewGame={id=>goGames('sessions',id)}/>:<PaymentsWorkspace key={'payments:'+scope+':'+(paymentTarget||'default')+':'+paymentGame.entryKey} initialGameId={paymentGame.gameId} onClearGame={clearPaymentGameFilter} initialTarget={paymentTarget} roomId={room.id} memberId={me.id} refreshKey={refreshKey} onReviewGame={id=>goGames('sessions',id)}/>}</>}
      {screen==='payments'&&!originalPresentation&&<NativeClubExperience key={'club-tools-payments:'+scope} room={room} memberId={me.id} mode="payments" disabled={busy||loading||!!roomError} openClub={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id))selectRoom(id)}} openPayments={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id&&r.status==='active')){selectRoom(id);setPaymentScope('mine');setScreen('payments');setMessage('')}}}/>}
      {screen==='players'&&<>
       <V5SectionTabs<PeopleView> label="Players sections" value={isHost?peopleView:'directory'} options={isHost?[{id:'directory',label:'Directory'},{id:'invitations',label:'Invitations'},{id:'approvals',label:'Approvals'}]:[{id:'directory',label:'Directory'}]} disabled={busy} onChange={setPeopleView}/>

@@ -8,7 +8,7 @@ import {nativePaymentCoverage} from './payment-workspace';
 import type {SavedGame} from './records';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
-type Props={roomId:string;viewer:string;playerId:string;revision:number;gameId?:string;onOpenGame:(id:string)=>void;onClearGame:()=>void};
+type Props={roomId:string;viewer:string;playerId:string;revision:number;gameId?:string;onOpenGame:(gameId:string,transferId:string)=>void;onClearGame:()=>void};
 type Loaded={key:string;ledger:ReturnType<typeof personalLedger>;all:SavedGame[];history:SavedGame[];ledgerGames:SavedGame[]};
 export default function NativePlayerSettlements(p:Props){
  const {s}=useThemeStyles(styles),[state,setState]=useState<Loaded|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[limit,setLimit]=useState(20);
@@ -28,9 +28,9 @@ export default function NativePlayerSettlements(p:Props){
  {error?<Text accessibilityRole="alert" style={s.copy}>{error}</Text>:!data?<Text style={s.copy}>Checking saved records…</Text>:<>
  {([['To pay',total?.payable],['To receive',total?.receivable],['Awaiting confirmation',total?.confirmation],['Reported not received (included in due)',total?.disputed]] as const).map(([label,value])=><View key={label} style={s.row}><Text style={s.copy}>{label}</Text><Text style={s.title}>{value===undefined?'—':currency(value)}</Text></View>)}
  {!total&&<Text style={s.copy}>Some payment evidence is unavailable or unverified. Complete totals are withheld.</Text>}
- {items.slice(0,limit).map(({game,transfer:t,direction,counterparty})=><Pressable key={t.id} accessibilityRole="button" style={s.button} onPress={()=>p.onOpenGame(game.id)}><Text style={s.title}>{direction==='pay'?'To ':'From '}{counterparty} · {currency(t.amount)}</Text><Text style={s.copy}>{savedDate(game.scheduled_at)} · {paymentStateLabel(t.status)}</Text><Text style={s.copy}>Game {game.id} · Transfer {t.id}</Text><Text style={s.copy}>View original saved game results</Text></Pressable>)}
+ {items.slice(0,limit).map(({game,transfer:t,direction,counterparty})=><Pressable key={t.id} accessibilityRole="button" style={s.button} onPress={()=>p.onOpenGame(game.id,t.id)}><Text style={s.title}>{direction==='pay'?'To ':'From '}{counterparty} · {currency(t.amount)}</Text><Text style={s.copy}>{savedDate(game.scheduled_at)} · {paymentStateLabel(t.status)}</Text><Text style={s.copy}>Game {game.id} · Transfer {t.id}</Text><Text style={s.copy}>View saved transfer and game results</Text></Pressable>)}
  {items.length>limit&&<Pressable accessibilityRole="button" style={s.button} onPress={()=>setLimit(n=>n+20)}><Text style={s.title}>Show more records · {items.length-limit} remaining</Text></Pressable>}
  {!items.length&&<Text style={s.copy}>No matching verified transfers.</Text>}</>}
  <Pressable accessibilityRole="button" style={s.button} onPress={()=>setRetry(v=>v+1)}><Text style={s.title}>Refresh settlement records</Text></Pressable></View>
 }
-const styles=(p:Palette)=>StyleSheet.create({root:{gap:9,minWidth:0},row:{padding:10,gap:4,borderWidth:1,borderColor:p.line,borderRadius:9},button:{padding:11,gap:4,borderWidth:1,borderColor:p.line,borderRadius:10},title:{color:p.ink,fontSize:14,fontWeight:'600'},copy:{color:p.muted,fontSize:13,lineHeight:19}});
+const styles=(p:Palette)=>StyleSheet.create({root:{gap:9,minWidth:0},row:{padding:10,gap:4,borderWidth:1,borderColor:p.line,borderRadius:9},button:{minHeight:44,padding:11,gap:4,borderWidth:1,borderColor:p.line,borderRadius:10},title:{color:p.ink,fontSize:14,fontWeight:'600'},copy:{color:p.muted,fontSize:13,lineHeight:19}});

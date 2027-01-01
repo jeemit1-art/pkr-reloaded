@@ -74,3 +74,12 @@ export function nativePaymentCoverage(all:readonly SavedGame[],history:readonly 
  };
  return selected.every(g=>!g.historical_import&&g.payment_history!=='unverified')&&same(history)&&same(ledger);
 }
+
+/** Exact authorised player transfer selection: never substitute another game or a matching name/amount. */
+export function exactProfileTransfer(rows:readonly Row[],roomId:string,gameId:string,transferId:string,playerId:string):SavedTransfer|null{
+ if(!roomId||!gameId||!transferId||!playerId)return null;
+ const found=rows.filter(r=>r.transfer.id===transferId);
+ if(found.length!==1)return null;
+ const {game,transfer}=found[0];
+ return game.id===gameId&&game.event_id===roomId&&game.status==='settled'&&!game.historical_import&&game.payment_history!=='unverified'&&transfer.game_id===gameId&&(transfer.from===playerId||transfer.to===playerId)?transfer:null;
+}

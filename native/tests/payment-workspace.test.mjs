@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialFilters,nativePaymentCoverage,nativePaymentSummary,nativePaymentRows,nativePlayerBalances,validDates,eligibleCorrection,samePayment} from '../src/payment-workspace.ts';
+import {initialFilters,nativePaymentCoverage,nativePaymentSummary,nativePaymentRows,nativePlayerBalances,validDates,eligibleCorrection,samePayment,exactProfileTransfer} from '../src/payment-workspace.ts';
 const game={id:'g',event_id:'club',status:'settled',scheduled_at:Date.parse('2026-11-26T14:00:00Z')/1000,results_token:'saved'};
 const row=(id,from,to,status,amount=2500)=>({game,transfer:{id,game_id:game.id,from,to,from_name:'Example',to_name:'Example',status,amount}});
 const rows=[row('out','a','b','owed'),row('in','b','a','payer_claimed'),row('paid','b','a','paid'),row('legacy','a','b','legacy'),row('unrelated','c','b','owed')];
@@ -54,4 +54,14 @@ test('profile coverage requires the same authorised selected game in all saved s
  assert.equal(nativePaymentCoverage(all,[...history,game],ledger,'club','g'),false);
  assert.equal(nativePaymentCoverage(all,[{...game,event_id:'foreign'}],ledger,'club','g'),false);
  assert.equal(nativePaymentCoverage([game],[{...game,payment_history:'unverified'}],[game],'club','g'),false);
+});
+
+test('profile transfer drilldown verifies exact game, transfer and player',()=>{
+ assert.equal(exactProfileTransfer(rows,'club','g','out','a'),rows[0].transfer);
+ assert.equal(exactProfileTransfer(rows,'club','g','unrelated','a'),null);
+ assert.equal(exactProfileTransfer(rows,'club','other','out','a'),null);
+ assert.equal(exactProfileTransfer(rows,'other','g','out','a'),null);
+ assert.equal(exactProfileTransfer([...rows,rows[0]],'club','g','out','a'),null);
+ assert.equal(exactProfileTransfer(rows,'club','g','missing','a'),null);
+ assert.equal(exactProfileTransfer([{...rows[0],game:{...game,historical_import:true}}],'club','g','out','a'),null);
 });

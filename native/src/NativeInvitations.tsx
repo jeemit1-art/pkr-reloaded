@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Alert,Linking,Platform,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import {restorePhoneSession,getSession,getMe,ensureApprovedDeviceSession,nativeEnvironment} from './api';
+import {restorePhoneSession,getSession,getOfflineScope,getMe,ensureApprovedDeviceSession,nativeEnvironment} from './api';
 import {Panel,Action} from './NativeWorkspace';
 import {useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
@@ -122,10 +122,11 @@ export function NativeInvitedGame({gameId,onClose,expectedRoomId}:{gameId:string
  useEffect(()=>{alive.current=true;dirty.current=false;setData(null);void refresh();const t=setInterval(()=>{if(!a.lock.current)void refresh()},12000);return()=>{alive.current=false;sequence.current++;clearInterval(t)}},[refresh]);
  async function update(action:InvitedGameAction,notice:string){if(!data)return;
   await a.act(async()=>{
-   const n=++sequence.current,room=data.game.event_id,token=await getSession(),active=()=>alive.current&&sequence.current===n;
-   const scopedRead=async()=>{if(await getSession()!==token)throw Error('Account changed. Reopen this game.');const v=verifyInvitedGame(await read(),gameId,room,!!expectedRoomId);if(await getSession()!==token)throw Error('Account changed. Reopen this game.');return v};
+   const n=++sequence.current,room=data.game.event_id,token=await getOfflineScope(true),active=()=>alive.current&&sequence.current===n;
+   if(!token)throw Error('Sign in to review this game.');
+   const scopedRead=async()=>{if(!active()||await getOfflineScope()!==token)throw Error('Account changed. Reopen this game.');const v=verifyInvitedGame(await read(),gameId,room,!!expectedRoomId);if(!active()||await getOfflineScope()!==token)throw Error('Account changed. Reopen this game.');return v};
    try{
-    const saved=await saveInvitedAction(scopedRead,async request=>{if(await getSession()!==token)throw Error('Account changed. Reopen this game.');return request.kind==='rsvp'?inviteApi.respond(gameId,request.choice,request.seat):inviteApi.waitlist(gameId,request.action)},action,active,()=>Date.now()/1000);
+    const saved=await saveInvitedAction(scopedRead,async request=>{if(!active()||await getOfflineScope()!==token)throw Error('Account changed. Reopen this game.');return request.kind==='rsvp'?inviteApi.respond(gameId,request.choice,request.seat):inviteApi.waitlist(gameId,request.action)},action,active,()=>Date.now()/1000);
     if(active()){dirty.current=false;adopt(saved);a.setNotice(notice)}
    }catch(e){if(active()){try{adopt(await scopedRead())}catch{setData(null)}}throw e}
   })
