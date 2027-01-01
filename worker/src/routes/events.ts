@@ -7,6 +7,8 @@ import { authMiddleware, optionalAuth, requireEventRole, generateId, getPlanStat
 import { clientSafeEvent, clientSafeGame } from '../public-data';
 import {reportingUnusedSeats,reportingFields} from '../reporting-unused-seats';
 import {reportPage} from '../batch4-report-page';
+import {readMembership,writeMembership} from '../batch4-membership';
+import type {MemberChange} from '../batch4-membership-contract';
 import {ARCHIVE_SQL,REOPEN_SQL,readClubLifecycle} from '../club-lifecycle';
 import { computeRoomLeaderboard } from '../player-leaderboard';
 import {
@@ -630,6 +632,21 @@ events.post('/:id/reopen', authMiddleware, async (c) => {
   return c.json({ok:true,status:'active'});
 });
 
+// Optional Batch 4 audit management. The ordinary membership and invitation
+// routes remain available when the additive migration is disabled.
+events.get('/:id/member-lifecycle',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id')),actor=c.get('userId');
+ if(!await requireEventRole(c,id,'host'))return c.json({error:'Only the club host may review membership history.'},403);
+ try{const result=await readMembership(c.env.DB,id,actor);if(!result)return c.json({error:'Membership scope changed.'},403);c.header('Cache-Control','private, no-store');return c.json(result);}catch{return c.json({error:'Saved membership history unavailable.'},503);}
+});
+events.post('/:id/member-lifecycle/:userId',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id')),target=requiredRouteParam(c.req.param('userId')),actor=c.get('userId');
+ if(!await requireEventRole(c,id,'host')||target===actor)return c.json({error:'Only the club host may change another membership.'},403);
+ const input=await c.req.json().catch(()=>null) as (MemberChange&{confirm?:boolean})|null;
+ const role=(v:unknown)=>v===null||v==='member'||v==='cohost',number=(v:unknown)=>v===null||Number.isSafeInteger(v)&&Number(v)>0;
+ if(!input||input.confirm!==true||!['archive','restore','role'].includes(input.action)||!role(input.role)||!role(input.next_role)||!number(input.joined_at)||!number(input.last_event))return c.json({error:'Review the exact membership and confirm the change.'},400);
+ try{const result=await writeMembership(c.env,id,actor,target,input);c.header('Cache-Control','private, no-store');return c.json(result);}catch{return c.json({error:'Membership change was not confirmed. Refresh saved membership records before retrying.'},409);}
+});
 events.delete('/:id/members/:userId', authMiddleware, async (c) => {
   const eventId = requiredRouteParam(c.req.param('id'));
   const targetId = requiredRouteParam(c.req.param('userId'));

@@ -1,3 +1,4 @@
+import type {MembershipSnapshot,MemberChange} from './batch4-membership-contract';
 import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
 import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 // frontend/src/lib/api.ts — FULL REPLACEMENT
@@ -334,6 +335,8 @@ export const api = {
         method:'DELETE',
       }),
   removeMember: (id:string, userId:string) => req(`/events/${id}/members/${userId}`,{method:'DELETE'}),
+    membershipLifecycle:(id:string)=>req<MembershipSnapshot>('/events/'+encodeURIComponent(id)+'/member-lifecycle',{cache:'no-store'}),
+    changeMembership:(id:string,userId:string,change:MemberChange)=>req<{ok:boolean;request_id:string}>('/events/'+encodeURIComponent(id)+'/member-lifecycle/'+encodeURIComponent(userId),{method:'POST',body:JSON.stringify({...change,confirm:true})}),
   },
   games: {
     list:     (eventId:string,status?:string) => req<Game[]>(`/events/${eventId}/games${status?`?status=${status}`:''}`),

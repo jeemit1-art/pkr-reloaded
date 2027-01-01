@@ -1,3 +1,4 @@
+import type {MembershipSnapshot,MemberChange} from './batch4-membership-contract';
 import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
 import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 import {UnconfirmedWrite,type Receipt} from './settlement-review';
@@ -543,6 +544,8 @@ export const nativeLinkHistories=(room:string,from:Leader,to:Leader)=>raw<{ok:bo
 export const nativeUndoHistory=(room:string,from:string)=>raw<{ok:boolean;leaders:Leader[]}>('/events/'+encodeURIComponent(room)+'/players/merge/'+encodeURIComponent(from),{method:'DELETE',retry:false});
 export const nativeSetHistoryVisibility=(room:string,name:string,hidden:boolean)=>raw<{hidden_names:string[]}>('/events/'+encodeURIComponent(room)+'/historical-player-visibility',{method:'PUT',body:{name,hidden},retry:false});
 export const nativeRemoveMember=(room:string,member:string)=>raw<{ok:boolean}>('/events/'+encodeURIComponent(room)+'/members/'+encodeURIComponent(member),{method:'DELETE',retry:false});
+export const getMembershipLifecycle=(room:string)=>raw<MembershipSnapshot>('/events/'+encodeURIComponent(room)+'/member-lifecycle');
+export const changeMembership=(room:string,user:string,change:MemberChange)=>raw<{ok:boolean;request_id:string}>('/events/'+encodeURIComponent(room)+'/member-lifecycle/'+encodeURIComponent(user),{method:'POST',body:{...change,confirm:true},retry:false});
 
 // Optional native club-expense desk; existing transport remains unchanged.
 export const getNativeExpenses=(room:string)=>raw<import('./native-club-experience-records').ClubExpenseList>(clubPath(room)+'/shared-expenses');
