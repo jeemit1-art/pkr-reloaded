@@ -11,6 +11,7 @@ import {paymentBucket,isDuePayment,isDisputedPayment,paymentStateLabel} from '@/
 import PaymentHistoryPanel from '@/lib/PaymentHistoryPanel';
 import {validCorrectionReason} from '@/lib/payment-history-contract';
 import {paymentAgeLabel} from '@/lib/payment-age';
+import {paymentSelection,paymentSelectionToken,savedPaymentTone} from '@/lib/payment-selection-view';
 import {paymentReview} from '@/lib/payment-review';
 import {paymentFilterOptions} from '@/lib/payment-filters';
 import {historyStateForQueryUpdate,preservePageScrollForNavigation} from '@/lib/page-scroll';
@@ -21,7 +22,7 @@ import {canTakePaymentAction,paymentWorkspaceView,workspacePaymentRows,paymentPa
 
 type ManagerStatus='paid'|'owed'|'not_received';
 type Action=PaymentAction|'record_owed'|'record_not_received';
-type Pending={kind:'single';row:RoomTransferRecord;action:Action}|{kind:'bulk';rows:RoomTransferRecord[];status:'paid'|'owed'};
+type Pending={kind:'single';row:RoomTransferRecord;action:Action}|{kind:'bulk';rows:RoomTransferRecord[];status:'paid'|'owed';excluded:number};
 type LedgerState={roomId:string;memberId:string;phase:'loading'|'ready'|'error';data?:RoomTransferLoad;error?:string};
 const gameDate=(stamp:number)=>new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'short',year:'numeric',timeZone:'Australia/Brisbane'}).format(new Date(stamp*1000));
 const sections:readonly {id:PaymentSection;label:string}[]=[{id:'outstanding',label:'Outstanding'},{id:'confirmations',label:'Confirmations'},{id:'history',label:'History'},{id:'reconciliation',label:'Reconciliation'}];
@@ -110,6 +111,9 @@ export default function GameNightPayments(){
  const visible=workspacePaymentRows(records,memberId||'',view,query);
  const balances=paymentParticipantBalances(records);
  const pageRows=visible.slice(0,visibleLimit);
+ const selectionScope=JSON.stringify([roomId,memberId,scope,section,queryString,accountRefresh,ledgerRefresh]);
+ const selectedView=paymentSelection(pageRows,roomId,selectionScope,selection,ready&&canManage&&scope==='club'&&section==='reconciliation',eligible);
+ const selectedTokens=new Set(selectedView.selected.map(r=>paymentSelectionToken(selectionScope,r)));
  const amount=(rows:RoomTransferRecord[])=>!ready||partial?'—':fmt(totalTransferCents(rows));
  const statusOptions:PaymentStatusFilter[]=paymentFilterOptions(section);
  const hasFilters=view.allOpen||!!query.search||!!query.from||!!query.to||view.direction!=='all'||!!view.playerId||section==='history'&&view.status!=='paid'||section==='outstanding'&&view.status!=='all'||section==='reconciliation'&&view.status!=='all';
@@ -217,9 +221,9 @@ export default function GameNightPayments(){
   }finally{lock.current=false;setBusy(false);}
  }
  function chooseBulk(status:'paid'|'owed'){
-  const rows=visible.filter(r=>selection.includes(paymentRowKey(r))&&eligible(r)&&r.transfer.status!==status);
-  if(!canManage||scope!=='club'||lock.current||!rows.length)return;
-  setActionError('');setReason('');setPending({kind:'bulk',rows,status});
+  const rows=selectedView[status];
+  if(!canManage||scope!=='club'||section!=='reconciliation'||lock.current||!rows.length||selectedView.amount===null)return;
+  setActionError('');setReason('');setPending({kind:'bulk',rows,status,excluded:selectedView.selected.length-rows.length});
  }
  async function privateReminder(row:RoomTransferRecord){
   if(lock.current||!canManage||scope!=='club'||!row.game.results_token||!eligible(row)||!isShareablePayment(row.transfer.status))return;
@@ -284,22 +288,33 @@ export default function GameNightPayments(){
     <section id="pkr-settlement" className="hub-records" aria-label="Payment records">
      <div className="hub-record-heading"><div><h2 ref={recordsHeading} tabIndex={-1}>{section==='confirmations'?'Awaiting confirmation':section==='history'?'Payment history':section==='reconciliation'?'Club settlement records':'Outstanding payments'}</h2><p aria-live="polite">{visible.length} {visible.length===1?'record':'records'}{view.playerId?' · selected player':''}</p></div>{hasFilters&&<button type="button" disabled={busy} onClick={()=>updateQuery(clear)}>Clear filters</button>}</div>
      <div className="hub-filters">
-      <label>Search player<input type="search" value={query.search} disabled={busy} placeholder="Search a player" onChange={e=>updateQuery({paymentSearch:e.target.value})}/></label>
+      <label className="hub-player-search">Search player<input type="search" value={query.search} disabled={busy} placeholder="Search a player" onChange={e=>updateQuery({paymentSearch:e.target.value})}/></label>
       {(section==='outstanding'||section==='confirmations')&&scope==='mine'&&<label>Direction<select aria-label="Direction" value={view.direction} disabled={busy} onChange={e=>updateQuery({paymentGroup:e.target.value})}><option value="all">All</option><option value="pay">To pay</option><option value="receive">To receive</option></select></label>}
       {section!=='confirmations'&&<label>Status<select aria-label="Status" value={view.status} disabled={busy} onChange={e=>updateQuery({paymentStatus:e.target.value})}>{statusOptions.map(s=><option value={s} key={s}>{labels[s]}</option>)}</select></label>}
       <details className="hub-date-filters"><summary>Date filters{(query.from||query.to)&&' · applied'}</summary><div><label>Game date from<input type="date" value={query.from} max={query.to||undefined} disabled={busy} onChange={e=>updateQuery({paymentFrom:e.target.value})}/></label><label>Game date to<input type="date" value={query.to} min={query.from||undefined} disabled={busy} onChange={e=>updateQuery({paymentTo:e.target.value})}/></label></div></details>
      </div>
      {invalidRange&&<p role="alert" className="hub-notice warning">The start date must be on or before the end date.</p>}
-     {section==='reconciliation'&&pageRows.some(eligible)&&<div className="hub-bulk" aria-label="Bulk record controls"><label><input type="checkbox" disabled={busy} checked={pageRows.filter(eligible).every(r=>selection.includes(paymentRowKey(r)))} onChange={e=>setSelection(e.target.checked?pageRows.filter(eligible).map(paymentRowKey):[])}/> Select visible records</label><span>{selection.length} selected</span><button type="button" disabled={busy||!visible.some(r=>selection.includes(paymentRowKey(r))&&r.transfer.status!=='paid')} onClick={()=>chooseBulk('paid')}>Record selected paid</button><button type="button" disabled={busy||!visible.some(r=>selection.includes(paymentRowKey(r))&&r.transfer.status!=='owed')} onClick={()=>chooseBulk('owed')}>Record selected unpaid</button>{selection.length>0&&<button type="button" disabled={busy} onClick={()=>setSelection([])}>Clear selection</button>}</div>}
+     {section==='reconciliation'&&selectedView.options.length>0&&<div className="hub-bulk" aria-label="Bulk record controls">
+      <label className="hub-select-visible"><input type="checkbox" disabled={busy} checked={selectedView.all}
+       ref={node=>{if(node)node.indeterminate=selectedView.mixed}} onChange={e=>setSelection(e.target.checked?selectedView.tokens:[])}/> Select visible records</label>
+      <div className="hub-selection-summary" role="status"><strong data-testid="payment-selection-count">{selectedView.selected.length} selected</strong><span>{selectedView.amount===null?'Amount unavailable':fmt(selectedView.amount)} · {selectedView.options.length} eligible visible</span>
+       {selectedView.excluded>0&&<small>{selectedView.excluded} visible records cannot be selected.</small>}
+       <small>Changing club, section, filters or refreshing clears the selection. Only selected, visible saved records are reviewed.</small>
+      </div>
+      <button type="button" disabled={busy||selectedView.amount===null||!selectedView.paid.length} onClick={()=>chooseBulk('paid')}>Record selected paid</button>
+      <button type="button" disabled={busy||selectedView.amount===null||!selectedView.owed.length} onClick={()=>chooseBulk('owed')}>Record selected unpaid</button>
+      {selectedView.selected.length>0&&<button type="button" disabled={busy} onClick={()=>setSelection([])}>Clear selection</button>}
+     </div>}
      {pageRows.length?<div className="pkr-gn-payment-list hub-list">{pageRows.map(row=>{
       const t=row.transfer,key=paymentRowKey(row),status=t.status||'legacy',own=t.from===memberId||t.to===memberId,payer=t.from===memberId;
       const rowTitle=scope==='club'?t.from_name+' → '+t.to_name:payer?'To '+t.to_name:'From '+t.from_name;
       const canSend=allowed(row,'sent'),canReceive=allowed(row,'received');
+      const token=paymentSelectionToken(selectionScope,row),selectable=selectedView.options.includes(row),checked=selectedTokens.has(token);
       return <article className="hub-record" key={key} data-payment-record={key}>
        <div className="hub-record-main">
-        {section==='reconciliation'&&eligible(row)&&<input type="checkbox" aria-label={'Select '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} checked={selection.includes(key)} disabled={busy} onChange={e=>setSelection(prev=>e.target.checked?[...prev,key]:prev.filter(k=>k!==key))}/>}
+        {selectable&&<label className="hub-row-selection"><input type="checkbox" aria-label={'Select '+t.from_name+' to '+t.to_name+' '+gameDate(row.game.scheduled_at)} checked={checked} disabled={busy} onChange={e=>setSelection(prev=>e.target.checked?[...new Set([...prev,token])]:prev.filter(k=>k!==token))}/><span aria-hidden="true">Select</span></label>}
         <div className="hub-record-copy"><h3>{rowTitle}</h3><small>{gameDate(row.game.scheduled_at)} · {scope==='mine'?(payer?'Outgoing':'Incoming'):'Saved transfer'}</small><span className={'hub-status '+status}>{labels[status]}</span><small>{t.from_name} → {t.to_name}</small>{paymentAgeLabel(row.game,t)&&<small data-testid="payment-age">{paymentAgeLabel(row.game,t)}</small>}{isDisputedPayment(status)&&<small>Review actual receipt with the other player before updating.</small>}{status==='paid'&&t.paid_at&&<small>Recorded {gameDate(t.paid_at)}</small>}</div>
-        <strong className="hub-record-amount">{fmt(t.amount)}</strong>
+        <strong className="hub-record-amount" data-payment-tone={savedPaymentTone(scope,memberId||'',t)}>{fmt(t.amount)}</strong>
         <button type="button" disabled={busy} className="hub-detail" onClick={()=>openGame(row)}>View game →</button>
        </div>
        <div className="hub-record-actions">
@@ -325,7 +340,8 @@ export default function GameNightPayments(){
   {pending&&<AppDialog viewportSafe className="pkr-payment-hub-dialog" aria-labelledby="payment-dialog-title" onDismiss={()=>{if(!lock.current)setPending(null);}}>
    <div className="hub-dialog-inner" aria-busy={busy}><h2 id="payment-dialog-title">{pending.kind==='bulk'?'Record selected payments '+(pending.status==='paid'?'paid':'unpaid')+'?':actionLabels[pending.action]+'?'}</h2>
     <strong>{fmt(pending.kind==='bulk'?totalTransferCents(pending.rows):pending.row.transfer.amount)}</strong>
-    <p>{pending.kind==='bulk'?pending.rows.length+' original records':pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>
+    <p>{pending.kind==='bulk'?pending.rows.length+' original '+(pending.rows.length===1?'record':'records')+' will change to '+paymentStateLabel(pending.status):pending.row.transfer.from_name+' → '+pending.row.transfer.to_name+' · '+gameDate(pending.row.game.scheduled_at)}</p>
+    {pending.kind==='bulk'&&<p>{pending.excluded?pending.excluded+' selected records already have the intended status and are excluded.':'All selected records require the intended status change.'} No other record is included.</p>}
     {pending.kind==='single'?<p>Current: {paymentStateLabel(pending.row.transfer.status)} → Proposed: {paymentStateLabel(statusFor(pending.action))}</p>:<ul>{pending.rows.map(r=><li key={paymentRowKey(r)}>{r.transfer.from_name} → {r.transfer.to_name} · {fmt(r.transfer.amount)} · {paymentStateLabel(r.transfer.status)} → {paymentStateLabel(pending.status)}</li>)}</ul>}
     {(pending.kind==='bulk'||isManagerAction(pending.action))&&<label>Administrative correction reason (no sensitive information)<textarea aria-label="Correction reason" maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>}
     <p>Verify the actual payment before changing its status. This changes the saved record only, not the funds.</p>

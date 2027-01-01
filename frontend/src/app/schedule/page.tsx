@@ -22,7 +22,7 @@ function MonthGrid({month,day,items,changeMonth,chooseDay}:{month:string;day:str
    <button type="button" onClick={()=>changeMonth(nextMonth(month,-1))} aria-label="Previous month">‹ Previous</button>
    <button type="button" onClick={()=>changeMonth(nextMonth(month,1))} aria-label="Next month">Next ›</button>
   </div></div>
-  <div className="pkr-batch3-calendar-viewport" tabIndex={0} role="region" aria-label="Scrollable month calendar"><div className="v5-calendar-grid" role="group" aria-label="Calendar days">
+  <div className="pkr-batch3-calendar-viewport" tabIndex={0} role="region" aria-label="Scrollable month calendar"><div className="v5-calendar-grid" style={{minWidth:326,width:'max(100%, 326px)',gridTemplateColumns:'repeat(7,minmax(44px,1fr))'}} role="group" aria-label="Calendar days">
    {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><span key={d} className="v5-calendar-label">{d}</span>)}
    {Array.from({length:offset},(_,i)=><span key={'empty-'+i} aria-hidden="true"/>)}
    {Array.from({length:days},(_,i)=>{const key=month+'-'+String(i+1).padStart(2,'0'),count=counts.get(key)||0;return <button key={key} type="button" className={count?'v5-calendar-mark':''} aria-pressed={day===key} aria-label={key+', '+count+' '+(count===1?'game':'games')} onClick={()=>chooseDay(day===key?'':key)}><strong>{i+1}</strong>{count>0&&<small><span>{count}</span><span className="pkr-batch3-calendar-word"> {count===1?'game':'games'}</span></small>}</button>})}

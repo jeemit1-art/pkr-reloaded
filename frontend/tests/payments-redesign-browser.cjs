@@ -76,7 +76,25 @@ async function checkPaymentDialog(page,evidenceName){
    await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
    await page.reload({waitUntil:'domcontentloaded'});await page.locator('.hub-records').waitFor();
    await ids([game.id+':out',game.id+':foreign']);assert.equal(await status.inputValue(),'owed');
-   await row('foreign').locator('input[type=checkbox]').check();await page.getByRole('button',{name:'Record selected paid',exact:true}).click();await checkPaymentDialog(page);await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+   await row('foreign').locator('input[type=checkbox]').check();
+   assert.equal(await page.getByTestId('payment-selection-count').innerText(),'1 selected');
+   assert(await page.locator('.hub-select-visible input').evaluate(el=>el.indeterminate),'Partial selection must be mixed');
+   await page.locator('.hub-select-visible input').check();assert.equal(await page.getByTestId('payment-selection-count').innerText(),'2 selected');
+   await status.selectOption('paid');await ids([game.id+':paid']);
+   assert.equal(await page.getByTestId('payment-selection-count').innerText(),'0 selected');
+   assert(await page.getByRole('button',{name:'Record selected paid',exact:true}).isDisabled());
+   await status.selectOption('owed');await ids([game.id+':out',game.id+':foreign']);
+   assert.equal(await page.getByTestId('payment-selection-count').innerText(),'0 selected');
+   await row('foreign').locator('input[type=checkbox]').check();
+   await page.getByRole('button',{name:'Record selected paid',exact:true}).click();
+   const bulkDialog=page.getByRole('dialog');await bulkDialog.waitFor();
+   assert((await bulkDialog.innerText()).includes('1 original record will change'));
+   assert.equal(await bulkDialog.locator('li').count(),1);
+   await checkPaymentDialog(page,engine.name()+'-'+role+'-bulk-reviewed');
+   await bulkDialog.getByRole('button',{name:'Cancel',exact:true}).click();await bulkDialog.waitFor({state:'hidden'});
+   await page.getByRole('button',{name:'My payments',exact:true}).click();await row('out').waitFor();
+   assert.equal(await page.locator('.hub-bulk').count(),0);assert.equal(await row('foreign').count(),0);
+   assert.equal(await row('out').locator('.hub-record-amount').getAttribute('data-payment-tone'),'loss');
   }else{
    assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
    await page.goto(BASE+'/payments?room='+room.id+'&paymentSection=reconciliation&paymentsScope=club');await page.locator('.hub-records').waitFor();assert.equal(await page.locator('.hub-reconciliation').count(),0);assert.equal(await row('foreign').count(),0);

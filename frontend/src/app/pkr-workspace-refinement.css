@@ -71,3 +71,17 @@ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tour
 html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="games"] .hero .v5-session-art{right:8px!important;width:29%!important}
 }
 }
+
+/* Batch 3A: the earliest canonical layer owns these dimensions. */
+@layer pkr-workspace-refinement{
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="calendar"]>.pkr-batch3-calendar-viewport{
+  display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow-x:auto!important
+ }
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="calendar"] .pkr-batch3-calendar-viewport>.v5-calendar-grid{
+  display:grid!important;box-sizing:border-box!important;grid-template-columns:repeat(7,minmax(44px,1fr))!important;min-width:326px!important;width:max(100%,326px)!important;max-width:none!important;gap:3px!important
+ }
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="calendar"] .pkr-batch3-calendar-viewport>.v5-calendar-grid>button{min-width:44px!important;min-height:48px!important;box-sizing:border-box!important}
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="players-workspace"] .v5-directory-search{height:44px!important;min-height:44px!important;box-sizing:border-box!important}
+}
+.pkr-player-invitation-summary{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;min-width:0}
+.pkr-player-invitation-summary>button{min-height:44px;white-space:normal;overflow-wrap:anywhere}

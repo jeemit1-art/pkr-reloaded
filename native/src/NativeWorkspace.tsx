@@ -2,6 +2,7 @@ import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import {isReferencePalette,referenceLayout} from './reference-presentation';
 import {revealSectionOffset} from './section-strip-geometry';
+import {paymentSelection,paymentSelectionToken,savedPaymentTone} from './payment-selection-view';
 import {MemberCard} from './MemberCard';
 import NativePlayerSettlements from './NativePlayerSettlements';
 import {activeIssuedInvitations,activeReceivedInvitations,verifiedPlayerAccess,resultSettlementNote} from './player-financial-view';
@@ -477,7 +478,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame,initi
    {!!notice&&<Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}
    {!visible.length&&<Small>{partial?'No matching verified transfers. Historical evidence may be incomplete.':'No matching saved payment records.'}</Small>}
    <View style={s.v5List}>{visible.slice(0,limit).map(row=><View style={s.transfer} key={rowKey(row)}>
-    <View style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{row.direction==='pay'?'To ':'From '}{row.counterparty}</Text><Small>{savedDate(row.game.scheduled_at)}</Small></View><Text style={[s.amount,{color:row.direction==='pay'?palette.negative:palette.positive}]}>{currency(row.transfer.amount)}</Text></View>
+    <View style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{row.direction==='pay'?'To ':'From '}{row.counterparty}</Text><Small>{savedDate(row.game.scheduled_at)}</Small></View><Text style={[s.amount,{color:savedPaymentTone('mine',memberId,row.transfer)==='loss'?palette.negative:savedPaymentTone('mine',memberId,row.transfer)==='gain'?palette.positive:palette.ink}]}>{currency(row.transfer.amount)}</Text></View>
     <Small>{row.transfer.from_name} → {row.transfer.to_name}</Small><Text style={s.status}>{paymentStatus(row.transfer.status)}</Text>{row.transfer.status==='not_received'&&<Small>Review actual receipt with the other player before updating.</Small>}
     {paymentAgeLabel(row.game,row.transfer)&&<Small>{paymentAgeLabel(row.game,row.transfer)}</Small>}
     {row.transfer.status==='paid'&&typeof row.transfer.paid_at==='number'&&row.transfer.paid_at>0&&<Small>Recorded {savedDate(row.transfer.paid_at)}</Small>}
@@ -508,7 +509,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
  const alive=useRef(false),lock=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  type Row=ReturnType<typeof verifiedManagerLedger>['items'][number];
- const [review,setReview]=useState<{rows:Row[];status:'owed'|'paid'|'not_received';bulk:boolean;quick:boolean;scope:string}|null>(null),[reason,setReason]=useState('');
+ const [review,setReview]=useState<{rows:Row[];status:'owed'|'paid'|'not_received';bulk:boolean;quick:boolean;scope:string;excluded?:number}|null>(null),[reason,setReason]=useState('');
  const reviewScope=roomId+':'+memberId;useEffect(()=>{setReview(null);setReason('')},[reviewScope]);
  function navigate(next:PaymentSection,status?:Filters['status']){
   if(lock.current)return;setSection(next);setFilters({...initialFilters(next),...(status?{status}:{})});setLimit(20);setSelection([]);
@@ -586,7 +587,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
  }
  function confirmCorrection(rows:Row[],status:'owed'|'paid'|'not_received',bulk=false){
   if(busy||!rows.length)return;
-  setReason('');setReview({rows,status,bulk,quick:false,scope:reviewScope});
+  setReason('');setReview({rows,status,bulk,quick:false,scope:reviewScope,excluded:bulk?selectedView.selected.length-rows.length:0});
  }
  async function privateReminder(expected:Row){
   if(lock.current||!alive.current||!eligibleCorrection(expected)||!isOpen(expected.transfer.status)||!expected.game.results_token)return;
@@ -612,11 +613,15 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
   }catch(e){if(active)setError(errorText(e))}finally{if(active)setLoading(false)}}
   void load();return()=>{active=false};
  },[roomId,memberId,refreshKey,reload]);
- const visible=nativePaymentRows(data?.items||[],memberId,'club',section,filters),page=visible.slice(0,limit),partial=!!data&&(data.historicalGames>0||data.unverified>0),selected=visible.filter(r=>selection.includes(rowKey(r))&&eligibleCorrection(r)),balances=nativePlayerBalances(data?.items||[]);
+ const visible=nativePaymentRows(data?.items||[],memberId,'club',section,filters),page=visible.slice(0,limit),partial=!!data&&(data.historicalGames>0||data.unverified>0),balances=nativePlayerBalances(data?.items||[]);
+ const selectionScope=JSON.stringify([roomId,memberId,section,filters,refreshKey,reload]);
+ const selectedView=paymentSelection(page,roomId,selectionScope,selection,!!data&&!loading&&!error&&section==='reconciliation',eligibleCorrection);
+ const selected=selectedView.selected,selectedTokens=new Set(selected.map(r=>paymentSelectionToken(selectionScope,r)));
  return <View style={s.v5Section} testID="v5-native-club-payments">
   <Small>Club settlement records and confirmations · AUD</Small>
   <Modal visible={!!review&&review.scope===reviewScope} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>{if(!lock.current)setReview(null)}}>
    <SafeAreaView accessibilityViewIsModal style={{flex:1,backgroundColor:palette.bg}}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1}}><ScrollView accessibilityLabel="Review saved payment correction" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{flexGrow:1,padding:16,paddingBottom:40}}>{review&&<Panel title="Review administrative correction">
+    {review.bulk&&<><Text style={s.rowTitle}>{review.rows.length} original records · {currency(review.rows.reduce((total,r)=>total+r.transfer.amount,0))}</Text><Small>Proposed: {paymentStatus(review.status)}. {review.excluded?review.excluded+' selected records already have that status and are excluded.':'All selected records require this change.'} No other record is included.</Small></>}
     {review.rows.map(r=><View key={rowKey(r)} style={s.transfer}><Text style={s.rowTitle}>{r.transfer.from_name} → {r.transfer.to_name}</Text><Small>{currency(r.transfer.amount)} · {paymentStatus(r.transfer.status)} → {paymentStatus(review.status)}</Small></View>)}
     <Text accessibilityRole="header" style={s.rowTitle}>Check the actual payment</Text><Small>Enter the reason for changing the saved record. It is visible to the transfer participants and authorised managers; do not include sensitive information. PKR does not move funds.</Small>
     <TextInput accessibilityLabel="Correction reason" editable={!busy} multiline maxLength={500} value={reason} onChangeText={setReason} placeholder="Verified correction reason" placeholderTextColor={palette.muted} style={[s.v5Search,{minHeight:96,textAlignVertical:'top'}]}/>
@@ -648,19 +653,20 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
    </View>}
    <V5Heading title={paymentHeading(section)} caption={visible.length+' saved records'}/>
    <NativePaymentFilters section={section} scope="club" filters={filters} onChange={changeFilters} disabled={busy}/>
-   {section==='reconciliation'&&page.some(eligibleCorrection)&&<View style={s.paymentFilters}>
-    <Small>{selected.length} selected</Small>
-    <Action label="Select visible records" secondary disabled={busy} onPress={()=>setSelection(page.filter(eligibleCorrection).map(rowKey))}/>
-    <Action label="Record selected paid" disabled={busy||!selected.some(r=>r.transfer.status!=='paid')} onPress={()=>confirmCorrection(selected.filter(r=>r.transfer.status!=='paid'),'paid',true)}/>
-    <Action label="Record selected unpaid" secondary disabled={busy||!selected.some(r=>r.transfer.status!=='owed')} onPress={()=>confirmCorrection(selected.filter(r=>r.transfer.status!=='owed'),'owed',true)}/>
+   {section==='reconciliation'&&selectedView.options.length>0&&<View style={s.paymentFilters}>
+    <Text accessibilityLiveRegion="polite" style={s.rowTitle}>{selected.length} selected · {selectedView.amount===null?'Amount unavailable':currency(selectedView.amount)}</Text>
+    <Small>{selectedView.options.length} eligible visible records{selectedView.excluded?' · '+selectedView.excluded+' excluded':''}. Changing club, filters or refreshing clears selection.</Small>
+    <Pressable accessibilityRole="checkbox" accessibilityLabel="Select visible records" accessibilityState={{checked:selectedView.mixed?'mixed':selectedView.all,disabled:busy}} disabled={busy} style={[s.action,s.secondary]} onPress={()=>setSelection(selectedView.all?[]:selectedView.tokens)}><Text style={s.secondaryText}>{selectedView.all?'Clear visible selection':'Select visible records'}</Text></Pressable>
+    <Action label="Record selected paid" disabled={busy||selectedView.amount===null||!selectedView.paid.length} onPress={()=>confirmCorrection(selectedView.paid,'paid',true)}/>
+    <Action label="Record selected unpaid" secondary disabled={busy||selectedView.amount===null||!selectedView.owed.length} onPress={()=>confirmCorrection(selectedView.owed,'owed',true)}/>
     <Action label="Clear selection" secondary disabled={busy||!selected.length} onPress={()=>setSelection([])}/>
    </View>}
-   <View style={s.v5List}>{page.map(row=>{const {transfer:t,game:g}=row,own=t.from===memberId||t.to===memberId,key=rowKey(row),editable=eligibleCorrection(row);
+   <View style={s.v5List}>{page.map(row=>{const {transfer:t,game:g}=row,own=t.from===memberId||t.to===memberId,key=rowKey(row),editable=eligibleCorrection(row),token=paymentSelectionToken(selectionScope,row),checked=selectedTokens.has(token),selectable=selectedView.options.includes(row);
     return <View key={key} style={s.managerTransfer}>
      <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={'Review '+t.from_name+' to '+t.to_name+', '+currency(t.amount)+', '+paymentStatus(t.status)} onPress={()=>onReviewGame(g.id)} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{t.from_name} → {t.to_name}</Text><Small>{savedDate(g.scheduled_at)} · {paymentStatus(t.status)}</Small>{paymentAgeLabel(g,t)&&<Small>{paymentAgeLabel(g,t)}</Small>}{t.status==='paid'&&typeof t.paid_at==='number'&&t.paid_at>0&&<Small>Recorded {savedDate(t.paid_at)}</Small>}</View><Text style={s.amount}>{currency(t.amount)}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>
      <NativePaymentHistoryPanel key={reviewScope+':'+key+':'+t.status} roomId={roomId} memberId={memberId} gameId={g.id} transferId={t.id}/>
      {section==='reconciliation'&&editable&&<View style={s.paymentFilters}>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{checked:selection.includes(key),disabled:busy}} disabled={busy} onPress={()=>setSelection(prev=>prev.includes(key)?prev.filter(id=>id!==key):[...prev,key])} style={[s.v5Segment,selection.includes(key)&&s.v5SegmentSelected]}><Text style={s.v5TabText}>{selection.includes(key)?'Selected':'Select record'}</Text></Pressable>
+      {selectable&&<Pressable accessibilityRole="checkbox" accessibilityLabel={'Select '+t.from_name+' to '+t.to_name+', '+currency(t.amount)} accessibilityState={{checked,disabled:busy}} disabled={busy} onPress={()=>setSelection(prev=>prev.includes(token)?prev.filter(id=>id!==token):[...prev,token])} style={[s.v5Segment,{minHeight:44},checked&&s.v5SegmentSelected]}><Text style={s.v5TabText}>{checked?'Selected':'Select record'}</Text></Pressable>}
       <Small>Correct saved status</Small><View style={s.wrap}>{(['owed','paid','not_received'] as const).filter(status=>status!==t.status).map(status=><Pressable accessibilityRole="button" key={status} disabled={busy} style={s.v5Segment} onPress={()=>confirmCorrection([row],status)}><Text style={s.v5TabText}>{paymentStatus(status)}</Text></Pressable>)}</View>
       {isOpen(t.status)&&g.results_token&&<Action label="Private reminder" secondary disabled={busy} onPress={()=>Alert.alert('Open private reminder?','Only the verified intended recipient will be used. Check the draft before sending.',[{text:'Cancel',style:'cancel'},{text:'Open draft',onPress:()=>void privateReminder(row)}])}/>}
      </View>}
