@@ -7,13 +7,36 @@ from copy import deepcopy
 root=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location("update",root/"frontend/scripts/update-branded-stage-frontend.py")
 u=importlib.util.module_from_spec(spec);spec.loader.exec_module(u)
-q=json.loads((root/u.FILE).read_text())
+# Provider identities used by the regression must not change when a new
+# approved request replaces the historical request file. Both schemas are
+# exercised using independent fictional identities; validate the actual
+# tracked request separately, without provider credentials or writes.
+request=json.loads((root/u.FILE).read_text())
+def baseline(n,sha):
+    return {"sha":sha*40,"deploymentId":f"{n:08x}-0000-4000-8000-000000000001",
+            "versionId":f"{n:08x}-0000-4000-8000-000000000002"}
+q={"schema":1,"operation":"update_existing_branded_frontend_only",
+   "base_sha":"b"*40,"branch":u.pub.BRANCH,"target":u.m.TARGET,
+   "requires_environment_review":True,"allow_production":False,
+   "allow_api_publish":False,"allow_billing":False,"allow_domain_changes":False,
+   "previous_frontend":baseline(1,"c"),"previous_api":baseline(2,"c"),
+   "legacy_frontend":baseline(3,"d"),"production":u.m.baseline_ids(baseline(4,"e")),
+   "domains":{host:{"id":f"{i+10:032x}","service":service,"zone_id":u.m.ZONE}
+              for i,(host,service) in enumerate(u.m.DOMAINS.items())}}
+def modern_fixture():
+    modern=deepcopy(q)
+    modern.update(schema=2,allow_database_changes=False,production_frontend=baseline(5,"e"))
+    modern["domains"]["mypkr.app"]={"id":"1"*32,"service":u.PROD_FRONTEND,"zone_id":u.m.ZONE}
+    return modern
 class Tests(unittest.TestCase):
     def test_request(self):
-        u.validate_request(q,q["base_sha"])
-        for k in ("allow_production","allow_api_publish","allow_billing","allow_domain_changes"):
-            with self.assertRaises(ValueError):u.validate_request({**q,k:True},q["base_sha"])
-        with self.assertRaises(ValueError):u.validate_request({**q,"target":u.m.LEGACY},q["base_sha"])
+        for candidate in (q,modern_fixture(),request):
+            u.validate_request(candidate,candidate["base_sha"])
+            flags=["allow_production","allow_api_publish","allow_billing","allow_domain_changes"]
+            if candidate["schema"]==2:flags.append("allow_database_changes")
+            for k in flags:
+                with self.assertRaises(ValueError):u.validate_request({**candidate,k:True},candidate["base_sha"])
+            with self.assertRaises(ValueError):u.validate_request({**candidate,"target":u.m.LEGACY},candidate["base_sha"])
     def test_inventory(self):
         m=u.m
         versions={m.TARGET:m.baseline_ids(q["previous_frontend"]),m.API:m.baseline_ids(q["previous_api"]),
@@ -35,12 +58,7 @@ class Tests(unittest.TestCase):
         versions[m.API]=prior;domains[0]["service"]=m.LEGACY
         with self.assertRaises(ValueError):u.inventory(q,old,read)
     def test_post_cutover_inventory(self):
-        modern=deepcopy(q)
-        modern.update(schema=2,allow_database_changes=False,
-                      production_frontend={**q["legacy_frontend"],"sha":"c"*40,
-                        "deploymentId":"11111111-1111-4111-8111-111111111111",
-                        "versionId":"22222222-2222-4222-8222-222222222222"})
-        modern["domains"]["mypkr.app"]={"id":"1"*32,"service":u.PROD_FRONTEND,"zone_id":u.m.ZONE}
+        modern=modern_fixture()
         u.validate_request(modern,modern["base_sha"])
         for bad in ({**modern,"allow_database_changes":True},
                     {**modern,"domains":q["domains"]},
@@ -118,4 +136,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(u.context(env,git,read)[0]["sha"],sha)
         def changed(*args):return "worker/src/index.ts" if "--" in args else git(*args)
         with self.assertRaises(ValueError):u.context(env,changed,read)
+        modern=modern_fixture()
+        modern_read=lambda p:event if p=="event" else modern
+        # The new request format requires one and only one changed request file.
+        with self.assertRaises(ValueError):u.context(env,git,modern_read)
+        def single_file(*args):
+            if args==("diff","--name-only",parent,sha):return u.FILE
+            return git(*args)
+        self.assertEqual(u.context(env,single_file,modern_read)[0]["sha"],sha)
+        def changed_modern(*args):return "worker/src/index.ts" if "--" in args else single_file(*args)
+        with self.assertRaises(ValueError):u.context(env,changed_modern,modern_read)
 if __name__=="__main__":unittest.main()
