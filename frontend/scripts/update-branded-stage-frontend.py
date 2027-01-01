@@ -20,6 +20,13 @@ BOOTSTRAP={FILE,WORKFLOW,"frontend/scripts/update-branded-stage-frontend.py",
            "frontend/tests/branded-frontend-update.py","frontend/scripts/build-cloudflare-candidate.sh",
            "docs/PKR_BRANDED_FRONTEND_UPDATE.md"}
 PROD="pkr-reloaded-worker"
+PROD_FRONTEND="pkr-reloaded-frontend"
+LIVE_DOMAINS={**m.DOMAINS,"mypkr.app":PROD_FRONTEND}
+PROD_DB="e21a4823-ef28-496a-9f49-fa3e04dc73bf"
+PROD_KV="35132989116243c6b9a79f7a8151e328"
+BATCH12_FLAGS=("PKR_NOTIFICATION_DELIVERY_V2","PKR_PAYMENT_HISTORY_V1")
+BATCH12_TABLES=("pkr_notification_delivery_daily","pkr_reminder_dispatch",
+                "pkr_payment_event_details","pkr_payment_reminder_observations")
 
 def context(env,git=pub.git,read=pub.read_request_json):
     sha=env.get("GITHUB_SHA","")
@@ -40,6 +47,8 @@ def context(env,git=pub.git,read=pub.read_request_json):
             and (event.get("repository") or {}).get("full_name")==pub.REPO,"Stale request")
     q=read(ROOT/FILE)
     validate_request(q,parent)
+    if q["schema"]==2:
+        require(paths=={FILE},"Post-cutover release requires a separate request-only commit")
     # Frontend-only release is not allowed to conceal an API runtime/config change.
     require(not git("diff","--name-only",q["previous_api"]["sha"],sha,"--",
         "worker/src","worker/package.json","worker/package-lock.json","worker/wrangler.staging.toml","worker/migrations"),
@@ -49,20 +58,59 @@ def context(env,git=pub.git,read=pub.read_request_json):
     return {"sha":sha,"tree":tree},q
 
 def validate_request(q,parent):
-    require(set(q)=={"schema","operation","base_sha","branch","target","requires_environment_review",
+    require(isinstance(q,dict) and type(q.get("schema")) is int and q["schema"] in (1,2),
+            "Unknown frontend release request schema")
+    modern=q["schema"]==2
+    expected={"schema","operation","base_sha","branch","target","requires_environment_review",
              "allow_production","allow_api_publish","allow_billing","allow_domain_changes","previous_frontend",
-             "previous_api","legacy_frontend","production","domains"},"Unexpected request fields")
-    require(q["schema"]==1 and q["operation"]=="update_existing_branded_frontend_only" and q["base_sha"]==parent
+             "previous_api","legacy_frontend","production","domains"}
+    if modern:expected|={"production_frontend","allow_database_changes"}
+    require(set(q)==expected,"Unexpected request fields")
+    require(q["operation"]=="update_existing_branded_frontend_only" and q["base_sha"]==parent
             and q["branch"]==pub.BRANCH and q["target"]==m.TARGET and q["requires_environment_review"] is True
             and all(q[k] is False for k in ("allow_production","allow_api_publish","allow_billing","allow_domain_changes")),
             "Unapproved frontend update scope")
+    if modern:
+        require(q["allow_database_changes"] is False,"Database changes are not permitted")
+        m.exact_baseline(q["production_frontend"])
     for k in ("previous_frontend","previous_api","legacy_frontend"):m.exact_baseline(q[k])
     prod=q["production"]
     require(set(prod)=={"deploymentId","versionId"} and all(isinstance(v,str) and m.UUID.fullmatch(v) for v in prod.values()),"Invalid production rollback reference")
-    require(set(q["domains"])==set(m.DOMAINS),"Exact existing staging hostnames required")
+    domains=LIVE_DOMAINS if modern else m.DOMAINS
+    require(set(q["domains"])==set(domains),"Exact existing hostnames required")
     for host,row in q["domains"].items():
         require(set(row)=={"id","service","zone_id"} and isinstance(row["id"],str) and m.DOMAIN_ID.fullmatch(row["id"])
-                and row["service"]==m.DOMAINS[host] and row["zone_id"]==m.ZONE,"Unapproved existing hostname identity")
+                and row["service"]==domains[host] and row["zone_id"]==m.ZONE,"Unapproved existing hostname identity")
+
+def active_bindings(read,name,version):
+    # Script settings may describe an inactive upload. Inspect only the
+    # immutable version that actually serves 100% of traffic.
+    detail=m.result(read,m.SCRIPTS+"/"+name+"/versions/"+version["versionId"])
+    require(detail.get("id")==version["versionId"],"Unexpected active Worker version")
+    rows=detail.get("resources",{}).get("bindings")
+    require(isinstance(rows,list) and all(isinstance(b,dict) and isinstance(b.get("name"),str) for b in rows)
+            and len(rows)==len({b["name"] for b in rows}),"Incomplete or duplicate active bindings")
+    require(m.active(read,name)==version,"Worker moved during active binding review")
+    return rows
+
+def verify_api_bindings(rows,environment,source):
+    by={b["name"]:b for b in rows}
+    db,kv=(m.backend.DB,m.backend.KV) if environment=="staging" else (PROD_DB,PROD_KV)
+    require(by.get("DB",{}).get("type")=="d1" and by["DB"].get("id")==db
+            and by.get("KV",{}).get("type")=="kv_namespace" and by["KV"].get("namespace_id")==kv,
+            "Unexpected active API data bindings")
+    plain={b["name"]:b.get("text") for b in rows if b.get("type")=="plain_text"}
+    require(plain.get("PKR_ENV")==environment and plain.get("PKR_RELEASE_COMMIT")==source,
+            "Unexpected active API release identity")
+    if environment=="staging":
+        m.backend.verify_secret_bindings(rows)
+        require(plain.get("FRONTEND_URL")==m.backend.BRANDED_FRONTEND
+                and plain.get("PKR_STAGE_BRANDED_ORIGINS")=="1"
+                and plain.get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0"
+                and all(plain.get(k)=="1" for k in (*m.backend.FLAGS,*BATCH12_FLAGS)),
+                "Existing isolated staging capabilities not confirmed")
+    else:
+        require(plain.get("FRONTEND_URL")=="https://mypkr.app","Unexpected production frontend origin")
 
 def inventory(q,frontend,read=m.cloud):
     zone=m.result(read,m.ZPATH)
@@ -71,13 +119,31 @@ def inventory(q,frontend,read=m.cloud):
     require(m.result(read,m.ZPATH+"/workers/routes")==[],"Unexpected zone routes")
     raw=m.result(read,m.DPATH)
     require(m.domain_map(raw)==q["domains"] and all(x.get("enabled",True) is True and x.get("previews_enabled",False) is False for x in raw),"Existing custom domains changed")
-    for name,version in ((m.TARGET,frontend),(m.API,m.baseline_ids(q["previous_api"])),
-                         (m.LEGACY,m.baseline_ids(q["legacy_frontend"])),(PROD,q["production"])):
+    modern=q["schema"]==2
+    versions={m.TARGET:frontend,m.API:m.baseline_ids(q["previous_api"]),
+              m.LEGACY:m.baseline_ids(q["legacy_frontend"]),PROD:q["production"]}
+    if modern:versions[PROD_FRONTEND]=m.baseline_ids(q["production_frontend"])
+    for name,version in versions.items():
         require(m.active(read,name)==version,"Worker version changed; review before continuing")
-    for name in (m.TARGET,m.LEGACY):
-        bindings=m.result(read,m.SCRIPTS+"/"+name+"/settings")["bindings"]
+    for name in (m.TARGET,m.LEGACY,PROD_FRONTEND) if modern else (m.TARGET,m.LEGACY):
+        bindings=active_bindings(read,name,versions[name]) if modern else m.result(read,m.SCRIPTS+"/"+name+"/settings")["bindings"]
         require(len(bindings)==1 and bindings[0].get("name")=="ASSETS" and bindings[0].get("type")=="assets","Unexpected frontend binding")
+    if modern:
+        verify_api_bindings(active_bindings(read,m.API,versions[m.API]),"staging",q["previous_api"]["sha"])
+        verify_api_bindings(active_bindings(read,PROD,versions[PROD]),"production",q["production_frontend"]["sha"])
+    for name,version in versions.items():
+        require(m.active(read,name)==version,"Worker version changed during inventory")
     return q["domains"]
+
+def batch12_schema(read=m.backend.api):
+    # Read-only SELECT on the isolated, already migrated staging database.
+    # Never create tables, update rows or read player/financial records.
+    names=",".join("'"+n+"'" for n in BATCH12_TABLES)
+    result=read("POST","/d1/database/"+m.backend.DB+"/query",
+                {"sql":"SELECT name,type FROM sqlite_master WHERE name IN ("+names+")"})
+    rows=[(row["name"],row["type"]) for item in result for row in item.get("results",[])]
+    require(sorted(rows)==sorted((name,"table") for name in BATCH12_TABLES),
+            "Existing Batches 1-2 staging tables not confirmed; no migration allowed")
 
 def api_baseline(q):
     settings=m.backend.settings()
@@ -112,6 +178,7 @@ def publish(identity,q,project,output,work,cli,token):
     phase("branded_inventory",inventory,q,old)
     before=phase("branded_api_settings",api_baseline,q)
     m.backend.schema()
+    if q["schema"]==2:phase("existing_batch12_schema",batch12_schema)
     phase("hosted_frontend_proof",verify_frontend,q["previous_frontend"]["sha"])
     phase("branded_previous_health",m.backend.health,q["previous_api"]["sha"])
     m.backend.verify_cloudflare_frontend(q["legacy_frontend"]["sha"])
@@ -120,6 +187,9 @@ def publish(identity,q,project,output,work,cli,token):
               "domains":q["domains"],"apiUnchanged":True,"legacyFrontendUnchanged":True,"productionUnchanged":True,
               "hostedRuntimeAccepted":False,"authenticatedAcceptance":False,"commercialApproval":False,
               "paidCheckoutEnabled":False,"state":"preflight"}
+    if q["schema"]==2:
+        evidence["productionFrontend"]=q["production_frontend"]
+        evidence["databaseChangesAllowed"]=False
     ep=work/"rollout-evidence.json";m.save(ep,evidence)
     phase("branded_frontend_dry_run",m.cli_command,[str(cli),"deploy","--prebuilt","--dry-run","--no-provision"],project)
     m.current(identity["sha"],token)
@@ -141,6 +211,7 @@ def publish(identity,q,project,output,work,cli,token):
     m.backend.verify_cloudflare_frontend(q["legacy_frontend"]["sha"])
     inventory(q,new)
     require(api_baseline(q)==before,"API settings changed")
+    if q["schema"]==2:phase("unchanged_batch12_schema",batch12_schema)
     evidence.update(state="public_staging_verified",hostedRuntimeAccepted=True);m.save(ep,evidence)
     print("PASS frontend-only branded update. Existing API, data bindings, domains and production retained.",flush=True)
 
