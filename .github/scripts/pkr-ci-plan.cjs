@@ -65,7 +65,9 @@ function main(){
     files=diff(e.before,head);
    }catch{files=null;}
   }
-  result=webPlan(files,routine);
+  // Batch 3 PRs also run the full V5-specific suites (no affected-only shortcut).
+  const batch3=env.GITHUB_EVENT_NAME==='pull_request'&&env.GITHUB_HEAD_REF?.startsWith('development/pkr-batch3-');
+  result=webPlan(files,routine||batch3);
   fs.appendFileSync(env.GITHUB_OUTPUT,'matrix='+JSON.stringify({include:result.include})+'\nmode='+result.mode+'\n');
   console.log('Browser plan: '+result.mode+' — '+result.include.map(x=>x.name).join(', '));
  }else if(kind==='stage'){
