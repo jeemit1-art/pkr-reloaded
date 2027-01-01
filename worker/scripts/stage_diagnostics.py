@@ -22,6 +22,7 @@ LABELS=frozenset((
     "branded_attach_api","branded_attach_frontend","branded_public_checks","branded_preflight",
     "branded_cli","branded_head","branded_settings_match",
     "branded_existing_api_health","branded_hosted_frontend_suite","branded_legacy_api_suite",
+    "existing_batch12_schema","unchanged_batch12_schema",
     "invitation_api_publish",
     "invitation_context",
     "invitation_exact_candidate",
