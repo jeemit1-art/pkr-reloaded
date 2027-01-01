@@ -31,7 +31,7 @@ function storage(prefix){
  return {
   interrupt(v){drop=v},
   save:async(q,before)=>cache().save(q.session,q.id,q.at,JSON.stringify(q),before?JSON.stringify(before):undefined),
-  read:async(scope,now)=>{const result=await cache().list(scope,now,true);assert.equal(result.damaged,false);assert.equal(result.rows.length,1);return readHandQueue(result.rows[0].raw,scope,now,true)},
+  read:async(scope,now)=>{const result=await cache().list(scope,now,true);assert.equal(result.damaged,0,'No damaged journal records');assert.equal(result.rows.length,1);return readHandQueue(result.rows[0].raw,scope,now,true)},
   values
  };
 }
