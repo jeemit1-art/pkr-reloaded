@@ -4,10 +4,10 @@ import {memberChange} from './batch4-membership-contract';
 const sqliteName='node:sqlite',fsName='node:fs';
 const {DatabaseSync}=await import(/* @vite-ignore */ sqliteName);
 const {readFileSync}=await import(/* @vite-ignore */ fsName);
-const sql=readFileSync(new URL('../migrations/20270101_member_lifecycle_audit.sql',import.meta.url),'utf8');
+const sql=readFileSync(new URL('../migrations/20270101_member_lifecycle_audit.sql',(import.meta as ImportMeta & {url:string}).url),'utf8');
 function fixture(){
  const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
- db.exec(readFileSync(new URL('../staging.schema.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../staging.schema.sql',(import.meta as ImportMeta & {url:string}).url),'utf8'));
  for(const id of ['host','p','other','x'])db.prepare('INSERT INTO users(id,google_sub,email,name) VALUES(?,?,?,?)').run(id,'google-'+id,id+'@fixture.invalid',id);
  db.prepare('INSERT INTO events(id,name,host_id) VALUES(?,?,?)').run('club','Club','host');
  db.prepare('INSERT INTO events(id,name,host_id) VALUES(?,?,?)').run('other-club','Other','other');
@@ -19,6 +19,20 @@ function fixture(){
  return {db,d1,original};
 }
 describe('Batch 4 membership audit isolated SQLite',()=>{
+ for(const profile of ['staging','production'])it('rehearses additive objects twice against the retained '+profile+' schema fixture',()=>{
+  const db=new DatabaseSync(':memory:');try{
+   db.exec('PRAGMA foreign_keys=ON');
+   db.exec(readFileSync(new URL('../tests/fixtures/hosting-parity-'+profile+'-schema.sql',(import.meta as ImportMeta & {url:string}).url),'utf8'));
+   db.exec("INSERT INTO users(id,google_sub,email,name) VALUES('owner','owner-fixture','owner@fixture.invalid','Owner'); INSERT INTO events(id,name,host_id) VALUES('club','Fixture club','owner'); INSERT INTO event_members(event_id,user_id,role) VALUES('club','owner','host');");
+   const original=JSON.stringify(db.prepare('SELECT * FROM event_members').all());
+   db.exec(sql);db.exec(sql);
+   expect(JSON.stringify(db.prepare('SELECT * FROM event_members').all())).toBe(original);
+   expect(db.prepare('SELECT enabled FROM pkr_member_audit_policy').get().enabled).toBe(0);
+   expect(db.prepare('SELECT COUNT(*) n FROM pkr_member_audit_events').get().n).toBe(0);
+   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  }finally{db.close()}
+ });
+
  it('is additive and disabled; role, archive and restore retain identity and saved records',async()=>{const f=fixture();try{
   expect(await readMembership(f.d1,'club','host')).toMatchObject({available:false});
   f.db.exec(sql);f.db.exec(sql);expect(f.db.prepare('SELECT COUNT(*) n FROM pkr_member_audit_events').get().n).toBe(0);
