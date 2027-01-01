@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Protected existing production FRONTEND update. No API or database mutation."""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import uuid
+
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parents[1]
+def load(name,path):
+    spec=importlib.util.spec_from_file_location(name,path)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+b=load("existing_production_release",HERE/"publish-batches12-production.py")
+u=load("existing_stage_frontend_update",HERE/"update-branded-stage-frontend.py")
+e,m,p,pub,require=b.e,b.m,b.p,b.pub,b.require
+FILE=".github/pkr-production-frontend-update.json"
+WORKFLOW=".github/workflows/pkr-production-frontend-update.yml"
+REF="refs/heads/main"
+STAGE_REF="refs/heads/"+pub.BRANCH
+TARGET=p.TARGET
+WORKERS={TARGET,p.API,m.TARGET,m.API,m.LEGACY}
+CHECKS={"host_cohost_member","payments_and_history","invitations_and_rsvp",
+        "notifications_and_settings","iphone_android_tablet_pwa","visible_v5_review"}
+RUNTIME=("worker/src","worker/migrations","worker/package.json","worker/package-lock.json",
+         "worker/wrangler.toml","worker/wrangler.staging.toml")
+
+def validate(q,parent):
+    fields={"schema","operation","main_parent","stage","stage_run","target","approval",
+            "allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes",
+            "baseline","routing_digest","acceptance"}
+    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"]==1
+            and q["operation"]=="existing_production_frontend_only"
+            and q["main_parent"]==parent and pub.SHA.fullmatch(parent)
+            and isinstance(q["stage"],str) and pub.SHA.fullmatch(q["stage"])
+            and type(q["stage_run"]) is int and q["stage_run"]>0
+            and q["target"]==TARGET and q["approval"]=="publish_reviewed_frontend_only"
+            and all(q[k] is False for k in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"))
+            and isinstance(q["routing_digest"],str) and pub.HASH.fullmatch(q["routing_digest"]),
+            "Unexpected production frontend-only request")
+    require(isinstance(q["baseline"],dict) and set(q["baseline"])==WORKERS,
+            "Complete five-Worker baseline required")
+    for value in q["baseline"].values():
+        m.exact_baseline(value)
+        require(all(str(uuid.UUID(value[k]))==value[k] for k in ("deploymentId","versionId")),"Invalid version identity")
+    require(q["baseline"][m.TARGET]["sha"]==q["stage"],"Reviewed hosted stage differs")
+    a=q["acceptance"]
+    require(isinstance(a,dict) and set(a)=={"stage","checks","reviewer","evidence"}
+            and a["stage"]==q["stage"] and isinstance(a["checks"],dict) and set(a["checks"])==CHECKS
+            and all(v is True for v in a["checks"].values())
+            and all(isinstance(a[k],str) and 0<len(a[k].strip())<=500 for k in ("reviewer","evidence")),
+            "Actual signed-in and physical-device acceptance must be recorded")
+    return q
+
+def context(env=os.environ,git=pub.git,read=pub.read_request_json):
+    sha=env.get("GITHUB_SHA","")
+    require(env.get("CI")=="true" and env.get("GITHUB_REPOSITORY")==pub.REPO
+            and env.get("GITHUB_REF")==REF and env.get("GITHUB_REF_PROTECTED")=="true"
+            and env.get("GITHUB_EVENT_NAME")=="push"
+            and env.get("GITHUB_WORKFLOW_REF")==pub.REPO+"/"+WORKFLOW+"@"+REF
+            and pub.SHA.fullmatch(sha) and git("rev-parse","HEAD")==sha
+            and not git("status","--porcelain","--untracked-files=no"),"Protected production request required")
+    parent=git("rev-parse","HEAD^")
+    event=read(env["GITHUB_EVENT_PATH"])
+    require((event.get("repository") or {}).get("id")==pub.REPO_ID
+            and (event.get("repository") or {}).get("full_name")==pub.REPO
+            and event.get("before")==parent and event.get("after")==sha and event.get("ref")==REF
+            and all(event.get(k) is False for k in ("forced","deleted","created"))
+            and git("diff","--name-only",parent,sha)==FILE,"Separate protected request-only commit required")
+    q=validate(read(ROOT/FILE),parent)
+    verify_source(sha,q,git)
+    return sha,q
+
+def verify_source(sha,q,git=pub.git):
+    # The actual accepted stage and the parent of the request are identical
+    # source trees. A production request may not contain extra runtime changes.
+    require(git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",q["stage"]+"^{tree}")
+            and git("diff","--name-only",q["stage"],sha)==FILE
+            and not git("diff","--name-only",q["baseline"][p.API]["sha"],sha,"--",*RUNTIME)
+            and not git("diff","--name-only",q["baseline"][m.API]["sha"],q["stage"],"--",*RUNTIME),
+            "Unreviewed source, Worker runtime, configuration or migrations differ")
+
+def current(sha,q,token):
+    require(pub.git("rev-parse","HEAD")==sha and not pub.git("status","--porcelain","--untracked-files=no"),
+            "Exact protected source changed")
+    for branch,expected in (("main",sha),(pub.BRANCH,q["stage"])):
+        pub.verify_ref(pub.github("/git/ref/heads/"+branch,token),expected)
+    verify_source(sha,q)
+
+def stage_ci(q,token):
+    stage=q["stage"]
+    run=e.exact_run(q["stage_run"],stage,pub.BRANCH,token,path=u.WORKFLOW)
+    jobs=pub.github("/actions/runs/"+str(run["id"])+"/attempts/"+str(run["run_attempt"])+"/jobs?per_page=100",token)
+    by={j["name"]:j for j in jobs["jobs"]}
+    require(jobs["total_count"]==len(by)==3 and set(by)=={"regression","prepare","publish"}
+            and all(j["status"]=="completed" and j["conclusion"]=="success" and j["head_sha"]==stage for j in by.values()),
+            "Actual staged frontend publication did not pass")
+    checks=pub.release.verify_ci(pub.release.read_runs(stage,token),stage)
+    run_id=checks[".github/workflows/responsive-browser.yml"]
+    browser=pub.github("/actions/runs/"+str(run_id)+"/jobs?per_page=100",token)
+    rows={j["name"]:j for j in browser["jobs"]}
+    expected={"responsive-browser","clean-workspace-rehearsal",
+              "clean V5 regression (usability-and-payments)","clean V5 regression (batch-1-and-2-records)",
+              "clean V5 regression (invitations-account-and-device)"}
+    require(browser["total_count"]==len(rows)<=100 and expected<=set(rows)
+            and all(rows[name]["status"]=="completed" and rows[name]["conclusion"]=="success" for name in expected),
+            "The actual V5 runtime, earlier batches and compiled production rehearsal must pass")
+
+def inventory(q,front,read=m.cloud):
+    domains,dns=p.routing(read)
+    require(domains==e.DOMAINS and p.fingerprint(domains,dns)==q["routing_digest"],
+            "Existing DNS or domains changed")
+    zone=m.result(read,m.ZPATH)
+    require(zone.get("account",{}).get("id")==pub.ACCOUNT,"Unexpected zone account")
+    expected={**q["baseline"],TARGET:front}
+    for name,record in expected.items():
+        ids=m.baseline_ids(record)
+        require(m.active(read,name)==ids,"Active deployment changed")
+        rows=u.active_bindings(read,name,ids)
+        if name in (p.API,m.API):
+            u.verify_api_bindings(rows,"production" if name==p.API else "staging",record["sha"])
+            plain={x["name"]:x.get("text") for x in rows if x["type"]=="plain_text"}
+            require(all(plain.get(flag)=="1" for flag in u.BATCH12_FLAGS)
+                    and plain.get("PKR_STRIPE_NEW_CHECKOUT_V1")=="0","Existing capability or checkout hold changed")
+        else:
+            require(len(rows)==1 and rows[0].get("name")=="ASSETS" and rows[0].get("type")=="assets",
+                    "Unexpected frontend binding")
+            version=m.result(read,m.SCRIPTS+"/"+name+"/versions/"+ids["versionId"])
+            require(version.get("id")==ids["versionId"]
+                    and version.get("annotations",{}).get("workers/tag")==record["sha"],
+                    "Active frontend source identity differs")
+    require(all(m.active(read,name)==m.baseline_ids(value) for name,value in expected.items()),
+            "Deployment moved during review")
+
+def schema(read=m.cloud):
+    # Fixed read-only schema inventory. No D1 records, backup restore or SQL writes.
+    names=",".join("'"+n+"'" for n in u.BATCH12_TABLES)
+    sql="SELECT name,type FROM sqlite_master WHERE name IN ("+names+")"
+    rows=read("POST",m.ACCOUNT+"/d1/database/"+u.PROD_DB+"/query",{"sql":sql})["result"]
+    found=[(r["name"],r["type"]) for item in rows for r in item.get("results",[])]
+    require(sorted(found)==sorted((name,"table") for name in u.BATCH12_TABLES),"Existing production tables missing")
+
+def public_checks(q,front_sha):
+    u.verify_frontend(q["stage"])
+    stage=p.public("https://staging.mypkr.app","/pkr-review/review-proof.json")
+    require(stage.get("commit")==q["stage"] and stage.get("environment")=="staging"
+            and stage.get("runtime")=="actual-clean-workspace" and stage.get("defaultDashboard") is True,
+            "Actual staged V5 proof differs")
+    p.verify_public(p.LIVE,{"main":front_sha})
+    p.verify_public(p.HOSTED,{"main":front_sha})
+    e.verify_api("production",q["baseline"][p.API]["sha"])
+    e.verify_api("staging",q["baseline"][m.API]["sha"])
+
+def phase(name,operation,*args):
+    # Only fixed labels supplied by this file. Do not emit exception payloads.
+    print("PKR_FRONTEND_ONLY "+name+" START",flush=True)
+    try:
+        value=operation(*args)
+    except Exception:
+        print("PKR_FRONTEND_ONLY "+name+" FAIL",flush=True)
+        raise
+    print("PKR_FRONTEND_ONLY "+name+" PASS",flush=True)
+    return value
+
+def rollback(q,new,read=m.cloud):
+    # Never touch the API, D1, DNS, or a newer/unknown deployment.
+    inventory(q,new,read)
+    prior=q["baseline"][TARGET]
+    require(m.active(read,TARGET)==m.baseline_ids(new),"Deployment changed before rollback")
+    read("POST",m.SCRIPTS+"/"+TARGET+"/deployments",
+         {"strategy":"percentage","versions":[{"version_id":prior["versionId"],"percentage":100}],
+          "annotations":{"workers/message":"PKR frontend-only rollback after failed verification"}})
+    restored=m.active(read,TARGET)
+    require(restored["versionId"]==prior["versionId"],"Previous frontend version not restored")
+    inventory(q,{**restored,"sha":prior["sha"]},read)
+    public_checks(q,prior["sha"])
+    schema(read)
+
+def publish(sha,q,project,work,cli,token,read=m.cloud):
+    require(os.environ.get("PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED")=="1"
+            and os.environ.get("CLOUDFLARE_ACCOUNT_ID")==pub.ACCOUNT
+            and bool(os.environ.get("CLOUDFLARE_API_TOKEN"))
+            and cli.is_absolute() and cli.is_file(),"Protected production environment required")
+    prior=q["baseline"][TARGET]
+    evidence={"schema":1,"source":sha,"stage":q["stage"],"baseline":q["baseline"],
+              "apiPublished":False,"databaseChanged":False,"routingChanged":False,"billingChanged":False}
+    ep=work/"production-frontend-evidence.json"
+    def save(state):
+        evidence["state"]=state
+        m.save(ep,evidence)
+    current(sha,q,token)
+    phase("baseline_inventory",inventory,q,prior,read)
+    phase("public_baseline",public_checks,q,prior["sha"])
+    phase("existing_schema",schema,read)
+    args=[str(cli),"deploy","--prebuilt","--no-provision"]
+    phase("frontend_dry_run",m.cli_command,args+["--dry-run"],project)
+    current(sha,q,token)
+    phase("prepublish_inventory",inventory,q,prior,read)
+    save("frontend_publish_requested")
+    new=None
+    try:
+        phase("frontend_publish",m.cli_command,args+["--message","PKR reviewed frontend "+sha,"--tag",sha],project,True)
+        ids=m.active(read,TARGET)
+        require(ids!=m.baseline_ids(prior),"New frontend version not observed")
+        new={**ids,"sha":sha}
+        # Verify exact tag and unrelated deployments before assuming ownership.
+        phase("published_inventory",inventory,q,new,read)
+        evidence["productionFrontend"]=new
+        save("frontend_published")
+        phase("public_frontend_and_unchanged_apis",public_checks,q,sha)
+        phase("unchanged_schema",schema,read)
+        phase("final_inventory",inventory,q,new,read)
+    except Exception:
+        # A lost acknowledgement is not proof the deployment failed. Do not
+        # blindly repeat publication. Roll back only a proven version of this job.
+        ids=m.active(read,TARGET)
+        if ids!=m.baseline_ids(prior):
+            candidate={**ids,"sha":sha}
+            if new is not None:require(candidate==new,"Concurrent deployment; manual review required")
+            phase("safe_rollback",rollback,q,candidate,read)
+            save("frontend_rollback_verified")
+        else:save("no_frontend_change_verified")
+        raise
+    save("public_production_frontend_verified")
+    print("PASS exact frontend-only production release; API and databases unchanged.",flush=True)
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode",choices=("prepare","publish"))
+    parser.add_argument("--workspace",type=Path,required=True)
+    parser.add_argument("--cli",type=Path)
+    a=parser.parse_args()
+    sha,q=context()
+    token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
+    require(bool(token),"Scoped GitHub read token required")
+    if a.mode=="prepare":require(not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"Credential-free preparation required")
+    current(sha,q,token)
+    phase("staged_acceptance",stage_ci,q,token)
+    identity=phase("exact_main_build",b.build,sha,token,a.mode=="prepare")
+    if a.mode=="publish":
+        require(a.cli is not None and all(identity[k]==os.environ.get(v) for k,v in
+            (("main","EXPECTED_COMMIT"),("run","BUILD_RUN_ID"),("artifact","BUILD_ARTIFACT_ID"),("digest","BUILD_ARCHIVE_SHA256"))),
+            "Independently reviewed artifact changed")
+    project,_=phase("artifact_restore",p.restore,identity,token,a.workspace)
+    if a.mode=="prepare":
+        with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as out:
+            for k in ("main","run","artifact","digest"):out.write(k+"="+identity[k]+"\n")
+        return
+    publish(sha,q,project,a.workspace,a.cli,token)
+
+if __name__=="__main__":
+    try:main()
+    except Exception:raise SystemExit("Protected production frontend update stopped. Inspect exact checkpoints and provider state; never blindly retry.") from None

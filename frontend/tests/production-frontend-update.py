@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Credential-free tests of exact release scope and actual publisher control flow."""
+import copy
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from contextlib import ExitStack,redirect_stdout
+from unittest.mock import patch
+root=Path(__file__).resolve().parents[2]
+spec=importlib.util.spec_from_file_location("publisher",root/"frontend/scripts/publish-production-frontend-update.py")
+u=importlib.util.module_from_spec(spec);spec.loader.exec_module(u)
+def baseline(i,sha):
+    return {"sha":sha,"deploymentId":f"{i:08x}-0000-4000-8000-000000000001",
+            "versionId":f"{i:08x}-0000-4000-8000-000000000002"}
+parent="a"*40;stage="b"*40;source="c"*40
+def fixture():
+    return {"schema":1,"operation":"existing_production_frontend_only","main_parent":parent,
+            "stage":stage,"stage_run":123,"target":u.TARGET,"approval":"publish_reviewed_frontend_only",
+            "allow_api_publish":False,"allow_database_changes":False,"allow_billing":False,"allow_domain_changes":False,
+            "baseline":{u.TARGET:baseline(1,"d"*40),u.p.API:baseline(2,"e"*40),
+                        u.m.TARGET:baseline(3,stage),u.m.API:baseline(4,"f"*40),
+                        u.m.LEGACY:baseline(5,"1"*40)},"routing_digest":"9"*64,
+            "acceptance":{"stage":stage,"checks":{k:True for k in u.CHECKS},
+                          "reviewer":"Fictional reviewer","evidence":"Synthetic test evidence only"}}
+
+class Release(unittest.TestCase):
+    def test_request_scope(self):
+        q=fixture();self.assertEqual(u.validate(q,parent),q)
+        for key in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"):
+            with self.assertRaises(ValueError):u.validate({**q,key:True},parent)
+        for bad in ({**q,"target":u.p.API},{**q,"main_parent":"f"*40},{**q,"stage_run":True},
+                    {**q,"acceptance":{**q["acceptance"],"checks":{k:False for k in u.CHECKS}}},
+                    {**q,"baseline":{u.TARGET:q["baseline"][u.TARGET]}}):
+            with self.assertRaises(ValueError):u.validate(bad,parent)
+    def test_exact_context(self):
+        q=fixture()
+        env={"CI":"true","GITHUB_REPOSITORY":u.pub.REPO,"GITHUB_REF":u.REF,"GITHUB_REF_PROTECTED":"true",
+             "GITHUB_EVENT_NAME":"push","GITHUB_WORKFLOW_REF":u.pub.REPO+"/"+u.WORKFLOW+"@"+u.REF,
+             "GITHUB_SHA":source,"GITHUB_EVENT_PATH":"fictional-event"}
+        event={"repository":{"id":u.pub.REPO_ID,"full_name":u.pub.REPO},"before":parent,"after":source,
+               "ref":u.REF,"forced":False,"deleted":False,"created":False}
+        def read(path):return event if path=="fictional-event" else q
+        def git(*args):
+            if args==("rev-parse","HEAD"):return source
+            if args==("rev-parse","HEAD^"):return parent
+            if args[0]=="status":return ""
+            if args[0]=="rev-parse" and args[1].endswith("^{tree}"):return "8"*40
+            if args[:2]==("diff","--name-only"):return "" if "--" in args else u.FILE
+            raise AssertionError(args)
+        self.assertEqual(u.context(env,git,read),(source,q))
+        for key,value in (("GITHUB_REF_PROTECTED","false"),("GITHUB_REF","refs/heads/staging"),("GITHUB_EVENT_NAME","pull_request")):
+            with self.assertRaises(ValueError):u.context({**env,key:value},git,read)
+        def runtime(*args):return "worker/src/index.ts" if "--" in args else git(*args)
+        with self.assertRaises(ValueError):u.context(env,runtime,read)
+        def extra(*args):return u.FILE+"\nfrontend-clean/app/workspace.tsx" if args[:2]==("diff","--name-only") and "--" not in args else git(*args)
+        with self.assertRaises(ValueError):u.context(env,extra,read)
+    def test_actual_inventory_and_schema(self):
+        q=fixture();m=u.m;values=q["baseline"];domains=u.e.DOMAINS;dns=[]
+        q["routing_digest"]=u.p.fingerprint(domains,dns)
+        def bindings(name):
+            if name not in (u.p.API,m.API):return [{"name":"ASSETS","type":"assets"}]
+            staging=name==m.API
+            plain={"PKR_ENV":"staging" if staging else "production","PKR_RELEASE_COMMIT":values[name]["sha"],
+                   "FRONTEND_URL":m.backend.BRANDED_FRONTEND if staging else "https://mypkr.app",
+                   "PKR_STRIPE_NEW_CHECKOUT_V1":"0",**{k:"1" for k in u.u.BATCH12_FLAGS}}
+            if staging:plain.update({"PKR_STAGE_BRANDED_ORIGINS":"1",**{k:"1" for k in m.backend.FLAGS}})
+            rows=[{"name":"DB","type":"d1","id":m.backend.DB if staging else u.u.PROD_DB},
+                  {"name":"KV","type":"kv_namespace","namespace_id":m.backend.KV if staging else u.u.PROD_KV}]
+            rows += [{"name":k,"type":"plain_text","text":v} for k,v in plain.items()]
+            if staging:rows += [{"name":k,"type":"secret_text"} for k in ("PKR_STAGE_GOOGLE_CLIENT_SECRET","PKR_STAGE_JWT_SECRET","PKR_STAGE_CONTACT_KEY")]
+            return rows
+        def read(method,path,body=None):
+            self.assertEqual(method,"GET")
+            if path==m.ZPATH:return {"result":{"account":{"id":u.pub.ACCOUNT}}}
+            for name,v in values.items():
+                if path==m.SCRIPTS+"/"+name+"/deployments":
+                    return {"result":{"deployments":[{"id":v["deploymentId"],"versions":[{"version_id":v["versionId"],"percentage":100}]}]}}
+                if path==m.SCRIPTS+"/"+name+"/versions/"+v["versionId"]:
+                    return {"result":{"id":v["versionId"],"resources":{"bindings":bindings(name)},"annotations":{"workers/tag":v["sha"]}}}
+            raise AssertionError(path)
+        with patch.object(u.p,"routing",return_value=(domains,dns)):
+            u.inventory(q,values[u.TARGET],read)
+            with self.assertRaises(ValueError):u.inventory(q,{**values[u.TARGET],"sha":"0"*40},read)
+            with self.assertRaises(ValueError):u.inventory({**q,"routing_digest":"0"*64},values[u.TARGET],read)
+        def schema(method,path,body):
+            self.assertEqual(method,"POST");self.assertEqual(path,m.ACCOUNT+"/d1/database/"+u.u.PROD_DB+"/query")
+            self.assertTrue(body["sql"].startswith("SELECT name,type FROM sqlite_master WHERE name IN ("))
+            return {"result":[{"results":[{"name":n,"type":"table"} for n in u.u.BATCH12_TABLES]}]}
+        u.schema(schema)
+        with self.assertRaises(ValueError):u.schema(lambda *a:{"result":[{"results":[]}]})
+    def test_full_publisher_success_and_failure_paths(self):
+        for fault in (None,"preflight","public","lost_ack"):
+            with self.subTest(fault=fault),tempfile.TemporaryDirectory() as temp,ExitStack() as stack:
+                work=Path(temp);cli=work/"fictional-cli";cli.touch()
+                q=fixture();prior=q["baseline"][u.TARGET];new=baseline(9,source);active=[prior];calls=[];rollback=[]
+                def read(method,path,body=None):
+                    if method=="POST":
+                        self.assertEqual(path,u.m.SCRIPTS+"/"+u.TARGET+"/deployments")
+                        self.assertEqual(body["versions"],[{"version_id":prior["versionId"],"percentage":100}])
+                        rollback.append(True);active[0]={**prior,"deploymentId":baseline(10,prior["sha"])["deploymentId"]}
+                        return {"success":True}
+                    raise AssertionError("Unexpected provider request")
+                def inventory(request,expected,provider):
+                    self.assertEqual(request,q);self.assertEqual(expected,active[0]);self.assertIs(provider,read)
+                def schema(provider):
+                    self.assertIs(provider,read)
+                    if fault=="preflight":raise ValueError("missing table")
+                def public(request,sha):
+                    if fault=="public" and sha==source:raise ValueError("wrong public proof")
+                    self.assertEqual(sha,active[0]["sha"])
+                def command(args,cwd,credentialed=False):
+                    self.assertEqual(cwd,work);self.assertEqual(args[:4],[str(cli),"deploy","--prebuilt","--no-provision"])
+                    calls.append(credentialed)
+                    if credentialed:
+                        self.assertEqual(args[-2:],["--tag",source]);active[0]=new
+                        if fault=="lost_ack":raise ValueError("interrupted acknowledgement")
+                    else:self.assertIn("--dry-run",args)
+                stack.enter_context(patch.dict(os.environ,{"PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED":"1",
+                    "CLOUDFLARE_ACCOUNT_ID":u.pub.ACCOUNT,"CLOUDFLARE_API_TOKEN":"fictional"},clear=True))
+                stack.enter_context(patch.object(u,"current"))
+                stack.enter_context(patch.object(u,"inventory",side_effect=inventory))
+                stack.enter_context(patch.object(u,"schema",side_effect=schema))
+                stack.enter_context(patch.object(u,"public_checks",side_effect=public))
+                stack.enter_context(patch.object(u.m,"active",side_effect=lambda r,name:u.m.baseline_ids(active[0])))
+                stack.enter_context(patch.object(u.m,"cli_command",side_effect=command))
+                stack.enter_context(redirect_stdout(io.StringIO()))
+                if fault is None:
+                    u.publish(source,q,work,work,cli,"fictional-token",read)
+                    self.assertEqual(calls,[False,True]);self.assertEqual(rollback,[])
+                    self.assertEqual(json.loads((work/"production-frontend-evidence.json").read_text())["state"],"public_production_frontend_verified")
+                else:
+                    with self.assertRaises(ValueError):u.publish(source,q,work,work,cli,"fictional-token",read)
+                    if fault=="preflight":
+                        self.assertEqual(calls,[]);self.assertEqual(rollback,[])
+                    else:
+                        self.assertEqual(calls,[False,True]);self.assertEqual(rollback,[True])
+                        self.assertEqual(active[0]["versionId"],prior["versionId"])
+                        self.assertEqual(json.loads((work/"production-frontend-evidence.json").read_text())["state"],"frontend_rollback_verified")
+if __name__=="__main__":unittest.main()
