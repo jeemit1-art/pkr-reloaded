@@ -1560,7 +1560,7 @@ function QuickSeatModal({ gameId, onClose, onSeated }: { gameId:string; onClose:
             {saving ? 'Seating…' : '+ Seat Player'}
           </button>
           <button className="btn btn-ghost" disabled={saving} onClick={()=>{ onSeated(); }}>
-            {unconfirmed?'Close and refresh roster':seated.length > 0 ? 'Done' : 'Cancel'}
+            {unconfirmed?'Close and refresh games':seated.length > 0 ? 'Done' : 'Cancel'}
           </button>
         </div>
       </div>

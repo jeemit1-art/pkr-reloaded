@@ -138,20 +138,25 @@ async function checkPaymentDialog(page,evidenceName){
   includeSecond=true;
   const selectedURL=new URL('/payments?room='+encodeURIComponent(room.id)+'&paymentsScope=mine&paymentSection=history&paymentStatus=all&paymentGame='+encodeURIComponent(game.id),paymentOrigin);
   const metricAmount=label=>page.getByRole('button',{name:'View underlying records: '+label,exact:true}).locator('strong');
+  const cents=value=>{assert.match(value,/^\$(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{2})?$/,'Expected a valid saved AUD display: '+value);return Math.round(Number(value.replace(/[$,]/g,''))*100)};
+  const metricCents=async label=>cents(await metricAmount(label).innerText());
   const otherRow=page.locator('[data-payment-record="'+secondGame.id+':second-out"]');
   await page.goto(selectedURL.href,{waitUntil:'domcontentloaded'});await row('out').waitFor();
-  assert.equal(await metricAmount('To pay').innerText(),'$25.00');
-  assert.equal(await metricAmount('Awaiting confirmation').innerText(),'$25.00');
+  assert.equal(await metricCents('To pay'),2500);
+  assert.equal(await metricCents('Awaiting confirmation'),2500);
   assert.equal(await otherRow.count(),0);assert.equal(await row('foreign').count(),0);
   await page.getByRole('button',{name:'Show all club games',exact:true}).click();await otherRow.waitFor();
-  assert.equal(await metricAmount('To pay').innerText(),'$115.00');
+  assert.equal(await metricCents('To pay'),11500);
   if(role!=='member'){
    const managerURL=new URL(selectedURL);managerURL.searchParams.set('paymentsScope','club');managerURL.searchParams.set('paymentSection','reconciliation');
    await page.goto(managerURL.href,{waitUntil:'domcontentloaded'});await row('foreign').waitFor();
-   assert.equal(await metricAmount('Awaiting payment').innerText(),'$50.00');assert.equal(await otherRow.count(),0);
+   assert.equal(await metricCents('Awaiting payment'),5000);assert.equal(await otherRow.count(),0);
    await page.getByRole('button',{name:'Player balances',exact:true}).click();
    assert(await page.locator('.hub-person-row').count()>0);
-   assert(!((await page.locator('.hub-person-row').allTextContents()).join(' ').includes('$115.00')),'Selected-game balances must not include the other session');
+   const participantAmounts=await page.locator('.hub-person-row').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('span')].map(s=>s.textContent)));
+   const bucket=prefix=>participantAmounts.map(fields=>fields.find(v=>v.startsWith(prefix))).map(v=>cents(v.slice(prefix.length))).sort((a,b)=>a-b);
+   assert.deepEqual(bucket('To pay '),[0,2500,2500],'Selected game preserves original payer obligations');
+   assert.deepEqual(bucket('To receive '),[0,0,5000],'Selected game preserves original recipient obligations');
    const reviewButton=page.getByRole('button',{name:'Saved game integrity review',exact:true}),audit=page.getByTestId('pkr-finance-integrity');
    assert.equal(await audit.count(),0,'Original audit must not be mounted until requested');
    if(role==='host'){
@@ -168,7 +173,7 @@ async function checkPaymentDialog(page,evidenceName){
   }
   includeHistorical=true;
   await page.goto(selectedURL.href,{waitUntil:'domcontentloaded'});await row('out').waitFor();
-  assert.equal(await metricAmount('To pay').innerText(),'$25.00');
+  assert.equal(await metricCents('To pay'),2500);
   assert.equal(await page.getByText('Some historical or game records need review.',{exact:true}).count(),0,'Unrelated imported history cannot withhold selected verified game totals');
   const historicalURL=new URL(selectedURL);historicalURL.searchParams.set('paymentGame',oldGame.id);
   await page.goto(historicalURL.href,{waitUntil:'domcontentloaded'});await page.getByText('Some historical or game records need review.',{exact:true}).waitFor();
