@@ -42,7 +42,9 @@
  [data-pkr-v5-owned="players-workspace"] .v5-directory-search input{min-width:0;font-size:16px}
  [data-pkr-v5-owned="payment-records"] .pkr-gn-payment-search-label{flex:1 1 100%;min-width:0;max-width:100%}
  [data-pkr-v5-owned="payment-records"] input[type="search"]{font-size:16px;min-height:44px}
- [data-pkr-v5-owned="calendar"] .v5-calendar-actions button{min-height:44px;min-width:44px}
+ /* The existing owned-calendar rule fixes these controls at 36px.
+    Scope the override to this pre-game schedule, in both saved themes. */
+ main[data-pkr-v5-owned="schedule-page"] section[data-pkr-v5-owned="calendar"] :is(.v5-calendar-actions>button,.v5-clear-date){box-sizing:border-box;min-height:44px!important;min-width:44px!important;height:auto;max-width:100%;white-space:normal}
  [data-pkr-v5-owned="calendar"] .v5-calendar-actions{flex-wrap:wrap;gap:6px}
  [data-pkr-reachable-tabs="true"]{display:flex;flex-wrap:nowrap;overflow-x:auto}
  [data-pkr-reachable-tabs="true"] button{min-width:max-content;padding-inline:10px}
