@@ -33,6 +33,7 @@ import type {Room,RoomMember} from './api';
 import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,nativePeriodContains,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid,savedResultCoverage} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,SavedTransfer,Leader,PaymentAction,ProfilePeriod} from './records';
 import {v5TrendGeometry} from './v5-performance';
+import {avatarSources,avatarInitials} from './batch4-avatar';
 import NativeGameHub from './NativeGameHub';
 import {nativePaymentSummary,nativePaymentRows,initialFilters,validDates,rowKey,isOpen,nativePlayerBalances,samePayment,eligibleCorrection,directedPaymentPhone,exactProfileTransfer,type PaymentSection,type Filters} from './payment-workspace';
 
@@ -89,12 +90,13 @@ export function V5SectionTabs<T extends string>({label,value,options,disabled=fa
  </ScrollView>{overflow&&<Text style={s.v5Caption}>Swipe for more sections ↔</Text>}</View>;
 }
 const dayText=(t:number,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('en-AU',{...options,timeZone:'Australia/Brisbane'}).format(new Date(t*1000));
-function V5Avatar({name,url,emoji,large=false}:{name:string;url?:string|null;emoji?:string|null;large?:boolean}){
- const {s,palette}=useThemeStyles(styles),reference=isReferencePalette(palette);const [failed,setFailed]=useState(false),[loaded,setLoaded]=useState<string|null>(null);
- useEffect(()=>{setFailed(false);setLoaded(null)},[url]);
- const size=large?(reference?61:64):38;
- return <View style={[s.v5Avatar,{width:size,height:size,borderRadius:size/2}]}><Text style={[s.v5AvatarText,large&&{fontSize:22},reference&&url&&loaded===url&&!failed?{opacity:0}:null]}>{emoji||name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0).toUpperCase()).join('')||'?'}</Text>{url&&!failed&&<Image key={url} source={{uri:url}} style={{position:'absolute',width:size,height:size,borderRadius:size/2,...(reference?{opacity:loaded===url?1:0}:{})}} onLoad={()=>setLoaded(url)} onError={()=>{setFailed(true);setLoaded(null)}}/>}</View>;
+export function V5Avatar({name,url,linkedUrl,emoji,large=false}:{name:string;url?:string|null;linkedUrl?:string|null;emoji?:string|null;large?:boolean}){
+ const {s,palette}=useThemeStyles(styles),reference=isReferencePalette(palette),sources=avatarSources(url,linkedUrl,emoji),key=JSON.stringify(sources);
+ const [attempt,setAttempt]=useState<{key:string;index:number;loaded:boolean}>({key,index:0,loaded:false});
+ const current=attempt.key===key?attempt:{key,index:0,loaded:false},src=sources[current.index],size=large?(reference?61:64):38;
+ return <View style={[s.v5Avatar,{width:size,height:size,borderRadius:size/2}]}><Text style={[s.v5AvatarText,large&&{fontSize:22},current.loaded&&src?{opacity:0}:null]}>{emoji||avatarInitials(name)}</Text>{src&&<Image key={src} source={{uri:src}} style={{position:'absolute',width:size,height:size,borderRadius:size/2,opacity:current.loaded?1:0}} onLoad={()=>setAttempt({key,index:current.index,loaded:true})} onError={()=>setAttempt({key,index:current.index+1,loaded:false})}/>}</View>;
 }
+
 function V5Heading({title,caption}:{title:string;caption?:string}){const {s}=useThemeStyles(styles);return <View><Text accessibilityRole="header" style={s.v5Heading}>{title}</Text>{caption&&<Text style={s.v5Caption}>{caption}</Text>}</View>}
 export function V5SessionFeature({game,club,confirmed,disabled,onOpen}:{game:SavedGame;club:string;confirmed?:number;disabled:boolean;onOpen:()=>void}){
  const {s,palette}=useThemeStyles(styles);const reference=isReferencePalette(palette)&&game.status!=='active';
@@ -196,7 +198,7 @@ function V5Performance({rows,complete,title,onRecords,onGame}:{rows:{game:SavedG
 }
 
 type ProfileSection='overview'|'history'|'financials'|'settlements';
-type ProfileIdentity={viewerId:string;canReviewSettlements?:boolean;club?:string;role?:string;avatarUrl?:string|null;avatarEmoji?:string|null};
+type ProfileIdentity={viewerId:string;canReviewSettlements?:boolean;club?:string;role?:string;avatarUrl?:string|null;linkedAvatarUrl?:string|null;avatarEmoji?:string|null};
 export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId='',presentation='profile',identity,initialProfileTab='overview',onGamePayments}:{onGamePayments?:(id:string)=>void;player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string;presentation?:'profile'|'overview'|'history';identity?:ProfileIdentity;initialProfileTab?:ProfileSection}){
  const {s,palette}=useThemeStyles(styles);
 
@@ -286,7 +288,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  return <>
   <View style={s.v5Section} testID="v5-native-results">
    {isProfile?<View style={s.profileBanner} testID="v5-native-profile">
-    <View style={s.profileIdentity}><V5Avatar name={name} url={identity?.avatarUrl} emoji={identity?.avatarEmoji} large/><View style={s.grow}>{rank>0&&<Text style={s.profileRank}>Rank #{rank} · All-time</Text>}<Text accessibilityRole="header" style={s.profileName}>{name}</Text><Text style={s.v5SessionCaption}>{[identity?.role,identity?.club].filter(Boolean).join(' · ')||'Linked club records'}</Text></View></View>
+    <View style={s.profileIdentity}><V5Avatar name={name} url={identity?.avatarUrl} linkedUrl={identity?.linkedAvatarUrl} emoji={identity?.avatarEmoji} large/><View style={s.grow}>{rank>0&&<Text style={s.profileRank}>Rank #{rank} · All-time</Text>}<Text accessibilityRole="header" style={s.profileName}>{name}</Text><Text style={s.v5SessionCaption}>{[identity?.role,identity?.club].filter(Boolean).join(' · ')||'Linked club records'}</Text></View></View>
     <View style={s.profileNet}><Text style={s.v5SessionCaption}>Recorded net result</Text><Text style={[s.profileNetValue,{color:verified&&isCents(net)?net<0?'#FF837D':net>0?'#47D6A1':'#F5F5EF':'#F5F5EF'}]}>{verified&&isCents(net)?currency(net,true):'—'}</Text><Text style={s.v5SessionCaption}>{periodLabel} · {state?rows.length+' verified games':'Checking saved records'}</Text></View>
    </View>:<V5Heading title={presentation==='history'?'Saved sessions':player?player+' · results':'My performance'} caption="Verified results from settled games."/>}
    {isProfile&&<V5SectionTabs<ProfileSection> label="Player profile sections" value={profileTab} options={[{id:'overview',label:'Overview'},{id:'history',label:'Game history'},{id:'financials',label:'Financials'},...(canReviewSettlements?[{id:'settlements' as const,label:'Settlements'}]:[])]} onChange={profileNavigate}/>}
@@ -779,7 +781,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
    <View style={s.wrap}>{(['all','admins','players'] as const).map(role=><Pressable key={role} accessibilityRole="button" accessibilityState={{selected:role===roleFilter}} onPress={()=>setRoleFilter(role)} style={[s.v5Segment,role===roleFilter&&s.v5SegmentSelected]}><Text style={[s.v5TabText,role===roleFilter&&s.v5TabTextSelected]}>{role==='all'?'All':role==='admins'?'Admins':'Players'}</Text></Pressable>)}</View>
    <View style={s.wrap}>{(['name','activity','games','net'] as DirectoryOrder[]).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:order===value}} onPress={()=>setOrder(value)} style={[s.v5Segment,order===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,order===value&&s.v5TabTextSelected]}>{({name:'Name',activity:'Last recorded game',games:'Saved games',net:'Recorded net'})[value]}</Text></Pressable>)}</View><View style={s.wrap}>{(['all','recorded','zero','unknown'] as RecordedActivity[]).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:recordedFilter===v}} onPress={()=>setRecordedFilter(v)} style={[s.v5Segment,recordedFilter===v&&s.v5SegmentSelected]}><Text style={[s.v5TabText,recordedFilter===v&&s.v5TabTextSelected]}>{({all:'All activity records',recorded:'Has saved games',zero:'Verified zero games',unknown:'Records unverified'})[v]}</Text></Pressable>)}</View>{(query.trim()||roleFilter!=='all'||order!=='name'||recordedFilter!=='all')&&<Action label="Clear player selection" secondary onPress={()=>{setQuery('');setRoleFilter('all');setOrder('name');setRecordedFilter('all')}}/>}{(order!=='name'||recordedFilter!=='all')&&<Small>{sortLeaders===null?'Saved activity evidence unavailable or still checking.':'Saved activity evidence only; unknown records are not no-shows.'}</Small>}{error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:<View style={s.v5List}>{visibleMembers.map(m=><View key={m.id}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.v5Row}>
-     <V5Avatar name={profileFor(m.id)?.screen_name||m.name} url={profileFor(m.id)?.avatar_data||(!profileFor(m.id)?.avatar_emoji?m.avatar_url:null)} emoji={profileFor(m.id)?.avatar_emoji}/><View style={s.grow}><Text style={s.rowTitle}>{profileFor(m.id)?.screen_name||m.name}</Text>{!!profileFor(m.id)?.screen_name&&profileFor(m.id)?.screen_name!==m.name&&<Small>{m.name}</Small>}<Small>Active member · {m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
+     <V5Avatar name={profileFor(m.id)?.screen_name||m.name} url={profileFor(m.id)?.avatar_data} linkedUrl={m.avatar_url} emoji={profileFor(m.id)?.avatar_emoji}/><View style={s.grow}><Text style={s.rowTitle}>{profileFor(m.id)?.screen_name||m.name}</Text>{!!profileFor(m.id)?.screen_name&&profileFor(m.id)?.screen_name!==m.name&&<Small>{m.name}</Small>}<Small>Active member · {m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
     </Pressable>
    </View>)}{!visibleMembers.length&&<View style={{gap:8,paddingVertical:12}}><Small>{members.length?'No members match this selection.':'No approved members are recorded for this club.'}</Small>{members.length>0&&(query.trim()||roleFilter!=='all'||order!=='name'||recordedFilter!=='all')&&<Action label="Clear player filters" secondary onPress={()=>{setQuery('');setRoleFilter('all');setOrder('name');setRecordedFilter('all')}}/>}</View>}</View>}
   </View>}
