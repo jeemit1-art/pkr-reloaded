@@ -1,3 +1,4 @@
+import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 import {UnconfirmedWrite,type Receipt} from './settlement-review';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
@@ -406,6 +407,8 @@ export const nativeOptInKey=(roomId:string,memberId:string)=>'pkr_alerts_'+envKe
 export const nativeDeviceKey='pkr_native_device_token_'+envKey;
 
 export const getLiveGame=(id:string)=>raw<LiveDetail>('/games/'+encodeURIComponent(id));
+export const getSeries=(id:string)=>raw<SeriesSnapshot>('/games/'+encodeURIComponent(id)+'/series');
+export const rescheduleSeries=(id:string,version:string,minutes:number,changes:SeriesChange[])=>raw<{ok:boolean;changes:SeriesChange[];series:SeriesSnapshot}>('/games/'+encodeURIComponent(id)+'/series/reschedule',{method:'POST',body:{version,minutes,changes},retry:false});
 export const createGame=(roomId:string,body:ScheduleInput)=>raw<Game>('/events/'+encodeURIComponent(roomId)+'/games',{method:'POST',body,retry:false});
 export const startGame=(id:string,password:string)=>raw<{ok:boolean}>('/games/'+encodeURIComponent(id)+'/start',{method:'POST',body:{password},retry:false,gamePassword:true});
 export const updateBuyin=(id:string,userId:string,body:{count:number;total:number;expected_count:number;expected_total:number;expected_revision?:number})=>raw<{ok:boolean;buy_ins:number;buy_in_total:number;revision?:number}>('/games/'+encodeURIComponent(id)+'/buyin/'+encodeURIComponent(userId),{method:'PUT',body,retry:false});

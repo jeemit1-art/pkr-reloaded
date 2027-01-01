@@ -1,4 +1,6 @@
 import {policyInput,deadlineAt,seriesCount} from '../game-planning-policy';
+import {seriesMetadata,loadSeries,shiftSeries} from '../series-store';
+import {seriesShift,sameSeriesChanges,type SeriesChange} from '../batch4-series';
 import {tournamentEntriesEvidence} from '../tournament-hand-evidence';
 import {reopenGuard,receiptsSQL,matchReceipts,type PaidRecord} from '../reopen-cash';
 import {financialBatch,financialWrite} from '../financial-audit';
@@ -176,7 +178,7 @@ games.post('/events/:eventId/games', authMiddleware, async (c) => {
     if(c.env.PKR_RSVP_V2==='1'){
       actions.push(c.env.DB.prepare(
         'INSERT INTO game_rsvp_arrivals(game_id,options_json) VALUES(?,?)'
-      ).bind(session.id,JSON.stringify(hasPlanning||seriesId?{times:arrivalTimes,...planning,...(seriesId?{series_id:seriesId,series_index:session.index,series_count:count}:{})}:arrivalTimes)));
+      ).bind(session.id,JSON.stringify(hasPlanning||seriesId?{times:arrivalTimes,...planning,...(seriesId?{series_id:seriesId,series_index:session.index,series_count:count,series_cadence:repeat,series_original_scheduled_at:session.scheduledAt,series_expected_scheduled_at:session.scheduledAt}:{})}:arrivalTimes)));
     }
     if(tournamentMode){
       actions.push(c.env.DB.prepare(
@@ -225,6 +227,7 @@ games.get('/games/:id', authMiddleware, async (c) => {
   if(revisionMode(c.env)&&players.results.some(p=>!Number.isSafeInteger(p.revision)))
     return c.json({error:'Financial revision records are not initialised.',code:'REVISION_UNAVAILABLE'},503);
   const rsvps   = await c.env.DB.prepare('SELECT id,game_id,display_name,status,created_at FROM game_rsvps WHERE game_id=? ORDER BY created_at ASC').bind(gameId).all();
+  let series:{series_id?:string}={};
   if(c.env.PKR_RSVP_V2==='1'){
     const [arrivals,settings]=await Promise.all([
       c.env.DB.prepare(
@@ -233,6 +236,7 @@ games.get('/games/:id', authMiddleware, async (c) => {
       c.env.DB.prepare('SELECT options_json FROM game_rsvp_arrivals WHERE game_id=?')
         .bind(gameId).first<{options_json:string}>(),
     ]);
+    series=seriesMetadata(settings?.options_json);
     let choices:Array<{value:string;status:'yes'|'maybe'|'no'}>=[];
     try{
       const parsed=JSON.parse(settings?.options_json||'[]');
@@ -256,7 +260,37 @@ games.get('/games/:id', authMiddleware, async (c) => {
   const eliminated=game.format==='tournament'?(await c.env.DB.prepare('SELECT p.user_id FROM game_players p JOIN tournament_eliminations e ON e.game_id=p.game_id AND e.player_name=p.display_name WHERE p.game_id=? ORDER BY p.user_id').bind(gameId).all<{user_id:string}>()).results.map(p=>p.user_id):[];
   const entryEvidence=game.format==='tournament'?await tournamentEntriesEvidence(c.env.DB,gameId):null;
   const unused=game.status==='settled'&&players.results.some(p=>p.net===null)?(await reportingUnusedSeats(c.env.DB,game.event_id,gameId)).get(gameId):undefined;
-  return c.json({...clientSafeGame(game),...reportingFields(unused), ...(entryEvidence?{tournament_entries_revision:entryEvidence.revision}:{}), eliminated_player_ids:eliminated, offline_guests_enabled:c.env.PKR_OFFLINE_GUESTS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_INTEGRITY_REVISIONS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&c.env.PKR_SETTLEMENT_V2==='1', hand_terms_enabled:c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_ante_enabled:c.env.PKR_HAND_ANTE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_stage_enabled:c.env.PKR_HAND_STAGE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1', buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
+  return c.json({...clientSafeGame(game),...series,...reportingFields(unused), ...(entryEvidence?{tournament_entries_revision:entryEvidence.revision}:{}), eliminated_player_ids:eliminated, offline_guests_enabled:c.env.PKR_OFFLINE_GUESTS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_INTEGRITY_REVISIONS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&c.env.PKR_HISTORICAL_IMPORT_V1==='1'&&c.env.PKR_SETTLEMENT_V2==='1', hand_terms_enabled:c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_ante_enabled:c.env.PKR_HAND_ANTE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1', hand_stage_enabled:c.env.PKR_HAND_STAGE_V1==='1'&&c.env.PKR_HAND_TERMS_V1==='1'&&c.env.PKR_INTEGRITY_STACKS==='1'&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1', buy_in: event?.buy_in ?? 0, event_name: event?.name ?? '', players:players.results.map(({whatsapp,...safe}:any)=>safe), rsvps:rsvps.results, transfers,...(historical?{historical_import:true,historical_date:historical.local_date,historical_imported_at:historical.imported_at,payment_history:'unverified'}:{})});
+});
+
+// Series reads share the existing club-member permission. A future-series
+// reschedule is a reviewed, actor-attributed operation, not a gameplay change.
+games.get('/games/:id/series',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'member'))return c.json({error:'Forbidden'},403);
+ if(c.env.PKR_RSVP_V2!=='1')return c.json({error:'Saved series not available'},503);
+ try{const stored=await loadSeries(c.env.DB,id,game.event_id);if(!stored)return c.json({error:'No saved series'},404);c.header('Cache-Control','private, no-store');return c.json(stored.snapshot);}catch{return c.json({error:'Saved series requires review'},409);}
+});
+games.post('/games/:id/series/reschedule',authMiddleware,async c=>{
+ const id=requiredRouteParam(c.req.param('id'));
+ const game=await c.env.DB.prepare('SELECT event_id FROM games WHERE id=?').bind(id).first<{event_id:string}>();
+ if(!game||!await requireEventRole(c,game.event_id,'cohost'))return c.json({error:'Host or co-host required'},403);
+ if(c.env.PKR_RSVP_V2!=='1'||c.env.PKR_FINANCIAL_ACTOR_AUDIT!=='1')return c.json({error:'Audited series management is not enabled'},503);
+ const input=await c.req.json().catch(()=>null) as {version?:string;minutes?:number;changes?:SeriesChange[]}|null;
+ if(!input||typeof input.version!=='string'||!Number.isSafeInteger(input.minutes)||!Array.isArray(input.changes)||input.changes.length<1||input.changes.length>4||input.changes.some(x=>!x||typeof x.id!=='string'||!Number.isSafeInteger(x.from)||!Number.isSafeInteger(x.to)))return c.json({error:'A reviewed series preview is required'},400);
+ try{
+  const stored=await loadSeries(c.env.DB,id,game.event_id);
+  if(!stored||stored.snapshot.version!==input.version)return c.json({error:'Series changed. Refresh and review the new dates.'},409);
+  const planned=seriesShift(stored.snapshot,input.minutes!);
+  if(!sameSeriesChanges(planned,input.changes))return c.json({error:'The reviewed occurrences changed. Refresh and preview again.'},409);
+  const actor=c.get('userId');if(typeof actor!=='string'||!actor)return c.json({error:'Forbidden'},403);
+  const changes=await shiftSeries(c.env.DB,stored,actor,input.minutes!);
+  const after=await loadSeries(c.env.DB,id,game.event_id);
+  if(!after||changes.some(change=>!after.snapshot.occurrences.some(r=>r.id===change.id&&r.scheduled_at===change.to&&r.expected_at===change.to)))return c.json({error:'Saved changes require verification. Refresh before retrying.'},409);
+  for(const change of changes){try{c.executionCtx.waitUntil(sendPushToEvent(c.env,game.event_id,{title:'Poker session rescheduled',body:'The game time changed. Review your saved RSVP.',data:{type:'game_changed',gameId:change.id,eventId:game.event_id,url:'/games/'+change.id+'/rsvp',notificationId:change.id+':'+change.to}}))}catch{}}
+  c.header('Cache-Control','private, no-store');return c.json({ok:true,changes,series:after.snapshot});
+ }catch{return c.json({error:'Series update not confirmed. Refresh all saved occurrences before retrying.'},409);}
 });
 
 /* ── Update game ── */
@@ -293,12 +327,24 @@ games.put('/games/:id', authMiddleware, async (c) => {
         return c.json({error:'An RSVP has reserved one of those seats. Ask the player to change their seat first.'},409);
     }
   }
-  const result = await c.env.DB.prepare(`UPDATE games SET
+  const auditedSchedule=['scheduled','lobby'].includes(game.status)&&c.env.PKR_FINANCIAL_ACTOR_AUDIT==='1'&&((scheduled_at!=null&&scheduled_at!==game.scheduled_at)||(location!=null&&location!==game.location));
+  const updateSQL=`UPDATE games SET
     scheduled_at=COALESCE(?,scheduled_at), location=COALESCE(?,location),
     notes=COALESCE(?,notes),
     seats=COALESCE(?,seats), game_password=COALESCE(?,game_password)
-    WHERE id=? AND status NOT IN ('settled','cancelled')`
-  ).bind(scheduled_at||null,location||null,notes||null,seats||null,game_password||null,gameId).run();
+    WHERE id=? AND status NOT IN ('settled','cancelled')`;
+  let result;
+  if(auditedSchedule){
+    if(scheduled_at!=null&&(!Number.isSafeInteger(scheduled_at)||scheduled_at<=0))return c.json({error:'Invalid scheduled date'},400);
+    const args=[scheduled_at||null,location||null,notes||null,seats||null,game_password||null,gameId,game.status,game.scheduled_at,game.location];
+    try{
+      const statements=[
+        c.env.DB.prepare(updateSQL+' AND status IS ? AND scheduled_at IS ? AND location IS ?').bind(...args),
+        c.env.DB.prepare("INSERT INTO pkr_financial_actor_events(game_id,entity_type,entity_id,operation,actor_id,action,request_id,old_json,new_json) SELECT g.id,'game_schedule',g.id,'update',ctx.actor_id,ctx.action,ctx.request_id,?,json_object('scheduled_at',g.scheduled_at,'location',g.location) FROM games g JOIN pkr_financial_write_context ctx ON ctx.game_id=g.id WHERE g.id=? AND changes()=1 AND (g.scheduled_at IS NOT ? OR g.location IS NOT ?)").bind(JSON.stringify({scheduled_at:game.scheduled_at,location:game.location}),gameId,game.scheduled_at,game.location)
+      ];
+      [result]=await financialBatch(c,gameId,'reschedule_game',statements,2);
+    }catch{return c.json({error:'Schedule update not confirmed. Refresh saved session details.'},409);}
+  }else result=await c.env.DB.prepare(updateSQL).bind(scheduled_at||null,location||null,notes||null,seats||null,game_password||null,gameId).run();
   if (result.meta.changes === 0) return c.json({error:'Game state changed, reload before editing'},409);
   const updated = await c.env.DB.prepare('SELECT * FROM games WHERE id=?').bind(gameId).first<any>();
   if(updated && (Number(updated.scheduled_at)!==Number(game.scheduled_at)

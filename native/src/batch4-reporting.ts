@@ -35,7 +35,7 @@ export function netStatistics(values:number[]){
  if(values.some(v=>!Number.isSafeInteger(v)))return null;
  let total=0,wins=0,losses=0,draws=0,best:number|null=null,worst:number|null=null;
  for(const n of values){total+=n;if(!Number.isSafeInteger(total))return null;if(n>0){wins++;best=best===null?n:Math.max(best,n)}else if(n<0){losses++;worst=worst===null?n:Math.min(worst,n)}else draws++;}
- return {total,count:values.length,wins,losses,draws,average:values.length?Math.round(total/values.length):null,winRate:values.length?wins/values.length*100:null,best,worst};
+ return {total,count:values.length,wins,losses,draws,average:values.length?Math.round(total/values.length):null,winRate:values.length?wins*100/values.length:null,best,worst};
 }
 export type DirectoryOrder='name'|'activity'|'games'|'net';
 export type DirectoryEvidence={user_id:string;games_played:number;total_net:number;last_played?:number|null;identity_review_required?:boolean};

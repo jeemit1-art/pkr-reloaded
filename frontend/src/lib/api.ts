@@ -1,3 +1,4 @@
+import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 // frontend/src/lib/api.ts — FULL REPLACEMENT
 // Key changes:
 //  - User type has plan fields
@@ -334,6 +335,8 @@ export const api = {
   games: {
     list:     (eventId:string,status?:string) => req<Game[]>(`/events/${eventId}/games${status?`?status=${status}`:''}`),
     get:      (id:string,options?:RequestInit) => req<GameDetail>(`/games/${encodeURIComponent(id)}`,options),
+    series:(id:string)=>req<SeriesSnapshot>('/games/'+encodeURIComponent(id)+'/series',{cache:'no-store'}),
+    shiftSeries:(id:string,version:string,minutes:number,changes:SeriesChange[])=>req<{ok:boolean;changes:SeriesChange[];series:SeriesSnapshot}>('/games/'+encodeURIComponent(id)+'/series/reschedule',{method:'POST',body:JSON.stringify({version,minutes,changes})}),
     hands: (id:string)=>req<Array<{id:string;hand_no:number;created_at:number;voided?:number}>>(`/games/${encodeURIComponent(id)}/hands`,{cache:'no-store'}),
     lobby:    (id:string)         => req<LobbyData>(`/games/${id}/lobby`),
     live:     (token:string,options?:RequestInit) => req<LiveData>(`/games/live/${encodeURIComponent(token)}`,{...options,cache:'no-store'}),
@@ -530,6 +533,7 @@ export interface Game {
   id:string; event_id:string; scheduled_at:number; location:string|null; notes:string|null;
   seats:number; status:string; live_token:string|null;
   results_token:string|null; created_at:number; player_count?:number; variance?:number|null;
+  series_id?:string;
   /** Server-verified unused roster IDs; raw roster count remains unchanged. */
   reporting_unused_player_ids?:string[];
   historical_import?:boolean;historical_date?:string;historical_imported_at?:number;payment_history?:'unverified';
