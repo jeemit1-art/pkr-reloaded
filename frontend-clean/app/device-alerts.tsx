@@ -1,5 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {useNotificationVisit} from './use-notification-visit';
 import {api,getToken} from '@domain/api';
 import {subscribePush,unsubscribePush} from '@domain/push';
 import {usePushTestRetry} from './use-push-test-retry';
@@ -35,15 +36,15 @@ async function readDevice(roomId:string):Promise<AlertState>{
 /** The prompt is inline and never blocks navigation or gameplay. Every app
  * open and foreground return rechecks permission and server registration.
  * No permission prompt, registration, test send or opt-in occurs on mount. */
-export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false}:{roomId:string;memberId:string;account:boolean;host?:boolean;canManage?:boolean}){
+export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false,home=false,openSettings}:{roomId:string;memberId:string;account:boolean;host?:boolean;canManage?:boolean;home?:boolean;openSettings?:()=>void}){
  const retrySeconds=usePushTestRetry(roomId);
  const delivery=useWebDelivery(roomId,memberId,account&&productionWorkspace);
- const [status,setStatus]=useState<AlertState>('checking'),[dismissed,setDismissed]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
+ const [status,setStatus]=useState<AlertState>('checking'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[testResult,setTestResult]=useState<{ok:boolean;message:string}|null>(null);
+ const {dismissed,dismiss}=useNotificationVisit(memberId,roomId,status==='enabled');
  const active=useRef(false),sequence=useRef(0),lock=useRef(false),lastVisible=useRef(true);
  const settings='/account?room='+encodeURIComponent(roomId)+'#settings-notifications';
  const setup='/install?group='+encodeURIComponent(roomId);
- const refresh=useCallback(async(reset=false)=>{
-  if(reset)setDismissed(false);
+ const refresh=useCallback(async()=>{
   if(lock.current)return;
   const seq=++sequence.current,token=getToken();
   if(!token){setStatus('unknown');return}
@@ -53,9 +54,9 @@ export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false
   }catch{if(active.current&&sequence.current===seq)setStatus('unknown')}
  },[roomId,memberId]);
  useEffect(()=>{
-  active.current=true;lastVisible.current=document.visibilityState==='visible';void refresh(true);
-  const resume=()=>{if(document.visibilityState==='visible'){if(!lastVisible.current){lastVisible.current=true;void refresh(true)}}else lastVisible.current=false};
-  const pageShow=()=>void refresh(true),focus=()=>void refresh(),changed=()=>void refresh();
+  active.current=true;lastVisible.current=document.visibilityState==='visible';if(!productionWorkspace)return()=>{active.current=false;++sequence.current};void refresh();
+  const resume=()=>{if(document.visibilityState==='visible'){if(!lastVisible.current){lastVisible.current=true;void refresh()}}else lastVisible.current=false};
+  const pageShow=(e:PageTransitionEvent)=>{if(e.persisted)void refresh()},focus=()=>void refresh(),changed=()=>void refresh();
   document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',pageShow);window.addEventListener('focus',focus);window.addEventListener('pkr:push-changed',changed);
   return()=>{active.current=false;++sequence.current;document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',pageShow);window.removeEventListener('focus',focus);window.removeEventListener('pkr:push-changed',changed)};
  },[refresh]);
@@ -99,7 +100,9 @@ export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false
  // Staging never enrols or sends real pushes. The isolated review workspace
  // retains its own existing test enrollment controls.
  if(!productionWorkspace)return null;
+ if(home&&!account&&status==='enabled')return <div className="home-notification-indicator" data-notification-state="enabled"><button type="button" className="btn link" onClick={openSettings} aria-label="Notifications enabled — manage notifications">Notifications enabled · Manage</button></div>;
  if(!showDeviceAlert(status,account,dismissed))return null;
+ if(!account){if(!home)return null;return <div className="home-notification-indicator" data-testid="home-notification-reminder" data-notification-state={status}><span>{alertCopy[status].title}</span><button type="button" className="btn link" onClick={openSettings}>Manage notifications</button><button type="button" className="btn link" onClick={dismiss}>Not now</button></div>}
  const copy=alertCopy[status];
  return <section className="panel" aria-label="Device notification status" data-notification-state={status}>
   <header className="section-head"><div><h2>{copy.title}</h2><p>{copy.detail}</p></div><span className={'pill'+(status==='enabled'?' green':'')}>{status==='enabled'?'On':status==='checking'?'Checking':status==='unknown'?'Unverified':'Action needed'}</span></header>
@@ -109,7 +112,7 @@ export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false
    {status==='blocked'&&<a className="btn primary" href={settings}>Open notification controls</a>}
    {status==='enabled'&&account&&<><button className="btn primary" disabled={busy||retrySeconds>0} onClick={()=>void action('test')}>{pushTestButtonLabel(retrySeconds,'Send a real test notification',busy)}</button><button className="btn" disabled={busy} onClick={()=>void action('disable')}>Disable for this club</button></>}
    {status!=='enabled'&&<button className="btn" disabled={busy} onClick={()=>void refresh()}>Check again</button>}
-   {!account&&status!=='enabled'&&<button className="btn link" disabled={busy} onClick={()=>setDismissed(true)}>Not now</button>}
+   {!account&&status!=='enabled'&&<button className="btn link" disabled={busy} onClick={dismiss}>Not now</button>}
    {account&&<a className="btn link" href={settings}>Existing device controls</a>}
   </div>}
   {notice&&<p role="status" className="notice">{notice}</p>}

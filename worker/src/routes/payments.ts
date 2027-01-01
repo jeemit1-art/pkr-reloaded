@@ -1,6 +1,7 @@
 import {financialBatch,financialWrite} from '../financial-audit';
 import {correctionReason,paymentHistoryEnabled,parseHistoryCursor,readPaymentHistory,recordPaymentTransitions,paymentRevisionSelect} from '../payment-history';
 import {matchesPaymentReview} from '../payment-review';
+import {readPaymentReminderHistory,paymentReminderHistoryEnabled} from '../payment-reminder-history';
 import {requiredRouteParam} from '../route-params';
 import { Hono } from 'hono';
 import { Env } from '../types';
@@ -108,6 +109,16 @@ payments.get('/games/:id/transfers/:tid/history',authMiddleware,async c=>{
   c.header('Cache-Control','private,no-store');
   return c.json(history);
  }catch{return c.json({error:'Saved payment history could not be verified. Refresh and retry.'},503)}
+});
+
+// PAY13: exact-transfer read only. No recipient device identifiers or push tokens.
+payments.get('/games/:id/transfers/:tid/reminder-history',authMiddleware,async c=>{
+ if(!paymentReminderHistoryEnabled(c.env))return c.json({error:'Recorded reminder history is not available on this service.'},503);
+ try{
+  const report=await readPaymentReminderHistory(c.env,c.get('userId'),requiredRouteParam(c.req.param('id')),requiredRouteParam(c.req.param('tid')));
+  if(!report)return c.json({error:'Reminder history is not available for this account and transfer.'},403);
+  c.header('Cache-Control','private,no-store');return c.json(report);
+ }catch{return c.json({error:'Saved reminder history could not be verified. Refresh and retry.'},503)}
 });
 
 // Logged-in members can check if their own transfers require action. This

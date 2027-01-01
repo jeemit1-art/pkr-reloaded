@@ -10,6 +10,7 @@ import {invitationHistory,originalExpiryHours,type AccountEvidence,type PhoneEvi
 import {ACTIVE_INVITE_SQL,recoverOriginalToken} from '../invitation-link-restore';
 import {recipientMatches,reviewedClaim,recoverablePhoneAccount} from '../invitation-identity';
 import {GUEST_UPDATES_SQL} from '../guest-invitation-updates';
+import {readHomeAttendance} from '../home-attendance';
 import {invitationsReady,invitationSelect,inviteState,byToken,validateCreate,issueInvite,invitationSummary,accessResult,hasGameAccess,audit,accountRsvp,advanceInvitationWaitlist,openGame,safeId,tokenPattern,type InviteRow,type CreateInvite} from '../invitation-system';
 
 const router=new Hono<{Bindings:Env}>();
@@ -256,9 +257,18 @@ router.get(prefix+'/my-games',authMiddleware,async c=>{
  if(!rows.success)return c.json({error:'Current game updates unavailable. Refresh your invitation inbox.'},503);
  return c.json({viewer_id:user,games:rows.results});
 });
+// D03: include active, unclaimed invitations addressed to this exact account.
+ // No link token, email/phone or other person's claim is returned.
 router.get(prefix+'/my-invitations',authMiddleware,async c=>{
- const rows=await c.env.DB.prepare(invitationSelect.replace('SELECT i.*,','SELECT i.*,claim.status AS claim_status,')+' JOIN pkr_invitation_claims claim ON claim.invitation_id=i.id WHERE claim.user_id=? ORDER BY claim.created_at DESC LIMIT 100').bind(c.get('userId')).all<InviteRow&{claim_status:string}>();
- return c.json({items:rows.results.map(i=>({id:i.id,event_id:i.event_id,game_id:i.game_id,scope:i.scope,club:i.event_name,scheduled_at:i.scheduled_at,status:i.claim_status,expires_at:i.expires_at,revoked_at:i.revoked_at,link_state:inviteState(i)}))});
+ const viewer=c.get('userId');
+ const rows=await c.env.DB.prepare(invitationSelect.replace('SELECT i.*,','SELECT i.*,claim.status AS claim_status,')+" LEFT JOIN pkr_invitation_claims claim ON claim.invitation_id=i.id AND claim.user_id=? WHERE claim.user_id IS NOT NULL OR (i.audience='account' AND i.recipient_id=? AND i.revoked_at IS NULL AND i.expires_at>unixepoch() AND e.status='active' AND (i.game_id IS NULL OR g.status IN ('scheduled','lobby')) AND (SELECT count(*) FROM pkr_invitation_claims a WHERE a.invitation_id=i.id AND a.status='accepted')<i.max_uses) ORDER BY COALESCE(claim.created_at,i.created_at) DESC,i.id LIMIT 101").bind(viewer,viewer).all<InviteRow&{claim_status:string|null}>();
+ if(!rows.success)return c.json({error:'Invitation inbox unavailable.'},503);
+ return c.json({viewer_id:viewer,complete:rows.results.length<=100,items:rows.results.slice(0,100).map(i=>({id:i.id,event_id:i.event_id,game_id:i.game_id,scope:i.scope,club:i.event_name,scheduled_at:i.scheduled_at,status:i.claim_status||'not_requested',expires_at:i.expires_at,revoked_at:i.revoked_at,link_state:inviteState(i)}))});
+});
+router.get(prefix+'/clubs/:eventId/home-attendance',authMiddleware,async c=>{
+ const id=c.req.param('eventId')||'',viewer=c.get('userId');
+ if(!safeId(id)||!await requireEventRole(c,id,'member'))return c.json({error:'Private club membership required.'},403);
+ try{const result=await readHomeAttendance(c.env,id,viewer);return result?c.json(result):c.json({error:'Private club membership required.'},403)}catch{return c.json({error:'Saved Home attendance could not be verified.'},503)}
 });
 router.get(prefix+'/games/:gameId',authMiddleware,async c=>{
  const id=(c.req.param('gameId')||''),user=c.get('userId');if(!await hasGameAccess(c.env,id,user))return unavailable(c);

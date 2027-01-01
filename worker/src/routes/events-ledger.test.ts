@@ -21,10 +21,10 @@ const games=[
 const transfers=[
   {id:'historic-paid',game_id:'historic',from:'member',to:'host',
     from_name:'Synthetic member',to_name:'Synthetic host',amount:7523500,
-    status:'paid',paid_at:321},
+    status:'paid',paid_at:321,created_at:110},
   {id:'current-owed',game_id:'new',from:'member',to:'host',
     from_name:'Synthetic member',to_name:'Synthetic host',amount:7500,
-    status:'owed',paid_at:null},
+    status:'owed',paid_at:null,created_at:221},
   {id:'other-room-transfer',game_id:'another-room',from:'outsider',to:'host',
     from_name:'Other',to_name:'Synthetic host',amount:4000,status:'owed',paid_at:null},
 ];
@@ -42,6 +42,7 @@ function fixture(user:string){
         if(sql.includes('FROM settlement_transfers t')){
           expect(sql).toContain('t.from_user AS "from"');
           expect(sql).toContain('t.to_user AS "to"');
+          expect(sql).toContain('t.created_at');
           return {results:transfers.filter(t=>games.some(g=>
             g.id===t.game_id&&g.event_id===eventId&&g.status==='settled'))};
         }
@@ -63,6 +64,7 @@ describe('authenticated read-only room settlement ledger',()=>{
     expect(result.transfers.map(t=>t.status)).toEqual(['paid','owed']);
     expect(result.transfers[0].amount).toBe(7523500);
     expect(result.transfers[0].from).toBe('member');
+    expect(result.transfers.map(t=>t.created_at)).toEqual([110,221]);
     expect(result.games[0].results_token).toBeNull();
     expect(f.written()).toBe(0);
     expect(f.queried).toHaveLength(2);

@@ -1,6 +1,7 @@
 import {api,type Game,type GamePlayer,type EventMember,type LeaderboardEntry,type Transfer} from './api';
 import {loadRoomTransfers,type RoomTransferRecord} from './room-payment-schedule';
 import {paymentProjection} from './payment-state';
+import {verifiedPlayerAccess,playerSettlementProjection} from './player-financial-view';
 
 /** Presentation-only read model. All amounts are integer cents from authenticated
  * settled games. A leaderboard identity is never joined by display name. */
@@ -100,7 +101,8 @@ export async function loadProfilePayments(profile:PlayerProfileData,signal?:Abor
  // The server's existing room-ledger authorisation remains authoritative.
  // Do not even request the ledger for another ordinary member's profile.
  if(!profile.canReviewPayments)throw Error('Private settlement records are available to that player and authorised hosts only.');
- const data=await loadRoomTransfers(profile.roomId,profile.games,signal);check(signal);
+ const access=async()=>verifiedPlayerAccess(profile.viewerId,profile.roomId,profile.playerId,await api.auth.me(),await api.events.list());
+ const role=await access();const data=await loadRoomTransfers(profile.roomId,profile.games,signal);check(signal);if(await access()!==role)throw Error('Club access changed. Reopen this player.');check(signal);
  const rows=data.records.filter(({transfer})=>transfer.from===profile.playerId||transfer.to===profile.playerId)
   .sort((a,b)=>b.game.scheduled_at-a.game.scheduled_at);
  // Alias history is deliberately not treated as a payment obligation for the
@@ -115,7 +117,7 @@ export async function loadProfilePayments(profile:PlayerProfileData,signal?:Abor
  return {rows,complete,warning};
 }
 export function paymentTotals(data:ProfilePayments,playerId:string){
- const p=data.complete?paymentProjection(data.rows.map(r=>r.transfer),playerId):null;
+ const p=playerSettlementProjection(data.rows.map(r=>({...r.transfer,game_id:r.game.id})),playerId,data.complete);
  const verified=p&&!p.unverifiedCount?p:null;
  return {toPay:verified?.payable??null,toReceive:verified?.receivable??null,awaiting:verified?.confirmation??null,paid:verified?.paidOut??null,received:verified?.paidIn??null,disputed:verified?.disputed??null};
 }

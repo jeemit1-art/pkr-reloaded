@@ -1,12 +1,14 @@
 import { Env } from './types';
 import { sendPushToEvent,sendPushToAccount } from './push';
 import {publicGamePolicy} from './game-planning-policy';
-import {visitReminderPages,gameReminderKey,paymentReminderKey} from './reminder-pagination';
+import {visitReminderPages,gameReminderKey,paymentReminderKey,paymentReminderAnchor,PAYMENT_REMINDER_GRACE,PAYMENT_REMINDER_GAP} from './reminder-pagination';
+import {paymentReminderHistoryEnabled,observePaymentReminder} from './payment-reminder-history';
+import type {DeliveryCounts} from './notification-diagnostics-contract';
 import {dispatchReminder} from './reminder-dispatch';
 import {deliveryDiagnosticsEnabled} from './notification-diagnostics';
 
-const GRACE=6*3600;
-const MIN_GAP=24*3600;
+const GRACE=PAYMENT_REMINDER_GRACE;
+const MIN_GAP=PAYMENT_REMINDER_GAP;
 const money=(c:number)=>'$'+(c%100===0?(c/100).toFixed(0):(c/100).toFixed(2));
 type PaymentReminder={id:string;amount:number;from_user:string|null;from_name:string;to_name:string;game_id:string;event_id:string;results_token:string|null;event_name:string;created_at:number;last_reminded_at:number|null;last_broadcast_at:number};
 type GameReminder={id:string;event_id:string;scheduled_at:number;location?:string|null;event_name:string;options_json:string|null};
@@ -35,16 +37,18 @@ export async function sendPaymentReminders(env:Env,now=Math.floor(Date.now()/100
   let key:string|undefined;
   if(v2){
    if(!Number.isSafeInteger(r.created_at)||!Number.isSafeInteger(r.last_broadcast_at)||r.last_reminded_at!==null&&!Number.isSafeInteger(r.last_reminded_at))throw Error('Payment reminder eligibility could not be verified');
-   const anchor=Math.max(r.last_broadcast_at+MIN_GAP,r.created_at+GRACE,r.last_reminded_at===null?0:r.last_reminded_at+MIN_GAP);
+   const anchor=paymentReminderAnchor(r.created_at,r.last_broadcast_at,r.last_reminded_at);
    if(anchor>now)return;
    key=paymentReminderKey(r.id,anchor,now);
   }
+  let counts:DeliveryCounts|undefined;
+  const observation=key&&paymentReminderHistoryEnabled(env)?observePaymentReminder(env,r.event_id,r.game_id,r.id,key,()=>counts):undefined;
   const send=()=>sendPushToAccount(env,r.event_id,r.from_user!,{
    title:`You still owe ${money(r.amount)} — ${r.event_name}`,
    body:'Once paid, tell the host or co-host so they can confirm receipt in PKR.',
    data:{gameId:r.game_id,eventId:r.event_id,type:'payment_reminder',results_token:r.results_token,...(key?{notificationId:key}:{})},
-  });
-  const accepted=key?await dispatchReminder(env,r.event_id,key,now,send):await send();
+  },observation?report=>{counts=report}:undefined);
+  const accepted=key?await dispatchReminder(env,r.event_id,key,now,send,observation):await send();
   // Provider acceptance is not device receipt or proof of payment. Never
   // change an underlying financial status or amount in a reminder job.
   if(accepted>0)await env.DB.prepare("UPDATE settlement_transfers SET last_reminded_at=?, reminder_count=reminder_count+1 WHERE id=? AND status IN ('owed','not_received')").bind(now,r.id).run();

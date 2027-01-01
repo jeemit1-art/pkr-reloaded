@@ -11,7 +11,7 @@ test('scope refuses wrong account, duplicate membership and privilege escalation
 test('personal balances require complete same-club settled evidence, linked identity and exact cents',()=>{
  const games=[g('g')],leader={user_id:'self',display_name:'QA self',games_played:1,games_won:0,total_net:0,biggest_win:0,biggest_loss:0},ledger={games,transfers:[t('t'),t('u',{from:'other',to:'self',amount:901,status:'payer_claimed'}),t('v',{from:'other',to:'self',amount:120,status:'not_received'}),t('w',{from:'third',to:'other',amount:3000}),t('paid',{status:'paid',amount:888})]};
  const read=(h=games,a=games,l=ledger,leaders=[leader])=>personalLedger('club','self',h,a,l,leaders);
- assert.deepEqual(read(),{payable:1001,receivable:120,awaiting:901});
+ assert.deepEqual(read(),{payable:1001,receivable:120,awaiting:901,confirmationPay:0,confirmationReceive:901,disputed:120,disputedCount:1});
  assert.throws(()=>read(games,games,{games:[],transfers:[]}));
  assert.throws(()=>read(games,games,{...ledger,transfers:[t('t'),t('t')]}));
  assert.equal(read(games,games,{games,transfers:[t('t',{status:'legacy'})]}),null);
@@ -21,11 +21,11 @@ test('personal balances require complete same-club settled evidence, linked iden
  assert.equal(read(games,games,ledger,[leader,leader]),null);
  assert.equal(read(games,games,ledger,[{...leader,identity_review_required:true}]),null);
  assert.equal(read(games,games,ledger,[{...leader,source_game_players:[{game_id:'g',user_id:'old-alias'}]}]),null);
- assert.deepEqual(read([],[],{games:[],transfers:[]},[]),{payable:0,receivable:0,awaiting:0});
+ assert.deepEqual(read([],[],{games:[],transfers:[]},[]),{payable:0,receivable:0,awaiting:0,confirmationPay:0,confirmationReceive:0,disputed:0,disputedCount:0});
 });
 test('combined club totals withhold incomplete or overflowing records and preserve confirmations',()=>{
- const a={payable:100,receivable:200,awaiting:300},b={payable:4,receivable:5,awaiting:6};
- assert.deepEqual(consolidatedPersonalClubBalance([a,b]),{payable:104,receivable:205,awaiting:306});
+ const a={payable:100,receivable:200,awaiting:300,confirmationPay:100,confirmationReceive:200,disputed:30,disputedCount:1},b={payable:4,receivable:5,awaiting:6,confirmationPay:2,confirmationReceive:4,disputed:0,disputedCount:0};
+ assert.deepEqual(consolidatedPersonalClubBalance([a,b]),{payable:104,receivable:205,awaiting:306,confirmationPay:102,confirmationReceive:204,disputed:30,disputedCount:1});
  assert.equal(consolidatedPersonalClubBalance([a,null]),null);
  assert.equal(consolidatedPersonalClubBalance([]),null);
  assert.equal(consolidatedPersonalClubBalance([a,{...b,payable:Number.MAX_SAFE_INTEGER}]),null);

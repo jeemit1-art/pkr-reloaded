@@ -1,0 +1,183 @@
+name: PKR Batch 2 consolidated acceptance (no deployment)
+on:
+  push:
+    branches: ['verification/pkr-batch2-acceptance-20261231']
+permissions:
+  contents: read
+concurrency:
+  group: pkr-batch2-acceptance
+  cancel-in-progress: false
+jobs:
+  isolated-acceptance:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/verification/pkr-batch2-acceptance-20261231'
+    name: Batch 2 / ${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [worker, frontend, frontend-clean, native]
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      PKR_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Prepare separate empty npm configuration files
+        shell: bash
+        run: |
+          set -euo pipefail
+          user_config=$(mktemp "$RUNNER_TEMP/pkr-user.XXXXXXXX")
+          global_config=$(mktemp "$RUNNER_TEMP/pkr-global.XXXXXXXX")
+          test "$user_config" != "$global_config"
+          printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\n' "$user_config" "$global_config" >> "$GITHUB_ENV"
+          NPM_CONFIG_USERCONFIG="$user_config" NPM_CONFIG_GLOBALCONFIG="$global_config" npm config get registry
+      - name: Verify exact candidate and protected gameplay boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/verification/pkr-batch2-acceptance-20261231
+          git merge-base --is-ancestor 3f1bea70fd2bdb2079f1af32ca9548747dfafc53 HEAD
+          git diff --exit-code b82013682d68a08dc5b0d524ac5f2a01388d68a9 HEAD -- 'frontend/src/app/games/[id]/play' 'frontend/src/app/games/[id]/tv' frontend/src/components/MemberLiveTable.tsx frontend/src/components/member-live-table.css frontend/src/app/pkr-gameplay-reference.css frontend/src/app/pkr-theme-a-table.css frontend/src/app/pkr-v5-owned.css native/src/LivePlay.tsx native/src/TournamentWorkspace.tsx native/src/HostWorkspace.tsx native/src/host-records.ts native/src/settlement-review.ts
+          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY VERCEL_TOKEN STRIPE_SECRET_KEY JWT_SECRET GOOGLE_CLIENT_SECRET EXPO_TOKEN; do
+            if [[ -n "${!key:-}" ]]; then echo "Unexpected provider credential: $key" >&2; exit 1; fi
+          done
+          echo "Candidate $GITHUB_SHA; fictional data, no publishing or provider credentials."
+      - name: Worker SQLite migrations, locked install, types and actual route regressions
+        if: matrix.component == 'worker'
+        working-directory: worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          for suite in test-invitation-system.py test-invitation-migration-rehearsal.py check-staging-queries.py check-live-schema-parity.py test-hosting-parity-guard.py; do
+            echo "::group::$suite"
+            python3 "scripts/$suite" || failed=1
+            echo '::endgroup::'
+          done
+          npm ci --no-audit --no-fund
+          python3 scripts/preflight-batches-1-2-release.py --self-test || failed=1
+          npm run typecheck || failed=1
+          npx --no-install vitest run || failed=1
+          npm run test:payment-history || failed=1
+          exit "$failed"
+      - name: Web and PWA locked install, types and builds
+        if: matrix.component == 'frontend' || matrix.component == 'frontend-clean'
+        working-directory: ${{ matrix.component }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ '${{ matrix.component }}' == frontend-clean ]]; then
+            export NEXT_PUBLIC_API_URL=http://127.0.0.1:8787
+            export NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN=http://127.0.0.1:3000
+            unset VERCEL_ENV NEXT_PUBLIC_PKR_ENV
+          else
+            export NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker-staging.jeemit1.workers.dev NEXT_PUBLIC_PKR_ENV=staging VERCEL_ENV=preview
+          fi
+          npm ci --no-audit --no-fund
+          failed=0
+          if [[ '${{ matrix.component }}' == frontend-clean ]]; then npm test || failed=1; node tests/device-alert-state.cjs || failed=1; else node --experimental-strip-types --test tests/club-refresh.test.mjs tests/cross-club-balances.test.mjs tests/payment-age.test.mjs tests/payment-reminder-contract.test.mjs tests/home-payment-amounts.test.mjs tests/home-attention-contract.test.mjs tests/dashboard-insights.test.mjs tests/player-financial-view.test.mjs tests/notification-visit.test.mjs || failed=1; fi
+          npm run typecheck || failed=1
+          npm run build || failed=1
+          exit "$failed"
+      - name: Web and PWA isolated Chromium and WebKit fixtures
+        if: matrix.component == 'frontend' || matrix.component == 'frontend-clean'
+        working-directory: ${{ matrix.component }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ '${{ matrix.component }}' == frontend-clean ]]; then
+            export NEXT_PUBLIC_API_URL=http://127.0.0.1:8787
+            export NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN=http://127.0.0.1:3000
+            unset VERCEL_ENV NEXT_PUBLIC_PKR_ENV
+            suites=(browser-club-refresh browser-club-experience browser-home-attention browser-batch2-exit browser-payment-filters browser-actions browser-payment-tools browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use)
+          else
+            export NEXT_PUBLIC_API_URL=https://pkr-reloaded-worker-staging.jeemit1.workers.dev NEXT_PUBLIC_PKR_ENV=staging VERCEL_ENV=preview
+            suites=(payments-redesign-browser games-payments-full-width unified-invitations-browser member-access-guidance v5-account-and-notifications scheduled-game-start-browser)
+          fi
+          # Parse every browser test before provisioning browser containers.
+          for suite in "${suites[@]}"; do node --check "tests/$suite.cjs"; done
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          # Reuse the same pinned browser image as the existing repository CI.
+          image=mcr.microsoft.com/playwright:v1.56.1-noble
+          timeout --kill-after=15s 360s docker pull "$image"
+          image_id=$(docker image inspect --format '{{.Id}}' "$image")
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$image"
+          scratch=$(mktemp -d "$RUNNER_TEMP/pkr-browser.XXXXXXXX")
+          mkdir -p "$scratch/pkr-home"
+          options=(--rm --init --pull=never --network host --ipc host --user "$(id -u):$(id -g)" --security-opt no-new-privileges --mount "type=bind,source=$GITHUB_WORKSPACE,target=$GITHUB_WORKSPACE" --mount "type=bind,source=$scratch,target=/tmp" --workdir "$PWD" --env HOME=/tmp/pkr-home --env CI=true --env PLAYWRIGHT_BROWSERS_PATH=/ms-playwright --env NEXT_PUBLIC_API_URL --env NEXT_PUBLIC_PKR_ENV --env VERCEL_ENV --env GITHUB_SHA)
+          docker run "${options[@]}" "$image_id" node -e 'const a=require("node:assert/strict");const {chromium,webkit}=require("playwright");a.equal(require("playwright/package.json").version,"1.56.1");(async()=>{for(const e of [chromium,webkit]){const b=await e.launch({headless:true});try{const p=await b.newPage();await p.setContent("PKR isolated browser ready");a.equal(await p.locator("body").innerText(),"PKR isolated browser ready");console.log("PASS browser runtime",e.name())}finally{await b.close()}}})().catch(e=>{console.error(e);process.exitCode=1})'
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/pkr-browser-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if [[ $ready != 1 ]]; then cat "$RUNNER_TEMP/pkr-browser-server.log"; exit 1; fi
+          failed=0
+          for suite in "${suites[@]}"; do
+            echo "::group::$suite"
+            if docker run "${options[@]}" "$image_id" node "tests/$suite.cjs"; then echo "PASS $suite"; else echo "FAIL $suite"; failed=1; fi
+            echo '::endgroup::'
+          done
+          exit "$failed"
+      - name: Retain P07 synthetic before and after views
+        if: always() && matrix.component == 'frontend-clean'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Batch2-club-balance-views
+          path: |
+            frontend-clean/artifacts/club-refresh/*.png
+            frontend-clean/artifacts/club-experience/PAY05-*.png
+            frontend-clean/artifacts/payment-filter-evidence/navigation-failed-*.png
+            frontend-clean/artifacts/payment-filter-evidence/D01-*.png
+            frontend-clean/artifacts/payment-filter-evidence/PAY12-*.png
+            frontend-clean/artifacts/payment-filter-evidence/PAY13-*.png
+            frontend-clean/artifacts/home-attention/*.png
+          if-no-files-found: error
+          retention-days: 1
+      - name: Retain legacy notification and account browser views
+        if: always() && matrix.component == 'frontend'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Batch2-legacy-notification-views
+          path: frontend/artifacts/v5-account/*.png
+          if-no-files-found: error
+          retention-days: 1
+      - name: Native reviewed lock, genuine types, tests and unsigned JS bundles
+        if: matrix.component == 'native'
+        working-directory: native
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-reviewed-lock.sh
+          npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
+          failed=0
+          npm run typecheck || failed=1
+          npm test || failed=1
+          npx --no-install expo install --check || failed=1
+          npm audit --omit=dev --audit-level=high || failed=1
+          npx --no-install expo export --platform ios --output-dir "$RUNNER_TEMP/pkr-ios" --clear || failed=1
+          npx --no-install expo export --platform android --output-dir "$RUNNER_TEMP/pkr-android" --clear || failed=1
+          if [[ $failed == 0 ]]; then
+            node scripts/native-build-evidence.mjs bundles "$RUNNER_TEMP/pkr-bundle-evidence.json" "$RUNNER_TEMP/pkr-ios" "$RUNNER_TEMP/pkr-android"
+            cat "$RUNNER_TEMP/pkr-bundle-evidence.json"
+          fi
+          exit "$failed"
+      - name: Acceptance limitation
+        if: always()
+        run: echo 'Automated candidate verification only. Inspect results against the register; no release or physical-device acceptance is implied.'

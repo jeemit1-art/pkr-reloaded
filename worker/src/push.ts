@@ -2,7 +2,7 @@ import { Env } from './types';
 import {sendNativePushToEvent,sendNativePushToAccount,sendNativePushToManagers} from './native-push';
 import {storeToMembers,storeNotification,deliveryPermission,categoryFor,privateBody,privateTitle,notificationCentreEnabled,notificationDataFor} from './notification-centre';
 import {collectDelivery,recordDelivery} from './notification-diagnostics';
-import {countsFor} from './notification-diagnostics-contract';
+import {countsFor,emptyCounts,type DeliveryCounts} from './notification-diagnostics-contract';
 
 interface PushPayload {
   title: string;
@@ -243,12 +243,13 @@ export async function sendPushToEvent(env: Env, eventId: string, payload: PushPa
  * Delivery count means accepted by push service, not read by the recipient.
  */
 export async function sendPushToAccount(
-  env:Env,eventId:string,userId:string,payload:PushPayload
+  env:Env,eventId:string,userId:string,payload:PushPayload,observe?:(counts:DeliveryCounts)=>void
 ):Promise<number>{
-  if(env.PKR_ENV==='staging'||env.PKR_PHONE_MEMBERS_V1!=='1'||!userId)return 0;
+  if(env.PKR_ENV==='staging'||env.PKR_PHONE_MEMBERS_V1!=='1'||!userId){observe?.(emptyCounts());return 0;}
   await storeNotification(env,eventId,userId,payload);
   const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
-  const nativeAccepted=await sendNativePushToAccount(env,eventId,userId,payload);
+  let nativeCounts=emptyCounts();
+  const nativeAccepted=await sendNativePushToAccount(env,eventId,userId,payload,observe?counts=>{nativeCounts=counts}:undefined);
   const table=env.PKR_PUSH_ROOMS_V2==='1'?'push_room_subscriptions':'push_subscriptions';
   // Both modern and legacy opt-in devices must be tied to the authenticated
   // member ID. Never route private financial alerts by screen name or phone.
@@ -264,6 +265,7 @@ export async function sendPushToAccount(
   const permit=deliveryPermission(env,eventId,kind);
   const counts=await collectDelivery(rows.results,()=>permit(userId),sub=>sendToSub(env,sub,payloadBody));
   await recordDelivery(env,eventId,'web',counts);
+  if(observe)observe(countsFor(counts.attempted+nativeCounts.attempted,counts.accepted+nativeCounts.accepted,counts.suppressed+nativeCounts.suppressed));
   return nativeAccepted+counts.accepted;
 }
 

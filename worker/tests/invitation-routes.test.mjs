@@ -12,7 +12,7 @@ function fixture(){
  for(const name of ['20261025_staging_rsvp_board.sql','20261025_staging_phone_members.sql','20261031_rsvp_custom_choice.sql','20261126_club_planning.sql','20261227_invitation_system.sql'])db.exec(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8'));
  for(const u of ['host','member','guest','other','wrong'])db.prepare('INSERT INTO users(id,google_sub,email,name) VALUES(?,?,?,?)').run(u,'google:'+u,u+'@example.invalid',u+' Player');
  db.exec("INSERT INTO events(id,name,host_id) VALUES('club','Example Club','host'),('otherclub','Other Club','other'); INSERT INTO event_members(event_id,user_id,role) VALUES('club','host','host'),('club','member','member'),('otherclub','other','host'); INSERT INTO games(id,event_id,scheduled_at,seats,location) VALUES('game','club',unixepoch()+7200,1,'Private location'),('othergame','otherclub',unixepoch()+7200,2,'Other private location'); UPDATE pkr_invitation_policy SET enabled=1;");
- const stmt=(sql,args=[])=>({bind(...a){return stmt(sql,a)},async first(){return db.prepare(sql).get(...args)||null},async all(){return {success:true,results:db.prepare(sql).all(...args)}},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});
+ const stmt=(sql,args=[])=>({bind(...a){return stmt(sql,a)},async first(){return db.prepare(sql).get(...args)||null},async all(){return {success:true,results:db.prepare(sql).all(...args)}},async run(){if(/^(SELECT|WITH)\b/i.test(sql.trim()))return {success:true,results:db.prepare(sql).all(...args)};return {success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}});
  const kv=new Map();
  const env={DB:{prepare:stmt,batch:async ss=>{db.exec('BEGIN IMMEDIATE');try{const rs=[];for(const s of ss)rs.push(await s.run());db.exec('COMMIT');return rs}catch(e){db.exec('ROLLBACK');throw e}}},KV:{get:async k=>kv.get(k)||null,put:async(k,v)=>kv.set(k,v),delete:async k=>kv.delete(k)},JWT_SECRET:secret,PKR_CONTACT_KEY:secret,PKR_INVITATIONS_V1:'1',PKR_RSVP_V2:'1',PKR_ENV:'staging',FRONTEND_URL:'https://staging.mypkr.app'};
  const req=async(path,user,body,expected=200)=>{
@@ -277,6 +277,51 @@ describe('unified invitation routes with actual migrated SQLite',()=>{
    console.log('PASS I14 real waitlist offer, changed venue/time, exact authorised guest inbox and revoked-access isolation');
   }finally{db.close()}
  });
+
+ it('D03 received direct invitations and approved claims remain independently scoped',async()=>{
+  const {db,req,issue}=fixture();try{
+   const direct=await issue({scope:'game',game_id:'game',audience:'account',recipient_id:'member',request_id:'dashboard-direct'});
+   const guest=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'dashboard-guest'});
+   await req('/claim/'+guest.token,'guest',{review:{viewer_id:'guest',invitation_id:guest.invitation.id}});
+   const inbox=await req('/my-invitations','member');expect(inbox).toMatchObject({viewer_id:'member',complete:true,items:[{id:direct.invitation.id,status:'not_requested',link_state:'active'}]});
+   expect(JSON.stringify(inbox)).not.toContain(direct.token);expect((await req('/my-invitations','wrong')).items).toEqual([]);
+   await req('/clubs/club/'+guest.invitation.id+'/decide','host',{user_id:'guest',approve:true});
+   expect((await req('/my-invitations','member')).items[0].status).toBe('not_requested');
+   await req('/claim/'+direct.token,'member',{review:{viewer_id:'member',invitation_id:direct.invitation.id}});
+   expect((await req('/my-invitations','member')).items[0].status).toBe('accepted');
+   expect((await req('/my-invitations','guest')).items[0].status).toBe('accepted');
+   console.log('PASS D03 direct received account invitation and separate host approval, actual readback');
+  }finally{db.close()}
+ });
+ it('D02 D04 D05 D07 real account RSVP snapshot, mixed roster, reserved seats, waitlist and access isolation',async()=>{
+  const {db,req,issue}=fixture();try{
+   db.exec("UPDATE games SET seats=2 WHERE id='game'; INSERT INTO event_members(event_id,user_id,role) VALUES('club','wrong','member'),('club','other','cohost');");
+   const guest=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'dashboard-attendance'});
+   await req('/claim/'+guest.token,'guest',{review:{viewer_id:'guest',invitation_id:guest.invitation.id}});
+   await req('/clubs/club/'+guest.invitation.id+'/decide','host',{user_id:'guest',approve:true});
+   await req('/games/game/rsvp','member',{arrival_option:'19:00',seat_number:1});
+   await req('/games/game/rsvp','host',{arrival_option:'maybe',seat_number:null});
+   await req('/games/game/rsvp','guest',{arrival_option:'not-coming',seat_number:null});
+   db.exec("INSERT INTO game_players(game_id,user_id,display_name,seat_number,buy_ins) VALUES('game','host','host Player',2,1)");
+   await req('/games/game/rsvp','other',{arrival_option:'19:00',seat_number:null},409);
+   await req('/games/game/waitlist','other',{action:'join'});
+   const before=db.prepare('SELECT * FROM game_waitlist ORDER BY user_id').all();
+   const h=await req('/clubs/club/home-attendance','host');expect(h).toMatchObject({event_id:'club',viewer_id:'host',role:'host',complete:true});
+   expect(h.games).toHaveLength(1);
+   expect(h.games[0]).toMatchObject({id:'game',answer:{status:'maybe'},assigned_seat:2,registered:true,available:0,attendance:{confirmed:1,unanswered:1,declined:1,tentative:1,waitlisted:1,total:5,reserved_seats:2,unlinked:0}});
+   expect((await req('/clubs/club/home-attendance','member')).games[0]).toMatchObject({answer:{status:'yes',choice:'19:00',seat_number:1}});
+   expect((await req('/clubs/club/home-attendance','wrong')).games[0].answer).toBeNull();
+   expect((await req('/clubs/club/home-attendance','other')).games[0]).toMatchObject({waitlist:{status:'waiting'}});
+   expect(db.prepare('SELECT * FROM game_waitlist ORDER BY user_id').all()).toEqual(before);
+   await req('/clubs/otherclub/home-attendance','member',undefined,403);
+   await req('/clubs/club/home-attendance','guest',undefined,403);
+   db.exec("UPDATE games SET status='cancelled' WHERE id='game'");
+   expect((await req('/clubs/club/home-attendance','member')).games).toEqual([]);
+   expect(db.prepare('SELECT count(*) AS n FROM settlement_transfers').get().n).toBe(0);
+   console.log('PASS D07 five distinct account response groups including guest, two reserved seats, no writes from Home read');
+  }finally{db.close()}
+ });
+
  it('supports Unicode account names and rejects external OAuth return destinations',async()=>{
   const token=await signJWT({sub:'player',email:'',name:'李 明'},secret);
   expect((await verifyJWT(token,secret)).name).toBe('李 明');

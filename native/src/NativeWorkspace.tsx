@@ -2,6 +2,9 @@ import {useTheme,useThemeStyles} from './theme';
 import type {Palette} from './theme-tokens';
 import {isReferencePalette,referenceLayout} from './reference-presentation';
 import {MemberCard} from './MemberCard';
+import NativePlayerSettlements from './NativePlayerSettlements';
+import {activeIssuedInvitations,activeReceivedInvitations,verifiedPlayerAccess,resultSettlementNote} from './player-financial-view';
+import {inviteApi} from './invitation-api';
 import {checkedRoom,checkedProfiles} from './native-player-admin';
 import type {Profile} from './club-tools';
 import {profiles as readNativeProfiles} from './api';
@@ -9,10 +12,13 @@ import {UnconfirmedWrite} from './settlement-review';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {V5NativeIcon} from './V5Home';
 import {ActivityIndicator,Alert,Image,Linking,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,Modal,SafeAreaView,KeyboardAvoidingView,Platform} from 'react-native';
-import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory} from './api';
+import {getGames,getSavedGame,getLeaders,getRoomLedger,getRoomDetail,getSettlementControl,respondToPayment,recordManagerPaid,recordManagerPaymentStatus,bulkManagerPaymentStatus,getPrivatePaymentContacts,getMe,nativeWebOrigin,nativeEnvironment,getPaymentHistory,getPaymentReminderHistory,getRooms} from './api';
 import {verifyPaymentHistory,mergePaymentHistoryPages,historyAction,historyActor,validCorrectionReason,type PaymentHistoryPage,type PaymentHistoryScope} from './payment-history-contract';
 import {paymentStateLabel} from './payment-state';
 import {paymentReview} from './payment-review';
+import {paymentAgeLabel} from './payment-age';
+import {homePaymentDestination,type HomePaymentTarget} from './payment-state';
+import {verifyReminderReport,reminderSummary,type ReminderReport} from './payment-reminder-contract';
 import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
 import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 import type {Room,RoomMember} from './api';
@@ -149,15 +155,16 @@ function V5Performance({rows,complete,title,onRecords}:{rows:{game:SavedGame;pla
 }
 
 type ProfileSection='overview'|'history'|'financials'|'settlements';
-type ProfileIdentity={viewerId:string;club?:string;role?:string;avatarUrl?:string|null;avatarEmoji?:string|null};
+type ProfileIdentity={viewerId:string;canReviewSettlements?:boolean;club?:string;role?:string;avatarUrl?:string|null;avatarEmoji?:string|null};
 export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameId='',presentation='profile',identity,initialProfileTab='overview'}:{player?:string;roomId:string;memberId:string;refreshKey:number;initialGameId?:string;presentation?:'profile'|'overview'|'history';identity?:ProfileIdentity;initialProfileTab?:ProfileSection}){
  const {s,palette}=useThemeStyles(styles);
 
  const [mode,setMode]=useState<'my'|'club'>(initialGameId||presentation==='history'?'club':'my'),[limit,setLimit]=useState(20),[period,setPeriod]=useState<ProfilePeriod>('all'),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
  const periodLabel=period==='all'?'All time':period+' days';
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
- const [profileTab,setProfileTab]=useState<ProfileSection>(initialProfileTab==='settlements'&&identity?.viewerId!==memberId?'overview':initialProfileTab),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
- const isProfile=presentation==='profile'&&mode==='my',ownSettlements=!!identity&&identity.viewerId===memberId;
+ const [profileTab,setProfileTab]=useState<ProfileSection>(initialProfileTab==='settlements'&&identity?.viewerId!==memberId&&!identity?.canReviewSettlements?'overview':initialProfileTab),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
+ const isProfile=presentation==='profile'&&mode==='my',ownSettlements=!!identity&&identity.viewerId===memberId,canReviewSettlements=!!identity&&(ownSettlements||identity.canReviewSettlements===true);
+ const [settlementGame,setSettlementGame]=useState('');
  const [detailId,setDetailId]=useState(initialGameId),[detail,setDetail]=useState<SavedDetail|null>(null),[detailError,setDetailError]=useState('');
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[historyError,setHistoryError]=useState('');
  useEffect(()=>{
@@ -201,7 +208,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
   getSavedGame(detailId).then(d=>verifyDetail(d,roomId,detailId)).then(d=>{if(active)setDetail(d)}).catch(e=>{if(active)setDetailError(errorText(e))});
   return()=>{active=false};
  },[roomId,detailId,reload,refreshKey]);
- function profileNavigate(value:ProfileSection){if(value==='settlements'&&!ownSettlements)return;setProfileTab(value);setDetailId('');setDetail(null);setDetailError('');if(value==='history'){setQuery('');setResultFilter('all');setMonth('')}}
+ function profileNavigate(value:ProfileSection){if(value==='settlements'&&!canReviewSettlements)return;setSettlementGame('');setProfileTab(value);setDetailId('');setDetail(null);setDetailError('');if(value==='history'){setQuery('');setResultFilter('all');setMonth('')}}
  function historyFilter(value:'all'|'profit'|'loss'|'even',key=''){profileNavigate('history');setResultFilter(value);setMonth(key)}
  function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const coverage=state&&mode==='my'?savedResultCoverage(state.games,state.leaders,roomId):null;
@@ -231,10 +238,10 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
     <View style={s.profileIdentity}><V5Avatar name={name} url={identity?.avatarUrl} emoji={identity?.avatarEmoji} large/><View style={s.grow}>{rank>0&&<Text style={s.profileRank}>Rank #{rank} · All-time</Text>}<Text accessibilityRole="header" style={s.profileName}>{name}</Text><Text style={s.v5SessionCaption}>{[identity?.role,identity?.club].filter(Boolean).join(' · ')||'Linked club records'}</Text></View></View>
     <View style={s.profileNet}><Text style={s.v5SessionCaption}>Recorded net result</Text><Text style={[s.profileNetValue,{color:verified&&isCents(net)?net<0?'#FF837D':net>0?'#47D6A1':'#F5F5EF':'#F5F5EF'}]}>{verified&&isCents(net)?currency(net,true):'—'}</Text><Text style={s.v5SessionCaption}>{periodLabel} · {state?rows.length+' verified games':'Checking saved records'}</Text></View>
    </View>:<V5Heading title={presentation==='history'?'Saved sessions':player?player+' · results':'My performance'} caption="Verified results from settled games."/>}
-   {isProfile&&<V5SectionTabs<ProfileSection> label="Player profile sections" value={profileTab} options={[{id:'overview',label:'Overview'},{id:'history',label:'Game history'},{id:'financials',label:'Financials'},...(ownSettlements?[{id:'settlements' as const,label:'Settlements'}]:[])]} onChange={profileNavigate}/>}
+   {isProfile&&<V5SectionTabs<ProfileSection> label="Player profile sections" value={profileTab} options={[{id:'overview',label:'Overview'},{id:'history',label:'Game history'},{id:'financials',label:'Financials'},...(canReviewSettlements?[{id:'settlements' as const,label:'Settlements'}]:[])]} onChange={profileNavigate}/>}
    {presentation==='profile'&&mode==='club'&&<Action label="Return to player profile" secondary onPress={()=>changeMode('my')}/>}
    {mode==='my'&&(!isProfile||profileTab!=='settlements')&&<View style={s.profilePeriod}><Text style={s.v5Caption}>{periodLabel} · Linked saved records</Text><View style={s.wrap}>{(['30','90','all'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:period===value}} onPress={()=>{if(period!==value){setState(null);setLoading(true);setPeriod(value);setDetailId('');setMonth('');setLimit(20)}}} style={[s.v5Segment,period===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,period===value&&s.v5TabTextSelected]}>{value==='all'?'All time':value+' days'}</Text></Pressable>)}</View></View>} 
-   {isProfile&&profileTab==='settlements'&&ownSettlements?<><V5Heading title="Settlement position" caption="Your authorised saved transfer records · all recorded sessions"/><PaymentsWorkspace key={'profile-payments:'+roomId+':'+memberId} roomId={roomId} memberId={memberId} refreshKey={refreshKey}/></>:loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
+   {isProfile&&profileTab==='settlements'&&canReviewSettlements?<><NativePlayerSettlements key={'profile-payments:'+roomId+':'+memberId+':'+identity!.viewerId} roomId={roomId} viewer={identity!.viewerId} playerId={memberId} revision={refreshKey} gameId={settlementGame||undefined} onClearGame={()=>setSettlementGame('')} onOpenGame={id=>{profileNavigate('history');setDetailId(id)}}/>{ownSettlements&&!settlementGame&&<PaymentsWorkspace key={'own-payments:'+roomId+':'+memberId} roomId={roomId} memberId={memberId} refreshKey={refreshKey}/>}</>:loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
     {mode==='my'&&<>
      {!!historyError&&<Small>{historyError}</Small>}
      {partial!==null&&partial>0&&<Small>{partial} saved session(s) in this period have missing player results. Only saved amounts are shown; combined results may be incomplete.</Small>}
@@ -276,7 +283,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
       <V5Performance rows={rows} complete={complete} title="Your performance"/>
       {recordRows(rows.slice(0,limit))}{rows.length>limit&&<Action label="Show more saved records" secondary onPress={()=>setLimit(n=>n+20)}/>}
      </>}
-     <Small>Only account-linked saved records are counted. No automatic name matching.</Small>
+     <Small>{resultSettlementNote}</Small><Small>Only account-linked saved records are counted. No automatic name matching.</Small>
     </>}
     {mode==='club'&&(state.games.length?state.games.slice(0,clubLimit).map(g=><Pressable key={g.id} accessibilityRole="button" onPress={()=>setDetailId(g.id)} style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{savedDate(g.scheduled_at)}</Text><Small>{g.location||'Venue not recorded'}{g.historical_import?' · Imported history':''}</Small></View><Text style={s.link}>View ›</Text></Pressable>):<Small>No completed games yet.</Small>)}
     {mode==='club'&&state.games.length>clubLimit&&<Action label="Show more saved games" secondary onPress={()=>setClubLimit(v=>v+20)}/>}
@@ -285,14 +292,14 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
   {!!detailId&&<Panel title={detail?savedDate(detail.scheduled_at):'Game details'} kicker="SAVED RECORD">
    <Action label="Close details" onPress={()=>{setDetailId('');setDetail(null);setDetailError('')}} secondary/>
    {detailError?<Failure message={detailError} retry={()=>setReload(x=>x+1)}/>:!detail?<Spinner/>:<>
-    <NativeGameHub key={'saved-hub:'+roomId+':'+detail.id+':'+memberId} game={detail} viewerId={memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)}/>
+    <NativeGameHub key={'saved-hub:'+roomId+':'+detail.id+':'+memberId} game={detail} viewerId={identity?.viewerId||memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)}/>
     <Small>{detail.location||'Venue not recorded'} · {detail.players.length} players</Small>
     {(detail.historical_import||detail.payment_history==='unverified')&&<Text style={s.notice}>Reviewed historical results. Payment evidence was not imported.</Text>}
     {detail.players.map(p=><View key={p.user_id} style={s.resultRow}>
      <View style={s.row}><Text style={[s.rowTitle,s.grow]}>{p.display_name}</Text><Amount value={p.net} sign/></View>
      <View style={s.stats}><Stat label="Buy-ins" value={String(p.buy_ins)}/><Stat label="Recorded in" value={currency(p.buy_in_total)}/><Stat label="Cash-out" value={currency(p.cashout)}/></View>
     </View>)}
-    <Small>These are stored results. Missing fields are not estimated.</Small>
+    <Small>{resultSettlementNote}</Small>{isProfile&&canReviewSettlements&&<Action label="Review settlements for this game" secondary onPress={()=>{const id=detail.id;profileNavigate('settlements');setSettlementGame(id)}}/>}<Small>These are stored results. Missing fields are not estimated.</Small>
    </>}
   </Panel>}
  </>;
@@ -322,7 +329,8 @@ function NativePaymentMetric({label,value,partial,onPress,disabled,tone}:{label:
  return <Pressable accessibilityRole="button" accessibilityLabel={'View underlying records: '+label} disabled={disabled} onPress={onPress} style={s.profileMetric}><Text style={s.v5Caption}>{label}</Text><Text style={[s.profileMetricValue,tone==='loss'?{color:palette.negative}:tone==='gain'?{color:palette.positive}:null]}>{partial?'—':currency(value)}</Text><Small>View records ›</Small></Pressable>;
 }
 
-function NativePaymentHistoryPanel(scope:PaymentHistoryScope){
+function NativePaymentHistoryPanel(scope:PaymentHistoryScope){return <><NativePaymentTimeline {...scope}/><NativeReminderHistory {...scope}/></>}
+function NativePaymentTimeline(scope:PaymentHistoryScope){
  const {s}=useThemeStyles(styles);
  const key=JSON.stringify([scope.roomId,scope.gameId,scope.transferId,scope.memberId]),current=useRef(key);current.current=key;
  const sequence=useRef(0),lock=useRef(false);
@@ -353,11 +361,33 @@ function NativePaymentHistoryPanel(scope:PaymentHistoryScope){
  </View>;
 }
 
-export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roomId:string;memberId:string;refreshKey:number;onReviewGame?:(id:string)=>void}){
+function NativeReminderHistory(scope:PaymentHistoryScope){
+ const {s}=useThemeStyles(styles),key=JSON.stringify([scope.roomId,scope.gameId,scope.transferId,scope.memberId]),current=useRef(key);current.current=key;
+ const sequence=useRef(0),lock=useRef(false);
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[data,setData]=useState<{key:string;report:ReminderReport}|null>(null);
+ useEffect(()=>{sequence.current++;lock.current=false;setOpen(false);setBusy(false);setError('');setData(null);return()=>{sequence.current++;lock.current=false}},[key]);
+ async function read(){
+  if(lock.current)return;lock.current=true;const id=++sequence.current;
+  const active=()=>sequence.current===id&&current.current===key;
+  setOpen(true);setBusy(true);setError('');setData(null);
+  try{
+   if((await getMe()).id!==scope.memberId||!active())throw Error('The original account changed.');
+   const report=verifyReminderReport(await getPaymentReminderHistory(scope.gameId,scope.transferId),scope);
+   if((await getMe()).id!==scope.memberId||!active())return;
+   setData({key,report});
+  }catch(e){if(active())setError(errorText(e))}
+  finally{if(active()){lock.current=false;setBusy(false)}}
+ }
+ if(!open)return <Action label="View reminder history" secondary disabled={busy} onPress={()=>void read()}/>;
+ return <View style={s.paymentFilters}><Text style={s.rowTitle}>Payment reminder history</Text>{busy&&<Spinner/>}{error&&<Text accessibilityRole="alert" style={s.notice}>{error}</Text>}{data?.key===key&&reminderSummary(data.report).map((text,i)=><Small key={i}>{text}</Small>)}<Action label="Refresh reminder history" secondary disabled={busy} onPress={()=>void read()}/><Action label="Close reminder history" secondary disabled={busy} onPress={()=>{setOpen(false);setData(null);setError('')}}/></View>;
+}
+
+export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame,initialTarget}:{roomId:string;memberId:string;refreshKey:number;onReviewGame?:(id:string)=>void;initialTarget?:HomePaymentTarget}){
+ const destination=homePaymentDestination(initialTarget);
  const {s,palette}=useThemeStyles(styles);
  type Projection=ReturnType<typeof personalLedger>;
  const [data,setData]=useState<Projection|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
- const [section,setSection]=useState<PaymentSection>('outstanding'),[filters,setFilters]=useState<Filters>(initialFilters('outstanding')),[limit,setLimit]=useState(20);
+ const [section,setSection]=useState<PaymentSection>(destination.section),[filters,setFilters]=useState<Filters>({...initialFilters(destination.section),direction:destination.direction}),[limit,setLimit]=useState(20);
  const [controls,setControls]=useState<Record<string,'enabled'|'not_started'|'unavailable'>>({});
  const alive=useRef(false),lock=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
@@ -422,6 +452,7 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,onReviewGame}:{roo
    <View style={s.v5List}>{visible.slice(0,limit).map(row=><View style={s.transfer} key={rowKey(row)}>
     <View style={s.row}><View style={s.grow}><Text style={s.rowTitle}>{row.direction==='pay'?'To ':'From '}{row.counterparty}</Text><Small>{savedDate(row.game.scheduled_at)}</Small></View><Text style={[s.amount,{color:row.direction==='pay'?palette.negative:palette.positive}]}>{currency(row.transfer.amount)}</Text></View>
     <Small>{row.transfer.from_name} → {row.transfer.to_name}</Small><Text style={s.status}>{paymentStatus(row.transfer.status)}</Text>{row.transfer.status==='not_received'&&<Small>Review actual receipt with the other player before updating.</Small>}
+    {paymentAgeLabel(row.game,row.transfer)&&<Small>{paymentAgeLabel(row.game,row.transfer)}</Small>}
     {row.transfer.status==='paid'&&typeof row.transfer.paid_at==='number'&&row.transfer.paid_at>0&&<Small>Recorded {savedDate(row.transfer.paid_at)}</Small>}
     {row.transfer.status==='legacy'&&<Small>Historical evidence requires host review.</Small>}
     {isOpen(row.transfer.status)&&controls[row.game.id]!=='enabled'&&<Small>{controls[row.game.id]==='not_started'?'The host has not started confirmations.':controls[row.game.id]==='unavailable'?'Confirmation controls unavailable. Refresh or review the game.':'Checking payment confirmation controls…'}</Small>}
@@ -599,7 +630,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
    </View>}
    <View style={s.v5List}>{page.map(row=>{const {transfer:t,game:g}=row,own=t.from===memberId||t.to===memberId,key=rowKey(row),editable=eligibleCorrection(row);
     return <View key={key} style={s.managerTransfer}>
-     <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={'Review '+t.from_name+' to '+t.to_name+', '+currency(t.amount)+', '+paymentStatus(t.status)} onPress={()=>onReviewGame(g.id)} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{t.from_name} → {t.to_name}</Text><Small>{savedDate(g.scheduled_at)} · {paymentStatus(t.status)}</Small>{t.status==='paid'&&typeof t.paid_at==='number'&&t.paid_at>0&&<Small>Recorded {savedDate(t.paid_at)}</Small>}</View><Text style={s.amount}>{currency(t.amount)}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>
+     <Pressable accessibilityRole="button" disabled={busy} accessibilityLabel={'Review '+t.from_name+' to '+t.to_name+', '+currency(t.amount)+', '+paymentStatus(t.status)} onPress={()=>onReviewGame(g.id)} style={s.v5Row}><View style={s.grow}><Text style={s.rowTitle}>{t.from_name} → {t.to_name}</Text><Small>{savedDate(g.scheduled_at)} · {paymentStatus(t.status)}</Small>{paymentAgeLabel(g,t)&&<Small>{paymentAgeLabel(g,t)}</Small>}{t.status==='paid'&&typeof t.paid_at==='number'&&t.paid_at>0&&<Small>Recorded {savedDate(t.paid_at)}</Small>}</View><Text style={s.amount}>{currency(t.amount)}</Text><V5NativeIcon name="chevron" size={16}/></Pressable>
      <NativePaymentHistoryPanel key={reviewScope+':'+key+':'+t.status} roomId={roomId} memberId={memberId} gameId={g.id} transferId={t.id}/>
      {section==='reconciliation'&&editable&&<View style={s.paymentFilters}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:selection.includes(key),disabled:busy}} disabled={busy} onPress={()=>setSelection(prev=>prev.includes(key)?prev.filter(id=>id!==key):[...prev,key])} style={[s.v5Segment,selection.includes(key)&&s.v5SegmentSelected]}><Text style={s.v5TabText}>{selection.includes(key)?'Selected':'Select record'}</Text></Pressable>
@@ -619,7 +650,7 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame}:{roomId
  </View>;
 }
 
-export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=false,onAllStandings}:{viewer:string;room:Room;refreshKey:number;section?:'players'|'standings'|'all';preview?:boolean;onAllStandings?:()=>void}){
+export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=false,onAllStandings,onInvitations}:{viewer:string;room:Room;refreshKey:number;section?:'players'|'standings'|'all';preview?:boolean;onAllStandings?:()=>void;onInvitations?:()=>void}){
  const {s,palette}=useThemeStyles(styles);
 
  const [focus,setFocus]=useState(''),[leaderFocus,setLeaderFocus]=useState('');
@@ -627,6 +658,8 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  const [directoryProfiles,setDirectoryProfiles]=useState<Profile[]>([]);
  const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]|null>(null),[coverage,setCoverage]=useState<SavedGame[]|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const showPlayers=section!=='standings',showStandings=section!=='players';
+ const [inviteCount,setInviteCount]=useState<number|null>(null),[inviteLoading,setInviteLoading]=useState(true);
+ useEffect(()=>{if(!showPlayers)return;let active=true,seq=0;const refresh=async()=>{const run=++seq;setInviteLoading(true);setInviteCount(null);try{const access=async()=>verifiedPlayerAccess(viewer,room.id,viewer,await getMe(),await getRooms());const role=await access();if(role!==room.role||!(await inviteApi.capabilities()).enabled)throw Error('Invitation access unavailable');const raw=role==='host'?await inviteApi.centre(room.id):await inviteApi.inbox();if(await access()!==role)throw Error('Club access changed');if(active&&run===seq)setInviteCount(role==='host'?activeIssuedInvitations(raw,room.id):activeReceivedInvitations(raw,room.id,viewer))}catch{if(active&&run===seq)setInviteCount(null)}finally{if(active&&run===seq)setInviteLoading(false)}};void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>{active=false;seq++;clearInterval(timer)}},[room.id,room.role,viewer,refreshKey,reload,showPlayers]);
  useEffect(()=>{
   let active=true;setMembers(null);setLeaders(null);setCoverage(null);setDirectoryProfiles([]);setError('');
   Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null),showPlayers?getMe():Promise.resolve(null),showPlayers?readNativeProfiles(room.id).catch(()=>null):Promise.resolve(null),showStandings?getGames(room.id).catch(()=>null):Promise.resolve(null)]).then(([r,ls,me,pr,games])=>{
@@ -644,11 +677,11 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  const visibleLeaders=preview?orderedLeaders.slice(0,5):orderedLeaders.filter(l=>l.display_name.toLocaleLowerCase().includes(rankQuery.trim().toLocaleLowerCase()));
  const selectedMember=showPlayers?members?.find(m=>m.id===focus):undefined,selectedLeader=showStandings?leaders?.find(l=>l.user_id===leaderFocus):undefined;
  if(selectedMember)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Players</Text></Pressable><MemberCard key={room.id+':'+selectedMember.id} member={selectedMember} room={room} viewer={viewer} refreshKey={refreshKey} onRosterChanged={()=>{setFocus('');setReload(x=>x+1)}}/></View>;
- if(selectedLeader)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setLeaderFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Results</Text></Pressable><ResultsWorkspace key={room.id+':'+selectedLeader.user_id} roomId={room.id} memberId={selectedLeader.user_id} refreshKey={refreshKey} player={selectedLeader.display_name} identity={{viewerId:viewer,club:room.name}}/></View>;
+ if(selectedLeader)return <View style={s.v5Section}><Pressable accessibilityRole="button" onPress={()=>setLeaderFocus('')} style={s.v5Link}><Text style={s.v5TabTextSelected}>‹ Back to Results</Text></Pressable><ResultsWorkspace key={room.id+':'+selectedLeader.user_id} roomId={room.id} memberId={selectedLeader.user_id} refreshKey={refreshKey} player={selectedLeader.display_name} identity={{viewerId:viewer,club:room.name,canReviewSettlements:room.role==='host'||room.role==='cohost'}}/></View>;
  return <>
   {showPlayers&&<View style={s.v5Section} testID="v5-native-directory">
    <V5Heading title="Club directory" caption={members?members.length+' approved members · Select a player for details':'Checking approved members'}/>
-   <TextInput accessibilityLabel="Search players" value={query} onChangeText={setQuery} placeholder="Search players" placeholderTextColor={palette.muted} style={s.v5Search}/>
+   <View style={s.stats}><Stat label={room.role==='host'?'Active usable invitations':'My active received invitations'} value={inviteLoading?'Checking…':inviteCount===null?'Unavailable':String(inviteCount)}/></View>{onInvitations&&<Action label={room.role==='host'?'Open invitation centre':'Open my invitations'} secondary onPress={onInvitations}/>}<TextInput accessibilityLabel="Search players" value={query} onChangeText={setQuery} placeholder="Search players" placeholderTextColor={palette.muted} style={s.v5Search}/>
    <View style={s.wrap}>{(['all','admins','players'] as const).map(role=><Pressable key={role} accessibilityRole="button" accessibilityState={{selected:role===roleFilter}} onPress={()=>setRoleFilter(role)} style={[s.v5Segment,role===roleFilter&&s.v5SegmentSelected]}><Text style={[s.v5TabText,role===roleFilter&&s.v5TabTextSelected]}>{role==='all'?'All':role==='admins'?'Admins':'Players'}</Text></Pressable>)}</View>
    {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:<View style={s.v5List}>{visibleMembers.map(m=><View key={m.id}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.v5Row}>
