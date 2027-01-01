@@ -73,6 +73,12 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
    }
    calls.push(method);
    if(method!=='GET'){unexpectedWrites.push(method+' '+u.pathname);res.writeHead(403,headers).end();return;}
+   // The invitation capability endpoint is public in the actual Worker.
+   // Permit only this exact anonymous GET; every private read remains authenticated.
+   if(u.pathname==='/invitations/v1/capabilities'&&!u.search&&req.headers.authorization===undefined){
+    const body=JSON.stringify({enabled:true,version:1,manual_sharing:true,account_rsvp:true});
+    res.writeHead(200,{...headers,'content-type':'application/json; charset=utf-8','content-length':Buffer.byteLength(body)}).end(body);return;
+   }
    if(req.headers.authorization!=='Bearer fixture-only'){blocked('unexpected-fixture-auth');res.writeHead(401,headers).end();return;}
    const body=JSON.stringify(data[u.pathname]??{error:'Fixture unavailable'});
    res.writeHead(u.pathname in data?200:404,{...headers,'content-type':'application/json; charset=utf-8','content-length':Buffer.byteLength(body)}).end(body);

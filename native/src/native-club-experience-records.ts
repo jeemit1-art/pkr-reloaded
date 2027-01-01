@@ -2,6 +2,7 @@
 import type {Room as Event,RoomDetail,Player} from './api';
 import type {SavedGame as Game,Ledger as RoomLedgerData,Leader,SavedDetail} from './records.ts';
 import {personalLedger as verifyLedger,personalGamesForPeriod,personalResult} from './records.ts';
+import {combinedClubBalances,type DirectionalClubBalance} from './cross-club-balances.ts';
 export type ExpenseShare={user_id:string;share_cents:number;status:'proposed'|'accepted'|'declined';responded_at:number|null};
 export type ClubSharedExpense={id:string;event_id:string;game_id:string|null;category:Category;title:string;notes:string|null;amount_cents:number;paid_by_user_id:string;created_by:string;status:'proposed'|'cancelled';created_at:number;shares:ExpenseShare[]};
 export type ClubExpenseList={expenses:ClubSharedExpense[];members:{user_id:string;display_name:string}[];note:string};
@@ -69,7 +70,7 @@ export function checkedGames(rows:Game[],room:string){
  if(!Array.isArray(rows)||rows.length>5000||new Set(rows.map(g=>g?.id)).size!==rows.length||rows.some(g=>!g||!id(g.id)||g.event_id!==room||!int(g.scheduled_at,1)||!['scheduled','lobby','active','settled','cancelled'].includes(g.status)||g.location!=null&&!text(g.location,0,160)))throw Error('Saved game records could not be verified.');
  return rows;
 }
-export type PersonalClubBalance={payable:number;receivable:number;awaiting:number};
+export type PersonalClubBalance=DirectionalClubBalance;
 export function personalLedger(room:string,account:string,history:Game[],all:Game[],saved:RoomLedgerData,leaders:Leader[]):PersonalClubBalance|null{
  const expected=checkedGames(all,room).filter(g=>g.status==='settled'),old=checkedGames(history,room);
  if(old.some(g=>g.status!=='settled')||expected.length!==old.length||expected.some(g=>!old.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at)))throw Error('Saved game lists do not reconcile.');
@@ -80,18 +81,9 @@ export function personalLedger(room:string,account:string,history:Game[],all:Gam
  if(!Array.isArray(leaders)||leaders.some(l=>!l||!id(l.user_id)))throw Error('Linked player records could not be verified.');
  const own=leaders.filter(l=>l.user_id===account);
  if(own.length>1||own.some(l=>l.identity_review_required||l.source_game_players?.some(ref=>ref.user_id!==account))||(!own.length&&projection.items.length))return null;
- return {payable:projection.payable,receivable:projection.receivable,awaiting:projection.awaiting};
+ return {payable:projection.payable,receivable:projection.receivable,awaiting:projection.awaiting,confirmationPay:projection.confirmationPay,confirmationReceive:projection.confirmationReceive,disputed:projection.disputed,disputedCount:projection.disputedCount};
 }
-export function consolidatedPersonalClubBalance(rows:readonly (PersonalClubBalance|null)[]):PersonalClubBalance|null{
- if(!rows.length||rows.some(r=>!r))return null;
- let payable=0,receivable=0,awaiting=0;
- for(const row of rows){
-  if(!row||![row.payable,row.receivable,row.awaiting].every(v=>int(v)))return null;
-  payable+=row.payable;receivable+=row.receivable;awaiting+=row.awaiting;
-  if(![payable,receivable,awaiting].every(v=>int(v)))return null;
- }
- return {payable,receivable,awaiting};
-}
+export function consolidatedPersonalClubBalance(rows:readonly (PersonalClubBalance|null)[]):PersonalClubBalance|null{return combinedClubBalances(rows)}
 export function expenseAmount(raw:string){
  if(!/^\d{1,5}(\.\d{1,2})?$/.test(raw.trim()))throw Error('Enter a valid AUD amount.');
  const [a,b='']=raw.trim().split('.'),c=Number(a)*100+Number(b.padEnd(2,'0'));

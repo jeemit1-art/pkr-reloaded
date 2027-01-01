@@ -1,0 +1,105 @@
+name: PKR Batches 1–2 protected production migration and release
+on:
+  push:
+    branches: [development/pkr-batches12-production-publisher-20270101, release/pkr-store-beta-preflight-20261211, main, 'release-request/pkr-batches12-production-*']
+    paths: ['.github/pkr-batches12-production-request.json', 'frontend/scripts/publish-batches12-production.py', '.github/workflows/pkr-batches12-production.yml']
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211, main]
+    paths: ['.github/pkr-batches12-production-request.json', 'frontend/scripts/publish-batches12-production.py', '.github/workflows/pkr-batches12-production.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      request: ${{ steps.scope.outputs.request }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$(git diff --name-only HEAD^ HEAD)" == .github/pkr-batches12-production-request.json ]]; then
+            echo "request=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "request=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify production isolation, explicit acceptance and exact migration scope without credentials
+        run: |
+          python3 frontend/scripts/publish-batches12-production.py self-test
+          python3 -m py_compile frontend/scripts/publish-batches12-production.py
+          python3 worker/scripts/preflight-batches-1-2-release.py --self-test
+  prepare:
+    needs: regression
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'push' && needs.regression.outputs.request == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.review.outputs.main }}
+      run: ${{ steps.review.outputs.run }}
+      artifact: ${{ steps.review.outputs.artifact }}
+      digest: ${{ steps.review.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify successful hosted staging release and restore exact main artifact
+        id: review
+        env:
+          CI: 'true'
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-batches12-production.py prepare --workspace "$RUNNER_TEMP/pkr-batches12-prod-review"
+  publish:
+    needs: prepare
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: pkr-production
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-cloudflare-production
+      cancel-in-progress: false
+    env:
+      CI: 'true'
+      EXPECTED_COMMIT: ${{ needs.prepare.outputs.sha }}
+      BUILD_RUN_ID: ${{ needs.prepare.outputs.run }}
+      BUILD_ARTIFACT_ID: ${{ needs.prepare.outputs.artifact }}
+      BUILD_ARCHIVE_SHA256: ${{ needs.prepare.outputs.digest }}
+      PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install existing reviewed toolchain without provider credentials
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-production --install
+      - name: Privately restore, rehearse, apply only three additive migrations and verify exact production pair
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 frontend/scripts/publish-batches12-production.py publish --workspace "$RUNNER_TEMP/pkr-batches12-prod-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.code-only-tools/node_modules/.bin/cf"
+      - name: Retain non-secret release checkpoints only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batches12-production-evidence
+          path: ${{ runner.temp }}/pkr-batches12-prod-publish/batches12-production-evidence.json
+          retention-days: 14
+          if-no-files-found: ignore

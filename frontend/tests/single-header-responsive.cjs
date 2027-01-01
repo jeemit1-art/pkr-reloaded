@@ -34,7 +34,13 @@ const fixtures=(u,method,withRecords=false)=>{
  // Real public capability contract, followed by the two authenticated empty lists.
  if(p==='/invitations/v1/capabilities')return {enabled:true};
  if(p==='/invitations/v1/my-games')return {viewer_id:user.id,games:[]};
- if(p==='/invitations/v1/my-invitations')return {items:[]};
+ if(p==='/invitations/v1/my-invitations')return {viewer_id:user.id,complete:true,items:[]};
+ if(p==='/invitations/v1/clubs/'+room.id+'/home-attendance')return {event_id:room.id,viewer_id:user.id,role:room.role,checked_at:now,complete:true,games:[{
+  id:game.id,event_id:room.id,scheduled_at:game.scheduled_at,status:'scheduled',seats:game.seats,available:game.seats-1,
+  choices:[{value:'19:00',label:'19:00',status:'yes'},{value:'not-coming',label:'Not coming',status:'no'}],
+  answer:null,registered:true,assigned_seat:1,waitlist:null,deadline_at:null,deadline_closed:false,
+  attendance:{confirmed:0,unanswered:room.member_count,declined:0,tentative:0,waitlisted:0,total:room.member_count,reserved_seats:1,unlinked:0}
+ }]};
  if(p==='/notifications')return {available:false,items:[],unread:0};
  if(p==='/notifications/preferences')return {available:false,preferences:[]};
  if(p==='/notifications/quiet-hours')return {available:false,quiet:null};
@@ -350,8 +356,16 @@ async function check(engine,size){
   await page.getByTestId('private-club-player-home').locator('[data-pkr-workspace-feature]').waitFor({state:'visible'});
   const actions=page.getByTestId('private-club-player-home').getByRole('region',{name:'Needs your attention',exact:true});
   await actions.waitFor({state:'visible'});
-  assert(await actions.getByRole('button',{name:/My payments/}).isVisible(),'Actual player payment shortcut');
-  assert(await actions.getByRole('button',{name:/Upcoming game RSVP/}).isVisible(),'Actual player RSVP shortcut');
+  // The region renders before the scheduled-game request resolves. Require
+  // the actual saved-game RSVP shortcut, not the temporary "Upcoming games".
+  const paymentsShortcut=actions.getByRole('button',{name:/My payments/});
+  const rsvpShortcut=actions.getByRole('button',{name:/Upcoming game RSVP/});
+  await paymentsShortcut.waitFor({state:'visible'});
+  await rsvpShortcut.waitFor({state:'visible'});
+  assert.equal(await paymentsShortcut.count(),1,'Exactly one actual player payment shortcut');
+  assert.equal(await rsvpShortcut.count(),1,'Exactly one actual player RSVP shortcut');
+  assert(await paymentsShortcut.isVisible(),'Actual player payment shortcut');
+  assert(await rsvpShortcut.isVisible(),'Actual player RSVP shortcut');
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await page.locator('meta[name=apple-mobile-web-app-status-bar-style]').getAttribute('content'),'black','Installed app must request a dark opaque native status bar');
   if(size.installed){

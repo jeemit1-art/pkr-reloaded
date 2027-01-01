@@ -8,6 +8,7 @@ import type {PaymentHistoryPage} from './payment-history-contract';
 import type {PaymentReview} from './payment-review';
 import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
 import {reviewApproval as executeApprovalReview} from './approval-decision';
+import {notifyClubMutation} from './club-refresh';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -28,15 +29,13 @@ export function saveToken(token: string) {
 export function hasAuthSession():boolean {
   try{return Boolean(getToken());}catch{return false;}
 }
-export function subscribeAuthSession(onChange:()=>void):()=>void {
+export function subscribeAuthSession(onChange:()=>void,includeResume=true):()=>void {
   if(typeof window==='undefined')return ()=>{};
   const storage=(event:StorageEvent)=>{if(event.key==='pkr_token'||event.key===null)onChange();};
   const resume=()=>{if(document.visibilityState==='visible')onChange();};
   window.addEventListener(SESSION_CHANGED,onChange);
   window.addEventListener('storage',storage);
-  window.addEventListener('pageshow',onChange);
-  window.addEventListener('focus',resume);
-  document.addEventListener('visibilitychange',resume);
+  if(includeResume){window.addEventListener('pageshow',onChange);window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);}
   return()=>{
     window.removeEventListener(SESSION_CHANGED,onChange);
     window.removeEventListener('storage',storage);
@@ -189,6 +188,7 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
       detail:{kind,gameId,at:Date.now()}
     }));
   }
+  notifyClubMutation(path,opts?.method||'GET');
   return result;
 }
 
@@ -199,7 +199,7 @@ async function pub<T>(path: string, opts?: RequestInit): Promise<T> {
     headers:{'Content-Type':'application/json',...opts?.headers},
   });
   if (!res.ok) { const e = await res.json().catch(()=>({error:'Request failed'})); throw new Error(e.error||`HTTP ${res.status}`); }
-  return res.json();
+  const data=await res.json();notifyClubMutation(path,opts?.method||'GET');return data;
 }
 
 export interface PrivateGroupContact {id:string;display_name:string;phone:string;user_id?:string|null;status:'joined'|'invited'|'awaiting_host_approval'|'approved_awaiting_member'|'removed'|'expired';returning?:boolean;created_at?:number}
@@ -363,6 +363,7 @@ export const api = {
         method:'PUT',body:JSON.stringify({cashout,expected_cashout:expectedCashout})}),
     markPaid: (token:string,tid:string) => pub<{ok:boolean}>(`/games/results/${token}/transfers/${tid}/paid`,{method:'POST'}),
     paymentHistory: (gameId:string,tid:string,cursor?:string) => req<PaymentHistoryPage>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/history${cursor?'?cursor='+encodeURIComponent(cursor):''}`,{cache:'no-store'}),
+    paymentReminderHistory: (gameId:string,tid:string)=>req<unknown>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/reminder-history`,{cache:'no-store'}),
     setTransferStatus: (gameId:string,tid:string,status:'owed'|'paid'|'not_received',reason?:string,review?:PaymentReview) => req<{ok:boolean;status?:string}>(`/games/${encodeURIComponent(gameId)}/transfers/${encodeURIComponent(tid)}/status`,{method:'PUT',body:JSON.stringify({status,reason,review})}),
     settlementControl: (id:string) => req<{game_id:string;enabled:boolean;reminders_enabled:boolean;last_broadcast_at:number|null;outstanding_count:number;can_manage:boolean}>(`/games/${id}/settlement-control`),
     broadcastSettlement: (id:string,reminders_enabled:boolean) => req<{ok:boolean;transfers:number;push_accepted:number;recipients_without_accepted_push:number}>(`/games/${id}/settlement-control/broadcast`,{
@@ -556,7 +557,7 @@ export interface LeaderboardEntry {
   identity_review_required?:boolean;
 }
 export interface Transfer { from:string; from_name:string; to:string; to_name:string; amount:number;
-  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; payment_revision?:string|null; }
+  id?:string; status?:'owed'|'paid'|'not_received'|'payer_claimed'|'legacy'; paid_at?:number|null; created_at?:number|null; last_reminded_at?:number|null; reminder_count?:number; payment_revision?:string|null; }
 export interface SettlementResult { settlement_id:string; game_id:string; results:any[]; transfers:Transfer[]; settled_at:number; results_token:string; cached?:boolean; }
 export interface RoomLedgerData { games:Game[]; transfers:Array<Transfer & {game_id:string;from_user?:string;to_user?:string}>; }
 export type RoomDashboardLayout='command'|'live';

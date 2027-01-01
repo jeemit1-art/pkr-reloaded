@@ -57,9 +57,21 @@ function createFixture(){
   // The notification inbox is gated off on this fictional demonstration backend.
   // All requests are intercepted: never fetch live notification records.
   if(p==='/invitations/v1/capabilities')return {enabled:state.invitationsEnabled};
+  // Home reads these two exact scoped endpoints even while invitation controls are disabled.
+  if(p==='/invitations/v1/my-invitations'||p==='/invitations/v1/clubs/'+room.id+'/home-attendance'){
+   if(!state.invitationsEnabled)return {error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};
+   if(p.endsWith('/my-invitations'))return {viewer_id:user.id,complete:true,items:[]};
+   const games=[upcoming,nextGame].map(game=>{
+    const roster=rsvpsFor(game),answer=roster.find(r=>r.user_id===user.id),player=playersFor(game).find(p=>p.user_id===user.id);
+    return {id:game.id,event_id:room.id,scheduled_at:game.scheduled_at,status:game.status,seats:game.seats,available:game.seats-6,
+     choices:[{value:'19:00',label:'19:00',status:'yes'},{value:'19:30',label:'19:30',status:'yes'},{value:'maybe',label:'Maybe',status:'maybe'},{value:'not-coming',label:'Not coming',status:'no'}],
+     answer:answer?{id:answer.id,status:answer.status,choice:answer.arrival_option,seat_number:answer.seat_number}:null,registered:!!player,assigned_seat:player?.seat_number??null,waitlist:null,deadline_at:null,deadline_closed:false,
+     attendance:{confirmed:6,tentative:2,declined:1,unanswered:members.length-9,waitlisted:0,total:members.length,reserved_seats:6,unlinked:0}};
+   });
+   return {event_id:room.id,viewer_id:user.id,role:state.role,checked_at:now,complete:true,games};
+  }
   if(state.invitationsEnabled){
    if(p==='/invitations/v1/my-games')return {viewer_id:user.id,games:[]};
-   if(p==='/invitations/v1/my-invitations')return {items:[]};
    if(p==='/invitations/v1/clubs/'+room.id){
     if(state.role!=='host')throw Error('Forbidden invitation manager fixture');
     return {items:[],members:members.map(m=>({id:m.id,name:m.name,role:m.id===user.id?state.role:m.role})),games:[upcoming,nextGame],claims:[],activity:[],attendance:[],unlinked:[],guest_accounts:[],phone_claims:[]};

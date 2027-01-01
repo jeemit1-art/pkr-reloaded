@@ -26,9 +26,9 @@ for profile in ("staging","production"):
         db.executescript((ROOT/'migrations/20261229_tournament_advanced.sql').read_text())
         # Additive Batch 1 migrations on disposable copies only. No live flags
         # are enabled and no historical event metadata is fabricated.
-        for name in ('20261230_notification_delivery.sql','20261231_payment_history.sql'):
+        for name in ('20261230_notification_delivery.sql','20261231_payment_history.sql','20261231_payment_reminder_history.sql'):
             db.executescript((ROOT/'migrations'/name).read_text())
-        for table in ('pkr_notification_delivery_daily','pkr_reminder_dispatch','pkr_payment_event_details'):
+        for table in ('pkr_notification_delivery_daily','pkr_reminder_dispatch','pkr_payment_event_details','pkr_payment_reminder_observations'):
             assert db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]==0, 'Migration must not fabricate history: '+table
         require_records_preserved(db,original,before)
         verify_integrity(db)

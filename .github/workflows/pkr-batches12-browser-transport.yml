@@ -1,0 +1,102 @@
+name: PKR exact legacy browser transport verification (no deployment)
+on:
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211, main]
+    paths: ['frontend/tests/app-experience.cjs', 'frontend/tests/fixture-https-transport.cjs', 'frontend/tests/single-header-responsive.cjs', '.github/workflows/pkr-batches12-browser-transport.yml']
+permissions:
+  contents: read
+jobs:
+  fixture-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify local test transport and release controls
+        run: |
+          node --check frontend/tests/app-experience.cjs
+          node --check frontend/tests/single-header-responsive.cjs
+          node frontend/tests/fixture-https-transport.cjs
+          python3 frontend/scripts/publish-batches12-production.py self-test
+  legacy-runtime:
+    needs: fixture-boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      PKR_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run the exact previously failing compiled Cloudflare profile with all browser assertions
+        run: bash frontend/scripts/build-cloudflare-candidate.sh legacy
+      - name: Retain isolated runtime evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batches12-legacy-browser-review
+          path: ${{ runner.temp }}/pkr-cloudflare-review/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Main promotion already requires the full responsive-browser workflow.
+  # Verify the complete header suite before changing protected staging.
+  responsive-header:
+    needs: fixture-boundary
+    if: github.base_ref == 'release/pkr-store-beta-preflight-20261211'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build exact preview and prepare the existing isolated browser runner
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node tests/ci-playwright-contract.cjs
+          bash scripts/ci-playwright.sh prepare
+      - name: Exercise all responsive header viewports with actual fixture-backed RSVP
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/pkr-rsvp-header.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/pkr-rsvp-header.log"; exit 1; fi
+          bash scripts/ci-playwright.sh run tests/single-header-responsive.cjs
+      - name: Retain synthetic viewport evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batches12-rsvp-header-evidence
+          path: artifacts/single-header-responsive/
+          retention-days: 7
+          if-no-files-found: ignore

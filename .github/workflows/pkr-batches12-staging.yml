@@ -1,0 +1,220 @@
+name: PKR Batches 1–2 protected staging migration and release
+on:
+  push:
+    branches: [development/pkr-batches12-migration-publisher-20270101, release/pkr-store-beta-preflight-20261211, 'release-request/pkr-batches12-staging-*']
+    paths: ['.github/pkr-batches12-staging-request.json', 'frontend/scripts/publish-batches12-staging.py', '.github/workflows/pkr-batches12-staging.yml']
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211]
+    paths: ['.github/pkr-batches12-staging-request.json', 'frontend/scripts/publish-batches12-staging.py', '.github/workflows/pkr-batches12-staging.yml']
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact protected staging source commit
+        required: true
+      release_request:
+        description: Exact reviewed staging migration approval, hashes and deployment baselines (JSON)
+        required: true
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      request: ${{ steps.scope.outputs.request }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || [[ "$GITHUB_EVENT_NAME" == push && "$(git diff --name-only HEAD^ HEAD)" == .github/pkr-batches12-staging-request.json ]]; then
+            echo "request=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "request=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify native tests without installed dependencies and exact fictional route contracts
+        run: |
+          cd native
+          test ! -d node_modules
+          npm test
+          cd ..
+          node --check frontend/tests/game-night-polish.cjs
+          node --check frontend/scripts/capture-launch-gallery.cjs
+          node --check frontend/tests/unified-player-access.cjs
+          node --check frontend/tests/single-header-responsive.cjs
+          node --check frontend/tests/app-experience.cjs
+          node --check frontend/tests/fixture-request-drain.cjs
+          node --check frontend/tests/v5-home-navigation.cjs
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const {createFixture,room,user}=require('./frontend/scripts/launch-fixture.cjs');
+          const f=createFixture();
+          const attendance='/invitations/v1/clubs/'+room.id+'/home-attendance';
+          const inbox='/invitations/v1/my-invitations';
+          for(const route of [attendance,inbox])assert.equal(f.resolve(route).code,'INVITATIONS_NOT_READY');
+          f.state.invitationsEnabled=true;
+          for(const role of ['host','cohost','member']){
+            f.state.role=role;
+            const a=f.resolve(attendance);assert.equal(a.viewer_id,user.id);assert.equal(a.event_id,room.id);
+            assert.equal(a.role,role);assert.equal(a.complete,true);
+            assert.equal(a.games.length,2);
+            for(const g of a.games){
+              const b=g.attendance;assert.equal(b.total,b.confirmed+b.unanswered+b.declined+b.tentative+b.waitlisted);
+              assert.equal(g.event_id,room.id);assert.equal(g.available,g.seats-b.reserved_seats);
+            }
+            assert.deepEqual(f.resolve(inbox),{viewer_id:user.id,complete:true,items:[]});
+          }
+          assert.throws(()=>f.resolve('/invitations/v1/clubs/wrong/home-attendance'));
+          assert.throws(()=>f.resolve(attendance,'POST','{}'));
+          console.log('PASS exact scoped fictional invitation and attendance contracts');
+          NODE
+      - name: Verify isolated request and migration safety without credentials
+        run: |
+          python3 frontend/scripts/publish-batches12-staging.py self-test
+          python3 -m py_compile frontend/scripts/publish-batches12-staging.py
+          python3 worker/scripts/preflight-batches-1-2-release.py --self-test
+  focused-browser-review:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/pkr-batches12-browser-final-20270101'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERCEL_ENV: preview
+      NEXT_PUBLIC_PKR_ENV: staging
+      NEXT_PUBLIC_API_URL: https://pkr-reloaded-worker-staging.jeemit1.workers.dev
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify focus restoration and build the exact repaired application
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          node tests/page-scroll.cjs
+          npm run build
+      - name: Install isolated browser runner
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q 'packages.microsoft.com' "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
+          npx --no-install playwright install --with-deps chromium webkit
+      - name: Exercise both previously failed access and installed viewport suites
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-focused-browser.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/install >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/install >/dev/null
+          failed=0
+          for suite in unified-player-access single-header-responsive app-experience; do
+            echo "::group::$suite"
+            if node "tests/$suite.cjs"; then
+              echo "PASS $suite"
+            else
+              echo "::error::Focused browser suite failed: $suite"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Retain fictional browser review evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batches12-focused-browser-review
+          path: |
+            artifacts/unified-player-access/
+            artifacts/single-header-responsive/
+            artifacts/app-experience/
+            /tmp/pkr-focused-browser.log
+          if-no-files-found: ignore
+          retention-days: 7
+  prepare:
+    needs: regression
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && needs.regression.outputs.request == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.review.outputs.sha }}
+      run: ${{ steps.review.outputs.run }}
+      artifact: ${{ steps.review.outputs.artifact }}
+      digest: ${{ steps.review.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify original acceptance and exact independently restored branded artifact
+        id: review
+        env:
+          CI: 'true'
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-batches12-staging.py prepare --workspace "$RUNNER_TEMP/pkr-batches12-review"
+  publish:
+    needs: prepare
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: pkr-offline-staging
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-offline-staging-deploy
+      cancel-in-progress: false
+    env:
+      CI: 'true'
+      EXPECTED_COMMIT: ${{ needs.prepare.outputs.sha }}
+      BUILD_RUN_ID: ${{ needs.prepare.outputs.run }}
+      BUILD_ARTIFACT_ID: ${{ needs.prepare.outputs.artifact }}
+      BUILD_ARCHIVE_SHA256: ${{ needs.prepare.outputs.digest }}
+      PKR_STAGE_FRONTEND_RELEASE_ENABLED: ${{ vars.PKR_STAGE_FRONTEND_RELEASE_ENABLED }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install existing reviewed toolchain without provider credentials
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-staging --install
+      - name: Privately rehearse, apply only three additive staging migrations and publish exact pair
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 frontend/scripts/publish-batches12-staging.py publish --workspace "$RUNNER_TEMP/pkr-batches12-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.code-only-tools/node_modules/.bin/cf"
+      - name: Retain non-secret migration and publication checkpoints
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batches12-staging-evidence
+          path: ${{ runner.temp }}/pkr-batches12-publish/batches12-staging-evidence.json
+          retention-days: 14
+          if-no-files-found: ignore

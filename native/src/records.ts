@@ -3,7 +3,7 @@
 import {knownPaymentState,paymentDirection,paymentProjection,paymentStateLabel} from './payment-state.ts';
 export type SavedGame={
  id:string;event_id:string;scheduled_at:number;location:string|null;seats:number;
- status:string;results_token:string|null;historical_import?:boolean;player_count?:number;
+ status:string;results_token:string|null;created_at?:number;historical_import?:boolean;player_count?:number;
  payment_history?:'unverified';format?:string;reporting_unused_player_ids?:string[];
 };
 export type SavedPlayer={
@@ -14,7 +14,7 @@ export type SavedPlayer={
 export type PaymentState='owed'|'payer_claimed'|'paid'|'not_received'|'legacy';
 export type SavedTransfer={
  id:string;game_id:string;from:string;to:string;from_name:string;to_name:string;
- amount:number;status:PaymentState;paid_at?:number|null;payment_revision?:string|null;
+ amount:number;status:PaymentState;paid_at?:number|null;created_at?:number|null;payment_revision?:string|null;
 };
 export type Ledger={games:SavedGame[];transfers:SavedTransfer[]};
 export type Leader={

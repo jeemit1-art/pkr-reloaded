@@ -36,9 +36,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Test native records with fictional data (no API or credentials)
-        working-directory: native
-        run: npm test
       - name: Prove protected native presentation boundary for clean-room branch
         if: github.ref == 'refs/heads/development/pkr-clean-room-rebuild-20261228' || github.ref == 'refs/heads/development/pkr-dev-native-club-tools-20261229' || github.ref == 'refs/heads/development/pkr-dev-native-club-balance-integration-20261229' || github.ref == 'refs/heads/development/pkr-dev-club-coordination-20261229' || github.ref == 'refs/heads/development/pkr-dev-tournament-create-20261229' || github.ref == 'refs/heads/development/pkr-dev-tournament-review-20261229' || github.ref == 'refs/heads/development/pkr-dev-tournament-advanced-20261229'
         run: node native/scripts/check-clean-native-boundary.mjs
@@ -52,6 +49,9 @@ jobs:
           node scripts/verify-reviewed-lock.mjs
           node scripts/check-reference-artwork.mjs
           node scripts/check-reference-fonts.mjs
+      - name: Test native records with fictional data (no API or credentials)
+        working-directory: native
+        run: npm test
       - name: Verify installed Expo SDK dependencies
         working-directory: native
         run: npx --no-install expo install --check

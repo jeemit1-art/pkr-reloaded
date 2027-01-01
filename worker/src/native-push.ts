@@ -1,7 +1,7 @@
 import type {Env} from './types';
 import {deliveryPermission,categoryFor,privateBody,privateTitle,notificationDataFor} from './notification-centre';
 import {recordDelivery} from './notification-diagnostics';
-import {countsFor} from './notification-diagnostics-contract';
+import {countsFor,emptyCounts,type DeliveryCounts} from './notification-diagnostics-contract';
 
 /** Native iOS/Android push via Expo's hosted relay. All recipient selections
  * are verified server-side against current room membership. The web push
@@ -122,8 +122,8 @@ async function sendBatch(env:Env,batch:Recipient[],payload:NativePayload):Promis
     return accepted; // provider queue accepted, NOT proof of phone delivery.
   }catch(e){console.error('Native push relay network failure',e);return 0;}
 }
-async function deliver(env:Env,eventId:string,payload:NativePayload,userId?:string,roles?:readonly string[]):Promise<number>{
-  if(!nativePushReady(env))return 0;
+async function deliver(env:Env,eventId:string,payload:NativePayload,userId?:string,roles?:readonly string[],observe?:(counts:DeliveryCounts)=>void):Promise<number>{
+  if(!nativePushReady(env)){observe?.(emptyCounts());return 0;}
   const items=await recipients(env,eventId,userId,roles);
   const kind=typeof payload.data?.type==='string'?payload.data.type:'general';
   const permit=deliveryPermission(env,eventId,kind),permitted:Recipient[]=[];
@@ -134,13 +134,14 @@ async function deliver(env:Env,eventId:string,payload:NativePayload,userId?:stri
   let accepted=0;
   for(let i=0;i<permitted.length;i+=100)
     accepted+=await sendBatch(env,permitted.slice(i,i+100),payload);
-  await recordDelivery(env,eventId,'native',countsFor(permitted.length,accepted,items.length-permitted.length));
+  const counts=countsFor(permitted.length,accepted,items.length-permitted.length);
+  await recordDelivery(env,eventId,'native',counts);observe?.(counts);
   return accepted;
 }
 export const sendNativePushToEvent=(env:Env,eventId:string,payload:NativePayload)=>
   deliver(env,eventId,payload);
-export const sendNativePushToAccount=(env:Env,eventId:string,userId:string,payload:NativePayload)=>
-  deliver(env,eventId,payload,userId);
+export const sendNativePushToAccount=(env:Env,eventId:string,userId:string,payload:NativePayload,observe?:(counts:DeliveryCounts)=>void)=>
+  deliver(env,eventId,payload,userId,undefined,observe);
 export const sendNativePushToManagers=(
   env:Env,eventId:string,roles:readonly string[],payload:NativePayload
 )=>deliver(env,eventId,payload,undefined,roles);

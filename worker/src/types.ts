@@ -23,6 +23,8 @@ export interface Env {
   PKR_NOTIFICATION_CENTRE_V1?: string;
   // Explicitly enable only after additive notification delivery migration and isolated acceptance.
   PKR_NOTIFICATION_DELIVERY_V2?: string;
+  // Enable only after the additive payment-reminder observation migration is accepted.
+  PKR_PAYMENT_REMINDER_HISTORY_V1?: string;
   // Native Expo/Apple/Android push stays off until signed builds and
   // APNs/FCM credentials have passed real-device tests.
   PKR_NATIVE_PUSH_ENABLED?: string;
