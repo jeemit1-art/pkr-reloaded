@@ -63,10 +63,11 @@ function fixture({installed=true,mobile=true,header=true,blockedStorage=false,st
     },
     pushState(state,_unused,url){entries.splice(index+1);entries.push({state,url:new URL(url,win.location.href).href});index++;win.location=new URL(entries[index].url);},
   };
-  const headerElement={getBoundingClientRect:()=>({width:media.matches?430:0,height:headerVisible?64:0})};
+  const headerElement={getBoundingClientRect:()=>({width:media.matches?430:0,height:headerVisible?64:0,bottom:64})};
+  const footerElement={getBoundingClientRect:()=>({height:95,top:778})};
   const anchors=new Map();
   global.document=Object.assign(new EventTarget(),{documentElement:root,body,visibilityState:'visible',
-    querySelector:selector=>selector==='.pkr-primary-mobile-utility'&&headerVisible?headerElement:null,
+    querySelector:selector=>selector==='.pkr-primary-mobile-utility'&&headerVisible?headerElement:selector==='.pkr-primary-bottom-nav'?footerElement:null,
     getElementById:id=>anchors.get(id)||null,getElementsByName:()=>[]});
   global.window=win;
   global.MutationObserver=class{constructor(fn){this.fn=fn;observers.push(this);}observe(){}disconnect(){this.disconnected=true;}};
@@ -241,6 +242,25 @@ assert.equal(extended.__NA,true,'Preparing an external query update must not mut
   scrolling.scrollPageTo({top:240,behavior:'instant'});assert.equal(f.body.scrollTop,240);
   f.setHeader(false);assert.equal(scrolling.isContainedPageScroll(),false);assert.equal(f.win.scrollY,240);
   f.setHeader(true);assert.equal(f.body.scrollTop,240);assert.equal(f.win.scrollY,0);f.controller.dispose();
+}
+
+// Returning to an installed viewport must retain a focused record above the
+// footer, even if WebKit paints that record further down on the next frame.
+{
+  const f=fixture();f.settle();f.inputScroll(240);f.setMobile(false);
+  const old=global.HTMLElement;
+  let paints=0;
+  global.HTMLElement=class{matches(){return true}closest(){return null}getBoundingClientRect(){
+    const top=965-f.body.scrollTop+(paints++>0?21:0);
+    return {top,bottom:top+62,height:62};
+  }};
+  document.activeElement=new global.HTMLElement();
+  try{
+    f.setMobile(true);
+    const rect=document.activeElement.getBoundingClientRect();
+    assert(rect.bottom<=754,'Focused record must remain clear of the fixed footer after layout changes');
+    assert(f.body.scrollTop>240);assert.equal(f.win.scrollY,0);
+  }finally{f.controller.dispose();delete document.activeElement;if(old===undefined)delete global.HTMLElement;else global.HTMLElement=old;}
 }
 
 // Browser tabs, desktop, public/auth and live/TV (no primary header) stay native.
