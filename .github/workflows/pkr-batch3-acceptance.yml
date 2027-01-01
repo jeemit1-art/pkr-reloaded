@@ -215,6 +215,11 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 7857f8f2ee10d7296a820685140ee0a35bea60b5
           git show "$GITHUB_SHA:${{ matrix.component }}/tests/browser-batch3-mobile.cjs" > tests/browser-batch3-mobile.cjs
+          # Release proof must identify the actual checked-out baseline, not the trigger commit.
+          export PKR_COMPARISON_CANDIDATE_SHA="$GITHUB_SHA"
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          export PKR_PR_HEAD_SHA="$GITHUB_SHA"
+          test "$GITHUB_SHA" = 7857f8f2ee10d7296a820685140ee0a35bea60b5
           if [[ '${{ matrix.component }}' == frontend-clean ]]; then
             export NEXT_PUBLIC_API_URL=http://127.0.0.1:8787
             export NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN=http://127.0.0.1:3000
