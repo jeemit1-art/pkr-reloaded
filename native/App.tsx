@@ -1,5 +1,7 @@
 import {clubLabel} from './src/dashboard-insights';
 import {OfflineTable,clearOffline} from './src/OfflineTable';
+import {assertNoRetainedRecovery} from './src/batch6-account-safety';
+import {NativeSupportSummary,NativeVersionInformation} from './src/NativeSupportSummary';
 import {OfflineRead} from './src/api';
 import {ThemeProvider,Wordmark,Hero,AppearanceControl} from './src/theme';
 import V5Home,{V5NativeIcon} from './src/V5Home';
@@ -502,23 +504,30 @@ function Workspace(){
   if(!room||!me||!alertEvidence||alertRegistered!==true)return;const key=scope,expected=alertEvidence.testedAt;
   await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token||!(await nativePushStatus(room.id,token)).registered)throw Error('Current device could not be verified.');requireScope(key);await confirmNativeEvidence(nativeEnvironment,me.id,room.id,token,expected);requireScope(key);setAlertCheck(v=>v+1);setMessage('You confirmed receipt on this device.');});
  }
- function confirmSignOut(){if(busy||layoutBusy||signingOut.current)return;Alert.alert('Sign out of PKR?','Synchronise pending game changes first. Sign in again with your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}
- async function signOut(){
+ function confirmSignOut(){if(busy||layoutBusy||signingOut.current)return;Alert.alert('Sign out of PKR?','Synchronise pending game changes and review retained offline records first. Sign in again with your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}
+ function confirmSwitchAccount(){if(busy||layoutBusy||signingOut.current)return;Alert.alert('Switch PKR account?','Sign out first, then sign in to the other existing account. Keep the original account for its saved membership and balances. Recover it separately if needed.',[{text:'Cancel',style:'cancel'},{text:'Switch account',style:'destructive',onPress:()=>void signOut(true)}])}
+ async function signOut(switching=false){
+  if(actionLock.current||signingOut.current)return;
+  const checkRecovery=async()=>{if(draftRef.current.dirty)throw Error('Save or cancel the pending RSVP first.');await assertNoRetainedRecovery(nativeEnvironment,key=>SecureStore.getItemAsync(key));};
+  try{await checkRecovery()}catch(e){setMessage(errorText(e));return}
   if(actionLock.current||signingOut.current)return;
   signingOut.current=true;accountRequest.current++;roomRequest.current++;setMembership(null);setMembershipVerified(false);setMembershipChecking(false);setBusy(true);
   let warning=false;
   try{
    if(restoreAlertFlight.current)await restoreAlertFlight.current;
+   await checkRecovery();
    const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);
    if(token&&me)for(const r of rooms){
     try{const opted=await SecureStore.getItemAsync(nativeOptInKey(r.id,me.id));if(opted==='on'){await unregisterNative(r.id,token);await SecureStore.deleteItemAsync(nativeOptInKey(r.id,me.id));}}catch{warning=true;}
    }
-   await clearOffline().catch(()=>{warning=true});
+   await checkRecovery();
+   // Only an empty verified set of durable pointers may reach cache cleanup.
+   await clearOffline();
    if(!await clearSession())warning=true;
    await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
    scopeRef.current='';setPendingAlert(null);setAlertGame(null);setAccount(null);setSelected('');setSnapshot(emptySnapshot);setDraft(emptyDraft);setScreen('home');setPushToken('');
    setInviteName('');setInvitePhone('');setTransfer('');
-   setMessage(warning?'Signed out on this device. Server notification or device-session revocation could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
+   setMessage(warning?'Signed out on this device. Server notification or device-session revocation could not be fully confirmed; disable PKR notifications in device settings if needed.':switching?'Signed out. Sign in to your other existing account, or recover the original account.':'Signed out.');
   }catch(e){setMessage('Sign-out could not be completed: '+errorText(e))}
   finally{signingOut.current=false;setBusy(false);setReady(true)}
  }
@@ -693,8 +702,8 @@ function Workspace(){
       <AccountHeading title="Security & devices" caption="Manage the identity you use to sign in and access PKR."/>
       <NativeIdentityEvidence key={me.id} viewer={me.id} disabled={busy} onLink={linkGoogle}/><Panel title="Sign-in & recovery"><AccountRow title="Sign-in identity" caption={me.email||'Approved account without a saved email'}><AccountText>Signed in</AccountText></AccountRow><AccountRow title="Account recovery" caption="Recover access without creating a duplicate player."><Action label="Recovery guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open account recovery and support.'))}/></AccountRow>{!me.email&&<AccountRow title="Link Google" caption="Only for eligible phone-only accounts."><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></AccountRow>}</Panel>
       <Panel title="This device"><AccountRow title="Current session" caption={Platform.OS==='ios'?'iPhone or iPad':'Android device'}><AccountText>Active</AccountText></AccountRow><AccountRow title="Installation" caption="Install or reconnect PKR using the approved account."><Action label="Installation guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install').catch(()=>setMessage('Could not open installation guide.'))}/></AccountRow><AccountRow title="Biometric unlock" caption="Requires supported native security."><AccountText>Not enabled</AccountText></AccountRow></Panel>
-      <Panel title="App updates & troubleshooting"><Action label={advanced?'Hide troubleshooting':'Show troubleshooting'} secondary onPress={()=>setAdvanced(v=>!v)}/>{advanced&&<><AccountText>Native app updates are installed through the original distribution channel. Refresh account records without changing game history.</AccountText><Action label="Refresh account & records" secondary disabled={busy} onPress={refresh}/><Action label="Installation & update help" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></>}</Panel>
-      <Panel title="Session"><AccountRow title="Sign out" caption="Synchronise pending game changes first."><Pressable accessibilityRole="button" disabled={busy} onPress={confirmSignOut}><Text style={s.signOut}>Sign out</Text></Pressable></AccountRow></Panel>
+      <Panel title="App updates & troubleshooting"><NativeVersionInformation/><Action label={advanced?'Hide troubleshooting':'Show troubleshooting'} secondary onPress={()=>setAdvanced(v=>!v)}/>{advanced&&<><AccountText>Native app updates are installed through the original distribution channel. Refresh account records without changing game history.</AccountText><Action label="Refresh account & records" secondary disabled={busy} onPress={refresh}/><Action label="Installation & update help" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></>}</Panel>
+      <Panel title="Session"><AccountRow title="Sign out" caption="Synchronise pending game changes first."><Pressable accessibilityRole="button" disabled={busy} onPress={confirmSignOut}><Text style={s.signOut}>Sign out</Text></Pressable></AccountRow><AccountRow title="Switch account" caption="Sign out before signing in to another existing account."><Action label="Switch account" secondary disabled={busy} onPress={confirmSwitchAccount}/></AccountRow></Panel>
      </>}
      {accountView==='notifications'&&<>
       <AccountHeading title="Notifications" caption="Control your own alerts without mixing them with host reporting."/>
@@ -717,7 +726,7 @@ function Workspace(){
      {accountView==='privacy'&&<>
       <AccountHeading title="Privacy & support" caption="Your data, legal information and help in one place."/>
       <Panel title="Your information"><AccountRow title="My records" caption="Review verified saved results and financial history."><Action label="View my records" secondary disabled={!room||busy} onPress={()=>openRecords()}/></AccountRow><Action label="Contact support" secondary onPress={()=>void Linking.openURL('mailto:support@mypkr.app').catch(()=>setMessage('Could not open email support.'))}/><Action label="Help & support" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></Panel>
-      <PrivacyWorkspace key={me.id} memberId={me.id}/>
+      <NativeSupportSummary key={me.id}/><PrivacyWorkspace key={me.id} memberId={me.id}/>
      </>}
      {accountView==='club'&&<>
       <AccountHeading title="Club settings" caption="Club-scoped information, separate from your personal account."/>

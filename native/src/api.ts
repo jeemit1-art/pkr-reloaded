@@ -118,6 +118,7 @@ export async function clearSession():Promise<boolean>{
   const previous=await readCredentials();
   await SecureStore.deleteItemAsync(GOOGLE_PENDING);
   await SecureStore.deleteItemAsync(KEY);
+  if(await SecureStore.getItemAsync(KEY)!==null||await SecureStore.getItemAsync(GOOGLE_PENDING)!==null)throw Error('Local sign-out could not be confirmed. Recheck this device.');
   return previous?.refreshToken??null;
  });
  return revokeCredential(old);
