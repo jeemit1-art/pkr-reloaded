@@ -10,7 +10,7 @@ import {loadReport,total,standings,inPeriod,periodLabel,cumulative,incompleteSes
 const money=(n:number|null|undefined,signed=false)=>typeof n==='number'&&Number.isSafeInteger(n)?(signed&&n>0?'+':'')+fmt(n):'—';
 function Head({title,sub,action}:{title:string;sub?:string;action?:ReactNode}){return <header className="section-head"><div><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{action}</header>}
 function Metric({label,value,sub,run}:{label:string;value:ReactNode;sub:string;run?:()=>void}){const body=<><span className="metric-label">{label}</span><span className="value">{value}</span><small>{sub}</small></>;return run?<button className="metric" onClick={run}>{body}</button>:<div className="metric">{body}</div>}
-function Tabs({label,values,current,change}:{label:string;values:string[];current:string;change:(v:string)=>void}){return <nav className="tabs" role="tablist" aria-label={label}>{values.map(t=><button key={t} role="tab" aria-selected={current===t} onClick={()=>change(t)}>{t}</button>)}</nav>}
+import {ReferenceTabs as Tabs} from './reference-tabs';
 function useSavedReport(roomId:string,memberId:string){
  const [retry,setRetry]=useState(0),[loaded,setLoaded]=useState<{key:string;report:Report|null;error:string}|null>(null);
  const key=JSON.stringify([roomId,memberId,retry]);
