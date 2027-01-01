@@ -33,6 +33,7 @@ async function run(engine){
         let data={},status=200;
         if(method==='POST'&&p==='/auth/device-session/start')data={refresh_token:'b'.repeat(64),expires_in:45*86400};
         else if(method==='GET'&&p==='/invitations/v1/capabilities'){status=503;data={error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};}
+        else if(method==='GET'&&(p==='/invitations/v1/my-invitations'||p==='/invitations/v1/clubs/room-one/home-attendance'||(authorised&&p==='/invitations/v1/clubs/room-two/home-attendance'))){status=503;data={error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};}
         else if(method==='GET'&&p==='/notifications')data={available:false,items:[],unread:0};
         else if(method==='GET'&&p==='/notifications/preferences')data={available:false,preferences:[]};
         else if(method==='GET'&&p==='/notifications/quiet-hours')data={available:false,quiet:null};
@@ -119,7 +120,7 @@ async function run(engine){
         assert.equal(guests.length,1,'Revisiting a saved RSVP must not duplicate it');
         assert.equal(guests[0].status,'no');
       }else{
-        assert.equal(requests.some(x=>x.includes('/events/room-two/')||x.includes('/games/upcoming-two')),false,
+        assert.equal(requests.some(x=>x.includes('/events/room-two/')||x.includes('/games/upcoming-two')||x.includes('/invitations/v1/clubs/room-two/')),false,
           'Unapproved user must not access private room data using only a shared URL');
         assert.equal(await page.getByText('Second Test Club').count(),0);
       }
