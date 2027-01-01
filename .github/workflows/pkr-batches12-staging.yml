@@ -50,6 +50,8 @@ jobs:
           node --check frontend/tests/unified-player-access.cjs
           node --check frontend/tests/single-header-responsive.cjs
           node --check frontend/tests/app-experience.cjs
+          node --check frontend/tests/fixture-request-drain.cjs
+          node --check frontend/tests/v5-home-navigation.cjs
           node <<'NODE'
           const assert=require('node:assert/strict');
           const {createFixture,room,user}=require('./frontend/scripts/launch-fixture.cjs');
@@ -122,9 +124,18 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:3000/install >/dev/null
-          node tests/unified-player-access.cjs
-          node tests/single-header-responsive.cjs
-          node tests/app-experience.cjs
+          failed=0
+          for suite in unified-player-access single-header-responsive app-experience; do
+            echo "::group::$suite"
+            if node "tests/$suite.cjs"; then
+              echo "PASS $suite"
+            else
+              echo "::error::Focused browser suite failed: $suite"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - name: Retain fictional browser review evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
