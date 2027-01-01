@@ -23,8 +23,8 @@
 @container (max-width:460px){.pkr-batch3-calendar-word{display:none}}
 [data-pkr-v5-owned="home"] .v5-queue .inv-panel{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:14px 0;margin:0;min-width:0}
 [data-pkr-v5-owned="home"] .v5-queue :is(.queue-row,button){min-height:44px}
-[data-pkr-v5-owned="home"] :is(.section-heading,.hero-actions,.head-actions){flex-wrap:wrap;min-width:0}
-[data-pkr-v5-owned="home"] :is(.page-head,.section-heading)>div:first-child{min-width:0;overflow-wrap:anywhere}
+[data-pkr-v5-owned="home"] :is(.section-heading,.hero-actions){flex-wrap:wrap;min-width:0}
+[data-pkr-v5-owned="home"] .section-heading>div:first-child{min-width:0;overflow-wrap:anywhere}
 [data-pkr-v5-owned="home"] .queue-row>span:nth-child(2){overflow-wrap:anywhere}
 [data-pkr-v5-owned="home"] .summary-strip strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}
 [data-pkr-v5-owned="players-workspace"] .v5-owned-directory-tools .v5-directory-search{box-sizing:border-box;height:44px!important;min-height:44px!important}
@@ -48,8 +48,8 @@
 .pkr-payment-hub .hub-reconciliation>.hub-panel{border:0;border-top:1px solid var(--line,var(--v5-line));border-radius:0;box-shadow:none;background:transparent;padding-inline:0}
 :is([data-pkr-v5-owned="home"],[data-pkr-v5-owned="players-workspace"],[data-pkr-v5-owned="schedule-page"],.pkr-payment-hub) :is(input,select,textarea,button,a,summary):focus-visible{outline:2px solid var(--v5-active,var(--active,#c7ff3a));outline-offset:2px}
 @media(max-width:430px){
- :is([data-pkr-v5-owned="home"],[data-pkr-v5-owned="players-workspace"],[data-pkr-v5-owned="schedule-page"],.pkr-payment-hub) :is(.page-head,.hub-heading,.section-heading){gap:10px}
- :is([data-pkr-v5-owned="home"],[data-pkr-v5-owned="schedule-page"]) .head-actions{max-width:100%;min-width:0}
+ :is([data-pkr-v5-owned="players-workspace"],[data-pkr-v5-owned="schedule-page"],.pkr-payment-hub) :is(.page-head,.hub-heading,.section-heading){gap:10px}
+ [data-pkr-v5-owned="schedule-page"] .head-actions{max-width:100%;min-width:0}
  [data-pkr-v5-owned="home"] .hero-actions>.btn{flex:1 1 125px;min-width:0;white-space:normal}
  [data-pkr-v5-owned="schedule-page"] .pkr-schedule-toolbar{display:flex;flex-wrap:wrap;gap:10px}
  [data-pkr-v5-owned="schedule-page"] .pkr-schedule-toolbar>label{flex:1 1 130px;min-width:0}

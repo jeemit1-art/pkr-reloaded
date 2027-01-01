@@ -24,9 +24,9 @@ try{for(const role of ['host','cohost','member'])for(const theme of ['dark','lig
   const rows=roster.locator('[data-pkr-member-row]');assert.equal(await rows.count(),members.length);
   assert.equal(await rows.locator('[data-pkr-member-avatar]').count(),members.length);
   const search=root.getByRole('searchbox',{name:'Search members'});await search.fill('Jordan');assert.equal(await rows.count(),1);
-  await search.fill('zz-nonexistent');assert.equal(await rows.count(),0);await root.getByRole('button',{name:'Clear player filters',exact:true}).click();assert.equal(await rows.count(),members.length);await search.fill('Jordan');
+  await search.fill('zz-nonexistent');assert.equal(await rows.count(),0);await root.getByRole('button',{name:'Clear player filters',exact:true}).click();assert.equal(await rows.count(),members.length);
   const filters=root.getByRole('group',{name:'Filter members by role'});await filters.getByRole('button',{name:'Admins',exact:true}).click();
-  assert.equal(await rows.count(),role==='member'?1:2);await filters.getByRole('button',{name:'All',exact:true}).click();
+  assert.equal(await rows.count(),role==='member'?1:2);await filters.getByRole('button',{name:'All',exact:true}).click();await search.fill('Jordan');assert.equal(await rows.count(),1);
   const person=rows.filter({hasText:'Jordan Lee'});await person.locator('[data-pkr-member-history]').click();const profile=page.locator('[data-workspace="player-profile"]');await profile.getByRole('heading',{name:'Jordan Lee',exact:true}).waitFor();await profile.getByRole('button',{name:'Game history',exact:true}).click();await profile.getByRole('heading',{name:'Individual game records'}).waitFor();assert(await profile.getByLabel('Find a saved game').isVisible());await profile.getByRole('button',{name:/Back to Players/}).click();await roster.waitFor();await page.waitForFunction(()=>document.querySelector('#pkr-member-search')?.value==='Jordan');assert.equal(await rows.count(),1,'Returning to a player directory restores the actual search and records');await root.getByRole('searchbox',{name:'Search members'}).fill('');
   if(role!=='member'){
    await person.getByRole('button',{name:/Details/}).click();const edit=person.getByRole('button',{name:'Edit player profile for Jordan Lee'});await edit.waitFor();await edit.click();await page.getByRole('button',{name:'Close player profile'}).click();
@@ -47,5 +47,5 @@ try{for(const role of ['host','cohost','member'])for(const theme of ['dark','lig
   }
   const geometry=await root.evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,pageOverflow:document.documentElement.scrollWidth-innerWidth,headings:[...el.querySelectorAll('h1')].filter(e=>e.getClientRects().length).length}));
   assert(geometry.overflow<=4&&geometry.pageOverflow<=4&&geometry.headings===1,JSON.stringify(geometry));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);assert.equal(fixture.state.writes.length,0);console.log('PASS '+label,JSON.stringify(geometry));
- }catch(e){failures.push(label+': '+e.message);await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{})}finally{await context.close()}
+ }catch(e){failures.push(label+': '+(e.stack||e.message));await page.screenshot({path:out+'/'+label+'-failed.png',fullPage:true}).catch(()=>{})}finally{await context.close()}
 }}finally{await browser.close()}if(failures.length)throw Error(failures.join('\n'));console.log('PASS Players: 18 role/theme/viewport cases; actual directory, records, profiles, invitation form and approval access; no writes')})().catch(e=>{console.error(e);process.exitCode=1});

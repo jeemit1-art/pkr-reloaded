@@ -62,6 +62,10 @@ export default function AccountSettings(){
  const [registrations,setRegistrations]=useState<Registration[]|null>(null);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
+ const [signOutOpen,setSignOutOpen]=useState(false),[signOutError,setSignOutError]=useState(''),[signOutBusy,setSignOutBusy]=useState(false);
+ const signOutLock=useRef(false);
+ function requestSignOut(){if(busy||signOutLock.current)return;setSignOutError('');setSignOutOpen(true)}
+ function closeSignOut(){if(!signOutLock.current)setSignOutOpen(false)}
  const [notice,setNotice]=useState('');
  const [pushTestResult,setPushTestResult]=useState('');
  const [displayDetails,setDisplayDetails]=useState('');
@@ -197,7 +201,18 @@ export default function AccountSettings(){
   catch{setNotice('The billing portal could not be opened. Please try again.')}
   finally{setBusy(false)}
  }
- async function signOut(){if(!window.confirm('Sign out of PKR? Confirm that your saved game changes are synchronised first.'))return;try{await api.auth.logout()}catch{}clearToken();router.replace('/')}
+ async function signOut(localOnly=false){
+  if(signOutLock.current)return;
+  signOutLock.current=true;setSignOutBusy(true);setSignOutError('');
+  try{
+   if(!localOnly)await api.auth.logout();
+   clearToken();
+   window.location.replace('/');
+  }catch{
+   setSignOutError('The server sign-out could not be confirmed. Retry, or sign out on this device only. Other sessions may remain active.');
+   signOutLock.current=false;setSignOutBusy(false);
+  }
+ }
  async function copyDisplayDetails(){
   const details=JSON.stringify(collectDisplayDetails(),null,2);
   try{
@@ -223,11 +238,12 @@ export default function AccountSettings(){
  const contactLabel=profile?.preferred_contact==='whatsapp'?'WhatsApp':profile?.preferred_contact==='sms'?'SMS':profile?.preferred_contact==='email'?'Email':'None selected';
  return <main className="pkr-primary-page pkr-account-page pkr-organised-account v5-account-page v5-owned-account-frame" data-pkr-v5-owned="account-frame">
  <div className="v5-owned-account pa-account" data-pkr-v5-owned="account" data-testid="account-redesign">
-  <header className="page-head pa-head"><div><div className="eyebrow">YOUR PKR ACCOUNT</div><h1>Account &amp; settings</h1><p>Your profile, personal preferences and club access.</p></div><span className="pa-scope-tag">Private account</span></header>
+  <header className="page-head pa-head"><div><div className="eyebrow">YOUR PKR ACCOUNT</div><h1>Account &amp; settings</h1><p>Your personal account, this device’s preferences and the selected club’s settings.</p></div><span className="pa-scope-tag">Private account</span></header>
   <div className="pa-workspace">
    <aside className="pa-index">
     <div className="pa-index-identity">{avatar()}<div><strong>{memberName}</strong><small>{user?'Signed in':'Account unavailable'}</small></div></div>
     <nav className="pa-nav" aria-label="Account sections">{SETTINGS_AREAS.map(item=><Fragment key={item.id}>{item.id==='my-profile'&&<span className="pa-nav-label">Personal</span>}{item.id==='club'&&<span className="pa-nav-label">{canManage?'Club administration':'Club'}</span>}<button data-group={item.id==='club'?'club':'personal'} type="button" aria-current={area===item.id?'page':undefined} aria-controls={'settings-panel-'+item.id} onClick={()=>chooseArea(item.id)}><PkrGlyph name={item.icon} size={18}/><span>{item.id==='club'&&!canManage?'My club':item.title}</span><PkrGlyph name="chevron-right" size={14} className="pa-nav-chevron"/></button></Fragment>)}</nav>
+    {user&&<button type="button" className="pa-button pa-danger pa-index-signout" disabled={busy||signOutBusy} onClick={requestSignOut}>Sign out</button>}
     <div className="pa-index-help"><PkrGlyph name="help" size={18}/><div><strong>Need help?</strong><p>Account recovery and support.</p><a href="/support">Open support</a></div></div>
    </aside>
    <div className="pkr-settings-content pa-content" data-active-area={area}>
@@ -246,7 +262,7 @@ export default function AccountSettings(){
        <div className="pa-actions"><Button kind="primary" disabled={!selected} onClick={()=>pokerRecord()}>View my poker record</Button><Button disabled={!selected} onClick={()=>pokerRecord('settlements')}>My settlements</Button></div><p>Poker results and payment status are separate records. Unverified totals are not displayed.</p></div></Card>
     </section>}
     {area==='appearance'&&<section id="settings-panel-appearance" className="pa-section" aria-label="Appearance and personal preferences">
-      <Heading title="Appearance" caption="Personal display settings on this device."/>
+      <Heading title="Appearance" caption="Changes apply only to this device, not other devices or club members."/>
       <Card title="Colour mode" caption="Same Power Play identity, whichever mode you use."><div className="pa-body"><PersonalAppearanceSettings/></div></Card>
       <Card title="Home experience" caption="Choose what opens when you tap Home." id="pkr-account-home-display"><div className="pa-body" data-testid={canManage?'host-home-settings':'player-home-settings'}><PersonalHomeViewSettings/>{canManage&&<Button kind="quiet" onClick={()=>router.push('/dashboard?view=player&room='+encodeURIComponent(selected))}>Preview the player experience</Button>}</div></Card>
       <Card title="Club-wide layout" caption="The shared dashboard is managed separately."><Row title="Club appearance" caption={room?.role==='host'?'Change the shared layout in Club settings.':'Your host manages the shared club layout.'}><Button onClick={()=>chooseArea('club')}>Open club settings</Button></Row></Card>
@@ -256,7 +272,7 @@ export default function AccountSettings(){
       <Card title="Sign-in & recovery" caption="Keep your original identity to preserve linked poker history."><Row title="Sign-in identity" caption={user.email||'Approved account without a saved email'}><span className="pa-status">Signed in</span></Row><Row title="Recover your account" caption="Restore access without creating a duplicate identity."><Link href="/support">Recovery guide</Link></Row>{!user.email&&<Row title="Link Google" caption="Eligible approved accounts can link through the native app."><Link href="/support">Account linking help</Link></Row>}</Card>
       <Card title="This device"><Row title="Current session" caption={installed===null?'Checking this device':installed?'PKR installed on this device':'Browser session'}><span className="pa-status">Active</span></Row><Row title="Installation" caption="Install or reconnect PKR."><Link href={'/install'+(selected?'?group='+encodeURIComponent(selected):'')}>Installation guide</Link></Row><Row title="Biometric unlock" caption="Requires native security and secure credentials."><span className="pa-value">Not enabled on web</span></Row></Card>
       <details className="pa-card pa-details"><summary>App updates &amp; troubleshooting</summary><div className="pa-body" data-testid="app-version-settings"><p>Running version <code data-testid="running-app-version" data-version={appUpdate.runningVersion} title={appUpdate.runningVersion}>{appUpdate.runningVersion.slice(0,12)}</code></p><p role="status">{appUpdate.status==='checking'?'Checking for an app update…':appUpdate.status==='available'?'An app update is ready.':appUpdate.status==='current'?'You are using the latest app version.':appUpdate.error||'Check whether a newer PKR version is available.'}</p><div className="pa-actions"><Button disabled={appUpdate.status==='checking'} onClick={()=>void appUpdate.checkForUpdates()}>Check for updates</Button><Button onClick={appUpdate.refresh}>Refresh app</Button><Button onClick={()=>void copyDisplayDetails()}>Copy display details</Button></div><p>Refreshing keeps your saved games and device sign-in. Save unfinished entries first. For cached home-screen icons, see the <a href="/install">installation guide</a> before removing a shortcut.</p>{appUpdate.notice&&<p role="status">{appUpdate.notice}</p>}{displayNotice&&<p role="status">{displayNotice}</p>}{displayDetails&&<label className="pkr-account-label">Display details<textarea readOnly value={displayDetails} rows={10} onFocus={e=>e.currentTarget.select()}/></label>}</div></details>
-      <Card title="Session"><Row title="Sign out" caption="Save and synchronise pending game changes first."><Button kind="danger" onClick={()=>void signOut()}>Sign out</Button></Row></Card>
+      <Card title="Session"><Row title="Sign out" caption="Save and synchronise pending game changes first."><Button kind="danger" disabled={busy||signOutBusy} onClick={requestSignOut}>Sign out</Button></Row></Card>
     </section>}
     {area==='notifications'&&<section id="settings-panel-notifications" className="pa-section" aria-label="Notifications">
       <Heading title="Notification preferences" caption="Control your own alerts without mixing them with host reporting."/>
@@ -269,25 +285,26 @@ export default function AccountSettings(){
       <details className="pa-card pa-details pkr-settings-advanced"><summary>Advanced notification appearance &amp; test delivery</summary><div className="pa-body"><NotificationStyleTester canSendReal={Boolean(selected&&subscribed)} realBusy={busy} retrySeconds={retrySeconds} realStatus={pushTestResult} onSendReal={test}/></div></details>
     </section>}
     {area==='profile'&&<section id="settings-panel-profile" className="pa-section" aria-label="Subscription">
-      <Heading title="Subscription & entitlement" caption="Manage your existing plan and original billing channel."/>
-      <Card title="Current access" caption="Recorded entitlement for this account."><div className="pa-body"><span className="eyebrow">YOUR SAVED PLAN</span><h2>{billingAccessLabel(user)}</h2><p>{user.plan==='lifetime'?'Lifetime plan recorded. Existing lifetime access remains unchanged.':'Your access is based on verified saved account records.'}</p>{(user.billing_portal_available||user.has_payment)&&<Button kind="primary" disabled={busy} onClick={()=>void managePlan()}>Manage existing subscription</Button>}</div></Card>
+      <Heading title="Subscription & entitlement" caption="Check your saved host access. Use the original billing provider for invoices or cancellation; player access is separate."/>
+      <Card title="Current access" caption="Recorded entitlement for this account."><div className="pa-body"><span className="eyebrow">YOUR SAVED PLAN</span><h2>{billingAccessLabel(user)}</h2><p>{user.plan==='lifetime'?'Lifetime plan recorded. Existing lifetime access remains unchanged.':'This is the saved account entitlement, not a new purchase or payment confirmation.'}</p>{(user.billing_portal_available||user.has_payment)&&<Button kind="primary" disabled={busy} onClick={()=>void managePlan()}>Manage existing subscription</Button>}</div></Card>
       <Card title="Billing & entitlement"><Row title="Billing, invoices & cancellation" caption={user.billing_portal_available||user.has_payment?'Open the original billing provider.':'No billing portal available for this account.'}>{(user.billing_portal_available||user.has_payment)?<Button disabled={busy} onClick={()=>void managePlan()}>Billing, invoices &amp; cancellation</Button>:<Link href="/support">Billing help</Link>}</Row><Row title="Restore existing access" caption="Do not start another subscription to recover a saved entitlement."><Link href="/support">Subscription help</Link></Row></Card>
     </section>}
     {area==='privacy'&&<section id="settings-panel-privacy" className="pa-section" aria-label="Privacy and support">
       <Heading title="Privacy & support" caption="Your data, legal information and help in one place."/>
       <Card title="Your information"><Row title="My records" caption="Review verified saved results and financial history."><Button disabled={!selected} onClick={()=>pokerRecord()}>View my records</Button></Row><Row title="Privacy enquiries" caption="Contact PKR about your personal information."><Link href="mailto:support@mypkr.app">Contact support</Link></Row></Card>
       <Card title="Help & legal"><Row title="Help & support" caption="Account access, installation and troubleshooting."><Link href="/support">Open help</Link></Row>{[['Privacy Policy','/privacy'],['Terms of Service','/terms'],['Responsible use','/responsible-use']].map(([title,href])=><Row key={href} title={title}><Link href={href}>View</Link></Row>)}</Card>
-      <Card title="Account deletion" caption="Separate from subscription cancellation and shared record retention."><Row title="Manage deletion request" caption="Review the existing verified deletion process."><Link kind="danger" href="/account/deletion">Manage account deletion</Link></Row></Card>
+      <Card title="Account deletion" caption="Deleting your account is not the same as cancelling billing. Shared game records have separate retention requirements."><Row title="Manage deletion request" caption="Review the existing verified deletion process."><Link kind="danger" href="/account/deletion">Manage account deletion</Link></Row></Card>
     </section>}
     {area==='club'&&<section id="settings-panel-club" className="pa-section" aria-label="Club settings">
       <Heading title={canManage?'Club settings':'My club'} caption="Club-scoped information, separate from your personal account."/>
       <Card title="Club access"><div className="pa-body">{selectClub()}</div><Row title="Membership" caption={room?.name||'No connected club'}><span className="pa-value">{role}</span></Row><Row title="Club directory" caption="Review authorised members."><Button onClick={()=>router.push(selected?'/events/'+encodeURIComponent(selected)+'?tab=members':'/dashboard?home=full#pkr-rooms')}>{selected?'Players':'My poker clubs'}</Button></Row></Card>
-      <Card title="Shared dashboard layout" caption={room?.role==='host'?'Host-only setting · changes the order of Home for all club members.':'Only your host can change this setting.'} id="pkr-account-room-appearance"><div className="pa-body">{selected?<RoomExperienceChoice key={selected} roomId={selected} canChange={room?.role==='host'}/>:<p>Join a club to see its chosen layout.</p>}</div></Card>
+      <Card title="Shared dashboard layout" caption={room?.role==='host'?'Host-only setting · changes Home priorities for this selected club, not the live table or personal device settings.':'Only your host can change this setting.'} id="pkr-account-room-appearance"><div className="pa-body">{selected?<RoomExperienceChoice key={selected} roomId={selected} canChange={room?.role==='host'}/>:<p>Join a club to see its chosen layout.</p>}</div></Card>
       {canManage&&<Card title="Host administration" caption="Operational reporting belongs in the club workspace."><Row title="Member notification setup" caption={registrations?registeredDevices+' of '+registrations.length+' members have a registered device. Registration does not guarantee delivery.':'Device registration data is unavailable.'}><Button onClick={()=>router.push('/events/'+encodeURIComponent(selected)+'?tab=members&view=roster')}>View registrations</Button></Row>{room?.role==='host'&&<Row title="Invitations & approvals" caption="Manage access to the club and games."><Button onClick={()=>router.push('/events/'+encodeURIComponent(selected)+'?tab=members&view=invite')}>Open player management</Button></Row>}</Card>}
     </section>}
     </>}
    </div>
   </div>
+  {signOutOpen&&user&&<AppDialog viewportSafe className="pa-signout-dialog" aria-labelledby="pkr-signout-title" onDismiss={closeSignOut}><div className="pa-signout-sheet" aria-busy={signOutBusy}><h2 id="pkr-signout-title">Sign out of PKR?</h2><p>Check that any pending game changes have been saved and synchronised. Sign in again with your original account to keep your membership and records.</p>{signOutError&&<p role="alert">{signOutError}</p>}{signOutBusy&&<p role="status">Signing out…</p>}<div className="pa-actions"><button type="button" className="btn" disabled={signOutBusy} onClick={closeSignOut}>Cancel</button><button type="button" className="btn" disabled={signOutBusy} onClick={()=>void signOut()}>Sign out</button>{signOutError&&<button type="button" className="btn" disabled={signOutBusy} onClick={()=>void signOut(true)}>Sign out on this device only</button>}</div></div></AppDialog>}
   {editing&&currentPlayer&&user&&<AppDialog viewportSafe className="pkr-player-profile-overlay" onDismiss={()=>setEditing(false)} aria-label="Edit my club player details"><div className="pkr-player-profile-sheet"><RoomPlayerProfileEditor key={scope} profileKey={'member:'+user.id} canonicalName={memberName} avatarFallback={user.avatar_url} initial={profile||null} canEdit canManage={false} onClose={()=>setEditing(false)} onSave={saveMyProfile}/></div></AppDialog>}
  </div></main>;
 }

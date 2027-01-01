@@ -92,7 +92,7 @@ async function checkPaymentDialog(page,evidenceName){
    assert.equal(await bulkDialog.locator('li').count(),1);
    await checkPaymentDialog(page,engine.name()+'-'+role+'-bulk-reviewed');
    await bulkDialog.getByRole('button',{name:'Cancel',exact:true}).click();await bulkDialog.waitFor({state:'hidden'});
-   await page.getByRole('button',{name:'My payments',exact:true}).click();await row('out').waitFor();
+   await page.getByRole('button',{name:'My payments',exact:true}).click();await page.getByRole('button',{name:'My payments',exact:true,pressed:true}).waitFor();await row('foreign').waitFor({state:'detached'});await row('out').waitFor();
    assert.equal(await page.locator('.hub-bulk').count(),0);assert.equal(await row('foreign').count(),0);
    assert.equal(await row('out').locator('.hub-record-amount').getAttribute('data-payment-tone'),'loss');
   }else{

@@ -5,14 +5,14 @@ type HomeView='night'|'full';
 const KEY='pkr_home_view:v2';
 export default function PersonalHomeViewSettings(){
  const [view,setView]=useState<HomeView>('night');
- const [ready,setReady]=useState(false);
+ const [ready,setReady]=useState(false),[storageError,setStorageError]=useState(false);
  useEffect(()=>{
    try{setView(localStorage.getItem(KEY)==='full'?'full':'night');}catch{}
    setReady(true);
  },[]);
  function choose(next:HomeView){
    setView(next);
-   try{localStorage.setItem(KEY,next);}catch{}
+   setStorageError(false);try{localStorage.setItem(KEY,next);}catch{setStorageError(true)}
    window.dispatchEvent(new CustomEvent('pkr:home-view-preference',{detail:next}));
  }
  return <div className="v5-owned-preferences pkr-personal-home-choice" data-pkr-v5-owned="home-preference">
@@ -25,6 +25,7 @@ export default function PersonalHomeViewSettings(){
     <strong>Game Night Focus</strong><small>Next game, RSVP and the actions you need now.</small>
    </button>
   </div>
+  {storageError&&<p role="status">Home preference changed for this session; saving on this device could not be confirmed.</p>}
   <a className="btn btn-ghost" href="/dashboard?home=full">Open complete overview</a>
  </div>;
 }

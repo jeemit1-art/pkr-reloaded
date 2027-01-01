@@ -44,7 +44,7 @@ const number=s=>Number(s.replace(/[^0-9.-]/g,''));
     assert.equal(measure.headActions,1,'Approved Home has one primary heading action');
     assert.equal(measure.gap,width<=1100?23:26,'Approved Home section gap');
     assert(Math.abs(measure.hero.y-measure.heading.bottom-measure.gap)<=2,'No inserted banners or controls between the heading and hero in normal fixture state');
-    assert(measure.hero.y<=(width<=800?206:247),'Hero must remain in the approved first viewport, allowing up to 20px for different fixture text');
+    assert(measure.hero.y<=(width<=800?206:247),'Hero must remain in the approved first viewport, allowing up to 20px for different fixture text: '+JSON.stringify(measure));
     assert.equal(await home.locator('.v5-summary-strip>button').count(),4,'Both role summaries retain four real record actions');
     assert.equal(await page.locator('nav[aria-label="Host workspace shortcuts"]:visible').count(),0,'Legacy host shortcuts belong in full overview');
    }

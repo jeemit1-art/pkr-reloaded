@@ -18,7 +18,7 @@ const out='artifacts/product-rebuild';fs.mkdirSync(out,{recursive:true});
   const root=page.getByTestId('private-club-games');await root.waitFor();
   const live=root.getByTestId('session-'+liveGame.id),next=root.getByTestId('session-'+upcoming.id);await live.waitFor();await next.waitFor();
   assert.equal(await root.getByRole('heading',{name:'Games',exact:true}).count(),1);
-  assert.equal(await root.getByRole('navigation',{name:'Games sections'}).getByRole('button').count(),4);
+  assert.deepEqual(await root.getByRole('navigation',{name:'Games sections'}).getByRole('button').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label'))),role==='host'?['Overview','RSVPs & Sharing','Calendar','Hosting tools','History']:['Overview','RSVPs & Sharing','Calendar','History']);
   const nav=page.locator(width>=1100?'.pkr-persistent-nav nav':'.pkr-universal-bottom-nav');await nav.waitFor();
   for(const name of ['Home','Games','Players','Results','Payments'])assert(await nav.getByRole('button',{name,exact:true}).isVisible(),'Missing nav '+name);
   const logo=page.locator((width>=1100?'.pkr-persistent-nav .pkr-powerplay-lockup--sidebar':'.pkr-primary-mobile-utility .pkr-powerplay-lockup--mobile')+':visible');
