@@ -88,7 +88,9 @@ def current(sha,q,token):
     require(pub.git("rev-parse","HEAD")==sha and not pub.git("status","--porcelain","--untracked-files=no"),
             "Exact protected source changed")
     for branch,expected in (("main",sha),(pub.BRANCH,q["stage"])):
-        pub.verify_ref(pub.github("/git/ref/heads/"+branch,token),expected)
+        doc=pub.github("/git/ref/heads/"+branch,token)
+        require(doc.get("ref")=="refs/heads/"+branch and (doc.get("object") or {}).get("type")=="commit"
+                and doc["object"].get("sha")==expected,"Protected main or staging moved")
     verify_source(sha,q)
 
 def stage_ci(q,token):

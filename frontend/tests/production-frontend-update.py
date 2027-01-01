@@ -58,6 +58,30 @@ class Release(unittest.TestCase):
         with self.assertRaises(ValueError):u.context(env,runtime,read)
         def extra(*args):return u.FILE+"\nfrontend-clean/app/workspace.tsx" if args[:2]==("diff","--name-only") and "--" not in args else git(*args)
         with self.assertRaises(ValueError):u.context(env,extra,read)
+    def test_current_exact_main_and_stage(self):
+        q=fixture()
+        def git(*args):
+            if args==("rev-parse","HEAD"):return source
+            if args==("status","--porcelain","--untracked-files=no"):return ""
+            raise AssertionError(args)
+        refs={"main":source,u.pub.BRANCH:q["stage"]}
+        def github(path,token):
+            self.assertEqual(token,"fictional-token")
+            prefix="/git/ref/heads/"
+            self.assertTrue(path.startswith(prefix))
+            branch=path[len(prefix):]
+            return {"ref":"refs/heads/"+branch,"object":{"type":"commit","sha":refs[branch]}}
+        with patch.object(u.pub,"git",side_effect=git),patch.object(u.pub,"github",side_effect=github),patch.object(u,"verify_source") as verify:
+            u.current(source,q,"fictional-token")
+            verify.assert_called_once_with(source,q)
+            refs["main"]="f"*40
+            with self.assertRaises(ValueError):u.current(source,q,"fictional-token")
+            refs["main"]=source
+            refs[u.pub.BRANCH]="f"*40
+            with self.assertRaises(ValueError):u.current(source,q,"fictional-token")
+        with patch.object(u.pub,"git",side_effect=git),patch.object(u.pub,"github",return_value={"ref":"refs/heads/main","object":{"type":"tag","sha":source}}):
+            with self.assertRaises(ValueError):u.current(source,q,"fictional-token")
+
     def test_actual_inventory_and_schema(self):
         q=fixture();m=u.m;values=q["baseline"];domains=u.e.DOMAINS;dns=[]
         q["routing_digest"]=u.p.fingerprint(domains,dns)
