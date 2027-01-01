@@ -6,7 +6,8 @@ import { Hono } from 'hono';
 import { Env, User } from '../types';
 import { authMiddleware, generateId, freeFirstGameEligible } from '../middleware';
 import { signJWT, verifyJWT } from '../jwt';
-import {issueDeviceSession,renewDeviceSession,revokeDeviceSession} from '../device-session';
+import {issueDeviceSession,renewDeviceSession,revokeDeviceSession,trackedDevicesEnabled} from '../device-session';
+import {deviceInventory,revokeOtherRenewal} from '../batch6-device-registry';
 import {readIdentityEvidence} from '../batch4-identity';
 
 import {beginNativeGoogle,completeNativeGoogle,exchangeNativeGoogle,startNativeLink,nativeStatus,isNativeGoogleRequest,isNativeGoogleCallback} from '../native-auth';
@@ -274,6 +275,28 @@ auth.post('/device-session/revoke',async c=>{
   await revokeDeviceSession(c.env,typeof body?.refresh_token==='string'?body.refresh_token:'');
   c.header('Cache-Control','no-store, private');
   return c.json({ok:true});
+});
+
+// Staging-only, read/revoke tracked renewal credentials. Never claim all-device
+// inventory or immediate access-token revocation. No existing schema is required
+// when the feature is disabled. No token in a URL or response.
+auth.post('/approved-devices',authMiddleware,async c=>{
+ c.header('Cache-Control','private, no-store');
+ const userId=c.get('userId');
+ if(!trackedDevicesEnabled(c.env))return c.json({available:false,user_id:userId,scope:'tracked_renewals_only',current_device_id:null,complete:false,devices:[]});
+ const body=await c.req.json().catch(()=>null) as {refresh_token?:unknown}|null;
+ try{return c.json(await deviceInventory(c.env.DB,userId,body?.refresh_token))}
+ catch{return c.json({error:'Saved device inventory unavailable.'},503)}
+});
+auth.post('/approved-devices/revoke-renewal',authMiddleware,async c=>{
+ c.header('Cache-Control','private, no-store');
+ if(!trackedDevicesEnabled(c.env))return c.json({error:'Tracked device management is not enabled.'},503);
+ const body=await c.req.json().catch(()=>null) as {refresh_token?:unknown;device_id?:unknown;revision?:unknown;confirm?:unknown}|null;
+ if(body?.confirm!=='REVOKE RENEWAL')return c.json({error:'Confirm the reviewed device renewal.'},400);
+ try{
+  if(!await revokeOtherRenewal(c.env.DB,c.get('userId'),body.refresh_token,body.device_id,body.revision))return c.json({error:'Device or current approval changed. Refresh and review again.'},409);
+  return c.json({ok:true,scope:'renewal_only',access_tokens_revoked:false});
+ }catch{return c.json({error:'Device renewal revocation could not be verified.'},503)}
 });
 
 // /me — returns user + plan status
