@@ -8,6 +8,7 @@ import {currency,savedDate} from './records';
 import {totals,verifyLive,type LiveDetail} from './host-records';
 import {reservedSeatCount} from './batch4-schedule';
 import {NativeSeriesPanel} from './NativeSeriesPanel';
+import {NativeCalendarExport} from './NativeCalendarExport';
 export default function NativeGameHub({game,refreshKey,onRefresh,isHost=false,viewerId,onRsvp}:{game:LiveDetail;refreshKey:number;onRefresh:()=>void;isHost?:boolean;viewerId?:string;onRsvp?:()=>void}){
  const {s}=useThemeStyles(styles),[board,setBoard]=useState<RsvpBoard|null>(null),[error,setError]=useState(false),[seat,setSeat]=useState<number|null>(null);
  const scheduled=game.status==='scheduled'||game.status==='lobby',saved=game.status==='settled',cash=game.format==='cash';
@@ -27,6 +28,7 @@ export default function NativeGameHub({game,refreshKey,onRefresh,isHost=false,vi
   <Text style={s.section}>Next actions</Text><Text style={s.muted}>{scheduled?'Review RSVP reservations, venue and start readiness using the session controls below.':saved?'Review the saved results and settlement records below. Settled does not prove payment.':cash?'Review recorded cash-outs and use the existing table controls below.':'Review registered players and the tournament controls below.'}</Text>
   {scheduled&&isHost&&<View style={s.info}><Text style={s.section}>Host readiness</Text><Text style={s.muted}>{game.location?'Venue recorded':'Review venue'} · {valid?game.seats+' seats':'Capacity unavailable'} · {board?'Saved RSVP board checked':'Refresh saved attendance'}</Text><Text style={s.muted}>Review membership approvals, chip inventory, tournament setup where applicable and device connection separately. Existing start rules still apply.</Text></View>}
   {game.series_id&&<NativeSeriesPanel key={game.id+':'+refreshKey} id={game.id} roomId={game.event_id} viewerId={viewerId} manager={isHost} onChanged={onRefresh}/>}
+  {scheduled&&viewerId&&<NativeCalendarExport key={JSON.stringify([game.id,game.scheduled_at,game.location,game.status,viewerId])} game={game} viewerId={viewerId} onRefresh={onRefresh}/>}
   {scheduled&&onRsvp&&<Action label="Open RSVP and seating" onPress={onRsvp}/>}
   <Action label="Refresh saved game" secondary onPress={onRefresh}/>
  </Panel>;

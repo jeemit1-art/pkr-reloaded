@@ -1,8 +1,9 @@
 import {collectReportingPages} from './batch4-report-pages';
 import {NativeCrossClub} from './NativeCrossClub';
 import {monthlyAppearances} from './batch4-cross-club';
+import {exportPersonalFile} from './batch4-native-export';
 import {useTheme,useThemeStyles} from './theme';
-import {orderedDirectory,periodName,reportWindow,tiedRank,periodNames,type DirectoryOrder,type DateRange} from './batch4-reporting';
+import {orderedDirectory,periodName,reportWindow,tiedRank,periodNames,personalResultsCsv,type DirectoryOrder,type DateRange} from './batch4-reporting';
 import type {Palette} from './theme-tokens';
 import {isReferencePalette,referenceLayout} from './reference-presentation';
 import {revealSectionOffset} from './section-strip-geometry';
@@ -257,10 +258,13 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  const verified=complete&&!!state?.personal.length;
  const rows=state?.personal||[];
  const sumRecords=(key:'buy_in_total'|'cashout'|'net',subset=rows)=>{
-  if(!verified||!subset.length||subset.some(r=>!isCents(r.player[key])))return null;
+  if(!verified||!subset.length||subset.some(r=>!isCents(r.player[key])||(key==='buy_in_total'&&(r.player.buy_in_total!<0||r.player.buy_in_total===0&&!(r.player.buy_ins===0&&r.player.cashout===r.player.net)))||(key==='cashout'&&r.player.cashout!<0)))return null;
   const n=subset.reduce((n,r)=>n+(r.player[key] as number),0);return isCents(n)?n:null;
  };
  const financialTotal=(key:'buy_in_total'|'cashout')=>partial===0?currency(sumRecords(key)):'—';
+ const [exportNote,setExportNote]=useState(''),[exportBusy,setExportBusy]=useState(false);
+ const exportScope=JSON.stringify([roomId,memberId,period,range,refreshKey,reload,mode,profileTab,month,query,resultFilter]),exportCurrent=useRef(exportScope);exportCurrent.current=exportScope;
+ useEffect(()=>{exportCurrent.current=exportScope;setExportNote('');setExportBusy(false);return()=>{exportCurrent.current=''}},[exportScope]);
  const positives=rows.filter(r=>(r.player.net as number)>0),losses=rows.filter(r=>(r.player.net as number)<0),evens=rows.filter(r=>r.player.net===0);
  const name=player||state?.leaders.find(l=>l.user_id===memberId)?.display_name||'My player information';
  const ranks=state?.leaders.filter(l=>!l.identity_review_required&&isCents(l.total_net)).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name))||[];
@@ -268,6 +272,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  const monthOf=(g:SavedGame)=>{const d=v5CalendarDate(g.scheduled_at);return d.year+'-'+String(d.month+1).padStart(2,'0')};
  const monthTitle=(key:string)=>new Intl.DateTimeFormat('en-AU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
  const filtered=rows.filter(r=>(!month||monthOf(r.game)===month)&&(!query.trim()||((r.game.location||'')+' '+savedDate(r.game.scheduled_at)).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(resultFilter==='all'||(resultFilter==='profit'?(r.player.net as number)>0:resultFilter==='loss'?(r.player.net as number)<0:r.player.net===0)));
+ async function exportResults(){if(exportBusy||!verified||partial!==0||!(presentation==='overview'||identity?.viewerId===memberId))return;setExportBusy(true);setExportNote('');try{const verify=async()=>{if(exportCurrent.current!==exportScope)throw Error('Report selection changed.');await verifiedPlayerAccess(memberId,roomId,memberId,await getMe(),await getRooms());if(exportCurrent.current!==exportScope)throw Error('Report selection changed.');};const selection=period==='Custom'?range.from+' to '+range.to+' (Brisbane)':periodLabel+' (Brisbane)';const selectedRows=isProfile&&profileTab==='history'?filtered:rows;const csv=personalResultsCsv(selectedRows.map(r=>({id:r.game.id,date:r.game.scheduled_at,venue:r.game.location||'',net:r.player.net as number,buyin:isCents(r.player.buy_in_total)&&r.player.buy_in_total!>=0&&(r.player.buy_in_total!>0||r.player.buy_ins===0&&r.player.cashout===r.player.net)?r.player.buy_in_total!:null,cashout:isCents(r.player.cashout)&&r.player.cashout!>=0?r.player.cashout!:null,historical:!!r.game.historical_import})),selection+(isProfile&&profileTab==='history'?' · '+resultFilter+(month?' · '+month:'')+(query.trim()?' · search applied':''):''));if(selectedRows.some(r=>r.game.event_id!==roomId)||!selectedRows.length)throw Error('No verified rows in this selection.');const result=await exportPersonalFile('pkr-my-results','csv',csv,verify);if(exportCurrent.current===exportScope)setExportNote(result)}catch(e){if(exportCurrent.current===exportScope)setExportNote(errorText(e))}finally{if(exportCurrent.current===exportScope)setExportBusy(false)}}
  const metric=(label:string,value:string,description:string,run:()=>void,tone?:number|null)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label+', '+value+', '+description} onPress={run} style={s.profileMetric}><Text style={s.v5Caption}>{label}</Text><Text style={[s.profileMetricValue,tone!=null&&{color:tone<0?palette.negative:tone>0?palette.positive:palette.ink}]}>{value}</Text><Text style={s.v5Caption}>{description}</Text></Pressable>;
  const amounts=(buy:unknown,cashout:unknown,net:unknown)=><View style={s.profileAmounts}><View><Text style={s.v5Caption}>Buy-ins</Text><Text style={s.profileMoney}>{currency(buy)}</Text></View><View><Text style={s.v5Caption}>Cash-out</Text><Text style={s.profileMoney}>{currency(cashout)}</Text></View><View><Text style={s.v5Caption}>Net</Text><Amount value={net} sign/></View></View>;
  const recordRows=(list:typeof rows)=><View style={s.v5List}>{list.map(r=><Pressable key={r.game.id} accessibilityRole="button" onPress={()=>setDetailId(r.game.id)} style={s.profileRecord}><View style={s.grow}><Text style={s.rowTitle}>{r.game.location||'Venue not recorded'}</Text><Small>{savedDate(r.game.scheduled_at)}</Small></View>{amounts(r.player.buy_in_total,r.player.cashout,r.player.net)}<V5NativeIcon name="chevron" size={16}/></Pressable>)}{!list.length&&<Small>No saved records for this selection.</Small>}</View>;
@@ -323,6 +328,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
       {recordRows(rows.slice(0,limit))}{rows.length>limit&&<Action label="Show more saved records" secondary onPress={()=>setLimit(n=>n+20)}/>}
      </>}
      {complete&&rows.length>0&&<><V5Heading title="Monthly recorded appearances" caption="Saved results, not physical check-ins or invitation eligibility"/>{monthlyAppearances(rows.map(r=>({gameId:r.game.id,roomId:r.game.event_id,ownerId:memberId,date:r.game.scheduled_at,net:r.player.net as number}))).map(r=><View key={r.month} style={s.row}><Text style={[s.v5Caption,s.grow]}>{r.month}</Text><Text style={s.rowTitle}>{r.appearances} recorded</Text></View>)}<Small>Unknown eligibility and unanswered or cancelled invitations are not counted as absences.</Small></>}
+     {(presentation==='overview'||identity?.viewerId===memberId)&&<><Action label="Export my results (CSV)" secondary disabled={exportBusy||!verified||partial!==0||isProfile&&profileTab==='history'&&!filtered.length} onPress={()=>void exportResults()}/>{exportNote&&<Small>{exportNote}</Small>}</>}
      {(presentation==='overview'||identity?.viewerId===memberId)&&<NativeCrossClub key={memberId+':'+roomId} viewer={memberId} period={period} range={range} revision={refreshKey+reload}/>}
      <Small>{resultSettlementNote}</Small><Small>Only account-linked saved records are counted. No automatic name matching.</Small>
     </>}

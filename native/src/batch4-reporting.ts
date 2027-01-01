@@ -53,8 +53,8 @@ export function tiedRank<T>(rows:T[],index:number,value:(r:T)=>number|null){if(i
 export type CsvRecord={id:string;date:number;venue:string;net:number;buyin:number|null;cashout:number|null;historical:boolean};
 function csvText(s:string){const safe=/^[\s\u0000-\u001f]*[=+\-@]|^[\t\r\n]/.test(s)?"'"+s:s;return '"'+safe.replace(/"/g,'""')+'"';}
 function csvAmount(n:number|null){if(n===null)return '';if(!Number.isSafeInteger(n))throw Error('Invalid saved amount');return (n<0?'-':'')+Math.floor(Math.abs(n)/100)+'.'+String(Math.abs(n)%100).padStart(2,'0');}
-export function personalResultsCsv(rows:CsvRecord[]){
- const ids=new Set<string>(),lines=['Game ID,Date (Brisbane),Venue,Net (AUD),Recorded buy-ins (AUD),Recorded cash-out (AUD),Source'];
- for(const r of rows){if(!r.id||ids.has(r.id))throw Error('Duplicate or missing saved game');ids.add(r.id);lines.push([csvText(r.id),reportDate(r.date),csvText(r.venue),csvAmount(r.net),csvAmount(r.buyin),csvAmount(r.cashout),r.historical?'Historical import':'Saved session'].join(','));}
+export function personalResultsCsv(rows:CsvRecord[],selection='Selected period'){
+ const ids=new Set<string>(),lines=['Game ID,Date (Brisbane),Venue,Net (AUD),Recorded buy-ins (AUD),Recorded cash-out (AUD),Source,Report selection,Completeness'];
+ for(const r of rows){if(!r.id||ids.has(r.id))throw Error('Duplicate or missing saved game');ids.add(r.id);lines.push([csvText(r.id),reportDate(r.date),csvText(r.venue),csvAmount(r.net),csvAmount(r.buyin),csvAmount(r.cashout),r.historical?'Historical import':'Saved session',csvText(selection),csvText(r.buyin===null||r.cashout===null?'Verified net; missing amounts not recorded':'Verified saved result')].join(','));}
  return '\uFEFF'+lines.join('\r\n')+'\r\n';
 }
