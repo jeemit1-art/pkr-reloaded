@@ -102,3 +102,10 @@ dialog[data-pkr-batch3-dialog] :is(.modal,.modal-sheet,.pkr-player-profile-sheet
 @media(prefers-reduced-motion:reduce){
  [data-pkr-batch3-tabs],dialog[data-pkr-batch3-dialog],dialog[data-pkr-batch3-dialog]>div{scroll-behavior:auto!important}
 }
+
+/* A device-status action in the existing attention surface, not another
+   page-level banner. Keep setup and dismissal independently reachable. */
+.pkr-home-notification-status{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-width:0;max-width:100%;width:100%;grid-column:1/-1;border-bottom:1px solid var(--v5-line,var(--line));padding:4px 0 8px;margin:0}
+.pkr-home-notification-status>a{display:inline-flex;align-items:center;min-height:44px;flex:1 1 160px;min-width:0;overflow-wrap:anywhere;color:var(--v5-muted,var(--muted));font-size:12px;line-height:1.5;text-decoration:underline;text-underline-offset:3px}
+.pkr-home-notification-status>button{min-height:44px;flex:0 0 auto;max-width:100%;white-space:normal}
+.pkr-home-notification-status :is(a,button):focus-visible{outline:2px solid var(--v5-active,var(--active));outline-offset:2px}

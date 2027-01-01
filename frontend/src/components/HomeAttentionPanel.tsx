@@ -3,7 +3,8 @@ import {useWebHomeAttention} from '@/lib/home-attention-web';
 import {homeDate,responseOpen,savedResponseLabel,type HomeIdentity,type HomeTask} from '@/lib/home-attention-contract';
 import type {HomePaymentTarget} from '@/lib/payment-state';
 import type {Game} from '@/lib/api';
-type Props={layout?:'command'|'live'|null;scope:HomeIdentity;revision:number;games?:Game[];featured:Game|null|undefined;onRsvp:(id:string)=>void;onPayment:(target:HomePaymentTarget)=>void;onApprovals?:()=>void;onInbox:()=>void;onMyPayments?:()=>void;onUpcomingGame?:()=>void;onChanged?:()=>void};
+import HomeNotificationStatus from '@/components/HomeNotificationStatus';
+type Props={showDeviceStatus?:boolean;layout?:'command'|'live'|null;scope:HomeIdentity;revision:number;games?:Game[];featured:Game|null|undefined;onRsvp:(id:string)=>void;onPayment:(target:HomePaymentTarget)=>void;onApprovals?:()=>void;onInbox:()=>void;onMyPayments?:()=>void;onUpcomingGame?:()=>void;onChanged?:()=>void};
 // Use the existing V5 queue's three-column icon, copy and chevron contract.
 function QueueIcon({kind}:{kind:HomeTask['kind']}){
  const path=kind==='pay'||kind==='confirm'?'M3 7h18v14H3zM3 11h18m-5 4h5':kind==='approval'?'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M3 21v-2a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v2':kind==='inbox'?'M3 5h18v14H3zM3 5l9 8 9-8':'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18';
@@ -25,6 +26,7 @@ export default function HomeAttentionPanel(p:Props){
  return <section className="queue v5-queue" data-testid="home-attention" aria-label="Needs your attention" aria-busy={h.loading||h.busy}>
   {p.layout==='live'&&personalRsvp}
   <header className="section-heading v5-section-heading"><div><h2>{p.scope.role==='member'?'Your next actions':'Needs your attention'}</h2><small>{h.loading?'Checking actions…':h.tasks.tasks.length+' verified '+(h.tasks.tasks.length===1?'action':'actions')}</small></div></header>
+  {p.showDeviceStatus&&<HomeNotificationStatus key={p.scope.memberId+':'+p.scope.roomId} roomId={p.scope.roomId} memberId={p.scope.memberId}/>}
   {h.tasks.tasks.map(t=><button type="button" key={t.id} className="queue-row v5-queue-row" data-testid={'home-task-'+t.kind} disabled={h.loading||h.busy} onClick={()=>open(t)}><QueueIcon kind={t.kind}/><span><strong>{t.title}</strong><small>{t.detail}</small></span><QueueArrow/></button>)}
   {!h.tasks.tasks.length&&<p role="status" className="empty">{h.loading?'Checking saved actions…':h.tasks.complete?'You’re up to date. No actions needed.':'Some action records are unavailable. Review saved records before assuming there is nothing to do.'}</p>}
   {!!h.tasks.tasks.length&&!h.tasks.complete&&!h.loading&&<p className="muted">Some action records are unavailable; these are the verified actions only.</p>}

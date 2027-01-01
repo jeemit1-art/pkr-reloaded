@@ -49,7 +49,7 @@ type Props={
   onRefreshData?:()=>void;
   refreshing?:boolean;
   refreshError?:string;
-  homeMode?:'night'|'full';pendingApprovals?:number|null;onApprovals?:()=>void;onHomeModeChange?:(mode:'night'|'full')=>void;
+  showDeviceStatus?:boolean;homeMode?:'night'|'full';pendingApprovals?:number|null;onApprovals?:()=>void;onHomeModeChange?:(mode:'night'|'full')=>void;
 };
 const money=(cents:number|null|undefined)=>Number.isSafeInteger(cents)?fmt(cents as number):'—';
 const shortName=(name:string)=>name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('').toUpperCase();
@@ -78,7 +78,7 @@ function PlayerAvatar({name,image,size='normal'}:{name:string;image?:string|null
 export default function RoomDashboardDual({
   room,games,history=[],leaders=[],members=[],viewerIsHost,viewerCanManageGames,
   onCreateGame,onInvite,onScan,onMembers,onHistory,
-  onRefreshData,refreshing,refreshError,viewerId,homeMode,pendingApprovals,onApprovals,onHomeModeChange,
+  onRefreshData,refreshing,refreshError,viewerId,homeMode,pendingApprovals,onApprovals,onHomeModeChange,showDeviceStatus=false,
 }:Props){
   const router=useRouter();
   const canManageGames=viewerCanManageGames??viewerIsHost;
@@ -182,7 +182,7 @@ export default function RoomDashboardDual({
   const personalAmounts=verifiedHomePaymentAmounts(ledger,room.id,viewerId||'');
   const goPersonalPayment=(target:HomePaymentTarget)=>router.push(homePaymentQuery(room.id,target));
  const insights=viewerId?<DashboardInsightsPanel key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} onPerformance={()=>router.push(profileHref(room.id,viewerId))} onGame={id=>router.push('/games/'+encodeURIComponent(id))} onGames={goHistory} onPayments={()=>router.push('/payments?paymentsScope=mine&room='+encodeURIComponent(room.id))} onMembers={goMembers} onClub={(id,target)=>router.push((target==='Payments'?'/payments?paymentsScope=mine&room=':'/dashboard?room=')+encodeURIComponent(id))}/>:undefined;
- const homeAttention=viewerId?<HomeAttentionPanel layout={shared.layout} key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} games={history} featured={featured} onRsvp={id=>router.push('/games/'+encodeURIComponent(id)+'/rsvp')} onPayment={goPersonalPayment} onApprovals={onApprovals||goInvite} onInbox={()=>router.push('/dashboard?room='+encodeURIComponent(room.id)+'#my-invitations')} onChanged={()=>setRefreshKey(v=>v+1)}/>:undefined;
+ const homeAttention=viewerId?<HomeAttentionPanel showDeviceStatus={showDeviceStatus} layout={shared.layout} key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} games={history} featured={featured} onRsvp={id=>router.push('/games/'+encodeURIComponent(id)+'/rsvp')} onPayment={goPersonalPayment} onApprovals={onApprovals||goInvite} onInbox={()=>router.push('/dashboard?room='+encodeURIComponent(room.id)+'#my-invitations')} onChanged={()=>setRefreshKey(v=>v+1)}/>:undefined;
   const incomplete=!!ledgerError||!!ledger?.unavailable.length||!!ledger?.records.some(row=>row.transfer.status==='legacy');
   const paymentLabel=ledgerError||!ledger?'—':incomplete?(payments.length?'≥ '+fmt(pendingCents):'—'):fmt(pendingCents);
   const paymentHint=ledgerError?'Payments unavailable':incomplete?'Total unverified':payments.length+' pending transfer'+(payments.length===1?'':'s');

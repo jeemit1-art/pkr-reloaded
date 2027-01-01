@@ -85,3 +85,16 @@ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tour
 }
 .pkr-player-invitation-summary{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;min-width:0}
 .pkr-player-invitation-summary>button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+
+/* One Home header owner. Keep the approved typography and section gap;
+   notifications now sit within the attention panel, not above the heading. */
+@layer pkr-workspace-refinement{
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"]>.page-head{margin:0!important;padding:0!important;min-width:0}
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"]>.page-head h1{margin:0!important;line-height:1.08!important}
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"]>.page-head p{margin:8px 0 0!important;line-height:1.5!important}
+ html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"]>.page-head .eyebrow{margin:0 0 9px!important;line-height:1.5!important}
+ @media(max-width:800px){
+  html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"]>.page-head p{margin-top:5px!important}
+  html:not(:has(#gameScreen,[data-testid="pkr-member-live"],[data-testid="pkr-tournament-display"])) [data-pkr-v5-owned="home"]>.page-head .eyebrow{margin-bottom:6px!important}
+ }
+}

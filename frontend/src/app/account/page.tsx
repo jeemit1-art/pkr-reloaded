@@ -243,7 +243,7 @@ export default function AccountSettings(){
    <aside className="pa-index">
     <div className="pa-index-identity">{avatar()}<div><strong>{memberName}</strong><small>{user?'Signed in':'Account unavailable'}</small></div></div>
     <nav className="pa-nav" aria-label="Account sections">{SETTINGS_AREAS.map(item=><Fragment key={item.id}>{item.id==='my-profile'&&<span className="pa-nav-label">Personal</span>}{item.id==='club'&&<span className="pa-nav-label">{canManage?'Club administration':'Club'}</span>}<button data-group={item.id==='club'?'club':'personal'} type="button" aria-current={area===item.id?'page':undefined} aria-controls={'settings-panel-'+item.id} onClick={()=>chooseArea(item.id)}><PkrGlyph name={item.icon} size={18}/><span>{item.id==='club'&&!canManage?'My club':item.title}</span><PkrGlyph name="chevron-right" size={14} className="pa-nav-chevron"/></button></Fragment>)}</nav>
-    {user&&<button type="button" className="pa-button pa-danger pa-index-signout" disabled={busy||signOutBusy} onClick={requestSignOut}>Sign out</button>}
+    {user&&area!=='devices'&&<button type="button" className="pa-button pa-danger pa-index-signout" disabled={busy||signOutBusy} onClick={requestSignOut}>Sign out</button>}
     <div className="pa-index-help"><PkrGlyph name="help" size={18}/><div><strong>Need help?</strong><p>Account recovery and support.</p><a href="/support">Open support</a></div></div>
    </aside>
    <div className="pkr-settings-content pa-content" data-active-area={area}>
