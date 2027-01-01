@@ -4,6 +4,8 @@ import { Env } from './types';
 import {hostFeatureCapabilities} from './host-feature-release';
 import {invitationsReady} from './invitation-system';
 import { corsHeaders } from './middleware';
+import {operationArea,statusCategory,observeOperation,contentBytes} from './operational-diagnostics';
+import {monitorJob,reminderCounts,unknownJobCounts,type JobCounts} from './operational-jobs';
 import auth    from './routes/auth';
 import events  from './routes/events';
 import memberProfiles from './routes/member-profiles';
@@ -44,6 +46,15 @@ app.use('*', async (c, next) => {
   Object.entries(headers).forEach(([k,v]) => c.res.headers.set(k,v));
 });
 
+// Log only fixed area/category and aggregate transport measurements.
+app.use('*',async(c,next)=>{
+ const started=Date.now(),area=operationArea(c.req.path);
+ await next();
+ const response=c.res;
+ if(response.status>=500||response.status===429||(c.req.method==='GET'&&['account','billing','membership','reporting','payments','availability'].includes(area))){
+  try{observeOperation({client:'worker',environment:c.env.PKR_ENV,release:c.env.PKR_RELEASE_COMMIT,area,category:statusCategory(response.status),reference:crypto.randomUUID(),method:c.req.method,status:response.status,elapsedMs:Math.max(0,Date.now()-started),bytes:contentBytes(response)})}catch{}
+ }
+});
 app.route('/auth',    auth);
 app.route('/auth',    privacy);
 app.route('/events',  memberProfiles);
@@ -118,22 +129,30 @@ export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     if(env.PKR_ENV==='staging')return;
-    // Split the frequencies: hourly reminders must not run every minute.
+    // Preserve original frequencies and independent settlement.
+    const scheduled=event.scheduledTime,release=env.PKR_RELEASE_COMMIT;
     if(event.cron==='* * * * *'){
+      let clock:JobCounts=unknownJobCounts();
       ctx.waitUntil(Promise.allSettled([
-        advanceExpiredTournamentLevels(env.DB).then(r=>{
+        monitorJob('tournament_clock',scheduled,release,async()=>{
+          const r=await advanceExpiredTournamentLevels(env.DB);
+          clock={...unknownJobCounts(),scanned:r.checked,eligible:r.checked,accepted:r.advanced,failed:r.conflicts};
           if(r.advanced||r.conflicts)console.log('PKR tournament clock',r);
-        }),
-        archiveAccidentalHistoricalPlayersOnce(env).then(status=>{
+        },()=>clock),
+        monitorJob('historical_cleanup',scheduled,release,async()=>{
+          const status=await archiveAccidentalHistoricalPlayersOnce(env);
           if(status==='archived')console.log('PKR one-off historical roster cleanup completed.');
         }),
       ]).then(()=>{}));
       return;
     }
     if(event.cron==='0 * * * *'){
+      const payments=reminderCounts(),games=reminderCounts();
+      const paymentEnabled=env.PKR_SETTLEMENT_V2==='1';
       ctx.waitUntil(Promise.allSettled([
-        reconcileNativeReceipts(env),
-        sendPaymentReminders(env),sendGameReminders(env),
+        monitorJob('native_receipts',scheduled,release,()=>reconcileNativeReceipts(env)),
+        monitorJob('payment_reminders',scheduled,release,()=>sendPaymentReminders(env,undefined,payments),()=>paymentEnabled?payments:unknownJobCounts()),
+        monitorJob('game_reminders',scheduled,release,()=>sendGameReminders(env,undefined,games),()=>games),
       ]).then(results=>{for(const [index,result] of results.entries())if(result.status==='rejected')console.error('PKR hourly job failed', ['native receipts','payment reminders','game reminders'][index]);}));
     }
   },

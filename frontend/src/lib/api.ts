@@ -14,6 +14,7 @@ import type {PaymentReview} from './payment-review';
 import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
 import {reviewApproval as executeApprovalReview} from './approval-decision';
 import {notifyClubMutation} from './club-refresh';
+import {operationArea,observeTransport} from './operational-diagnostics';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -129,9 +130,12 @@ export function clearToken() {
   }).catch(()=>{});
 }
 
+function observedApiFetch(path:string,opts:RequestInit){
+ return observeTransport(()=>fetch(API+path,opts),{client:'web',environment:process.env.NEXT_PUBLIC_PKR_ENV||process.env.NEXT_PUBLIC_PKR_WORKSPACE_PROFILE,release:process.env.NEXT_PUBLIC_PKR_WORKSPACE_COMMIT,area:operationArea(path),method:opts.method||'GET'},()=>crypto.randomUUID());
+}
 async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${API}${path}`, {
+  const res = await observedApiFetch(path, {
     ...opts, credentials:'include',
     headers:{
       'Content-Type':'application/json',
@@ -200,7 +204,7 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
 
 // Public fetch — no auth token
 async function pub<T>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
+  const res = await observedApiFetch(path, {
     ...opts,
     headers:{'Content-Type':'application/json',...opts?.headers},
   });

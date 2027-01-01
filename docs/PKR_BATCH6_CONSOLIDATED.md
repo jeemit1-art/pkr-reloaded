@@ -27,3 +27,9 @@ Existing recovery uses rotating KV credentials and unbound access JWTs, so no tr
 
 ### Regression correction
 Exact 9e12f5c clean-workspace-build job 164606477646 failed an obsolete literal sign-out source assertion. Verify work guard before logout, server acknowledgement before credential clear, room selection clearing and explicit sign-out/switch destinations; preserve real browser pending-journal test. No runtime change. Exact-head retest required.
+
+## T08–T10 operations candidate
+- T08: strict allowlisted Worker and web/native transport event schema, safe generated reference, release, route family, elapsed time, known response bytes; local client errors recorded without raw payloads, URL or exception, no client telemetry upload. Unknown release/bytes stay unknown. Removed raw native push exceptions. Existing API status, auth, retry and gameplay behavior retained.
+- T09: existing minute/hour scheduled tasks emit start/finish/failure, reminder scan/eligibility/send/accepted/suppressed/unconfirmed/failure counts. Provider receipt lookup, backlog and unavailable counters remain unknown; no staging sends, additional database writes or automatic retries. Actual log retention, monitor delivery and escalation remain operational gates.
+- T10: extended existing isolated 10/50/200-game baseline to include response size, slowest sample and error count; Worker read timing covers account, billing, membership, payments and reports. No inference of hosted query count or p95. Full measurement/threshold acceptance outstanding.
+- No deployment or approval change. Exact-head CI and independent/physical/provider gates remain open.

@@ -74,7 +74,7 @@ describe('Batch 4 reporting on actual disposable SQLite schema',()=>{
    for(const l of leaders.leaders){const rows=actual.details.flatMap(g=>g.players).filter(p=>p.user_id===l.user_id&&p.net!==null);expect(l.total_net).toBe(rows.reduce((a,p)=>a+p.net!,0));expect(l.games_played).toBe(n);expect(l.games_won).toBe(rows.filter(p=>p.net!>0).length);expect(l.source_game_players.length).toBe(n)}
    expect(f.saved()).toBe(original);
    const median=(xs:number[])=>xs.slice().sort((a,b)=>a-b)[1];
-   console.log('BATCH4_REPORT_BENCHMARK '+JSON.stringify({profile,games:n,baselineDetailRequests:n,pagedDetailRequests:actual.requests,baselineSqlReads:oldReads,pagedSqlReads:newReads,baselineMedianMs:median(oldTimes),pagedMedianMs:median(newTimes),fixtureOnly:true,netCents:0}));
+   console.log('BATCH4_REPORT_BENCHMARK '+JSON.stringify({profile,games:n,baselineDetailRequests:n,pagedDetailRequests:actual.requests,baselineSqlReads:oldReads,pagedSqlReads:newReads,baselineMedianMs:median(oldTimes),pagedMedianMs:median(newTimes),pagedSlowestMs:Math.max(...newTimes),baselineSlowestMs:Math.max(...oldTimes),responseBytes:new TextEncoder().encode(JSON.stringify(actual.details)).byteLength,errors:0,fixtureOnly:true,netCents:0}));
   }finally{f.db.close()}
  });
  it('rejects stale page after original record changes and preserves missing/foreign evidence',async()=>{

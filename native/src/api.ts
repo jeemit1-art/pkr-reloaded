@@ -9,6 +9,8 @@ import * as Crypto from 'expo-crypto';
 import {base64url,decodePending,googleMessage,nativeCallback,parseGoogleReturn,type PendingGoogle} from './google-flow';
 import {decodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,renewedCredentials,persistCredentialsVerified,linkedCredentials,UnconfirmedCredentialWrite,type DeviceCredentials} from './device-credentials';
 import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
+import {operationArea,observeTransport} from './operational-diagnostics';
+import appConfig from '../app.json';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
 import type {PaymentHistoryPage} from './payment-history-contract';
@@ -227,11 +229,11 @@ async function raw<T>(
   const epoch=generation,token=options.token===undefined?await getSession():options.token;
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   const method=options.method||'GET';
-  const request=async(jwt:string|null)=>fetchWithDeadline(BASE+path,{
+  const request=async(jwt:string|null)=>observeTransport(()=>fetchWithDeadline(BASE+path,{
     method,
     headers:{'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},
     ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
-  });
+  }),{client:'native',environment:nativeEnvironment,release:appConfig.expo.version,area:operationArea(path),method},()=>Crypto.randomUUID());
   let response=await request(token).catch(error=>{
     if(epoch!==generation)throw error;
     if(method==='GET')throw new OfflineRead('Connection lost. Showing the last checked table.');
