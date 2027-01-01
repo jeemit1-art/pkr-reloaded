@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "operation": "existing_production_frontend_only",
+  "main_parent": "0fe3ec73ea4ff3b8c202ec7fa264fe30555b058b",
+  "stage": "7c94085ebf02cee5b62521159f1aa2adef67a6b8",
+  "stage_run": 53120752742,
+  "target": "pkr-reloaded-frontend",
+  "approval": "publish_reviewed_frontend_only",
+  "allow_api_publish": false,
+  "allow_database_changes": false,
+  "allow_billing": false,
+  "allow_domain_changes": false,
+  "baseline": {
+    "pkr-reloaded-frontend": {
+      "sha": "282568171d270b2189d28e33790116735425e4ee",
+      "deploymentId": "a3b96838-e2a3-4dd7-92e5-d460f87c6c1f",
+      "versionId": "618ccd1c-f105-4bee-bcd4-c0274719f3e9"
+    },
+    "pkr-reloaded-worker": {
+      "sha": "282568171d270b2189d28e33790116735425e4ee",
+      "deploymentId": "dfeb2ac9-66e4-430e-bf7c-ed1767cd5b8a",
+      "versionId": "1c63ebf5-f61b-4d2c-a106-a985f50c9baa"
+    },
+    "pkr-reloaded-frontend-branded-staging": {
+      "sha": "7c94085ebf02cee5b62521159f1aa2adef67a6b8",
+      "deploymentId": "aeaae85e-3cad-458f-864f-5946243877dd",
+      "versionId": "ccb912cc-8931-4275-8118-a737b9eb02bf"
+    },
+    "pkr-reloaded-worker-staging": {
+      "sha": "58e0480ffd144b2ecc1805e4982e06debdc324fd",
+      "deploymentId": "dcdc5ea3-af92-442f-a12f-e62781eb0f74",
+      "versionId": "45f61125-a6b6-4d50-9f69-6a199f8d0cb4"
+    },
+    "pkr-reloaded-frontend-staging": {
+      "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
+      "deploymentId": "ee277a25-1a9e-4f37-a57a-8926c9446551",
+      "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f"
+    }
+  },
+  "routing_digest": "6d6632c8b2e730ac9a19225eeff351aca5a7b82bf2882eed2ab58b0f7994c3fc",
+  "acceptance": {
+    "stage": "7c94085ebf02cee5b62521159f1aa2adef67a6b8",
+    "checks": {
+      "host_cohost_member": true,
+      "payments_and_history": true,
+      "invitations_and_rsvp": true,
+      "notifications_and_settings": true,
+      "iphone_android_tablet_pwa": true,
+      "visible_v5_review": true
+    },
+    "reviewer": "Jimmy Shah (owner, attested)",
+    "evidence": "Owner confirmed the outstanding practical acceptance checklist on 1 January 2027, recorded in PR #325; owner screenshot verified actual staging Players controls. Acceptance is owner-attested, not independent observation of every role or physical device. Owner subsequently instructed production deployment. Exact staged publication 53120752742 passed."
+  }
+}
