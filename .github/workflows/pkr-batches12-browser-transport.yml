@@ -1,0 +1,48 @@
+name: PKR exact legacy browser transport verification (no deployment)
+on:
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211, main]
+    paths: ['frontend/tests/app-experience.cjs', 'frontend/tests/fixture-https-transport.cjs', '.github/workflows/pkr-batches12-browser-transport.yml']
+permissions:
+  contents: read
+jobs:
+  fixture-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify local test transport and release controls
+        run: |
+          node --check frontend/tests/app-experience.cjs
+          node frontend/tests/fixture-https-transport.cjs
+          python3 frontend/scripts/publish-batches12-production.py self-test
+  legacy-runtime:
+    needs: fixture-boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      PKR_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run the exact previously failing compiled Cloudflare profile with all browser assertions
+        run: bash frontend/scripts/build-cloudflare-candidate.sh legacy
+      - name: Retain isolated runtime evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batches12-legacy-browser-review
+          path: ${{ runner.temp }}/pkr-cloudflare-review/
+          retention-days: 7
+          if-no-files-found: ignore
