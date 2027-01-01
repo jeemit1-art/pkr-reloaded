@@ -24,6 +24,7 @@ import {
 import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action,openWebWorkspace,V5SectionTabs,V5SessionFeature,V5SavedGameList,V5Calendar,V5ClubPayments} from './src/NativeWorkspace';
 import {NativeMemberGameHub} from './src/NativeGameHub';
 import {verifyGames,savedDate,upcomingGames} from './src/records';
+import {rsvpCutoff} from './src/batch4-schedule';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
 import {NativeNotificationDiagnostics} from './src/NotificationDeliveryPanels';
@@ -200,7 +201,9 @@ function Workspace(){
  gameSelectionRef.current=screen==='games'?requestedGame:'';
  const game=(screen==='games'&&requestedGame?currentSnapshot.games.find(g=>g.id===requestedGame&&['scheduled','lobby','active'].includes(g.status)):undefined)||nextGame(currentSnapshot.games);
  const board=currentSnapshot.board?.game.id===game?.id?currentSnapshot.board:null;
- const rsvpDeadlineClosed=!!board?.planning?.deadline_closed||!!board?.planning?.deadline_at&&board.planning.deadline_at<=Date.now()/1000;
+ const [rsvpNow,setRsvpNow]=useState(()=>Date.now()/1000);
+ useEffect(()=>{if(screen!=='games'||gameView!=='rsvps')return;setRsvpNow(Date.now()/1000);const t=setInterval(()=>setRsvpNow(Date.now()/1000),1000);const sub=AppState.addEventListener('change',state=>{if(state==='active')setRsvpNow(Date.now()/1000)});return()=>{clearInterval(t);sub.remove()}},[screen,gameView]);
+ const rsvpDeadlineClosed=rsvpCutoff(board?.planning,rsvpNow).closed;
  const settled=useMemo(()=>currentSnapshot.games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at),[currentSnapshot.games]);
  const savedRsvp=me?rsvpFor(board,me):undefined;
  const rsvpKey=scope&&game?scope+':'+game.id:'';
@@ -563,7 +566,7 @@ function Workspace(){
      {screen==='home'&&alertGame?.scope===scope&&<NativeInvitedGame key={alertGame.scope+':'+alertGame.id} gameId={alertGame.id} expectedRoomId={room.id} onClose={()=>setAlertGame(null)}/>}
      {screen==='home'&&inviteEnabled&&!pendingInvite&&<NativeInvitationInbox compact key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{selectRoom(id);void loadAccount()}} onRefreshAccount={()=>void loadAccount()} onSwitchAccount={()=>void signOut()}/>}
      {screen==='games'&&<>
-      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>(o.id!=='tools'||canManage)&&(o.id!=='history'||gameView==='history'))} disabled={busy} onChange={setGameView}/>
+      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>o.id!=='tools'||canManage)} disabled={busy} onChange={setGameView}/>
       {/* Keep the host session mounted during intra-Games navigation so drafts
           and live/offline controls are not reset by an RSVP/calendar tap. */}
       <ReferencePresentation enabled={false}><View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>
@@ -595,7 +598,7 @@ function Workspace(){
        {!board&&!currentSnapshot.rsvpError&&<Panel title="RSVPs & Sharing"><Body>{loading?'Checking the next session…':roomError?'Game records are unavailable.':game?.status==='active'?'The current session is already in progress.':'No RSVP board is available for the next session.'}</Body><Action label="Return to sessions" secondary onPress={()=>setGameView('sessions')}/></Panel>}
       {!!currentSnapshot.rsvpError&&<Panel title="RSVP unavailable"><Body>{currentSnapshot.rsvpError}</Body><Action label="Retry" secondary onPress={()=>void loadRoom(scope)}/></Panel>}
       {!!board&&!!game&&<Panel title="Your RSVP" kicker="ARRIVAL AND SEAT">
-       <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body>{!!board.planning?.deadline_at&&<Body>RSVP deadline: {savedDate(board.planning.deadline_at)} (Brisbane)</Body>}
+       <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body><Body>{rsvpCutoff(board.planning,rsvpNow).label}</Body>
        {savedRsvp&&<Text style={s.message}>Saved: {savedRsvp.status==='no'?'Not coming':choices.find(c=>c.value===savedRsvp.arrival_option)?.label||savedRsvp.arrival_option}{savedRsvp.seat_number?' · Seat '+savedRsvp.seat_number:''}</Text>}
        {rsvpDeadlineClosed?<Body>The RSVP deadline has passed. Contact the host.</Body>:savedRsvp&&!currentSnapshot.hasRsvpKey&&!board.account_bound?<Body>An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.</Body>:<>
         <View style={s.wrap}>{choices.map(c=><Choice key={c.value} text={c.label} selected={choice===c.value} disabled={busy} onPress={()=>setDraftChoice(c.value,c.status==='yes'?seat:null)}/>)}</View>

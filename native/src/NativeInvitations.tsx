@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Alert,Linking,Platform,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,AppState,Linking,Platform,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import {restorePhoneSession,getSession,getOfflineScope,getMe,ensureApprovedDeviceSession,nativeEnvironment} from './api';
@@ -13,6 +13,7 @@ import {finishNativeShare} from './invitation-share-evidence';
 import {accessPreview,canShare,canReplace,remainingLabel,timelineLabel,pendingAction,type InvitationHistory} from './invitation-lifecycle';
 import {guestUpdateLabel} from './invitation-identity';
 import {verifyInvitedGame,saveInvitedAction,type InvitedGameAction} from './invited-game-readback';
+import {rsvpCutoff,waitlistLabel} from './batch4-schedule';
 function NativeInviteQr({url}:{url:string}){
  const matrix=useMemo(()=>{try{return inviteQr(url)}catch{return null}},[url]);
  if(!matrix)return <Note>QR unavailable. Share or copy the link instead.</Note>;
@@ -131,13 +132,15 @@ export function NativeInvitedGame({gameId,onClose,expectedRoomId}:{gameId:string
    }catch(e){if(active()){try{adopt(await scopedRead())}catch{setData(null)}}throw e}
   })
  }
- const deadlineClosed=!!data?.planning?.deadline_closed||!!data?.planning?.deadline_at&&data.planning.deadline_at<=Date.now()/1000;
+ const [now,setNow]=useState(()=>Date.now()/1000);
+ useEffect(()=>{const t=setInterval(()=>setNow(Date.now()/1000),1000);const sub=AppState.addEventListener('change',state=>{if(state==='active'){setNow(Date.now()/1000);void refresh()}});return()=>{clearInterval(t);sub.remove()}},[refresh]);
+ const deadlineClosed=rsvpCutoff(data?.planning,now).closed;
  const open=data&&['scheduled','lobby'].includes(data.game.status)&&!deadlineClosed;
  return <Panel title={data?.game.club||'Invited game'} kicker={data?.club_access?'CLUB GAME':'ONE-GAME ACCESS'}>
  {!data?<Note>Checking game access…</Note>:<><Note>{inviteDate(data.game.scheduled_at)} · {data.game.status} · {data.available} places available</Note>{data.game.location&&<Text style={s.label}>{data.game.location}</Text>}{data.game.notes&&<Note>{data.game.notes}</Note>}
- {data.planning?.deadline_at&&<Note>RSVP deadline: {inviteDate(data.planning.deadline_at)} (Brisbane)</Note>}{deadlineClosed&&['scheduled','lobby'].includes(data.game.status)&&<Note>The RSVP deadline has passed. Contact the host.</Note>}{deadlineClosed&&['waiting','offered'].includes(data.waitlist?.status||'')&&<Action label="Leave waitlist" secondary disabled={a.busy} onPress={()=>void update({kind:'waitlist',action:'withdraw'},'Waiting-list entry withdrawn.')}/>}
+ <Note>{rsvpCutoff(data.planning,now).label}</Note>{deadlineClosed&&['scheduled','lobby'].includes(data.game.status)&&<Note>The RSVP deadline has passed. Contact the host.</Note>}{deadlineClosed&&['waiting','offered'].includes(data.waitlist?.status||'')&&<Action label="Leave waitlist" secondary disabled={a.busy} onPress={()=>void update({kind:'waitlist',action:'withdraw'},'Waiting-list entry withdrawn.')}/>}
  {open&&<><Note>Your RSVP</Note><View style={s.wrap}>{data.choices.map(c=><Choice key={c.value} label={c.label} selected={choice===c.value} disabled={a.busy} onPress={()=>{dirty.current=true;setChoice(c.value);if(c.status!=='yes')setSeat(null)}}/>)}</View>{data.choices.find(c=>c.value===choice)?.status==='yes'&&<><Note>Choose seat (optional)</Note><View style={s.wrap}>{Array.from({length:data.game.seats||0},(_,i)=>i+1).map(n=><Choice key={n} label={'Seat '+n} selected={seat===n} disabled={a.busy||data.occupied.includes(n)} onPress={()=>{dirty.current=true;setSeat(n)}}/>)}</View><Action label="No seat preference" secondary disabled={a.busy} onPress={()=>{dirty.current=true;setSeat(null)}}/></>}<Action label="Save RSVP" disabled={!choice||a.busy} onPress={()=>void update({kind:'rsvp',choice,seat},'RSVP saved to your account.')}/>
- {(data.available===0||data.waitlist)&&<><Note>Waitlist: {data.waitlist?.status||'Full'}{data.waitlist?.expires_at?' · offer expires '+inviteDate(data.waitlist.expires_at):''}. Availability is not held.</Note><Action label={['waiting','offered'].includes(data.waitlist?.status||'')?'Leave waitlist':'Join waitlist'} secondary disabled={a.busy} onPress={()=>void update({kind:'waitlist',action:['waiting','offered'].includes(data.waitlist?.status||'')?'withdraw':'join'},'Waitlist updated.')}/></>}</>}
+ {(data.available===0||data.waitlist)&&<><Note>{waitlistLabel(data.waitlist,now)}. Availability is not held.</Note><Action label={['waiting','offered'].includes(data.waitlist?.status||'')?'Leave waitlist':'Join waitlist'} secondary disabled={a.busy} onPress={()=>void update({kind:'waitlist',action:['waiting','offered'].includes(data.waitlist?.status||'')?'withdraw':'join'},'Waitlist updated.')}/></>}</>}
  {data.mine&&<Note>Saved response: {data.mine.arrival_option}{data.mine.seat_number?' · Seat '+data.mine.seat_number:''}</Note>}
  {data.result&&<View style={s.row}><Text style={s.label}>My game record</Text><Note>Buy-ins {displayMoney(data.result.buy_in_total)} · Cashout {displayMoney(data.result.cashout)} · Net {displayMoney(data.result.net)}</Note>{data.transfers.map(t=><Note key={t.id}>{t.direction==='pay'?'Pay':'Receive'} {displayMoney(t.amount)} · {t.status}</Note>)}<Note>Recorded amounts are not proof of payment.</Note></View>}</>}
  {a.busy&&<Text accessibilityLiveRegion="polite" style={s.caption}>Checking your saved game response…</Text>}<ErrorNote error={a.error} notice={a.notice}/><Action label="Refresh game" secondary disabled={a.busy} onPress={()=>{a.setError('');a.setNotice('');void refresh()}}/><Action label="Close game" secondary disabled={a.busy} onPress={onClose}/></Panel>
