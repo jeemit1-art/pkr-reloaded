@@ -65,6 +65,7 @@ jobs:
             echo '::endgroup::'
           done
           npm ci --no-audit --no-fund
+          python3 scripts/preflight-batches-1-2-release.py --self-test || failed=1
           npm run typecheck || failed=1
           npx --no-install vitest run || failed=1
           npm run test:payment-history || failed=1
