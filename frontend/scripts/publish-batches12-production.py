@@ -30,7 +30,11 @@ OLD = "95fcb9abfd8450fa384065883b2aec72c806c28b"
 REF = "refs/heads/main"
 WORKFLOW = ".github/workflows/pkr-batches12-production.yml"
 REQUEST = ".github/pkr-batches12-production-request.json"
-CONTROL = {WORKFLOW, "frontend/scripts/publish-batches12-production.py"}
+# The hosted application remains exactly the accepted staging runtime.
+# These reviewed changes are production controls and offline browser tests only.
+CONTROL = {WORKFLOW, "frontend/scripts/publish-batches12-production.py",
+           "frontend/tests/app-experience.cjs", "frontend/tests/fixture-https-transport.cjs",
+           ".github/workflows/pkr-batches12-browser-transport.yml"}
 CHECKS = {"host_sign_in_and_home", "player_sign_in_and_private_club", "payments_and_history",
           "attendance_and_invitations", "notification_preferences_and_device", "installed_mobile_navigation"}
 BASELINE = {
