@@ -153,7 +153,7 @@ function SeatMap({game,onSelect,onEmpty}:{game:LiveDetail;onSelect?:(p:LivePlaye
   {section==='table'&&<Text style={s.label}>{canSelect?'Select a seat to open its existing controls. ':''}Players contains every full name, entry and saved amount.</Text>}
  </View>;
 }
-export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false,initialDate='',scheduleToolRevision=0,onRsvp,onTools}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean;initialDate?:string;scheduleToolRevision?:number;onRsvp?:(id:string)=>void;onTools?:()=>void}){
+export default function HostWorkspace({room,memberId,refreshKey,onChanged,initialGameId='',initialSchedule=false,initialDate='',scheduleToolRevision=0,onRsvp,onTools,pendingApprovals,onApprovals,onDevice}:{room:Room;memberId:string;refreshKey:number;onChanged:()=>void;initialGameId?:string;initialSchedule?:boolean;initialDate?:string;scheduleToolRevision?:number;onRsvp?:(id:string)=>void;onTools?:()=>void;pendingApprovals?:number|null;onApprovals?:()=>void;onDevice?:()=>void}){
  const {s,palette}=useThemeStyles(styles);
 
  const [games,setGames]=useState<SavedGame[]>([]),[gameId,setGameId]=useState(initialGameId),[detail,setDetail]=useState<LiveDetail|null>(null),[members,setMembers]=useState<RoomMember[]>([]);
@@ -374,7 +374,7 @@ export default function HostWorkspace({room,memberId,refreshKey,onChanged,initia
    <Action label="Refresh saved games" secondary disabled={busy} onPress={()=>setReload(v=>v+1)}/>
   </Panel>
   {!!detail&&<>
-   <NativeGameHub key={detail.id+':'+memberId} game={detail} isHost viewerId={memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)} onRsvp={onRsvp?()=>onRsvp(detail.id):undefined} onTools={onTools}/>
+   <NativeGameHub key={detail.id+':'+memberId} game={detail} isHost viewerId={memberId} refreshKey={refreshKey+reload} onRefresh={()=>setReload(v=>v+1)} onRsvp={onRsvp?()=>onRsvp(detail.id):undefined} onTools={onTools} pendingApprovals={pendingApprovals} onApprovals={onApprovals} onDevice={onDevice}/>
    <Panel title={detail.status==='settled'?'Completed game':'Game control'} kicker={detail.status.toUpperCase()}>
     <Body>{savedDate(detail.scheduled_at)} · {detail.location||'Venue not recorded'}</Body>
     {(detail.status==='scheduled'||detail.status==='lobby')&&<><Field label="Game start password (if set)" value={startPassword} onChange={setStartPassword} secret disabled={busy}/><Action label="Start game" disabled={busy} onPress={start}/></>}
