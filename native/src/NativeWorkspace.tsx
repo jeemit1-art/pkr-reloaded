@@ -1,4 +1,5 @@
 import {useTheme,useThemeStyles} from './theme';
+import {orderedDirectory,periodName,reportWindow,tiedRank,periodNames,type DirectoryOrder,type DateRange} from './batch4-reporting';
 import type {Palette} from './theme-tokens';
 import {isReferencePalette,referenceLayout} from './reference-presentation';
 import {revealSectionOffset} from './section-strip-geometry';
@@ -24,7 +25,7 @@ import {verifyReminderReport,reminderSummary,type ReminderReport} from './paymen
 import {paymentFilterOptions,validPaymentFilter} from './payment-filters';
 import {reconcileSavedGame,type SavedReconciliation} from './saved-reconciliation';
 import type {Room,RoomMember} from './api';
-import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid,savedResultCoverage} from './records';
+import {gameNeedsReview,verifyPaymentUpdate,currency,isCents,savedDate,verifyGames,verifyDetail,personalGamesForPeriod,nativePeriodContains,personalResult,personalLedger,paymentStatus,paymentAction,verifiedManagerLedger,canRecordManagerPaid,managerPaidCandidate,verifyManagerPaid,savedResultCoverage} from './records';
 import type {SavedGame,SavedDetail,SavedPlayer,SavedTransfer,Leader,PaymentAction,ProfilePeriod} from './records';
 import {v5TrendGeometry} from './v5-performance';
 import NativeGameHub from './NativeGameHub';
@@ -189,7 +190,8 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  const {s,palette}=useThemeStyles(styles);
 
  const [mode,setMode]=useState<'my'|'club'>(initialGameId||presentation==='history'?'club':'my'),[limit,setLimit]=useState(20),[period,setPeriod]=useState<ProfilePeriod>('all'),[reload,setReload]=useState(0),[clubLimit,setClubLimit]=useState(20);
- const periodLabel=period==='all'?'All time':period+' days';
+ const [draftRange,setDraftRange]=useState<DateRange>({from:'',to:''}),[range,setRange]=useState<DateRange>({from:'',to:''});
+ const periodLabel=period==='all'?'All time':period==='30'||period==='90'?period+' days':periodName(period);
  const [state,setState]=useState<{games:SavedGame[];leaders:Leader[];personal:{game:SavedGame;player:SavedPlayer}[];missing:number}|null>(null);
  const [profileTab,setProfileTab]=useState<ProfileSection>(initialProfileTab==='settlements'&&identity?.viewerId!==memberId&&!identity?.canReviewSettlements?'overview':initialProfileTab),[query,setQuery]=useState(''),[resultFilter,setResultFilter]=useState<'all'|'profit'|'loss'|'even'>('all'),[month,setMonth]=useState('');
  const isProfile=presentation==='profile'&&mode==='my',ownSettlements=!!identity&&identity.viewerId===memberId,canReviewSettlements=!!identity&&(ownSettlements||identity.canReviewSettlements===true);
@@ -212,7 +214,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
      setHistoryError(self.length?'Linked history is ambiguous. Ask your host to review the account links.':'No linked results for this account. Ask your host to link any earlier records.');
     }else{
      try{
-      const selection=personalGamesForPeriod(self[0],memberId,games,roomId,period);missing=selection.missing;
+      const selection=personalGamesForPeriod(self[0],memberId,games,roomId,period,Date.now(),range);missing=selection.missing;
       for(let i=0;i<selection.wanted.length;i+=4){
        if(!active)return;
        const batch=selection.wanted.slice(i,i+4);
@@ -230,7 +232,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
    finally{if(active)setLoading(false)}
   }
   void load();return()=>{active=false};
- },[roomId,memberId,mode,period,reload,refreshKey]);
+ },[roomId,memberId,mode,period,range,reload,refreshKey]);
  useEffect(()=>{
   let active=true;setDetail(null);setDetailError('');
   if(!detailId)return;
@@ -241,7 +243,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  function historyFilter(value:'all'|'profit'|'loss'|'even',key=''){profileNavigate('history');setResultFilter(value);setMonth(key)}
  function changeMode(value:'my'|'club'){if(value===mode)return;setMode(value);setDetailId('');setDetail(null);setState(null);setLoading(true);}
  const coverage=state&&mode==='my'?savedResultCoverage(state.games,state.leaders,roomId):null;
- const partial=coverage?.filter(g=>period==='all'||g.scheduled_at*1000>=Date.now()-Number(period)*86400000).length??null;
+ const partial=coverage?.filter(g=>nativePeriodContains(g.scheduled_at,period,Date.now(),range)).length??null;
  const net=state?.personal.reduce((sum,r)=>sum+(r.player.net as number),0);
  const complete=!!state&&!historyError&&!state.missing;
  const verified=complete&&!!state?.personal.length;
@@ -254,7 +256,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
  const positives=rows.filter(r=>(r.player.net as number)>0),losses=rows.filter(r=>(r.player.net as number)<0),evens=rows.filter(r=>r.player.net===0);
  const name=player||state?.leaders.find(l=>l.user_id===memberId)?.display_name||'My player information';
  const ranks=state?.leaders.filter(l=>!l.identity_review_required&&isCents(l.total_net)).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name))||[];
- const rank=coverage?.length===0?ranks.findIndex(l=>l.user_id===memberId)+1:0;
+ const rank=coverage?.length===0?(tiedRank(ranks,ranks.findIndex(l=>l.user_id===memberId),l=>l.total_net)??0):0;
  const monthOf=(g:SavedGame)=>{const d=v5CalendarDate(g.scheduled_at);return d.year+'-'+String(d.month+1).padStart(2,'0')};
  const monthTitle=(key:string)=>new Intl.DateTimeFormat('en-AU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(key+'-01T00:00:00Z'));
  const filtered=rows.filter(r=>(!month||monthOf(r.game)===month)&&(!query.trim()||((r.game.location||'')+' '+savedDate(r.game.scheduled_at)).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(resultFilter==='all'||(resultFilter==='profit'?(r.player.net as number)>0:resultFilter==='loss'?(r.player.net as number)<0:r.player.net===0)));
@@ -269,7 +271,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
    </View>:<V5Heading title={presentation==='history'?'Saved sessions':player?player+' · results':'My performance'} caption="Verified results from settled games."/>}
    {isProfile&&<V5SectionTabs<ProfileSection> label="Player profile sections" value={profileTab} options={[{id:'overview',label:'Overview'},{id:'history',label:'Game history'},{id:'financials',label:'Financials'},...(canReviewSettlements?[{id:'settlements' as const,label:'Settlements'}]:[])]} onChange={profileNavigate}/>}
    {presentation==='profile'&&mode==='club'&&<Action label="Return to player profile" secondary onPress={()=>changeMode('my')}/>}
-   {mode==='my'&&(!isProfile||profileTab!=='settlements')&&<View style={s.profilePeriod}><Text style={s.v5Caption}>{periodLabel} · Linked saved records</Text><View style={s.wrap}>{(['30','90','all'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:period===value}} onPress={()=>{if(period!==value){setState(null);setLoading(true);setPeriod(value);setDetailId('');setMonth('');setLimit(20)}}} style={[s.v5Segment,period===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,period===value&&s.v5TabTextSelected]}>{value==='all'?'All time':value+' days'}</Text></Pressable>)}</View></View>} 
+   {mode==='my'&&(!isProfile||profileTab!=='settlements')&&<View style={s.profilePeriod}><Text style={s.v5Caption}>{periodLabel} · Linked saved records</Text><View style={s.wrap}>{(['30','90','all',...periodNames.filter(p=>p!=='All time'&&p!=='Custom')] as ProfilePeriod[]).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:period===value}} onPress={()=>{if(period!==value){setState(null);setLoading(true);setPeriod(value);setDetailId('');setMonth('');setLimit(20)}}} style={[s.v5Segment,period===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,period===value&&s.v5TabTextSelected]}>{value==='all'?'All time':value==='30'||value==='90'?value+' days':periodName(value)}</Text></Pressable>)}</View><Small>Custom inclusive dates (Brisbane)</Small><TextInput accessibilityLabel="Results from" placeholder="YYYY-MM-DD" value={draftRange.from} onChangeText={from=>setDraftRange(r=>({...r,from}))} style={s.v5Search}/><TextInput accessibilityLabel="Results to" placeholder="YYYY-MM-DD" value={draftRange.to} onChangeText={to=>setDraftRange(r=>({...r,to}))} style={s.v5Search}/><Action label="Apply custom dates" secondary disabled={!reportWindow('Custom',Date.now()/1000,draftRange)} onPress={()=>{setState(null);setLoading(true);setRange({...draftRange});setPeriod('Custom');setDetailId('');setMonth('');setLimit(20)}}/>{period==='Custom'&&<Small>Applied: {range.from} to {range.to}</Small>}</View>} 
    {isProfile&&profileTab==='settlements'&&canReviewSettlements?<><NativePlayerSettlements key={'profile-payments:'+roomId+':'+memberId+':'+identity!.viewerId} roomId={roomId} viewer={identity!.viewerId} playerId={memberId} revision={refreshKey} gameId={settlementGame||undefined} onClearGame={()=>setSettlementGame('')} onOpenGame={(gameId,transferId)=>setProfileReviewGame({gameId,transferId})}/>{ownSettlements&&!settlementGame&&<PaymentsWorkspace key={'own-payments:'+roomId+':'+memberId} roomId={roomId} memberId={memberId} refreshKey={refreshKey}/>}</>:loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:state&&<>
     {mode==='my'&&<>
      {!!historyError&&<Small>{historyError}</Small>}
@@ -289,7 +291,7 @@ export function ResultsWorkspace({roomId,memberId,refreshKey,player,initialGameI
       </View>
       <V5Performance rows={rows} complete={complete} title="Performance over time" onRecords={()=>historyFilter('all')}/>
       <V5Heading title="Player activity" caption="Linked club records"/>
-      <View style={s.v5List}>{[['Club membership',identity?.role||'Not recorded'],['Last played',rows[0]?savedDate(rows[0].game.scheduled_at):'Not verified'],['All-time games',rank>0&&isCents(ranks[rank-1]?.games_played)?String(ranks[rank-1].games_played):'Not verified'],['Selected profitable games',verified?String(positives.length):'—'],['Selected loss-making games',verified?String(losses.length):'—']].map(([label,value])=><View key={label} style={s.row}><Text style={[s.v5Caption,s.grow]}>{label}</Text><Text style={[s.rowTitle,{textAlign:'right',maxWidth:'62%'}]}>{value}</Text></View>)}</View>
+      <View style={s.v5List}>{[['Club membership',identity?.role||'Not recorded'],['Last played',rows[0]?savedDate(rows[0].game.scheduled_at):'Not verified'],['All-time games',rank>0&&isCents(ranks.find(l=>l.user_id===memberId)?.games_played)?String(ranks.find(l=>l.user_id===memberId)!.games_played):'Not verified'],['Selected profitable games',verified?String(positives.length):'—'],['Selected loss-making games',verified?String(losses.length):'—']].map(([label,value])=><View key={label} style={s.row}><Text style={[s.v5Caption,s.grow]}>{label}</Text><Text style={[s.rowTitle,{textAlign:'right',maxWidth:'62%'}]}>{value}</Text></View>)}</View>
       <View style={s.v5CalendarHead}><V5Heading title="Recent game records" caption="Select a session to inspect its saved figures"/><Pressable accessibilityRole="button" onPress={()=>historyFilter('all')} style={s.v5Link}><Text style={s.v5TabTextSelected}>All history ›</Text></Pressable></View>
       {recordRows(rows.slice(0,4))}
      </>:isProfile&&profileTab==='history'?<>
@@ -720,7 +722,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  const {s,palette}=useThemeStyles(styles);
 
  const [focus,setFocus]=useState(''),[leaderFocus,setLeaderFocus]=useState('');
- const [query,setQuery]=useState(''),[roleFilter,setRoleFilter]=useState<'all'|'admins'|'players'>('all'),[rankQuery,setRankQuery]=useState('');
+ const [query,setQuery]=useState(''),[roleFilter,setRoleFilter]=useState<'all'|'admins'|'players'>('all'),[rankQuery,setRankQuery]=useState(''),[order,setOrder]=useState<DirectoryOrder>('name');
  const [directoryProfiles,setDirectoryProfiles]=useState<Profile[]>([]);
  const [members,setMembers]=useState<RoomMember[]|null>(null),[leaders,setLeaders]=useState<Leader[]|null>(null),[coverage,setCoverage]=useState<SavedGame[]|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const showPlayers=section!=='standings',showStandings=section!=='players';
@@ -728,7 +730,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
  useEffect(()=>{if(!showPlayers)return;let active=true,seq=0;const refresh=async()=>{const run=++seq;setInviteLoading(true);setInviteCount(null);try{const access=async()=>verifiedPlayerAccess(viewer,room.id,viewer,await getMe(),await getRooms());const role=await access();if(role!==room.role||!(await inviteApi.capabilities()).enabled)throw Error('Invitation access unavailable');const raw=role==='host'?await inviteApi.centre(room.id):await inviteApi.inbox();if(await access()!==role)throw Error('Club access changed');if(active&&run===seq)setInviteCount(role==='host'?activeIssuedInvitations(raw,room.id):activeReceivedInvitations(raw,room.id,viewer))}catch{if(active&&run===seq)setInviteCount(null)}finally{if(active&&run===seq)setInviteLoading(false)}};void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>{active=false;seq++;clearInterval(timer)}},[room.id,room.role,viewer,refreshKey,reload,showPlayers]);
  useEffect(()=>{
   let active=true;setMembers(null);setLeaders(null);setCoverage(null);setDirectoryProfiles([]);setError('');
-  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),showStandings?getLeaders(room.id):Promise.resolve(null),showPlayers?getMe():Promise.resolve(null),showPlayers?readNativeProfiles(room.id).catch(()=>null):Promise.resolve(null),showStandings?getGames(room.id).catch(()=>null):Promise.resolve(null)]).then(([r,ls,me,pr,games])=>{
+  Promise.all([showPlayers?getRoomDetail(room.id):Promise.resolve(null),(showStandings||showPlayers)?getLeaders(room.id).catch(e=>{if(showStandings)throw e;return null}):Promise.resolve(null),showPlayers?getMe():Promise.resolve(null),showPlayers?readNativeProfiles(room.id).catch(()=>null):Promise.resolve(null),showStandings?getGames(room.id).catch(()=>null):Promise.resolve(null)]).then(([r,ls,me,pr,games])=>{
    if(!active)return;
    if(showPlayers&&(!r||r.id!==room.id||!Array.isArray(r.members)))throw Error('Club member records could not be verified.');
    if(showStandings&&!Array.isArray(ls))throw Error('Club standings could not be verified.');
@@ -738,7 +740,7 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
   return()=>{active=false};
  },[room.id,viewer,refreshKey,reload,showPlayers,showStandings]);
  const profileFor=(id:string)=>directoryProfiles.find(p=>p.profile_key==='member:'+id);
- const visibleMembers=(members||[]).filter(m=>(!query.trim()||(m.name+' '+(profileFor(m.id)?.screen_name||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost')));
+ const visibleMembers=orderedDirectory((members||[]).filter(m=>(!query.trim()||(m.name+' '+(profileFor(m.id)?.screen_name||'')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))&&(roleFilter==='all'||(roleFilter==='admins'?m.role==='host'||m.role==='cohost':m.role!=='host'&&m.role!=='cohost'))),leaders,order,m=>profileFor(m.id)?.screen_name||m.name);
  const orderedLeaders=(leaders||[]).slice().sort((a,b)=>b.total_net-a.total_net||b.games_played-a.games_played||a.display_name.localeCompare(b.display_name));
  const visibleLeaders=preview?orderedLeaders.slice(0,5):orderedLeaders.filter(l=>l.display_name.toLocaleLowerCase().includes(rankQuery.trim().toLocaleLowerCase()));
  const selectedMember=showPlayers?members?.find(m=>m.id===focus):undefined,selectedLeader=showStandings?leaders?.find(l=>l.user_id===leaderFocus):undefined;
@@ -749,16 +751,16 @@ export function ClubWorkspace({room,refreshKey,viewer,section='all',preview=fals
    <V5Heading title="Club directory" caption={members?members.length+' approved members · Select a player for details':'Checking approved members'}/>
    <View style={s.stats}><Stat label={room.role==='host'?'Active usable invitations':'My active received invitations'} value={inviteLoading?'Checking…':inviteCount===null?'Unavailable':String(inviteCount)}/></View>{onInvitations&&<Action label={room.role==='host'?'Open invitation centre':'Open my invitations'} secondary onPress={onInvitations}/>}<TextInput accessibilityLabel="Search players" value={query} onChangeText={setQuery} placeholder="Search players" placeholderTextColor={palette.muted} style={s.v5Search}/>
    <View style={s.wrap}>{(['all','admins','players'] as const).map(role=><Pressable key={role} accessibilityRole="button" accessibilityState={{selected:role===roleFilter}} onPress={()=>setRoleFilter(role)} style={[s.v5Segment,role===roleFilter&&s.v5SegmentSelected]}><Text style={[s.v5TabText,role===roleFilter&&s.v5TabTextSelected]}>{role==='all'?'All':role==='admins'?'Admins':'Players'}</Text></Pressable>)}</View>
-   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:<View style={s.v5List}>{visibleMembers.map(m=><View key={m.id}>
+   <View style={s.wrap}>{(['name','activity','games','net'] as DirectoryOrder[]).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:order===value}} onPress={()=>setOrder(value)} style={[s.v5Segment,order===value&&s.v5SegmentSelected]}><Text style={[s.v5TabText,order===value&&s.v5TabTextSelected]}>{({name:'Name',activity:'Last recorded game',games:'Saved games',net:'Recorded net'})[value]}</Text></Pressable>)}</View>{order!=='name'&&<Small>Unavailable saved standings are listed last.</Small>}{error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!members?<Spinner/>:<View style={s.v5List}>{visibleMembers.map(m=><View key={m.id}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded:focus===m.id}} onPress={()=>setFocus(focus===m.id?'':m.id)} style={s.v5Row}>
      <V5Avatar name={profileFor(m.id)?.screen_name||m.name} url={profileFor(m.id)?.avatar_data||(!profileFor(m.id)?.avatar_emoji?m.avatar_url:null)} emoji={profileFor(m.id)?.avatar_emoji}/><View style={s.grow}><Text style={s.rowTitle}>{profileFor(m.id)?.screen_name||m.name}</Text>{!!profileFor(m.id)?.screen_name&&profileFor(m.id)?.screen_name!==m.name&&<Small>{m.name}</Small>}<Small>{m.role==='host'?'Host':m.role==='cohost'?'Co-host':'Player'}</Small></View><V5NativeIcon name="chevron" size={16}/>
     </Pressable>
-   </View>)}{!visibleMembers.length&&<View style={{gap:8,paddingVertical:12}}><Small>{members.length?'No members match this selection.':'No approved members are recorded for this club.'}</Small>{members.length>0&&(query.trim()||roleFilter!=='all')&&<Action label="Clear player filters" secondary onPress={()=>{setQuery('');setRoleFilter('all')}}/>}</View>}</View>}
+   </View>)}{!visibleMembers.length&&<View style={{gap:8,paddingVertical:12}}><Small>{members.length?'No members match this selection.':'No approved members are recorded for this club.'}</Small>{members.length>0&&(query.trim()||roleFilter!=='all'||order!=='name')&&<Action label="Clear player filters" secondary onPress={()=>{setQuery('');setRoleFilter('all');setOrder('name')}}/>}</View>}</View>}
   </View>}
   {showStandings&&<View style={s.v5Section} testID="v5-native-standings">
    <View style={s.v5CalendarHead}><V5Heading title={coverage?.length===0?'Club leaderboard':'Recorded player results'} caption={coverage?.length===0?'All-time saved standings':'Saved net amounts only · complete ranking withheld'}/>{preview&&onAllStandings&&<Pressable accessibilityRole="button" onPress={onAllStandings} style={s.v5Link}><Text style={s.v5TabTextSelected}>All players ›</Text></Pressable>}</View>
    {!preview&&<TextInput accessibilityLabel="Search standings by player" value={rankQuery} onChangeText={setRankQuery} placeholder="Search players" placeholderTextColor={palette.muted} style={s.v5Search}/>}
-   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!visibleLeaders.length?<View style={{gap:8}}><Small>{leaders.length?'No players match this search.':'No verified standings to show.'}</Small>{leaders.length>0&&rankQuery.trim()&&<Action label="Clear standings search" secondary onPress={()=>setRankQuery('')}/>}</View>:<View style={s.v5List}>{visibleLeaders.map(l=><View key={l.user_id}><Pressable style={s.v5Row} accessibilityRole="button" accessibilityState={{expanded:leaderFocus===l.user_id}} onPress={()=>setLeaderFocus(leaderFocus===l.user_id?'':l.user_id)}><Text style={[s.v5Rank,orderedLeaders[0]?.user_id===l.user_id&&s.v5RankFirst]}>{coverage?.length===0?String(orderedLeaders.findIndex(x=>x.user_id===l.user_id)+1).padStart(2,'0'):'—'}</Text><V5Avatar name={l.display_name}/><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} games · {l.games_won} profitable</Small></View><Amount value={l.total_net} sign/><V5NativeIcon name="chevron" size={16}/></Pressable></View>)}</View>}
+   {error?<Failure message={error} retry={()=>setReload(x=>x+1)}/>:!leaders?<Spinner/>:!visibleLeaders.length?<View style={{gap:8}}><Small>{leaders.length?'No players match this search.':'No verified standings to show.'}</Small>{leaders.length>0&&rankQuery.trim()&&<Action label="Clear standings search" secondary onPress={()=>setRankQuery('')}/>}</View>:<View style={s.v5List}>{visibleLeaders.map(l=><View key={l.user_id}><Pressable style={s.v5Row} accessibilityRole="button" accessibilityState={{expanded:leaderFocus===l.user_id}} onPress={()=>setLeaderFocus(leaderFocus===l.user_id?'':l.user_id)}><Text style={[s.v5Rank,orderedLeaders[0]?.user_id===l.user_id&&s.v5RankFirst]}>{coverage?.length===0?String(tiedRank(orderedLeaders,orderedLeaders.findIndex(x=>x.user_id===l.user_id),r=>r.total_net)??'—').padStart(2,'0'):'—'}</Text><V5Avatar name={l.display_name}/><View style={s.grow}><Text style={s.rowTitle}>{l.display_name}</Text><Small>{l.games_played} games · {l.games_won} profitable</Small></View><Amount value={l.total_net} sign/><V5NativeIcon name="chevron" size={16}/></Pressable></View>)}</View>}
    {coverage&&coverage.length>0?<Small>{coverage.length} saved session(s) have missing player results. Recorded amounts are shown; complete rankings are withheld.</Small>:coverage===null?<Small>Complete club result coverage could not be verified. Complete rankings are withheld.</Small>:null}<Small>Entries requiring identity review are excluded. Historical results only.</Small>
   </View>}
   {section==='all'&&(room.role==='host'||room.role==='cohost')&&<Panel title="Host workspace">

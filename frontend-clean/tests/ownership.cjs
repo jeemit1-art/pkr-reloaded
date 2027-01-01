@@ -9,7 +9,7 @@ const cleanFiles=fs.readdirSync(path.join(root,'app'),{recursive:true}).filter(p
 // Batch 3 uses these five reviewed shared helpers: domain validation and
 // selection, saved preference/attendance readback, and local DOM geometry.
 // No React component, legacy style, or gameplay presentation import is allowed.
-const allowed=['@domain/api','@domain/game-status','@domain/room-payment-schedule','@domain/payment-overview','@domain/game-hub','@domain/smart-host','@domain/invitation-api','@domain/invitation-qr','@domain/historical-review','@domain/whatsapp-sharing','@domain/billing-journey','@domain/push','@domain/payment-state','@domain/payment-history-contract','@domain/payment-filters','@domain/payment-review','@domain/saved-reconciliation','@domain/approval-queue-contract','@domain/invitation-lifecycle','@domain/invitation-identity','@domain/notification-link','@domain/push-test-retry','@domain/device-delivery','@domain/notification-policy','@domain/notification-diagnostics-contract','@domain/club-refresh','@domain/cross-club-balances','@domain/payment-age','@domain/payment-reminder-contract','@domain/home-payment-amounts','@domain/home-attention-contract','@domain/dashboard-insights','@domain/dashboard-insights-web','@domain/player-financial-view','@domain/notification-visit','@domain/dialog-focus-visibility','@domain/invited-game-readback','@domain/payment-selection-view','@domain/section-strip-geometry','@domain/shared-layout-choice'];
+const allowed=['@domain/api','@domain/game-status','@domain/room-payment-schedule','@domain/payment-overview','@domain/game-hub','@domain/smart-host','@domain/invitation-api','@domain/invitation-qr','@domain/historical-review','@domain/whatsapp-sharing','@domain/billing-journey','@domain/push','@domain/payment-state','@domain/payment-history-contract','@domain/payment-filters','@domain/payment-review','@domain/saved-reconciliation','@domain/approval-queue-contract','@domain/invitation-lifecycle','@domain/invitation-identity','@domain/notification-link','@domain/push-test-retry','@domain/device-delivery','@domain/notification-policy','@domain/notification-diagnostics-contract','@domain/club-refresh','@domain/cross-club-balances','@domain/payment-age','@domain/payment-reminder-contract','@domain/home-payment-amounts','@domain/home-attention-contract','@domain/dashboard-insights','@domain/dashboard-insights-web','@domain/player-financial-view','@domain/notification-visit','@domain/dialog-focus-visibility','@domain/invited-game-readback','@domain/payment-selection-view','@domain/section-strip-geometry','@domain/shared-layout-choice','@domain/batch4-schedule','@domain/batch4-reporting'];
 for(const name of cleanFiles){const source=fs.readFileSync(path.join(root,'app',name),'utf8');for(const importPath of [...source.matchAll(/from ['"](@domain\/[^'"]+)['"]/g)].map(m=>m[1]))assert(allowed.includes(importPath),importPath);assert(!/from ['"].*(components\/|pkr-v5|legacy|@\/)/.test(source),name);if(name!=='layout.tsx')assert(!/import\s+['"][^'"]+\.css['"]/.test(source),name)}
 for(const value of ['.payment-summary{display:grid;grid-template-columns:1fr 1fr','.segment{display:inline-flex','.payment-row{gap:9px}','.account-grid{display:grid;grid-template-columns:220px minmax(0,1fr)','.tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))','.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))'])assert(css.includes(value),value);
 // React-bearing modules resolve React from this application, not the sibling build.
@@ -40,7 +40,7 @@ console.log('PASS approved standalone artwork and avatar fallback contract');
 assert(css.includes('html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparent;color:#496a16}'),'Light mobile selection must override desktop specificity');
 
 // Exact reference acceptance corrections; no legacy CSS imports or new data paths.
-assert(workspace.includes("...(tab==='History'?['History']:[])"));
+assert(workspace.includes("values={['Overview','RSVPs & sharing','Calendar',...(manager?['Hosting tools']:[]),'History']}"));
 assert(!workspace.includes('className="staging-review-banner"'));
 assert(css.includes('.field>input[type=file]::file-selector-button'));
 assert(css.includes('.reference-tabs[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}'));
@@ -60,7 +60,7 @@ assert(fs.readFileSync(path.join(root,'app/reference-pages.tsx'),'utf8').include
 console.log('PASS single club chooser and visible verified session sign-out');
 
 const experience=fs.readFileSync(path.join(root,'app/club-experience.tsx'),'utf8');
-assert(workspace.includes('<ExperienceDialog key={user.id+')&&workspace.includes('...(tab===\'History\'?['));
+assert(workspace.includes('<ExperienceDialog key={user.id+')&&workspace.includes("...(manager?['Hosting tools']:[]),'History']"));
 assert(experience.includes('await access(scope,review.manager)')&&experience.includes('if(!check(after))'));
 assert(experience.includes('personalLedger(room.id,memberId')&&experience.includes('after.id!==memberId'));
 assert(experience.includes('No gameplay controls, financial amounts, player names, guest links or public access'));

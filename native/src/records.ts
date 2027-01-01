@@ -1,6 +1,7 @@
 // Pure projections of canonical saved records. No name matching, no inferred
 // transfer directions, no fabricated payment evidence and no network writes.
 import {knownPaymentState,paymentDirection,paymentProjection,paymentStateLabel} from './payment-state.ts';
+import {withinReportPeriod,reportWindow,type CalendarPeriod,type DateRange} from './batch4-reporting.ts';
 export type SavedGame={
  id:string;event_id:string;scheduled_at:number;location:string|null;seats:number;
  status:string;results_token:string|null;created_at?:number;historical_import?:boolean;player_count?:number;
@@ -19,7 +20,7 @@ export type SavedTransfer={
 export type Ledger={games:SavedGame[];transfers:SavedTransfer[]};
 export type Leader={
  user_id:string;display_name:string;games_played:number;games_won:number;
- total_net:number;biggest_win:number;biggest_loss:number;
+ total_net:number;biggest_win:number;biggest_loss:number;last_played?:number|null;
  identity_review_required?:boolean;source_game_players?:{game_id:string;user_id:string}[];
 };
 export type SavedDetail=SavedGame&{players:SavedPlayer[];transfers?:unknown[];event_name?:string};
@@ -90,13 +91,14 @@ export function personalGames(leader:Leader|undefined,memberId:string,games:Save
  const wanted=linked.slice(0,limit);
  return {wanted,refs,missing:Math.max(0,Math.min(refs.size,limit)-wanted.length)};
 }
-export type ProfilePeriod='30'|'90'|'all';
-export function personalGamesForPeriod(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string,period:ProfilePeriod,now=Date.now()){
- if(!['30','90','all'].includes(period)||!Number.isSafeInteger(now)||now<0)throw Error('Invalid history selection.');
+export type ProfilePeriod='30'|'90'|'all'|CalendarPeriod;
+export function nativePeriodContains(epoch:number,period:ProfilePeriod,now=Date.now(),range?:DateRange){return period==='all'||(period==='30'||period==='90'?epoch*1000>=now-Number(period)*86400000:withinReportPeriod(epoch,period,now/1000,range));}
+export function personalGamesForPeriod(leader:Leader|undefined,memberId:string,games:SavedGame[],roomId:string,period:ProfilePeriod,now=Date.now(),range?:DateRange){
+ if(!Number.isSafeInteger(now)||now<0||(period!=='30'&&period!=='90'&&period!=='all'&&!reportWindow(period,now/1000,range)))throw Error('Invalid history selection.');
  const {linked,refs}=linkedSavedGames(leader,memberId,games,roomId);
  // Match the existing web period definition. An unavailable linked game
  // cannot safely be assumed to be outside a selected period.
- return {wanted:period==='all'?linked:linked.filter(g=>g.scheduled_at*1000>=now-Number(period)*86400000),refs,missing:Math.max(0,refs.size-linked.length)};
+ return {wanted:linked.filter(g=>nativePeriodContains(g.scheduled_at,period,now,range)),refs,missing:Math.max(0,refs.size-linked.length)};
 }
 export function personalResult(detail:SavedDetail,roomId:string,gameId:string,ids:Set<string>|undefined){
  const saved=verifyDetail(detail,roomId,gameId);
