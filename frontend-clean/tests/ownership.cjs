@@ -34,7 +34,7 @@ const svgSource=fs.readFileSync(path.join(root,'public/reference-table.svg'),'ut
 const artModule=fs.readFileSync(path.join(root,'app/reference-table-svg.ts'),'utf8');
 assert.equal(artModule,'// Generated only from the SHA-256 verified approved artwork.\nexport const referenceTableSvg = '+JSON.stringify(svgSource)+';\n');
 for(const rule of ['.bottom .nav-btn[aria-current=page]{background:transparent}','.segment[aria-label="Payment scope"],.segment[aria-label="Results period"]{justify-self:stretch;width:100%}','.hero .table-art>svg{display:block;width:100%;height:100%}'])assert(css.includes(rule),rule);
-const avatar=fs.readFileSync(path.join(root,'app/workspace-avatar.tsx'),'utf8');assert(avatar.includes('key={src}')&&avatar.includes("state==='loaded'?'hidden':'visible'")&&avatar.includes("setState('failed')"));
+const avatar=fs.readFileSync(path.join(root,'app/workspace-avatar.tsx'),'utf8');assert(avatar.includes('key={src}')&&avatar.includes("visibility:loaded?'hidden':'visible'")&&avatar.includes("visibility:loaded?'visible':'hidden'")&&avatar.includes('onLoad={()=>setLoaded(true)}')&&avatar.includes('onError={()=>{setLoaded(false);setIndex(i=>i+1)}}')&&avatar.includes('key={JSON.stringify(sources)}'));
 console.log('PASS approved standalone artwork and avatar fallback contract');
 
 assert(css.includes('html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparent;color:#496a16}'),'Light mobile selection must override desktop specificity');

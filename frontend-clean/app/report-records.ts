@@ -19,13 +19,16 @@ export const total=(rows:SavedPlayer[],field:'net'|'buyin'|'cashout'):number|nul
 export function buildReport(games:Game[],details:ReportDetail[],leaders:LeaderboardEntry[]|null,unavailable:number):Report{
  const warnings:string[]=[],rows:SavedPlayer[]=[],names=new Map<string,string>(),source=new Map<string,{game:Game;player:ReportDetail['players'][number];historical:boolean}>(),used=new Set<string>(),seen=new Set<string>(),incomplete=new Set<string>();
  if(unavailable)warnings.push(unavailable+' settled game record(s) unavailable.');
- const failedIds=games.filter(g=>!details.some(d=>d.id===g.id)).map(g=>g.id);
+ const returnedIds=new Set(details.map(d=>d.id)),listedById=new Map(games.map(g=>[g.id,g]));
+ const failedIds=games.filter(g=>!returnedIds.has(g.id)).map(g=>g.id);
  if(details.length!==games.length&&!unavailable)warnings.push('Some saved games were omitted.');
- const gameIds=new Set(games.map(g=>g.id)),detailIds=new Set<string>();
+ const detailIds=new Set<string>();
+ if(listedById.size!==games.length)warnings.push('Duplicate saved game reference.');
  for(const g of details){
-  if(!gameIds.has(g.id)||detailIds.has(g.id)||g.status!=='settled'||!Array.isArray(g.players)){warnings.push('A saved game could not be verified.');continue}
+  if(!listedById.has(g.id)||detailIds.has(g.id)||g.status!=='settled'||!Array.isArray(g.players)){warnings.push('A saved game could not be verified.');continue}
   detailIds.add(g.id);
-  const listed=games.find(x=>x.id===g.id)!;
+  const listed=listedById.get(g.id)!;
+  if(listed.event_id!==g.event_id||listed.scheduled_at!==g.scheduled_at||listed.historical_import!==undefined&&!!listed.historical_import!==!!g.historical_import){warnings.push('Saved game scope or historical source changed.');incomplete.add(g.id);continue}
   if((nonnegative(listed.player_count)&&listed.player_count!==g.players.length)||(!g.players.length&&!nonnegative(listed.player_count))){warnings.push('A saved player roster is incomplete.');incomplete.add(g.id);}
   else if(!g.players.length)incomplete.add(g.id);
   const expectedUnused=unusedIds(listed.reporting_unused_player_ids),detailUnused=unusedIds(g.reporting_unused_player_ids);
@@ -77,7 +80,8 @@ export async function loadReport(roomId:string,memberId:string,signal?:AbortSign
  await verifyAccess(roomId,memberId);abort(signal);
  const [history,list,leaders]=await Promise.all([api.events.history(roomId),api.games.list(roomId),api.events.leaderboard(roomId).catch(()=>null)]);abort(signal);
  const games=gameList(history,roomId),settled=gameList(list,roomId).filter(g=>g.status==='settled');
- if(games.some(g=>g.status!=='settled')||settled.length!==games.length||settled.some(g=>!games.some(h=>h.id===g.id&&h.scheduled_at===g.scheduled_at&&JSON.stringify(unusedIds(h.reporting_unused_player_ids))===JSON.stringify(unusedIds(g.reporting_unused_player_ids)))))throw Error('Saved game lists do not reconcile. Refresh your club before reporting.');
+ const historyById=new Map(games.map(g=>[g.id,g]));
+ if(games.some(g=>g.status!=='settled')||settled.length!==games.length||settled.some(g=>{const h=historyById.get(g.id);return !h||h.scheduled_at!==g.scheduled_at||h.historical_import!==undefined&&g.historical_import!==undefined&&!!h.historical_import!==!!g.historical_import||JSON.stringify(unusedIds(h.reporting_unused_player_ids))!==JSON.stringify(unusedIds(g.reporting_unused_player_ids))}))throw Error('Saved game lists do not reconcile. Refresh your club before reporting.');
  const projected=await collectReportingPages(roomId,games,(offset,version)=>api.events.reportPage(roomId,offset,version,signal),()=>!!signal?.aborted);
  const details:ReportDetail[]=projected||[];let unavailable=0;
  for(let i=0;projected===null&&i<games.length;i+=4){
