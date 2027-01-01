@@ -43,11 +43,17 @@ async function scenario(browser,role,theme,width,engine){
   }
   try{return send(fixture.resolve(url,method,req.postData()))}catch(e){return send({error:String(e)},404)}
  });
- async function freshPage(){const next=await ctx.newPage();trackFixtureRequests(next,{base:BASE,api:API});next.setDefaultTimeout(12000);next.on('pageerror',e=>errors.push(e.message));await next.clock.setFixedTime(new Date(FIXED_TIME));return next}
+ // Playwright's clock is installed on the browser context, not on each page.
+ // Reinstalling it on a newly created blank WebKit document can evaluate an
+ // uninitialised __pwClock controller. All real documents inherit its init script.
+ async function freshPage(){const next=await ctx.newPage();trackFixtureRequests(next,{base:BASE,api:API});next.setDefaultTimeout(12000);next.on('pageerror',e=>errors.push(e.message));return next}
  let page=await freshPage();
+ await page.clock.setFixedTime(new Date(FIXED_TIME));
+ const verifyFixtureClock=async()=>assert.equal(await page.evaluate(()=>Date.now()),new Date(FIXED_TIME).getTime(),'Context fixture clock must persist across document replacement');
  const capture=async name=>{await page.evaluate(()=>document.fonts.ready);const geo=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert(geo.scroll<=geo.width+4,JSON.stringify(geo));await page.screenshot({path:out+'/'+label+'-'+name+'.png',fullPage:true,animations:'disabled'});};
  try{
   await page.goto(BASE+'/dashboard?workspace=legacy');
+  await verifyFixtureClock();
   const status=page.getByTestId('home-notification-status');await status.waitFor();await status.getByRole('button',{name:'Not now',exact:true}).click();await status.waitFor({state:'detached'});
   await page.evaluate(()=>{history.pushState(history.state,'',location.pathname+location.search+'#qa-tab');history.replaceState(history.state,'',location.pathname+location.search);});assert.equal(await status.count(),0);
   await page.evaluate(()=>{window.fixtureDevice.visibility(false);window.fixtureDevice.visibility(true)});await status.waitFor();
@@ -116,7 +122,7 @@ async function scenario(browser,role,theme,width,engine){
    // page keeps the same authorised role, fixture, storage and error log.
    await drainFixtureRequests(page);assert.deepEqual(errors,[]);
    await page.close();page=await freshPage();
-   await page.goto(BASE+'/account/deletion',{waitUntil:'domcontentloaded'});const privacy=page.getByTestId('account-deletion');
+   await page.goto(BASE+'/account/deletion',{waitUntil:'domcontentloaded'});await verifyFixtureClock();const privacy=page.getByTestId('account-deletion');
    await privacy.getByText('Saved deletion status unavailable. Refresh before submitting a request.',{exact:true}).waitFor();
    assert.equal(await privacy.getByRole('button',{name:'Request account deletion',exact:true}).count(),0);assert.equal(await privacy.getByText('No deletion request is currently recorded.',{exact:true}).count(),0);assert.equal(deletionWrites,0);
    deletionUnavailable=false;await privacy.getByRole('button',{name:'Refresh status',exact:true}).click();
