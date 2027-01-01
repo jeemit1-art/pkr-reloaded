@@ -1,0 +1,15 @@
+# Batch 4 protected staging release
+Frozen application: PR #332, c717a458a4f45356677efde8ebdf3e49b6687ca8. This control-only branch does not modify application or live schema.
+Application evidence: exact 110 Worker test files passed; six populated 10/50/200-game benchmark cases passed; clean V5 Batch 4 players/reporting and games/host-tool groups and clean production-workspace rehearsal passed. Remaining exact-head workflow completion must be verified before requesting release. No hosted or physical acceptance is asserted.
+
+## Sequence
+1. Require all ten latest exact frozen PR #332 workflows to pass, plus successful control regression. Do not merge the main PR.
+2. Review and merge the control PR into the existing protected staging branch, with only the frozen application and these three control files. No request is included; no provider action runs.
+3. Obtain fresh read-only inventory of all five Workers, exact deployment IDs/version IDs/source SHAs and existing routing fingerprint; confirm staging API can have a different baseline SHA from staging frontend. Verify original staging pair and distinct data bindings. Arrange quiet staging maintenance.
+4. Submit a separate request-only PR for .github/pkr-batch4-staging-request.json. It must identify exact frozen source, protected stage parent, SHA-256 of the exact migration, all five Worker baselines, exact routing fingerprint, approval "apply_reviewed_batch4_staging_membership_migration", and false production/billing/domain permissions. No request is preauthorised or fabricated here.
+5. Protected request merge builds and independently restores the exact branded staging package. Existing pkr-offline-staging environment and staging-only credential gate publication. No credentials in PR or prepare.
+6. Privately restore stage D1, record time-travel bookmark and typed original-row digest multisets, rehearse only the reviewed membership migration twice and isolated activation, verify exact additive objects and original rows. Apply the one file only after unchanged bookmark/baseline. Restore and compare again, with policy disabled.
+7. Publish and verify API and frontend together, preserving all existing bindings, Worker identities, routing and production versions. Recheck original D1 rows, then activate the membership policy alone and independently restore/verify again. The checkpoint must be public_staging_pair_verified_membership_enabled. No automatic data restore/retry/rollback on uncertain state; inspect exact provider state and checkpoint before any recovery.
+8. Independently test signed-in staging host/cohost/member, invitations and guest joining, membership archive/reinstate with fictional records, reporting and actual files, notification/WhatsApp and iPhone/Android/PWA. Only then consider separate production approval. Production migration/publication is outside this control.
+
+Existing staging and production data remain unchanged until the separately approved protected staging request runs. In-memory fixtures are not proof of hosted installation.
