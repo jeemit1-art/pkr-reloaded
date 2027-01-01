@@ -1,4 +1,11 @@
-import {netStatistics,reportDate} from './batch4-reporting.ts';
+// Local pure projection to avoid runtime module-resolution differences.
+function reportDate(epoch:number){if(!Number.isSafeInteger(epoch)||epoch<0||epoch>253402264799)throw Error('Invalid saved date');return new Date(epoch*1000+36000000).toISOString().slice(0,10);}
+function netStatistics(values:number[]){
+ if(values.some(v=>!Number.isSafeInteger(v)))return null;
+ let total=0,wins=0,losses=0,draws=0,best:number|null=null,worst:number|null=null;
+ for(const n of values){total+=n;if(!Number.isSafeInteger(total))return null;if(n>0){wins++;best=best===null?n:Math.max(best,n)}else if(n<0){losses++;worst=worst===null?n:Math.min(worst,n)}else draws++;}
+ return {total,count:values.length,wins,losses,draws,average:values.length?Math.round(total/values.length):null,winRate:values.length?wins*100/values.length:null,best,worst};
+}
 export type ClubIdentity={id:string;name:string;role?:string};
 export type PersonalClubRow={gameId:string;roomId:string;ownerId:string;date:number;net:number};
 export type ClubContribution={roomId:string;name:string;rows:PersonalClubRow[]|null;reason?:string};

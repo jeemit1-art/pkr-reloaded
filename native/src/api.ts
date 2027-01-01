@@ -426,6 +426,7 @@ export type NoticePreferences={available:boolean;preferences:{category:NoticeCat
 export type QuietHours={start_hour:number;end_hour:number;timezone:string};
 export const getNotices=(roomId:string)=>raw<{items:Notice[];unread:number;available:boolean}>('/notifications?event_id='+encodeURIComponent(roomId));
 export const markNoticeRead=(id:string)=>raw<{ok:boolean}>('/notifications/'+encodeURIComponent(id),{method:'PATCH',body:{action:'read'}});
+export const archiveNotice=(id:string)=>raw<{ok:boolean}>('/notifications/'+encodeURIComponent(id),{method:'PATCH',body:{action:'actioned'},retry:false});
 export const getNotificationDeliveryPolicy=(roomId:string)=>raw<unknown>('/notifications/delivery-policy?event_id='+encodeURIComponent(roomId));
 export const getNotificationDeliveryReport=(roomId:string)=>raw<unknown>('/notifications/delivery-report?event_id='+encodeURIComponent(roomId));
 export const getNoticePreferences=(roomId:string)=>raw<NoticePreferences>('/notifications/preferences?event_id='+encodeURIComponent(roomId));
