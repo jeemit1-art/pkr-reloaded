@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "02b70c5270a31dd0e0a3ed4827e72cb9b15bec89",
-  "stage": "c3c6268044377931baa12243f195a5ad3c62c157",
+  "stage": "a414f8b581629edb1819a47542a869ae72319235",
   "operation": "batches12_existing_staging_pair",
   "migrations": {
     "worker/migrations/20261230_notification_delivery.sql": "afdd6905a6bef00f83f21b5f9053b41dc14706c95ed94ee297c78a1b50f6954d",
