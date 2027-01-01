@@ -82,4 +82,44 @@ async function startFixtureTransport({base,api,resolve,onFailure=()=>{}}){
   fs.rmSync(privateDir,{recursive:true,force:true});throw error;
  }
 }
+async function selfTest(){
+ const base='http://127.0.0.1:3000',api='https://api-staging.mypkr.app',host=new URL(api).hostname;
+ const problems=[];
+ const transport=await startFixtureTransport({base,api,onFailure:e=>problems.push(e.message),
+  resolve:(url,method,body)=>{assert.equal(url.pathname,'/auth/me');assert.equal(method,'GET');assert.equal(body,null);return {id:'fictional-user'}}});
+ const proxy=new URL(transport.proxy.server);
+ function connect(destination){return new Promise((resolve,reject)=>{
+  const q=http.request({hostname:proxy.hostname,port:proxy.port,method:'CONNECT',path:destination});
+  q.once('error',reject);q.setTimeout(5000,()=>q.destroy(Error('Test tunnel timeout')));
+  q.once('connect',(response,socket,head)=>resolve({status:response.statusCode,socket,head}));q.end();
+ })}
+ async function request(method,headers={}){
+  const {status,socket,head}=await connect(host+':443');
+  assert.equal(status,200);assert.equal(head.length,0);
+  return new Promise((ok,fail)=>{
+   const wire=require('node:tls').connect({socket,servername:host,rejectUnauthorized:false});
+   const parts=[];wire.setTimeout(5000,()=>wire.destroy(Error('Fictional TLS timeout')));
+   wire.once('error',fail);wire.on('data',x=>parts.push(x));
+   wire.once('end',()=>ok(Buffer.concat(parts).toString('utf8')));
+   wire.once('secureConnect',()=>wire.write(method+' /auth/me HTTP/1.1\r\nHost: '+host+'\r\nConnection: close\r\n'+
+    Object.entries({Origin:base,...headers}).map(([k,v])=>k+': '+v+'\r\n').join('')+'\r\n'));
+  });
+ }
+ try{
+  for(const target of ['mypkr.app:443','api.mypkr.app:443','example.com:443','127.0.0.1:443',host+':80']){
+   const denied=await connect(target);denied.socket.destroy();assert.equal(denied.status,403);
+  }
+  const preflight=await request('OPTIONS',{'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization, content-type'});
+  assert.match(preflight,/^HTTP\/1\.1 204 /);assert.match(preflight,/access-control-allow-origin: http:\/\/127\.0\.0\.1:3000/i);
+  assert.match(preflight,/access-control-allow-credentials: true/i);assert.equal(preflight.split('\r\n\r\n')[1],'');
+  const body=await request('GET',{Authorization:'Bearer fictional'});
+  assert.match(body,/^HTTP\/1\.1 200 /);assert.match(body,/\{"id":"fictional-user"\}/);
+  const badOrigin=await request('GET',{Origin:'https://example.invalid'});assert.match(badOrigin,/^HTTP\/1\.1 500 /);
+  const badHeader=await request('OPTIONS',{'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'x-unreviewed'});assert.match(badHeader,/^HTTP\/1\.1 500 /);
+  assert.deepEqual(transport.counts(),{served:1,preflights:1});
+  assert.equal(problems.length,2);
+  console.log('PASS isolated TLS, exact CORS preflight, fictional API and denied external/production proxy routes');
+ }finally{await transport.close()}
+}
+if(require.main===module)selfTest().catch(error=>{console.error(error);process.exitCode=1});
 module.exports={startFixtureTransport};
