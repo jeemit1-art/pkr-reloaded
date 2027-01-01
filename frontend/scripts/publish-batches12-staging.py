@@ -47,7 +47,9 @@ CONTROL_FILES = {WORKFLOW, "frontend/scripts/publish-batches12-staging.py",
                  "frontend/tests/single-header-responsive.cjs",
                  "frontend/tests/app-experience.cjs",
                  "frontend/src/components/InstalledPageScroll.tsx",
-                 "frontend/tests/page-scroll.cjs"}
+                 "frontend/tests/page-scroll.cjs",
+                 "frontend/tests/fixture-request-drain.cjs",
+                 "frontend/tests/v5-home-navigation.cjs"}
 REQUEST = ".github/pkr-batches12-staging-request.json"
 ACCEPTANCE_BRANCH = "verification/pkr-batch2-acceptance-20261231"
 ACCEPTED_SOURCE = "7857f8f2ee10d7296a820685140ee0a35bea60b5"
