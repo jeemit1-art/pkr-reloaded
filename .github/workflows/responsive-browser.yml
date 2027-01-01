@@ -89,6 +89,10 @@ jobs:
             suites: browser-batch2-exit browser-home-attention browser-club-refresh browser-club-experience
           - group: invitations-account-and-device
             suites: browser-invitations browser-entry browser-account browser-notifications browser-phone-recovery browser-pwa browser-push browser-first-use
+          - group: batch-4-games-and-host-tools
+            suites: browser-schedule browser-pregame browser-host-tools
+          - group: batch-4-players-and-reporting
+            suites: browser-player-admin browser-reports
     defaults:
       run:
         working-directory: frontend-clean
@@ -113,7 +117,7 @@ jobs:
           npm test
           npm run build
           npm run typecheck
-      - name: Verify real V5 runtime with isolated Batch 1–3 browser scenarios
+      - name: Verify real V5 runtime with isolated Batch 1–4 browser scenarios
         shell: bash
         run: |
           set -euo pipefail
