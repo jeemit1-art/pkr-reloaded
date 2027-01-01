@@ -42,7 +42,12 @@ CONTROL_FILES = {WORKFLOW, "frontend/scripts/publish-batches12-staging.py",
                  "frontend/scripts/capture-launch-gallery.cjs",
                  "frontend/tests/game-night-polish.cjs",
                  "frontend/src/components/HomeAttentionPanel.tsx",
-                 "frontend/src/components/PlayerRoomDashboard.tsx"}
+                 "frontend/src/components/PlayerRoomDashboard.tsx",
+                 "frontend/tests/unified-player-access.cjs",
+                 "frontend/tests/single-header-responsive.cjs",
+                 "frontend/tests/app-experience.cjs",
+                 "frontend/src/components/InstalledPageScroll.tsx",
+                 "frontend/tests/page-scroll.cjs"}
 REQUEST = ".github/pkr-batches12-staging-request.json"
 ACCEPTANCE_BRANCH = "verification/pkr-batch2-acceptance-20261231"
 ACCEPTED_SOURCE = "7857f8f2ee10d7296a820685140ee0a35bea60b5"
