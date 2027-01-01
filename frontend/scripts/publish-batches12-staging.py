@@ -30,7 +30,11 @@ m, pub, require = e.m, e.pub, e.require
 r = e.f.r
 rehearsal = load("batch12_private_rehearsal", ROOT / "worker/scripts/preflight-batches-1-2-release.py")
 WORKFLOW = ".github/workflows/pkr-batches12-staging.yml"
-CONTROL_FILES = {WORKFLOW, "frontend/scripts/publish-batches12-staging.py"}
+# Exact release-control/test-only delta from the already accepted application.
+CONTROL_FILES = {WORKFLOW, "frontend/scripts/publish-batches12-staging.py",
+                 ".github/workflows/native-check.yml",
+                 ".github/workflows/native-android-pilot.yml",
+                 "frontend-clean/production/browser.cjs"}
 REQUEST = ".github/pkr-batches12-staging-request.json"
 ACCEPTANCE_BRANCH = "verification/pkr-batch2-acceptance-20261231"
 ACCEPTED_SOURCE = "7857f8f2ee10d7296a820685140ee0a35bea60b5"
