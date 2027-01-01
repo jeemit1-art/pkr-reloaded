@@ -8,6 +8,7 @@ import { clientSafeEvent, clientSafeGame } from '../public-data';
 import {reportingUnusedSeats,reportingFields} from '../reporting-unused-seats';
 import {reportPage} from '../batch4-report-page';
 import {readMembership,writeMembership} from '../batch4-membership';
+import {readPlayerAttendance} from '../batch4-player-attendance';
 import type {MemberChange} from '../batch4-membership-contract';
 import {ARCHIVE_SQL,REOPEN_SQL,readClubLifecycle} from '../club-lifecycle';
 import { computeRoomLeaderboard } from '../player-leaderboard';
@@ -634,6 +635,11 @@ events.post('/:id/reopen', authMiddleware, async (c) => {
 
 // Optional Batch 4 audit management. The ordinary membership and invitation
 // routes remain available when the additive migration is disabled.
+events.get('/:id/player-attendance/:userId',authMiddleware,async c=>{
+ const room=requiredRouteParam(c.req.param('id')),player=requiredRouteParam(c.req.param('userId')),viewer=c.get('userId');
+ if(!await requireEventRole(c,room,viewer===player?'member':'cohost'))return c.json({error:'Attendance history is limited to the player and authorised club managers.'},403);
+ try{const result=await readPlayerAttendance(c.env,room,player,viewer);if(!result)return c.json({error:'Saved player or membership unavailable.'},403);c.header('Cache-Control','private, no-store');return c.json(result);}catch{return c.json({error:'Saved attendance evidence unavailable.'},503);}
+});
 events.get('/:id/member-lifecycle',authMiddleware,async c=>{
  const id=requiredRouteParam(c.req.param('id')),actor=c.get('userId');
  if(!await requireEventRole(c,id,'host'))return c.json({error:'Only the club host may review membership history.'},403);

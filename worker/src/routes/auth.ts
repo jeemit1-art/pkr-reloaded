@@ -7,6 +7,7 @@ import { Env, User } from '../types';
 import { authMiddleware, generateId, freeFirstGameEligible } from '../middleware';
 import { signJWT, verifyJWT } from '../jwt';
 import {issueDeviceSession,renewDeviceSession,revokeDeviceSession} from '../device-session';
+import {readIdentityEvidence} from '../batch4-identity';
 
 import {beginNativeGoogle,completeNativeGoogle,exchangeNativeGoogle,startNativeLink,nativeStatus,isNativeGoogleRequest,isNativeGoogleCallback} from '../native-auth';
 const auth = new Hono<{ Bindings: Env }>();
@@ -276,6 +277,8 @@ auth.post('/device-session/revoke',async c=>{
 });
 
 // /me — returns user + plan status
+auth.get('/identity-evidence',authMiddleware,async c=>{try{const saved=await readIdentityEvidence(c.env,c.get('userId'));if(!saved)return c.json({error:'Account identity changed. Sign in again.'},409);c.header('Cache-Control','private, no-store');return c.json(saved);}catch{return c.json({error:'Saved account evidence unavailable.'},503);}});
+
 auth.get('/me', authMiddleware, async (c) => {
   c.header('Cache-Control','private, no-store');
   const user = await c.env.DB.prepare(

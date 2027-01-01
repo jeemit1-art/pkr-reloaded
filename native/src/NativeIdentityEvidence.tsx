@@ -1,0 +1,15 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {Text,View,StyleSheet} from 'react-native';
+import {Panel,Action} from './NativeWorkspace';
+import {getMe,getIdentityEvidence} from './api';
+import {checkedIdentityEvidence,type IdentityEvidence} from './batch4-identity';
+import {useThemeStyles} from './theme';
+import type {Palette} from './theme-tokens';
+import {savedDate} from './records';
+export function NativeIdentityEvidence({viewer,onLink,disabled}:{viewer:string;onLink:()=>void;disabled:boolean}){
+ const {s}=useThemeStyles(styles),[saved,setSaved]=useState<IdentityEvidence|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),active=useRef(false);
+ useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);
+ async function load(){if(busy)return;setBusy(true);setError('');setSaved(null);try{if((await getMe()).id!==viewer)throw Error('Account changed.');const value=checkedIdentityEvidence(await getIdentityEvidence(),viewer);if((await getMe()).id!==viewer)throw Error('Account changed.');if(active.current)setSaved(value)}catch(e){if(active.current)setError(e instanceof Error?e.message:'Saved identity unavailable.')}finally{if(active.current)setBusy(false)}}
+ return <Panel title="Saved identity evidence"><Action label={busy?'Checking…':saved?'Refresh identity evidence':'Review identity evidence'} secondary disabled={disabled||busy} onPress={()=>void load()}/>{error?<Text accessibilityRole="alert" style={s.text}>{error}</Text>:null}{saved&&<><View style={s.row}><Text style={[s.text,{flex:1}]}>Sign-in identity</Text><Text style={s.strong}>{saved.provider==='google'?'Google linked':saved.provider==='host_approved'?'Host-approved account':'Provider not established'}</Text></View><View style={s.row}><Text style={[s.text,{flex:1}]}>Phone ownership</Text><Text style={s.strong}>{saved.phone_ownership==='verified'?'Verified '+savedDate(saved.phone_verified_at!):saved.phone_ownership==='not_recorded'?'No verified record':'Evidence unavailable'}</Text></View><View style={s.row}><Text style={[s.text,{flex:1}]}>Unified recovery</Text><Text style={s.strong}>{saved.unified_recovery==='pending'?'Awaiting approval':saved.unified_recovery==='approved'?'Approved, completion pending':saved.unified_recovery==='none_recorded'?'No current request':'Evidence unavailable'}</Text></View>{saved.google_link_eligible?<Action label="Review Google linking for original account" disabled={busy||disabled} secondary onPress={onLink}/>:<Text style={s.text}>Google linking not established as eligible.</Text>}<Text style={s.text}>Host approval is not verification of phone ownership. Legacy recovery requests and other-device approvals are not included. Check Security & devices for this installation.</Text></>}</Panel>;
+}
+const styles=(p:Palette)=>StyleSheet.create({text:{color:p.muted,fontSize:13,lineHeight:19},strong:{color:p.ink,fontSize:14,fontWeight:'600',flexShrink:1},row:{flexDirection:'row',alignItems:'center',gap:8,borderBottomWidth:1,borderColor:p.line,paddingVertical:8}});

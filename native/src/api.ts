@@ -1,3 +1,5 @@
+import type {IdentityEvidence} from './batch4-identity';
+import type {PlayerAttendance} from './batch4-attendance-contract';
 import type {MembershipSnapshot,MemberChange} from './batch4-membership-contract';
 import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
 import type {SeriesSnapshot,SeriesChange} from './batch4-series';
@@ -344,6 +346,7 @@ export function finishNativeGoogle(url:string):Promise<boolean>{
 }
 export type NativeHostAccess={id:string;access_checked_at:number;plan:'trial'|'starter'|'pro'|'lifetime';is_active:boolean;max_groups:number|null;max_seats:number;free_game_available?:boolean;free_game_in_progress?:boolean;has_payment:boolean;plan_expires_at:number|null};
 export const getMe=()=>raw<Player&NativeHostAccess>('/auth/me');
+export const getIdentityEvidence=()=>raw<IdentityEvidence>('/auth/identity-evidence');
 // Read the same server-authoritative access state as web; no native purchase link or local unlock.
 export const getHostAccess=()=>raw<NativeHostAccess>('/billing/plan');
 export const getRooms=()=>raw<Room[]>('/events');
@@ -544,6 +547,7 @@ export const nativeLinkHistories=(room:string,from:Leader,to:Leader)=>raw<{ok:bo
 export const nativeUndoHistory=(room:string,from:string)=>raw<{ok:boolean;leaders:Leader[]}>('/events/'+encodeURIComponent(room)+'/players/merge/'+encodeURIComponent(from),{method:'DELETE',retry:false});
 export const nativeSetHistoryVisibility=(room:string,name:string,hidden:boolean)=>raw<{hidden_names:string[]}>('/events/'+encodeURIComponent(room)+'/historical-player-visibility',{method:'PUT',body:{name,hidden},retry:false});
 export const nativeRemoveMember=(room:string,member:string)=>raw<{ok:boolean}>('/events/'+encodeURIComponent(room)+'/members/'+encodeURIComponent(member),{method:'DELETE',retry:false});
+export const getPlayerAttendance=(room:string,player:string)=>raw<PlayerAttendance>('/events/'+encodeURIComponent(room)+'/player-attendance/'+encodeURIComponent(player));
 export const getMembershipLifecycle=(room:string)=>raw<MembershipSnapshot>('/events/'+encodeURIComponent(room)+'/member-lifecycle');
 export const changeMembership=(room:string,user:string,change:MemberChange)=>raw<{ok:boolean;request_id:string}>('/events/'+encodeURIComponent(room)+'/member-lifecycle/'+encodeURIComponent(user),{method:'POST',body:{...change,confirm:true},retry:false});
 

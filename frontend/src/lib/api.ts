@@ -1,3 +1,5 @@
+import type {IdentityEvidence} from './batch4-identity';
+import type {PlayerAttendance} from './batch4-attendance-contract';
 import type {MembershipSnapshot,MemberChange} from './batch4-membership-contract';
 import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
 import type {SeriesSnapshot,SeriesChange} from './batch4-series';
@@ -260,6 +262,7 @@ export const api = {
     deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion',{cache:'no-store'}),
     requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})},true),
     me:       () => req<User>('/auth/me',{cache:'no-store'}),
+    identityEvidence:()=>req<IdentityEvidence>('/auth/identity-evidence',{cache:'no-store'}),
     logout:   () => req('/auth/logout',{method:'POST'}),
     loginUrl: () => `${API}/auth/google`,
     transferStart:()=>req<{code:string;expires_in:number}>('/auth/transfer/start',{method:'POST'}),
@@ -335,6 +338,7 @@ export const api = {
         method:'DELETE',
       }),
   removeMember: (id:string, userId:string) => req(`/events/${id}/members/${userId}`,{method:'DELETE'}),
+    playerAttendance:(id:string,player:string)=>req<PlayerAttendance>('/events/'+encodeURIComponent(id)+'/player-attendance/'+encodeURIComponent(player),{cache:'no-store'}),
     membershipLifecycle:(id:string)=>req<MembershipSnapshot>('/events/'+encodeURIComponent(id)+'/member-lifecycle',{cache:'no-store'}),
     changeMembership:(id:string,userId:string,change:MemberChange)=>req<{ok:boolean;request_id:string}>('/events/'+encodeURIComponent(id)+'/member-lifecycle/'+encodeURIComponent(userId),{method:'POST',body:JSON.stringify({...change,confirm:true})}),
   },

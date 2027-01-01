@@ -44,6 +44,8 @@ export function directoryEvidence(leaders:DirectoryEvidence[]|null,id:string){
  if(matches.length!==1||matches[0].identity_review_required||!Number.isSafeInteger(matches[0].games_played)||matches[0].games_played<0||!Number.isSafeInteger(matches[0].total_net))return null;
  return matches[0];
 }
+export type RecordedActivity='all'|'recorded'|'zero'|'unknown';
+export function recordedActivityMatches(filter:RecordedActivity,leaders:DirectoryEvidence[]|null,id:string){if(filter==='all')return true;const e=directoryEvidence(leaders,id);return filter==='unknown'?e===null:filter==='recorded'?!!e&&e.games_played>0:!!e&&e.games_played===0;}
 export function orderedDirectory<T extends {id:string;name:string}>(members:T[],leaders:DirectoryEvidence[]|null,order:DirectoryOrder,displayName:(m:T)=>string=m=>m.name){
  const named=(a:T,b:T)=>displayName(a).localeCompare(displayName(b),'en-AU')||a.id.localeCompare(b.id);
  const measure=(m:T)=>{const e=directoryEvidence(leaders,m.id);if(!e)return null;const n=order==='activity'?e.last_played:order==='games'?e.games_played:e.total_net;return typeof n==='number'&&Number.isSafeInteger(n)?n:null;};
