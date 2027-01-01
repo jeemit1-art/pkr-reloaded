@@ -1,5 +1,6 @@
 'use strict';
 const {openCompleteOverview}=require('./v5-home-navigation.cjs');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 // Synthetic browser-only regression. Never calls a production Worker, stores
 // personal information or grants private-group membership from a room URL.
 const assert=require('node:assert/strict');
@@ -23,15 +24,18 @@ async function run(engine){
       await ctx.addInitScript(()=>localStorage.setItem('pkr_token','synthetic-authorised-jwt'));
       const page=await ctx.newPage();
       page.setDefaultTimeout(16000);
+      trackFixtureRequests(page,{base:BASE,api:API});
+      const settle=()=>drainFixtureRequests(page);
       const errors=[],requests=[],writes=[];
       let guests=[];
       page.on('pageerror',error=>errors.push(error.message));
-      await page.route('**/*.workers.dev/**',async route=>{
+      await ctx.route('**/*.workers.dev/**',async route=>{
         const req=route.request(),url=new URL(req.url()),method=req.method(),p=url.pathname;
         if(url.origin!==API){errors.push('Unexpected API origin '+url.origin);await route.abort();return;}
         requests.push(method+' '+p);
         let data={},status=200;
-        if(method==='POST'&&p==='/auth/device-session/start')data={refresh_token:'b'.repeat(64),expires_in:45*86400};
+        if(method==='OPTIONS'){status=204;}
+        else if(method==='POST'&&p==='/auth/device-session/start')data={refresh_token:'b'.repeat(64),expires_in:45*86400};
         else if(method==='GET'&&p==='/invitations/v1/capabilities'){status=503;data={error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};}
         else if(method==='GET'&&(p==='/invitations/v1/my-invitations'||p==='/invitations/v1/clubs/room-one/home-attendance'||(authorised&&p==='/invitations/v1/clubs/room-two/home-attendance'))){status=503;data={error:'Unified invitations are not enabled yet.',code:'INVITATIONS_NOT_READY'};}
         else if(method==='GET'&&p==='/notifications')data={available:false,items:[],unread:0};
@@ -77,7 +81,7 @@ async function run(engine){
           'access-control-allow-origin':BASE,
           'access-control-allow-credentials':'true',
           'access-control-allow-headers':'Content-Type,Authorization',
-          'access-control-allow-methods':'GET,POST,OPTIONS'},body:JSON.stringify(data)});
+          'access-control-allow-methods':'GET,POST,OPTIONS'},body:status===204?'':JSON.stringify(data)});
       });
       await page.goto(BASE+'/instant?room=room-two',{waitUntil:'domcontentloaded'});
       await page.waitForURL('**/dashboard*');
@@ -87,7 +91,7 @@ async function run(engine){
       if(authorised){
         // Target the actual player dashboard; the mobile-hidden desktop sidebar also has this text.
         await page.locator('[data-testid="player-dashboard"]').getByText('Second Test Club',{exact:false}).first().waitFor({state:'visible'});
-        await openCompleteOverview(page);
+        await openCompleteOverview(page,{beforeLeavingHome:settle,beforeLeavingAccount:settle});
         await page.locator('[data-testid="unified-player-rsvp"]').waitFor();
         await page.getByText('My payments',{exact:true}).first().waitFor();
         await page.getByRole('button',{name:'Results',exact:true}).first().waitFor();
@@ -107,9 +111,10 @@ async function run(engine){
         // Simulate an old PKR Instant RSVP browser that has only its legacy edit token.
         await page.evaluate(()=>localStorage.removeItem('pkr:rsvp:v2:upcoming-two'));
         assert.equal(await page.evaluate(()=>Boolean(localStorage.getItem('pkr:instant:rsvp:upcoming-two'))),true);
-        await page.goto(BASE+'/instant?room=room-two',{waitUntil:'domcontentloaded'});
+        await settle();
+        await page.goto(BASE+'/instant?room=room-two',{waitUntil:'networkidle'});
         await page.waitForURL('**/dashboard*');
-        await page.getByTestId('private-club-player-home').waitFor();await openCompleteOverview(page);
+        await page.getByTestId('private-club-player-home').waitFor();await openCompleteOverview(page,{beforeLeavingHome:settle,beforeLeavingAccount:settle});
         await page.locator('[data-testid="player-rsvp-open"]').click();
         await page.getByRole('button',{name:'Update my RSVP'}).waitFor();
         await page.getByRole('button',{name:'Not coming'}).click();
@@ -120,10 +125,12 @@ async function run(engine){
         assert.equal(guests.length,1,'Revisiting a saved RSVP must not duplicate it');
         assert.equal(guests[0].status,'no');
       }else{
+        await settle();
         assert.equal(requests.some(x=>x.includes('/events/room-two/')||x.includes('/games/upcoming-two')||x.includes('/invitations/v1/clubs/room-two/')),false,
           'Unapproved user must not access private room data using only a shared URL');
         assert.equal(await page.getByText('Second Test Club').count(),0);
       }
+      await settle();
       assert.deepEqual(errors,[],'No script errors or unexpected network calls');
       console.log('PASS '+engine.name()+' '+(authorised?'approved player':'unapproved link')+' unified dashboard');
       await ctx.close();
