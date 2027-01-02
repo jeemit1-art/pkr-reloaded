@@ -30,7 +30,14 @@ SCRIPT="frontend/scripts/publish-batches456-production.py"
 WORKFLOW=".github/workflows/pkr-batches456-production.yml"
 DOC="docs/PKR_BATCHES456_PRODUCTION_RELEASE.md"
 REQUEST=".github/pkr-batches456-production-request.json"
-CONTROLS={SCRIPT,WORKFLOW,DOC}
+# Only this pinned credential-free legacy test differs from the hosted
+# staging tree in addition to production controls.
+LEGACY_BROWSER_TEST="frontend/tests/app-experience.cjs"
+LEGACY_BROWSER_BLOB="d8d4db90c073cc54f210375577dc53a5e752bee1"
+CONTROLS={SCRIPT,WORKFLOW,DOC,LEGACY_BROWSER_TEST}
+def verify_legacy_browser_test():
+    require(pub.git("hash-object",LEGACY_BROWSER_TEST)==LEGACY_BROWSER_BLOB,
+            "Reviewed legacy browser harness changed")
 BASELINE={
     "pkr-reloaded-worker-staging": {
         "deploymentId": "d256303a-f412-4f60-88fc-fced2e5537eb",
@@ -105,6 +112,7 @@ def context(env=os.environ):
             and set(pub.git("diff","--name-only",STAGE,sha).splitlines())==CONTROLS|{REQUEST},
             "Main differs from exact staged application")
     s.verify_browser_test()
+    verify_legacy_browser_test()
     require(set(pub.git("diff","--name-only",BASELINE[e.NAMES["production"][1]]["sha"],sha,"--","worker/migrations").splitlines())==set(s.MIGRATIONS)
             and not pub.git("diff","--name-only",BASELINE[e.NAMES["production"][1]]["sha"],sha,"--","worker/wrangler.toml","worker/wrangler.staging.toml","worker/package-lock.json"),
             "Unexpected migration, binding or dependency changes")
@@ -257,6 +265,7 @@ def publish(sha,q,project,work,cli,token):
 
 def self_test():
     s.verify_browser_test()
+    verify_legacy_browser_test()
     s.self_test()
     parent="a"*40
     q={"schema":1,"operation":"batches456_existing_production_pair","main_parent":parent,
