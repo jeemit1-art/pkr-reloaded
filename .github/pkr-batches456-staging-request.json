@@ -2,7 +2,7 @@
   "schema": 1,
   "operation": "batches456_staging_pair",
   "source": "93d4ed0bf62c1fa1f62efbe60be45ce5ad9e4ac1",
-  "stage_parent": "edef557652173a6c1bef1f2f70eb19ecc51809a6",
+  "stage_parent": "a36a2db07b7d162fae681a942985400739d976b2",
   "migration_sha256s": {
     "worker/migrations/20270101_member_lifecycle_audit.sql": "34c9018d0f06d0bfa5889b3a5142f4b3726a85b26bc617eeb1db17b61be1b4d5",
     "worker/migrations/20270102_approved_devices.sql": "794a421f6efaa762ed1d4b788bde25d5325e0bebd11ef7e98dbfbab88c42ce96"
