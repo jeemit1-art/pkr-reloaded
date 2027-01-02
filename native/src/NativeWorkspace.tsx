@@ -44,7 +44,7 @@ export function Panel({title,kicker,children}:React.PropsWithChildren<{title:str
  const {s,palette}=useThemeStyles(styles);
 
  const {width}=useWindowDimensions();
- return <View style={[s.panel,isReferencePalette(palette)&&{padding:referenceLayout(width).panelPadding,borderRadius:13}]}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
+ return <View style={[s.panel,isReferencePalette(palette)&&{padding:referenceLayout(width).panelPadding,borderRadius:12}]}>{kicker&&<Text style={s.kicker}>{kicker}</Text>}<Text style={s.heading}>{title}</Text>{children}</View>;
 }
 export function Action({label,onPress,secondary=false,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean}){
  const {s,palette}=useThemeStyles(styles);
@@ -892,5 +892,5 @@ const originalStyles=(palette:Palette)=>StyleSheet.create({
 // when the enclosing scope explicitly selects the reference palette.
 const styles=(p:Palette)=>{
  const base=originalStyles(p);if(!isReferencePalette(p))return base;
- return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:13,padding:17},heading:{...base.heading,fontSize:18},action:{...base.action,borderRadius:9,minHeight:48},profileMetricValue:{...base.profileMetricValue,flexShrink:1},actionText:{...base.actionText,fontSize:13},secondary:{...base.secondary,backgroundColor:p.raised},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:62,paddingVertical:9},v5Tabs:{...base.v5Tabs,gap:4},v5Tab:{...base.v5Tab,paddingHorizontal:9},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
+ return {...base,...StyleSheet.create({panel:{...base.panel,borderRadius:12,padding:17},heading:{...base.heading,fontSize:19},action:{...base.action,borderRadius:9,minHeight:44,borderWidth:1,borderColor:p.accent},profileMetricValue:{...base.profileMetricValue,flexShrink:1},actionText:{...base.actionText,fontSize:14},secondary:{...base.secondary,backgroundColor:p.raised,borderColor:p.line},selected:{...base.selected,backgroundColor:p.selected,borderColor:p.line},selectedText:{...base.selectedText,color:p.selectedInk},v5Row:{...base.v5Row,minHeight:62,paddingVertical:9},v5Tabs:{...base.v5Tabs,gap:4},v5Tab:{...base.v5Tab,paddingHorizontal:9},v5Date:{...base.v5Date,width:45,minHeight:49,backgroundColor:p.raised},v5Avatar:{...base.v5Avatar,backgroundColor:'#2d465a',borderColor:p.line}})};
 };
