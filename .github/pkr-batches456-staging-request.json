@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "operation": "batches456_staging_pair",
+  "source": "93d4ed0bf62c1fa1f62efbe60be45ce5ad9e4ac1",
+  "stage_parent": "edef557652173a6c1bef1f2f70eb19ecc51809a6",
+  "migration_sha256s": {
+    "worker/migrations/20270101_member_lifecycle_audit.sql": "34c9018d0f06d0bfa5889b3a5142f4b3726a85b26bc617eeb1db17b61be1b4d5",
+    "worker/migrations/20270102_approved_devices.sql": "794a421f6efaa762ed1d4b788bde25d5325e0bebd11ef7e98dbfbab88c42ce96"
+  },
+  "baseline": {
+    "pkr-reloaded-worker-staging": {
+      "deploymentId": "dcdc5ea3-af92-442f-a12f-e62781eb0f74",
+      "versionId": "45f61125-a6b6-4d50-9f69-6a199f8d0cb4",
+      "sha": "58e0480ffd144b2ecc1805e4982e06debdc324fd"
+    },
+    "pkr-reloaded-frontend-branded-staging": {
+      "deploymentId": "aeaae85e-3cad-458f-864f-5946243877dd",
+      "versionId": "ccb912cc-8931-4275-8118-a737b9eb02bf",
+      "sha": "7c94085ebf02cee5b62521159f1aa2adef67a6b8"
+    },
+    "pkr-reloaded-frontend-staging": {
+      "deploymentId": "ee277a25-1a9e-4f37-a57a-8926c9446551",
+      "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f",
+      "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02"
+    },
+    "pkr-reloaded-worker": {
+      "deploymentId": "dfeb2ac9-66e4-430e-bf7c-ed1767cd5b8a",
+      "versionId": "1c63ebf5-f61b-4d2c-a106-a985f50c9baa",
+      "sha": "282568171d270b2189d28e33790116735425e4ee"
+    },
+    "pkr-reloaded-frontend": {
+      "deploymentId": "c3ca127e-2902-4f56-8317-a32568d63f76",
+      "versionId": "5db362eb-02d2-43f5-b166-7adf1ec3eba0",
+      "sha": "204e812992efbb974ca5940c3376de43500fee90"
+    }
+  },
+  "routing_digest": "6d6632c8b2e730ac9a19225eeff351aca5a7b82bf2882eed2ab58b0f7994c3fc",
+  "approval": "apply_reviewed_batches456_staging_migrations",
+  "allow_production": false,
+  "allow_billing": false,
+  "allow_domain_changes": false
+}
