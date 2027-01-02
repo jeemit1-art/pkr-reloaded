@@ -12,3 +12,19 @@ test('link and undo conserve original references, net and win totals',()=>{const
 test('historical visibility cannot alter standings or approved member names',()=>{const a=fixture(),b={...a,hidden:['old player']};assert.equal(checkedVisibility(a,'Old Player',true),'old player');assert.throws(()=>checkedVisibility(a,'Player',true));assert.doesNotThrow(()=>verifyVisibility(a,b,'Old Player',true,{hidden_names:['old player']}));assert.doesNotThrow(()=>verifyVisibility(b,a,'old player',false,{hidden_names:[]}));assert.throws(()=>verifyVisibility(a,{...b,leaders:[{...old,total_net:0},current]},'Old Player',true,{hidden_names:['old player']}))});
 
 test('namesakes are separate identities until an explicit reviewed link; current accounts cannot merge',()=>{const a=fixture(),namesake={...old,display_name:current.display_name};const both={...a,leaders:[namesake,current]};assert.equal(both.leaders.length,2);assert.notEqual(both.leaders[0].user_id,both.leaders[1].user_id);assert.throws(()=>mergePair({...both,room:{...room,members:[...members,{id:namesake.user_id,name:namesake.display_name,role:'member'}]}},namesake.user_id,current.user_id));assert.equal(mergePair(both,namesake.user_id,current.user_id).from.user_id,namesake.user_id)});
+
+import {historyChoices,historyLinkDate,historyNetLabel,distinctIdentityLabels} from '../src/player-admin-display.ts';
+test('Identity labels expose meaningful saved facts and no raw IDs, including indistinguishable names',()=>{
+ const a={...old,user_id:'11111111-2222-4333-8444-555555555555',display_name:'Alex',total_net:508500,games_played:41},b={...a,user_id:'22222222-3333-4444-8555-666666666666'},c={...a,user_id:'player',display_name:'Alex',total_net:-25050,games_played:1};
+ const result=historyChoices([b,c,a],members);const by=new Map(result.map(x=>[x.row.user_id,x.label]));
+ assert.equal(by.get(a.user_id),'Alex · Historical identity · 41 games · +$5,085 · Record 1 of 2');
+ assert.equal(by.get(b.user_id),'Alex · Historical identity · 41 games · +$5,085 · Record 2 of 2');
+ assert.equal(by.get(c.user_id),'Alex · Club member · 1 game · -$250.5');
+ assert.deepEqual(historyChoices([a,b,c],members),result);assert(result.every(x=>!x.label.includes(x.row.user_id)));
+ assert.equal(historyNetLabel(0),'$0');assert.equal(historyNetLabel(100001),'+$1,000.01');assert.equal(historyNetLabel(NaN),'Net not verified');
+ assert.equal(distinctIdentityLabels([{id:'b',label:'Sam · Player'},{id:'a',label:'Sam · Player'}]).get('a'),'Sam · Player · Record 1 of 2');
+});
+test('History-link milliseconds and legacy seconds show the actual Brisbane date without fabricating dates',()=>{
+ const ms=Date.parse('2027-01-02T14:05:00Z');const displayed=historyLinkDate(ms);assert.match(displayed,/3 Jan 2027.*12:05/i);assert.equal(historyLinkDate(ms/1000),displayed);
+ for(const value of [0,1000,-1,NaN,Infinity,ms*1000,'1790000000000',null])assert.equal(historyLinkDate(value),'Date not recorded');
+});

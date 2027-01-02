@@ -855,3 +855,8 @@ html[data-theme=light] .frame[data-design="production-v2"]{
  .frame[data-design="production-v2"] .player-directory .v2-host-admin .rows>.row>.copy{flex-basis:140px}
  .frame[data-design="production-v2"] .player-directory .v2-host-admin .rows>.row>.btn{padding:8px 10px}
 }
+
+/* Technical references are deliberately secondary, but complete and selectable. */
+.history-audit-details{min-width:0;max-width:100%;font-size:12px;color:var(--muted);overflow-wrap:anywhere;line-height:1.5}
+.history-audit-details>summary{cursor:pointer;min-height:32px;display:list-item;align-content:center;width:fit-content;max-width:100%;color:var(--ink)}
+.history-audit-details[open]>small{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:4px}
