@@ -1,0 +1,25 @@
+# PKR production redesign V2 — isolated implementation candidate
+
+Owner-approved interactive HTML: PKR_Production_Redesign_Interactive.html
+SHA-256: ddb8c5988f2ab176068d6a8b9738c7a5174046d28dd85fe9bd5a602566e1e3d6
+Embedded CSS SHA-256: 951e583003aade7919ee10846df2fc965f1ddaf1cfda434faa153c4fb5b66910
+
+Base: frozen PR #340 head a8fc8f2360ca57c9dc719bfdd9f35c66bcdf8033. Branch: design/pkr-production-v2-20270102. This branch does not request or authorise any production/staging release. Do not merge before the independent Batches 4–6 release has landed and its acceptance is recorded. Reconcile against final main, retaining every intervening functionality and security fix. No changes to Worker, D1 schema, credentials, deployment workflows, game engine, billing or original native gameplay palette. Do not transplant prototype mock data or fake actions. Preserve original wordmark, actual avatars and verified records.
+
+## Implemented in this candidate (not yet accepted)
+- D01: exclusive Results/profile request states and slow-request notice; existing verified reports retained; game records remain reachable. Account identity/sign-out before diagnostics, notification device status under Notifications, separate theme settings, mobile settings index.
+- D02: compact directory, actual invitation/approval counts, one role label, host administration before list, existing identity and membership APIs retained, profile Game totals/Payments split, invitation language.
+- D03: active-view summaries, separate directions and subset, ledger tools above list, 20 rows with Load more, AUD grouping, same scoped verified export and correction controls.
+- D04: compact Home with recent records and personal balances, remove duplicate scheduling action, preserve active session links, real availability workflow; Games planning and recent history with all historical/advanced destinations retained.
+- D05: join-first public route and focus, original Google above recovery, generic hosting entry without plan-specific preselection, offer only when existing feature flag permits, prioritised support, scoped palette on public routes. Existing legal/provider disclosures and authenticated actions retained.
+- D06: scoped runtime CSS uses approved V2 exact colour values, core dimensions and component styles; native non-game reference palette/layout and core labels adjusted. Original approved stylesheet is retained until full V2 mapping is validated; no claim of pixel equality.
+
+## Mandatory outstanding acceptance before merge
+1. Reconcile base with the independent release after #340 and review all overlapping files; prove no lost functionality or permissions. Do not cherry-pick release controls or migration request files.
+2. Build/typecheck and run existing clean-workspace, public, native and browser tests. Adapt tests for intentional labels/layout changes only with explicit assertions, not bypasses. Check staging and production candidate builds without credentials. Verify no deployment request on this branch.
+3. Obtain exact approved HTML source in checkout and retain fingerprint, produce matched screenshots at 320/390/430/768/1024/1440 CSS px, both themes, hosts/players, empty/upcoming/active/completed, 200% text, keyboard, focus and reduced motion. Compare visual bounds, font and colour. Target approved screenshots, not old V5 screenshot baseline. Current CSS is an adaptation, not proof of exact parity. Replace any stale tour assets with freshly captured fictional records from the exact candidate; preserve tour controls and legal links. Public tour, scheduler details, full native screen compositions and physical device acceptance still need dedicated verification and implementation adjustments as findings require.
+4. Reproduce production Results report with independently reconciled test fixture, slow/offline/partial/error/zero/retry, scope switches and source drill-down. UI state cleanup alone does not prove the production underlying data issue is fixed. Verify no assumed zero or stale figures. Confirm payment direction, non-receipt subset, pagination, export scope and exactly-one saved change under retry, with no poker-result changes. Existing financial calculations are unchanged.
+5. Test real invitation approval, guest-only scope, existing sign-in, recovery, subscription and notification permission using authorised staging test accounts. Verify all role checks and private token handling. No production mutations.
+6. Verify native iOS/Android and installed PWA, physical phones/tablet, safe areas/keyboard, actual gameplay screenshots and interactions unchanged. User approval of staging screenshots and authenticated journeys required before a separate protected production release.
+
+Status: implementation candidate, not a completed or approved release. Browser/build/device tests have not yet run for this commit. No deployment requested.

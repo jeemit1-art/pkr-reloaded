@@ -1,0 +1,16 @@
+/* Approved revision 2 public palette. Limited to explicit public root classes; no gameplay or authenticated workspace selectors. */
+.pkr-redesign-v2-public{--v2-bg:#0d1627;--v2-surface:#141f32;--v2-raised:#1a2940;--v2-line:#2b3b51;--v2-text:#f0f4fb;--v2-muted:#a9b7cd;--v2-lime:#d5f96a;--v2-accent-text:#17220a;--bg:var(--v2-bg);--bg2:var(--v2-surface);--bg3:var(--v2-raised);--border-hi:var(--v2-line);--ivory:var(--v2-text);--muted:var(--v2-muted);--gold:var(--v2-lime);color:var(--v2-text);background:var(--v2-bg);font-family:Inter,ui-sans-serif,system-ui,sans-serif}
+.pkr-redesign-v2-public :is(.pkr-l2-topbar,.pkr-marketing-brand-header,.pkr-l2-plan,.pkr-marketing-plan,.pkr-launch-signin,.pkr-setup-panel){background:var(--v2-surface);border-color:var(--v2-line);color:var(--v2-text)}
+.pkr-redesign-v2-public :is(.pkr-l2-btn,.pkr-marketing-button,.pkr-marketing-brand-action,.pkr-setup-primary,.pkr-setup-secondary,.pkr-v2-google-button){font-family:inherit;min-height:44px;border-radius:9px;font-size:14px;font-weight:700;padding:9px 15px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--v2-line);background:var(--v2-raised);color:var(--v2-text);text-decoration:none;text-transform:none}
+.pkr-redesign-v2-public :is(.pkr-l2-btn-gold,.pkr-marketing-button.primary,.pkr-launch-signin-primary,.pkr-setup-primary,.pkr-v2-google-button){background:var(--v2-lime);border-color:var(--v2-lime);color:var(--v2-accent-text)}
+.pkr-redesign-v2-public :is(.pkr-l2-hero h1,.pkr-marketing-hero h1){font-family:inherit;font-size:clamp(34px,5vw,65px);line-height:1.05;letter-spacing:-.06em;color:var(--v2-text)}
+.pkr-redesign-v2-public :is(.pkr-l2-hero h1 em,.pkr-marketing-hero h1 em){color:var(--v2-lime);font-style:normal}
+.pkr-redesign-v2-public .pkr-l2-hero-copy>p{font-size:17px;color:var(--v2-muted)}
+.pkr-redesign-v2-public .pkr-l2-hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.pkr-redesign-v2-public .pkr-l2-tour-link{color:#b6d4ff;padding:10px 0;font-size:14px;font-weight:650}
+.pkr-redesign-v2-public .pkr-l2-hero-inner{display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:32px}
+.pkr-redesign-v2-public .pkr-v2-original-google{display:grid;gap:8px;margin:12px 0}
+.pkr-redesign-v2-public .pkr-v2-offer{border:1px solid var(--v2-line);border-radius:10px;background:var(--v2-raised);padding:12px 16px;color:var(--v2-text)}
+.pkr-redesign-v2-public :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #7ba8ff;outline-offset:3px}
+@media(max-width:680px){.pkr-redesign-v2-public .pkr-l2-hero-inner{grid-template-columns:minmax(0,1fr);gap:18px}.pkr-redesign-v2-public .pkr-l2-hero h1{font-size:42px}.pkr-redesign-v2-public .pkr-l2-hero-actions{gap:8px}.pkr-redesign-v2-public :is(.pkr-l2-btn,.pkr-marketing-button){font-size:13px;padding:8px 11px}}
+@media(prefers-reduced-motion:reduce){.pkr-redesign-v2-public *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
