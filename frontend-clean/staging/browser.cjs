@@ -35,6 +35,8 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
    await page.evaluate(()=>localStorage.setItem('pkr_token','isolated-stage-fixture'));await page.reload();
    await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();
    await checkPalette(page,'dark');
+   assert.equal(await page.getByTestId('staging-v2-review-notes').count(),0,'Ordinary staging remains unannotated');
+   assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
    const artwork=page.getByTestId('reference-table-art').locator('svg');await artwork.waitFor({state:'attached'});assert.equal(await artwork.isVisible(),width>680,'Compact mobile Home hides decorative art while retaining original geometry');assert.equal(await artwork.locator('ellipse').count(),5);
    await page.evaluate(()=>document.fonts.ready);assert(await page.evaluate(()=>document.fonts.check('400 16px PKRReviewInter')));
    assert.equal(await page.locator('.staging-review-banner').count(),0);assert.equal(await page.locator('.stage-tag').count(),2);assert.equal(await page.locator(width<=680?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
@@ -54,6 +56,30 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
    await page.getByRole('button',{name:/^Light/}).click();await page.locator('html[data-theme="light"]').waitFor();await checkPalette(page,'light');
    await nav.getByRole('button',{name:'Home',exact:true}).click();await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByTestId('reference-table-art').locator('svg').waitFor({state:'attached'});
    fs.mkdirSync('artifacts/staging-review',{recursive:true});await page.screenshot({path:'artifacts/staging-review/'+engine.name()+'-'+role+'-'+width+'.png'});
+   // The same compiled staging workspace may opt in to a read-only annotated
+   // review without altering production or the normal, clean staging layout.
+   if((role==='host'&&width===390)||(role==='member'&&width===1440)){
+    await page.goto(entry+'?review=1');const markers=page.getByTestId('staging-v2-review-notes');
+    await markers.waitFor();await page.locator('html[data-pkr-v2-review="on"]').waitFor();
+    await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
+    const targets={Home:'.hero',Games:'[aria-label="Game views"]',Players:'.player-directory',Results:'.v2-results-toolbar',Payments:'.v2-pay-summary',Account:'.account-profile-card'};
+    for(const section of ['Home','Games','Players','Results','Payments','Account']){
+     if(section==='Account')await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
+     else await nav.getByRole('button',{name:section,exact:true}).click();
+     await page.locator('[data-testid="staging-v2-review-notes"][data-review-section="'+section+'"]').waitFor();
+     const target=page.locator('.page[data-section="'+section+'"] '+targets[section]).first();
+     await target.waitFor();assert.equal(await target.evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
+    const identity=await page.locator('.account-profile-card .v2-account-identity').innerText();
+    await markers.getByRole('button',{name:'Hide review markers'}).click();
+    await markers.waitFor({state:'detached'});assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
+    assert.equal(new URL(page.url()).searchParams.has('review'),false);assert.equal(new URL(page.url()).hash,'#Account');
+    assert.equal(await page.locator('.account-profile-card .v2-account-identity').innerText(),identity,'Hiding annotations must not reload or reset account');
+    assert.notEqual(await page.locator('.account-profile-card').evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
+    await page.goto(entry+'?review=1&code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(await markers.count(),0);
+    console.log('PASS staging-only V2 annotations, all six sections, opt-out without reload and callback denial',engine.name(),role,width);
+   }
    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert(calls.length>0&&calls.every(c=>c==='GET'));
    await page.goto(entry+'?code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(new URL(page.url()).search,'');
    // Test the real compiled same-origin account action using only fictional credentials.
