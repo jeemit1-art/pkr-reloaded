@@ -1,4 +1,4 @@
-import {Hono} from 'hono';
+import {Hono,type Context} from 'hono';
 import type {Env} from '../types';
 import {authMiddleware,requireEventRole,generateId} from '../middleware';
 import {sendPushToHosts} from '../push';
@@ -28,7 +28,7 @@ const bad=(c:any,message:string)=>c.json({error:message},400);
 const conflict=(c:any,message:string)=>c.json({error:message,code:'INVITATION_CONFLICT'},409);
 const invite=(env:Env,id:string,eventId:string)=>env.DB.prepare(invitationSelect+" WHERE i.id=? AND i.event_id=? AND substr(i.id,1,4)<>'qjr-'").bind(id,eventId).first<InviteRow>();
 const gameRecord=(env:Env,id:string)=>env.DB.prepare('SELECT g.id,g.event_id,g.scheduled_at,g.location,g.notes,g.seats,g.status,e.name AS club FROM games g JOIN events e ON e.id=g.event_id WHERE g.id=?').bind(id).first<{id:string;event_id:string;scheduled_at:number;location:string|null;notes:string|null;seats:number;status:string;club:string}>();
-router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true,quick_join:true}));
+router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true,quick_join:true,account_inbox_actions:true}));
 router.get(prefix+'/clubs/:eventId/quick-join',authMiddleware,async c=>{
  const eventId=c.req.param('eventId')||'';if(!await host(c,eventId))return c.json({error:'Host only'},403);
  return c.json(await quickJoinStatus(c.env,eventId));
@@ -183,6 +183,10 @@ router.post(prefix+'/claim/:token',authMiddleware,async c=>{
   if(inserted)try{const person=await c.env.DB.prepare('SELECT name FROM users WHERE id=?').bind(user).first<{name:string}>();c.executionCtx.waitUntil(sendPushToHosts(c.env,i.event_id,{title:'New club join request',body:(person?.name||'A player')+' scanned your club QR. Review in Players → Approvals.',data:{type:'join_request',eventId:i.event_id,url:'/events/'+encodeURIComponent(i.event_id)+'?tab=members&view=requests'}}))}catch{}
   return c.json(claim);
  }
+ return submitAccountClaim(c,i,user,body);
+});
+// Both the original private link and an exact account-addressed inbox item use the same claim transaction.
+async function submitAccountClaim(c:Context<{Bindings:Env;Variables:{userId:string}}>,i:InviteRow,user:string,body:{review?:unknown}|null){
  if(!reviewedClaim(body?.review,user,i.id))return conflict(c,'The reviewed invitation or signed-in account changed. Refresh before accepting.');
  const context=await claimContext(c.env,i,user);
  if(!context)return c.json({error:'This invitation belongs to a different account. Switch to the intended original PKR account.',code:'WRONG_ACCOUNT'},403);
@@ -208,6 +212,25 @@ router.post(prefix+'/claim/:token',authMiddleware,async c=>{
   if(saved.status==='pending')try{c.executionCtx.waitUntil(sendPushToHosts(c.env,i.event_id,{title:'PKR invitation request',body:context.person.name+' requested access. Review their identity and invitation scope in Players.',data:{type:'join_request',eventId:i.event_id,url:'/events/'+encodeURIComponent(i.event_id)+'?tab=members&view=requests'}}))}catch{}
  }
  return response(saved.status,!inserted);
+}
+// An invitation ID is not a bearer credential. Only the exact intended account may review or accept a normal account invitation by ID. No token is returned.
+async function inboxInvitation(env:Env,id:string,user:string){
+ if(!safeId(id)||quickInternal(id))return null;
+ return env.DB.prepare(invitationSelect+" WHERE i.id=? AND i.audience='account' AND i.recipient_id=? AND "+normalInvitationsSql).bind(id,user).first<InviteRow>();
+}
+router.get(prefix+'/my-invitations/:id',authMiddleware,async c=>{
+ const user=c.get('userId'),i=await inboxInvitation(c.env,c.req.param('id')||'',user);
+ if(!i)return unavailable(c);
+ const context=await claimContext(c.env,i,user);
+ if(!context||!context.saved&&inviteState(i)!=='active')return unavailable(c);
+ return c.json({viewer_id:user,status:context.saved?.status||'not_requested',invitation:await invitationSummary(c.env,i),existing_access:context.existing_access,access:context.saved?.status==='accepted'?context.existing_access:null});
+});
+router.post(prefix+'/my-invitations/:id',authMiddleware,async c=>{
+ const user=c.get('userId'),i=await inboxInvitation(c.env,c.req.param('id')||'',user);
+ if(!i)return unavailable(c);
+ const body=await c.req.json().catch(()=>null) as {review?:unknown}|null;
+ if(!body?.review||!reviewedClaim(body.review,user,i.id))return conflict(c,'Review this invitation using the intended account before accepting.');
+ return submitAccountClaim(c,i,user,body);
 });
 
 type PhoneClaim={invitation_id:string;account_id:string;requested_name:string;recovery:number;status:string;completed_at:number|null;device_hash:string};
@@ -281,9 +304,9 @@ router.get(prefix+'/my-games',authMiddleware,async c=>{
  // No link token, email/phone or other person's claim is returned.
 router.get(prefix+'/my-invitations',authMiddleware,async c=>{
  const viewer=c.get('userId');
- const rows=await c.env.DB.prepare(invitationSelect.replace('SELECT i.*,','SELECT i.*,claim.status AS claim_status,')+" LEFT JOIN pkr_invitation_claims claim ON claim.invitation_id=i.id AND claim.user_id=? WHERE claim.user_id IS NOT NULL OR (i.audience='account' AND i.recipient_id=? AND i.revoked_at IS NULL AND i.expires_at>unixepoch() AND e.status='active' AND (i.game_id IS NULL OR g.status IN ('scheduled','lobby')) AND (SELECT count(*) FROM pkr_invitation_claims a WHERE a.invitation_id=i.id AND a.status='accepted')<i.max_uses) ORDER BY COALESCE(claim.created_at,i.created_at) DESC,i.id LIMIT 101").bind(viewer,viewer).all<InviteRow&{claim_status:string|null}>();
+ const rows=await c.env.DB.prepare(invitationSelect.replace('SELECT i.*,','SELECT i.*,claim.status AS claim_status,')+" LEFT JOIN pkr_invitation_claims claim ON claim.invitation_id=i.id AND claim.user_id=? WHERE substr(i.id,1,4)<>'qjr-' AND (claim.user_id IS NOT NULL OR (i.audience='account' AND i.recipient_id=? AND i.revoked_at IS NULL AND i.expires_at>unixepoch() AND e.status='active' AND (i.game_id IS NULL OR g.status IN ('scheduled','lobby')) AND (SELECT count(*) FROM pkr_invitation_claims a WHERE a.invitation_id=i.id AND a.status='accepted')<i.max_uses)) ORDER BY COALESCE(claim.created_at,i.created_at) DESC,i.id LIMIT 101").bind(viewer,viewer).all<InviteRow&{claim_status:string|null}>();
  if(!rows.success)return c.json({error:'Invitation inbox unavailable.'},503);
- return c.json({viewer_id:viewer,complete:rows.results.length<=100,items:rows.results.slice(0,100).map(i=>({id:i.id,event_id:i.event_id,game_id:i.game_id,scope:i.scope,club:i.event_name,scheduled_at:i.scheduled_at,status:i.claim_status||'not_requested',expires_at:i.expires_at,revoked_at:i.revoked_at,link_state:inviteState(i)}))});
+ return c.json({viewer_id:viewer,complete:rows.results.length<=100,items:rows.results.slice(0,100).map(i=>({id:i.id,event_id:i.event_id,game_id:i.game_id,scope:i.scope,club:i.event_name,scheduled_at:i.scheduled_at,status:i.claim_status||'not_requested',expires_at:i.expires_at,revoked_at:i.revoked_at,link_state:inviteState(i),role:i.role,actionable:!quickInternal(i.id)&&i.audience==='account'&&i.recipient_id===viewer&&!i.claim_status&&inviteState(i)==='active'}))});
 });
 router.get(prefix+'/clubs/:eventId/home-attendance',authMiddleware,async c=>{
  const id=c.req.param('eventId')||'',viewer=c.get('userId');
