@@ -543,3 +543,13 @@ html[data-theme=light] .frame[data-design="production-v2"]{
  .frame[data-design="production-v2"] .v2-club-summary .metric .value{font-size:15px}
  .frame[data-design="production-v2"] .dialog .dialog-head{flex-shrink:0}
 }
+
+/* Keep focus visible for account panes and preserve contrast on hero actions. */
+.frame[data-design="production-v2"] .settings-content:focus-visible{outline:2px solid #7ba8ff;outline-offset:3px}
+.frame[data-design="production-v2"] .v2-host-admin>summary:focus-visible{outline-offset:0}
+.frame[data-design="production-v2"] .hero .btn:not(.primary){background:#1d3941;border-color:#55736a;color:#eaf5f0}
+@media(max-width:680px){
+ .frame[data-design="production-v2"] .mobile-club{flex-shrink:1;min-width:48px}
+ .frame[data-design="production-v2"] .top-actions{flex-shrink:0}
+ .frame[data-design="production-v2"] .settings-content:focus-visible{outline-offset:-2px}
+}
