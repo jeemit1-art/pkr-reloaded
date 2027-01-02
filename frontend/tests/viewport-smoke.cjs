@@ -138,7 +138,7 @@ async function test(){
         return {ok:image.complete&&image.naturalWidth>500&&getComputedStyle(image).display!=='none',
                 src:image.getAttribute('src')};
       });
-      if(!closer.ok||closer.src!=='/demo/launch-20261127/desktop-live-table.webp')
+      if(!closer.ok||closer.src!=='/demo/production-v2/desktop-live-table.webp')
         errors.push(size.name+' launch closing lacks the current real poker-table screenshot');
       const landingCTA=await guestPage.locator('.pkr-l2-btn-gold').first().evaluate(el=>{
         const style=getComputedStyle(el);
@@ -198,11 +198,11 @@ async function test(){
       await tabs.getByRole('tab',{name:'Payments',exact:true}).click();
       const insightsImage=guestPage.locator('#pkr-tour-panel picture img');
       await insightsImage.waitFor({state:'visible',timeout:10000});
-      const selectedImage=await insightsImage.getAttribute('src');
-      if(selectedImage!=='/demo/launch-20261127/mobile-payments.webp')
+      const selectedImage=await insightsImage.evaluate(async img=>{await img.decode();return new URL(img.currentSrc).pathname});
+      if(selectedImage!=='/demo/production-v2/mobile-payments.webp')
         errors.push(size.name+' interactive product tour did not switch to the current Payments screen');
       await tabs.getByRole('tab',{name:/Live poker table/i}).click();
-      if(await guestPage.locator('#pkr-tour-panel picture img').getAttribute('src')!=='/demo/launch-20261127/desktop-live-table.webp')
+      if(await guestPage.locator('#pkr-tour-panel picture img').evaluate(async img=>{await img.decode();return new URL(img.currentSrc).pathname})!=='/demo/production-v2/'+(size.width<=620?'mobile-live-table.webp':'desktop-live-table.webp'))
         errors.push(size.name+' interactive product tour did not switch back to live table');
       await guestPage.getByRole('button',{name:'Enlarge screenshot: Live poker table',exact:true}).click();
       const preview=guestPage.getByRole('dialog',{name:'Live poker table',exact:true});
@@ -233,8 +233,8 @@ async function test(){
         const social=await guestPage.locator('meta[property="og:image"]').getAttribute('content');
         if(!social?.includes('/opengraph-image'))
           errors.push('Theme A social share metadata still points to legacy gold image');
-        for(const name of ['desktop-home','mobile-home','desktop-live-table','mobile-live-table','mobile-rsvp','mobile-tournament','mobile-players','mobile-results','mobile-payments','mobile-records','mobile-account','desktop-command-centre','desktop-live-dashboard']){
-          const asset='/demo/launch-20261127/'+name+'.webp';
+        for(const name of ['desktop-home','mobile-home','desktop-live-table','mobile-live-table','mobile-rsvp','mobile-tournament','mobile-players','mobile-results','mobile-payments','mobile-records','mobile-account','mobile-appearance','desktop-command-centre','desktop-live-dashboard']){
+          const asset='/demo/production-v2/'+name+'.webp';
           const response=await guestPage.request.get(BASE+asset);
           if(!response.ok()||(await response.body()).length<10000)
             errors.push('Real product screenshot not available: '+asset);

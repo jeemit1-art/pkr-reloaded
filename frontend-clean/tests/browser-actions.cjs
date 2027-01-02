@@ -3,6 +3,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {paymentHistoryFixture,assertRecordedTimeline,assertReversedTimeline}=require('../../frontend/tests/payment-history-browser-fixture.cjs');
 const origin='http://127.0.0.1:3000',apiOrigin='http://127.0.0.1:8787',out='artifacts';fs.mkdirSync(out,{recursive:true});
+async function accountSection(page,name){const target=page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name,exact:true});if(!await target.isVisible())await page.getByRole('button',{name:'All account settings',exact:true}).click();await target.click();}
 (async()=>{const browser=await chromium.launch();try{
 for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
  const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
@@ -46,7 +47,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
  });
  const page=await context.newPage();try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
- const nav=page.locator(width<=820?'.bottom':'.sidebar');
+ const nav=page.locator(width<=680?'.bottom':'.sidebar');
  const goto=async name=>{await nav.getByRole('button',{name,exact:true}).click()};
  await goto('Payments');const ledger=page.getByTestId('clean-payment-rows');const dlg=page.getByRole('dialog',{name:'Payment details'});
  const open=async text=>{await ledger.getByRole('button',{name:text}).click();await dlg.waitFor()};
@@ -74,9 +75,9 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
   await page.reload({waitUntil:'domcontentloaded'});await goto('Payments');await ledger.waitFor();await page.getByRole('button',{name:'Club payments',exact:true}).click();await page.getByRole('tab',{name:'Outstanding',exact:true}).click();await open(/Player B → Fixture Player.*\$75/);await assertReversedTimeline(dlg,timeline,user.name,role,'Reversed mistaken fixture receipt',out+'/reversal-after-reload-'+role+'-'+width+'.png');await dlg.getByRole('button',{name:'Close',exact:true}).click();assert.equal(writes.length,priorWrites+1);console.log('PASS PAY08 explicit reversal and original receipt after full reload',role,width);
  }else assert.equal(await page.getByRole('button',{name:'Club payments',exact:true}).count(),0);
  await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
- await page.getByRole('navigation',{name:'Account sections'}).waitFor();
+ await page.getByRole('heading',{name:'Account & settings',exact:true}).waitFor();
  if(role!=='member'){
-  await page.getByRole('button',{name:'Club settings',exact:true}).click();
+  await accountSection(page,'Club settings');
   const live=page.getByRole('button',{name:/Live Poker/});
   if(role==='host'){
    const before=writes.length;await live.click();await page.getByRole('heading',{name:'Unsaved preview: Live Poker',exact:true}).waitFor();
@@ -88,7 +89,7 @@ for(const [role,width] of [['host',390],['member',1440],['cohost',768]]){
   }
   else {await page.getByText('Only the club host can change this setting.',{exact:true}).waitFor();assert(await live.isDisabled());assert.equal(layout,'command')}
  }
- await page.getByRole('button',{name:'Notifications',exact:true}).click();const toggle=page.getByRole('checkbox',{name:'Payments and settlement reminders'});await toggle.waitFor();assert.equal(await toggle.isChecked(),true);await toggle.click();await page.getByText('Alert preference saved.',{exact:true}).waitFor();assert.equal(preferences[1].enabled,false);assert.equal(await toggle.isChecked(),false);
+ await accountSection(page,'Notifications');const toggle=page.getByRole('checkbox',{name:'Payments and settlement reminders'});await toggle.waitFor();assert.equal(await toggle.isChecked(),true);await toggle.click();await page.getByText('Alert preference saved.',{exact:true}).waitFor();assert.equal(preferences[1].enabled,false);assert.equal(await toggle.isChecked(),false);
  assert.equal(await page.getByRole('checkbox',{name:'Membership approvals and host actions'}).count(),role==='member'?0:1);
  await page.getByRole('checkbox',{name:'Enable quiet hours'}).check();await page.getByRole('combobox',{name:'Quiet hours start'}).selectOption('23');await page.getByRole('combobox',{name:'Quiet hours end'}).selectOption('7');await page.getByRole('button',{name:'Save quiet hours',exact:true}).click();await page.getByText('Quiet hours saved.',{exact:true}).waitFor();assert.deepEqual(quiet,{start_hour:23,end_hour:7,timezone:'Australia/Brisbane'});
  await goto('Games');await page.getByRole('button',{name:'Game details',exact:true}).click();await page.getByRole('heading',{name:'Session information',exact:true}).waitFor();await page.getByRole('tab',{name:'RSVPs & sharing',exact:true}).click();await page.getByRole('heading',{name:'RSVP and invitations',exact:true}).waitFor();

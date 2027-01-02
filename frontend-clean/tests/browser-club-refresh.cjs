@@ -51,7 +51,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
   const expectCount=async n=>{await count.waitFor();await p.waitForFunction(n=>document.querySelector('.hero .hero-stats div strong')?.textContent?.trim().startsWith(n+' /'),String(n))};
   const resume=async()=>{await p.bringToFront();await p.evaluate(()=>window.dispatchEvent(new Event('focus')))};
   const write=async(path,method,body)=>{const status=await q.evaluate(async({api,path,method,body})=>(await fetch(api+path,{method,headers:{'Content-Type':'application/json','Authorization':'Bearer isolated-test-only'},body:JSON.stringify(body)})).status,{api:API,path,method,body});assert.equal(status,200)};
-  const choose=async name=>{await p.locator('.sidebar .club').click();await p.getByRole('button',{name:'Select club '+name,exact:true}).click()};
+  const choose=async name=>{await p.locator('.top').getByRole('button',{name:'Switch club',exact:true}).click();await p.getByRole('button',{name:'Select club '+name,exact:true}).click()};
   await p.bringToFront();await hero.getByRole('heading',{name:'Alpha session'}).waitFor();await expectCount(1);
   await p.screenshot({path:out+'/'+engine.name()+'-before.png'});
   await write('/games/game-a/rsvp-board','POST',{arrival_option:'yes'});await resume();await expectCount(2);
@@ -59,7 +59,9 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
   const nav=p.locator('.sidebar');await nav.getByRole('button',{name:'Payments',exact:true}).click();
   await p.getByTestId('clean-payment-rows').getByText('Fixture Host → Player B',{exact:true}).waitFor();
   await write('/games/saved-a/transfers/due-a/status','PUT',{status:'paid'});await resume();
-  await p.getByText('No matching payments.',{exact:true}).waitFor();
+  await p.getByText('You have no outstanding payments.',{exact:true}).waitFor();
+  assert.equal(await p.getByTestId('clean-payment-rows').count(),0,'Paid transfer leaves Outstanding after device resume');
+  assert.equal(await p.getByTestId('payments-page-summary').getByRole('button',{name:/^You owe/}).locator('.value').innerText(),'$0.00');
   await p.getByRole('tab',{name:'History',exact:true}).click();await p.getByTestId('clean-payment-rows').getByText('Fixture Host → Player B',{exact:true}).waitFor();
   await nav.getByRole('button',{name:'Home',exact:true}).click();await expectCount(2);
   held={entered:deferred(),release:deferred(),finished:deferred(),started:false};await resume();
@@ -69,7 +71,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
   assert.equal(await hero.getByRole('heading',{name:'Beta session'}).count(),1);assert.equal(await p.getByText('STALE ALPHA RESPONSE',{exact:true}).count(),0);
   await choose('Fixture Alpha');await hero.getByRole('heading',{name:'Alpha session'}).waitFor();await expectCount(2);
   rooms=[roomB];await resume();await hero.getByRole('heading',{name:'Beta session'}).waitFor();await expectCount(1);
-  await p.locator('.sidebar .club').click();assert.equal(await p.getByRole('button',{name:'Select club Fixture Alpha',exact:true}).count(),0);
+  await p.locator('.top').getByRole('button',{name:'Switch club',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Select club Fixture Alpha',exact:true}).count(),0);
   assert.equal(changes,2);assert.deepEqual(errors,[]);
   console.log('PASS P07 '+engine.name()+': resume changed RSVP and payment, delayed previous-club response, lost club access');
  }finally{await Promise.all(contexts.map(c=>c.close()));await browser.close()}
