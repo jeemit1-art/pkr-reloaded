@@ -150,17 +150,41 @@ ADMIN_FILES=frozenset((
 ADMIN_APPROVAL="owner_authorised_player_admin_layout_direct_production"
 ADMIN_EVIDENCE="Owner: Look at this page. Fix it directly in production. Players administration layout only; live acceptance pending."
 ADMIN_RUNS=("browser_pr","browser_push","native_pr","control_pr")
+# Narrow follow-up to the verified administration layout release. Reuse the
+# complete schema-5 CI contract, but pin this separate source and rollback.
+IDENTITY_PRIOR_FRONTEND={"sha":"a6cd85dd261ed65e6e9b9b7993b3ce6c68fa7f31","deploymentId":"e851e1fc-330d-4147-83b5-eb091e4b18cd","versionId":"75848ff4-ce8f-488f-9ca5-06c69988f68e"}
+IDENTITY_BRANCH="development/pkr-dev-clean-admin-identity-20270103"
+IDENTITY_FILES=frozenset((
+    "docs/PKR_PLAYER_ADMIN_DISPLAY_20270103.md",
+    "frontend-clean/app/membership-lifecycle.tsx",
+    "frontend-clean/app/player-admin.tsx",
+    "frontend-clean/reference/runtime-adaptations.css",
+    "frontend-clean/tests/browser-player-admin.cjs",
+    "frontend-clean/tests/ownership.cjs",
+    "frontend/scripts/publish-production-frontend-update.py",
+    "frontend/src/lib/player-admin-display.ts",
+    "frontend/tests/production-frontend-update.py",
+    "native/src/NativeMembershipLifecycle.tsx",
+    "native/src/NativePlayerAdmin.tsx",
+    "native/src/player-admin-display.ts",
+    "native/tests/native-player-admin.test.mjs",
+))
+IDENTITY_APPROVAL="owner_requested_clean_player_admin_identity_direct_production"
+IDENTITY_EVIDENCE="Owner requests clean and informative player administration labels and dates, following direct production instructions for this page. Live acceptance pending."
+def admin_release_scope(schema):
+    require(schema in (5,6),"Unknown admin release scope")
+    return (ADMIN_PRIOR_FRONTEND,ADMIN_BRANCH,ADMIN_FILES,ADMIN_EVIDENCE) if schema==5 else (IDENTITY_PRIOR_FRONTEND,IDENTITY_BRANCH,IDENTITY_FILES,IDENTITY_EVIDENCE)
 def validate(q,parent):
     fields={"schema","operation","main_parent","stage","stage_run","target","approval",
             "allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes",
             "baseline","routing_digest","acceptance"}
-    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"] in (1,2,3,4,5)
+    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"] in (1,2,3,4,5,6)
             and q["operation"]=="existing_production_frontend_only"
             and q["main_parent"]==parent and pub.SHA.fullmatch(parent)
             and isinstance(q["stage"],str) and pub.SHA.fullmatch(q["stage"])
             and type(q["stage_run"]) is int and q["stage_run"]>0
             and q["target"]==TARGET
-            and q["approval"]=={1:"publish_reviewed_frontend_only",2:HOTFIX_APPROVAL,3:DIRECT_APPROVAL,4:CARD_APPROVAL,5:ADMIN_APPROVAL}[q["schema"]]
+            and q["approval"]=={1:"publish_reviewed_frontend_only",2:HOTFIX_APPROVAL,3:DIRECT_APPROVAL,4:CARD_APPROVAL,5:ADMIN_APPROVAL,6:IDENTITY_APPROVAL}[q["schema"]]
             and all(q[k] is False for k in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"))
             and isinstance(q["routing_digest"],str) and pub.HASH.fullmatch(q["routing_digest"]),
             "Unexpected production frontend-only request")
@@ -217,19 +241,20 @@ def validate(q,parent):
                 and len(set(a["runs"].values()))==len(CARD_WORKFLOWS),
                 "Only the exact owner-approved performance card follow-up may use schema 4")
     else:
+        prior_frontend,_,_,evidence=admin_release_scope(q["schema"])
         require(q["stage"]==DIRECT_STAGE and q["stage_run"]==DIRECT_STAGE_RUN
-                and q["baseline"][TARGET]==ADMIN_PRIOR_FRONTEND
+                and q["baseline"][TARGET]==prior_frontend
                 and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release","patch","runs"}
                 and a["mode"]=="direct_production_hotfix_pending_live_acceptance"
-                and a["prior_release"]==ADMIN_PRIOR_FRONTEND["sha"]
+                and a["prior_release"]==prior_frontend["sha"]
                 and isinstance(a["patch"],str) and pub.SHA.fullmatch(a["patch"])
                 and a["reviewer"]=="Jimmy Shah (owner direct production instruction; live testing pending)"
-                and a["evidence"]==ADMIN_EVIDENCE
+                and a["evidence"]==evidence
                 and all(v is False for v in a["checks"].values())
                 and isinstance(a["runs"],dict) and set(a["runs"])==set(ADMIN_RUNS)
                 and all(type(v) is int and v>0 for v in a["runs"].values())
                 and len(set(a["runs"].values()))==len(ADMIN_RUNS),
-                "Only the exact owner-approved admin layout follow-up may use schema 5")
+                "Only the exact owner-authorised admin presentation follow-up may use this schema")
     return q
 
 def context(env=os.environ,git=pub.git,read=pub.read_request_json):
@@ -257,14 +282,15 @@ def verify_source(sha,q,git=pub.git):
     # Never allow a changed application, build, workflow or data configuration.
     identical=git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",q["stage"]+"^{tree}")
     delta=frozenset(git("diff","--name-only",q["stage"],q["main_parent"]).splitlines())
-    if q["schema"]==5:
-        prior=ADMIN_PRIOR_FRONTEND["sha"]
+    if q["schema"] in (5,6):
+        prior_frontend,_,files,_=admin_release_scope(q["schema"])
+        prior=prior_frontend["sha"]
         patch=q["acceptance"]["patch"]
         require(git("rev-parse",q["main_parent"]+"^1")==prior
                 and git("rev-parse",q["main_parent"]+"^2")==patch
                 and git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",patch+"^{tree}")
                 and git("merge-base",prior,patch)==prior
-                and frozenset(git("diff","--name-only",prior,patch).splitlines())==ADMIN_FILES,
+                and frozenset(git("diff","--name-only",prior,patch).splitlines())==files,
                 "Admin layout differs from exact reviewed source scope")
     elif q["schema"]==4:
         prior=CARD_PRIOR_FRONTEND["sha"]
@@ -398,15 +424,16 @@ def card_ci(q,token):
     card_control(card_jobs(a["gate_run"],WORKFLOW,a["gate_patch"],CARD_GATE_BRANCH,"pull_request",token))
 
 def admin_ci(q,token):
-    if q["schema"]!=5:return
+    if q["schema"] not in (5,6):return
+    _,branch,_,_=admin_release_scope(q["schema"])
     a=q["acceptance"];patch=a["patch"];runs=a["runs"]
     browser_path=CARD_WORKFLOWS[0]
-    card_browser(card_jobs(runs["browser_pr"],browser_path,patch,ADMIN_BRANCH,"pull_request",token),CARD_CORE_SHARDS)
-    card_browser(card_jobs(runs["browser_push"],browser_path,patch,ADMIN_BRANCH,"push",token),CARD_CORE_SHARDS|CARD_V5_SHARDS)
-    native=card_jobs(runs["native_pr"],CARD_WORKFLOWS[1],patch,ADMIN_BRANCH,"pull_request",token)
+    card_browser(card_jobs(runs["browser_pr"],browser_path,patch,branch,"pull_request",token),CARD_CORE_SHARDS)
+    card_browser(card_jobs(runs["browser_push"],browser_path,patch,branch,"push",token),CARD_CORE_SHARDS|CARD_V5_SHARDS)
+    native=card_jobs(runs["native_pr"],CARD_WORKFLOWS[1],patch,branch,"pull_request",token)
     require(set(native)=={"native-check","ios-simulator"} and native["native-check"]["conclusion"]=="success"
             and native["ios-simulator"]["conclusion"] in ("success","skipped"),"Admin layout native verification failed")
-    card_control(card_jobs(runs["control_pr"],WORKFLOW,patch,ADMIN_BRANCH,"pull_request",token))
+    card_control(card_jobs(runs["control_pr"],WORKFLOW,patch,branch,"pull_request",token))
 
 def inventory(q,front,read=m.cloud):
     domains,dns=p.routing(read)
@@ -530,6 +557,7 @@ def publish(sha,q,project,work,cli,token,read=m.cloud):
     if q["schema"]==3:print("DIRECT LEGACY PERSONAL-NET HOTFIX PUBLISHED — owner live acceptance pending; rollback #362.",flush=True)
     if q["schema"]==4:print("DIRECT PERFORMANCE CARD UPDATE PUBLISHED — owner live acceptance pending; rollback #364.",flush=True)
     if q["schema"]==5:print("DIRECT PLAYER ADMIN LAYOUT PUBLISHED — owner live acceptance pending.",flush=True)
+    if q["schema"]==6:print("DIRECT PLAYER ADMIN IDENTITY DISPLAY PUBLISHED — owner live acceptance pending.",flush=True)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -542,10 +570,10 @@ def main():
     require(bool(token),"Scoped GitHub read token required")
     if a.mode=="prepare":require(not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"Credential-free preparation required")
     current(sha,q,token)
-    phase("existing_staging_baseline" if q["schema"] in (3,4,5) else "staged_acceptance",stage_ci,q,token)
+    phase("existing_staging_baseline" if q["schema"] in (3,4,5,6) else "staged_acceptance",stage_ci,q,token)
     if q["schema"]==3:phase("exact_direct_hotfix_ci",direct_ci,q,token)
     if q["schema"]==4:phase("exact_performance_card_ci",card_ci,q,token)
-    if q["schema"]==5:phase("exact_admin_layout_ci",admin_ci,q,token)
+    if q["schema"] in (5,6):phase("exact_admin_presentation_ci",admin_ci,q,token)
     identity=phase("exact_main_build",b.build,sha,token,a.mode=="prepare")
     if a.mode=="publish":
         require(a.cli is not None and all(identity[k]==os.environ.get(v) for k,v in

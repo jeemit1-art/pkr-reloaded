@@ -21,7 +21,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   auditEvents.unshift({id,user_id:'player-b',actor_id:user.id,actor_name:user.name,old_role:prior.role,new_role:next,action:body.action==='role'?'role_changed':body.action==='archive'?'archived':'restored',source:'host_review',request_id,created_at:200+id});auditWrites.push(body);return reply({ok:true,request_id});
  }
  if(path==='/events/fixture-room/profiles'&&m==='PUT'){const p=baseProfiles.find(x=>x.profile_key===body.profile_key);if(!p||role==='member'&&body.profile_key!=='member:'+user.id||body.expected_updated_at!==p.updated_at)return reply({error:'Profile changed or forbidden'},409);writes.push({path,m,body});const notes=p.private_notes;Object.assign(p,body,{updated_at:p.updated_at+1,private_notes:role==='member'?notes:body.private_notes});delete p.expected_updated_at;return reply({ok:true,profile:{...p,private_notes:role==='member'?null:p.private_notes}})}
- if(path==='/events/fixture-room/players/merge'&&m==='POST'&&role==='host'&&!overlap){assert.deepEqual(body,{from_user_id:b.user_id,to_user_id:a.user_id,from_games:1,to_games:1,from_net:-500,to_net:2000,confirm_same_person:true});writes.push({path,m,body});const link={from_user_id:b.user_id,to_user_id:a.user_id,from_name:b.display_name,to_name:a.display_name,created_at:1000,created_by:user.id};links=[link];leaders=[{...a,games_played:2,total_net:1500,source_game_players:[...a.source_game_players,...b.source_game_players]}];return reply({ok:true,merge:link,leaders})}
+ if(path==='/events/fixture-room/players/merge'&&m==='POST'&&role==='host'&&!overlap){assert.deepEqual(body,{from_user_id:b.user_id,to_user_id:a.user_id,from_games:1,to_games:1,from_net:-500,to_net:2000,confirm_same_person:true});writes.push({path,m,body});const link={from_user_id:b.user_id,to_user_id:a.user_id,from_name:b.display_name,to_name:a.display_name,created_at:Date.parse('2027-01-02T14:05:00Z'),created_by:user.id};links=[link];leaders=[{...a,games_played:2,total_net:1500,source_game_players:[...a.source_game_players,...b.source_game_players]}];return reply({ok:true,merge:link,leaders})}
  if(path==='/events/fixture-room/players/merge/11111111-2222-4333-8444-555555555555'&&m==='DELETE'&&role==='host'){writes.push({path,m});links=[];leaders=[a,b];return reply({ok:true,leaders})}
  if(path==='/events/fixture-room/historical-player-visibility'&&m==='PUT'&&role==='host'){writes.push({path,m,body});hidden=body.hidden?['earlier a']:[];return reply({hidden_names:hidden})}
  if(path==='/events/fixture-room/members/player-b'&&m==='DELETE'&&role==='host'){writes.push({path,m});members.splice(1,1);return reply({ok:true})}
@@ -33,7 +33,21 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  if(role!=='host')assert.equal(await page.getByRole('button',{name:'Remove club membership'}).count(),0);
  await page.getByRole('button',{name:/Back to Players/}).click();
  if(role==='host'){
- await page.locator('details.v2-host-admin > summary[aria-label="Club administration and historical records"]').click();await page.getByRole('button',{name:'Review historical players',exact:true}).click();await page.getByRole('combobox',{name:'Historical source'}).selectOption('11111111-2222-4333-8444-555555555555');await page.getByRole('combobox',{name:'Keep history under'}).selectOption('player-a');await page.getByRole('button',{name:'Review history link',exact:true}).click();assert(await page.getByRole('button',{name:'Confirm change',exact:true}).isDisabled());await page.getByRole('checkbox',{name:'Confirm historical change'}).check();await page.getByRole('button',{name:'Confirm change',exact:true}).click();await page.getByText('History link saved and reconciled. Game and payment records are unchanged.',{exact:true}).waitFor();assert.equal(leaders[0].total_net,1500);assert.equal(links.length,1);
+ await page.locator('details.v2-host-admin > summary[aria-label="Club administration and historical records"]').click();await page.getByRole('button',{name:'Review historical players',exact:true}).click();
+ const sourceChoice=page.getByRole('combobox',{name:'Historical source'}),retainedChoice=page.getByRole('combobox',{name:'Keep history under'});
+ await sourceChoice.locator('option[value="11111111-2222-4333-8444-555555555555"]').waitFor({state:'attached'});
+ assert.equal(await sourceChoice.locator('option[value="11111111-2222-4333-8444-555555555555"]').textContent(),'Earlier A · Historical identity · 1 game · -$5');
+ assert.equal(await retainedChoice.locator('option[value="player-a"]').textContent(),'Player A · Host · 1 game · +$20');
+ assert((await retainedChoice.locator('option').allTextContents()).every(s=>!s.includes('11111111-2222-4333-8444-555555555555')&&!s.includes('player-a')));
+ await sourceChoice.selectOption('11111111-2222-4333-8444-555555555555');await page.getByRole('combobox',{name:'Keep history under'}).selectOption('player-a');await page.getByRole('button',{name:'Review history link',exact:true}).click();assert(await page.getByRole('button',{name:'Confirm change',exact:true}).isDisabled());await page.getByRole('checkbox',{name:'Confirm historical change'}).check();await page.getByRole('button',{name:'Confirm change',exact:true}).click();await page.getByText('History link saved and reconciled. Game and payment records are unchanged.',{exact:true}).waitFor();assert.equal(leaders[0].total_net,1500);assert.equal(links.length,1);
+ const savedLink=page.getByRole('button',{name:'Undo link',exact:true}).locator('..');
+ assert.match(await savedLink.innerText(),/3 Jan 2027.*12:05/i);
+ assert(!((await savedLink.innerText()).includes(b.user_id)),'Full ID must not be visible by default');
+ const auditDetails=savedLink.locator('details.history-audit-details');
+ assert(!(await auditDetails.evaluate(e=>e.open)));
+ await auditDetails.locator('summary').click();
+ assert((await savedLink.innerText()).includes(b.user_id),'Original identity remains available for audit');
+ await auditDetails.locator('summary').click();
  // The exact production screenshot exposed the member-only four-column
  // grid leaking into administrative rows. Exercise the saved link with
  // a full-length fictional ID and the actual Archive/Undo controls.
