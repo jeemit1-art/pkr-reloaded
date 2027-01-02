@@ -1,20 +1,20 @@
 {
-  "schema": 5,
+  "schema": 6,
   "operation": "existing_production_frontend_only",
-  "main_parent": "ac028cacb4f0b3f05e8eef9b96de15049df2d43d",
+  "main_parent": "4fe42cc9f603e8e3c94116df73a0c852240f6b27",
   "stage": "7a6be3a96c150f462719e0e1d82691c13455828b",
   "stage_run": 53287427858,
   "target": "pkr-reloaded-frontend",
-  "approval": "owner_authorised_player_admin_layout_direct_production",
+  "approval": "owner_requested_clean_player_admin_identity_direct_production",
   "allow_api_publish": false,
   "allow_database_changes": false,
   "allow_billing": false,
   "allow_domain_changes": false,
   "baseline": {
     "pkr-reloaded-frontend": {
-      "sha": "02e9a32b85fde401b3f17a7fcf67d6e80e2accea",
-      "deploymentId": "411b25cf-bcf5-4f6e-9c92-d9caa854aa6a",
-      "versionId": "5adec5fc-7b6a-4826-989f-87a3fdac0305"
+      "sha": "a6cd85dd261ed65e6e9b9b7993b3ce6c68fa7f31",
+      "deploymentId": "e851e1fc-330d-4147-83b5-eb091e4b18cd",
+      "versionId": "75848ff4-ce8f-488f-9ca5-06c69988f68e"
     },
     "pkr-reloaded-worker": {
       "sha": "599487913811353ed6cf4190c0634ad905c77624",
@@ -49,15 +49,15 @@
       "visible_v5_review": false
     },
     "reviewer": "Jimmy Shah (owner direct production instruction; live testing pending)",
-    "evidence": "Owner: Look at this page. Fix it directly in production. Players administration layout only; live acceptance pending.",
+    "evidence": "Owner requests clean and informative player administration labels and dates, following direct production instructions for this page. Live acceptance pending.",
     "mode": "direct_production_hotfix_pending_live_acceptance",
-    "prior_release": "02e9a32b85fde401b3f17a7fcf67d6e80e2accea",
-    "patch": "98da89ca2c0d36969a8e505fbbb9f982fad8b9ac",
+    "prior_release": "a6cd85dd261ed65e6e9b9b7993b3ce6c68fa7f31",
+    "patch": "17bd7f32f72c39394fbd3e54193aebf179bcab0b",
     "runs": {
-      "browser_pr": 53309016939,
-      "browser_push": 53309011825,
-      "native_pr": 53309016899,
-      "control_pr": 53309016897
+      "browser_pr": 53314340902,
+      "browser_push": 53314332899,
+      "native_pr": 53314340974,
+      "control_pr": 53314341053
     }
   }
 }
