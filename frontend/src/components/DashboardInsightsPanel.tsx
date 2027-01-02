@@ -1,17 +1,18 @@
 'use client';
 import {fmt,fmtSign} from '@/lib/api';
 import {webDashboardIO} from '@/lib/dashboard-insights-web';
-import {clubLabel,countLabel} from '@/lib/dashboard-insights';
+import {clubLabel,countLabel,dashboardPerformanceView} from '@/lib/dashboard-insights';
 import {homeDate,type HomeIdentity} from '@/lib/home-attention-contract';
 import {useDashboardInsights} from '@/lib/use-dashboard-insights';
 type Props={scope:HomeIdentity;revision:number;onPerformance:()=>void;onGame:(id:string)=>void;onGames:()=>void;onPayments:()=>void;onMembers:()=>void;onClub:(id:string,target:'Home'|'Payments')=>void;showClubs?:boolean};
 export default function DashboardInsightsPanel(p:Props){
- const h=useDashboardInsights(webDashboardIO,p.scope,p.revision),perf=h.data?.performance;
+ const h=useDashboardInsights(webDashboardIO,p.scope,p.revision),perf=h.data?.performance,view=dashboardPerformanceView(perf,h.loading,h.slow,h.loadFailed);
  return <div className="home-insights" data-testid="home-insights">
-  <section className="section panel" data-testid="home-performance"><header className="section-head"><div><h2>My performance</h2><small>All time · verified personal game results</small></div></header>
-   <button type="button" className="btn" data-testid="home-performance-open" onClick={()=>void h.openPerformance(p.onPerformance)}><strong>{perf?fmtSign(perf.net):'—'}</strong> · {perf?countLabel(perf.count,'session'):'Sessions unavailable'} · View my results</button>
+  <section className="section panel" data-testid="home-performance" data-performance-state={view.state} aria-busy={h.loading}><header className="section-head"><div><h2>My performance</h2><small>All time · verified personal game results</small></div></header>
+   <button type="button" className="btn" data-testid="home-performance-open" onClick={()=>void h.openPerformance(p.onPerformance)}>{perf?<><strong>{fmtSign(perf.net)}</strong> · {countLabel(perf.count,'session')} · </>:null}View my results</button>
    {perf?.latest&&<p>Latest result: {fmtSign(perf.latest.net)} · {homeDate(perf.latest.scheduled_at)}</p>}
-   {!perf&&<p role="status">{h.loading?'Checking your saved results…':'Complete personal results unavailable. No estimated total is shown.'}</p>}
+   {view.message&&<p role={view.state==='failed'?'alert':'status'}>{view.message}</p>}
+   {!h.loading&&!perf&&<button type="button" className="btn link" onClick={h.refresh}>Retry saved results</button>}
   </section>
   <section className="section panel" data-testid="home-recent-activity"><header className="section-head"><div><h2>Recent activity</h2><small>Saved club games, personal payments and membership</small></div></header>
    {h.data?.activity?.map(e=><button type="button" className="row record-row home-activity-row" key={e.id} data-testid={'home-activity-'+e.kind} onClick={()=>void h.open(e,d=>{if(d.kind==='game'&&d.gameId)p.onGame(d.gameId);else if(d.kind==='payments')p.onPayments();else if(d.kind==='membership')p.onMembers();else p.onGames()})}><span className="copy"><strong>{e.title}</strong><small>{e.detail} · {homeDate(e.at)}</small></span><span aria-hidden="true">›</span></button>)}

@@ -32,6 +32,14 @@ async function checkDialogViewport(page,dialog,controls){
  }
 }
 
+// Versioned read-only synthetic report from the existing saved-game fixtures.
+function reportFixture(roomId,details,url){
+ const games=[...details].sort((a,b)=>a.scheduled_at-b.scheduled_at||(a.id<b.id?-1:a.id>b.id?1:0));
+ const version=require('node:crypto').createHash('sha256').update(JSON.stringify(games)).digest('hex');
+ const offset=Number(url.searchParams.get('offset')),requested=url.searchParams.get('version');
+ if(!url.searchParams.has('offset')||!Number.isSafeInteger(offset)||offset<0||offset>games.length||offset>0&&offset===games.length||requested!==null&&requested!==version)throw Error('Invalid synthetic reporting page request');
+ return {event_id:roomId,version,total_games:games.length,offset,next_offset:offset+50<games.length?offset+50:null,games:games.slice(offset,offset+50)};
+}
 async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'pkr-https-fixture-'));
  const key=path.join(scratch,'key.pem'),cert=path.join(scratch,'cert.pem');
@@ -82,7 +90,12 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
     res.writeHead(200,{...headers,'content-type':'application/json; charset=utf-8','content-length':Buffer.byteLength(body)}).end(body);return;
    }
    if(req.headers.authorization!=='Bearer fixture-only'){blocked('unexpected-fixture-auth');res.writeHead(401,headers).end();return;}
-   const body=JSON.stringify(data[u.pathname]??{error:'Fixture unavailable'});
+   // Exercise the real versioned reporting path using the same saved roster
+   // as the existing detail fixture. Unrelated API paths still fail closed.
+   const value=data[u.pathname];
+   let payload;
+   try{payload=typeof value==='function'?value(u):value}catch(error){unexpected.push(String(error.message||error));res.writeHead(409,headers).end();return;}
+   const body=JSON.stringify(payload??{error:'Fixture unavailable'});
    res.writeHead(u.pathname in data?200:404,{...headers,'content-type':'application/json; charset=utf-8','content-length':Buffer.byteLength(body)}).end(body);
   });
   track(tls);const tlsPort=await listen(tls);
@@ -128,6 +141,8 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
    const user={id:'fixture-user',name:'Fixture Host',email:'fixture@example.invalid',avatar_url:null,plan:'trial',is_active:true,trial_active:true};
    const members=[{id:user.id,name:user.name,role},{id:'player-b',name:'Player B',role:'member'},{id:'player-c',name:'Player C',role:'member'}];
    const fixture={'/auth/me':user,'/events':[room,secondRoom],'/events/fixture-room-two':{...secondRoom,members,host_features:{version:1,custom_tournament:false,coordination:false,advanced_tournament:false}},'/events/fixture-room-two/games':[],'/events/fixture-room-two/history':[],'/events/fixture-room-two/leaderboard':[],'/events/fixture-room-two/join-requests':{requests:[]},'/events/fixture-room-two/dashboard-layout':{event_id:secondRoom.id,layout:'command'},'/events/fixture-room':{...room,members,host_features:{version:1,custom_tournament:true,coordination:true,advanced_tournament:true}},'/events/fixture-room/games':[game,saved],'/events/fixture-room/history':[saved],'/events/fixture-room/leaderboard':leaders,'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout:'command'},'/events/fixture-room/settlement-ledger':{games:[saved],transfers:[transfer]},'/games/fixture-game':{...game,format:'cash',players:[],rsvps:[],transfers:[]},'/games/fixture-game/rsvp-board':{game,event:room,guests:[],players:[],planning:{rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false}},'/games/settled-game':{...saved,players,rsvps:[],transfers:[transfer]}};
+ fixture['/events/fixture-room/reporting-page']=u=>reportFixture(room.id,[{...saved,players}],u);
+ fixture['/events/fixture-room-two/reporting-page']=u=>reportFixture(secondRoom.id,[],u);
  const calls=[],unexpected=[],unexpectedWrites=[],network=[];
  const server=await localFixture(fixture,calls,unexpected,unexpectedWrites,network);let browser,context;
  try{
@@ -139,7 +154,24 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  page.on('response',r=>{const u=new URL(r.url());if(u.origin===api)network.push({event:'response',method:r.request().method(),path:u.pathname,status:r.status()})});
  await page.goto(entry);await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();assert.equal(calls.length,0);
  await context.addInitScript(()=>{localStorage.setItem('pkr_token','fixture-only');localStorage.setItem('pkr_approved_device_refresh_v1','fixture-approved-device')});
- await page.goto(virtual+'/dashboard');await page.waitForURL(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();await page.waitForLoadState('networkidle');
+ await page.goto(virtual+'/dashboard');await page.waitForURL(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();
+ // Verify the actual summary before using networkidle. A missing report
+ // endpoint or a stalled Home read cannot be mistaken for a ready page.
+ // A club refresh can invalidate a completed generation between separate
+ // Playwright attribute reads. Require the signed amount, count, ready
+ // state and aria-busy=false on the SAME rendered generation.
+ const verified=await page.waitForFunction(()=>{
+  const panel=document.querySelector('[data-testid="home-performance"]');
+  const summary=panel?.querySelector('[data-testid="home-performance-open"]');
+  const state=panel?.getAttribute('data-performance-state'),busy=panel?.getAttribute('aria-busy'),text=summary?.textContent?.trim();
+  if(state!=='ready'||busy!=='false'||!text||!/-\$10(?:\.00)?\s*·\s*1 session\s*·\s*View my results$/.test(text))return false;
+  return {state,busy,text};
+ },null,{timeout:30000});
+ const verifiedHome=await verified.jsonValue();await verified.dispose();
+ assert.equal(verifiedHome.state,'ready');assert.equal(verifiedHome.busy,'false');assert.match(verifiedHome.text,/-\$10(?:\.00)?\s*·\s*1 session/);
+ console.log('PASS consistent verified Home performance',engine.name(),role,width,JSON.stringify(verifiedHome));
+ assert(network.some(r=>r.event==='response'&&r.method==='GET'&&r.path==='/events/fixture-room/reporting-page'&&r.status===200),'The compiled production workspace must use the versioned report endpoint');
+ await page.waitForLoadState('networkidle');
  assert.equal(await page.locator(width<=680?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
  const nav=page.locator(width<=680?'.bottom':'.sidebar');
  await page.getByRole('button',{name:/Announcements & catering/}).waitFor();
