@@ -1,7 +1,7 @@
 {
-  "schema": 2,
+  "schema": 3,
   "operation": "update_existing_branded_frontend_only",
-  "base_sha": "57f00ee77fc2498d342b0f9f450681ae82a3ce57",
+  "base_sha": "7b496f0adf170832d76d5c36cad8fb639a8dba91",
   "branch": "release/pkr-store-beta-preflight-20261211",
   "target": "pkr-reloaded-frontend-branded-staging",
   "requires_environment_review": true,
@@ -11,9 +11,9 @@
   "allow_domain_changes": false,
   "allow_database_changes": false,
   "previous_frontend": {
-    "sha": "3ac810c77a88af33f478ae3d9398971d96069cfc",
-    "deploymentId": "054e62f4-5c59-4f77-bea3-3594bc44ab55",
-    "versionId": "626f79f3-51cf-4b86-84c0-de5520ecf776"
+    "sha": "e7a84593fb3557ff2dd787dab539f38367ec6264",
+    "deploymentId": "df23daa5-ccb7-44f1-b844-f8a2619d4af8",
+    "versionId": "4a3e289d-156b-4905-9b36-087e45f3aec1"
   },
   "previous_api": {
     "sha": "3ac810c77a88af33f478ae3d9398971d96069cfc",
@@ -26,13 +26,14 @@
     "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f"
   },
   "production": {
+    "sha": "599487913811353ed6cf4190c0634ad905c77624",
     "deploymentId": "122a45bc-862c-41b5-b454-90b464adb9e2",
     "versionId": "5051bc12-d2d5-4878-b538-d68affc65ad9"
   },
   "production_frontend": {
-    "sha": "599487913811353ed6cf4190c0634ad905c77624",
-    "deploymentId": "3c5ae2b4-5172-4827-9587-dcb1fdb64ef9",
-    "versionId": "f8324f99-cf0f-428f-9e60-aec71027146b"
+    "sha": "97a7fba9b962e3abccc717c347d12c7cf976fb17",
+    "deploymentId": "700e6246-bc2b-4067-9d67-72e7f8d087b0",
+    "versionId": "e9c5118b-4a15-4914-bdbf-2a3497c4f57b"
   },
   "domains": {
     "api-staging.mypkr.app": {
