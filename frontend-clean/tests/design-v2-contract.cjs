@@ -42,3 +42,6 @@ assert(refPages.includes('className="v2-directory-meta"')&&refPages.includes('ar
 assert(browser.includes('const geometry=(ok,message)')&&browser.includes("failed.push(role+':'+width+':geometry:'"));
 console.log('PASS prototype header/toolbar repair and unchanged visual thresholds.');
 console.log('PASS focused payment/account/scheduling repair contract; all viewport failures remain release blocking.');
+
+const playerAdmin=read('frontend-clean/tests/browser-player-admin.cjs');
+assert(playerAdmin.includes('.player-directory .rows > button[data-player-id="player-b"]')&&playerAdmin.includes('await directoryPlayer.count(),1')&&playerAdmin.includes("await audit.getByRole('button',{name:/Player B/}).isVisible()"),'Membership test selects the exact roster identity without losing the separate audit entry');
