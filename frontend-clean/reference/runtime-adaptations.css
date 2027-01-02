@@ -767,3 +767,24 @@ html[data-theme=light] .frame[data-design="production-v2"]{
  .frame[data-design="production-v2"] .hero .hero-stats strong{font-size:15px}
  .frame[data-design="production-v2"] [data-testid="home-attention"]{padding:10px 12px}
 }
+
+/* Review of real 430x873 account capture: identity must never be squeezed
+   between the portrait and two session controls. Give actions their own row
+   when the card is narrow, including no-club and large-text presentations. */
+.frame[data-design="production-v2"] .account-profile-card{container-type:inline-size}
+.frame[data-design="production-v2"] .account-profile-card .profile-head{display:grid;grid-template-columns:60px minmax(0,1fr) auto;align-items:center;gap:12px;margin:0;min-width:0}
+.frame[data-design="production-v2"] .account-profile-card .profile-head>.avatar{width:60px;height:60px;flex:none}
+.frame[data-design="production-v2"] .v2-account-identity{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.frame[data-design="production-v2"] .v2-account-identity h2{margin:0;line-height:1.25;font-size:20px;word-break:normal}
+.frame[data-design="production-v2"] .v2-account-identity p{margin:4px 0 0;line-height:1.35;word-break:normal}
+.frame[data-design="production-v2"] .v2-account-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+.frame[data-design="production-v2"] .v2-account-actions>.btn{min-height:44px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;flex:1 1 auto}
+@container (max-width:600px){
+ .frame[data-design="production-v2"] .account-profile-card .profile-head{grid-template-columns:60px minmax(0,1fr);gap:10px 12px}
+ .frame[data-design="production-v2"] .v2-account-actions{grid-column:1/-1;justify-self:stretch}
+}
+@media(max-width:680px){
+ .frame[data-design="production-v2"] .account-profile-card .profile-head{grid-template-columns:48px minmax(0,1fr);gap:10px 12px}
+ .frame[data-design="production-v2"] .account-profile-card .profile-head>.avatar{width:48px;height:48px}
+ .frame[data-design="production-v2"] .v2-account-actions{grid-column:1/-1;justify-self:stretch}
+}

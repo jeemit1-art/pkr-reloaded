@@ -70,3 +70,8 @@ assert(populated.includes("assert.deepEqual(failures,[],'Every populated capture
 
 assert(populated.includes("'Results retains the selected record view on return and theme change'")&&populated.includes("await overviewTab.click();assert.equal(await overviewTab.getAttribute('aria-selected'),'true')")&&populated.includes('Cumulative saved net result.*49 sessions'),'Preserve Results navigation state and explicitly select the required capture view; still verify the full 49-session chart');
 assert(galleryPack.includes("assert.deepEqual(source.failures,[],'Do not package an incomplete or failed capture')"));
+
+const accountTest=read('frontend-clean/tests/browser-account.cjs');
+assert(refPages.includes('className="v2-account-identity"')&&app.includes('className="v2-account-identity"')&&refPages.includes('aria-label="Account actions"')&&app.includes('aria-label="Account actions"'),'Club and no-club identity have distinct session action containers');
+assert(accountTest.includes('for(const testWidth of [320,390,430,768,1440])')&&accountTest.includes('geometry.width>=100&&geometry.lines<=2.1')&&accountTest.includes('a.height>=44'));
+assert(populated.includes('Public tour must not capture a crushed identity'));
