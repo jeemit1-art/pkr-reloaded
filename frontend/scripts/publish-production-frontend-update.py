@@ -38,16 +38,33 @@ PROOF_CORRECTION_FILES=frozenset((
     "frontend/tests/production-frontend-update.py",
 ))
 
+# One-off, owner-authorised live acceptance for the exact already-tested
+# Home performance correction. Never claim the owner's prospective tests
+# are completed; the general schema-1 manual acceptance gate is unchanged.
+HOTFIX_STAGE="7a6be3a96c150f462719e0e1d82691c13455828b"
+HOTFIX_MAIN="c8b3252253d890f8976e037e1a3e391b0ff4a908"
+HOTFIX_STAGE_RUN=53287427858
+HOTFIX_PRIOR_FRONTEND={"sha":"97a7fba9b962e3abccc717c347d12c7cf976fb17",
+    "deploymentId":"700e6246-bc2b-4067-9d67-72e7f8d087b0",
+    "versionId":"e9c5118b-4a15-4914-bdbf-2a3497c4f57b"}
+HOTFIX_CONTROL_FILES=frozenset((
+    "frontend/scripts/publish-production-frontend-update.py",
+    "frontend/tests/production-frontend-update.py",
+    "docs/PKR_HOME_PERFORMANCE_HOTFIX_20270102.md",
+))
+HOTFIX_APPROVAL="owner_authorised_home_performance_live_check"
+HOTFIX_EVIDENCE="Owner: can you push it to production so i can check if the issue is resolved. Prior V2 acceptance retained as historical evidence only. Current manual checks pending; exact automated checks passed. Rollback checkpoint #358."
 def validate(q,parent):
     fields={"schema","operation","main_parent","stage","stage_run","target","approval",
             "allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes",
             "baseline","routing_digest","acceptance"}
-    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"]==1
+    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"] in (1,2)
             and q["operation"]=="existing_production_frontend_only"
             and q["main_parent"]==parent and pub.SHA.fullmatch(parent)
             and isinstance(q["stage"],str) and pub.SHA.fullmatch(q["stage"])
             and type(q["stage_run"]) is int and q["stage_run"]>0
-            and q["target"]==TARGET and q["approval"]=="publish_reviewed_frontend_only"
+            and q["target"]==TARGET
+            and q["approval"]==("publish_reviewed_frontend_only" if q["schema"]==1 else HOTFIX_APPROVAL)
             and all(q[k] is False for k in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"))
             and isinstance(q["routing_digest"],str) and pub.HASH.fullmatch(q["routing_digest"]),
             "Unexpected production frontend-only request")
@@ -58,11 +75,24 @@ def validate(q,parent):
         require(all(str(uuid.UUID(value[k]))==value[k] for k in ("deploymentId","versionId")),"Invalid version identity")
     require(q["baseline"][m.TARGET]["sha"]==q["stage"],"Reviewed hosted stage differs")
     a=q["acceptance"]
-    require(isinstance(a,dict) and set(a)=={"stage","checks","reviewer","evidence"}
-            and a["stage"]==q["stage"] and isinstance(a["checks"],dict) and set(a["checks"])==CHECKS
-            and all(v is True for v in a["checks"].values())
-            and all(isinstance(a[k],str) and 0<len(a[k].strip())<=500 for k in ("reviewer","evidence")),
-            "Actual signed-in and physical-device acceptance must be recorded")
+    require(isinstance(a,dict) and a.get("stage")==q["stage"] and isinstance(a.get("checks"),dict)
+            and set(a["checks"])==CHECKS
+            and all(isinstance(a.get(k),str) and 0<len(a[k].strip())<=500 for k in ("reviewer","evidence")),
+            "Complete acceptance record required")
+    if q["schema"]==1:
+        require(set(a)=={"stage","checks","reviewer","evidence"}
+                and all(v is True for v in a["checks"].values()),
+                "Actual signed-in and physical-device acceptance must be recorded")
+    else:
+        require(q["stage"]==HOTFIX_STAGE and q["stage_run"]==HOTFIX_STAGE_RUN
+                and q["baseline"][TARGET]==HOTFIX_PRIOR_FRONTEND
+                and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release"}
+                and a["mode"]=="pending_owner_live_verification"
+                and a["prior_release"]==HOTFIX_PRIOR_FRONTEND["sha"]
+                and a["reviewer"]=="Jimmy Shah (owner release instruction; testing pending)"
+                and a["evidence"]==HOTFIX_EVIDENCE
+                and all(v is False for v in a["checks"].values()),
+                "Only the exact owner-authorised Home performance hotfix may defer manual acceptance")
     return q
 
 def context(env=os.environ,git=pub.git,read=pub.read_request_json):
@@ -90,9 +120,15 @@ def verify_source(sha,q,git=pub.git):
     # Never allow a changed application, build, workflow or data configuration.
     identical=git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",q["stage"]+"^{tree}")
     delta=frozenset(git("diff","--name-only",q["stage"],q["main_parent"]).splitlines())
-    require((identical and not delta) or
-            (q["stage"]==PROOF_CORRECTION_STAGE and delta==PROOF_CORRECTION_FILES),
-            "Unreviewed source differs from the accepted staging tree")
+    if q["schema"]==2:
+        require(q["stage"]==HOTFIX_STAGE and delta==HOTFIX_CONTROL_FILES
+                and git("rev-parse",HOTFIX_MAIN+"^{tree}")==git("rev-parse",HOTFIX_STAGE+"^{tree}")
+                and frozenset(git("diff","--name-only",HOTFIX_MAIN,q["main_parent"]).splitlines())==HOTFIX_CONTROL_FILES,
+                "Only the reviewed hotfix release-control changes may differ from hosted staging")
+    else:
+        require((identical and not delta) or
+                (q["stage"]==PROOF_CORRECTION_STAGE and delta==PROOF_CORRECTION_FILES),
+                "Unreviewed source differs from the accepted staging tree")
     require(git("diff","--name-only",q["main_parent"],sha)==FILE
             and frozenset(git("diff","--name-only",q["stage"],sha).splitlines())==delta|{FILE}
             and not git("diff","--name-only",q["baseline"][p.API]["sha"],sha,"--",*RUNTIME)
@@ -204,7 +240,8 @@ def publish(sha,q,project,work,cli,token,read=m.cloud):
             and cli.is_absolute() and cli.is_file(),"Protected production environment required")
     prior=q["baseline"][TARGET]
     evidence={"schema":1,"source":sha,"stage":q["stage"],"baseline":q["baseline"],
-              "apiPublished":False,"databaseChanged":False,"routingChanged":False,"billingChanged":False}
+              "apiPublished":False,"databaseChanged":False,"routingChanged":False,"billingChanged":False,
+              "acceptance":q["acceptance"],"manualAcceptanceComplete":q["schema"]==1}
     ep=work/"production-frontend-evidence.json"
     def save(state):
         evidence["state"]=state
@@ -244,6 +281,7 @@ def publish(sha,q,project,work,cli,token,read=m.cloud):
         raise
     save("public_production_frontend_verified")
     print("PASS exact frontend-only production release; API and databases unchanged.",flush=True)
+    if q["schema"]==2:print("OWNER LIVE ACCEPTANCE PENDING — see rollback checkpoint #358.",flush=True)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

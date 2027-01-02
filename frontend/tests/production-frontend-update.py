@@ -27,7 +27,53 @@ def fixture():
             "acceptance":{"stage":stage,"checks":{k:True for k in u.CHECKS},
                           "reviewer":"Fictional reviewer","evidence":"Synthetic test evidence only"}}
 
+def hotfix_fixture():
+    q=fixture()
+    q.update(schema=2,stage=u.HOTFIX_STAGE,stage_run=u.HOTFIX_STAGE_RUN,approval=u.HOTFIX_APPROVAL)
+    q["baseline"][u.TARGET]=copy.deepcopy(u.HOTFIX_PRIOR_FRONTEND)
+    q["baseline"][u.m.TARGET]["sha"]=u.HOTFIX_STAGE
+    q["acceptance"]={"stage":u.HOTFIX_STAGE,"checks":{k:False for k in u.CHECKS},
+        "reviewer":"Jimmy Shah (owner release instruction; testing pending)",
+        "evidence":u.HOTFIX_EVIDENCE,"mode":"pending_owner_live_verification",
+        "prior_release":u.HOTFIX_PRIOR_FRONTEND["sha"]}
+    return q
+
 class Release(unittest.TestCase):
+    def test_one_off_live_acceptance_is_exact_and_never_claims_tests_passed(self):
+        q=hotfix_fixture()
+        self.assertEqual(u.validate(q,parent),q)
+        for key in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"):
+            with self.assertRaises(ValueError):u.validate({**q,key:True},parent)
+        for changes in ({"stage":"f"*40},{"stage_run":123},{"schema":1},
+                        {"approval":"publish_reviewed_frontend_only"}):
+            with self.assertRaises(ValueError):u.validate({**q,**changes},parent)
+        for key,value in (("mode","passed"),("prior_release","f"*40),
+                          ("evidence","Claimed completed acceptance"),("checks",{k:True for k in u.CHECKS})):
+            with self.assertRaises(ValueError):u.validate({**q,"acceptance":{**q["acceptance"],key:value}},parent)
+        stale=copy.deepcopy(q);stale["baseline"][u.TARGET]["versionId"]=baseline(99,"f"*40)["versionId"]
+        with self.assertRaises(ValueError):u.validate(stale,parent)
+        general=fixture();general["acceptance"]["checks"]={k:False for k in u.CHECKS}
+        with self.assertRaises(ValueError):u.validate(general,parent)
+
+    def test_hotfix_source_only_exact_control_delta(self):
+        q=hotfix_fixture();delta=set(u.HOTFIX_CONTROL_FILES)
+        trees={parent:"a"*40,u.HOTFIX_MAIN:"b"*40,u.HOTFIX_STAGE:"b"*40}
+        def git(*args):
+            if args[0]=="rev-parse":return trees[args[1].split("^")[0]]
+            if args[:2]==("diff","--name-only"):
+                if "--" in args:return ""
+                if args[2:]==(parent,source):return u.FILE
+                if args[2:] in ((q["stage"],parent),(u.HOTFIX_MAIN,parent)):return "\n".join(sorted(delta))
+                if args[2:]==(q["stage"],source):return "\n".join(sorted(delta|{u.FILE}))
+            raise AssertionError(args)
+        u.verify_source(source,q,git)
+        for extra in ("frontend-clean/app/workspace.tsx","native/App.tsx","worker/src/index.ts",".github/workflows/pkr-production-frontend-update.yml"):
+            delta.add(extra)
+            with self.assertRaises(ValueError):u.verify_source(source,q,git)
+            delta.remove(extra)
+        trees[u.HOTFIX_MAIN]="c"*40
+        with self.assertRaises(ValueError):u.verify_source(source,q,git)
+
     def test_request_scope(self):
         q=fixture();self.assertEqual(u.validate(q,parent),q)
         for key in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"):
@@ -163,7 +209,7 @@ class Release(unittest.TestCase):
         for fault in (None,"preflight","public","lost_ack"):
             with self.subTest(fault=fault),tempfile.TemporaryDirectory() as temp,ExitStack() as stack:
                 work=Path(temp);cli=work/"fictional-cli";cli.touch()
-                q=fixture();prior=q["baseline"][u.TARGET];new=baseline(9,source);active=[prior];calls=[];rollback=[]
+                q=hotfix_fixture();prior=q["baseline"][u.TARGET];new=baseline(9,source);active=[prior];calls=[];rollback=[]
                 def read(method,path,body=None):
                     if method=="POST":
                         self.assertEqual(path,u.m.SCRIPTS+"/"+u.TARGET+"/deployments")
@@ -198,7 +244,10 @@ class Release(unittest.TestCase):
                 if fault is None:
                     u.publish(source,q,work,work,cli,"fictional-token",read)
                     self.assertEqual(calls,[False,True]);self.assertEqual(rollback,[])
-                    self.assertEqual(json.loads((work/"production-frontend-evidence.json").read_text())["state"],"public_production_frontend_verified")
+                    evidence=json.loads((work/"production-frontend-evidence.json").read_text())
+                    self.assertEqual(evidence["state"],"public_production_frontend_verified")
+                    self.assertFalse(evidence["manualAcceptanceComplete"])
+                    self.assertEqual(evidence["acceptance"],q["acceptance"])
                 else:
                     with self.assertRaises(ValueError):u.publish(source,q,work,work,cli,"fictional-token",read)
                     if fault=="preflight":
