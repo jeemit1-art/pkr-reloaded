@@ -38,7 +38,76 @@ def hotfix_fixture():
         "prior_release":u.HOTFIX_PRIOR_FRONTEND["sha"]}
     return q
 
+def direct_fixture():
+    q=fixture()
+    q.update(schema=3,stage=u.DIRECT_STAGE,stage_run=u.DIRECT_STAGE_RUN,approval=u.DIRECT_APPROVAL)
+    q["baseline"][u.TARGET]=copy.deepcopy(u.DIRECT_PRIOR_FRONTEND)
+    q["baseline"][u.m.TARGET]["sha"]=u.DIRECT_STAGE
+    q["acceptance"]={"stage":u.DIRECT_STAGE,"checks":{k:False for k in u.CHECKS},
+        "reviewer":"Jimmy Shah (owner direct production instruction; live testing pending)",
+        "evidence":u.DIRECT_EVIDENCE,"mode":"direct_production_hotfix_pending_live_acceptance",
+        "prior_release":u.DIRECT_PRIOR_FRONTEND["sha"],"patch":u.DIRECT_PATCH}
+    return q
+
 class Release(unittest.TestCase):
+    def test_direct_hotfix_is_single_candidate_and_does_not_claim_manual_acceptance(self):
+        q=direct_fixture()
+        self.assertEqual(u.validate(q,parent),q)
+        for key in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"):
+            with self.assertRaises(ValueError):u.validate({**q,key:True},parent)
+        for changes in ({"stage":"f"*40},{"stage_run":123},{"schema":2},{"schema":1},{"approval":u.HOTFIX_APPROVAL}):
+            with self.assertRaises(ValueError):u.validate({**q,**changes},parent)
+        for key,value in (("patch","f"*40),("mode","passed"),("prior_release","f"*40),
+                          ("evidence","Tests passed"),("checks",{k:True for k in u.CHECKS})):
+            with self.assertRaises(ValueError):u.validate({**q,"acceptance":{**q["acceptance"],key:value}},parent)
+        stale=copy.deepcopy(q);stale["baseline"][u.TARGET]["versionId"]=baseline(99,"f"*40)["versionId"]
+        with self.assertRaises(ValueError):u.validate(stale,parent)
+
+    def test_direct_source_only_exact_patch_and_control_delta(self):
+        q=direct_fixture();patch=set(u.DIRECT_PATCH_FILES);control=set(u.DIRECT_CONTROL_FILES);prior=u.DIRECT_PRIOR_FRONTEND["sha"]
+        base_delta=patch|control|{u.FILE}
+        def git(*args):
+            if args[0]=="rev-parse":
+                if args[1]==u.DIRECT_PATCH+"^":return prior
+                return "1"*40 if args[1].startswith(parent) else "2"*40
+            if args[:2]==("diff","--name-only"):
+                if "--" in args:return ""
+                if args[2:]==(parent,source):return u.FILE
+                if args[2:]==(prior,u.DIRECT_PATCH):return "\n".join(sorted(patch))
+                if args[2:]==(u.DIRECT_PATCH,parent):return "\n".join(sorted(control))
+                if args[2:]==(prior,parent):return "\n".join(sorted(patch|control))
+                if args[2:] in ((q["stage"],parent),(q["stage"],source)):return "\n".join(sorted(base_delta))
+            raise AssertionError(args)
+        u.verify_source(source,q,git)
+        for extra in ("frontend-clean/app/workspace.tsx","worker/src/index.ts",".github/workflows/pkr-production-frontend-update.yml"):
+            control.add(extra)
+            with self.assertRaises(ValueError):u.verify_source(source,q,git)
+            control.remove(extra)
+            patch.add(extra)
+            with self.assertRaises(ValueError):u.verify_source(source,q,git)
+            patch.remove(extra)
+
+    def test_direct_ci_rejects_failed_or_missing_exact_jobs(self):
+        q=direct_fixture()
+        native={"native-check":"success","ios-simulator":"skipped"}
+        browser={n:"success" for n in ("plan","clean-workspace-build","clean-workspace-rehearsal","shared-build","responsive-browser",
+                 "clean V5 regression (usability-and-payments)","clean V5 regression (batch-1-and-2-records)",
+                 "clean V5 regression (invitations-account-and-device)","clean V5 regression (batch-4-games-and-host-tools)",
+                 "clean V5 regression (batch-4-players-and-reporting)")}
+        browser.update({f"browser-shard ({n})":"success" for n in range(12)})
+        def exact(run,sha,branch,token,path):
+            self.assertEqual((sha,branch,token),(u.DIRECT_PATCH,u.DIRECT_BRANCH,"test"))
+            self.assertIn((run,path),u.DIRECT_RUNS);return {"run_attempt":1}
+        def github(path,token):
+            rows=browser if str(u.DIRECT_RUNS[0][0]) in path else native
+            return {"total_count":len(rows),"jobs":[{"name":n,"head_sha":u.DIRECT_PATCH,"status":"completed","conclusion":c} for n,c in rows.items()]}
+        with patch.object(u.e,"exact_run",side_effect=exact),patch.object(u.pub,"github",side_effect=github):
+            u.direct_ci(q,"test")
+            browser["clean-workspace-rehearsal"]="failure"
+            with self.assertRaises(ValueError):u.direct_ci(q,"test")
+            browser["clean-workspace-rehearsal"]="success";native.pop("native-check")
+            with self.assertRaises(ValueError):u.direct_ci(q,"test")
+
     def test_one_off_live_acceptance_is_exact_and_never_claims_tests_passed(self):
         q=hotfix_fixture()
         self.assertEqual(u.validate(q,parent),q)
