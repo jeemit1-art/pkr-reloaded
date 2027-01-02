@@ -1,0 +1,62 @@
+name: PKR exact already-built production review (no deployment)
+on:
+  push:
+    branches: [diagnostics/pkr-exact-production-package-review-20270102]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  reuse-reviewed-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Restore exact previously verified candidate, static assets only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/jeemit1-art/pkr-reloaded/actions/artifacts/18454270885/zip > "$RUNNER_TEMP/exact-candidate.zip"
+          echo '9865cc02b313ea6e2fa8a214856aade7b4355c755428cc98ee7aba72b9498bb7  '"$RUNNER_TEMP/exact-candidate.zip" | sha256sum -c
+          python3 - "$RUNNER_TEMP/exact-candidate.zip" <<'PY'
+          import zipfile,tarfile,io,json,hashlib,pathlib,sys
+          h=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile(sys.argv[1]) as z:
+            m=json.loads(z.read('manifest.json'))
+            assert m['sourceSha']=='e7a84593fb3557ff2dd787dab539f38367ec6264' and m['runId']=='53268508968' and m['syntheticBrowserAccepted'] is True and m['publicationAuthorised'] is False and m['remoteDeployment'] is False
+            archive=z.read(m['archive']);assert h(archive)==m['archiveSha256']=='5561c4f59ffde292981596a3df53bf1047f009ba97664b2ac4b9e93ac4b5dfe9'
+            expected={x['path']:x for x in m['files']};root=pathlib.Path('frontend/artifacts/production-review-assets').resolve();root.mkdir(parents=True,exist_ok=False);prefix='workers/default/assets/'
+            seen=set()
+            with tarfile.open(fileobj=io.BytesIO(archive),mode='r:gz') as t:
+              for item in t:
+                if not item.isfile() or not item.name.startswith('production-output/'+prefix):continue
+                rel=item.name.removeprefix('production-output/');assert rel in expected and rel not in seen
+                raw=t.extractfile(item).read();assert len(raw)==expected[rel]['bytes'] and h(raw)==expected[rel]['sha256']
+                target=(root/rel.removeprefix(prefix)).resolve();assert root in target.parents;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(raw);seen.add(rel)
+            assert seen=={k for k in expected if k.startswith(prefix)}
+            print('PASS exact prebuilt production assets',len(seen),m['sourceSha'])
+          PY
+      - name: Focused WebKit direct and extended navigation on restored package
+        run: |
+          set -euo pipefail
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${STRIPE_SECRET_KEY:-}${JWT_SECRET:-}${GOOGLE_CLIENT_SECRET:-}"
+          npm install --prefix "$GITHUB_WORKSPACE/.review-browser" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          export NODE_PATH="$GITHUB_WORKSPACE/.review-browser/node_modules"
+          node --check frontend/tests/exact-production-review-navigation.cjs
+          bash frontend/scripts/ci-playwright.sh prepare
+          bash frontend/scripts/ci-playwright.sh run tests/exact-production-review-navigation.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: exact-production-review-navigation-evidence
+          path: frontend/artifacts/exact-production-review/
+          retention-days: 14
+          if-no-files-found: warn
