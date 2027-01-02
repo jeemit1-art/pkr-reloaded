@@ -24,3 +24,12 @@ test('shared game controls are protected by an explicit nested provider',()=>{
  const start=app.indexOf('<ReferencePresentation enabled={false}>'),end=app.indexOf('</ReferencePresentation>',start);
  assert(start>=0&&end>start);assert(app.slice(start,end).includes('<HostWorkspace'));assert(app.slice(start,end).includes('<LiveWorkspace'));assert(app.includes('enabled={!originalPresentation}'));assert(work.includes('if(!isReferencePalette(p))return base'));assert(!app.includes('<WebView'));
 });
+
+test('club cards and shared native controls implement the approved invitation-led visual system',()=>{
+ const card=readFileSync(new URL('../src/NativeClubOverviewCard.tsx',import.meta.url),'utf8'),dashboard=readFileSync(new URL('../src/NativeDashboardInsights.tsx',import.meta.url),'utf8'),tools=readFileSync(new URL('../src/NativeClubExperience.tsx',import.meta.url),'utf8'),clean=readFileSync(new URL('../../frontend-clean/app/club-overview-card.tsx',import.meta.url),'utf8'),legacy=readFileSync(new URL('../../frontend/src/components/ClubOverviewCard.tsx',import.meta.url),'utf8'),controls=readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8');
+ assert.equal(clean,legacy,'Shared web card markup must not diverge');
+ for(const v of ['To pay','To receive','Awaiting confirmation','Next session','Pending tasks','Current club'])assert(card.includes(v)&&clean.includes(v),v);
+ assert(dashboard.includes('<NativeClubOverviewCard')&&tools.includes('<NativeClubOverviewCard'));
+ assert(card.includes('backgroundColor:p.paper')&&card.includes('color:p.accentOnSurface')&&card.includes('color:p.positive')&&card.includes('color:p.negative'));
+ assert(controls.includes('if(!isReferencePalette(p))return base'));assert(controls.includes('minHeight:44,borderWidth:1,borderColor:p.accent'));
+});

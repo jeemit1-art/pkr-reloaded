@@ -60,7 +60,8 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  const paymentMetric=async(label,value)=>{const tab=label==='To receive'?'Outstanding':label==='Awaiting confirmation'?'Confirmations':'History',title=label==='To receive'?"You're owed":label;const target=page.getByRole('tab',{name:tab,exact:true});if(await target.getAttribute('aria-selected')!=='true')await target.click();await metric(pm,title,value+'.00')};
  const goto=async name=>{await nav.getByRole('button',{name,exact:true}).click()};
  await homeMetric('receive','$100');await homeMetric('pay','$0');await homeMetric('confirmations','$0');
- const openClubs=async()=>{const toggle=clubs.getByRole('button',{name:'Show all my clubs',exact:true});if(await toggle.count())await toggle.click()};await openClubs();await a.getByText(/To pay \$0 · To receive \$100 · Awaiting confirmation \$0/).waitFor();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
+ const clubAmounts=async(card,pay,receive,confirmation)=>{for(const [key,value] of [['pay',pay],['receive',receive],['confirmation',confirmation]]){const field=card.getByTestId('club-balance-'+key);await field.filter({hasText:value}).waitFor();assert.equal(await field.innerText(),value)}};
+ const openClubs=async()=>{const toggle=clubs.getByRole('button',{name:'Show all my clubs',exact:true});if(await toggle.count())await toggle.click()};await openClubs();await clubAmounts(a,'$0.00','$100.00','$0.00');await clubAmounts(b,'$40.00','$0.00','$0.00');
  await page.screenshot({path:out+'/Gate2-'+engine.name()+'-'+role+'-'+width+'-before.png',fullPage:true});
  // A second device reports a transfer and a disputed claim. Re-read the ledger.
  reviewRows[0].status='payer_claimed';reviewRows[1].status='not_received';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await homeMetric('receive','$40');await homeMetric('confirmations','$60');
@@ -93,7 +94,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  const savedReport=reports.getByRole('tab',{name:'Game records',exact:true});
  await savedReport.and(page.locator('[aria-selected="true"]')).waitFor({state:'visible'});
  await reports.getByRole('tab',{name:'Overview',exact:true}).click();
- await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.getByTestId('home-performance-net').filter({hasText:/^\+\$100(?:\.00)?$/}).waitFor();assert.equal(await perf.getByTestId('home-performance-sessions').innerText(),'1');await openClubs();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
+ await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.getByTestId('home-performance-net').filter({hasText:/^\+\$100(?:\.00)?$/}).waitFor();assert.equal(await perf.getByTestId('home-performance-sessions').innerText(),'1');await openClubs();await clubAmounts(b,'$40.00','$0.00','$0.00');
  await page.screenshot({path:out+'/Gate2-'+engine.name()+'-'+role+'-'+width+'-after.png',fullPage:true});
  console.log('PASS PL04 PL07 R08 Gate2 '+engine.name()+' '+role+' '+width+': club A net +10000; receivable 10000 -> 4000 plus confirmation 6000 -> 4000 after partial confirmation -> 0 after two verified confirmations; club B payable 4000 unchanged; exact-account authorisation and original game links');
  assert.equal(writeCount,0,'Gate 2 performs no RSVP writes');assert.deepEqual(errors,[]);
