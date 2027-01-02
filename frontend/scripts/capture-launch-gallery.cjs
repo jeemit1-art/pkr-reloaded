@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const sharp=require('sharp');
+const {createHash}=require('node:crypto');
 const data=require('./launch-fixture.cjs');
 const {BASE,API,FIXED_TIME,room,user,upcoming,liveGame,denseGame,handGame,settled,transfersFor,createFixture,initialStorage}=data;
 const OUTPUT=path.resolve(__dirname,'../../artifacts/launch-gallery');
@@ -433,12 +434,61 @@ async function captureRoleSurfaces(browser){
  assert.deepEqual(manifest.errors,[],'Role consistency acceptance checks failed');
 }
 
+// The committed V2 product tour is deliberately independent of the fresh
+// retained legacy-route capture above. Require the reviewed V2 pack, never
+// silently fall back to earlier screenshots if a file or manifest is invalid.
+const V2_BASE='/demo/production-v2/';
+const V2_DIR=path.resolve(__dirname,'../public/demo/production-v2');
+const V2_FILES=['desktop-home','mobile-home','desktop-live-table','mobile-live-table',
+ 'mobile-rsvp','mobile-tournament','mobile-players','mobile-results','mobile-payments',
+ 'mobile-records','mobile-account','mobile-appearance','desktop-command-centre','desktop-live-dashboard'].map(n=>n+'.webp');
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
+async function verifyV2MarketingPack(request){
+ const pack=JSON.parse(fs.readFileSync(path.join(V2_DIR,'manifest.json'),'utf8'));
+ assert.equal(pack.schema,1);
+ assert.equal(pack.ready,true,'Reviewed V2 gallery must be available; do not accept fallback');
+ assert.equal(pack.sampleData,true,'Only fictional product-tour data is permitted');
+ assert.match(pack.sourceCommit,/^[a-f0-9]{40}$/);
+ assert(Array.isArray(pack.files));
+ assert.deepEqual(pack.files.map(f=>f.name).sort(),[...V2_FILES].sort(),'Exact reviewed gallery inventory');
+ const expected=new Map();
+ for(const row of pack.files){
+  assert.match(row.sha256,/^[a-f0-9]{64}$/);
+  const mobile=row.name.startsWith('mobile-'),width=mobile?430:1440,height=mobile?873:900;
+  assert.equal(row.width,width);assert.equal(row.height,height);
+  const bytes=fs.readFileSync(path.join(V2_DIR,row.name));
+  assert.equal(sha256(bytes),row.sha256,'Committed gallery digest '+row.name);
+  const info=await sharp(bytes).metadata();
+  assert.equal(info.format,'webp');assert.equal(info.width,width);assert.equal(info.height,height);
+  const res=await request.get(BASE+V2_BASE+row.name,{maxRedirects:0});
+  assert.equal(res.status(),200,'Published gallery asset '+row.name);
+  assert.match(res.headers()['content-type']||'',/image\/webp/);
+  assert.equal(sha256(await res.body()),row.sha256,'Served reviewed gallery digest '+row.name);
+  expected.set(row.name,{width,height});
+ }
+ manifest.checks.push({id:'verified-v2-marketing-pack',sourceCommit:pack.sourceCommit,files:expected.size,sampleData:true});
+ console.log('PASS reviewed V2 gallery manifest, fourteen exact hashes, geometry and served bytes '+pack.sourceCommit);
+ return expected;
+}
+async function assertV2Image(locator,expected,name){
+ const image=await locator.evaluate(img=>({ready:img.complete&&img.naturalWidth>100,src:img.currentSrc,width:img.naturalWidth,height:img.naturalHeight}));
+ const url=new URL(image.src);
+ assert.equal(url.origin,BASE,'Product screenshot must stay on the isolated app');
+ assert(url.pathname.startsWith(V2_BASE),'No stale product screenshot: '+url.pathname);
+ const file=url.pathname.slice(V2_BASE.length),size=expected.get(file);
+ assert(size&&image.ready,'Missing or undecoded reviewed asset: '+url.pathname);
+ assert.equal(image.width,size.width);assert.equal(image.height,size.height);
+ if(name)assert.equal(file,name,'Correct role/viewport tour image');
+}
+
 async function captureMarketing(browser){
  // Capture the real Next OpenGraph route as evidence as well. On the first
  // bootstrap build its source images may not exist yet; the subsequent build
  // with committed launch assets must render the screenshot composition.
  const request=await browser.newContext({serviceWorkers:'block'});
+ let expected;
  try{
+  expected=await verifyV2MarketingPack(request.request);
   const response=await request.request.get(BASE+'/opengraph-image');
   assert(response.ok(),'The social preview route must return successfully');
   assert.match(response.headers()['content-type']||'',/image\/png/,'The social preview must be a PNG');
@@ -447,24 +497,41 @@ async function captureMarketing(browser){
   assert(bytes.length>5000,'Social preview must contain a rendered graphic');
   fs.writeFileSync(path.join(OUTPUT,'homepage-social-preview.png'),bytes);
   manifest.checks.push({id:'homepage-social-preview',width:info.width,height:info.height,bytes:bytes.length,route:'/opengraph-image'});
- }catch(error){manifest.errors.push('Social preview: '+error.stack);}
+ }catch(error){manifest.errors.push('Social preview / V2 gallery: '+error.stack);}
  finally{await request.close();}
+ if(!expected)return;
  for(const [label,size] of Object.entries(sizes).filter(([label])=>label!=='tablet')){
   const {context,page,errors}=await contextFor(browser,size,{signedIn:false});
   try{
    await page.goto(BASE+'/',{waitUntil:'domcontentloaded'});await page.locator('.pkr-l2-hero').waitFor();
    await settle(page);
-   const images=page.locator('img[src^="/demo/launch-20261127/"]');
-   assert(await images.count()>=8,'Homepage must show the fresh app screenshots');
+   const images=page.locator('img[src^="/demo/production-v2/"]');
+   assert(await images.count()>=8,'Homepage must show the reviewed redesigned app screenshots');
+   assert.equal(await page.locator('img[src^="/demo/launch-20261127/"]').count(),0,'No earlier gallery substitution');
+   for(const image of await images.all())await assertV2Image(image,expected);
    const tabs=page.getByRole('tablist',{name:'PKR app features'});
-   const count=await tabs.getByRole('tab').count();assert(count>=8,'Launch tour must cover the core app areas');
-   for(let i=0;i<count;i++){
-    await tabs.getByRole('tab').nth(i).click();await settle(page);
+   const expectedTabs=['Home','Live poker table','Invites & RSVPs','Tournaments','Players','Results & records','Payments','Your setup'];
+   const tabFiles=[label==='mobile'?'mobile-home.webp':'desktop-home.webp',label==='mobile'?'mobile-live-table.webp':'desktop-live-table.webp','mobile-rsvp.webp','mobile-tournament.webp','mobile-players.webp','mobile-results.webp','mobile-payments.webp','mobile-appearance.webp'];
+   assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(t=>t.trim()),expectedTabs,'Exact eight-feature tour');
+   for(let i=0;i<expectedTabs.length;i++){
+    const tab=tabs.getByRole('tab').nth(i);await tab.click();await settle(page);
+    assert.equal(await tab.getAttribute('aria-selected'),'true');
     const image=page.locator('#pkr-tour-panel picture img');
     assert(await image.isVisible(),'Selected tour screenshot must be visible');
-    const result=await image.evaluate(img=>({ready:img.complete&&img.naturalWidth>100,src:img.getAttribute('src')}));
-    assert(result.ready&&result.src.startsWith('/demo/launch-20261127/'),'Every tour tab must load its current actual-app image');
+    await assertV2Image(image,expected,tabFiles[i]);
+    const zoom=page.locator('#pkr-tour-panel').getByRole('button',{name:/Enlarge screenshot:/});
+    await zoom.click();
+    const dialog=page.getByRole('dialog');await dialog.waitFor();
+    await dialog.locator('img').evaluate(img=>img.decode());
+    await assertV2Image(dialog.locator('img'),expected,tabFiles[i]);
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.matches('#pkr-tour-panel button.pkr-tour-visual'));
+    assert(await zoom.evaluate(el=>el===document.activeElement),'Closing preview must restore focus');
    }
+   await tabs.getByRole('tab').first().focus();
+   await page.keyboard.press('ArrowRight');
+   assert.equal(await tabs.getByRole('tab').nth(1).getAttribute('aria-selected'),'true');
+   console.log('PASS reviewed V2 homepage, eight decoded viewport images, zoom and keyboard '+label);
    await tabs.getByRole('tab').first().click();await top(page);
    await snapshot(page,label+'-homepage','Launch homepage','Public website',size,{fullPage:true});
    assert.deepEqual(errors,[]);
