@@ -1,14 +1,15 @@
 import type {InvitationHistory} from './invitation-lifecycle';
 import {restoredIdentity} from './invitation-identity';
 import {notifyClubMutation} from './club-refresh';
+export type QuickJoinStatus={event_id:string;id:string|null;enabled:boolean;url:string|null;pending:number};
 export type InviteScope='club'|'game'|'both';
 export type InviteAudience='account'|'email'|'phone'|'group';
-export type InvitationItem={id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;role:'member'|'cohost';audience:InviteAudience;recipient?:string;recipient_id?:string|null;masked_phone?:string;recipient_email?:string;scheduled_at:number|null;expires_at:number;state:string;accepted:number;max_uses:number;share_count:number;created_at:number;checked_at?:number;remaining_seconds?:number;replace_allowed?:boolean};
+export type InvitationItem={id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;role:'member'|'cohost';audience:InviteAudience;recipient?:string;recipient_id?:string|null;masked_phone?:string;recipient_email?:string;scheduled_at:number|null;expires_at:number;state:string;accepted:number;max_uses:number;share_count:number;created_at:number;checked_at?:number;remaining_seconds?:number;replace_allowed?:boolean;quick_join?:boolean};
 export type InviteCreate={scope:InviteScope;game_id?:string|null;role:'member'|'cohost';audience:InviteAudience;recipient_id?:string;recipient_name?:string;email?:string;phone?:string;max_uses?:number;expires_hours?:number;request_id:string};
 export type ShareInvite={ok:boolean;request_id?:string;invitation?:InvitationItem;url?:string;message?:string;whatsapp_url?:string;email?:string|null;error?:string};
 export type Claim={invitation_id:string;user_id:string;status:string;player:string;email:string;scope:InviteScope;game_id:string|null;recipient_name:string};
 export type InvitationCentreData={event_id?:string;club?:string;unlinked:{id:string;game_id:string;display_name:string;status:string;seat_number:number|null;source:'modern'|'legacy'}[];guest_accounts:{game_id:string;id:string;name:string}[];phone_claims:{invitation_id:string;requested_name:string;recovery:number;status:string;scope:InviteScope;game_id:string|null;recipient_name:string}[];items:InvitationItem[];members:{id:string;name:string;role:string}[];games:{id:string;scheduled_at:number;status:string;location:string|null;seats:number}[];claims:Claim[];activity:{invitation_id:string;action:string;created_at:number}[];attendance:{game_id:string;user_id:string;id:string;display_name:string;status:string;choice_value:string;seat_number:number|null}[]};
-export type InvitePreview={club:string;scope:InviteScope;scheduled_at:number|null;state:string;expires_at:number;checked_at?:number;remaining_seconds?:number;accepted?:number;max_uses?:number;requires_sign_in:boolean;phone_claim_supported?:boolean;approval_required:boolean};
+export type InvitePreview={club:string;scope:InviteScope;scheduled_at:number|null;state:string;expires_at:number;checked_at?:number;remaining_seconds?:number;accepted?:number;max_uses?:number;requires_sign_in:boolean;phone_claim_supported?:boolean;approval_required:boolean;quick_join?:boolean};
 export type PhoneClaimResult={status:string;account_id?:string;token?:string;access?:InviteAccess;error?:string};
 export type InviteAccess={event_id:string;game_id:string|null;club_access:boolean;game_access:boolean;role:string;destination:'club'|'game'|null};
 export type ClaimReview={viewer_id:string;invitation_id:string};
@@ -41,6 +42,8 @@ export const inviteApi={
  preview:(token:string)=>call<InvitePreview>(PREFIX+'/preview/'+encodeURIComponent(token),'GET',undefined,false),
  me:()=>call<{id:string;name:string;email:string}>('/auth/me'),
  claim:(token:string,accept=false,review?:ClaimReview)=>call<InviteClaim>(PREFIX+'/claim/'+encodeURIComponent(token),accept?'POST':'GET',accept&&review?{review}:undefined),
+ quickJoin:(id:string)=>call<QuickJoinStatus>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/quick-join'),
+ changeQuickJoin:(id:string,action:'ensure'|'disable'|'rotate',expected_id?:string|null)=>call<QuickJoinStatus>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/quick-join','POST',{action,expected_id}),
  centre:(id:string)=>call<InvitationCentreData>(PREFIX+'/clubs/'+encodeURIComponent(id)),
  create:(id:string,invitations:InviteCreate[])=>call<{results:ShareInvite[]}>(PREFIX+'/clubs/'+encodeURIComponent(id),'POST',{invitations}),
  hostAction:(id:string,invite:string,action:'share'|'revoke'|'decide'|'reissue'|'resend'|'phone-decision',body?:unknown)=>call<ShareInvite&PkrAction>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invite)+'/'+action,'POST',body||{}),

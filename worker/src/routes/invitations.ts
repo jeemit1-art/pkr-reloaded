@@ -14,6 +14,7 @@ import {readHomeAttendance} from '../home-attendance';
 import {OWN_WAITLIST_SQL} from '../waitlist-position';
 import {invitationsReady,invitationSelect,inviteState,byToken,validateCreate,issueInvite,invitationSummary,accessResult,hasGameAccess,audit,accountRsvp,advanceInvitationWaitlist,openGame,safeId,tokenPattern,type InviteRow,type CreateInvite} from '../invitation-system';
 
+import {quickRoot,quickInternal,quickOpen,quickJoinStatus,changeQuickJoin,readQuickClaim,requestQuickClaim,normalInvitationsSql} from '../quick-join';
 const router=new Hono<{Bindings:Env}>();
 const prefix='/invitations/v1';
 router.use(prefix+'/*',async(c,next)=>{
@@ -25,13 +26,23 @@ const host=(c:any,eventId:string)=>requireEventRole(c,eventId,'host');
 const unavailable=(c:any)=>c.json({error:'Invitation unavailable, expired, or not authorised.',code:'INVITATION_UNAVAILABLE'},404);
 const bad=(c:any,message:string)=>c.json({error:message},400);
 const conflict=(c:any,message:string)=>c.json({error:message,code:'INVITATION_CONFLICT'},409);
-const invite=(env:Env,id:string,eventId:string)=>env.DB.prepare(invitationSelect+' WHERE i.id=? AND i.event_id=?').bind(id,eventId).first<InviteRow>();
+const invite=(env:Env,id:string,eventId:string)=>env.DB.prepare(invitationSelect+" WHERE i.id=? AND i.event_id=? AND substr(i.id,1,4)<>'qjr-'").bind(id,eventId).first<InviteRow>();
 const gameRecord=(env:Env,id:string)=>env.DB.prepare('SELECT g.id,g.event_id,g.scheduled_at,g.location,g.notes,g.seats,g.status,e.name AS club FROM games g JOIN events e ON e.id=g.event_id WHERE g.id=?').bind(id).first<{id:string;event_id:string;scheduled_at:number;location:string|null;notes:string|null;seats:number;status:string;club:string}>();
-router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true}));
+router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true,quick_join:true}));
+router.get(prefix+'/clubs/:eventId/quick-join',authMiddleware,async c=>{
+ const eventId=c.req.param('eventId')||'';if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ return c.json(await quickJoinStatus(c.env,eventId));
+});
+router.post(prefix+'/clubs/:eventId/quick-join',authMiddleware,async c=>{
+ const eventId=c.req.param('eventId')||'';if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ const body=await c.req.json().catch(()=>null) as {action?:string;expected_id?:string}|null;
+ if(!body||!['ensure','disable','rotate'].includes(body.action||''))return bad(c,'Choose a Quick Join action.');
+ return c.json(await changeQuickJoin(c.env,eventId,c.get('userId'),body.action as 'ensure'|'disable'|'rotate',body.expected_id));
+});
 router.get(prefix+'/clubs/:eventId',authMiddleware,async c=>{
  const id=(c.req.param('eventId')||'');if(!await host(c,id))return c.json({error:'Host only'},403);
  const [rows,members,games,claims,club]=await Promise.all([
-  c.env.DB.prepare(invitationSelect+' WHERE i.event_id=? ORDER BY i.created_at DESC,i.id LIMIT 200').bind(id).all<InviteRow>(),
+  c.env.DB.prepare(invitationSelect+' WHERE i.event_id=? AND '+normalInvitationsSql+' ORDER BY i.created_at DESC,i.id LIMIT 200').bind(id).all<InviteRow>(),
   c.env.DB.prepare('SELECT u.id,u.name,m.role FROM users u JOIN event_members m ON m.user_id=u.id WHERE m.event_id=? ORDER BY u.name,u.id').bind(id).all(),
   c.env.DB.prepare("SELECT id,scheduled_at,location,status,seats FROM games WHERE event_id=? AND status IN ('scheduled','lobby') ORDER BY scheduled_at,id LIMIT 100").bind(id).all(),
   c.env.DB.prepare('SELECT c.invitation_id,c.user_id,c.status,c.created_at,c.decided_at,u.name AS player,u.email,i.scope,i.game_id,i.recipient_name FROM pkr_invitation_claims c JOIN pkr_invitations i ON i.id=c.invitation_id JOIN users u ON u.id=c.user_id WHERE i.event_id=? ORDER BY c.created_at DESC LIMIT 500').bind(id).all(),
@@ -87,7 +98,7 @@ router.get(prefix+'/clubs/:eventId/:invitationId/history',authMiddleware,async c
 router.post(prefix+'/clubs/:eventId/:invitationId/resend',authMiddleware,async c=>{
  const eventId=c.req.param('eventId')||'',id=c.req.param('invitationId')||'';
  if(!await host(c,eventId))return c.json({error:'Host only'},403);
- const i=await invite(c.env,id,eventId);if(!i||inviteState(i)!=='active')return unavailable(c);
+ const i=await invite(c.env,id,eventId);if(quickInternal(id)||!i||inviteState(i)!=='active')return unavailable(c);
  const phone=i.recipient_phone_cipher?await decryptPhone(c.env,i.recipient_phone_cipher):null;
  const token=await recoverOriginalToken(i,phone,(s,v)=>phoneLookup(c.env,s,v));
  const fresh=await invite(c.env,id,eventId);if(!fresh||fresh.token_hash!==i.token_hash||inviteState(fresh)!=='active'||!await host(c,eventId))return unavailable(c);
@@ -97,6 +108,7 @@ router.post(prefix+'/clubs/:eventId/:invitationId/resend',authMiddleware,async c
 });
 router.post(prefix+'/clubs/:eventId/:invitationId/share',authMiddleware,async c=>{
  const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||'');if(!await host(c,eventId))return c.json({error:'Host only'},403);
+ if(quickInternal(id))return unavailable(c);
  const r=await c.env.DB.prepare('UPDATE pkr_invitations SET share_count=share_count+1,last_shared_at=unixepoch() WHERE id=? AND event_id=? AND '+ACTIVE_INVITE_SQL).bind(id,eventId).run();
  if(!r.meta.changes)return unavailable(c);
  await audit(c.env,id,c.get('userId'),'share_initiated');return c.json({ok:true,delivery:'share_initiated_not_delivered'});
@@ -110,7 +122,7 @@ router.post(prefix+'/clubs/:eventId/:invitationId/revoke',authMiddleware,async c
 });
 router.post(prefix+'/clubs/:eventId/:invitationId/reissue',authMiddleware,async c=>{
  const eventId=(c.req.param('eventId')||''),id=(c.req.param('invitationId')||''),actor=c.get('userId');if(!await host(c,eventId))return c.json({error:'Host only'},403);
- const old=await invite(c.env,id,eventId);if(!old)return unavailable(c);
+ const old=await invite(c.env,id,eventId);if(quickInternal(id)||!old)return unavailable(c);
  const body=await c.req.json().catch(()=>null) as {request_id?:string;confirm?:string}|null;
  if(!safeId(body?.request_id)||body?.confirm!=='REPLACE_UNUSED_INVITATION')return bad(c,'Confirm replacement of the original unused invitation.');
  if(old.accepted>0)return conflict(c,'Accepted access must be managed separately. Create a new invitation for additional recipients.');
@@ -144,6 +156,7 @@ router.post(prefix+'/clubs/:eventId/:invitationId/decide',authMiddleware,async c
 });
 router.get(prefix+'/preview/:token',async c=>{
  const i=await byToken(c.env,(c.req.param('token')||''));if(!i)return unavailable(c);
+ if(quickRoot(i))return c.json({club:i.event_name,scope:'club',scheduled_at:null,state:quickOpen(i)?'active':'revoked',expires_at:i.expires_at,requires_sign_in:true,approval_required:true,quick_join:true});
  // Only the opaque-link context. No location, contact data, roster or money.
  return c.json({club:i.event_name,scope:i.scope,scheduled_at:i.scheduled_at,state:inviteState(i),expires_at:i.expires_at,checked_at:Math.floor(Date.now()/1000),remaining_seconds:Math.max(0,i.expires_at-Math.floor(Date.now()/1000)),accepted:i.accepted,max_uses:i.max_uses,requires_sign_in:i.audience!=='phone',phone_claim_supported:i.audience==='phone',approval_required:i.audience!=='account'});
 });
@@ -157,13 +170,19 @@ async function claimContext(env:Env,i:InviteRow,user:string){
 }
 router.get(prefix+'/claim/:token',authMiddleware,async c=>{
  const i=await byToken(c.env,c.req.param('token')||'');if(!i)return unavailable(c);
- const user=c.get('userId'),context=await claimContext(c.env,i,user);
+ const user=c.get('userId');if(quickRoot(i))return c.json(await readQuickClaim(c.env,i,user));
+ const context=await claimContext(c.env,i,user);
  if(!context)return c.json({error:'This invitation belongs to a different account. Switch to the intended original PKR account.',code:'WRONG_ACCOUNT'},403);
  return c.json({viewer_id:user,status:context.saved?.status||'not_requested',invitation:await invitationSummary(c.env,i),existing_access:context.existing_access,access:context.saved?.status==='accepted'?context.existing_access:null});
 });
 router.post(prefix+'/claim/:token',authMiddleware,async c=>{
  const i=await byToken(c.env,c.req.param('token')||'');if(!i)return unavailable(c);
  const user=c.get('userId'),body=await c.req.json().catch(()=>null) as {review?:unknown}|null;
+ if(quickRoot(i)){
+  const {claim,inserted}=await requestQuickClaim(c.env,i,user,body?.review);
+  if(inserted)try{const person=await c.env.DB.prepare('SELECT name FROM users WHERE id=?').bind(user).first<{name:string}>();c.executionCtx.waitUntil(sendPushToHosts(c.env,i.event_id,{title:'New club join request',body:(person?.name||'A player')+' scanned your club QR. Review in Players → Approvals.',data:{type:'join_request',eventId:i.event_id,url:'/events/'+encodeURIComponent(i.event_id)+'?tab=members&view=requests'}}))}catch{}
+  return c.json(claim);
+ }
  if(!reviewedClaim(body?.review,user,i.id))return conflict(c,'The reviewed invitation or signed-in account changed. Refresh before accepting.');
  const context=await claimContext(c.env,i,user);
  if(!context)return c.json({error:'This invitation belongs to a different account. Switch to the intended original PKR account.',code:'WRONG_ACCOUNT'},403);

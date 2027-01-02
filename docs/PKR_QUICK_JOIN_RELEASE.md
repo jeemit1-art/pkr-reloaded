@@ -1,0 +1,8 @@
+# Quick Join — direct production candidate
+Owner requested one consolidated delivery, directly to production, no staging deployment. This patch does not alter gameplay, payments, user data, OAuth configuration, subscription settings, database schema or migrations.
+
+The reusable URL is a server-issued opaque anchor in the existing invitations table. Each Google account receives one account-bound member-only request, with the existing D1 approval and grant triggers. Reopening and concurrent submissions are idempotent. Disabling or regenerating the root closes pending requests and leaves accepted membership and historical ledgers untouched. A signed-in existing member goes directly to the selected club. A QR never grants membership by itself.
+
+New controls are on the production workspace, compatibility workspace and native invitation screen. Personal phone/email, account, co-host, temporary group and game-scoped flows remain separate. Local QR rendering, copy/share, WhatsApp, web full-screen and print are included. Manual/historical profile matching remains a host-reviewed existing action; never infer identity from a name. Automatic approval is deliberately not enabled: forwarding a reusable link must not grant private club access without host review.
+
+Release acceptance: verify code/type checks and protected main merge; deploy API and matching frontend through authorised production release mechanism; check exact live release and authenticated new Google account scan, request, approval, return to club, second scan, another club, disabled/replaced code, wrong account, existing members, phone and game invitations and native devices. No staging publication requested. Native distribution remains a separate store release.
