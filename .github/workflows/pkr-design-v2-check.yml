@@ -70,9 +70,12 @@ jobs:
           done
           test "$failures" -eq 0
       - name: Populated 13-member and 49-session visual acceptance and capture
+        id: populated-capture
+        if: ${{ !cancelled() && steps.clean-build.outcome == 'success' }}
         working-directory: frontend-clean
         run: node tests/capture-design-v2.cjs
       - name: Public website compile and existing commercial checks
+        id: public-check
         if: ${{ !cancelled() }}
         working-directory: frontend
         run: |
@@ -82,16 +85,17 @@ jobs:
           node tests/commercial-journey.cjs || failed=1
           node tests/brand-system.cjs || failed=1
           exit "$failed"
-      - name: Compile the full original public and gameplay app without deployment credentials
+      - name: Compile full original public and gameplay app in local synthetic mode
+        id: public-build
+        if: ${{ !cancelled() && steps.public-check.outcome == 'success' }}
         working-directory: frontend
-        env:
-          VERCEL_ENV: preview
-          NEXT_PUBLIC_PKR_ENV: staging
-        run: npm run build
-      - name: Capture unchanged original gameplay, prepare fresh assets and verify public tour
-        env:
-          VERCEL_ENV: preview
-          NEXT_PUBLIC_PKR_ENV: staging
+        # Loopback API is a local fixture. Hosted release-proof rules remain unchanged.
+        run: |
+          node -e "const t=require('./scripts/release-proof.cjs').validateTarget(process.env); if(t.environment!=='local'||process.env.NEXT_PUBLIC_API_URL!=='http://127.0.0.1:8787') throw Error('Expected local fixture build');"
+          npm run build
+      - name: Capture unchanged original gameplay
+        id: gameplay-capture
+        if: ${{ !cancelled() && steps.public-build.outcome == 'success' && steps.clean-build.outcome == 'success' }}
         run: |
           set -euo pipefail
           fuser -k 3000/tcp || true
@@ -99,6 +103,10 @@ jobs:
           for attempt in $(seq 1 60); do if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi; sleep 2; done
           curl -fsS http://127.0.0.1:3000 >/dev/null
           (cd frontend-clean && node tests/capture-v2-gameplay.cjs)
+      - name: Prepare fresh assets and verify public tour
+        if: ${{ !cancelled() && steps.populated-capture.outcome == 'success' && steps.gameplay-capture.outcome == 'success' }}
+        run: |
+          set -euo pipefail
           node frontend-clean/tests/pack-design-v2-gallery.cjs
           fuser -k 3000/tcp || true
           (cd frontend && npm run build)

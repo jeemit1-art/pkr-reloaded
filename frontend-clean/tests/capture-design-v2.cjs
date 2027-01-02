@@ -20,7 +20,7 @@ const evidence=[];
 async function ready(page){await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(150);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Document overflows horizontally')}
 async function capture(page,name,role,theme,width){await page.locator('.content').evaluate(e=>e.scrollTop=0);await ready(page);const file=name+'-'+role+'-'+theme+'-'+width+'.png';await page.screenshot({path:out+'/'+file});evidence.push({file,screen:name,role,theme,width,height:page.viewportSize().height,fixture:true});}
 async function account(page,area){await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();if(area==='My profile')return;const b=page.getByRole('button',{name:area,exact:true});if(!await b.isVisible())await page.getByRole('button',{name:'All account settings',exact:true}).click();await b.click()}
-(async()=>{const browser=await chromium.launch();try{
+(async()=>{const browser=await chromium.launch(),failures=[];try{
  for(const [role,width] of [['host',390],['host',430],['host',1440],['member',390],['member',1440]]){
   const height=width===430?873:width===390?844:900,context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'reduce',timezoneId:'Australia/Brisbane',locale:'en-AU'});
   const room={id:roomId,name:'Fictional Social Club',role,status:'active',member_count:13,host_id:role==='host'?'demo-01':'demo-02'},members=roster.map(m=>m.id===user.id?{...m,role}:role==='member'&&m.id==='demo-02'?{...m,role:'host'}:m);
@@ -60,6 +60,6 @@ async function account(page,area){await page.locator('.top').getByRole('button',
    }
    if(role==='host'&&width===390){await go('Home');scenario='empty';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await page.getByRole('heading',{name:'No upcoming game',exact:true}).waitFor();await capture(page,'home-empty',role,'light',width);scenario='active';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await page.getByRole('link',{name:'Open live table',exact:true}).waitFor();await capture(page,'home-active',role,'light',width)}
    assert.deepEqual(writes,[],'Capture cannot mutate records');assert.deepEqual(errors,[],'No client runtime exceptions');console.log('PASS populated V2 capture',role,width);
-  }finally{await context.close()}
+  }catch(e){const label=role+'-'+width;failures.push(label+': '+String(e));console.error('V2 populated capture failure',label,e);await page.screenshot({path:out+'/failure-'+label+'.png',fullPage:true}).catch(()=>{})}finally{await context.close()}
  }
-}finally{await browser.close()}fs.writeFileSync(out+'/manifest.json',JSON.stringify({sourceCommit:process.env.GITHUB_SHA||'local',fixture:true,clubMembers:13,savedSessions:49,files:evidence},null,2))})().catch(e=>{console.error(e);process.exitCode=1});
+}finally{await browser.close()}fs.writeFileSync(out+'/manifest.json',JSON.stringify({sourceCommit:process.env.GITHUB_SHA||'local',fixture:true,clubMembers:13,savedSessions:49,files:evidence,failures},null,2));assert.deepEqual(failures,[],'Every populated capture combination must pass')})().catch(e=>{console.error(e);process.exitCode=1});

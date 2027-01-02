@@ -61,3 +61,9 @@ assert(galleryPack.includes("assert(source.fixture&&source.sourceCommit===sha")&
 assert(tour.includes("productGalleryReady?'/demo/production-v2/':'/demo/launch-20261127/'")&&tour.includes('Earlier product screenshots'));
 assert(w.includes('pkr-v2-reviewed-tour-assets')&&!/contents:\s*write/.test(w),'Review capture remains read-only; asset promotion is separate');
 console.log('PASS isolated actual-app gallery contract and old-asset fallback; runtime capture and validation are mandatory.');
+
+const ownership=read('frontend-clean/tests/ownership.cjs');
+assert(ownership.includes("const gameViewContract=\"values={['Overview','Calendar','RSVPs & sharing','History',...(manager?['Hosting tools']:[])]}\"")&&ownership.includes('workspace.includes(gameViewContract)'),'Both navigation ownership checks use the approved V2 order');
+assert(!/VERCEL_ENV:\s*preview|NEXT_PUBLIC_PKR_ENV:\s*staging/.test(w)&&w.includes("t.environment!=='local'"),'Loopback screenshot build is local, never a hosted staging release');
+assert(w.includes("steps.populated-capture.outcome == 'success' && steps.gameplay-capture.outcome == 'success'")&&w.includes('if: success()'),'Incomplete screenshots cannot become a reviewed asset pack');
+assert(populated.includes("assert.deepEqual(failures,[],'Every populated capture combination must pass')"));

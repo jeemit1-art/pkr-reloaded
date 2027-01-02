@@ -40,7 +40,8 @@ console.log('PASS approved standalone artwork and avatar fallback contract');
 assert(css.includes('html[data-theme=light] .bottom .nav-btn[aria-current=page]{background:transparent;color:#496a16}'),'Light mobile selection must override desktop specificity');
 
 // Exact reference acceptance corrections; no legacy CSS imports or new data paths.
-assert(workspace.includes("values={['Overview','RSVPs & sharing','Calendar',...(manager?['Hosting tools']:[]),'History']}"));
+const gameViewContract="values={['Overview','Calendar','RSVPs & sharing','History',...(manager?['Hosting tools']:[])]}";
+assert(workspace.includes(gameViewContract),'V2 Games navigation retains all destinations and manager-only Hosting tools in the approved order');
 assert(!workspace.includes('className="staging-review-banner"'));
 assert(css.includes('.field>input[type=file]::file-selector-button'));
 assert(css.includes('.reference-tabs[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}'));
@@ -63,7 +64,7 @@ assert(fs.readFileSync(path.join(root,'app/reference-pages.tsx'),'utf8').include
 console.log('PASS single club chooser and visible verified session sign-out');
 
 const experience=fs.readFileSync(path.join(root,'app/club-experience.tsx'),'utf8');
-assert(workspace.includes('<ExperienceDialog key={user.id+')&&workspace.includes("...(manager?['Hosting tools']:[]),'History']"));
+assert(workspace.includes('<ExperienceDialog key={user.id+')&&workspace.includes(gameViewContract));
 assert(experience.includes('await access(scope,review.manager)')&&experience.includes('if(!check(after))'));
 assert(experience.includes('personalLedger(room.id,memberId')&&experience.includes('after.id!==memberId'));
 assert(experience.includes('No gameplay controls, financial amounts, player names, guest links or public access'));
