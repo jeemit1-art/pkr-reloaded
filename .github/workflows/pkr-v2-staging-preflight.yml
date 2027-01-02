@@ -34,6 +34,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
           node frontend-clean/tests/design-v2-contract.cjs
           node frontend/tests/fixture-request-drain.cjs
+          node --check frontend/tests/app-experience.cjs
           node -e "const fs=require('fs'),m=require('./frontend/public/demo/production-v2/manifest.json'),c=require('crypto');if(!m.ready||!m.sampleData||m.files.length!==14)throw Error('Gallery not adopted');for(const f of m.files)if(c.createHash('sha256').update(fs.readFileSync('frontend/public/demo/production-v2/'+f.name)).digest('hex')!==f.sha256)throw Error('Gallery hash mismatch');"
       - name: Compile and restore actual branded Cloudflare staging candidate without credentials
         # Read-only design-branch preflight; never a protected staging release.

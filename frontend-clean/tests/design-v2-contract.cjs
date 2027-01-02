@@ -95,3 +95,10 @@ assert(journey.includes("BASE=engine==='webkit'?STAGE_FRONTEND:LOCAL")&&journey.
 
 const drainHarness=read('frontend/tests/fixture-request-drain.cjs');
 assert(drainHarness.includes('TLS_QUIET_MS=400,ROUTED_QUIET_MS=650')&&drainHarness.includes('state.browserPending.length===0&&state.serverPending.length===0')&&drainHarness.includes('Math.max(state.browserChanged,state.serverChanged)')&&drainHarness.includes('Must finish in the genuine idle gap')&&drainHarness.includes('Both trackers must finish')&&currentBuild.includes('node tests/fixture-request-drain.cjs'),'Periodic reads must settle before navigation without ignoring pending work; retain mandatory drain regression');
+
+const legacyHost=read('frontend/src/components/RoomDashboardDual.tsx'),legacyPlayer=read('frontend/src/components/PlayerRoomDashboard.tsx');
+const countdownPart=legacyHost.slice(legacyHost.indexOf('function GameStartCountdown'),legacyHost.indexOf('export default function RoomDashboardDual'));
+const hostPart=legacyHost.slice(legacyHost.indexOf('export default function RoomDashboardDual'));
+assert(countdownPart.includes('window.setInterval(update,1000)')&&countdownPart.includes('clearInterval(timer)')&&countdownPart.includes('aria-live="off"')&&!hostPart.includes('setClock(')&&hostPart.includes('<GameStartCountdown scheduledAt={featured.scheduled_at}/>'),'Countdown display owns its own one-second render, retaining the existing countdown appearance');
+assert(legacyHost.includes("key={'insights:'+paymentScope}")&&legacyHost.includes("key={'attention:'+paymentScope}")&&legacyPlayer.includes("key={'insights:'+ledgerKey}")&&legacyPlayer.includes("key={'attention:'+ledgerKey}"),'Independent data panels must have distinct scoped identities');
+assert(journey.includes('A countdown tick must not restart account or membership reads')&&journey.includes('Countdown ticks must preserve account-scoped panel identity')&&journey.includes('The local countdown must still advance'),'Compiled legacy regression verifies display, panel identity and no unnecessary API calls');

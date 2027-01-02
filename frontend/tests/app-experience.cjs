@@ -305,7 +305,7 @@ async function run(){
    const page=await context.newPage();page.setDefaultTimeout(15000);
    trackFixtureRequests(page,{base:BASE,api:API,transport});
    const unexpected=[],requestEvidence=[],failureEvidence=[],requestStarts=new WeakMap();
-   let transition=0;
+   let transition=0,identityReadStarts=0;
    function evidence(entry){
     const record={at:Date.now(),document:page.url(),transition,...entry};
     // Preserve the first failures and their context beyond the rolling trace.
@@ -317,6 +317,7 @@ async function run(){
    page.on('framenavigated',frame=>{if(frame===page.mainFrame()){transition++;evidence({kind:'document'})}});
    page.on('request',request=>{
     const u=new URL(request.url());if(u.origin!==API)return;
+    if(request.method()==='GET'&&['/auth/me','/events'].includes(u.pathname))identityReadStarts++;
     const entry={path:u.pathname,method:request.method(),started:Date.now(),document:page.url(),transition};
     requestStarts.set(request,entry);
    });
@@ -489,6 +490,27 @@ async function run(){
     assert.equal(layoutWrites,1,'Changing layout must issue one saved preference update');
     assert.equal(await page.getByTestId('dual-dashboard').getAttribute('data-layout'),'live');
     await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
+    // Actual compiled application: isolate display-only ticks from identity
+    // verification. Preserve both data panels (including their local state).
+    // This is a fresh full-dashboard document; normal 15/30/45s refreshes
+    // cannot be due within the short observation after verified initial load.
+    if(engine==='webkit'||name==='phone'){
+      const attention=page.locator('[data-testid="home-attention"][aria-busy="false"]'),insights=page.getByTestId('home-insights');
+      await attention.waitFor();await insights.waitFor();
+      await insights.getByText('Checking your saved results…',{exact:true}).waitFor({state:'hidden'});
+      const countdown=page.locator('.pkr-dual-countdown strong');await countdown.waitFor();
+      await drainFixtureRequests(page);
+      const beforeTick=await countdown.innerText(),beforeReads=identityReadStarts;
+      await page.evaluate(()=>{window.__pkrTickPanels=[document.querySelector('[data-testid="home-attention"]'),document.querySelector('[data-testid="home-insights"]')]});
+      await page.waitForTimeout(3200); // observe at least three actual countdown ticks
+      const afterTick=await countdown.innerText(),reads=identityReadStarts-beforeReads;
+      assert.notEqual(afterTick,beforeTick,'The local countdown must still advance');
+      assert(await page.evaluate(()=>window.__pkrTickPanels.every((node,i)=>!!node&&node.isConnected&&node===document.querySelector(i===0?'[data-testid="home-attention"]':'[data-testid="home-insights"]'))),'Countdown ticks must preserve account-scoped panel identity');
+      assert.equal(reads,0,'A countdown tick must not restart account or membership reads');
+      assert.equal(await page.getByTestId('home-attention').count(),1);
+      assert.equal(await page.getByTestId('home-insights').count(),1);
+      console.log('PASS display-only countdown, stable account panels, no repeated identity reads',engine,name,beforeTick,afterTick);
+    }
     if(engine==='chromium'&&name==='phone'){
       // The saved Live Poker appearance must apply across all five destinations
       // and Account; navigation must never reset the selected room's design.
