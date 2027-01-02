@@ -54,17 +54,44 @@ HOTFIX_CONTROL_FILES=frozenset((
 ))
 HOTFIX_APPROVAL="owner_authorised_home_performance_live_check"
 HOTFIX_EVIDENCE="Owner: can you push it to production so i can check if the issue is resolved. Prior V2 acceptance retained as historical evidence only. Current manual checks pending; exact automated checks passed. Rollback checkpoint #358."
+# Owner-approved direct production follow-up for the single, proven legacy
+# personal-net rejection. The previously published stage remains an immutable
+# baseline, not a claim that this new patch was staged. Require exact source
+# and independent browser/native CI plus the existing production candidate.
+DIRECT_PATCH="dc1c2400c2d586d5ce6b54153123b9bca5171061"
+DIRECT_BRANCH="development/pkr-dev-legacy-performance-reconcile-20270102"
+DIRECT_STAGE="7a6be3a96c150f462719e0e1d82691c13455828b"
+DIRECT_STAGE_RUN=53287427858
+DIRECT_PRIOR_FRONTEND={"sha":"8311700d34707fc2797a7106d8a2594d8041514c",
+    "deploymentId":"1bc3442d-db29-47a4-8127-22affb9def23",
+    "versionId":"c5c76630-2b30-43ca-9580-469fe1c1032d"}
+DIRECT_PATCH_FILES=frozenset((
+    "frontend/src/lib/dashboard-insights.ts","native/src/dashboard-insights.ts",
+    "frontend/tests/dashboard-insights.test.mjs","native/tests/dashboard-insights.test.mjs",
+    "docs/PKR_HOME_PERFORMANCE_HOTFIX_20270102.md",
+))
+DIRECT_CONTROL_FILES=frozenset((
+    "frontend/scripts/publish-production-frontend-update.py",
+    "frontend/tests/production-frontend-update.py",
+    "docs/PKR_HOME_PERFORMANCE_HOTFIX_20270102.md",
+))
+DIRECT_APPROVAL="owner_authorised_legacy_personal_net_production_hotfix"
+DIRECT_EVIDENCE="Owner: Apply the fix directly to production with making note that it has been fixed in prodiction. Exact legacy personal-net correction only. Manual live acceptance pending; rollback #362."
+DIRECT_RUNS=(
+    (53293760394,".github/workflows/responsive-browser.yml"),
+    (53293760343,".github/workflows/native-check.yml"),
+)
 def validate(q,parent):
     fields={"schema","operation","main_parent","stage","stage_run","target","approval",
             "allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes",
             "baseline","routing_digest","acceptance"}
-    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"] in (1,2)
+    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"] in (1,2,3)
             and q["operation"]=="existing_production_frontend_only"
             and q["main_parent"]==parent and pub.SHA.fullmatch(parent)
             and isinstance(q["stage"],str) and pub.SHA.fullmatch(q["stage"])
             and type(q["stage_run"]) is int and q["stage_run"]>0
             and q["target"]==TARGET
-            and q["approval"]==("publish_reviewed_frontend_only" if q["schema"]==1 else HOTFIX_APPROVAL)
+            and q["approval"]=={1:"publish_reviewed_frontend_only",2:HOTFIX_APPROVAL,3:DIRECT_APPROVAL}[q["schema"]]
             and all(q[k] is False for k in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"))
             and isinstance(q["routing_digest"],str) and pub.HASH.fullmatch(q["routing_digest"]),
             "Unexpected production frontend-only request")
@@ -83,7 +110,7 @@ def validate(q,parent):
         require(set(a)=={"stage","checks","reviewer","evidence"}
                 and all(v is True for v in a["checks"].values()),
                 "Actual signed-in and physical-device acceptance must be recorded")
-    else:
+    elif q["schema"]==2:
         require(q["stage"]==HOTFIX_STAGE and q["stage_run"]==HOTFIX_STAGE_RUN
                 and q["baseline"][TARGET]==HOTFIX_PRIOR_FRONTEND
                 and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release"}
@@ -93,6 +120,16 @@ def validate(q,parent):
                 and a["evidence"]==HOTFIX_EVIDENCE
                 and all(v is False for v in a["checks"].values()),
                 "Only the exact owner-authorised Home performance hotfix may defer manual acceptance")
+    else:
+        require(q["stage"]==DIRECT_STAGE and q["stage_run"]==DIRECT_STAGE_RUN
+                and q["baseline"][TARGET]==DIRECT_PRIOR_FRONTEND
+                and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release","patch"}
+                and a["mode"]=="direct_production_hotfix_pending_live_acceptance"
+                and a["prior_release"]==DIRECT_PRIOR_FRONTEND["sha"] and a["patch"]==DIRECT_PATCH
+                and a["reviewer"]=="Jimmy Shah (owner direct production instruction; live testing pending)"
+                and a["evidence"]==DIRECT_EVIDENCE
+                and all(v is False for v in a["checks"].values()),
+                "Only the exact legacy personal-net hotfix may use direct production acceptance")
     return q
 
 def context(env=os.environ,git=pub.git,read=pub.read_request_json):
@@ -120,7 +157,14 @@ def verify_source(sha,q,git=pub.git):
     # Never allow a changed application, build, workflow or data configuration.
     identical=git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",q["stage"]+"^{tree}")
     delta=frozenset(git("diff","--name-only",q["stage"],q["main_parent"]).splitlines())
-    if q["schema"]==2:
+    if q["schema"]==3:
+        prior=DIRECT_PRIOR_FRONTEND["sha"]
+        require(q["stage"]==DIRECT_STAGE and git("rev-parse",DIRECT_PATCH+"^")==prior
+                and frozenset(git("diff","--name-only",prior,DIRECT_PATCH).splitlines())==DIRECT_PATCH_FILES
+                and frozenset(git("diff","--name-only",DIRECT_PATCH,q["main_parent"]).splitlines())==DIRECT_CONTROL_FILES
+                and frozenset(git("diff","--name-only",prior,q["main_parent"]).splitlines())==DIRECT_PATCH_FILES|DIRECT_CONTROL_FILES,
+                "Direct production patch differs from the exact reviewed application and control files")
+    elif q["schema"]==2:
         require(q["stage"]==HOTFIX_STAGE and delta==HOTFIX_CONTROL_FILES
                 and git("rev-parse",HOTFIX_MAIN+"^{tree}")==git("rev-parse",HOTFIX_STAGE+"^{tree}")
                 and frozenset(git("diff","--name-only",HOTFIX_MAIN,q["main_parent"]).splitlines())==HOTFIX_CONTROL_FILES,
@@ -162,6 +206,23 @@ def stage_ci(q,token):
     require(browser["total_count"]==len(rows)<=100 and expected<=set(rows)
             and all(rows[name]["status"]=="completed" and rows[name]["conclusion"]=="success" for name in expected),
             "The actual V5 runtime, earlier batches and compiled production rehearsal must pass")
+
+def direct_ci(q,token):
+    if q["schema"]!=3:return
+    for run_id,path in DIRECT_RUNS:
+        run=e.exact_run(run_id,DIRECT_PATCH,DIRECT_BRANCH,token,path=path)
+        jobs=pub.github("/actions/runs/"+str(run_id)+"/attempts/"+str(run["run_attempt"])+"/jobs?per_page=100",token)
+        by={j["name"]:j for j in jobs["jobs"]}
+        require(jobs["total_count"]==len(by)<=100 and all(j["head_sha"]==DIRECT_PATCH and j["status"]=="completed" for j in by.values()),"Incomplete exact direct hotfix CI")
+        if path.endswith("native-check.yml"):
+            require(set(by)=={"native-check","ios-simulator"} and by["native-check"]["conclusion"]=="success" and by["ios-simulator"]["conclusion"] in ("success","skipped"),"Direct hotfix native verification failed")
+        else:
+            expected={"plan","clean-workspace-build","clean-workspace-rehearsal","shared-build","responsive-browser",
+                      "clean V5 regression (usability-and-payments)","clean V5 regression (batch-1-and-2-records)",
+                      "clean V5 regression (invitations-account-and-device)","clean V5 regression (batch-4-games-and-host-tools)",
+                      "clean V5 regression (batch-4-players-and-reporting)"}
+            require(expected<=set(by) and len([n for n in by if n.startswith("browser-shard (")])==12
+                    and all(j["conclusion"]=="success" for j in by.values()),"Direct hotfix full browser verification failed")
 
 def inventory(q,front,read=m.cloud):
     domains,dns=p.routing(read)
@@ -282,6 +343,7 @@ def publish(sha,q,project,work,cli,token,read=m.cloud):
     save("public_production_frontend_verified")
     print("PASS exact frontend-only production release; API and databases unchanged.",flush=True)
     if q["schema"]==2:print("OWNER LIVE ACCEPTANCE PENDING — see rollback checkpoint #358.",flush=True)
+    if q["schema"]==3:print("DIRECT LEGACY PERSONAL-NET HOTFIX PUBLISHED — owner live acceptance pending; rollback #362.",flush=True)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -294,7 +356,8 @@ def main():
     require(bool(token),"Scoped GitHub read token required")
     if a.mode=="prepare":require(not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"Credential-free preparation required")
     current(sha,q,token)
-    phase("staged_acceptance",stage_ci,q,token)
+    phase("existing_staging_baseline" if q["schema"]==3 else "staged_acceptance",stage_ci,q,token)
+    if q["schema"]==3:phase("exact_direct_hotfix_ci",direct_ci,q,token)
     identity=phase("exact_main_build",b.build,sha,token,a.mode=="prepare")
     if a.mode=="publish":
         require(a.cli is not None and all(identity[k]==os.environ.get(v) for k,v in

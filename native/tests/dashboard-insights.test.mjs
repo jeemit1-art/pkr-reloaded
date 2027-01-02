@@ -75,3 +75,46 @@ test('Hung dashboard request exits within budget, aborts work and rejects a canc
  await Promise.resolve();next.abort();await assert.rejects(pending,/cancelled/);finish('stale');
  const current=new AbortController();assert.equal(await d.readDashboardWithDeadline(async()=>123,current.signal,1000),123);
 });
+
+test('Legacy zero buy-in placeholder does not suppress a fully reconciled saved net; genuine discrepancies still fail',()=>{
+ const legacy={...me,buy_ins:2,buy_in_total:0,cashout:20000,net:10000};
+ const counterpart={...other,buy_ins:2,buy_in_total:0,cashout:0,net:-10000};
+ const l=[leader(legacy),leader(counterpart)];
+ const report=p=>d.verifiedPersonalPerformance(room,member,[g],[g],l,[{...g,players:[p,counterpart]}]);
+ assert.deepEqual(report(legacy),{net:10000,count:1,latest:{gameId:'g',net:10000,scheduled_at:g.scheduled_at},period:'All time'});
+ for(const invalid of [{...legacy,buy_in_total:5000},{...legacy,buy_ins:0},{...legacy,buy_ins:undefined},{...legacy,buy_ins:-1},{...legacy,buy_ins:1.5},{...legacy,buy_ins:'2'},{...legacy,net:9999}]){
+  assert.equal(report(invalid),null,'Only a positively recorded integer entry count permits legacy unknown buy-in; net still reconciles');
+ }
+ assert.equal(d.verifiedPersonalPerformance(room,member,[g],[g],[{...l[0],total_net:l[0].total_net+1},l[1]],[{...g,players:[legacy,counterpart]}]),null);
+ assert.equal(d.verifiedPersonalPerformance(room,member,[g],[g],[{...l[0],identity_review_required:true},l[1]],[{...g,players:[legacy,counterpart]}]),null);
+});
+test('Production-shaped regression: 49 sessions, 47 canonical personal records, two alias records, ten legacy placeholders and one proven unused seat',async()=>{
+ // Fictional identities and amounts, with the observed production record
+ // structure only. The old session uses an alias, not name-based matching.
+ const games=Array.from({length:49},(_,i)=>({...g,id:'fixture-'+String(i).padStart(2,'0'),scheduled_at:now-10000+i*100,player_count:i===0?10:i===48?3:2,...(i===48?{reporting_unused_player_ids:['unused-seat']}: {})}));
+ const details=games.map((game,i)=>{
+  if(i===0){
+   const ps=Array.from({length:10},(_,j)=>({game_id:game.id,user_id:j===0?'owner-old-alias':'legacy-player-'+j,buy_ins:2,buy_in_total:0,cashout:j===0?17000:j===1?0:10000,net:j===0?7000:j===1?-10000:500,settled_at:game.scheduled_at+60}));
+   return {...game,players:ps};
+  }
+  const own=i<47,uid=i===1?'owner-second-alias':own?member:'other-guest-'+i,net=i%2?1000:-1000;
+  const ps=[{...me,game_id:game.id,user_id:uid,buy_ins:1,net,cashout:10000+net},{...other,game_id:game.id,buy_ins:1,net:-net,cashout:10000-net}];
+  if(i===48)ps.push({game_id:game.id,user_id:'unused-seat',buy_ins:0,buy_in_total:0,cashout:null,net:null,settled_at:null});
+  return {...game,players:ps};
+ });
+ const grouped=new Map();
+ for(const detail of details)for(const player of detail.players){
+  if(player.net===null)continue;
+  const owner=['owner-old-alias','owner-second-alias'].includes(player.user_id)?member:player.user_id;
+  const rows=grouped.get(owner)||[];rows.push(player);grouped.set(owner,rows);
+ }
+ const leaders=[...grouped].map(([user_id,rows])=>({user_id,games_played:rows.length,games_won:rows.filter(p=>p.net>0).length,total_net:rows.reduce((sum,p)=>sum+p.net,0),source_game_players:rows.map(p=>({game_id:p.game_id,user_id:p.user_id}))}));
+ const self=leaders.find(l=>l.user_id===member),scope={roomId:room,memberId:member,role:'host'},version='b'.repeat(64),reads=[];
+ assert.equal(self.games_played,47);assert.equal(self.source_game_players.filter(x=>x.user_id!==member).length,2);
+ const io={person:async()=>({id:member}),rooms:async()=>[{id:room,name:'Fixture club',role:'host'}],games:async()=>games,history:async()=>games,leaders:async()=>leaders,ledger:async()=>({games,transfers:[]}),members:async()=>({id:room,members:[]}),detail:async()=>{throw Error('Unexpected individual request')},reportPage:async(id,offset,v)=>{assert.equal(id,room);assert.equal(offset,0);assert.equal(v,null);reads.push(offset);return {event_id:room,version,total_games:49,offset:0,next_offset:null,games:details}}};
+ const output=await d.readDashboardInsights(io,scope,()=>true,now);
+ assert.deepEqual(reads,[0]);assert.equal(output.performance?.count,47);assert.equal(output.performance?.net,self.total_net);
+ assert.equal((await d.readDashboardInsights({...io,leaders:async()=>leaders.map(l=>l.user_id===member?{...l,total_net:l.total_net+1}:l)},scope,()=>true,now)).performance,null,'Never accept a differing canonical net');
+ const withoutProof=games.map(x=>({...x,reporting_unused_player_ids:undefined}));
+ assert.equal((await d.readDashboardInsights({...io,games:async()=>withoutProof,history:async()=>withoutProof},scope,()=>true,now)).performance,null,'Unproven missing roster coverage must fail');
+});
