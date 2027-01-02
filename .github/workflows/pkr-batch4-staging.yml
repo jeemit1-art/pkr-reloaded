@@ -1,0 +1,102 @@
+name: PKR Batch 4 protected staging migration and coordinated release
+on:
+  pull_request:
+    branches: [release/pkr-store-beta-preflight-20261211, main]
+    paths: ['.github/workflows/pkr-batch4-staging.yml', 'frontend/scripts/publish-batch4-staging.py', '.github/pkr-batch4-staging-request.json']
+  push:
+    branches: [release/pkr-store-beta-preflight-20261211]
+    paths: ['.github/workflows/pkr-batch4-staging.yml', 'frontend/scripts/publish-batch4-staging.py', '.github/pkr-batch4-staging-request.json']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      request: ${{ steps.scope.outputs.request }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test exact migration and activation guards without credentials
+        run: |
+          python3 -m py_compile frontend/scripts/publish-batch4-staging.py
+          python3 frontend/scripts/publish-batch4-staging.py self-test
+      - id: scope
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$(git diff --name-only HEAD^ HEAD)" == .github/pkr-batch4-staging-request.json ]]; then
+            echo "request=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "request=false" >> "$GITHUB_OUTPUT"
+          fi
+  prepare:
+    needs: regression
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && github.event_name == 'push' && needs.regression.outputs.request == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.review.outputs.sha }}
+      run: ${{ steps.review.outputs.run }}
+      artifact: ${{ steps.review.outputs.artifact }}
+      digest: ${{ steps.review.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: review
+        env:
+          CI: 'true'
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: python3 frontend/scripts/publish-batch4-staging.py prepare --workspace "$RUNNER_TEMP/pkr-batch4-review"
+  publish:
+    needs: prepare
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/release/pkr-store-beta-preflight-20261211' && github.ref_protected && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: pkr-offline-staging
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-offline-staging-deploy
+      cancel-in-progress: false
+    env:
+      CI: 'true'
+      EXPECTED_COMMIT: ${{ needs.prepare.outputs.sha }}
+      BUILD_RUN_ID: ${{ needs.prepare.outputs.run }}
+      BUILD_ARTIFACT_ID: ${{ needs.prepare.outputs.artifact }}
+      BUILD_ARCHIVE_SHA256: ${{ needs.prepare.outputs.digest }}
+      PKR_STAGE_FRONTEND_RELEASE_ENABLED: ${{ vars.PKR_STAGE_FRONTEND_RELEASE_ENABLED }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install reviewed tools before providing credentials
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-staging --install
+      - name: Privately rehearse membership migration, publish exact staging pair, and activate
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PKR_STAGING_CLOUDFLARE_API_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 frontend/scripts/publish-batch4-staging.py publish --workspace "$RUNNER_TEMP/pkr-batch4-publish" --cli "$RUNNER_TEMP/pkr-cloudflare-candidate.code-only-tools/node_modules/.bin/cf"
+      - name: Retain only non-secret checkpoints
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-batch4-staging-evidence
+          path: ${{ runner.temp }}/pkr-batch4-publish/batch4-staging-evidence.json
+          retention-days: 14
+          if-no-files-found: ignore
