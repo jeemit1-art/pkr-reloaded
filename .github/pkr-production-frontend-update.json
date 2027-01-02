@@ -1,20 +1,20 @@
 {
-  "schema": 4,
+  "schema": 5,
   "operation": "existing_production_frontend_only",
-  "main_parent": "7ed81b1e8ac7a2a86618b19208b96f164da4c634",
+  "main_parent": "ac028cacb4f0b3f05e8eef9b96de15049df2d43d",
   "stage": "7a6be3a96c150f462719e0e1d82691c13455828b",
   "stage_run": 53287427858,
   "target": "pkr-reloaded-frontend",
-  "approval": "owner_authorised_performance_card_direct_production",
+  "approval": "owner_authorised_player_admin_layout_direct_production",
   "allow_api_publish": false,
   "allow_database_changes": false,
   "allow_billing": false,
   "allow_domain_changes": false,
   "baseline": {
     "pkr-reloaded-frontend": {
-      "sha": "d91c8d9dbf74774108bd2688b2c9165a4dcc663f",
-      "deploymentId": "3e78bbab-e50d-425e-a8ba-ea633ef89dbb",
-      "versionId": "c072e8a4-bf6f-46fa-94b3-c2a562a756a0"
+      "sha": "02e9a32b85fde401b3f17a7fcf67d6e80e2accea",
+      "deploymentId": "411b25cf-bcf5-4f6e-9c92-d9caa854aa6a",
+      "versionId": "5adec5fc-7b6a-4826-989f-87a3fdac0305"
     },
     "pkr-reloaded-worker": {
       "sha": "599487913811353ed6cf4190c0634ad905c77624",
@@ -49,16 +49,15 @@
       "visible_v5_review": false
     },
     "reviewer": "Jimmy Shah (owner direct production instruction; live testing pending)",
-    "evidence": "Owner: Ok finish the checj and push to production. No staging required. Performance layout and quiet refresh only; live acceptance pending; rollback #364.",
+    "evidence": "Owner: Look at this page. Fix it directly in production. Players administration layout only; live acceptance pending.",
     "mode": "direct_production_hotfix_pending_live_acceptance",
-    "prior_release": "d91c8d9dbf74774108bd2688b2c9165a4dcc663f",
-    "patch": "e8716e0310b01d55c159a271a292717af4bda68a",
+    "prior_release": "02e9a32b85fde401b3f17a7fcf67d6e80e2accea",
+    "patch": "98da89ca2c0d36969a8e505fbbb9f982fad8b9ac",
     "runs": {
-      ".github/workflows/responsive-browser.yml": 53300624449,
-      ".github/workflows/native-check.yml": 53300624601,
-      ".github/workflows/pkr-production-frontend-update.yml": 53300624529
-    },
-    "gate_patch": "44ed3f32e0e442f5a417531cc959d245727c9f78",
-    "gate_run": 53302288570
+      "browser_pr": 53309016939,
+      "browser_push": 53309011825,
+      "native_pr": 53309016899,
+      "control_pr": 53309016897
+    }
   }
 }
