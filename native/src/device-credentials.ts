@@ -31,3 +31,19 @@ export function parseDeviceRenewal(value:unknown):DeviceCredentials|null{
 export function renewedCredentials(previous:DeviceCredentials,next:DeviceCredentials):DeviceCredentials{
  return {token:next.token,refreshToken:next.refreshToken,...(previous.offlineScope?{offlineScope:previous.offlineScope}:{})};
 }
+
+// A failed SecureStore acknowledgement is not proof that the new credential
+// was discarded. Do not clear the session or revoke a potentially persisted
+// replacement just because the local write/read-back was uncertain.
+export class UnconfirmedCredentialWrite extends Error{
+ constructor(){super('Could not confirm the saved device sign-in. Reopen PKR and recover your original account if necessary. Do not create a duplicate account.');this.name='UnconfirmedCredentialWrite';}
+}
+export async function persistCredentialsVerified(record:DeviceCredentials,write:(value:string)=>Promise<void>,read:()=>Promise<string|null>){
+ const encoded=encodeCredentials(record);
+ try{await write(encoded);if(await read()!==encoded)throw new UnconfirmedCredentialWrite();}
+ catch{throw new UnconfirmedCredentialWrite();}
+}
+export function linkedCredentials(previous:DeviceCredentials|null,next:DeviceCredentials,expectedUser:string|null,verifiedUser:string){
+ if(!verifiedUser||expectedUser&&(!previous||expectedUser!==verifiedUser)||!expectedUser&&previous)throw Error('The original PKR identity could not be verified.');
+ return expectedUser&&previous?renewedCredentials(previous,next):{token:next.token,refreshToken:next.refreshToken};
+}

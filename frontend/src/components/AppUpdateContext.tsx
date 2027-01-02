@@ -3,6 +3,8 @@
 import {createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 import {checkAppVersion,refreshAppSafely,refreshOutcomeMessage,RUNNING_APP_VERSION} from '@/lib/app-update';
 
+import {pendingLocalActions,trackUpdateDrafts,type DraftGuard} from '@/lib/batch5-update-safety';
+
 type CheckStatus='idle'|'checking'|'current'|'available'|'unavailable';
 type CheckState={status:CheckStatus;latestVersion:string|null;error:string};
 type AppUpdateValue=CheckState&{
@@ -23,6 +25,8 @@ export function useAppUpdateState(workerUpdateReady:boolean):AppUpdateValue{
   const active=useRef<AbortController|null>(null);
   const inFlight=useRef<Promise<void>|null>(null);
   const lastCheck=useRef(0);
+  const draftGuard=useRef<DraftGuard|null>(null);
+  useEffect(()=>{const guard=trackUpdateDrafts(document);draftGuard.current=guard;return()=>{draftGuard.current=null;guard.dispose()}},[]);
   const checkForUpdates=useCallback(()=>{
     if(inFlight.current)return inFlight.current;
     lastCheck.current=Date.now();setNotice('');
@@ -69,7 +73,8 @@ export function useAppUpdateState(workerUpdateReady:boolean):AppUpdateValue{
   const refresh=useCallback(()=>{
     const runtime=window as Window&{pkrHasPendingActions?:()=>boolean};
     const outcome=refreshAppSafely({pathname:window.location.pathname,online:navigator.onLine,
-      hasPendingActions:runtime.pkrHasPendingActions,
+      hasPendingActions:()=>runtime.pkrHasPendingActions?.()===true||pendingLocalActions(window.localStorage),
+      hasUnsavedDraft:()=>{if(!draftGuard.current)throw Error('Draft state unavailable');return draftGuard.current.blocked()},
       confirm:message=>window.confirm(message),reload:()=>window.location.reload()});
     setNotice(refreshOutcomeMessage(outcome));
   },[]);

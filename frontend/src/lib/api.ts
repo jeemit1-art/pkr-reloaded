@@ -1,3 +1,8 @@
+import type {IdentityEvidence} from './batch4-identity';
+import type {PlayerAttendance} from './batch4-attendance-contract';
+import type {MembershipSnapshot,MemberChange} from './batch4-membership-contract';
+import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
+import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 // frontend/src/lib/api.ts — FULL REPLACEMENT
 // Key changes:
 //  - User type has plan fields
@@ -9,6 +14,7 @@ import type {PaymentReview} from './payment-review';
 import {verifyApprovalQueue,type ApprovalQueue,type ApprovalRequest} from './approval-queue-contract';
 import {reviewApproval as executeApprovalReview} from './approval-decision';
 import {notifyClubMutation} from './club-refresh';
+import {operationArea,observeTransport} from './operational-diagnostics';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787';
 
 export function getToken(): string | null {
@@ -124,9 +130,12 @@ export function clearToken() {
   }).catch(()=>{});
 }
 
+function observedApiFetch(path:string,opts:RequestInit){
+ return observeTransport(()=>fetch(API+path,opts),{client:'web',environment:process.env.NEXT_PUBLIC_PKR_ENV||process.env.NEXT_PUBLIC_PKR_WORKSPACE_PROFILE,release:process.env.NEXT_PUBLIC_PKR_WORKSPACE_COMMIT,area:operationArea(path),method:opts.method||'GET'},()=>crypto.randomUUID());
+}
 async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${API}${path}`, {
+  const res = await observedApiFetch(path, {
     ...opts, credentials:'include',
     headers:{
       'Content-Type':'application/json',
@@ -175,6 +184,7 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
     const refusal=await res.clone().json().catch(()=>null);
     if(refusal?.accepted===false&&refusal.meaning==='push_service_accepted_not_device_received')return refusal as T;
   }
+  if(/^\/events\/[^/]+\/reporting-page(?:\?|$)/.test(path)&&(res.status===404||res.status===413&&(await res.clone().json().catch(()=>null))?.code==='REPORT_LEGACY_REQUIRED'))throw new ReportingPageUnavailable('Versioned reporting unavailable for this scope.');
   if (!res.ok) { const e = await res.json().catch(()=>null); throw new Error(typeof e?.error==='string'&&e.error?e.error:`HTTP ${res.status}`); }
   const result = await res.json();
   // Foreground financial confirmations are based on a successful server write.
@@ -194,7 +204,7 @@ async function req<T>(path: string, opts?: RequestInit, isRetry=false): Promise<
 
 // Public fetch — no auth token
 async function pub<T>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
+  const res = await observedApiFetch(path, {
     ...opts,
     headers:{'Content-Type':'application/json',...opts?.headers},
   });
@@ -256,6 +266,7 @@ export const api = {
     deletionRequest:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number}|null}>('/auth/account/deletion',{cache:'no-store'}),
     requestDeletion:()=>req<{request:{id:string;status:string;requested_at:number;updated_at:number};note:string}>('/auth/account/deletion',{method:'POST',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'})},true),
     me:       () => req<User>('/auth/me',{cache:'no-store'}),
+    identityEvidence:()=>req<IdentityEvidence>('/auth/identity-evidence',{cache:'no-store'}),
     logout:   () => req('/auth/logout',{method:'POST'}),
     loginUrl: () => `${API}/auth/google`,
     transferStart:()=>req<{code:string;expires_in:number}>('/auth/transfer/start',{method:'POST'}),
@@ -266,6 +277,7 @@ export const api = {
   },
   events: {
     list:           ()               => req<Event[]>('/events'),
+    reportPage:(id:string,offset:number,version:string|null,signal?:AbortSignal)=>req<ReportPage>('/events/'+encodeURIComponent(id)+'/reporting-page?offset='+offset+(version?'&version='+encodeURIComponent(version):''),{cache:'no-store',signal}),
     get:            (id:string)      => req<EventDetail>(`/events/${id}`),
     settlementLedger:(id:string)=>req<RoomLedgerData>(`/events/${encodeURIComponent(id)}/settlement-ledger`),
     dashboardLayout:(id:string)=>req<RoomDashboardLayoutRecord>(`/events/${encodeURIComponent(id)}/dashboard-layout`,{cache:'no-store'}),
@@ -330,10 +342,15 @@ export const api = {
         method:'DELETE',
       }),
   removeMember: (id:string, userId:string) => req(`/events/${id}/members/${userId}`,{method:'DELETE'}),
+    playerAttendance:(id:string,player:string)=>req<PlayerAttendance>('/events/'+encodeURIComponent(id)+'/player-attendance/'+encodeURIComponent(player),{cache:'no-store'}),
+    membershipLifecycle:(id:string)=>req<MembershipSnapshot>('/events/'+encodeURIComponent(id)+'/member-lifecycle',{cache:'no-store'}),
+    changeMembership:(id:string,userId:string,change:MemberChange)=>req<{ok:boolean;request_id:string}>('/events/'+encodeURIComponent(id)+'/member-lifecycle/'+encodeURIComponent(userId),{method:'POST',body:JSON.stringify({...change,confirm:true})}),
   },
   games: {
     list:     (eventId:string,status?:string) => req<Game[]>(`/events/${eventId}/games${status?`?status=${status}`:''}`),
     get:      (id:string,options?:RequestInit) => req<GameDetail>(`/games/${encodeURIComponent(id)}`,options),
+    series:(id:string)=>req<SeriesSnapshot>('/games/'+encodeURIComponent(id)+'/series',{cache:'no-store'}),
+    shiftSeries:(id:string,version:string,minutes:number,changes:SeriesChange[])=>req<{ok:boolean;changes:SeriesChange[];series:SeriesSnapshot}>('/games/'+encodeURIComponent(id)+'/series/reschedule',{method:'POST',body:JSON.stringify({version,minutes,changes})}),
     hands: (id:string)=>req<Array<{id:string;hand_no:number;created_at:number;voided?:number}>>(`/games/${encodeURIComponent(id)}/hands`,{cache:'no-store'}),
     lobby:    (id:string)         => req<LobbyData>(`/games/${id}/lobby`),
     live:     (token:string,options?:RequestInit) => req<LiveData>(`/games/live/${encodeURIComponent(token)}`,{...options,cache:'no-store'}),
@@ -471,6 +488,8 @@ export const api = {
 
 // ── Types ──
 export interface PlanStatus {
+  id:string;
+  access_checked_at:number;
   plan: 'trial' | 'starter' | 'pro' | 'lifetime';
   trial_active: boolean;
   free_game_available?:boolean;
@@ -530,6 +549,7 @@ export interface Game {
   id:string; event_id:string; scheduled_at:number; location:string|null; notes:string|null;
   seats:number; status:string; live_token:string|null;
   results_token:string|null; created_at:number; player_count?:number; variance?:number|null;
+  series_id?:string;
   /** Server-verified unused roster IDs; raw roster count remains unchanged. */
   reporting_unused_player_ids?:string[];
   historical_import?:boolean;historical_date?:string;historical_imported_at?:number;payment_history?:'unverified';

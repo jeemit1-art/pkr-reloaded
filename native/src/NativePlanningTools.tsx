@@ -94,7 +94,7 @@ function Practice(){
   </>}
  </Panel>;
 }
-export function NativePlanningTools({roomId}:{roomId:string}){return <><Chips roomId={roomId}/><Practice/></>;}
+export function NativePlanningTools({roomId,section='all'}:{roomId:string;section?:'all'|'chips'|'practice'}){return <>{section!=='practice'&&<Chips roomId={roomId}/>}{section!=='chips'&&<Practice/>}</>;}
 const styles=(p:Palette)=>StyleSheet.create({note:{color:p.muted,fontSize:13,lineHeight:19},title:{color:p.ink,fontSize:15,fontWeight:'600'},label:{color:p.muted,fontSize:12},fieldGroup:{flexGrow:1,flexBasis:100,gap:5,minWidth:90},field:{borderWidth:1,borderColor:p.line,backgroundColor:p.field,color:p.ink,padding:10,minHeight:44,borderRadius:8},fields:{flexDirection:'row',flexWrap:'wrap',gap:8},record:{gap:8,borderWidth:1,borderColor:p.line,borderRadius:10,padding:12}});
 
 export function NativeRsvpPolicy({gameId,scheduledAt,planning,onSaved}:{gameId:string;scheduledAt:number;planning:RsvpPlanning;onSaved:()=>Promise<unknown>}){

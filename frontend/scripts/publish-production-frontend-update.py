@@ -28,6 +28,15 @@ CHECKS={"host_cohost_member","payments_and_history","invitations_and_rsvp",
         "notifications_and_settings","iphone_android_tablet_pwa","visible_v5_review"}
 RUNTIME=("worker/src","worker/migrations","worker/package.json","worker/package-lock.json",
          "worker/wrangler.toml","worker/wrangler.staging.toml")
+# One reviewed release-control correction after the accepted stage was already
+# merged. All other source, including app code, build, workflows and schema,
+# must remain byte-identical. Future releases require exact tree equality.
+PROOF_CORRECTION_STAGE="7c94085ebf02cee5b62521159f1aa2adef67a6b8"
+PROOF_CORRECTION_FILES=frozenset((
+    "frontend/scripts/publish-cloudflare-production.py",
+    "frontend/scripts/publish-production-frontend-update.py",
+    "frontend/tests/production-frontend-update.py",
+))
 
 def validate(q,parent):
     fields={"schema","operation","main_parent","stage","stage_run","target","approval",
@@ -76,10 +85,16 @@ def context(env=os.environ,git=pub.git,read=pub.read_request_json):
     return sha,q
 
 def verify_source(sha,q,git=pub.git):
-    # The actual accepted stage and the parent of the request are identical
-    # source trees. A production request may not contain extra runtime changes.
-    require(git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",q["stage"]+"^{tree}")
-            and git("diff","--name-only",q["stage"],sha)==FILE
+    # Require the exact accepted tree, except this explicitly scoped,
+    # independently reviewed proof-transport correction for a single stage.
+    # Never allow a changed application, build, workflow or data configuration.
+    identical=git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",q["stage"]+"^{tree}")
+    delta=frozenset(git("diff","--name-only",q["stage"],q["main_parent"]).splitlines())
+    require((identical and not delta) or
+            (q["stage"]==PROOF_CORRECTION_STAGE and delta==PROOF_CORRECTION_FILES),
+            "Unreviewed source differs from the accepted staging tree")
+    require(git("diff","--name-only",q["main_parent"],sha)==FILE
+            and frozenset(git("diff","--name-only",q["stage"],sha).splitlines())==delta|{FILE}
             and not git("diff","--name-only",q["baseline"][p.API]["sha"],sha,"--",*RUNTIME)
             and not git("diff","--name-only",q["baseline"][m.API]["sha"],q["stage"],"--",*RUNTIME),
             "Unreviewed source, Worker runtime, configuration or migrations differ")

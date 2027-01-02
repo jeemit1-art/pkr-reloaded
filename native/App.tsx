@@ -1,5 +1,7 @@
 import {clubLabel} from './src/dashboard-insights';
 import {OfflineTable,clearOffline} from './src/OfflineTable';
+import {assertNoRetainedRecovery} from './src/batch6-account-safety';
+import {NativeSupportSummary,NativeVersionInformation} from './src/NativeSupportSummary';
 import {OfflineRead} from './src/api';
 import {ThemeProvider,Wordmark,Hero,AppearanceControl} from './src/theme';
 import V5Home,{V5NativeIcon} from './src/V5Home';
@@ -17,22 +19,25 @@ import * as SecureStore from 'expo-secure-store';
 import * as Notifications from 'expo-notifications';
 import {
  type Room,type Player,type Game,type RsvpBoard,type NativeRsvpReceipt,
- getSession,getOfflineScope,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getRooms,getGames,getRsvp,
+ getSession,getOfflineScope,clearSession,ensureApprovedDeviceSession,redeemTransferCode,getMe,getHostAccess,getRooms,getGames,getRsvp,
  saveRsvp,getApprovalQueue,reviewApproval,inviteMember,registerNative,unregisterNative,testNative,nativePushAvailability,nativePushStatus,
  nativeOptInKey,nativeRsvpKey,nativeDeviceKey,nativeEnvironment,nativeWebOrigin,isExpiredSession,beginNativeGoogle,finishNativeGoogle,isGoogleReturn
 } from './src/api';
 import {ResultsWorkspace,PaymentsWorkspace,ClubWorkspace,Panel,Action,openWebWorkspace,V5SectionTabs,V5SessionFeature,V5SavedGameList,V5Calendar,V5ClubPayments} from './src/NativeWorkspace';
 import {NativeMemberGameHub} from './src/NativeGameHub';
 import {verifyGames,savedDate,upcomingGames} from './src/records';
+import {rsvpCutoff} from './src/batch4-schedule';
 import HostWorkspace,{LiveWorkspace} from './src/HostWorkspace';
 import NotificationWorkspace from './src/NotificationWorkspace';
 import {NativeNotificationDiagnostics} from './src/NotificationDeliveryPanels';
+import {NativeNotificationRooms} from './src/NativeNotificationRooms';
+import {restorePreferredRegistration} from './src/batch5-notification-rooms';
 import {permissionLabel,registrationLabel,evidenceLabel,setupHelp,type Permission,type DeliveryEvidence} from './src/device-delivery';
 import {readNativeEvidence,recordNativeEvidence,confirmNativeEvidence} from './src/native-delivery';
 import {resolveNotification,nativeNotificationDestination,deferNativeAlert,unavailableAlert,type AlertInput} from './src/notification-link';
 import PrivacyWorkspace from './src/PrivacyWorkspace';
 import MembershipWorkspace from './src/MembershipWorkspace';
-import {parseMembership,type Membership} from './src/membership-access';
+import {readOwnEntitlement,type Membership} from './src/membership-access';
 import {ClubPlanningWorkspace,GamePlanningWorkspace} from './src/PlanningWorkspace';
 import {NativeClubExperience} from './src/NativeClubExperience';
 import {NativeInvitationCentre,NativeInvitationInbox,NativePhoneInvitation,NativeInvitedGame} from './src/NativeInvitations';
@@ -48,6 +53,8 @@ import NativeClubManagement from './src/NativeClubManagement';
 import {MemberCard} from './src/MemberCard';
 import {saveVerifiedSharedLayout,sharedLayoutName,verifiedSharedLayout} from './src/shared-layout-choice';
 import {NativeSharedLayoutPreview} from './src/NativeAccount';
+import {NativeMembershipLifecycle} from './src/NativeMembershipLifecycle';
+import {NativeIdentityEvidence} from './src/NativeIdentityEvidence';
 import {getDashboardLayout,putDashboardLayout,getPushRegistrations,type AccountDashboardLayout} from './src/api';
 
 const PROJECT_ID=process.env.EXPO_PUBLIC_EAS_PROJECT_ID||'';
@@ -113,8 +120,9 @@ function Workspace(){
  useEffect(()=>{if(screen!=='payments'){setPaymentTarget(undefined);setPaymentGameTarget(null)}},[screen]);
  const {width:windowWidth}=useWindowDimensions();
  const [gameSelection,setGameSelection]=useState(''),[resultSelection,setResultSelection]=useState(''),[scheduleRequested,setScheduleRequested]=useState(false);
- const [scheduleDate,setScheduleDate]=useState('');
+ const [scheduleDate,setScheduleDate]=useState(''),[scheduleToolRevision,setScheduleToolRevision]=useState(0),[hostTool,setHostTool]=useState<'setup'|'equipment'|'practice'|'attendance'|'history'>('setup');
  const selectionScope=useRef(''),gameSelectionRef=useRef('');
+ function openScheduleTool(){if(!canManage||busy)return;setScheduleToolRevision(v=>v+1);setGameView('sessions');setScreen('games');setMessage('')}
  function goGames(view:GameView='sessions',gameId='',schedule=false,day=''){selectionScope.current=scope;setGameSelection(gameId);setScheduleRequested(schedule);setScheduleDate(day);setGameView(view);setScreen('games');setMessage('')}
  function goResults(gameId=''){selectionScope.current=scope;setResultSelection(gameId);setResultView(gameId?'history':'overview');setScreen('results');setMessage('')}
  function goPeople(view:PeopleView='directory'){setPeopleView(view);setScreen('players');setMessage('')}
@@ -200,7 +208,9 @@ function Workspace(){
  gameSelectionRef.current=screen==='games'?requestedGame:'';
  const game=(screen==='games'&&requestedGame?currentSnapshot.games.find(g=>g.id===requestedGame&&['scheduled','lobby','active'].includes(g.status)):undefined)||nextGame(currentSnapshot.games);
  const board=currentSnapshot.board?.game.id===game?.id?currentSnapshot.board:null;
- const rsvpDeadlineClosed=!!board?.planning?.deadline_closed||!!board?.planning?.deadline_at&&board.planning.deadline_at<=Date.now()/1000;
+ const [rsvpNow,setRsvpNow]=useState(()=>Date.now()/1000);
+ useEffect(()=>{if(screen!=='games'||gameView!=='rsvps')return;setRsvpNow(Date.now()/1000);const t=setInterval(()=>setRsvpNow(Date.now()/1000),1000);const sub=AppState.addEventListener('change',state=>{if(state==='active')setRsvpNow(Date.now()/1000)});return()=>{clearInterval(t);sub.remove()}},[screen,gameView]);
+ const rsvpDeadlineClosed=rsvpCutoff(board?.planning,rsvpNow).closed;
  const settled=useMemo(()=>currentSnapshot.games.filter(g=>g.status==='settled').sort((a,b)=>b.scheduled_at-a.scheduled_at),[currentSnapshot.games]);
  const savedRsvp=me?rsvpFor(board,me):undefined;
  const rsvpKey=scope&&game?scope+':'+game.id:'';
@@ -212,6 +222,7 @@ function Workspace(){
  const scopeRef=useRef(scope),accountRef=useRef(account),draftRef=useRef(draft);
  scopeRef.current=scope;accountRef.current=account;draftRef.current=draft;
  const accountRequest=useRef(0),roomRequest=useRef(0),signingOut=useRef(false),actionLock=useRef(false);
+ const restoreAlertFlight=useRef<Promise<void>|null>(null);
  const [pendingAlert,setPendingAlert]=useState<{input:AlertInput;owner:string}|null>(null);
  const [alertGame,setAlertGame]=useState<{id:string;scope:string}|null>(null);
  const notificationSeen=useRef(new Set<string>());
@@ -228,12 +239,14 @@ function Workspace(){
    if(!valid())return;
    if(!person?.id||typeof person.name!=='string'||!Array.isArray(list))throw Error('Account records could not be verified.');
    const approved=list.filter(r=>r&&typeof r.id==='string'&&r.status!=='ended'&&['host','cohost','member'].includes(r.role||''));
-   const verifiedMembership=parseMembership(person,person.id);
-   setMembership(verifiedMembership);setMembershipVerified(verifiedMembership!==null);
+   setMembership(null);setMembershipVerified(false);
    setLost(false);setAccount({person,rooms:approved});
    void ensureApprovedDeviceSession().catch(()=>{});
    setSelected(old=>approved.some(r=>r.id===old)?old:approved[0]?.id||'');
-   setMessage('');return true;
+   setMessage('');
+   const verifiedMembership=await readOwnEntitlement(person.id,getMe,getHostAccess,valid).catch(()=>null);
+   if(!valid())return;
+   setMembership(verifiedMembership);setMembershipVerified(verifiedMembership!==null);return true;
   }catch(e){
    if(!valid())return;
    setMembership(null);setMembershipVerified(false);
@@ -356,22 +369,30 @@ function Workspace(){
   };void check();return()=>{active=false};
  },[scope,room?.id,me?.id,pushToken,refreshKey,alertCheck]);
  useEffect(()=>{
-  if(!scope||!me||!room||!PROJECT_ID)return;
-  let active=true;
+  if(!scope||!me||!room||!PROJECT_ID||nativeEnvironment!=='production')return;
+  let active=true;const owner=me.id,roomId=room.id,key=scope,role=room.role,preference=()=>SecureStore.getItemAsync(nativeOptInKey(roomId,owner));
+  const valid=()=>active&&scopeRef.current===key&&!signingOut.current&&!actionLock.current&&accountRef.current?.person.id===owner;
   async function restore(){
-   const preferred=await SecureStore.getItemAsync(nativeOptInKey(room!.id,me!.id));
-   if(preferred!=='on'||!active||scopeRef.current!==scope||signingOut.current)return;
-   const permission=await Notifications.getPermissionsAsync();
-   if(!permission.granted||!active)return;
-   if((await nativePushAvailability()).features?.native_push!==true||!active)return;
+   if(!valid()||await preference()!=='on'||!valid())return;
+   if(!(await Notifications.getPermissionsAsync()).granted||!valid())return;
+   if((await nativePushAvailability()).features?.native_push!==true||!valid())return;
    const token=(await Notifications.getExpoPushTokenAsync({projectId:PROJECT_ID})).data;
-   if(!active||scopeRef.current!==scope||signingOut.current||!token)return;
-   await registerNative(room!.id,token,Platform.OS==='ios'?'ios':'android');
-   if(active&&scopeRef.current===scope){await SecureStore.setItemAsync(nativeDeviceKey,token);setPushToken(token);}
+   if(!token||!valid())return;
+   const authorise=async()=>{const [person,clubs,permission]=await Promise.all([getMe(),getRooms(),Notifications.getPermissionsAsync()]);if(!valid()||!permission.granted||person.id!==owner||clubs.filter(r=>r.id===roomId&&r.role===role&&r.status!=='ended').length!==1)throw Error('Original club or permission changed.')};
+   const result=await restorePreferredRegistration({active:valid,preference,authorise,status:()=>nativePushStatus(roomId,token),register:()=>registerNative(roomId,token,Platform.OS==='ios'?'ios':'android')});
+   if(result!=='skipped'&&valid()){
+    await SecureStore.setItemAsync(nativeDeviceKey,token);
+    if(await SecureStore.getItemAsync(nativeDeviceKey)!==token)throw Error('Device registration could not be retained.');
+    if(valid()){setPushToken(token);setAlertCheck(v=>v+1)}
+   }
   }
-  void restore().catch(()=>{});
+  // Explicit alert actions and sign-out wait for a previously started restore.
+  const previous=restoreAlertFlight.current;
+  const flight=(async()=>{if(previous)await previous;await restore()})().catch(()=>{});
+  restoreAlertFlight.current=flight;
+  void flight.finally(()=>{if(restoreAlertFlight.current===flight)restoreAlertFlight.current=null});
   return()=>{active=false};
- },[scope,me?.id,room?.id]);
+ },[scope,me?.id,room?.id,room?.role]);
 
  async function action(work:()=>Promise<void>){
   if(actionLock.current||signingOut.current)return;
@@ -436,6 +457,8 @@ function Workspace(){
  async function enableAlerts(){
   if(!room||!me)return;const key=scope;
   await action(async()=>{
+   if(restoreAlertFlight.current)await restoreAlertFlight.current;requireScope(key);
+   if(nativeEnvironment!=='production')throw Error('Real native push registration is not enabled for this build.');
    if(!PROJECT_ID)throw Error('Native alerts require a configured EAS project and signed device build.');
    if((await nativePushAvailability()).features?.native_push!==true)throw Error('Native push delivery is not configured for this environment. Your saved inbox remains available.');
    requireScope(key);
@@ -448,15 +471,24 @@ function Workspace(){
    requireScope(key);if(!token)throw Error('Native device registration did not return a token.');
    const r=await registerNative(room.id,token,Platform.OS==='ios'?'ios':'android');
    if(!r.registered)throw Error('The server did not confirm native notification registration.');
-   await SecureStore.setItemAsync(nativeOptInKey(room.id,me.id),'on');await SecureStore.setItemAsync(nativeDeviceKey,token);
-   requireScope(key);if(!(await nativePushStatus(room.id,token)).registered)throw Error('Native registration could not be verified.');requireScope(key);setPushToken(token);setAlertCheck(v=>v+1);await loadRoom(key,true);setMessage('Native notifications registered. Run a delivery test on this device.');
+   requireScope(key);if((await nativePushStatus(room.id,token)).registered!==true)throw Error('Native registration could not be verified.');
+   requireScope(key);const optKey=nativeOptInKey(room.id,me.id);
+   await SecureStore.setItemAsync(nativeDeviceKey,token);await SecureStore.setItemAsync(optKey,'on');
+   if(await SecureStore.getItemAsync(nativeDeviceKey)!==token||await SecureStore.getItemAsync(optKey)!=='on')throw Error('Registration was not confirmed in device storage.');
+   requireScope(key);setPushToken(token);setAlertCheck(v=>v+1);await loadRoom(key,true);setMessage('Native notifications registered. Run a delivery test on this device.');
   });
  }
  async function disableAlerts(){
   if(!room||!me)return;const key=scope;
-  await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);
-   if(token){const r=await unregisterNative(room.id,token);if(!r.ok)throw Error('Opt-out could not be confirmed.')}
-   await SecureStore.setItemAsync(nativeOptInKey(room.id,me.id),'off');requireScope(key);setAlertCheck(v=>v+1);await loadRoom(key,true);setMessage('Notifications disabled for this room.');
+  await action(async()=>{
+   if(restoreAlertFlight.current)await restoreAlertFlight.current;requireScope(key);
+   const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey),optKey=nativeOptInKey(room.id,me.id);requireScope(key);
+   await SecureStore.setItemAsync(optKey,'off');if(await SecureStore.getItemAsync(optKey)!=='off')throw Error('Local opt-out was not confirmed.');
+   try{requireScope(key);if(!token)throw Error('Previous device registration could not be verified. Recheck phone settings.');
+    const r=await unregisterNative(room.id,token);requireScope(key);
+    if(!r.ok||(await nativePushStatus(room.id,token)).registered!==false)throw Error('Server opt-out could not be verified. Local automatic restore is disabled.');
+    requireScope(key);await loadRoom(key,true);setMessage('Notifications disabled for this room and verified.');
+   }finally{setAlertCheck(v=>v+1)}
   });
  }
  async function testAlert(){
@@ -472,22 +504,30 @@ function Workspace(){
   if(!room||!me||!alertEvidence||alertRegistered!==true)return;const key=scope,expected=alertEvidence.testedAt;
   await action(async()=>{const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);requireScope(key);if(!token||!(await nativePushStatus(room.id,token)).registered)throw Error('Current device could not be verified.');requireScope(key);await confirmNativeEvidence(nativeEnvironment,me.id,room.id,token,expected);requireScope(key);setAlertCheck(v=>v+1);setMessage('You confirmed receipt on this device.');});
  }
- function confirmSignOut(){if(busy||layoutBusy||signingOut.current)return;Alert.alert('Sign out of PKR?','Synchronise pending game changes first. Sign in again with your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}
- async function signOut(){
+ function confirmSignOut(){if(busy||layoutBusy||signingOut.current)return;Alert.alert('Sign out of PKR?','Synchronise pending game changes and review retained offline records first. Sign in again with your original membership.',[{text:'Cancel',style:'cancel'},{text:'Sign out',style:'destructive',onPress:()=>void signOut()}])}
+ function confirmSwitchAccount(){if(busy||layoutBusy||signingOut.current)return;Alert.alert('Switch PKR account?','Sign out first, then sign in to the other existing account. Keep the original account for its saved membership and balances. Recover it separately if needed.',[{text:'Cancel',style:'cancel'},{text:'Switch account',style:'destructive',onPress:()=>void signOut(true)}])}
+ async function signOut(switching=false){
+  if(actionLock.current||signingOut.current)return;
+  const checkRecovery=async()=>{if(draftRef.current.dirty)throw Error('Save or cancel the pending RSVP first.');await assertNoRetainedRecovery(nativeEnvironment,key=>SecureStore.getItemAsync(key));};
+  try{await checkRecovery()}catch(e){setMessage(errorText(e));return}
   if(actionLock.current||signingOut.current)return;
   signingOut.current=true;accountRequest.current++;roomRequest.current++;setMembership(null);setMembershipVerified(false);setMembershipChecking(false);setBusy(true);
   let warning=false;
   try{
+   if(restoreAlertFlight.current)await restoreAlertFlight.current;
+   await checkRecovery();
    const token=pushToken||await SecureStore.getItemAsync(nativeDeviceKey);
    if(token&&me)for(const r of rooms){
     try{const opted=await SecureStore.getItemAsync(nativeOptInKey(r.id,me.id));if(opted==='on'){await unregisterNative(r.id,token);await SecureStore.deleteItemAsync(nativeOptInKey(r.id,me.id));}}catch{warning=true;}
    }
-   await clearOffline().catch(()=>{warning=true});
+   await checkRecovery();
+   // Only an empty verified set of durable pointers may reach cache cleanup.
+   await clearOffline();
    if(!await clearSession())warning=true;
    await SecureStore.deleteItemAsync(nativeDeviceKey).catch(()=>{});
    scopeRef.current='';setPendingAlert(null);setAlertGame(null);setAccount(null);setSelected('');setSnapshot(emptySnapshot);setDraft(emptyDraft);setScreen('home');setPushToken('');
    setInviteName('');setInvitePhone('');setTransfer('');
-   setMessage(warning?'Signed out on this device. Server notification or device-session revocation could not be fully confirmed; disable PKR notifications in device settings if needed.':'Signed out.');
+   setMessage(warning?'Signed out on this device. Server notification or device-session revocation could not be fully confirmed; disable PKR notifications in device settings if needed.':switching?'Signed out. Sign in to your other existing account, or recover the original account.':'Signed out.');
   }catch(e){setMessage('Sign-out could not be completed: '+errorText(e))}
   finally{signingOut.current=false;setBusy(false);setReady(true)}
  }
@@ -512,7 +552,7 @@ function Workspace(){
  function refresh(){
   setRefreshing(true);void loadAccount().then(ok=>{if(ok)setRefreshKey(k=>k+1)}).finally(()=>setRefreshing(false));
  }
- function selectRoom(id:string){if(actionLock.current||id===selected||!accountRef.current?.rooms.some(r=>r.id===id&&r.status!=='ended'))return;roomRequest.current++;scopeRef.current='';setSelected(id);setScreen('home');selectionScope.current='';setGameSelection('');setResultSelection('');setScheduleRequested(false);setGameView('sessions');setPeopleView('directory');setResultView('overview');setPaymentScope('club-records');setPaymentTarget(undefined);setPaymentGameTarget(null);setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
+ function selectRoom(id:string){if(actionLock.current||id===selected||!accountRef.current?.rooms.some(r=>r.id===id&&r.status!=='ended'))return;roomRequest.current++;scopeRef.current='';setSelected(id);setScreen('home');selectionScope.current='';setGameSelection('');setResultSelection('');setScheduleRequested(false);setGameView('sessions');setHostTool('setup');setPeopleView('directory');setResultView('overview');setPaymentScope('club-records');setPaymentTarget(undefined);setPaymentGameTarget(null);setSnapshot(emptySnapshot);setDraft(emptyDraft);setRoomError('');setMessage('');setInviteName('');setInvitePhone('');setLoading(true)}
  const navigationItems=<>{tabs.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:screen===t.id,disabled:busy}} disabled={busy} accessibilityLabel={t.label} onPress={()=>{if(t.id==='games'&&screen!=='games')goGames();else if(t.id==='results')goResults();else if(t.id==='players')goPeople();else {if(t.id==='payments'){setPaymentTarget(undefined);setPaymentGameTarget(null);}setScreen(t.id);setMessage('')}}} style={[wide?s.sideNavItem:s.navItem,screen===t.id?(wide?s.sideNavSelected:s.navSelected):null]}>{screen===t.id&&<View style={wide?s.sideNavIndicator:s.navIndicator}/>}<V5NativeIcon name={t.glyph} size={21} colour={screen===t.id?palette.selectedInk:palette.chromeMuted}/><Text style={[wide?s.sideNavLabel:s.navLabel,screen===t.id?s.navTextSelected:null]}>{t.label}{t.id==='players'&&isHost&&!roomError&&!currentSnapshot.requestError&&currentSnapshot.requests.length?' · '+currentSnapshot.requests.length:''}</Text></Pressable>)}</>;
  return <ReferencePresentation enabled={!originalPresentation}><SafeAreaView style={s.page}>
   <StatusBar barStyle={mode==='light'?'dark-content':'light-content'}/>
@@ -563,7 +603,7 @@ function Workspace(){
      {screen==='home'&&alertGame?.scope===scope&&<NativeInvitedGame key={alertGame.scope+':'+alertGame.id} gameId={alertGame.id} expectedRoomId={room.id} onClose={()=>setAlertGame(null)}/>}
      {screen==='home'&&inviteEnabled&&!pendingInvite&&<NativeInvitationInbox compact key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{selectRoom(id);void loadAccount()}} onRefreshAccount={()=>void loadAccount()} onSwitchAccount={()=>void signOut()}/>}
      {screen==='games'&&<>
-      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>(o.id!=='tools'||canManage)&&(o.id!=='history'||gameView==='history'))} disabled={busy} onChange={setGameView}/>
+      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>o.id!=='tools'||canManage)} disabled={busy} onChange={setGameView}/>
       {/* Keep the host session mounted during intra-Games navigation so drafts
           and live/offline controls are not reset by an RSVP/calendar tap. */}
       <ReferencePresentation enabled={false}><View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>
@@ -574,7 +614,7 @@ function Workspace(){
         {!!game&&<Action label="Manage RSVPs" onPress={()=>setGameView('rsvps')}/>}
         <Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/>
         <Action label="Hosting tools" secondary onPress={()=>setGameView('tools')}/>
-       </Panel>}<HostWorkspace key={'host:'+scope+':'+requestedGame+':'+(selectionScope.current===scope&&scheduleRequested)+':'+scheduleDate} room={room} memberId={me.id} initialGameId={requestedGame} initialSchedule={selectionScope.current===scope&&scheduleRequested} initialDate={selectionScope.current===scope?scheduleDate:''} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/><Panel title="Advanced host settings"><Body>Use the existing browser console for advanced settings and settlement reviews.</Body><Action label="Open PKR host console ↗" secondary onPress={()=>void openWebWorkspace(room.id)}/></Panel></>:<>
+       </Panel>}<HostWorkspace key={'host:'+scope+':'+requestedGame+':'+(selectionScope.current===scope&&scheduleRequested)+':'+scheduleDate} room={room} memberId={me.id} initialGameId={requestedGame} initialSchedule={selectionScope.current===scope&&scheduleRequested} initialDate={selectionScope.current===scope?scheduleDate:''} scheduleToolRevision={scheduleToolRevision} onRsvp={id=>{if(id===game?.id)setGameView('rsvps');else goGames('rsvps',id)}} onTools={()=>setGameView('tools')} pendingApprovals={isHost&&!loading&&!roomError&&!currentSnapshot.requestError?currentSnapshot.requests.length:null} onApprovals={isHost?()=>goPeople('approvals'):undefined} onDevice={()=>openAccount('devices')} refreshKey={refreshKey} onChanged={()=>setRefreshKey(k=>k+1)}/><Panel title="Host tools and records"><Body>Manage scheduling, structures, chip inventory, practice, attendance and saved payments without leaving PKR.</Body><Action label="Open native hosting tools" secondary disabled={busy||loading||!!roomError} onPress={()=>setGameView('tools')}/><Action label="Review club payments and export" secondary disabled={busy||loading||!!roomError} onPress={()=>{setPaymentTarget(undefined);setPaymentGameTarget(null);setPaymentScope('club-records');setScreen('payments');setMessage('')}}/><Body>For exceptional audited corrections not available natively, the existing website signs in separately. Return to PKR and refresh saved records afterwards.</Body><Action label="Open exception host console (web) ↗" secondary disabled={busy||loading||!!roomError} onPress={()=>void openWebWorkspace(room.id)}/></Panel></>:<>
         {loading?<ActivityIndicator color={palette.accentOnSurface}/>:game?<V5SessionFeature game={game} club={room.name} confirmed={board?.guests.filter(g=>g.status==='yes').length} disabled={busy} onOpen={()=>setGameView(game.status==='active'?'sessions':'rsvps')}/>:!roomError&&<Body>Your host has not scheduled the next session yet.</Body>}
         {!!game&&!loading&&<NativeMemberGameHub key={'member-hub:'+scope+':'+game.id} gameId={game.id} roomId={room.id} viewerId={me.id} refreshKey={refreshKey} onRefresh={refresh} onRsvp={()=>setGameView('rsvps')}/>}
         <V5SavedGameList title="Upcoming sessions" games={upcomingGames(currentSnapshot.games).filter(g=>g.id!==game?.id)} disabled={busy} onSelect={id=>goGames('sessions',id)} empty="No other upcoming games."/>
@@ -583,19 +623,17 @@ function Workspace(){
        {!loading&&!roomError&&(!game||game.status!=='active')&&<><V5SavedGameList title="Recent games" games={settled.slice(0,3)} disabled={busy} onSelect={goResults} empty="Completed games will appear here."/><Action label="View game history" secondary onPress={()=>setGameView('history')}/></>}
       </View></ReferencePresentation>
       {gameView==='tools'&&canManage&&<><Panel title="Hosting tools" kicker="GAME PREPARATION">
-       <Body>Organise the next session, review attendance and plan future dates.</Body>
-       <Action label="Schedule a game" onPress={()=>goGames('sessions','',true)}/>
-       <Action label="Attendance & invitations" secondary onPress={()=>setGameView('rsvps')}/>
-       <Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/>
-       <Body>Use the scheduler to save or apply a game template. Chip inventory and practice are built into PKR.</Body>
-       <Action label="Game templates" secondary onPress={()=>goGames('sessions','',true)}/>
-      </Panel><NativeAdvancedTournamentTools key={'advanced:'+scope} roomId={room.id} memberId={me.id} games={currentSnapshot.games} disabled={busy||loading||!!roomError}/><NativePreGameDesk key={'pregame:'+scope+':'+requestedGame} room={room} memberId={me.id} games={currentSnapshot.games} initialGameId={requestedGame} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}} onSession={id=>goGames('sessions',id)}/><NativePlanningTools key={scope} roomId={room.id}/><NativeHistoryDesk key={'history-review:'+scope} room={room} memberId={me.id} host={isHost} disabled={busy||loading||!!roomError} onSaved={id=>{setRefreshKey(k=>k+1);void loadRoom(scope,true);goResults(id)}}/></>}
+       <Body>Prepare a game before creating it. Return to your current scheduler without resetting its draft.</Body>
+       <Action label="Open or resume schedule" onPress={openScheduleTool}/>
+       <View style={s.wrap}>{([{id:'setup',label:'Schedule & structures'},{id:'equipment',label:'Chip inventory'},{id:'practice',label:'Practice'},{id:'attendance',label:'Attendance & readiness'},{id:'history',label:'Historical records'}] as const).map(v=><Choice key={v.id} text={v.label} selected={hostTool===v.id} disabled={busy} onPress={()=>setHostTool(v.id)}/>)}</View>
+      </Panel>{hostTool==='setup'&&<><Panel title="Schedule and game setup"><Body>Templates and tournament structures are available in the scheduler before a game is created.</Body><Action label="Game templates" secondary onPress={openScheduleTool}/><Action label="Calendar & date polls" secondary onPress={()=>setGameView('calendar')}/></Panel><NativeAdvancedTournamentTools key={'advanced:'+scope} roomId={room.id} memberId={me.id} games={currentSnapshot.games} disabled={busy||loading||!!roomError}/></>}{hostTool==='attendance'&&<><Panel title="Attendance and readiness"><Action label="Open current RSVP roster" secondary onPress={()=>setGameView('rsvps')}/></Panel><NativePreGameDesk key={'pregame:'+scope+':'+requestedGame} room={room} memberId={me.id} games={currentSnapshot.games} initialGameId={requestedGame} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}} onSession={id=>goGames('sessions',id)}/></>}{(hostTool==='equipment'||hostTool==='practice')&&<NativePlanningTools key={scope+':'+hostTool} roomId={room.id} section={hostTool==='equipment'?'chips':'practice'}/>}{hostTool==='history'&&<NativeHistoryDesk key={'history-review:'+scope} room={room} memberId={me.id} host={isHost} disabled={busy||loading||!!roomError} onSaved={id=>{setRefreshKey(k=>k+1);void loadRoom(scope,true);goResults(id)}}/>}</>}
+
       {gameView==='history'&&<ResultsWorkspace key={'games-history:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey} presentation="history" onGamePayments={id=>{setPaymentTarget(undefined);setPaymentGameTarget(previous=>paymentGameEntry(scope,id,previous));setPaymentScope(canManage?'club-records':'mine');setScreen('payments');setMessage('')}}/>}
       {gameView==='rsvps'&&<>
        {!board&&!currentSnapshot.rsvpError&&<Panel title="RSVPs & Sharing"><Body>{loading?'Checking the next session…':roomError?'Game records are unavailable.':game?.status==='active'?'The current session is already in progress.':'No RSVP board is available for the next session.'}</Body><Action label="Return to sessions" secondary onPress={()=>setGameView('sessions')}/></Panel>}
       {!!currentSnapshot.rsvpError&&<Panel title="RSVP unavailable"><Body>{currentSnapshot.rsvpError}</Body><Action label="Retry" secondary onPress={()=>void loadRoom(scope)}/></Panel>}
       {!!board&&!!game&&<Panel title="Your RSVP" kicker="ARRIVAL AND SEAT">
-       <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body>{!!board.planning?.deadline_at&&<Body>RSVP deadline: {savedDate(board.planning.deadline_at)} (Brisbane)</Body>}
+       <Body>{board.guests.filter(g=>g.status==='yes').length} players coming</Body><Body>{rsvpCutoff(board.planning,rsvpNow).label}</Body>
        {savedRsvp&&<Text style={s.message}>Saved: {savedRsvp.status==='no'?'Not coming':choices.find(c=>c.value===savedRsvp.arrival_option)?.label||savedRsvp.arrival_option}{savedRsvp.seat_number?' · Seat '+savedRsvp.seat_number:''}</Text>}
        {rsvpDeadlineClosed?<Body>The RSVP deadline has passed. Contact the host.</Body>:savedRsvp&&!currentSnapshot.hasRsvpKey&&!board.account_bound?<Body>An RSVP under your name exists elsewhere. Edit it in the original browser or ask your host.</Body>:<>
         <View style={s.wrap}>{choices.map(c=><Choice key={c.value} text={c.label} selected={choice===c.value} disabled={busy} onPress={()=>setDraftChoice(c.value,c.status==='yes'?seat:null)}/>)}</View>
@@ -623,7 +661,7 @@ function Workspace(){
      {screen==='payments'&&!originalPresentation&&<NativeClubExperience key={'club-tools-payments:'+scope} room={room} memberId={me.id} mode="payments" disabled={busy||loading||!!roomError} openClub={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id))selectRoom(id)}} openPayments={id=>{if(!busy&&!actionLock.current&&rooms.some(r=>r.id===id&&r.status==='active')){selectRoom(id);setPaymentScope('mine');setScreen('payments');setMessage('')}}}/>}
      {screen==='players'&&<>
       <V5SectionTabs<PeopleView> label="Players sections" value={isHost?peopleView:'directory'} options={isHost?[{id:'directory',label:'Directory'},{id:'invitations',label:'Invitations'},{id:'approvals',label:'Approvals'}]:[{id:'directory',label:'Directory'}]} disabled={busy} onChange={setPeopleView}/>
-      {(!isHost||peopleView==='directory')&&<><ClubWorkspace viewer={me.id} key={'club:'+scope} room={room} refreshKey={refreshKey} section="players" onInvitations={()=>isHost?goPeople('invitations'):openAccount('inbox')}/>{isHost&&<NativePlayerAdmin key={'player-admin:'+scope} roomId={room.id} viewer={me.id} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}}/>}{!isHost&&<Panel title="Club access" kicker="INVITATIONS"><Body>Share this link only with already approved members. Personal invitations and membership approvals are reserved for the club host. Co-hosts can still manage games and permitted player requests.</Body><Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/></Panel>}{canManage&&<Action label="Game management and member requests" secondary disabled={busy} onPress={()=>goGames('sessions')}/>}</>}
+      {(!isHost||peopleView==='directory')&&<><ClubWorkspace viewer={me.id} key={'club:'+scope} room={room} refreshKey={refreshKey} section="players" onInvitations={()=>isHost?goPeople('invitations'):openAccount('inbox')}/>{isHost&&<NativeMembershipLifecycle key={'membership-audit:'+scope} roomId={room.id} viewer={me.id} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}}/>}{isHost&&<NativePlayerAdmin key={'player-admin:'+scope} roomId={room.id} viewer={me.id} disabled={busy||loading||!!roomError} onChanged={()=>{setRefreshKey(k=>k+1);void loadRoom(scope,true)}}/>}{!isHost&&<Panel title="Club access" kicker="INVITATIONS"><Body>Share this link only with already approved members. Personal invitations and membership approvals are reserved for the club host. Co-hosts can still manage games and permitted player requests.</Body><Action label="Share approved-member link" secondary disabled={busy} onPress={()=>void shareRoom()}/></Panel>}{canManage&&<Action label="Game management and member requests" secondary disabled={busy} onPress={()=>goGames('sessions')}/>}</>}
       {isHost&&peopleView==='invitations'&&<>
        {inviteEnabled&&<NativeInvitationCentre key={'invitations:'+scope} clubId={room.id} onApprovals={()=>goPeople('approvals')}/>}
        <Panel title={inviteEnabled?'Earlier phone invitations & recovery':'Invite a player'}><Body>Create a personal, one-use link. Choose WhatsApp in the share sheet; nothing sends automatically.</Body><TextInput style={s.field} value={inviteName} onChangeText={setInviteName} placeholder="Player name" placeholderTextColor={palette.muted} accessibilityLabel="Player name"/><TextInput style={s.field} value={invitePhone} onChangeText={setInvitePhone} placeholder="Mobile number" placeholderTextColor={palette.muted} accessibilityLabel="Player mobile" keyboardType="phone-pad"/><Action label="Create WhatsApp invitation" disabled={busy||inviteName.trim().length<2||invitePhone.trim().length<8} onPress={()=>void invite()}/></Panel>
@@ -662,15 +700,16 @@ function Workspace(){
      </>}
      {accountView==='devices'&&<>
       <AccountHeading title="Security & devices" caption="Manage the identity you use to sign in and access PKR."/>
-      <Panel title="Sign-in & recovery"><AccountRow title="Sign-in identity" caption={me.email||'Approved account without a saved email'}><AccountText>Signed in</AccountText></AccountRow><AccountRow title="Account recovery" caption="Recover access without creating a duplicate player."><Action label="Recovery guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open account recovery and support.'))}/></AccountRow>{!me.email&&<AccountRow title="Link Google" caption="Only for eligible phone-only accounts."><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></AccountRow>}</Panel>
+      <NativeIdentityEvidence key={me.id} viewer={me.id} disabled={busy} onLink={linkGoogle}/><Panel title="Sign-in & recovery"><AccountRow title="Sign-in identity" caption={me.email||'Approved account without a saved email'}><AccountText>Signed in</AccountText></AccountRow><AccountRow title="Account recovery" caption="Recover access without creating a duplicate player."><Action label="Recovery guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open account recovery and support.'))}/></AccountRow>{!me.email&&<AccountRow title="Link Google" caption="Only for eligible phone-only accounts."><Action label="Link Google to existing membership" secondary disabled={busy} onPress={linkGoogle}/></AccountRow>}</Panel>
       <Panel title="This device"><AccountRow title="Current session" caption={Platform.OS==='ios'?'iPhone or iPad':'Android device'}><AccountText>Active</AccountText></AccountRow><AccountRow title="Installation" caption="Install or reconnect PKR using the approved account."><Action label="Installation guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install').catch(()=>setMessage('Could not open installation guide.'))}/></AccountRow><AccountRow title="Biometric unlock" caption="Requires supported native security."><AccountText>Not enabled</AccountText></AccountRow></Panel>
-      <Panel title="App updates & troubleshooting"><Action label={advanced?'Hide troubleshooting':'Show troubleshooting'} secondary onPress={()=>setAdvanced(v=>!v)}/>{advanced&&<><AccountText>Native app updates are installed through the original distribution channel. Refresh account records without changing game history.</AccountText><Action label="Refresh account & records" secondary disabled={busy} onPress={refresh}/><Action label="Installation & update help" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></>}</Panel>
-      <Panel title="Session"><AccountRow title="Sign out" caption="Synchronise pending game changes first."><Pressable accessibilityRole="button" disabled={busy} onPress={confirmSignOut}><Text style={s.signOut}>Sign out</Text></Pressable></AccountRow></Panel>
+      <Panel title="App updates & troubleshooting"><NativeVersionInformation/><Action label={advanced?'Hide troubleshooting':'Show troubleshooting'} secondary onPress={()=>setAdvanced(v=>!v)}/>{advanced&&<><AccountText>Native app updates are installed through the original distribution channel. Refresh account records without changing game history.</AccountText><Action label="Refresh account & records" secondary disabled={busy} onPress={refresh}/><Action label="Installation & update help" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></>}</Panel>
+      <Panel title="Session"><AccountRow title="Sign out" caption="Synchronise pending game changes first."><Pressable accessibilityRole="button" disabled={busy} onPress={confirmSignOut}><Text style={s.signOut}>Sign out</Text></Pressable></AccountRow><AccountRow title="Switch account" caption="Sign out before signing in to another existing account."><Action label="Switch account" secondary disabled={busy} onPress={confirmSwitchAccount}/></AccountRow></Panel>
      </>}
      {accountView==='notifications'&&<>
       <AccountHeading title="Notifications" caption="Control your own alerts without mixing them with host reporting."/>
       <Panel title="Notification inbox"><AccountRow title="Club alerts" caption="Your saved game, result and payment updates."><Action label="Open inbox" secondary onPress={()=>openAccount('inbox')}/></AccountRow></Panel>
       {room?<><Panel title="Device & club alerts"><AccountText>Selected poker club</AccountText><View style={s.wrap}>{rooms.map(r=><Choice key={r.id} text={clubLabel(r,rooms)} selected={selected===r.id} disabled={busy} onPress={()=>{selectRoom(r.id);setScreen('account')}}/>)}</View><AccountRow title="Push notifications" caption="Registration and device permission are separate."><AccountText>{alertTitle[alertState]}</AccountText></AccountRow>{alertState==='enabled'?<><Action label="Send a test notification" disabled={busy} onPress={()=>void testAlert()}/><Action label="Turn alerts off" secondary disabled={busy} onPress={()=>void disableAlerts()}/></>:alertState==='off'?<Action label="Enable native alerts" disabled={busy} onPress={()=>void enableAlerts()}/>:alertState==='blocked'?<Action label="Open phone settings" disabled={busy} onPress={()=>void Linking.openSettings().catch(()=>setMessage('Open your phone settings to allow PKR notifications.'))}/>:<AccountText>{alertState==='unavailable'?'Native push delivery is not configured. Your saved inbox is separate.':'Current registration could not be verified.'}</AccountText>}<Action label="Check notification status" secondary disabled={busy} onPress={()=>setAlertCheck(v=>v+1)}/><AccountRow title="Device permission"><AccountText>{permissionLabel(alertPermission)}</AccountText></AccountRow><AccountRow title="Club registration"><AccountText>{registrationLabel(alertRegistered)}</AccountText></AccountRow><AccountRow title="Last delivery test"><AccountText>{evidenceLabel(alertEvidence)}</AccountText></AccountRow>{alertEvidence?.outcome==='accepted'&&!alertEvidence.receivedAt&&<Action label="I received the test" secondary disabled={busy||alertRegistered!==true} onPress={()=>void confirmAlertReceipt()}/>}<AccountText>{setupHelp(Platform.OS==='ios'?'ios':'android',true,alertPermission,true)}</AccountText><AccountText>Push service acceptance is not confirmation of device delivery. Phone settings control background alerts.</AccountText><Action label="Phone setup guide" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/install?group='+encodeURIComponent(room.id)).catch(()=>setMessage('Could not open setup guide.'))}/></Panel>
+       <NativeNotificationRooms key={'club-alerts:'+scope+':'+refreshKey+':'+alertCheck} memberId={me.id} projectId={PROJECT_ID} disabled={busy}/>
        <NotificationWorkspace key={'preferences:'+scope} mode="preferences" canManage={canManage} roomId={room.id} refreshKey={refreshKey} onOpen={()=>{}}/>
        {room.role==='host'&&<NativeNotificationDiagnostics key={'notification-diagnostics:'+scope} roomId={room.id} memberId={me.id} refreshKey={refreshKey}/>}
       </>:<Panel title="Device & club alerts"><AccountText>Join an approved club to see its notification preferences.</AccountText></Panel>}
@@ -687,7 +726,7 @@ function Workspace(){
      {accountView==='privacy'&&<>
       <AccountHeading title="Privacy & support" caption="Your data, legal information and help in one place."/>
       <Panel title="Your information"><AccountRow title="My records" caption="Review verified saved results and financial history."><Action label="View my records" secondary disabled={!room||busy} onPress={()=>openRecords()}/></AccountRow><Action label="Contact support" secondary onPress={()=>void Linking.openURL('mailto:support@mypkr.app').catch(()=>setMessage('Could not open email support.'))}/><Action label="Help & support" secondary onPress={()=>void Linking.openURL(nativeWebOrigin+'/support').catch(()=>setMessage('Could not open support.'))}/></Panel>
-      <PrivacyWorkspace key={me.id} memberId={me.id}/>
+      <NativeSupportSummary key={me.id}/><PrivacyWorkspace key={me.id} memberId={me.id}/>
      </>}
      {accountView==='club'&&<>
       <AccountHeading title="Club settings" caption="Club-scoped information, separate from your personal account."/>

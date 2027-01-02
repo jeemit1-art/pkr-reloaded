@@ -11,6 +11,8 @@ export interface Env {
   PKR_COMMERCIAL_APPROVED_COMMIT?: string; // separately approved exact production release, not a deploy flag
   // Enable only after native OAuth migration and device acceptance.
   PKR_NATIVE_GOOGLE?: string;
+  // Staging-only development candidate until device JWT fencing and migration acceptance.
+  PKR_APPROVED_DEVICES_V1?: string;
   // Activated only after the isolated RSVP schema is verified.
   PKR_RSVP_V2?: string;
   // Staging-first unified invitations; requires independently enabled additive schema.

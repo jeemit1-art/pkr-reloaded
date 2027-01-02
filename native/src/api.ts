@@ -1,9 +1,16 @@
+import type {IdentityEvidence} from './batch4-identity';
+import type {PlayerAttendance} from './batch4-attendance-contract';
+import type {MembershipSnapshot,MemberChange} from './batch4-membership-contract';
+import {ReportingPageUnavailable,type ReportPage} from './batch4-report-pages';
+import type {SeriesSnapshot,SeriesChange} from './batch4-series';
 import {UnconfirmedWrite,type Receipt} from './settlement-review';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {base64url,decodePending,googleMessage,nativeCallback,parseGoogleReturn,type PendingGoogle} from './google-flow';
-import {decodeCredentials,encodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,renewedCredentials,type DeviceCredentials} from './device-credentials';
+import {decodeCredentials,validAccessToken,validRefreshToken,isRejectedDeviceCredential,parseDeviceRenewal,renewedCredentials,persistCredentialsVerified,linkedCredentials,UnconfirmedCredentialWrite,type DeviceCredentials} from './device-credentials';
 import {fetchWithDeadline,responseError,requestFailure,refreshRequiresSignIn,isAuthenticationRejection} from './transport';
+import {operationArea,observeTransport} from './operational-diagnostics';
+import appConfig from '../app.json';
 import type {SavedGame,SavedDetail,Ledger,Leader,PaymentAction,PaymentState} from './records';
 import type {LiveDetail,AuditPage,ScheduleInput} from './host-records';
 import type {PaymentHistoryPage} from './payment-history-contract';
@@ -59,7 +66,7 @@ function serialize<T>(work:()=>Promise<T>):Promise<T>{
   const next=sessionQueue.then(work,work);sessionQueue=next.catch(()=>undefined);return next;
 }
 const readCredentials=async()=>decodeCredentials(await SecureStore.getItemAsync(KEY));
-const writeCredentials=(record:DeviceCredentials)=>SecureStore.setItemAsync(KEY,encodeCredentials(record));
+const writeCredentials=(record:DeviceCredentials)=>persistCredentialsVerified(record,value=>SecureStore.setItemAsync(KEY,value),()=>SecureStore.getItemAsync(KEY));
 export const getSession=()=>serialize(async()=>(await readCredentials())?.token??null);
 // A random local scope survives token rotation, never a new sign-in. It is
 // not an authentication credential and cannot grant access to the server.
@@ -113,6 +120,7 @@ export async function clearSession():Promise<boolean>{
   const previous=await readCredentials();
   await SecureStore.deleteItemAsync(GOOGLE_PENDING);
   await SecureStore.deleteItemAsync(KEY);
+  if(await SecureStore.getItemAsync(KEY)!==null||await SecureStore.getItemAsync(GOOGLE_PENDING)!==null)throw Error('Local sign-out could not be confirmed. Recheck this device.');
   return previous?.refreshToken??null;
  });
  return revokeCredential(old);
@@ -136,7 +144,7 @@ export async function ensureApprovedDeviceSession():Promise<boolean>{
   const data=await r.json().catch(()=>null) as {refresh_token?:unknown}|null;
   if(!validRefreshToken(data?.refresh_token))return false;
   const credential=data.refresh_token;
-  let saved=false;
+  let saved=false,uncertain=false;
   try{
    saved=await serialize(async()=>{
     const latest=await readCredentials();
@@ -145,7 +153,8 @@ export async function ensureApprovedDeviceSession():Promise<boolean>{
     return true;
    });
    return saved;
-  }finally{if(!saved)void revokeCredential(credential);}
+  }catch(e){uncertain=e instanceof UnconfirmedCredentialWrite;throw e;}
+  finally{if(!saved&&!uncertain)void revokeCredential(credential);}
  })();
  rememberFlight={generation:epoch,promise};
  try{return await promise;}finally{if(rememberFlight?.promise===promise)rememberFlight=null;}
@@ -165,7 +174,7 @@ async function refreshSession(token:string,epoch:number){
     if(r.ok){
      const renewed=parseDeviceRenewal(await r.json().catch(()=>null));
      if(!renewed)throw new Error('PKR could not verify the renewed device session. Your saved sign-in was retained. Refresh and try again.');
-     let stored=false;
+     let stored=false,uncertain=false;
      try{
       const result=await serialize(async()=>{
        const latest=await readCredentials();
@@ -175,7 +184,8 @@ async function refreshSession(token:string,epoch:number){
        return renewed.token;
       });
       return result;
-     }finally{if(!stored)void revokeCredential(renewed.refreshToken);}
+     }catch(e){uncertain=e instanceof UnconfirmedCredentialWrite;throw e;}
+     finally{if(!stored&&!uncertain)void revokeCredential(renewed.refreshToken);}
     }
     const error=await responseError(r);
     if(!isRejectedDeviceCredential(r.status,error))throw new Error('PKR could not verify your saved device ('+r.status+'). Your session was retained. Refresh and try again.');
@@ -219,11 +229,11 @@ async function raw<T>(
   const epoch=generation,token=options.token===undefined?await getSession():options.token;
   if(epoch!==generation)throw new SessionExpired('Your PKR session changed.');
   const method=options.method||'GET';
-  const request=async(jwt:string|null)=>fetchWithDeadline(BASE+path,{
+  const request=async(jwt:string|null)=>observeTransport(()=>fetchWithDeadline(BASE+path,{
     method,
     headers:{'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},
     ...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})
-  });
+  }),{client:'native',environment:nativeEnvironment,release:appConfig.expo.version,area:operationArea(path),method},()=>Crypto.randomUUID());
   let response=await request(token).catch(error=>{
     if(epoch!==generation)throw error;
     if(method==='GET')throw new OfflineRead('Connection lost. Showing the last checked table.');
@@ -242,6 +252,7 @@ async function raw<T>(
     const refusal=await response.clone().json().catch(()=>null);
     if(refusal?.accepted===false&&refusal.meaning==='expo_queue_accepted_not_device_delivered')return refusal as T;
   }
+  if(/^\/events\/[^/]+\/reporting-page(?:\?|$)/.test(path)&&(response.status===404||response.status===413&&(await response.clone().json().catch(()=>null))?.code==='REPORT_LEGACY_REQUIRED'))throw new ReportingPageUnavailable('Versioned reporting unavailable for this scope.');
   if(!response.ok){
     const error=await responseError(response);
     if(token&&isAuthenticationRejection(response.status,error)){
@@ -321,7 +332,7 @@ export function finishNativeGoogle(url:string):Promise<boolean>{
   const result=await raw<unknown>('/auth/native/exchange',{method:'POST',body:{origin,code:response.code,verifier:pending.verifier,state:pending.state},...(pending.expectedUser?{}:{token:''}),retry:false});
   const credentials=parseDeviceRenewal(result);
   if(!credentials)throw Error('PKR returned an invalid approved-device session.');
-  let stored=false,oldRefresh:string|null=null;
+  let stored=false,uncertain=false,oldRefresh:string|null=null;
   try{
    const person=await raw<Player>('/auth/me',{token:credentials.token,retry:false});
    if(!person?.id||typeof person.name!=='string'||pending.expectedUser&&person.id!==pending.expectedUser)throw Error('The original PKR identity could not be verified.');
@@ -330,16 +341,18 @@ export function finishNativeGoogle(url:string):Promise<boolean>{
     const before=await readCredentials();
     if(!pending.expectedUser&&before)throw Error('The previous PKR account is still signed in.');
     oldRefresh=before?.refreshToken??null;
-    await writeCredentials(credentials);
+    await writeCredentials(linkedCredentials(before,credentials,pending.expectedUser,person.id));
     generation++;stored=true
    });
    if(oldRefresh&&oldRefresh!==credentials.refreshToken)void revokeCredential(oldRefresh);
    return true
-  }finally{if(!stored)void revokeCredential(credentials.refreshToken)}
+  }catch(e){uncertain=e instanceof UnconfirmedCredentialWrite;throw e;}
+  finally{if(!stored&&!uncertain)void revokeCredential(credentials.refreshToken)}
  })
 }
-export type NativeHostAccess={id:string;access_checked_at:number;plan:'trial'|'starter'|'pro'|'lifetime';is_active:boolean;max_groups:number|null;max_seats:number;free_game_available?:boolean;free_game_in_progress?:boolean;has_payment:boolean;plan_expires_at:number|null};
+export type NativeHostAccess={id:string;access_checked_at:number;plan:'trial'|'starter'|'pro'|'lifetime';is_active:boolean;max_groups:number|null;max_seats:number;free_game_available?:boolean;free_game_in_progress?:boolean;has_payment:boolean;plan_expires_at:number|null;billing_portal_available?:boolean};
 export const getMe=()=>raw<Player&NativeHostAccess>('/auth/me');
+export const getIdentityEvidence=()=>raw<IdentityEvidence>('/auth/identity-evidence');
 // Read the same server-authoritative access state as web; no native purchase link or local unlock.
 export const getHostAccess=()=>raw<NativeHostAccess>('/billing/plan');
 export const getRooms=()=>raw<Room[]>('/events');
@@ -347,6 +360,7 @@ export const getClubArchiveStatus=(id:string)=>raw<ClubArchiveStatus>('/events/'
 export const archiveClub=(id:string)=>raw<{ok:boolean;status?:string}>('/events/'+encodeURIComponent(id)+'/end',{method:'POST'});
 export const reopenClub=(id:string)=>raw<{ok:boolean;status?:string}>('/events/'+encodeURIComponent(id)+'/reopen',{method:'POST'});
 export const getGames=(roomId:string)=>raw<Game[]>('/events/'+encodeURIComponent(roomId)+'/games');
+export const getReportPage=(roomId:string,offset:number,version:string|null)=>raw<ReportPage>('/events/'+encodeURIComponent(roomId)+'/reporting-page?offset='+offset+(version?'&version='+encodeURIComponent(version):''));
 export const getSavedGame=(gameId:string)=>raw<SavedDetail>('/games/'+encodeURIComponent(gameId));
 export const getRoomDetail=(roomId:string)=>raw<RoomDetail>('/events/'+encodeURIComponent(roomId));
 export const getLeaders=(roomId:string)=>raw<Leader[]>('/events/'+encodeURIComponent(roomId)+'/leaderboard');
@@ -406,6 +420,8 @@ export const nativeOptInKey=(roomId:string,memberId:string)=>'pkr_alerts_'+envKe
 export const nativeDeviceKey='pkr_native_device_token_'+envKey;
 
 export const getLiveGame=(id:string)=>raw<LiveDetail>('/games/'+encodeURIComponent(id));
+export const getSeries=(id:string)=>raw<SeriesSnapshot>('/games/'+encodeURIComponent(id)+'/series');
+export const rescheduleSeries=(id:string,version:string,minutes:number,changes:SeriesChange[])=>raw<{ok:boolean;changes:SeriesChange[];series:SeriesSnapshot}>('/games/'+encodeURIComponent(id)+'/series/reschedule',{method:'POST',body:{version,minutes,changes},retry:false});
 export const createGame=(roomId:string,body:ScheduleInput)=>raw<Game>('/events/'+encodeURIComponent(roomId)+'/games',{method:'POST',body,retry:false});
 export const startGame=(id:string,password:string)=>raw<{ok:boolean}>('/games/'+encodeURIComponent(id)+'/start',{method:'POST',body:{password},retry:false,gamePassword:true});
 export const updateBuyin=(id:string,userId:string,body:{count:number;total:number;expected_count:number;expected_total:number;expected_revision?:number})=>raw<{ok:boolean;buy_ins:number;buy_in_total:number;revision?:number}>('/games/'+encodeURIComponent(id)+'/buyin/'+encodeURIComponent(userId),{method:'PUT',body,retry:false});
@@ -420,6 +436,7 @@ export type NoticePreferences={available:boolean;preferences:{category:NoticeCat
 export type QuietHours={start_hour:number;end_hour:number;timezone:string};
 export const getNotices=(roomId:string)=>raw<{items:Notice[];unread:number;available:boolean}>('/notifications?event_id='+encodeURIComponent(roomId));
 export const markNoticeRead=(id:string)=>raw<{ok:boolean}>('/notifications/'+encodeURIComponent(id),{method:'PATCH',body:{action:'read'}});
+export const archiveNotice=(id:string)=>raw<{ok:boolean}>('/notifications/'+encodeURIComponent(id),{method:'PATCH',body:{action:'actioned'},retry:false});
 export const getNotificationDeliveryPolicy=(roomId:string)=>raw<unknown>('/notifications/delivery-policy?event_id='+encodeURIComponent(roomId));
 export const getNotificationDeliveryReport=(roomId:string)=>raw<unknown>('/notifications/delivery-report?event_id='+encodeURIComponent(roomId));
 export const getNoticePreferences=(roomId:string)=>raw<NoticePreferences>('/notifications/preferences?event_id='+encodeURIComponent(roomId));
@@ -536,6 +553,9 @@ export const nativeLinkHistories=(room:string,from:Leader,to:Leader)=>raw<{ok:bo
 export const nativeUndoHistory=(room:string,from:string)=>raw<{ok:boolean;leaders:Leader[]}>('/events/'+encodeURIComponent(room)+'/players/merge/'+encodeURIComponent(from),{method:'DELETE',retry:false});
 export const nativeSetHistoryVisibility=(room:string,name:string,hidden:boolean)=>raw<{hidden_names:string[]}>('/events/'+encodeURIComponent(room)+'/historical-player-visibility',{method:'PUT',body:{name,hidden},retry:false});
 export const nativeRemoveMember=(room:string,member:string)=>raw<{ok:boolean}>('/events/'+encodeURIComponent(room)+'/members/'+encodeURIComponent(member),{method:'DELETE',retry:false});
+export const getPlayerAttendance=(room:string,player:string)=>raw<PlayerAttendance>('/events/'+encodeURIComponent(room)+'/player-attendance/'+encodeURIComponent(player));
+export const getMembershipLifecycle=(room:string)=>raw<MembershipSnapshot>('/events/'+encodeURIComponent(room)+'/member-lifecycle');
+export const changeMembership=(room:string,user:string,change:MemberChange)=>raw<{ok:boolean;request_id:string}>('/events/'+encodeURIComponent(room)+'/member-lifecycle/'+encodeURIComponent(user),{method:'POST',body:{...change,confirm:true},retry:false});
 
 // Optional native club-expense desk; existing transport remains unchanged.
 export const getNativeExpenses=(room:string)=>raw<import('./native-club-experience-records').ClubExpenseList>(clubPath(room)+'/shared-expenses');

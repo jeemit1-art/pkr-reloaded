@@ -19,10 +19,10 @@ vm.runInNewContext(fs.readFileSync('public/pkr-clean-sw.js','utf8'),{self:worker
  // Browser emulation of offline mode does not necessarily disable networking
  // inside a service worker. Use a separate real HTTP origin and make its
  // transport fail, while keeping the exact production candidate worker intact.
- let fail=false,requests=0,failedRequests=0;
+ let fail=false,requests=0,failedRequests=0,fixtureWorkerVersion=1;
  const fixture=http.createServer((req,res)=>{
-   if(req.url==='/pkr-clean-sw.js'){res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store','Service-Worker-Allowed':'/'});res.end(fs.readFileSync('public/pkr-clean-sw.js'));return}
-   if(req.url==='/'){requests++;if(fail){failedRequests++;req.socket.destroy();return}res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});res.end('<!doctype html><html><h1>Online fixture</h1></html>');return}
+   if(req.url==='/pkr-clean-sw.js'){res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store','Service-Worker-Allowed':'/'});res.end(fs.readFileSync('public/pkr-clean-sw.js','utf8')+'\nself.__fixtureVersion='+fixtureWorkerVersion+';\n');return}
+   if(req.url==='/'){requests++;if(fail){failedRequests++;req.socket.destroy();return}res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});res.end('<!doctype html><html><h1>Online fixture</h1><label>Fictional draft<input id="fixture-draft"></label></html>');return}
    res.writeHead(404);res.end();
  });
  await new Promise((resolve,reject)=>{fixture.once('error',reject);fixture.listen(0,'127.0.0.1',resolve)});
@@ -39,6 +39,24 @@ vm.runInNewContext(fs.readFileSync('public/pkr-clean-sw.js','utf8'),{self:worker
    await page.screenshot({path:out+'/pwa-offline-390.png'});
    fail=false;await page.getByRole('link',{name:'Reconnect to PKR'}).click();await page.getByRole('heading',{name:'Online fixture',exact:true}).waitFor();
    console.log('PASS real worker transport failure, no private cache, offline message and online recovery');
+   // Exercise an actual waiting update without modifying the shipped worker.
+   await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
+   await page.getByLabel('Fictional draft').fill('Unsubmitted fixture draft');
+   const updateRequests=requests;fixtureWorkerVersion=2;
+   await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration('/');await reg.update()});
+   await page.waitForFunction(async()=>{const reg=await navigator.serviceWorker.getRegistration('/');return reg?.waiting?.state==='installed'});
+   assert.equal(await page.getByLabel('Fictional draft').inputValue(),'Unsubmitted fixture draft');
+   assert.equal(requests,updateRequests,'Detection must not reload the old client');
+   let replacement;
+   for(const sw of isolated.serviceWorkers()){try{if(await sw.evaluate(()=>self.__fixtureVersion)===2)replacement=sw}catch{}}
+   assert(replacement,'Replacement worker must be observable while waiting');
+   await page.close();
+   const deadline=Date.now()+15000;let activated=false;
+   while(Date.now()<deadline){try{activated=await replacement.evaluate(()=>self.registration.waiting===null&&self.registration.active?.state==='activated');if(activated)break}catch{}await new Promise(resolve=>setTimeout(resolve,150))}
+   assert(activated,'Waiting worker should activate after the old client closes');
+   const reopened=await isolated.newPage();await reopened.goto(fixtureOrigin+'/');await reopened.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
+   assert.equal(await reopened.getByLabel('Fictional draft').inputValue(),'');assert.deepEqual(await reopened.evaluate(()=>caches.keys()),[]);
+   console.log('PASS real service worker update waits for the old client, preserves the open draft and activates on relaunch (browser fixture only)');
  }finally{await isolated.close();await new Promise(resolve=>fixture.close(resolve))}
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -6,6 +6,7 @@ const {readFileSync}=await import(/* @vite-ignore */ fsName);
 import billing from './billing';
 import {reconcileBillingEvent} from '../billing-lifecycle';
 import {getPlanStatus} from '../middleware';
+import {effectiveHostAccess} from '../billing-entitlement';
 
 const now=()=>Math.floor(Date.now()/1000);
 const secret='whsec_synthetic_local_test_only';
@@ -133,6 +134,54 @@ describe('signed live-route and isolated test-mode subscription lifecycle',()=>{
     f.sub.status='canceled';await f.process(f.event('customer.subscription.deleted',update));
     expect(f.user.plan).toBe('trial');expect(f.user.stripe_subscription_id).toBeNull();
     await f.process(f.event('checkout.session.completed',checkout));expect(f.user.plan).toBe('trial');
+  });
+  it('A13: expiry boundary, delayed duplicate, failed renewal and verified recovery use the original paid-through evidence',async()=>{
+    const f=fixture(false),initial=f.event('invoice.paid',invoice);
+    expect(await f.process(initial)).toBe('processed');
+    const expires=f.user.plan_expires_at,original=JSON.stringify(f.user);
+    f.sub.cancel_at_period_end=true;
+    expect(await f.process(f.event('customer.subscription.updated',update))).toBe('processed');
+    expect(f.user.plan_expires_at).toBe(expires);
+    expect(effectiveHostAccess(f.user,expires-1).is_active).toBe(true);
+    expect(effectiveHostAccess(f.user,expires).is_active).toBe(false);
+    expect(effectiveHostAccess(f.user,expires+1).is_active).toBe(false);
+    expect(JSON.stringify(f.user)).toBe(original);
+    const calls=f.calls,receipts=f.receipts;
+    f.advance(86401);
+    expect(await f.process(initial)).toBe('duplicate');
+    expect(f.calls).toBe(calls);expect(f.receipts).toBe(receipts);
+    // A delayed, newly identified event with only the expired invoice cannot
+    // renew the account. The unauthoritative GET never changes saved access.
+    await expect(f.process(f.event('invoice.paid',invoice))).rejects.toThrow(/requires review/);
+    expect(f.user.plan_expires_at).toBe(expires);
+    f.sub.status='past_due';f.sub.latest_invoice.status='open';
+    expect(await f.process(f.event('invoice.payment_failed',invoice))).toBe('processed');
+    expect(f.user.plan).toBe('trial');expect(f.user.stripe_subscription_id).toBe('sub_synthetic');
+    const start=expires,periodEnd=start+86400;
+    f.sub.status='active';f.sub.cancel_at_period_end=false;
+    Object.assign(f.sub.items.data[0],{current_period_start:start,current_period_end:periodEnd});
+    Object.assign(f.sub.latest_invoice,{id:'in_recovered',status:'paid',status_transitions:{paid_at:start}});
+    f.sub.latest_invoice.lines.data[0].period={start,end:periodEnd};
+    const recovered=f.event('invoice.paid',invoice);
+    expect(await f.process(recovered)).toBe('processed');
+    expect(f.user.plan).toBe('starter');expect(f.user.plan_expires_at).toBe(periodEnd);
+    expect(effectiveHostAccess(f.user,start+1).is_active).toBe(true);
+    const count=f.receipts;expect(await f.process(recovered)).toBe('duplicate');expect(f.receipts).toBe(count);
+    // A delayed failed event must consult the current verified provider state,
+    // rather than revoking a successfully recovered paid entitlement.
+    expect(await f.process(f.event('invoice.payment_failed',invoice))).toBe('processed');
+    expect(f.user.plan).toBe('starter');expect(f.user.plan_expires_at).toBe(periodEnd);
+  });
+  it('A13: a complimentary grant made during a provider read fences the old write',async()=>{
+    const f=fixture(false);await f.process(f.event('invoice.paid',invoice));
+    const event=f.event('customer.subscription.updated',update),before=f.receipts;
+    f.onNextFetch(async()=>{f.setUser('lifetime',null,null)});
+    await expect(f.process(event)).rejects.toThrow(/state or reconciliation lease changed/);
+    expect(f.receipts).toBe(before);expect(f.user.plan).toBe('lifetime');
+    expect(f.user.stripe_subscription_id).toBeNull();expect(f.user.plan_expires_at).toBeNull();
+    const calls=f.calls;expect(await f.process(event)).toBe('processed');
+    expect(f.calls).toBe(calls);expect(await f.process(event)).toBe('duplicate');
+    expect(effectiveHostAccess(f.user,now()+365*86400).plan).toBe('lifetime');
   });
   it('keeps lifetime accounts untouched and rejects cross-customer or inconsistent identity',async()=>{
     const f=fixture();f.setUser('lifetime');
