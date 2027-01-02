@@ -3,7 +3,7 @@
 // No account data, API, navigation handlers or localStorage are used here.
 import React,{useEffect,useState} from 'react';
 import Workspace from '../app/workspace';
-import {reviewMarkersEnabled,withoutReviewMarker} from './review-marker-query';
+import {reviewMarkersEnabled,reviewMarkerPath} from './review-marker-query';
 import './review-markers.css';
 type ReviewSection='Home'|'Games'|'Players'|'Results'|'Payments'|'Account';
 const notes:Record<ReviewSection,{heading:string;items:readonly string[]}>={
@@ -30,6 +30,6 @@ export function StagingWorkspace(){
   else delete document.documentElement.dataset.pkrV2Review;
   return()=>{delete document.documentElement.dataset.pkrV2Review};
  },[marked]);
- const hide=()=>{history.replaceState(history.state,'',withoutReviewMarker(new URL(location.href)));setMarked(false)};
+ const hide=()=>{history.replaceState(history.state,'',reviewMarkerPath(new URL(location.href),false));setMarked(false)};
  return <Workspace reviewNotes={marked?section=><ReviewNotes section={section} hide={hide}/>:undefined}/>;
 }
