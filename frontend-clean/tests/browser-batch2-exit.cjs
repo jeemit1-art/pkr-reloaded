@@ -64,7 +64,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  await page.screenshot({path:out+'/Gate2-'+engine.name()+'-'+role+'-'+width+'-before.png',fullPage:true});
  // A second device reports a transfer and a disputed claim. Re-read the ledger.
  reviewRows[0].status='payer_claimed';reviewRows[1].status='not_received';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await homeMetric('receive','$40');await homeMetric('confirmations','$60');
- await perf.click();await page.getByRole('heading',{name:user.name,exact:true}).waitFor();await metric(page,'Net result','+$100');
+ await page.getByTestId('home-performance-open').click();await page.getByRole('heading',{name:user.name,exact:true}).waitFor();await metric(page,'Net result','+$100');
  await page.getByRole('tab',{name:'Payments',exact:true}).click();await metric(profileBalances,'To receive','$40');await metric(profileBalances,'Awaiting confirmation','$60');await metric(profileBalances,'Reported not received','$40');
  await page.getByText('Game saved-a · Transfer receipt-60',{exact:true}).waitFor();await page.getByText('Game saved-a · Transfer receipt-40',{exact:true}).waitFor();
  await page.screenshot({path:out+'/PL04-'+engine.name()+'-'+role+'-'+width+'-own.png',fullPage:true});
