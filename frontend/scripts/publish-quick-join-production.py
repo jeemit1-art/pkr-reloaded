@@ -12,9 +12,9 @@ spec=importlib.util.spec_from_file_location("existing", HERE/"publish-existing-c
 e=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(e)
 p,m,pub,require=e.p,e.m,e.pub,e.require
-BASE="4fe42cc9f603e8e3c94116df73a0c852240f6b27"
+BASE="df1557386ec45d6f58b7b9f2d21e1b8754fa624e"
 OLD_API="599487913811353ed6cf4190c0634ad905c77624"
-OLD_FRONT={"02e9a32b85fde401b3f17a7fcf67d6e80e2accea","a6cd85dd261ed65e6e9b9b7993b3ce6c68fa7f31",BASE}
+OLD_FRONT={"02e9a32b85fde401b3f17a7fcf67d6e80e2accea","a6cd85dd261ed65e6e9b9b7993b3ce6c68fa7f31","4fe42cc9f603e8e3c94116df73a0c852240f6b27",BASE}
 WORKFLOW=".github/workflows/pkr-quick-join-production.yml"
 WORKER_FILES={"worker/src/quick-join.ts","worker/src/quick-join.test.ts","worker/src/routes/invitations.ts"}
 FILES=set(["worker/src/quick-join.ts","worker/src/quick-join.test.ts","worker/src/routes/invitations.ts","frontend/src/lib/invitation-api.ts","native/src/invitation-api.ts","frontend-clean/app/quick-join.tsx","frontend-clean/app/invitations.tsx","frontend-clean/app/private-entry.tsx","frontend-clean/app/workspace.tsx","frontend-clean/tests/browser-invitations.cjs","frontend/src/components/QuickJoin.tsx","frontend/src/components/InvitationCentre.tsx","frontend/src/app/invitations/accept/[token]/page.tsx","native/src/NativeInvitations.tsx","docs/PKR_QUICK_JOIN_RELEASE.md",".github/workflows/pkr-quick-join-production.yml","frontend/scripts/publish-quick-join-production.py"])
