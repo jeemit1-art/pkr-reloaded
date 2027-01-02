@@ -1,0 +1,58 @@
+name: PKR focused WebKit review navigation diagnostic (no deployment)
+on:
+  push:
+    branches: [diagnostics/pkr-staging-review-webkit-20270102]
+permissions:
+  contents: read
+jobs:
+  review-navigation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/cloudflare/package-lock.json
+      - name: Compile actual staging review and compare controlled WebKit reloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "${CLOUDFLARE_API_TOKEN:-}${CLOUDFLARE_API_KEY:-}${VERCEL_TOKEN:-}${STRIPE_SECRET_KEY:-}${JWT_SECRET:-}${GOOGLE_CLIENT_SECRET:-}"
+          work="$(mktemp -d "$RUNNER_TEMP/pkr-cloudflare-candidate.diagnostic.XXXXXX")"
+          out="$GITHUB_WORKSPACE/diagnostic-evidence"
+          mkdir -p "$out"
+          collect() {
+            if [ -d "$work/frontend/artifacts/staging-review-diagnostic" ]; then cp -r "$work/frontend/artifacts/staging-review-diagnostic/." "$out/"; fi
+            rm -rf "$work"
+          }
+          trap collect EXIT
+          git archive HEAD | tar -x -C "$work"
+          cd "$work/frontend"
+          node scripts/cloudflare-build-config.cjs stage-branded-env > "$work/staging.env"
+          source "$work/staging.env"
+          npm install --prefix "$work/browser-tools" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          export NODE_PATH="$work/browser-tools/node_modules"
+          bash scripts/ci-playwright.sh prepare
+          node scripts/patch-cloudflare-dependencies.cjs
+          rm package-lock.json
+          python3 scripts/restore-cloudflare-reviewed-lock.py
+          node scripts/patch-cloudflare-dependencies.cjs verify
+          npm ci --no-audit --no-fund
+          node ../frontend-clean/staging/build.mjs
+          node --check tests/staging-review-navigation-diagnostic.cjs
+          bash scripts/ci-playwright.sh run tests/staging-review-navigation-diagnostic.cjs | tee "$out/navigation.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-webkit-navigation-diagnostic-only
+          path: diagnostic-evidence/
+          retention-days: 14
+          if-no-files-found: error
