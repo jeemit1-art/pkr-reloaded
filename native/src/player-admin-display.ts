@@ -15,7 +15,7 @@ export function distinctIdentityLabels(rows:readonly {id:string;label:string}[])
 }
 export function historyNetLabel(cents:number){
  if(!Number.isSafeInteger(cents))return 'Net not verified';
- return (cents<0?'-':cents>0?'+':'')+'$'+(Math.abs(cents)/100).toLocaleString('en-AU',{minimumFractionDigits:0,maximumFractionDigits:2});
+ return (cents<0?'-':cents>0?'+':'')+'$'+(Math.abs(cents)/100).toLocaleString('en-AU',{minimumFractionDigits:Math.abs(cents)%100===0?0:2,maximumFractionDigits:2});
 }
 export function historyChoices<T extends SavedLeader>(leaders:readonly T[],members:readonly Member[]){
  const labels=distinctIdentityLabels(leaders.map(l=>{

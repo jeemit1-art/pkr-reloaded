@@ -19,7 +19,7 @@ test('Identity labels expose meaningful saved facts and no raw IDs, including in
  const result=historyChoices([b,c,a],members);const by=new Map(result.map(x=>[x.row.user_id,x.label]));
  assert.equal(by.get(a.user_id),'Alex · Historical identity · 41 games · +$5,085 · Record 1 of 2');
  assert.equal(by.get(b.user_id),'Alex · Historical identity · 41 games · +$5,085 · Record 2 of 2');
- assert.equal(by.get(c.user_id),'Alex · Club member · 1 game · -$250.5');
+ assert.equal(by.get(c.user_id),'Alex · Club member · 1 game · -$250.50');
  assert.deepEqual(historyChoices([a,b,c],members),result);assert(result.every(x=>!x.label.includes(x.row.user_id)));
  assert.equal(historyNetLabel(0),'$0');assert.equal(historyNetLabel(100001),'+$1,000.01');assert.equal(historyNetLabel(NaN),'Net not verified');
  assert.equal(distinctIdentityLabels([{id:'b',label:'Sam · Player'},{id:'a',label:'Sam · Player'}]).get('a'),'Sam · Player · Record 1 of 2');
