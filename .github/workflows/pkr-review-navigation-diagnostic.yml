@@ -46,6 +46,8 @@ jobs:
           python3 scripts/restore-cloudflare-reviewed-lock.py
           node scripts/patch-cloudflare-dependencies.cjs verify
           npm ci --no-audit --no-fund
+          node scripts/cloudflare-build-config.cjs stage-config
+          npm run prebuild
           node ../frontend-clean/staging/build.mjs
           node --check tests/staging-review-navigation-diagnostic.cjs
           bash scripts/ci-playwright.sh run tests/staging-review-navigation-diagnostic.cjs | tee "$out/navigation.log"
