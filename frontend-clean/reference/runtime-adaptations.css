@@ -348,11 +348,13 @@ html[data-theme="light"] .payment-row .amount[data-payment-tone="warn"]{color:#8
 /* Production design revision 2, mapped onto verified runtime components.
    Reference: PKR_Production_Redesign_Interactive.html, SHA-256 ddb8c5988f2ab176068d6a8b9738c7a5174046d28dd85fe9bd5a602566e1e3d6.
    The earlier reference bytes remain intact. No gameplay selectors are imported. */
+.access,
 .frame[data-design="production-v2"]{
  --v2-bg:#0d1627;--v2-surface:#141f32;--v2-raised:#1a2940;--v2-line:#2b3b51;--v2-text:#f0f4fb;--v2-muted:#a9b7cd;--v2-lime:#d5f96a;--v2-accent-text:#17220a;--v2-good:#9ee6b3;--v2-warn:#ffcd8a;--v2-bad:#ffaba5;--v2-link:#b6d4ff;
  --bg:var(--v2-bg);--panel:var(--v2-surface);--surface:var(--v2-surface);--raised:var(--v2-raised);--line:var(--v2-line);--text:var(--v2-text);--ink:var(--v2-text);--muted:var(--v2-muted);--accent:var(--v2-lime);--lime:var(--v2-lime);--green:var(--v2-good);--red:var(--v2-bad);
  color:var(--v2-text);background:var(--v2-bg);font-size:16px;line-height:1.5;
 }
+html[data-theme=light] .access,
 html[data-theme=light] .frame[data-design="production-v2"]{
  --v2-bg:#f0f4f9;--v2-surface:#fff;--v2-raised:#e7edf6;--v2-line:#cbd5e1;--v2-text:#172238;--v2-muted:#4c5d73;--v2-lime:#396417;--v2-accent-text:#fff;--v2-good:#17673d;--v2-warn:#8e530c;--v2-bad:#a12c26;--v2-link:#174d91;
 }
@@ -862,8 +864,6 @@ html[data-theme=light] .frame[data-design="production-v2"]{
 .history-audit-details[open]>small{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:4px}
 
 /* Invitation-led presentation: reuse production colours and typography in the non-game workspace and standalone invitation/guest pages. Gameplay stylesheet is untouched. */
-.private-entry{--v2-bg:#0d1627;--v2-surface:#141f32;--v2-raised:#1a2940;--v2-line:#2b3b51;--v2-text:#f0f4fb;--v2-muted:#a9b7cd;--v2-lime:#d5f96a;--v2-accent-text:#17220a;--v2-link:#b6d4ff;--bg:var(--v2-bg);--panel:var(--v2-surface);--surface:var(--v2-surface);--raised:var(--v2-raised);--line:var(--v2-line);--ink:var(--v2-text);--text:var(--v2-text);--muted:var(--v2-muted);--accent:var(--v2-lime);--lime:var(--v2-lime);background:var(--v2-bg);color:var(--v2-text);font-family:var(--workspace-font),Arial,sans-serif;line-height:1.5}
-html[data-theme=light] .private-entry{--v2-bg:#f0f4f9;--v2-surface:#fff;--v2-raised:#e7edf6;--v2-line:#cbd5e1;--v2-text:#172238;--v2-muted:#4c5d73;--v2-lime:#396417;--v2-accent-text:#fff;--v2-link:#174d91}
 :is(.frame[data-design="production-v2"] .page,.private-entry) :is(button,input,select,textarea){font-family:inherit}
 .private-entry .panel{background:var(--v2-surface);color:var(--v2-text);border:1px solid var(--v2-line);border-radius:12px;box-shadow:none}
 .private-entry h1{font-size:28px;line-height:1.18;letter-spacing:-.035em}.private-entry h2{font-size:19px;line-height:1.3}.private-entry h3{font-size:16px}.private-entry :is(small,.muted){color:var(--v2-muted)}
@@ -873,3 +873,65 @@ html[data-theme=light] .private-entry{--v2-bg:#f0f4f9;--v2-surface:#fff;--v2-rai
 .frame[data-design="production-v2"] .hero .btn.primary{background:var(--v2-lime);border-color:var(--v2-lime);color:var(--v2-accent-text)}
 .frame[data-design="production-v2"] .pkr-inbox-panel{scroll-margin-top:16px}.frame[data-design="production-v2"] .pkr-inbox-panel .inbox-toggle{width:100%;min-height:44px;gap:12px;align-items:center;text-align:left}.pkr-inbox-panel .inbox-toggle>span:first-child{flex:1;min-width:0}.pkr-inbox-panel .inbox-toggle>.btn{flex:0 0 auto}.pkr-inbox-content .section-head{align-items:center;flex-wrap:wrap}.pkr-inbox-content .inbox-invitation-row{flex-wrap:wrap;align-items:center}.pkr-inbox-content .inbox-invitation-row>.copy{flex:1 1 160px}.pkr-inbox-content .inbox-review{flex:1 1 100%;min-width:0;padding-top:10px;border-top:1px solid var(--v2-line)}.pkr-inbox-content .inbox-review p{margin:0 0 10px}.pkr-inbox-content .inbox-private-link{border-top:1px solid var(--v2-line);padding-top:8px}.pkr-inbox-content .inbox-private-link[open]>summary{margin-bottom:8px}.frame[data-design="production-v2"] .queue-row .inbox-task-action{display:inline-flex;align-items:center;justify-content:center;text-align:center;flex:0 0 auto;min-height:44px;white-space:normal}
 @media(max-width:680px){.pkr-inbox-panel .inbox-toggle>.btn{font-size:13px;padding:8px 10px}.pkr-inbox-content .inbox-invitation-row>.btn{flex:1 1 100%}.frame[data-design="production-v2"] .queue-row .inbox-task-action{max-width:126px;font-size:12px;padding:7px 9px}.private-entry h1{font-size:26px}}
+
+/* Owner-approved unified invitation-led presentation. Canonical tokens remain above.
+   Explicitly scoped to the separate clean workspace and private access routes, never to live poker. */
+.access{font-family:var(--workspace-font),Inter,system-ui,sans-serif}
+.access .panel{background:var(--v2-surface);color:var(--v2-text);border:1px solid var(--v2-line);border-radius:12px;box-shadow:none}
+.access h1{font-size:28px;line-height:1.18;letter-spacing:-.035em}.access h2{font-size:19px;line-height:1.3}.access h3{font-size:16px}.access :is(small,.muted){color:var(--v2-muted)}
+.access .btn{color:var(--v2-text);background:var(--v2-raised);border:1px solid var(--v2-line);min-height:44px;border-radius:9px;font-family:inherit;font-size:14px;font-weight:700;padding:9px 15px;box-shadow:none;text-transform:none}
+.access .btn.primary{background:var(--v2-lime);border-color:var(--v2-lime);color:var(--v2-accent-text)}
+.access .btn.link{background:transparent;border:0;color:var(--v2-link)}
+:is(.frame[data-design="production-v2"],.access) :is(button,input,textarea,select){font-family:inherit}
+:is(.frame[data-design="production-v2"],.access) :is(.field input:not([type=checkbox]):not([type=radio]),.field select,.field textarea,.search,.input){color:var(--v2-text);background:var(--v2-surface);border-color:var(--v2-line);border-radius:9px;max-width:100%;min-width:0}
+:is(.frame[data-design="production-v2"],.access) :is(.field>span,.field>label){font-size:13px;line-height:1.4;font-weight:650;color:var(--v2-muted)}
+:is(.frame[data-design="production-v2"],.access) :is(.section-head,.dialog-head)>div{min-width:0;overflow-wrap:anywhere}
+:is(.frame[data-design="production-v2"],.access) :is(.section-head,.dialog-head) :is(h2,h3){margin:0;line-height:1.3}
+:is(.frame[data-design="production-v2"],.access) .section-head>div>p{margin-top:3px;line-height:1.45}
+:is(.frame[data-design="production-v2"],.access) .btn{max-width:100%;overflow-wrap:anywhere}
+:is(.frame[data-design="production-v2"],.access) .btn:disabled{opacity:.52;cursor:not-allowed}
+:is(.frame[data-design="production-v2"],.access) :is(.btn,.tool,.setting-choice,.queue-row):focus-visible{outline:2px solid var(--v2-link);outline-offset:2px}
+:is(.frame[data-design="production-v2"],.access) :is(.tool,.setting-choice){background:var(--v2-raised);color:var(--v2-text);border:1px solid var(--v2-line);border-radius:10px;text-align:left;min-width:0;overflow-wrap:anywhere}
+:is(.frame[data-design="production-v2"],.access) .setting-choice[aria-pressed="true"]{border-color:var(--v2-lime);box-shadow:inset 0 0 0 1px var(--v2-lime)}
+:is(.frame[data-design="production-v2"],.access) :is(.tool,.setting-choice) small{color:var(--v2-muted);line-height:1.45}
+:is(.frame[data-design="production-v2"],.access) :is(.notice,[role="alert"].notice){background:var(--v2-raised);color:var(--v2-text);border:1px solid var(--v2-line);border-radius:10px;overflow-wrap:anywhere}
+.frame[data-design="production-v2"] .notice[role="alert"]{border-left:3px solid var(--v2-warn)}
+.frame[data-design="production-v2"] .dialog{background:var(--v2-surface);color:var(--v2-text);border-color:var(--v2-line);border-radius:12px}
+.frame[data-design="production-v2"] .dialog .dialog-head{border-bottom-color:var(--v2-line)}
+.frame[data-design="production-v2"] .hero .btn:not(.primary):not(.link){color:var(--v2-text);background:var(--v2-raised);border-color:var(--v2-line)}
+.frame[data-design="production-v2"] .pkr-inbox-content .inbox-private-link{display:grid;gap:10px;padding-top:14px}
+.frame[data-design="production-v2"] .quick-join-layout{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);align-items:center;gap:20px}
+.frame[data-design="production-v2"] .quick-join-copy{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.frame[data-design="production-v2"] .quick-join-copy h3,.frame[data-design="production-v2"] .quick-join-copy p{margin:0}
+.frame[data-design="production-v2"] .quick-join-copy .actions{flex-wrap:wrap;gap:8px}
+.frame[data-design="production-v2"] .quick-join-copy .actions>.btn{white-space:normal}
+@media(max-width:680px){.access h1{font-size:26px}.frame[data-design="production-v2"] .quick-join-layout{grid-template-columns:minmax(0,1fr);gap:14px}}
+
+/* Shared club-card layout. Same card structure in the dashboard and club tools. */
+.pkr-club-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;min-width:0}
+.pkr-club-grid>.home-club-row{padding:0;border:0;min-width:0;display:flex}
+.pkr-club-card{display:grid;align-content:start;gap:14px;min-width:0;width:100%;box-sizing:border-box;padding:16px;border:1px solid var(--v2-line,var(--line));border-radius:12px;background:var(--v2-surface,var(--panel));color:var(--v2-text,var(--ink));overflow-wrap:anywhere}
+.pkr-club-card-head{display:flex;align-items:center;gap:12px;min-width:0}
+.pkr-club-card-icon{width:44px;height:44px;display:grid;place-items:center;flex:none;border-radius:9px;background:var(--v2-raised,var(--raised));color:var(--v2-lime,var(--active));font-size:24px}
+.pkr-club-card-name{min-width:0;flex:1;display:grid;gap:3px}
+.pkr-club-card-name h3{margin:0;font-size:16px;line-height:1.3;font-weight:700}
+.pkr-club-current{flex:none;color:var(--v2-lime,var(--active));font-size:20px;font-weight:700}
+.pkr-club-card-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px 18px;border-top:1px solid var(--v2-line,var(--line));padding-top:12px}
+.pkr-club-card-details>div{display:grid;gap:4px;min-width:0}
+.pkr-club-card-details strong{font-size:14px;font-weight:650;line-height:1.4}
+.pkr-club-balances{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+.pkr-club-balance{display:flex;flex-direction:column;justify-content:space-between;min-width:0;gap:6px;border:1px solid var(--v2-line,var(--line));background:var(--v2-bg,var(--bg));border-radius:9px;padding:10px}
+.pkr-club-card small{font-size:13px;line-height:1.4;color:var(--v2-muted,var(--muted));overflow-wrap:anywhere}
+.pkr-club-balance strong{font-size:clamp(16px,2vw,21px);line-height:1.25;letter-spacing:-.02em;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pkr-club-balance [data-tone="loss"]{color:var(--v2-bad,var(--loss,#ffaba5))}
+.pkr-club-balance [data-tone="gain"]{color:var(--v2-good,var(--gain,#9ee6b3))}
+.pkr-club-balance [data-tone="warn"]{color:var(--v2-warn,var(--warn,#ffcd8a))}
+.pkr-club-card-note{display:grid;gap:4px;color:var(--v2-muted,var(--muted));font-size:13px;line-height:1.5}
+.pkr-club-card-note p{margin:0}
+.pkr-club-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.pkr-club-card-actions>.btn{flex:1 1 125px;min-width:0;max-width:100%;min-height:44px;white-space:normal;text-align:center;justify-content:center}
+.pkr-clubs-section .pkr-clubs-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.pkr-clubs-heading>div{flex:1 1 180px;min-width:0}
+.pkr-clubs-heading>.btn{flex:0 0 auto;max-width:100%}
+.pkr-clubs-heading>.btn>span{padding-left:6px}
+@media(max-width:480px){.pkr-club-card{padding:12px;gap:12px}.pkr-club-balances{grid-template-columns:repeat(2,minmax(0,1fr))}.pkr-club-balance:last-child{grid-column:1/-1}.pkr-club-card-details{grid-template-columns:repeat(2,minmax(0,1fr))}.pkr-clubs-heading>.btn{flex:1 1 auto}}

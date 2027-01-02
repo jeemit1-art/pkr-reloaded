@@ -1,0 +1,59 @@
+name: PKR unified design direct production
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/pkr-unified-design-production.yml', 'frontend/scripts/publish-unified-design-production.py']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pkr-unified-design-production.yml']
+permissions:
+  contents: read
+jobs:
+  verify-release-controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m py_compile frontend/scripts/publish-unified-design-production.py
+  publish:
+    needs: verify-release-controls
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: pkr-production
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: pkr-cloudflare-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Prepare reviewed frontend toolchain without production credentials
+        run: python3 frontend/scripts/publish-existing-cloudflare-results.py prepare-production --install
+      - name: Publish exact frontend only and verify existing API remains unchanged
+        env:
+          CI: 'true'
+          CLOUDFLARE_ACCOUNT_ID: '4b4794b983d6966f4207d2ff4fd8c991'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PKR_RELEASE_READ_TOKEN: ${{ github.token }}
+          PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED: ${{ vars.PKR_PRODUCTION_CLOUDFLARE_RELEASE_ENABLED }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 frontend/scripts/publish-unified-design-production.py
+      - name: Retain non-secret frontend release evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pkr-unified-design-production-evidence
+          path: ${{ runner.temp }}/pkr-unified-design-production-evidence.json
+          if-no-files-found: ignore
