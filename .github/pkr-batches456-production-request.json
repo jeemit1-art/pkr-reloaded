@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "operation": "batches456_existing_production_pair",
+  "main_parent": "a79fea304c314145ff36e5233dc88829b22229f3",
+  "stage": "3ac810c77a88af33f478ae3d9398971d96069cfc",
+  "stage_run": 53233642781,
+  "migration_sha256s": {
+    "worker/migrations/20270101_member_lifecycle_audit.sql": "34c9018d0f06d0bfa5889b3a5142f4b3726a85b26bc617eeb1db17b61be1b4d5",
+    "worker/migrations/20270102_approved_devices.sql": "794a421f6efaa762ed1d4b788bde25d5325e0bebd11ef7e98dbfbab88c42ce96"
+  },
+  "baseline": {
+    "pkr-reloaded-worker-staging": {
+      "deploymentId": "d256303a-f412-4f60-88fc-fced2e5537eb",
+      "versionId": "40b70b43-4399-4906-a35a-1aa33be2752a",
+      "sha": "3ac810c77a88af33f478ae3d9398971d96069cfc"
+    },
+    "pkr-reloaded-frontend-branded-staging": {
+      "deploymentId": "054e62f4-5c59-4f77-bea3-3594bc44ab55",
+      "versionId": "626f79f3-51cf-4b86-84c0-de5520ecf776",
+      "sha": "3ac810c77a88af33f478ae3d9398971d96069cfc"
+    },
+    "pkr-reloaded-frontend-staging": {
+      "deploymentId": "ee277a25-1a9e-4f37-a57a-8926c9446551",
+      "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f",
+      "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02"
+    },
+    "pkr-reloaded-worker": {
+      "deploymentId": "dfeb2ac9-66e4-430e-bf7c-ed1767cd5b8a",
+      "versionId": "1c63ebf5-f61b-4d2c-a106-a985f50c9baa",
+      "sha": "282568171d270b2189d28e33790116735425e4ee"
+    },
+    "pkr-reloaded-frontend": {
+      "deploymentId": "c3ca127e-2902-4f56-8317-a32568d63f76",
+      "versionId": "5db362eb-02d2-43f5-b166-7adf1ec3eba0",
+      "sha": "204e812992efbb974ca5940c3376de43500fee90"
+    }
+  },
+  "routing_digest": "6d6632c8b2e730ac9a19225eeff351aca5a7b82bf2882eed2ab58b0f7994c3fc",
+  "approval": "apply_reviewed_batches456_production_migrations",
+  "authenticated_acceptance": {
+    "stage": "3ac810c77a88af33f478ae3d9398971d96069cfc",
+    "checks": {
+      "host_sign_in_and_home": true,
+      "player_sign_in_and_private_club": true,
+      "payments_and_history": true,
+      "attendance_and_invitations": true,
+      "notification_preferences_and_device": true,
+      "installed_mobile_navigation": true,
+      "membership_and_reporting": true,
+      "account_entitlement_and_recovery": true
+    },
+    "reviewer": "Jimmy — PKR owner",
+    "evidence": "2 January 2027: owner confirmed signed-in staging application tested and satisfactory in response to explicit acceptance request, then instructed 'Confirmed, push to production'. Recorded as owner-attested overall acceptance of the staged release, not an independently observed checklist, physical-device lab result or commercial/store approval."
+  },
+  "allow_billing": false,
+  "allow_domain_changes": false,
+  "allow_device_registry": false
+}
