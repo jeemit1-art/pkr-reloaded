@@ -19,16 +19,24 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
  const original=await fetch(origin+'/games/launch-live/play',{redirect:'manual'});assert.equal(original.status,200,'Existing gameplay route remains available');
  const manifest=await fetch(origin+'/manifest.json');assert.equal(manifest.status,200);const appIdentity=await manifest.json();assert.equal(appIdentity.id,'/dashboard');assert.equal(appIdentity.start_url,'/dashboard');assert.equal(appIdentity.scope,'/');
  const now=Math.floor(Date.now()/1000);
- for(const engine of [chromium,webkit]){const browser=await engine.launch();try{
-  for(const role of ['host','member'])for(const width of [390,1440]){
+ const failures=[];
+ // Each engine/role/viewport must pass independently. WebKit previously
+ // crashed after repeated contexts in one long-lived process. Do not retry
+ // failed cases or reuse renderer state between cases.
+ for(const engine of [chromium,webkit])for(const role of ['host','member'])for(const width of [390,1440]){
+  const label=engine.name()+' '+role+' '+width;
+  console.log('START isolated staging browser case '+label);
+  let browser,context,page;const crashes=[];
+  try{
+   browser=await engine.launch();
    const room={id:'fixture-room',name:'Fixture Poker Club',role,member_count:3,status:'active'},game={id:'fixture-game',event_id:room.id,scheduled_at:now+86400,location:'Fixture session',seats:9,status:'scheduled',player_count:1},saved={...game,id:'settled-game',scheduled_at:now-86400,location:'Saved fixture session',status:'settled'};
    const secondRoom={...room,id:'fixture-room-two',name:'Fixture Second Club'};
    const user={id:'fixture-user',name:'Fixture Host',email:'fixture@example.invalid',avatar_url:null,plan:'trial',is_active:true,trial_active:true};
    const members=[{id:user.id,name:user.name,role},{id:'player-b',name:'Player B',role:'member'},{id:'player-c',name:'Player C',role:'member'}];
    const fixture={'/auth/me':user,'/events':[room,secondRoom],'/events/fixture-room-two':{...secondRoom,members},'/events/fixture-room-two/games':[],'/events/fixture-room-two/history':[],'/events/fixture-room-two/leaderboard':[],'/events/fixture-room-two/join-requests':{requests:[]},'/events/fixture-room-two/dashboard-layout':{event_id:secondRoom.id,layout:'command'},'/events/fixture-room':{...room,members},'/events/fixture-room/games':[game,saved],'/events/fixture-room/history':[saved],'/events/fixture-room/leaderboard':[],'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout:'command'},'/events/fixture-room/settlement-ledger':{games:[saved],transfers:[]},'/games/fixture-game':{...game,format:'cash',players:[],rsvps:[],transfers:[]},'/games/fixture-game/rsvp-board':{game,event:room,guests:[],players:[],planning:{rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false}},'/games/settled-game':{...saved,players:[],rsvps:[],transfers:[]}};
-   const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
+   context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
    const calls=[],unexpected=[],sessionWrites=[];let signOutTest=false;await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===origin)return r.continue();if(u.origin!==api){unexpected.push(u.origin);return r.abort()}if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});if(r.request().method()==='POST'&&signOutTest&&u.pathname==='/auth/logout'){sessionWrites.push(u.pathname);return r.fulfill({status:200,contentType:'application/json',headers,body:'{"ok":true}'})}if(r.request().method()==='POST'&&signOutTest&&u.pathname==='/auth/device-session/revoke'){assert.equal(r.request().postDataJSON().refresh_token,'fixture-renewal-only');sessionWrites.push(u.pathname);return r.fulfill({status:200,contentType:'application/json',headers,body:'{"ok":true}'})}calls.push(r.request().method());if(r.request().method()!=='GET')return r.abort();return r.fulfill({status:u.pathname in fixture?200:404,contentType:'application/json',headers,body:JSON.stringify(fixture[u.pathname]||{error:'Fixture route unavailable'})})});
-   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('crash',()=>{crashes.push('Primary review page crashed');console.error('PAGE CRASH '+label+' '+page.url())});
    await page.goto(entry+'?review=1&utm_source=chatgpt.com');await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();assert.equal(calls.length,0);assert.equal(new URL(page.url()).search,'?review=1');
    assert.equal(await page.getByRole('link',{name:'Sign in or restore access'}).getAttribute('href'),'/mobile-login?help=transfer');
    // The same existing origin storage contract; no cross-origin token handoff.
@@ -116,7 +124,7 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
       if(req.method()!=='GET')return route.fulfill({status:403,headers:cors,contentType:'application/json',body:'{"error":"Fixture writes blocked"}'});
       return route.fulfill({status:u.pathname in fixture?200:404,headers:cors,contentType:'application/json',body:JSON.stringify(fixture[u.pathname]||{error:'Fixture route unavailable'})});
      });
-     const vp=await v.newPage();await vp.goto(virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();
+     const vp=await v.newPage();vp.on('crash',()=>{crashes.push('Exact-origin handoff page crashed');console.error('PAGE CRASH exact origin '+label+' '+vp.url())});await vp.goto(virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();
      assert.equal(await vp.locator('.stage-mobile').getAttribute('href'),'/dashboard?workspace=legacy');
      await vp.getByTestId('staging-v2-review-notes').waitFor();
      await vp.locator('html[data-pkr-v2-review="on"]').waitFor();
@@ -149,6 +157,16 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
      console.log('PASS exact staged dashboard/PWA start URL opens guided first-use workspace for verified empty membership',engine.name());
     }finally{await v.close()}
    }
+   assert.deepEqual(crashes,[],label+' renderer must remain healthy');
+   console.log('PASS isolated staging browser case '+label);
+  }catch(error){
+   failures.push(label+': '+String(error.stack||error));
+   console.error('FAIL isolated staging browser case '+label,error);
+   if(page)await page.screenshot({path:'artifacts/staging-review/'+engine.name()+'-'+role+'-'+width+'-failure.png'}).catch(()=>{});
+  }finally{
+   try{await context?.close()}catch(error){failures.push(label+' context teardown: '+String(error))}
+   try{await browser?.close()}catch(error){failures.push(label+' browser teardown: '+String(error))}
   }
- }finally{await browser.close()}}
+ }
+ assert.deepEqual(failures,[],'All eight isolated staging browser cases must pass');
 })().catch(e=>{console.error(e);process.exitCode=1});
