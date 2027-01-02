@@ -528,9 +528,22 @@ async function captureMarketing(browser){
     await page.waitForFunction(()=>document.activeElement?.matches('#pkr-tour-panel button.pkr-tour-visual'));
     assert(await zoom.evaluate(el=>el===document.activeElement),'Closing preview must restore focus');
    }
-   await tabs.getByRole('tab').first().focus();
+   // Establish a selected, focused starting tab before the keyboard journey.
+   // In an installed/mobile touch context, focus and React updates need not
+   // complete synchronously with a synthetic key press.
+   const homeTab=tabs.getByRole('tab',{name:'Home',exact:true});
+   const tableTab=tabs.getByRole('tab',{name:'Live poker table',exact:true});
+   await homeTab.click();
+   await homeTab.and(page.locator('[aria-selected="true"]')).waitFor({state:'visible'});
+   await homeTab.focus();
+   await page.waitForFunction(()=>document.activeElement?.id==='pkr-tour-tab-dashboard');
    await page.keyboard.press('ArrowRight');
-   assert.equal(await tabs.getByRole('tab').nth(1).getAttribute('aria-selected'),'true');
+   await tableTab.and(page.locator('[aria-selected="true"]')).waitFor({state:'visible'});
+   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-selected')==='true'&&document.activeElement?.getAttribute('role')==='tab'&&document.activeElement?.textContent?.trim()==='Live poker table');
+   assert.equal(await homeTab.getAttribute('aria-selected'),'false');
+   assert.equal(await tableTab.getAttribute('tabindex'),'0');
+   await page.locator('#pkr-tour-panel picture img').evaluate(img=>img.decode());
+   await assertV2Image(page.locator('#pkr-tour-panel picture img'),expected,tabFiles[1]);
    console.log('PASS reviewed V2 homepage, eight decoded viewport images, zoom and keyboard '+label);
    await tabs.getByRole('tab').first().click();await top(page);
    await snapshot(page,label+'-homepage','Launch homepage','Public website',size,{fullPage:true});

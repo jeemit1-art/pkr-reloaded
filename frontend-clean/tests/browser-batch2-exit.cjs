@@ -86,7 +86,14 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  await confirm(60);assert.equal(reviewRows[0].status,'paid');await paymentMetric('To receive','$40');await paymentMetric('Recorded paid','$60');await paymentMetric('Awaiting confirmation','$0');
  await page.getByRole('button',{name:'View saved game results',exact:true}).click();await results.locator('.row').filter({hasText:user.name}).getByText('+$100',{exact:true}).waitFor();
  reviewRows[1].status='payer_claimed';await goto('Home');await homeMetric('confirmations','$40');await hm.getByTestId('home-payment-confirmations').click();await paymentMetric('Awaiting confirmation','$40');await confirm(40);assert.equal(paymentWrites,2);await paymentMetric('To receive','$0');await paymentMetric('Recorded paid','$100');
- await goto('Results');await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.filter({hasText:/\$100(?:\.00)?\s*·\s*1 session/}).waitFor();await openClubs();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
+ await goto('Results');
+ // The redesigned Results intentionally retains its last selected report.
+ // Confirm the saved Game records selection, then use its visible Overview.
+ const reports=page.getByRole('tablist',{name:'Results views'});
+ const savedReport=reports.getByRole('tab',{name:'Game records',exact:true});
+ await savedReport.and(page.locator('[aria-selected="true"]')).waitFor({state:'visible'});
+ await reports.getByRole('tab',{name:'Overview',exact:true}).click();
+ await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.filter({hasText:/\$100(?:\.00)?\s*·\s*1 session/}).waitFor();await openClubs();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
  await page.screenshot({path:out+'/Gate2-'+engine.name()+'-'+role+'-'+width+'-after.png',fullPage:true});
  console.log('PASS PL04 PL07 R08 Gate2 '+engine.name()+' '+role+' '+width+': club A net +10000; receivable 10000 -> 4000 plus confirmation 6000 -> 4000 after partial confirmation -> 0 after two verified confirmations; club B payable 4000 unchanged; exact-account authorisation and original game links');
  assert.equal(writeCount,0,'Gate 2 performs no RSVP writes');assert.deepEqual(errors,[]);
