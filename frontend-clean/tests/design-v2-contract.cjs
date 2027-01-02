@@ -92,3 +92,6 @@ assert(!/contents:\s*write|git push|secrets\./.test(stagePreflight),'Verified ga
 const transport=read('frontend/tests/fixture-https-transport.cjs'),journey=read('frontend/tests/app-experience.cjs');
 assert(transport.includes("assert.equal(front.hostname,'127.0.0.1')")&&transport.includes('allowedTunnels.has(req.url)')&&transport.includes("net.connect(tls.address().port,'127.0.0.1')")&&transport.includes('http.request(new URL(front.origin+req.url)'));
 assert(journey.includes("BASE=engine==='webkit'?STAGE_FRONTEND:LOCAL")&&journey.includes('frontendOrigin:LOCAL')&&journey.includes('assert.deepEqual([...unexpected,...fixtureErrors],[])'),'Real stage origins, closed loopback transport and fatal browser error assertion');
+
+const drainHarness=read('frontend/tests/fixture-request-drain.cjs');
+assert(drainHarness.includes('TLS_QUIET_MS=400,ROUTED_QUIET_MS=650')&&drainHarness.includes('state.browserPending.length===0&&state.serverPending.length===0')&&drainHarness.includes('Math.max(state.browserChanged,state.serverChanged)')&&drainHarness.includes('Must finish in the genuine idle gap')&&drainHarness.includes('Both trackers must finish')&&currentBuild.includes('node tests/fixture-request-drain.cjs'),'Periodic reads must settle before navigation without ignoring pending work; retain mandatory drain regression');

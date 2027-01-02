@@ -26,3 +26,6 @@ The preflight package is not publishable. Do not pass its run or artifact identi
 
 ## Preflight checkpoint 53250202904
 Gallery adoption passed at 621025f31fc23775d015eec7c806d7882cc3c84c; additional financial and attendance suites and independent design run 53250202307 passed. Actual branded package build passed, but retained legacy WebKit phone/short-phone auth/me/events access-control runtime errors stopped the browser phase. No staging deployment. Repeat preflight reads committed gallery and uses paired HTTPS loopback fixtures; no repeat asset write or relaxed browser-error check. Complete every independent browser suite, and require success of all before packaging.
+
+## Preflight checkpoint 53251523030
+All eight actual compiled V2 host/member desktop/mobile Chromium/WebKit journeys, both palettes and PWA handoff passed. Additional financial/attendance and independent full design checks passed. Legacy dashboard test stopped only on the new quiet-window condition: successful reads recur each second, and 1250 ms could never elapse. Corrected fixture drain retains both zero-pending checks and finite timeout, with a deterministic regression. Full legacy WebKit journey, dry-run and independently restored candidate archive still require successful execution. Protected staging and main remain unchanged.

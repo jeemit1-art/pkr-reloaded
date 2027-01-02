@@ -101,6 +101,7 @@ node scripts/check-public-legal.cjs http://127.0.0.1:3000 | tee "$out/public-leg
 # Run every independent suite, but never emit a package if any suite fails.
 browser_failures=()
 node tests/fixture-https-transport.cjs | tee "$out/fixture-transport.txt"
+node tests/fixture-request-drain.cjs | tee "$out/fixture-request-drain.txt"
 for suite in commercial-journey-browser app-experience app-release-updates scheduled-game-start-browser; do
   if ! bash scripts/ci-playwright.sh run "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"; then
     browser_failures+=("$suite")
