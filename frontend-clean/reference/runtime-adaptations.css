@@ -713,3 +713,57 @@ html[data-theme=light] .frame[data-design="production-v2"]{
  .frame[data-design="production-v2"] .v2-payment-ledger .v2-payment-advanced{justify-self:end}
  .frame[data-design="production-v2"] .v2-payment-ledger .ledger-tools .v2-ledger-count{flex:1 1 100%}
 }
+
+/* Rendered V2 comparison corrections: compact pre-game planning, full-width
+   home next action, visible financial direction and report-first hierarchy.
+   These selectors never reach the live table application. */
+.frame[data-design="production-v2"] .home-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.frame[data-design="production-v2"] .page[data-section="Home"] .hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,200px);min-height:0;padding:16px 20px;gap:8px 16px;align-items:center}
+.frame[data-design="production-v2"] .page[data-section="Home"] .hero-inner{grid-column:1;grid-row:1;min-width:0;max-width:100%}
+.frame[data-design="production-v2"] .page[data-section="Home"] .hero .table-art{grid-column:2;grid-row:1/3;position:relative;inset:auto;width:100%;height:auto;max-height:140px;aspect-ratio:1.75;align-self:center}
+.frame[data-design="production-v2"] .page[data-section="Home"] .hero>.actions{grid-column:1;grid-row:2;margin:0;gap:8px;justify-content:flex-start}
+.frame[data-design="production-v2"] .hero .hero-stats{display:flex;flex-wrap:wrap;gap:4px 16px;margin:5px 0 0;align-items:center}
+.frame[data-design="production-v2"] .hero .hero-stats>div{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline;min-width:0;padding:0}
+.frame[data-design="production-v2"] .hero .hero-stats strong{font-size:16px;line-height:1.3;letter-spacing:0}
+.frame[data-design="production-v2"] .hero .hero-stats small{font-size:12px;line-height:1.3;color:#c3d6d0}
+.frame[data-design="production-v2"] .hero .hero-sub{margin:3px 0 0;line-height:1.35}
+.frame[data-design="production-v2"] .hero h2{margin:4px 0 0;line-height:1.2}
+.frame[data-design="production-v2"] [data-testid="home-attention"]{display:grid;gap:7px;padding:12px 14px}
+.frame[data-design="production-v2"] [data-testid="home-attention"] .section-head{margin:0}
+.frame[data-design="production-v2"] [data-testid="home-attention"] .section-head h2{font-size:16px;line-height:1.25;margin:0}
+.frame[data-design="production-v2"] .v2-attention-tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:6px}
+.frame[data-design="production-v2"] .v2-attention-tasks .queue-row{min-height:44px;padding:7px 10px;margin:0}
+.frame[data-design="production-v2"] .v2-attention-tasks .queue-row small{font-size:12px;line-height:1.25}
+.frame[data-design="production-v2"] [data-testid="home-attention"]>.muted,.frame[data-design="production-v2"] [data-testid="home-attention"]>.empty{font-size:12px;line-height:1.3;margin:0;padding:0}
+.frame[data-design="production-v2"] [data-testid="home-attention"]>.btn{justify-self:start;min-height:44px;padding:6px 8px}
+.frame[data-design="production-v2"] .v2-home-rsvp{display:grid;gap:5px;padding:9px 12px;border-radius:9px}
+.frame[data-design="production-v2"] .v2-home-rsvp h3{margin:0;font-size:14px;line-height:1.25}
+.frame[data-design="production-v2"] .v2-home-rsvp p{margin:0;font-size:12px;line-height:1.4}
+.frame[data-design="production-v2"] .v2-home-rsvp .actions{gap:6px;margin:0}
+.frame[data-design="production-v2"] .v2-home-rsvp.v2-rsvp-unavailable{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 10px}
+.frame[data-design="production-v2"] .v2-home-rsvp.v2-rsvp-unavailable p{flex:1 1 140px}
+.frame[data-design="production-v2"] .v2-game-plan{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0;gap:8px 16px;padding:14px 16px;border-radius:12px;background:var(--v2-surface);border:1px solid var(--v2-line);color:var(--v2-text)}
+.frame[data-design="production-v2"] .v2-game-plan .hero-inner{min-width:0;grid-column:1;max-width:100%;margin:0}
+.frame[data-design="production-v2"] .v2-game-plan .hero-inner h2{color:var(--v2-text);font-size:20px}
+.frame[data-design="production-v2"] .v2-game-plan .hero-inner .live-label,.frame[data-design="production-v2"] .v2-game-plan .hero-sub,.frame[data-design="production-v2"] .v2-game-plan .hero-stats small{color:var(--v2-muted)}
+.frame[data-design="production-v2"] .v2-game-plan .hero-stats strong{color:var(--v2-text)}
+.frame[data-design="production-v2"] .v2-game-plan .table-art{display:none}
+.frame[data-design="production-v2"] .v2-game-plan>.actions{grid-column:2;align-self:center;margin:0;gap:6px}
+.frame[data-design="production-v2"] .v2-game-plan .btn:not(.primary){background:var(--v2-raised);border-color:var(--v2-line);color:var(--v2-text)}
+.frame[data-design="production-v2"] .v2-game-tools .v2-game-planning{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:9px}
+.frame[data-design="production-v2"] .v2-game-tools .v2-game-planning .btn{justify-content:flex-start;min-height:52px;text-align:left}
+.frame[data-design="production-v2"] .payment-summary .metric[data-payment-tone="loss"] .value{color:var(--v2-bad)}
+.frame[data-design="production-v2"] .payment-summary .metric[data-payment-tone="gain"] .value{color:var(--v2-good)}
+.frame[data-design="production-v2"] .payment-summary .metric[data-payment-tone="warn"] .value{color:var(--v2-warn)}
+.frame[data-design="production-v2"] .v2-results-stack{display:grid;gap:12px;min-width:0}
+.frame[data-design="production-v2"] .v2-results-stack .chart{max-height:230px}
+@media(max-width:680px){
+ .frame[data-design="production-v2"] .page[data-section="Home"] .hero{grid-template-columns:minmax(0,1fr);padding:14px 16px;gap:8px}
+ .frame[data-design="production-v2"] .page[data-section="Home"] .hero>.actions{grid-row:auto;flex-wrap:wrap}
+ .frame[data-design="production-v2"] .page[data-section="Home"] .hero .table-art{display:none}
+ .frame[data-design="production-v2"] .v2-game-plan{grid-template-columns:minmax(0,1fr);padding:12px 14px;gap:9px}
+ .frame[data-design="production-v2"] .v2-game-plan>.actions{grid-column:1;flex-wrap:wrap}
+ .frame[data-design="production-v2"] .hero .hero-stats{gap:4px 12px}
+ .frame[data-design="production-v2"] .hero .hero-stats strong{font-size:15px}
+ .frame[data-design="production-v2"] [data-testid="home-attention"]{padding:10px 12px}
+}

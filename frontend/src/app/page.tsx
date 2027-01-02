@@ -4,7 +4,7 @@ import {savePlanIntent,clearPlanIntent,withoutQueryKeys} from '@/lib/billing-jou
 import {useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {hasApprovedDeviceCredential,renewApprovedDevice} from '@/lib/api';
-import {ProductTour,MobileProductShowcase} from '@/components/ProductShowcase';
+import {ProductTour,MobileProductShowcase,productGalleryBase,productGalleryReady} from '@/components/ProductShowcase';
 import AppDialog from '@/components/AppDialog';
 import PkrGlyph,{type PkrGlyphName} from '@/components/PkrGlyph';
 import PkrBrandMark from '@/components/PkrBrandMark';
@@ -156,9 +156,9 @@ export default function HomePage() {
             <div className="pkr-hero-real" aria-label="Current PKR desktop and phone screens with fictional club data">
               <div className="pkr-hero-desktop">
                 <div className="pkr-hero-desktop-header"><span>THE NIGHT IS ON.</span><span>mypkr.app</span></div>
-                <img src="/demo/launch-20261127/desktop-home.webp" alt="Current PKR Home dashboard with games, players, payments and results for the fictional River City Poker club" width="1440" height="900" fetchPriority="high"/>
+                <img src={productGalleryBase+'desktop-home.webp'} alt={productGalleryReady?'Verified redesigned PKR Home dashboard with fictional club data':'Earlier PKR Home dashboard with fictional club data'} width="1440" height="900" fetchPriority="high"/>
               </div>
-              <div className="pkr-hero-mobile" aria-hidden="true"><img src="/demo/launch-20261127/mobile-home.webp" alt="" width="430" height="873" loading="eager"/></div>
+              <div className="pkr-hero-mobile" aria-hidden="true"><img src={productGalleryBase+'mobile-home.webp'} alt="" width="430" height="873" loading="eager"/></div>
               <div className="pkr-hero-real-label"><PkrGlyph name="check" size={17}/> Product tour · Fictional club data</div>
             </div>
           </div>
@@ -205,7 +205,7 @@ export default function HomePage() {
 
         <section className="pkr-l2-last-call">
           <div><span className="pkr-l2-section-kicker">BRING THE CARDS. WE’LL KEEP THE RECORDS.</span><h2>Your next game night<br/>starts here.</h2><p>Create your private poker club and get everyone together.</p><button type="button" className="pkr-l2-btn pkr-l2-btn-gold" onClick={()=>setLoginOpen(true)}>Start hosting</button></div>
-          <div className="pkr-launch-closing-screen"><img className="pkr-l2-closing-art" src="/demo/launch-20261127/desktop-live-table.webp" alt="Actual PKR poker table with fictional players and recorded buy-ins" loading="lazy" decoding="async" width="1440" height="900"/></div>
+          <div className="pkr-launch-closing-screen"><img className="pkr-l2-closing-art" src={productGalleryBase+'desktop-live-table.webp'} alt="Actual PKR poker table with fictional players and recorded buy-ins" loading="lazy" decoding="async" width="1440" height="900"/></div>
         </section>
       </main>
 

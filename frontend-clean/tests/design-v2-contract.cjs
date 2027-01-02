@@ -5,7 +5,8 @@ const git=(...a)=>cp.execFileSync('git',a,{cwd:root,encoding:'utf8'}).trim();
 const upstream='a79fea304c314145ff36e5233dc88829b22229f3';
 const changed=git('diff','--name-only',upstream,'HEAD').split('\n').filter(Boolean);
 for(const p of changed){
- assert(!/^(worker\/|frontend\/public\/|frontend\/src\/lib\/|frontend\/scripts\/|native\/src\/HostWorkspace\.tsx|native\/src\/host-records\.ts|native\/src\/theme-tokens\.ts)/.test(p),'Protected runtime changed: '+p);
+ assert(!/^(worker\/|frontend\/src\/lib\/|frontend\/scripts\/|native\/src\/HostWorkspace\.tsx|native\/src\/host-records\.ts|native\/src\/theme-tokens\.ts)/.test(p),'Protected runtime changed: '+p);
+ if(p.startsWith('frontend/public/'))assert(/^frontend\/public\/demo\/production-v2\/(manifest\.json|(desktop-home|mobile-home|desktop-live-table|mobile-live-table|mobile-rsvp|mobile-tournament|mobile-players|mobile-results|mobile-payments|mobile-records|mobile-account|mobile-appearance|desktop-command-centre|desktop-live-dashboard)\.webp)$/.test(p),'Only dedicated, reviewed V2 gallery assets may be added: '+p);
  if(p.startsWith('.github/'))assert.equal(p,'.github/workflows/pkr-design-v2-check.yml','No release workflow change');
 }
 const css=read('frontend-clean/reference/runtime-adaptations.css'),app=read('frontend-clean/app/workspace.tsx'),native=read('native/src/reference-presentation.ts');
@@ -26,7 +27,7 @@ assert(nativeAccount.includes('{children}</View>}'),'Mobile native account condi
 assert(nativeHome.indexOf('{command&&summary}')>nativeHome.indexOf('testID="shared-layout-game"'));
 assert(nativeHome.indexOf('{command&&summary}')<nativeHome.indexOf('testID="shared-layout-records"'));
 assert(nativeHome.indexOf('{!command&&summary}')>nativeHome.indexOf('testID="shared-layout-records"'));
-assert(app.includes("{manager&&featured&&schedule}"),'Schedule stays accessible even with existing games');
+assert(app.includes("action={manager&&(tab!=='Overview'||featured)?schedule:undefined}"),'Schedule stays accessible beside the Games heading even with existing games');
 assert(app.includes("{data.layout!=='live'&&overview}")&&app.includes("{data.layout==='live'&&overview}"),'Preserve both shared web dashboard choices');
 assert(refPages.includes("setRecordedFilter('all');setShowFilters(false)"),'Reset collapses mobile filters');
 console.log('PASS repair-specific source guards; actual compilation and browser tests remain mandatory.');
@@ -45,3 +46,18 @@ console.log('PASS focused payment/account/scheduling repair contract; all viewpo
 
 const playerAdmin=read('frontend-clean/tests/browser-player-admin.cjs');
 assert(playerAdmin.includes('.player-directory .rows > button[data-player-id="player-b"]')&&playerAdmin.includes('await directoryPlayer.count(),1')&&playerAdmin.includes("await audit.getByRole('button',{name:/Player B/}).isVisible()"),'Membership test selects the exact roster identity without losing the separate audit entry');
+
+const homeAttention=read('frontend-clean/app/home-attention.tsx'),homePayment=read('frontend-clean/app/home-payment-summary.tsx'),report=read('frontend-clean/app/performance.tsx');
+assert(app.includes('v2-game-plan')&&app.includes('className="v2-game-tools"')&&app.indexOf('className="v2-game-tools"')>app.indexOf("list(history.slice(0,5)"),'Games planning and recent records precede secondary tools');
+assert(homeAttention.includes('className="v2-attention-tasks"')&&homeAttention.includes("data-testid={'home-task-'+t.kind}"));
+assert(pay.includes('tone="loss" title="You owe"')&&pay.includes('tone="gain" title="You\'re owed"')&&homePayment.includes("m.cents===null?'neutral'"),'Direction colours remain neutral when figures are withheld');
+assert(report.includes('v2-results-stack')&&report.includes('const crossClub=')&&report.includes('{crossClub}'),'Selected-club error/empty state does not remove independent cross-club access');
+assert(nativeHome.includes("homeGridWide:{flexDirection:'column'"),'Native Home follows the full-width pre-game hero');
+
+const populated=read('frontend-clean/tests/capture-design-v2.cjs'),protectedCapture=read('frontend-clean/tests/capture-v2-gameplay.cjs'),galleryPack=read('frontend-clean/tests/pack-design-v2-gallery.cjs'),tour=read('frontend/src/components/ProductShowcase.tsx');
+assert(populated.includes('length:49')&&populated.includes('assert.equal(roster.length,13)')&&populated.includes('geometry.full>=(width<=680?4:8)'));
+assert(populated.includes('if(u.origin!==api)return route.abort()')&&protectedCapture.includes('if(u.origin!==api)return route.abort()'));
+assert(galleryPack.includes("assert(source.fixture&&source.sourceCommit===sha")&&galleryPack.includes("assert.equal(hash(fs.readFileSync(path.join(dir,x.name))),x.sha256)"));
+assert(tour.includes("productGalleryReady?'/demo/production-v2/':'/demo/launch-20261127/'")&&tour.includes('Earlier product screenshots'));
+assert(w.includes('pkr-v2-reviewed-tour-assets')&&!/contents:\s*write/.test(w),'Review capture remains read-only; asset promotion is separate');
+console.log('PASS isolated actual-app gallery contract and old-asset fallback; runtime capture and validation are mandatory.');

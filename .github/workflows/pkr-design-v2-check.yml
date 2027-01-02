@@ -69,6 +69,9 @@ jobs:
             echo "::endgroup::"
           done
           test "$failures" -eq 0
+      - name: Populated 13-member and 49-session visual acceptance and capture
+        working-directory: frontend-clean
+        run: node tests/capture-design-v2.cjs
       - name: Public website compile and existing commercial checks
         if: ${{ !cancelled() }}
         working-directory: frontend
@@ -79,6 +82,30 @@ jobs:
           node tests/commercial-journey.cjs || failed=1
           node tests/brand-system.cjs || failed=1
           exit "$failed"
+      - name: Compile the full original public and gameplay app without deployment credentials
+        working-directory: frontend
+        env:
+          VERCEL_ENV: preview
+          NEXT_PUBLIC_PKR_ENV: staging
+        run: npm run build
+      - name: Capture unchanged original gameplay, prepare fresh assets and verify public tour
+        env:
+          VERCEL_ENV: preview
+          NEXT_PUBLIC_PKR_ENV: staging
+        run: |
+          set -euo pipefail
+          fuser -k 3000/tcp || true
+          (cd frontend && npm run start -- --hostname 127.0.0.1 > /tmp/pkr-v2-public.log 2>&1) &
+          for attempt in $(seq 1 60); do if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi; sleep 2; done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          (cd frontend-clean && node tests/capture-v2-gameplay.cjs)
+          node frontend-clean/tests/pack-design-v2-gallery.cjs
+          fuser -k 3000/tcp || true
+          (cd frontend && npm run build)
+          (cd frontend && npm run start -- --hostname 127.0.0.1 >> /tmp/pkr-v2-public.log 2>&1) &
+          for attempt in $(seq 1 60); do if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi; sleep 2; done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          (cd frontend-clean && node tests/verify-v2-marketing.cjs)
       - name: Native reviewed dependencies, TypeScript and record checks
         if: ${{ !cancelled() }}
         working-directory: native
@@ -97,5 +124,14 @@ jobs:
           path: |
             frontend-clean/artifacts/
             /tmp/pkr-v2.log
+            /tmp/pkr-v2-public.log
           retention-days: 7
           if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: pkr-v2-reviewed-tour-assets
+          path: frontend/public/demo/production-v2/
+          if-no-files-found: error
+          retention-days: 14
