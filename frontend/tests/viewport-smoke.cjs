@@ -138,7 +138,7 @@ async function test(){
         return {ok:image.complete&&image.naturalWidth>500&&getComputedStyle(image).display!=='none',
                 src:image.getAttribute('src')};
       });
-      if(!closer.ok||closer.src!=='/demo/launch-20261127/desktop-live-table.webp')
+      if(!closer.ok||closer.src!=='/demo/production-v2/desktop-live-table.webp')
         errors.push(size.name+' launch closing lacks the current real poker-table screenshot');
       const landingCTA=await guestPage.locator('.pkr-l2-btn-gold').first().evaluate(el=>{
         const style=getComputedStyle(el);
@@ -195,14 +195,27 @@ async function test(){
       const tabs=guestPage.getByRole('tablist',{name:'PKR app features'});
       if(await tabs.getByRole('tab').count()!==8)
         errors.push(size.name+' product tour must show all eight current app feature groups');
+      // Selection, keyboard focus and the decoded picture are separate browser
+      // observations. React may commit the selected state after click/press
+      // returns. Wait for that real state rather than sampling an old attribute.
+      const selectedTourTab=async(name,focused=false)=>{
+        const target=tabs.getByRole('tab',{name,exact:true});
+        await target.and(guestPage.locator('[aria-selected="true"]')).waitFor({state:'visible',timeout:10000});
+        assert.equal(await target.getAttribute('tabindex'),'0',size.name+' selected tour tab must be keyboard reachable');
+        assert.equal(await tabs.locator('[role="tab"][aria-selected="true"]').count(),1,size.name+' exactly one tour tab selected');
+        if(focused)await target.and(guestPage.locator(':focus')).waitFor({state:'visible',timeout:10000});
+        return target;
+      };
       await tabs.getByRole('tab',{name:'Payments',exact:true}).click();
+      await selectedTourTab('Payments');
       const insightsImage=guestPage.locator('#pkr-tour-panel picture img');
       await insightsImage.waitFor({state:'visible',timeout:10000});
-      const selectedImage=await insightsImage.getAttribute('src');
-      if(selectedImage!=='/demo/launch-20261127/mobile-payments.webp')
+      const selectedImage=await insightsImage.evaluate(async img=>{await img.decode();return new URL(img.currentSrc).pathname});
+      if(selectedImage!=='/demo/production-v2/mobile-payments.webp')
         errors.push(size.name+' interactive product tour did not switch to the current Payments screen');
-      await tabs.getByRole('tab',{name:/Live poker table/i}).click();
-      if(await guestPage.locator('#pkr-tour-panel picture img').getAttribute('src')!=='/demo/launch-20261127/desktop-live-table.webp')
+      await tabs.getByRole('tab',{name:'Live poker table',exact:true}).click();
+      await selectedTourTab('Live poker table');
+      if(await guestPage.locator('#pkr-tour-panel picture img').evaluate(async img=>{await img.decode();return new URL(img.currentSrc).pathname})!=='/demo/production-v2/'+(size.width<=620?'mobile-live-table.webp':'desktop-live-table.webp'))
         errors.push(size.name+' interactive product tour did not switch back to live table');
       await guestPage.getByRole('button',{name:'Enlarge screenshot: Live poker table',exact:true}).click();
       const preview=guestPage.getByRole('dialog',{name:'Live poker table',exact:true});
@@ -212,14 +225,21 @@ async function test(){
       if(!(await previewImage.evaluate(image=>image instanceof HTMLImageElement&&image.naturalWidth>0)))
         errors.push(size.name+' enlarged current app screenshot failed to load');
       await preview.getByRole('button',{name:'Close screenshot',exact:true}).click();
-      if(await preview.count())errors.push(size.name+' screenshot preview did not close');
-      await tabs.getByRole('tab',{name:'Live poker table',exact:true}).focus();
+      await preview.waitFor({state:'hidden',timeout:10000});
+      assert.equal(await preview.count(),0,size.name+' screenshot preview did not close');
+      const enlarge=guestPage.getByRole('button',{name:'Enlarge screenshot: Live poker table',exact:true});
+      await enlarge.and(guestPage.locator(':focus')).waitFor({state:'visible',timeout:10000});
+      const liveTab=await selectedTourTab('Live poker table');
+      await liveTab.focus();
+      await selectedTourTab('Live poker table',true);
       await guestPage.keyboard.press('End');
-      if(await tabs.getByRole('tab',{name:'Your setup',exact:true}).getAttribute('aria-selected')!=='true')
-        errors.push(size.name+' app tour End key failed');
+      // This also proves the key handler moved focus; do not refocus the
+      // destination artificially or substitute a click for keyboard input.
+      await selectedTourTab('Your setup',true);
       await guestPage.keyboard.press('Home');
-      if(await tabs.getByRole('tab',{name:'Home',exact:true}).getAttribute('aria-selected')!=='true')
-        errors.push(size.name+' app tour Home key failed');
+      await selectedTourTab('Home',true);
+      const homeImage=await guestPage.locator('#pkr-tour-panel picture img').evaluate(async img=>{await img.decode();return new URL(img.currentSrc).pathname});
+      assert.equal(homeImage,'/demo/production-v2/'+(size.width<=620?'mobile-home.webp':'desktop-home.webp'),size.name+' Home key must select the decoded viewport-specific Home image');
       const productWidth=await guestPage.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}));
       if(productWidth.scroll>productWidth.viewport+5)
         errors.push(size.name+' product screenshot gallery introduces horizontal overflow');
@@ -233,8 +253,8 @@ async function test(){
         const social=await guestPage.locator('meta[property="og:image"]').getAttribute('content');
         if(!social?.includes('/opengraph-image'))
           errors.push('Theme A social share metadata still points to legacy gold image');
-        for(const name of ['desktop-home','mobile-home','desktop-live-table','mobile-live-table','mobile-rsvp','mobile-tournament','mobile-players','mobile-results','mobile-payments','mobile-records','mobile-account','desktop-command-centre','desktop-live-dashboard']){
-          const asset='/demo/launch-20261127/'+name+'.webp';
+        for(const name of ['desktop-home','mobile-home','desktop-live-table','mobile-live-table','mobile-rsvp','mobile-tournament','mobile-players','mobile-results','mobile-payments','mobile-records','mobile-account','mobile-appearance','desktop-command-centre','desktop-live-dashboard']){
+          const asset='/demo/production-v2/'+name+'.webp';
           const response=await guestPage.request.get(BASE+asset);
           if(!response.ok()||(await response.body()).length<10000)
             errors.push('Real product screenshot not available: '+asset);
