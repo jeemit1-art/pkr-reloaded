@@ -553,3 +553,26 @@ html[data-theme=light] .frame[data-design="production-v2"]{
  .frame[data-design="production-v2"] .top-actions{flex-shrink:0}
  .frame[data-design="production-v2"] .settings-content:focus-visible{outline-offset:-2px}
 }
+
+/* V2 list geometry; non-gameplay only. Keep legacy safe-area dialog positioning. */
+.frame[data-design="production-v2"] .reference-tabs{display:flex;grid-template-columns:none}
+.frame[data-design="production-v2"] .reference-tabs>button{flex:0 0 auto;white-space:nowrap}
+.frame[data-design="production-v2"] .v2-game-planning .btn{min-height:44px}
+.frame[data-design="production-v2"] .settings-nav button{overflow-wrap:anywhere}
+.frame[data-design="production-v2"] .v2-pay-summary .payment-summary[data-view="Outstanding"]:has(>.metric:only-child){grid-template-columns:minmax(0,1fr)}
+.frame[data-design="production-v2"] .ledger-tools .btn{min-height:44px}
+.frame[data-design="production-v2"] .payment-row .copy small{overflow-wrap:anywhere}
+.frame[data-design="production-v2"] .player-directory .directory-count{margin-bottom:8px}
+.frame[data-design="production-v2"] .report-period .segment{width:100%;max-width:100%}
+.frame[data-design="production-v2"] .hero .table-art{max-width:100%;align-self:center}
+.frame[data-design="production-v2"] .panel .tool-grid{margin:10px 0 18px}
+@media(max-width:680px){
+ .frame[data-design="production-v2"] .hero .table-art{display:none}
+ .frame[data-design="production-v2"] .payment-filters{display:flex;flex-wrap:wrap;gap:8px}
+ .frame[data-design="production-v2"] .payment-filters>.search{flex:1 1 100%;min-width:0}
+ .frame[data-design="production-v2"] .payment-filters>.field{flex:1 1 110px;min-width:0}
+ .frame[data-design="production-v2"] .payment-filters>.field select{width:100%}
+ .frame[data-design="production-v2"] .player-directory .rows>.row{min-height:62px}
+ .frame[data-design="production-v2"] .profile-head .btn{flex-shrink:0}
+ .frame[data-design="production-v2"] .tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

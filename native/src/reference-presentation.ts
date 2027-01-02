@@ -14,16 +14,16 @@ export function keepOriginalPresentation(lost:boolean,screen:string,gameView:str
 export function referenceLayout(width:number){
  const compact=width<=360,mobile=width<=680,medium=width<=1000;
  const sidebar=mobile?0:medium?172:208,contentPadding=mobile?16:medium?22:32;
- const contentWidth=Math.max(0,Math.min(1240,width-sidebar-2*contentPadding));
+ const contentWidth=Math.max(0,Math.min(1220,width-sidebar-2*contentPadding));
  return {compact,mobile,medium,sidebar,contentPadding,contentWidth,columns:mobile?2:4,
- headerHeight:mobile?62:72,headerPadding:compact?9:mobile?13:25,bottomHeight:64,
- topPadding:mobile?19:medium?23:28,bottomPadding:mobile?24:medium?32:38,
- gap:mobile?19:23,panelPadding:compact?12:mobile?14:17,
+ headerHeight:mobile?62:72,headerPadding:mobile?12:22,bottomHeight:64,
+ topPadding:mobile?20:medium?22:26,bottomPadding:mobile?24:medium?32:36,
+ gap:mobile?12:16,panelPadding:mobile?14:18,
  titleSize:mobile?26:28,
- heroHeight:mobile?184:184,heroPadding:mobile?16:20,
+ heroHeight:184,heroPadding:mobile?16:20,
  heroTitle:compact?24:mobile?27:Math.min(34,Math.max(25,Math.round(width*.031))),
  metricHeight:mobile?90:102,metricPadding:mobile?13:15,metricGap:10,
  rowHeight:62,dateWidth:mobile?40:45,dateHeight:mobile?46:49,
- recordGap:mobile?13:15,brandWidth:compact?63:mobile?76:101,accountIndex:220};
+ recordGap:mobile?10:16,brandWidth:compact?50:mobile?62:92,accountIndex:medium?175:215};
 }
 export function metricWidth(width:number,columns:number,gap=10){return Math.max(0,Math.floor((width-gap*(columns-1))/columns))}
