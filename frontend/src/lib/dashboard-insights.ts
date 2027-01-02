@@ -88,7 +88,13 @@ export function verifiedPersonalPerformance(roomId:string,memberId:string,games:
   if(!d||d.event_id!==roomId||d.status!=='settled'||d.scheduled_at!==g.scheduled_at||!Array.isArray(d.players)||d.players.length!==g.player_count||new Set(d.players.map(p=>p.user_id)).size!==d.players.length)return null;
   const p=d.players.find(p=>p.user_id===r.user_id);
   if(!p||p.game_id!==g.id||!integer(p.net))return null;
-  if(natural(p.buy_in_total)&&natural(p.cashout)&&p.cashout-p.buy_in_total!==p.net)return null;
+  // Legacy sessions sometimes stored zero as an unknown buy-in total
+  // despite positive recorded entries. Results already treats this as
+  // unavailable buy-in evidence, not a real zero cash contribution.
+  // Retain the saved net and verify it against the canonical source refs,
+  // count and wins below; never estimate a buy-in or change any saved row.
+  const legacyUnknownBuyin=p.buy_in_total===0&&natural(p.buy_ins)&&p.buy_ins!>0;
+  if(natural(p.buy_in_total)&&natural(p.cashout)&&!legacyUnknownBuyin&&p.cashout-p.buy_in_total!==p.net)return null;
   if(!integer(net+p.net))return null;net+=p.net;if(p.net>0)wins++;
   rows.push({gameId:g.id,net:p.net,scheduled_at:g.scheduled_at});
  }
