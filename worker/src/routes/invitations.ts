@@ -28,7 +28,7 @@ const bad=(c:any,message:string)=>c.json({error:message},400);
 const conflict=(c:any,message:string)=>c.json({error:message,code:'INVITATION_CONFLICT'},409);
 const invite=(env:Env,id:string,eventId:string)=>env.DB.prepare(invitationSelect+" WHERE i.id=? AND i.event_id=? AND substr(i.id,1,4)<>'qjr-'").bind(id,eventId).first<InviteRow>();
 const gameRecord=(env:Env,id:string)=>env.DB.prepare('SELECT g.id,g.event_id,g.scheduled_at,g.location,g.notes,g.seats,g.status,e.name AS club FROM games g JOIN events e ON e.id=g.event_id WHERE g.id=?').bind(id).first<{id:string;event_id:string;scheduled_at:number;location:string|null;notes:string|null;seats:number;status:string;club:string}>();
-router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true}));
+router.get(prefix+'/capabilities',c=>c.json({enabled:true,version:1,manual_sharing:true,account_rsvp:true,quick_join:true}));
 router.get(prefix+'/clubs/:eventId/quick-join',authMiddleware,async c=>{
  const eventId=c.req.param('eventId')||'';if(!await host(c,eventId))return c.json({error:'Host only'},403);
  return c.json(await quickJoinStatus(c.env,eventId));

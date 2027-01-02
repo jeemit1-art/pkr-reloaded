@@ -23,7 +23,7 @@ async function candidate(env:Env,eventId:string,actor:string,first:boolean){
  const hash=await phoneLookup(env,'invitation-v1-token',token);
  // The conditional insert is evaluated at write time. Concurrent first opens
  // or rotations cannot create two active anchors.
- return env.DB.prepare("INSERT INTO pkr_invitations(id,event_id,issued_by,scope,role,audience,recipient_name,token_hash,request_key,max_uses,expires_at) SELECT ?,?,?,'club','member','group','Club Quick Join QR',?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM pkr_invitations i WHERE i.event_id=? AND "+rootFilter+(first?"":" AND i.revoked_at IS NULL")+")").bind(id,eventId,actor,hash,key,QUICK_JOIN_EXPIRY,eventId);
+ return env.DB.prepare("INSERT INTO pkr_invitations(id,event_id,issued_by,scope,role,audience,recipient_id,recipient_name,token_hash,request_key,max_uses,expires_at) SELECT ?,?,?,'club','member','account',?,'Club Quick Join QR',?,?,1,? WHERE EXISTS(SELECT 1 FROM event_members h WHERE h.event_id=? AND h.user_id=? AND h.role='host') AND NOT EXISTS(SELECT 1 FROM pkr_invitations i WHERE i.event_id=? AND "+rootFilter+(first?"":" AND i.revoked_at IS NULL")+")").bind(id,eventId,actor,actor,hash,key,QUICK_JOIN_EXPIRY,eventId,actor,eventId);
 }
 export async function quickJoinStatus(env:Env,eventId:string){
  const root=await current(env,eventId);
@@ -44,7 +44,7 @@ export async function changeQuickJoin(env:Env,eventId:string,actor:string,action
   const p=childPrefix(root.id);
   // Revoking the anchor and outstanding requests is a single transaction.
   // Accepted memberships are not touched. No new request can race a revoke.
-  const revoke=env.DB.prepare("UPDATE pkr_invitations SET revoked_at=unixepoch() WHERE event_id=? AND revoked_at IS NULL AND (id=? OR (substr(id,1,?)=? AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims WHERE invitation_id=pkr_invitations.id AND status='accepted')))").bind(eventId,root.id,p.length,p);
+  const revoke=env.DB.prepare("UPDATE pkr_invitations SET revoked_at=unixepoch() WHERE event_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM event_members h WHERE h.event_id=pkr_invitations.event_id AND h.user_id=? AND h.role='host') AND (id=? OR (substr(id,1,?)=? AND NOT EXISTS(SELECT 1 FROM pkr_invitation_claims WHERE invitation_id=pkr_invitations.id AND status='accepted')))").bind(eventId,actor,root.id,p.length,p);
   if(action==='rotate')await env.DB.batch([revoke,await candidate(env,eventId,actor,false)]);
   else await revoke.run();
   await audit(env,root.id,actor,'revoked');
