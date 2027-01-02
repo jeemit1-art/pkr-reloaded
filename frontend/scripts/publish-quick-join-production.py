@@ -17,7 +17,7 @@ OLD_API="599487913811353ed6cf4190c0634ad905c77624"
 OLD_FRONT={"02e9a32b85fde401b3f17a7fcf67d6e80e2accea",BASE}
 WORKFLOW=".github/workflows/pkr-quick-join-production.yml"
 WORKER_FILES={"worker/src/quick-join.ts","worker/src/quick-join.test.ts","worker/src/routes/invitations.ts"}
-FILES=set(["worker/src/quick-join.ts","worker/src/quick-join.test.ts","worker/src/routes/invitations.ts","frontend/src/lib/invitation-api.ts","native/src/invitation-api.ts","frontend-clean/app/quick-join.tsx","frontend-clean/app/invitations.tsx","frontend-clean/app/private-entry.tsx","frontend-clean/app/workspace.tsx","frontend-clean/app/reference-pages.tsx","frontend-clean/tests/browser-invitations.cjs","frontend/src/components/QuickJoin.tsx","frontend/src/components/InvitationCentre.tsx","frontend/src/app/invitations/accept/[token]/page.tsx","native/src/NativeInvitations.tsx","docs/PKR_QUICK_JOIN_RELEASE.md",".github/workflows/pkr-quick-join-production.yml","frontend/scripts/publish-quick-join-production.py"])
+FILES=set(["worker/src/quick-join.ts","worker/src/quick-join.test.ts","worker/src/routes/invitations.ts","frontend/src/lib/invitation-api.ts","native/src/invitation-api.ts","frontend-clean/app/quick-join.tsx","frontend-clean/app/invitations.tsx","frontend-clean/app/private-entry.tsx","frontend-clean/app/workspace.tsx","frontend-clean/tests/browser-invitations.cjs","frontend/src/components/QuickJoin.tsx","frontend/src/components/InvitationCentre.tsx","frontend/src/app/invitations/accept/[token]/page.tsx","native/src/NativeInvitations.tsx","docs/PKR_QUICK_JOIN_RELEASE.md",".github/workflows/pkr-quick-join-production.yml","frontend/scripts/publish-quick-join-production.py"])
 API,FRONT=e.NAMES["production"]
 
 def version_tag(name, active):
