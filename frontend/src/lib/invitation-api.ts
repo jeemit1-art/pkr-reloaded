@@ -17,7 +17,7 @@ export type InviteClaim={status:string;viewer_id?:string;existing_access?:Invite
 export type GuestGame={id:string;event_id:string;club:string;scheduled_at:number;status:string;location?:string|null;notes?:string|null;seats?:number};
 export type GuestGameUpdate=GuestGame&{waitlist_status:string|null;waitlist_expires_at:number|null;checked_at:number};
 export type GuestGameData={game:GuestGame;planning?:{deadline_at:number|null;deadline_closed:boolean;rsvp_deadline_hours:number;reminder_day:boolean;reminder_soon:boolean;reminder_deadline:boolean};club_access:boolean;choices:{value:string;label:string;status:'yes'|'no'|'maybe'}[];mine:{id:string;display_name:string;status:string;arrival_option:string;seat_number:number|null}|null;available:number;occupied:number[];waitlist:{status:string;expires_at:number|null;position?:number|null}|null;result:{display_name:string;seat_number:number|null;buy_in_total:number|null;cashout:number|null;net:number|null}|null;transfers:{id:string;direction:'pay'|'receive';amount:number;status:string}[]};
-export type Inbox={viewer_id?:string;complete?:boolean;items:{id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;scheduled_at:number|null;status:string;expires_at:number;revoked_at:number|null;link_state?:string}[]};
+export type Inbox={viewer_id?:string;complete?:boolean;items:{id:string;event_id:string;game_id:string|null;club:string;scope:InviteScope;scheduled_at:number|null;status:string;expires_at:number;revoked_at:number|null;link_state?:string;role?:'member'|'cohost';actionable?:boolean}[]};
 export const scopeText=(scope:InviteScope)=>scope==='club'?'Club membership':scope==='game'?'One game only':'Club and game';
 export const inviteDate=(value:number|null|undefined)=>value?new Date(value*1000).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Australia/Brisbane'}):'';
 export const absoluteInviteDate=(value:number|null|undefined)=>typeof value==='number'&&Number.isSafeInteger(value)?new Date(value*1000).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:'Australia/Brisbane',timeZoneName:'short'}):'Not recorded';
@@ -49,6 +49,7 @@ export const inviteApi={
  hostAction:(id:string,invite:string,action:'share'|'revoke'|'decide'|'reissue'|'resend'|'phone-decision',body?:unknown)=>call<ShareInvite&PkrAction>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invite)+'/'+action,'POST',body||{}),
  history:(id:string,invitation:string)=>call<InvitationHistory>(PREFIX+'/clubs/'+encodeURIComponent(id)+'/'+encodeURIComponent(invitation)+'/history'),
  inbox:()=>call<Inbox>(PREFIX+'/my-invitations'),
+ inboxClaim:(id:string,review?:ClaimReview)=>call<InviteClaim>(PREFIX+'/my-invitations/'+encodeURIComponent(id),review?'POST':'GET',review?{review}:undefined),
  homeAttendance:(roomId:string)=>call<unknown>(PREFIX+'/clubs/'+encodeURIComponent(roomId)+'/home-attendance'),
  myGames:()=>call<{viewer_id:string;games:GuestGameUpdate[]}>(PREFIX+'/my-games'),
  game:(id:string)=>call<GuestGameData>(PREFIX+'/games/'+encodeURIComponent(id)),
@@ -74,4 +75,14 @@ export async function finishPhoneInvitation(token:string,accountId:unknown){
  const person=await result.json() as {id:string;name:string;email:string};
  if(!restoredIdentity(accountId,person.id))throw Error('The restored account differs from the approved identity. Contact your host.');
  noExisting();saveToken(token);return person;
+}
+
+// A fresh authenticated read must agree with the visible card before submitting.
+export async function acceptInboxInvitation(accountId:string,item:Inbox['items'][number]):Promise<InviteClaim>{
+ if(!item.actionable||item.status!=='not_requested'||item.link_state!=='active'||item.revoked_at||item.expires_at<=Date.now()/1000)throw Error('This invitation is no longer available. Refresh.');
+ const before=await inviteApi.inboxClaim(item.id),i=before.invitation;
+ if(before.viewer_id!==accountId||before.status!=='not_requested'||!i||i.id!==item.id||i.event_id!==item.event_id||i.game_id!==item.game_id||i.scope!==item.scope||i.club!==item.club||i.audience!=='account'||i.recipient_id&&i.recipient_id!==accountId||i.state!=='active'||item.role&&i.role!==item.role)throw Error('The invitation or account changed. Refresh and review again.');
+ const result=await inviteApi.inboxClaim(item.id,{viewer_id:accountId,invitation_id:item.id});
+ if(result.viewer_id!==accountId||result.status!=='accepted'||!result.access||result.access.event_id!==item.event_id||result.access.game_id!==item.game_id)throw Error('Acceptance could not be confirmed. Refresh your inbox.');
+ return result;
 }

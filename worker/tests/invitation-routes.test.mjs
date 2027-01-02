@@ -39,6 +39,30 @@ function historicalRecords(db,user,tag){
 }
 
 describe('unified invitation routes with actual migrated SQLite',()=>{
+ it('keeps the reusable host QR out of every inbox and permits only reviewed, addressed account invitations by ID',async()=>{
+  const {db,req,issue}=fixture();try{
+   const root=await req('/clubs/club/quick-join','host',{action:'ensure'});expect(root.enabled).toBe(true);
+   expect((await req('/my-invitations','host')).items).toHaveLength(0);
+   await req('/my-invitations/'+root.id,'host',undefined,404);
+   await req('/my-invitations/'+root.id,'host',{review:{viewer_id:'host',invitation_id:root.id}},404);
+   const ordinary=await issue({scope:'game',game_id:'game',audience:'account',recipient_id:'member',request_id:'direct-inbox'}),id=ordinary.invitation.id;
+   const inbox=await req('/my-invitations','member');expect(inbox.items).toMatchObject([{id,actionable:true,status:'not_requested'}]);expect(JSON.stringify(inbox)).not.toContain(ordinary.token);
+   await req('/my-invitations/'+id,'wrong',undefined,404);
+   await req('/my-invitations/'+id,'wrong',{review:{viewer_id:'wrong',invitation_id:id}},404);
+   await req('/my-invitations/'+id,'member',{},409);
+   await req('/my-invitations/'+id,'member',{review:{viewer_id:'wrong',invitation_id:id}},409);
+   const review=await req('/my-invitations/'+id,'member');expect(review.invitation.id).toBe(id);expect(review.viewer_id).toBe('member');expect(review.status).toBe('not_requested');
+   const body={review:{viewer_id:'member',invitation_id:id}};
+   expect((await req('/my-invitations/'+id,'member',body)).status).toBe('accepted');
+   expect((await req('/my-invitations/'+id,'member',body)).status).toBe('accepted');
+   expect((await req('/my-invitations','member')).items).toMatchObject([{id,status:'accepted',actionable:false}]);
+   const email=await issue({scope:'game',game_id:'game',audience:'email',recipient_name:'Guest Player',email:'guest@example.invalid',request_id:'direct-email-rejected'});
+   await req('/my-invitations/'+email.invitation.id,'guest',undefined,404);
+   expect((await req('/clubs/club/quick-join','host')).url).toBe(root.url);
+   expect(db.prepare("SELECT role FROM event_members WHERE event_id='club' AND user_id='host'").get().role).toBe('host');
+   expect(db.prepare('SELECT count(*) AS n FROM settlement_transfers').get().n).toBe(0);
+  }finally{db.close()}
+ });
  it('keeps guest access game-only, enforces host and recipient, preserves cross-device RSVP identity',async()=>{
   const {db,env,req,issue}=fixture();try{
    env.PKR_INVITATIONS_V1='0';await req('/capabilities',null,undefined,503);env.PKR_INVITATIONS_V1='1';
