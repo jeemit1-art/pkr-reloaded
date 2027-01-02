@@ -1,7 +1,10 @@
 // Executed against the actual compiled branded Cloudflare Worker. All API
 // requests are isolated fictional fixtures. No credentials or writes.
 const assert=require('node:assert/strict'),{chromium,webkit}=require('playwright'),fs=require('node:fs');
+const {startFixtureTransport}=require('./fixture-https-transport.cjs');
+const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
 const origin='http://127.0.0.1:3000',entry=origin+'/pkr-review/index.html',api='https://api-staging.mypkr.app';
+const branded='https://staging.mypkr.app';
 const headers={'access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,OPTIONS,POST','access-control-allow-headers':'authorization,content-type'};
 async function checkPalette(page,theme){
  const ratios=await page.locator('.frame[data-design="production-v2"]').evaluate(el=>{
@@ -26,21 +29,53 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
  for(const engine of [chromium,webkit])for(const role of ['host','member'])for(const width of [390,1440]){
   const label=engine.name()+' '+role+' '+width;
   console.log('START isolated staging browser case '+label);
-  let browser,context,page;const crashes=[];
+  let browser,context,page,transport;const crashes=[],fixtureErrors=[];
+  const actualOrigin=engine===webkit?branded:origin,actualEntry=actualOrigin+'/pkr-review/index.html';
   try{
-   browser=await engine.launch();
    const room={id:'fixture-room',name:'Fixture Poker Club',role,member_count:3,status:'active'},game={id:'fixture-game',event_id:room.id,scheduled_at:now+86400,location:'Fixture session',seats:9,status:'scheduled',player_count:1},saved={...game,id:'settled-game',scheduled_at:now-86400,location:'Saved fixture session',status:'settled'};
    const secondRoom={...room,id:'fixture-room-two',name:'Fixture Second Club'};
    const user={id:'fixture-user',name:'Fixture Host',email:'fixture@example.invalid',avatar_url:null,plan:'trial',is_active:true,trial_active:true};
    const members=[{id:user.id,name:user.name,role},{id:'player-b',name:'Player B',role:'member'},{id:'player-c',name:'Player C',role:'member'}];
    const fixture={'/auth/me':user,'/events':[room,secondRoom],'/events/fixture-room-two':{...secondRoom,members},'/events/fixture-room-two/games':[],'/events/fixture-room-two/history':[],'/events/fixture-room-two/leaderboard':[],'/events/fixture-room-two/join-requests':{requests:[]},'/events/fixture-room-two/dashboard-layout':{event_id:secondRoom.id,layout:'command'},'/events/fixture-room':{...room,members},'/events/fixture-room/games':[game,saved],'/events/fixture-room/history':[saved],'/events/fixture-room/leaderboard':[],'/events/fixture-room/join-requests':{requests:[]},'/events/fixture-room/dashboard-layout':{event_id:room.id,layout:'command'},'/events/fixture-room/settlement-ledger':{games:[saved],transfers:[]},'/games/fixture-game':{...game,format:'cash',players:[],rsvps:[],transfers:[]},'/games/fixture-game/rsvp-board':{game,event:room,guests:[],players:[],planning:{rsvp_deadline_hours:0,reminder_day:true,reminder_soon:false,reminder_deadline:false,deadline_at:null,deadline_closed:false}},'/games/settled-game':{...saved,players:[],rsvps:[],transfers:[]}};
-   context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
-   const calls=[],unexpected=[],sessionWrites=[];let signOutTest=false;await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===origin)return r.continue();if(u.origin!==api){unexpected.push(u.origin);return r.abort()}if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});if(r.request().method()==='POST'&&signOutTest&&u.pathname==='/auth/logout'){sessionWrites.push(u.pathname);return r.fulfill({status:200,contentType:'application/json',headers,body:'{"ok":true}'})}if(r.request().method()==='POST'&&signOutTest&&u.pathname==='/auth/device-session/revoke'){assert.equal(r.request().postDataJSON().refresh_token,'fixture-renewal-only');sessionWrites.push(u.pathname);return r.fulfill({status:200,contentType:'application/json',headers,body:'{"ok":true}'})}calls.push(r.request().method());if(r.request().method()!=='GET')return r.abort();return r.fulfill({status:u.pathname in fixture?200:404,contentType:'application/json',headers,body:JSON.stringify(fixture[u.pathname]||{error:'Fixture route unavailable'})})});
+   const calls=[],unexpected=[],sessionWrites=[];let signOutTest=false,handoff=false;
+   function resolveFixture(u,method,body){
+    if(handoff){
+     // The existing verified dashboard may probe device approval. Refuse
+     // all writes during this read-only handoff, without mutating the fixture.
+     return method==='GET'?(fixture[u.pathname]||{error:'Fixture route unavailable'}):{error:'Fixture writes blocked'};
+    }
+    if(method==='POST'&&signOutTest&&u.pathname==='/auth/logout'){sessionWrites.push(u.pathname);return {ok:true}}
+    if(method==='POST'&&signOutTest&&u.pathname==='/auth/device-session/revoke'){assert.equal(JSON.parse(body||'{}').refresh_token,'fixture-renewal-only');sessionWrites.push(u.pathname);return {ok:true}}
+    calls.push(method);assert.equal(method,'GET','Unexpected staging fixture write: '+u.pathname);
+    return fixture[u.pathname]||{error:'Fixture route unavailable'};
+   }
+   // Run WebKit against the exact branded HTTPS pair through the same closed
+   // synthetic CONNECT transport as the passing legacy browser suite.
+   // This removes Playwright network interception from WebKit entirely.
+   // The proxy resolves neither real hostname and has no internet upstream.
+   if(engine===webkit)transport=await startFixtureTransport({base:actualOrigin,api,frontendOrigin:origin,resolve:resolveFixture,onFailure:error=>fixtureErrors.push(String(error.message||error))});
+   browser=await engine.launch({headless:true,...(transport?{proxy:transport.proxy}:{})});
+   context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',reducedMotion:'reduce',...(transport?{ignoreHTTPSErrors:true}:{})});
+   if(!transport)await context.route('**/*',async r=>{
+    const req=r.request(),u=new URL(req.url());if(u.origin===origin)return r.continue();
+    if(u.origin!==api){unexpected.push(u.origin);return r.abort()}
+    if(req.method()==='OPTIONS')return r.fulfill({status:204,headers});
+    try{const data=resolveFixture(u,req.method(),req.postData());return r.fulfill({status:data.error?404:200,contentType:'application/json',headers,body:JSON.stringify(data)})}
+    catch(error){fixtureErrors.push(String(error.message||error));return r.abort()}
+   });
    page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('crash',()=>{crashes.push('Primary review page crashed');console.error('PAGE CRASH '+label+' '+page.url())});
-   await page.goto(entry+'?review=1&utm_source=chatgpt.com');await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();assert.equal(calls.length,0);assert.equal(new URL(page.url()).search,'?review=1');
+   const requestFailures=[];
+   function observe(target,base){
+    trackFixtureRequests(target,{base,api,transport});
+    target.on('requestfailed',r=>{if(new URL(r.url()).origin===api)requestFailures.push({path:new URL(r.url()).pathname,method:r.method(),error:r.failure()?.errorText||'unknown'})});
+   }
+   observe(page,actualOrigin);
+   const go=async(target,url)=>{if(transport)await drainFixtureRequests(target);return target.goto(url,{waitUntil:'domcontentloaded'})};
+   const reload=async target=>{if(transport)await drainFixtureRequests(target);return target.reload({waitUntil:'domcontentloaded'})};
+   await go(page,actualEntry+'?review=1&utm_source=chatgpt.com');await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();assert.equal(calls.length,0);assert.equal(new URL(page.url()).search,'?review=1');
    assert.equal(await page.getByRole('link',{name:'Sign in or restore access'}).getAttribute('href'),'/mobile-login?help=transfer');
    // The same existing origin storage contract; no cross-origin token handoff.
-   await page.evaluate(()=>localStorage.setItem('pkr_token','isolated-stage-fixture'));await page.goto(entry+'?review=0');
+   await page.evaluate(()=>localStorage.setItem('pkr_token','isolated-stage-fixture'));await go(page,actualEntry+'?review=0');
    await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();
    await checkPalette(page,'dark');
    assert.equal(await page.getByTestId('staging-v2-review-notes').count(),0,'Explicit clean staging remains unannotated');
@@ -68,7 +103,7 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
    // canonicalise before account reads; explicit clean mode has identical UI
    // geometry to the original approved design.
    if((role==='host'&&width===390)||(role==='member'&&width===1440)){
-    await page.goto(entry+'?review=1&utm_source=chatgpt.com&utm_medium=referral');const markers=page.getByTestId('staging-v2-review-notes');
+    await go(page,actualEntry+'?review=1&utm_source=chatgpt.com&utm_medium=referral');const markers=page.getByTestId('staging-v2-review-notes');
     await markers.waitFor();await page.locator('html[data-pkr-v2-review="on"]').waitFor();assert.equal(new URL(page.url()).search,'?review=1');
     await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
     const targets={Home:'.hero',Games:'[aria-label="Game views"]',Players:'.player-directory',Results:'.v2-results-toolbar',Payments:'.v2-pay-summary',Account:'.account-profile-card'};
@@ -86,15 +121,15 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
     assert.equal(new URL(page.url()).searchParams.get('review'),'0');assert.equal(new URL(page.url()).hash,'#Account');
     assert.equal(await page.locator('.account-profile-card .v2-account-identity').innerText(),identity,'Hiding annotations must not reload or reset account');
     assert.notEqual(await page.locator('.account-profile-card').evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
-    await page.reload();await page.locator('.account-profile-card .v2-account-identity').waitFor();assert.equal(await markers.count(),0);assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
-    await page.goto(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await markers.waitFor();await page.locator('html[data-pkr-v2-review="on"]').waitFor();
-    await page.goto(entry+'?review=1&utm_source=chatgpt.com&code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(await markers.count(),0);assert.equal(new URL(page.url()).search,'');
+    await reload(page);await page.locator('.account-profile-card .v2-account-identity').waitFor();assert.equal(await markers.count(),0);assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
+    await go(page,actualEntry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await markers.waitFor();await page.locator('html[data-pkr-v2-review="on"]').waitFor();
+    await go(page,actualEntry+'?review=1&utm_source=chatgpt.com&code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(await markers.count(),0);assert.equal(new URL(page.url()).search,'');
     console.log('PASS default staging-only V2 annotations, tracking removal, six sections, clean reload and callback denial',engine.name(),role,width);
    }
    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert(calls.length>0&&calls.every(c=>c==='GET'));
-   await page.goto(entry+'?code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(new URL(page.url()).search,'');
+   await go(page,actualEntry+'?code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(new URL(page.url()).search,'');
    // Test the real compiled same-origin account action using only fictional credentials.
-   await page.goto(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
+   await go(page,actualEntry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
    await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
    await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();
    signOutTest=true;
@@ -106,17 +141,19 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
    await page.getByRole('button',{name:'Sign out',exact:true}).click();
    await signOut.getByRole('checkbox',{name:'Confirm synchronised changes'}).check();
    await signOut.getByRole('button',{name:'Confirm sign-out',exact:true}).click();
-   await page.waitForURL(origin+'/mobile-login');
+   await page.waitForURL(actualOrigin+'/mobile-login');
    assert.equal(await page.evaluate(()=>localStorage.getItem('pkr_token')),null);
    assert.equal(await page.evaluate(()=>localStorage.getItem('pkr_approved_device_refresh_v1')),null);
    assert.equal(sessionWrites.filter(x=>x==='/auth/logout').length,1);
-   await page.goto(entry);await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();
+   await go(page,actualEntry);await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();
+   if(transport)await drainFixtureRequests(page);
    await context.close();console.log('PASS same-origin staged review, single club chooser and verified current-session sign-out',engine.name(),role,width);
    if(role==='host'&&width===390){
-    const virtual='https://staging.mypkr.app',v=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+    handoff=true;
+    const virtual=branded,v=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',...(transport?{ignoreHTTPSErrors:true}:{})});
     try{
      await v.addInitScript(()=>{localStorage.setItem('pkr_token','fixture-only');localStorage.setItem('pkr_approved_device_refresh_v1','fixture-approved-device')});
-     await v.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());
+     if(!transport)await v.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());
       if(u.origin===virtual){const response=await route.fetch({url:origin+u.pathname+u.search,maxRedirects:0});return route.fulfill({response});}
       if(u.origin!==api)return route.abort();
       const cors={...headers,'access-control-allow-origin':virtual};
@@ -124,11 +161,11 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
       if(req.method()!=='GET')return route.fulfill({status:403,headers:cors,contentType:'application/json',body:'{"error":"Fixture writes blocked"}'});
       return route.fulfill({status:u.pathname in fixture?200:404,headers:cors,contentType:'application/json',body:JSON.stringify(fixture[u.pathname]||{error:'Fixture route unavailable'})});
      });
-     const vp=await v.newPage();vp.on('crash',()=>{crashes.push('Exact-origin handoff page crashed');console.error('PAGE CRASH exact origin '+label+' '+vp.url())});await vp.goto(virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();
+     const vp=await v.newPage();observe(vp,virtual);vp.on('pageerror',e=>errors.push(e.message));vp.on('crash',()=>{crashes.push('Exact-origin handoff page crashed');console.error('PAGE CRASH exact origin '+label+' '+vp.url())});await go(vp,virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();
      assert.equal(await vp.locator('.stage-mobile').getAttribute('href'),'/dashboard?workspace=legacy');
      await vp.getByTestId('staging-v2-review-notes').waitFor();
      await vp.locator('html[data-pkr-v2-review="on"]').waitFor();
-     await vp.goto(virtual+'/pkr-review/index.html?review=1&utm_source=chatgpt.com');
+     await go(vp,virtual+'/pkr-review/index.html?review=1&utm_source=chatgpt.com');
      await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();await vp.getByTestId('staging-v2-review-notes').waitFor();
      assert.equal(new URL(vp.url()).search,'?review=1');
      await vp.getByTestId('staging-v2-review-notes').getByRole('button',{name:'Hide review markers'}).click();
@@ -150,14 +187,20 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
      await vp.getByRole('button',{name:'Cancel preview',exact:true}).click();
      console.log('PASS actual V5 dashboard Batch 3 controls, calendar geometry and no-write layout preview',engine.name());
      fixture['/events']=[];
-     await vp.goto(virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'No available clubs',exact:true}).waitFor();
+     await go(vp,virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'No available clubs',exact:true}).waitFor();
      await vp.getByRole('button',{name:/Create a private club/}).waitFor();
      await vp.getByRole('button',{name:/Join an existing club/}).click();
      await vp.getByRole('heading',{name:'Your private invitation',exact:true}).waitFor();
      console.log('PASS exact staged dashboard/PWA start URL opens guided first-use workspace for verified empty membership',engine.name());
+     if(transport)await drainFixtureRequests(vp);
     }finally{await v.close()}
    }
    assert.deepEqual(crashes,[],label+' renderer must remain healthy');
+   assert.deepEqual(errors,[],label+' no client runtime errors');
+   assert.deepEqual(fixtureErrors,[],label+' no fixture errors or unexpected writes');
+   assert.deepEqual(unexpected,[],label+' no unexpected origins');
+   if(transport){const counts=transport.counts();assert(counts.served>0&&counts.preflights>0,label+' exact HTTPS API exercised');console.log('PASS paired HTTPS fixture transport '+label+' '+JSON.stringify(counts));}
+   console.log('Fixture request failure evidence '+label+' '+JSON.stringify(requestFailures));
    console.log('PASS isolated staging browser case '+label);
   }catch(error){
    failures.push(label+': '+String(error.stack||error));
@@ -166,6 +209,7 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
   }finally{
    try{await context?.close()}catch(error){failures.push(label+' context teardown: '+String(error))}
    try{await browser?.close()}catch(error){failures.push(label+' browser teardown: '+String(error))}
+   try{await transport?.close()}catch(error){failures.push(label+' transport teardown: '+String(error))}
   }
  }
  assert.deepEqual(failures,[],'All eight isolated staging browser cases must pass');
