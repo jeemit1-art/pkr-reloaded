@@ -29,7 +29,13 @@ WORKFLOW=".github/workflows/pkr-batches456-staging.yml"
 REQUEST=".github/pkr-batches456-staging-request.json"
 SCRIPT="frontend/scripts/publish-batches456-staging.py"
 DOC="docs/PKR_BATCHES456_STAGING_RELEASE.md"
-CONTROLS={WORKFLOW,SCRIPT,DOC,REQUEST}
+# Only this exact credential-free browser test repair differs from the frozen
+# application source. No runtime code, styles, dependencies or flags may vary.
+BROWSER_TEST="frontend-clean/staging/browser.cjs"
+BROWSER_TEST_BLOB="841fa523a0c9f2edada996e29527b5ad869e4426"
+CONTROLS={WORKFLOW,SCRIPT,DOC,REQUEST,BROWSER_TEST}
+def verify_browser_test():
+    require(pub.git("hash-object",BROWSER_TEST)==BROWSER_TEST_BLOB,"Reviewed staging browser test changed")
 MIGRATIONS=("worker/migrations/20270101_member_lifecycle_audit.sql","worker/migrations/20270102_approved_devices.sql")
 WORKERS={*e.NAMES["staging"],*e.NAMES["production"],m.LEGACY}
 TABLES={"pkr_member_audit_policy","pkr_member_audit_context","pkr_member_audit_events","pkr_approved_devices"}
@@ -71,6 +77,7 @@ def context(env=os.environ):
             and pub.git("diff","--name-only",parent,sha)==REQUEST,"Request-only protected merge required")
     require(set(pub.git("diff","--name-only",SOURCE,sha).splitlines())==CONTROLS,
             "Frozen application or release tooling scope changed")
+    verify_browser_test()
     require(set(pub.git("diff","--name-only",OLD_FRONT,sha,"--","worker/migrations").splitlines())==set(MIGRATIONS)
             and not pub.git("diff","--name-only",OLD_FRONT,sha,"--","worker/wrangler.toml","worker/wrangler.staging.toml","worker/package-lock.json"),
             "Unexpected migration, binding configuration or dependency change")
@@ -97,10 +104,10 @@ def source_ci(token):
             "All ten exact frozen application workflows must pass")
 
 def exact_package(identity,token,wait):
-    m.current(identity["sha"],token)
-    source_ci(token)
-    e.exact_workflow_run(".github/workflows/staging-isolation.yml",identity["sha"],pub.BRANCH,token,wait)
-    run=e.exact_workflow_run(m.BUILD,identity["sha"],pub.BRANCH,token,wait)
+    e.checked("exact_stage_head",m.current,identity["sha"],token)
+    e.checked("exact_source_ci",source_ci,token)
+    e.checked("exact_stage_isolation",e.exact_workflow_run,".github/workflows/staging-isolation.yml",identity["sha"],pub.BRANCH,token,wait)
+    run=e.checked("exact_branded_browser_build",e.exact_workflow_run,m.BUILD,identity["sha"],pub.BRANCH,token,wait)
     jobs=pub.github("/actions/runs/"+str(run["id"])+"/jobs?per_page=100",token)
     require(jobs.get("total_count")==2 and {x["name"] for x in jobs["jobs"]}=={"stage-boundary","branded-local-runtime"}
             and all(x.get("head_sha")==identity["sha"] and x.get("status")=="completed" and x.get("conclusion")=="success" for x in jobs["jobs"]),
@@ -309,15 +316,15 @@ def main():
     parser.add_argument("--workspace",type=Path)
     parser.add_argument("--cli",type=Path)
     a=parser.parse_args()
-    if a.mode=="self-test":self_test();return
-    identity,q=context()
+    if a.mode=="self-test":verify_browser_test();self_test();return
+    identity,q=e.checked("exact_request_context",context)
     token=os.environ.get("PKR_RELEASE_READ_TOKEN","")
     require(token and a.workspace is not None,"Release identity and workspace required")
     if a.mode=="prepare":
         require(not os.environ.get("CLOUDFLARE_API_TOKEN"),"Credential-free prepare required")
     identity,size,outer=exact_package(identity,token,a.mode=="prepare")
     if a.mode=="prepare":
-        identity,_,_=m.verified_package(identity,size,outer,token,a.workspace)
+        identity,_,_=e.checked("independent_branded_package_restore",m.verified_package,identity,size,outer,token,a.workspace)
         with open(os.environ["GITHUB_OUTPUT"],"a") as f:
             for key in ("sha","run","artifact","digest"):f.write(key+"="+identity[key]+"\n")
         return
