@@ -73,7 +73,43 @@ def admin_fixture():
         "runs":dict(zip(u.ADMIN_RUNS,(201,202,203,204)))}
     return q
 
+def identity_fixture():
+    q=admin_fixture()
+    q.update(schema=6,approval=u.IDENTITY_APPROVAL)
+    q["baseline"][u.TARGET]=copy.deepcopy(u.IDENTITY_PRIOR_FRONTEND)
+    q["acceptance"].update(prior_release=u.IDENTITY_PRIOR_FRONTEND["sha"],evidence=u.IDENTITY_EVIDENCE)
+    return q
+
 class Release(unittest.TestCase):
+    def test_clean_identity_schema_pins_new_live_rollback_and_scope(self):
+        q=identity_fixture();self.assertEqual(u.validate(q,parent),q)
+        prior=u.IDENTITY_PRIOR_FRONTEND["sha"];candidate=q["acceptance"]["patch"]
+        for wrong in ({**q,"schema":5},{**q,"approval":u.ADMIN_APPROVAL},
+                      {**q,"baseline":admin_fixture()["baseline"]},
+                      {**q,"allow_database_changes":True}):
+            with self.assertRaises(ValueError):u.validate(wrong,parent)
+        files=set(u.IDENTITY_FILES)
+        trees={parent+"^{tree}":"7"*40,candidate+"^{tree}":"7"*40,q["stage"]+"^{tree}":"8"*40,parent+"^1":prior,parent+"^2":candidate}
+        def git(*args):
+            if args[0]=="rev-parse":return trees[args[1]]
+            if args[0]=="merge-base":return prior
+            if args[:2]==("diff","--name-only"):
+                if "--" in args:return ""
+                if args[2:]==(parent,source):return u.FILE
+                if args[2:]==(prior,candidate):return "\n".join(sorted(files))
+                if args[2:]==(q["stage"],parent):return "\n".join(sorted(files))
+                if args[2:]==(q["stage"],source):return "\n".join(sorted(files|{u.FILE}))
+            raise AssertionError(args)
+        u.verify_source(source,q,git)
+        files.add("worker/src/routes/events.ts")
+        with self.assertRaises(ValueError):u.verify_source(source,q,git)
+        files.remove("worker/src/routes/events.ts")
+        with patch.object(u,"card_jobs",side_effect=[{}, {}, {"native-check":{"conclusion":"success"},"ios-simulator":{"conclusion":"skipped"}},{}]) as jobs,patch.object(u,"card_browser") as browser,patch.object(u,"card_control") as control:
+            u.admin_ci(q,"test-token")
+            self.assertEqual(jobs.call_count,4)
+            self.assertTrue(all(call.args[3]==u.IDENTITY_BRANCH and call.args[2]==candidate for call in jobs.call_args_list))
+            self.assertEqual(browser.call_count,2);control.assert_called_once()
+
     def test_admin_layout_request_source_scope(self):
         q=admin_fixture();self.assertEqual(u.validate(q,parent),q)
         for key in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"):
