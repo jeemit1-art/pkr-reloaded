@@ -1,4 +1,4 @@
-name: PKR V2 reviewed gallery and isolated staging preflight (no deployment)
+name: PKR V2 adopted gallery and isolated staging preflight (no deployment)
 on:
   push:
     branches: ['design/pkr-production-v2-20270102']
@@ -9,28 +9,7 @@ concurrency:
   group: pkr-v2-staging-preflight
   cancel-in-progress: false
 jobs:
-  adopt-gallery:
-    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/design/pkr-production-v2-20270102' && github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      actions: read
-    outputs:
-      sha: ${{ steps.gallery.outputs.sha }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 0
-          persist-credentials: true
-      - id: gallery
-        name: Adopt only the 14 reviewed images and manifest, non-force design branch push
-        env:
-          CI: 'true'
-          GH_TOKEN: ${{ github.token }}
-        run: python3 frontend-clean/tests/adopt-v2-gallery.py
   exact-staging-preflight:
-    needs: adopt-gallery
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/design/pkr-production-v2-20270102'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -39,11 +18,11 @@ jobs:
     env:
       CI: 'true'
       NEXT_TELEMETRY_DISABLED: '1'
-      REVIEW_SHA: ${{ needs.adopt-gallery.outputs.sha }}
+      REVIEW_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ needs.adopt-gallery.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -56,7 +35,7 @@ jobs:
           node frontend-clean/tests/design-v2-contract.cjs
           node -e "const fs=require('fs'),m=require('./frontend/public/demo/production-v2/manifest.json'),c=require('crypto');if(!m.ready||!m.sampleData||m.files.length!==14)throw Error('Gallery not adopted');for(const f of m.files)if(c.createHash('sha256').update(fs.readFileSync('frontend/public/demo/production-v2/'+f.name)).digest('hex')!==f.sha256)throw Error('Gallery hash mismatch');"
       - name: Compile and restore actual branded Cloudflare staging candidate without credentials
-        # This build is a preflight only; event SHA identifies the request.
+        # Read-only design-branch preflight; never a protected staging release.
         # A later protected staging build must identify its own exact merge SHA.
         run: |
           set -euo pipefail
@@ -77,7 +56,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   additional-regressions:
-    needs: adopt-gallery
     if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/design/pkr-production-v2-20270102'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -89,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ needs.adopt-gallery.outputs.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:

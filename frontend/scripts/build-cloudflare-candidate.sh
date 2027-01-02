@@ -98,14 +98,33 @@ fi
 node scripts/check-cloudflare-runtime.cjs | tee "$out/runtime-checks.txt"
 node scripts/check-public-legal.cjs http://127.0.0.1:3000 | tee "$out/public-legal-checks.txt"
 # Reuse the prepared browser image; the compiled Worker stays on host loopback.
+# Run every independent suite, but never emit a package if any suite fails.
+browser_failures=()
+node tests/fixture-https-transport.cjs | tee "$out/fixture-transport.txt"
 for suite in commercial-journey-browser app-experience app-release-updates scheduled-game-start-browser; do
-  bash scripts/ci-playwright.sh run "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"
+  if ! bash scripts/ci-playwright.sh run "tests/$suite.cjs" 2>&1 | tee "$out/$suite.txt"; then
+    browser_failures+=("$suite")
+  fi
 done
 # Acceptance of the actual compiled same-origin review mount, with synthetic API fixtures.
 if [ "$profile" = branded ] && [ -f tests/pkr-staging-review.cjs ]; then
-  bash scripts/ci-playwright.sh run tests/pkr-staging-review.cjs 2>&1 | tee "$out/pkr-staging-review.txt"
+  if ! bash scripts/ci-playwright.sh run tests/pkr-staging-review.cjs 2>&1 | tee "$out/pkr-staging-review.txt"; then
+    browser_failures+=("pkr-staging-review")
+  fi
   mkdir -p "$out/staging-review-screens"
-  cp artifacts/staging-review/*.png "$out/staging-review-screens/"
+  if compgen -G 'artifacts/staging-review/*.png' >/dev/null; then
+    cp artifacts/staging-review/*.png "$out/staging-review-screens/"
+  else
+    browser_failures+=("pkr-staging-review-screenshot-evidence")
+  fi
+fi
+if [ -d ../artifacts/app-experience ]; then
+  mkdir -p "$out/app-experience-screens"
+  cp -r ../artifacts/app-experience/. "$out/app-experience-screens/"
+fi
+if (( ${#browser_failures[@]} )); then
+  printf 'FAILED browser suite: %s\n' "${browser_failures[@]}" >&2
+  exit 1
 fi
 node -e 'const fs=require("node:fs");const crypto=require("node:crypto");const branded=process.env.PKR_PACKAGE_PROFILE==="branded";const dir=process.env.RUNNER_TEMP+"/pkr-cloudflare-review"+(branded?"-branded":"");const hash=name=>crypto.createHash("sha256").update(fs.readFileSync(dir+"/"+name)).digest("hex");const proof={schema:1,sourceSha:process.env.GITHUB_SHA,prHeadSha:process.env.PKR_PR_HEAD_SHA||process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,adapter:"vinext@1.4.9",target:branded?"pkr-reloaded-frontend-branded-staging":"pkr-reloaded-frontend-staging",lockSha256:hash("package-lock.json"),configSha256:hash("cloudflare.config.ts"),localRuntimeVerified:true,syntheticBrowserSuites:["commercial-journey-browser","app-experience","app-release-updates"],remoteDeployment:false,commercialApproval:false,...(branded?{stageProfile:"branded",apiOrigin:"https://api-staging.mypkr.app"}:{})};fs.writeFileSync(dir+"/candidate-evidence.json",JSON.stringify(proof,null,2)+"\n")'
 # Build once and validate the exact prebuilt output without credentials.

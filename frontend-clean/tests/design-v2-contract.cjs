@@ -5,7 +5,7 @@ const git=(...a)=>cp.execFileSync('git',a,{cwd:root,encoding:'utf8'}).trim();
 const upstream='a79fea304c314145ff36e5233dc88829b22229f3';
 const changed=git('diff','--name-only',upstream,'HEAD').split('\n').filter(Boolean);
 for(const p of changed){
- assert(!/^(worker\/|frontend\/src\/lib\/|frontend\/scripts\/|native\/src\/HostWorkspace\.tsx|native\/src\/host-records\.ts|native\/src\/theme-tokens\.ts)/.test(p),'Protected runtime changed: '+p);
+ assert(p==='frontend/scripts/build-cloudflare-candidate.sh'||!/^(worker\/|frontend\/src\/lib\/|frontend\/scripts\/|native\/src\/HostWorkspace\.tsx|native\/src\/host-records\.ts|native\/src\/theme-tokens\.ts)/.test(p),'Protected runtime changed: '+p);
  if(p.startsWith('frontend/public/'))assert(/^frontend\/public\/demo\/production-v2\/(manifest\.json|(desktop-home|mobile-home|desktop-live-table|mobile-live-table|mobile-rsvp|mobile-tournament|mobile-players|mobile-results|mobile-payments|mobile-records|mobile-account|mobile-appearance|desktop-command-centre|desktop-live-dashboard)\.webp)$/.test(p),'Only dedicated, reviewed V2 gallery assets may be added: '+p);
  if(p.startsWith('.github/'))assert(['.github/workflows/pkr-design-v2-check.yml','.github/workflows/pkr-v2-staging-preflight.yml'].includes(p),'No protected release workflow change');
 }
@@ -80,3 +80,15 @@ const stageBrowser=read('frontend-clean/staging/browser.cjs'),stagePreflight=rea
 assert(stageBrowser.includes("['Overview','Calendar','RSVPs & sharing','History',...(role==='host'?['Hosting tools']:[])]")&&stageBrowser.includes('checkPalette')&&stageBrowser.includes('openDirectoryFilters')&&stageBrowser.includes('Additional delivery diagnostics'),'Hosted staging tests use actual V2 destinations and controls');
 assert(stagePreflight.includes("branches: ['design/pkr-production-v2-20270102']")&&stagePreflight.includes('pkr-v2-nonpublishable-staging-preflight-package')&&!/secrets\.|environment:\s*pkr-|deployments:\s*write/.test(stagePreflight),'Only isolated credential-free staging preflight is permitted');
 assert(adopt.includes('DIGEST = "1403671093a979888df0c3089cf9eee0cdde4acd9f0d9bcfe333364f974dfbf6"')&&adopt.includes('Only the fifteen gallery paths may be committed')&&adopt.includes('Design branch moved; refuse concurrent write')&&adopt.includes('["git","push","origin","HEAD:"+REF]'),'Gallery adoption is exact-source, exact-artifact, non-force and path-restricted');
+
+const buildPath='frontend/scripts/build-cloudflare-candidate.sh',originalBuild=cp.execFileSync('git',['show',upstream+':'+buildPath],{cwd:root,encoding:'utf8'}),currentBuild=read(buildPath);
+const beforeBrowser='# Reuse the prepared browser image; the compiled Worker stays on host loopback.';
+const afterBrowser='node -e \'const fs=require("node:fs");const crypto=require("node:crypto");const branded=';
+for(const source of [originalBuild,currentBuild])assert(source.includes(beforeBrowser)&&source.includes(afterBrowser));
+const outsideBrowser=s=>s.slice(0,s.indexOf(beforeBrowser))+s.slice(s.indexOf(afterBrowser));
+assert.equal(outsideBrowser(currentBuild),outsideBrowser(originalBuild),'Do not change compilation, credential guards, candidate proof, dry run or restore');
+assert(currentBuild.includes('browser_failures+=("$suite")')&&currentBuild.includes('browser_failures+=("pkr-staging-review")')&&currentBuild.indexOf('FAILED browser suite:')<currentBuild.indexOf(afterBrowser)&&currentBuild.indexOf('exit 1\nfi',currentBuild.indexOf('FAILED browser suite:'))<currentBuild.indexOf(afterBrowser),'Every independent suite remains mandatory before packaging');
+assert(!/contents:\s*write|git push|secrets\./.test(stagePreflight),'Verified gallery already committed; repeat preflight read-only');
+const transport=read('frontend/tests/fixture-https-transport.cjs'),journey=read('frontend/tests/app-experience.cjs');
+assert(transport.includes("assert.equal(front.hostname,'127.0.0.1')")&&transport.includes('allowedTunnels.has(req.url)')&&transport.includes("net.connect(tls.address().port,'127.0.0.1')")&&transport.includes('http.request(new URL(front.origin+req.url)'));
+assert(journey.includes("BASE=engine==='webkit'?STAGE_FRONTEND:LOCAL")&&journey.includes('frontendOrigin:LOCAL')&&journey.includes('assert.deepEqual([...unexpected,...fixtureErrors],[])'),'Real stage origins, closed loopback transport and fatal browser error assertion');

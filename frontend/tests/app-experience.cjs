@@ -6,7 +6,9 @@ const {waitForInvitationDesk}=require('./invitation-desk-readiness.cjs');
 const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
 const {startFixtureTransport}=require('./fixture-https-transport.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const BASE='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const LOCAL='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const STAGE_FRONTEND=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://staging.mypkr.app':'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+let BASE=LOCAL;
 const output=path.resolve(__dirname,'../../artifacts/app-experience');fs.mkdirSync(output,{recursive:true});
 const now=Math.floor(Date.now()/1000);
 const room={id:'test-room',name:'Friday Night Poker',role:'host',host_id:'test-user',status:'active',member_count:2,game_count:3,buy_in:5000,created_at:now-86400,description:'Synthetic test room'};
@@ -278,6 +280,9 @@ async function run(){
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]])await checkMobileSessionRecovery(engine,type);
  if(process.argv.includes('--mobile-session-recovery-only'))return;
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
+  // The exact reviewed HTTPS staging pair stays entirely on loopback.
+  // Chromium and the approved-device recovery tests retain original URLs.
+  BASE=engine==='webkit'?STAGE_FRONTEND:LOCAL;
   // Keep Chromium's existing browser reuse. Give each WebKit viewport a
   // fresh process, proxy, TLS connection pool and fixture error inventory.
   // A previous context must not leave a tunnel or late failure behind.
@@ -287,7 +292,7 @@ async function run(){
    for(const [name,width,height] of engine==='webkit'?sizes.filter(x=>['phone','short-phone','landscape'].includes(x[0])):sizes){
     selectedLayout='command';layoutWrites=0;simulateMember=false;simulateMissingSettledGames=false;
     const fixtureErrors=[];
-    const transport=engine==='webkit'?await startFixtureTransport({base:BASE,api:API,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)}):null;
+    const transport=engine==='webkit'?await startFixtureTransport({base:BASE,api:API,frontendOrigin:LOCAL,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)}):null;
     let browser=sharedBrowser;
     try{
      if(transport)browser=await type.launch({headless:true,proxy:transport.proxy});
@@ -298,7 +303,7 @@ async function run(){
    // Legacy Command Centre regression deliberately selects the saved original style.
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-ui-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();page.setDefaultTimeout(15000);
-   trackFixtureRequests(page,{base:BASE,api:API});
+   trackFixtureRequests(page,{base:BASE,api:API,transport});
    const unexpected=[],requestEvidence=[],failureEvidence=[],requestStarts=new WeakMap();
    let transition=0;
    function evidence(entry){
@@ -329,8 +334,8 @@ async function run(){
    // The closed loopback CONNECT proxy is the WebKit network boundary.
    // Do not enable Playwright routing at all for WebKit: even a selective
    // route can activate WebKit request interception for the whole context.
-   // The proxy rejects every external origin except the fictional API and
-   // cannot forward that hostname off the runner.
+   // Both exact staging names terminate locally; no upstream DNS or internet.
+   // Explicit home=full/room links exercise the original retained workspace.
    if(!transport){
     await context.route('**/*',async route=>{
      const req=route.request(),url=new URL(req.url());

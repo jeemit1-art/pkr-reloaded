@@ -23,3 +23,6 @@ Once the protected staging-only release has succeeded, open https://staging.mypk
 Record the route, expected/observed result, build hash, role, theme, viewport/device and anonymised evidence for each acceptance item. Preserve original game rules, balances, payment status, membership IDs, and sign-in recovery. A passing synthetic suite does not establish a production data diagnosis or physical-device acceptance.
 
 The preflight package is not publishable. Do not pass its run or artifact identity to a protected publisher. The protected staging branch must rebuild the exact merged source and independently restore that package under the existing staging environment. Do not use old Batches 4–6 migration requests or repeat migrations.
+
+## Preflight checkpoint 53250202904
+Gallery adoption passed at 621025f31fc23775d015eec7c806d7882cc3c84c; additional financial and attendance suites and independent design run 53250202307 passed. Actual branded package build passed, but retained legacy WebKit phone/short-phone auth/me/events access-control runtime errors stopped the browser phase. No staging deployment. Repeat preflight reads committed gallery and uses paired HTTPS loopback fixtures; no repeat asset write or relaxed browser-error check. Complete every independent browser suite, and require success of all before packaging.
