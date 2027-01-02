@@ -120,7 +120,7 @@ async function sendBatch(env:Env,batch:Recipient[],payload:NativePayload):Promis
       }
     }
     return accepted; // provider queue accepted, NOT proof of phone delivery.
-  }catch(e){console.error('Native push relay network failure',e);return 0;}
+  }catch(e){console.error('Native push relay network failure');return 0;}
 }
 async function deliver(env:Env,eventId:string,payload:NativePayload,userId?:string,roles?:readonly string[],observe?:(counts:DeliveryCounts)=>void):Promise<number>{
   if(!nativePushReady(env)){observe?.(emptyCounts());return 0;}
@@ -207,6 +207,6 @@ export async function reconcileNativeReceipts(env:Env):Promise<void>{
           await env.KV.delete(receipt.key);
         await env.KV.delete(RECEIPT_PREFIX+receipt.id);
       }
-    }catch(e){console.error('Native push receipt lookup failed',e);}
+    }catch(e){console.error('Native push receipt lookup failed');}
   }
 }

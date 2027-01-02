@@ -59,7 +59,7 @@ test('native profile binds reference sections to verified player records and res
 test('native reference profile periods, chart, tablet shell and management destinations use existing controllers',()=>{
  const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8'),work=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8');
  for(const marker of ['testID="v5-native-sidebar"','windowWidth>800','windowWidth>=1600?238:windowWidth>1100?218:190','{navigationItems}','<V5ClubPayments','onReviewGame={id=>goGames(\'sessions\',id)}'])assert(app.includes(marker),marker);
- for(const marker of ['personalGamesForPeriod(self[0],memberId,games,roomId,period)','testID="v5-native-performance"','testID="v5-native-club-payments"','verifiedManagerLedger(ledger,roomId,memberId,fresh)','getRoomDetail(roomId)','verifyPaymentUpdate'])assert(work.includes(marker),marker);
+ for(const marker of ['personalGamesForPeriod(self[0],memberId,games,roomId,period,Date.now(),range)','testID="v5-native-performance"','testID="v5-native-club-payments"','verifiedManagerLedger(ledger,roomId,memberId,fresh)','getRoomDetail(roomId)','verifyPaymentUpdate'])assert(work.includes(marker),marker);
  assert.equal((app.match(/<HostWorkspace\b/g)||[]).length,1);
 });
 

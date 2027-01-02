@@ -20,7 +20,7 @@ for(const [name,version] of [['vite','8.4.6'],['@vitejs/plugin-react','6.4.0'],[
 const {build}=await import(pathToFileURL(req.resolve('vite')).href),react=(await import(pathToFileURL(req.resolve('@vitejs/plugin-react')) .href)).default;
 execFileSync(process.execPath,[join(clean,'scripts/reference-css.cjs')],{cwd:clean,stdio:'inherit'});
 const out=join(front,'public/pkr-review');assert(!existsSync(out),'Refusing to overwrite existing staging review assets');
-const env={NODE_ENV:'production',NEXT_PUBLIC_API_URL:'https://api-staging.mypkr.app',NEXT_PUBLIC_PKR_ENV:'staging',NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW:'1',NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN:''};
+const env={NODE_ENV:'production',NEXT_PUBLIC_API_URL:'https://api-staging.mypkr.app',NEXT_PUBLIC_PKR_ENV:'staging',NEXT_PUBLIC_PKR_SAME_ORIGIN_REVIEW:'1',NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN:'',NEXT_PUBLIC_PKR_WORKSPACE_COMMIT:process.env.GITHUB_SHA,NEXT_PUBLIC_PKR_WORKSPACE_PROFILE:'staging'};
 for(const key of ['NEXT_PUBLIC_PKR_CLUB_PLANNING_V1','NEXT_PUBLIC_PKR_CLUB_EXTRAS_V1','NEXT_PUBLIC_PKR_FREE_FIRST_GAME_V1'])if(process.env[key]!==undefined){assert(['0','1'].includes(process.env[key]));env[key]=process.env[key]}
 await build({configFile:false,root,base:'/pkr-review/',publicDir:false,plugins:[react()],resolve:{alias:[{find:'@domain',replacement:join(front,'src/lib')},{find:'@/lib',replacement:join(front,'src/lib')},...['react','react-dom','date-fns','swr'].map(name=>({find:name,replacement:join(front,'node_modules',name)}))],dedupe:['react','react-dom']},define:{'process.env':JSON.stringify(env)},css:{postcss:{plugins:[]}},build:{outDir:out,emptyOutDir:false,sourcemap:false,assetsInlineLimit:0}});
 copyFileSync(join(clean,'public/brand.svg'),join(out,'brand.svg'));

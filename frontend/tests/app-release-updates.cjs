@@ -24,7 +24,7 @@ const transactions=[{type:'buyin',amount:25,ts:now*1000}];
 const gameKey='pokerState_'+game.id+'_'+user.id;
 const savedGame={game:{name:game.name,seats:9,defaultBuyin:25,bank_size:25,chip_value:0,starting_chips:0,hand_tracking:0},players:{seat1:{name:user.name,userId:user.id,transactions}}};
 const stored={pkr_token:'synthetic-release-session',pkr_preferred_room:room.id,pkr_approved_device_refresh_v1:'f'.repeat(64),[gameKey]:JSON.stringify(savedGame)};
-const confirmation='Refresh PKR now? Unsaved form entries will be lost. Saved games and payment records are unchanged.';
+const confirmation='Refresh PKR now? Finish any open drafts first. Saved games and payment records are unchanged.';
 
 function fixture(url,method){
  if(method==='OPTIONS')return {};
@@ -145,10 +145,23 @@ async function check(type,label){
   assert.equal(await notice.count(),0,'Checking the same release must respect Later');
   await screenshot(page,label+'-later-keeps-session');
 
-  const cancelDialog=page.waitForEvent('dialog');
-  const cancelClick=settings.getByRole('button',{name:'Refresh app',exact:true}).click();
-  const cancel=await cancelDialog;assert.equal(cancel.type(),'confirm');assert.equal(cancel.message(),confirmation);
-  await cancel.dismiss();await cancelClick;
+  // Check the real Account refresh control against fictional journals in
+  // another club. Remove only the test-created records after verification.
+  for(const [key,value,expected] of [
+   ['pkr_pending_v2_other-fixture-room_release-user','[{"id":"fixture-pending"}]','Sync and reconcile the pending game changes before refreshing PKR.'],
+   ['pkr_pending_conflict_v1_other-fixture-room_release-user','{"actionId":"fixture-conflict"}','Sync and reconcile the pending game changes before refreshing PKR.'],
+   ['pkr_pending_v2_other-fixture-room_release-user','{invalid','PKR could not verify pending changes. Please try again before refreshing.']
+  ]){
+   await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,value]);
+   await settings.getByRole('button',{name:'Refresh app',exact:true}).click();
+   await settings.getByText(expected,{exact:true}).waitFor();
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),value);
+   await preserved(page,id,before);assert.equal(documentRequests.length,initialDocuments);
+   await page.evaluate(k=>localStorage.removeItem(k),key);
+  }
+  const cancelDialog=page.waitForEvent('dialog',{timeout:10000}).then(async dialog=>{const result={type:dialog.type(),message:dialog.message()};await dialog.dismiss();return result});
+  const [cancel]=await Promise.all([cancelDialog,settings.getByRole('button',{name:'Refresh app',exact:true}).click()]);
+  assert.equal(cancel.type,'confirm');assert.equal(cancel.message,confirmation);
   await settings.getByText('Refresh cancelled. Your current session is still open.',{exact:true}).waitFor();
   await preserved(page,id,before);assert.equal(documentRequests.length,initialDocuments,'Cancelling refresh must not navigate');
 
@@ -157,11 +170,10 @@ async function check(type,label){
   await settings.getByRole('button',{name:'Check for updates',exact:true}).click();
   await notice.waitFor({state:'visible'});await preserved(page,id,before);
   await page.waitForLoadState('networkidle',{timeout:10000});
-  const acceptDialog=page.waitForEvent('dialog');
-  const acceptClick=settings.getByRole('button',{name:'Refresh app',exact:true}).click();
-  const accept=await acceptDialog;assert.equal(accept.message(),confirmation);
-  const reloaded=page.waitForEvent('domcontentloaded');
-  await accept.accept();await acceptClick;await reloaded;
+  const reloaded=page.waitForEvent('domcontentloaded',{timeout:18000});
+  const acceptDialog=page.waitForEvent('dialog',{timeout:10000}).then(async dialog=>{const message=dialog.message();await dialog.accept();return message});
+  const [message]=await Promise.all([acceptDialog,settings.getByRole('button',{name:'Refresh app',exact:true}).click(),reloaded]);
+  assert.equal(message,confirmation);
   await page.waitForLoadState('networkidle',{timeout:10000});
   await page.getByText('App updates & troubleshooting',{exact:true}).click();
   await page.getByTestId('running-app-version').waitFor();

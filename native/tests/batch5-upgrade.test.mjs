@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {decodeCredentials,encodeCredentials,linkedCredentials,persistCredentialsVerified,renewedCredentials,UnconfirmedCredentialWrite} from '../src/device-credentials.ts';
+import {offlineCache} from '../src/offline-cache.ts';
+import {shardedHandCache} from '../src/sharded-hand-cache.ts';
+test('M06 retained v2 journal survives interrupted upgrade and verified same-identity credential replacement',async()=>{
+ const values=new Map(),writes=[],scope='a1234567-1234-4123-8123-123456789abc',at=Date.now()-1000;
+ let drop='';
+ const store={get:async k=>values.get(k)??null,set:async(k,v)=>{writes.push(k);if(k!==drop)values.set(k,v)},remove:async k=>{values.delete(k)}};
+ const credential={token:'old.access.token',refreshToken:'a'.repeat(64),offlineScope:scope};
+ values.set('credential',encodeCredentials(credential));
+ const identity={session:scope,id:'fixture-table',owner:'fixture-owner',room:'fixture-club',at};
+ const queue={v:2,...identity,hands:[{v:1,...identity,hand:'fixture-one',actions:[{id:'fixture-action',amount:2500}]}]};
+ const old=offlineCache(store,'upgrade',true,120);await old.save(scope,queue.id,at,JSON.stringify(queue));
+ const upgraded=shardedHandCache(store,'upgrade');
+ const before=await upgraded.list(scope,at+10,true);assert.equal(before.rows.length,1);assert.deepEqual(JSON.parse(before.rows[0].raw),queue);
+ const renewal=renewedCredentials(credential,{token:'new.access.token',refreshToken:'b'.repeat(64)});
+ drop='credential';await assert.rejects(persistCredentialsVerified(renewal,v=>store.set('credential',v),()=>store.get('credential')),UnconfirmedCredentialWrite);
+ assert.deepEqual(decodeCredentials(values.get('credential')),credential);
+ drop='';await persistCredentialsVerified(renewal,v=>store.set('credential',v),()=>store.get('credential'));
+ const linked=linkedCredentials(renewal,{token:'linked.access.token',refreshToken:'c'.repeat(64)},identity.owner,identity.owner);
+ await persistCredentialsVerified(linked,v=>store.set('credential',v),()=>store.get('credential'));
+ const restored=decodeCredentials(values.get('credential'));assert.equal(restored.offlineScope,scope);
+ const after=await shardedHandCache(store,'upgrade').list(restored.offlineScope,at+20,true);
+ assert.deepEqual(JSON.parse(after.rows[0].raw),queue);
+ assert.equal((await upgraded.list('different-sign-in',at+20,true)).rows.length,0);
+ // Interrupted legacy-to-sharded migration must retain the original queue.
+ drop='upgrade.v3.0.head';await assert.rejects(upgraded.save(scope,queue.id,at,JSON.stringify(queue)),/commit not confirmed/);
+ assert.deepEqual(JSON.parse((await shardedHandCache(store,'upgrade').list(scope,at+30,true)).rows[0].raw),queue);
+ drop='';await shardedHandCache(store,'upgrade').save(scope,queue.id,at,JSON.stringify(queue));
+ assert.deepEqual(JSON.parse((await shardedHandCache(store,'upgrade').list(scope,at+40,true)).rows[0].raw),queue);
+ assert.equal((await old.list(scope,at+40,true)).rows.length,0);
+ console.log('BATCH5_UPGRADE fixture: one original table, hand and pending action retained; different sign-in isolated; interrupted write recovered; physical installation not tested.');
+});

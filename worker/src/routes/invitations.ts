@@ -11,6 +11,7 @@ import {ACTIVE_INVITE_SQL,recoverOriginalToken} from '../invitation-link-restore
 import {recipientMatches,reviewedClaim,recoverablePhoneAccount} from '../invitation-identity';
 import {GUEST_UPDATES_SQL} from '../guest-invitation-updates';
 import {readHomeAttendance} from '../home-attendance';
+import {OWN_WAITLIST_SQL} from '../waitlist-position';
 import {invitationsReady,invitationSelect,inviteState,byToken,validateCreate,issueInvite,invitationSummary,accessResult,hasGameAccess,audit,accountRsvp,advanceInvitationWaitlist,openGame,safeId,tokenPattern,type InviteRow,type CreateInvite} from '../invitation-system';
 
 const router=new Hono<{Bindings:Env}>();
@@ -279,7 +280,7 @@ router.get(prefix+'/games/:gameId',authMiddleware,async c=>{
   c.env.DB.prepare('SELECT r.id,r.display_name,r.status,r.choice_value,r.arrival_option,r.seat_number FROM game_rsvp_member_links l JOIN game_rsvp_guests r ON r.id=l.rsvp_id WHERE l.game_id=? AND l.user_id=?').bind(id,user).first<any>(),
   c.env.DB.prepare('SELECT seats,filled FROM pkr_invitation_capacity WHERE game_id=?').bind(id).first<{seats:number;filled:number}>(),
   c.env.DB.prepare("SELECT seat_number FROM game_players WHERE game_id=? AND seat_number IS NOT NULL AND user_id<>? UNION SELECT r.seat_number FROM game_rsvp_guests r LEFT JOIN game_rsvp_member_links l ON l.rsvp_id=r.id WHERE r.game_id=? AND r.status='yes' AND r.seat_number IS NOT NULL AND (l.user_id IS NULL OR l.user_id<>?)").bind(id,user,id,user).all<{seat_number:number}>(),
-  c.env.DB.prepare('SELECT status,expires_at FROM game_waitlist WHERE game_id=? AND user_id=?').bind(id,user).first(),
+  c.env.DB.prepare(OWN_WAITLIST_SQL).bind(id,user).first<{status:string;expires_at:number|null;position:number|null}>(),
   c.env.DB.prepare('SELECT display_name,seat_number,buy_in_total,cashout,net FROM game_players WHERE game_id=? AND user_id=?').bind(id,user).first(),
   c.env.DB.prepare("SELECT id,CASE WHEN from_user=? THEN 'pay' ELSE 'receive' END AS direction,amount,status FROM settlement_transfers WHERE game_id=? AND (from_user=? OR to_user=?)").bind(user,id,user,user).all(),
   c.env.DB.prepare('SELECT role FROM event_members WHERE event_id=? AND user_id=?').bind(g.event_id,user).first<{role:string}>()

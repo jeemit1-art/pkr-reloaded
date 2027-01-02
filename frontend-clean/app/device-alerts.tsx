@@ -9,6 +9,7 @@ import {useWebDelivery,recordedWebTest} from './use-web-delivery';
 import {permissionLabel,registrationLabel,evidenceLabel,setupHelp} from '@domain/device-delivery';
 import {verifyAccess} from './verified-actions';
 import {productionWorkspace} from './review-scope';
+import {ClubNotificationStatus} from './club-notification-status';
 import {NotificationDeliveryPolicyPanel,NotificationDeliveryReportPanel} from './notification-delivery-panels';
 import {classifyDevice,showDeviceAlert,alertCopy,type AlertState,type DeviceFacts} from './device-alert-state';
 
@@ -118,6 +119,7 @@ export function DeviceAlerts({roomId,memberId,account,host=false,canManage=false
   {notice&&<p role="status" className="notice">{notice}</p>}
   {account&&testResult&&<p role={testResult.ok?'status':'alert'} className="notice">{testResult.message}</p>}
   {account&&<><p>Device permission: {permissionLabel(delivery.facts.permission)}</p><p>Club registration: {delivery.checking?'Checking…':registrationLabel(delivery.facts.registered)}</p><p>{evidenceLabel(delivery.facts.evidence)}</p>{delivery.facts.evidence?.outcome==='accepted'&&!delivery.facts.evidence.receivedAt&&<button className="btn" disabled={busy||delivery.checking||delivery.facts.registered!==true} onClick={()=>void delivery.confirm().then(()=>setNotice('Receipt confirmed on this device.')).catch(e=>setNotice(e instanceof Error?e.message:'Receipt could not be saved.'))}>I received the test</button>}<p className="muted">{setupHelp(delivery.facts.platform,delivery.facts.installed,delivery.facts.permission)}</p><button className="btn" disabled={busy||delivery.checking} onClick={()=>{void refresh();void delivery.recheck()}}>Recheck notification status</button><p className="muted">Status is for this device and selected club only. Saved alerts are separate from device delivery.</p></>}
+  {account&&<ClubNotificationStatus key={memberId+':'+roomId} memberId={memberId} registration={originalRegistration} disabled={busy}/>}
   {account&&<NotificationDeliveryPolicyPanel roomId={roomId} memberId={memberId} canManage={canManage}/>}
   {account&&host&&<NotificationDeliveryReportPanel roomId={roomId} memberId={memberId} host/>}
  </section>

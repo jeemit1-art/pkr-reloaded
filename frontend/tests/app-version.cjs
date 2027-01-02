@@ -15,7 +15,9 @@ function loadTypeScript(relative,requireStub){
   const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText;
   const exposed={};new Function('exports','require',output)(exposed,requireStub);return exposed;
 }
+const safety=loadTypeScript('src/lib/batch5-update-safety.ts',name=>{throw Error('Unexpected import '+name)});
 const update=loadTypeScript('src/lib/app-update.ts',name=>{
+  if(name==='./batch5-update-safety')return safety;
   assert.equal(name,'./app-version.generated.json');return {schema:1,version:running};
 });
 
@@ -86,12 +88,19 @@ async function main(){
   const environment={pathname:'/account',online:true,hasPendingActions:()=>false,
     confirm:message=>{confirmations++;assert.equal(message,update.REFRESH_CONFIRMATION);return false;},reload:()=>{reloads++;}};
   assert.equal(update.refreshAppSafely(environment),'cancelled');assert.equal(reloads,0);
-  for(const pathname of ['/games/synthetic/play','/games/synthetic/tv/'])
+  for(const pathname of ['/games/synthetic/play','/games/synthetic/tv/','/games/live/synthetic','/instant'])
     assert.equal(update.refreshAppSafely({...environment,pathname}),'live-game');
   assert.equal(update.refreshAppSafely({...environment,online:false}),'offline');
   assert.equal(update.refreshAppSafely({...environment,hasPendingActions:()=>true}),'pending-actions');
   assert.equal(update.refreshAppSafely({...environment,hasPendingActions:()=>{throw Error('Cannot verify');}}),'unverified');
+  assert.equal(update.refreshAppSafely({...environment,hasUnsavedDraft:()=>true}),'unsaved-draft');
+  const storage=Object.freeze({length:Object.keys(journal).length,key:i=>Object.keys(journal)[i]??null,getItem:key=>journal[key]??null});
+  assert.equal(safety.pendingLocalActions(storage),true);
+  const empty={length:1,key:()=> 'pkr_pending_v2_fixture',getItem:()=> '[]'};assert.equal(safety.pendingLocalActions(empty),false);
+  assert.throws(()=>safety.pendingLocalActions({...empty,getItem:()=>'{invalid'}));
+  assert.equal(safety.pendingLocalActions({length:1,key:()=> 'pkr_pending_conflict_v1_fixture',getItem:()=> '{}'}),true);
   assert.equal(confirmations,1,'Blocked refreshes must not prompt or reload');assert.equal(reloads,0);
+  let pending=false;assert.equal(update.refreshAppSafely({...environment,hasPendingActions:()=>pending,confirm:()=>{pending=true;return true}}),'pending-actions');assert.equal(reloads,0);
   assert.equal(update.refreshAppSafely({...environment,confirm:()=>true}),'refreshed');assert.equal(reloads,1);
   assert.equal(JSON.stringify(journal),before);assert.equal(storageWrites,0,'Refresh/detection must preserve journals, sign-in and push opt-ins');
 
