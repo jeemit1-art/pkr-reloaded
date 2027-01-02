@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {inviteApi,InvitationError,scopeText,inviteDate,absoluteInviteDate,type InviteScope,type InviteAudience,type InviteCreate,type InvitationCentreData,type ShareInvite,type InvitationItem} from '@/lib/invitation-api';
 import InviteQRCode from './InviteQRCode';
+import QuickJoin from './QuickJoin';
 import InviteHistoryPanel from '@/lib/InviteHistoryPanel';
 import {accessPreview,canShare,canReplace,remainingLabel} from '@/lib/invitation-lifecycle';
 export default function InvitationCentre({clubId,initialGame='',onAvailability,onOpenApprovals}:{clubId:string;initialGame?:string;onAvailability?:(enabled:boolean)=>void;onOpenApprovals?:()=>void}){
@@ -48,7 +49,7 @@ export default function InvitationCentre({clubId,initialGame='',onAvailability,o
  const selectedGame=data.games.find(g=>g.id===game),previewText=(data.club||clubId)+' · '+(scope==='club'?'Club access':selectedGame?inviteDate(selectedGame.scheduled_at)+' · '+(selectedGame.location||'Game'):'Choose game')+' · '+accessPreview(scope,role);
  const invalid=busy||scope!=='club'&&!data.games.some(g=>g.id===game)||audience==='account'&&!selected.length||['phone','email'].includes(audience)&&(name.trim().length<2||!contact.trim());
  return <section className="pkr-invitation-v1" aria-label="Unified invitation centre" data-testid="unified-invitation-centre">
-  <div className="inv-panel"><span className="inv-kicker">PRIVATE INVITATIONS</span><h2>Invite to your club or a game</h2><p className="inv-caption">One secure link per personal recipient, or a controlled group link. Approval, membership and RSVP are separate. Existing members retain their original accounts.</p>
+  <QuickJoin key={clubId} clubId={clubId} club={data.club||''}/><div className="inv-panel"><span className="inv-kicker">OTHER INVITATION OPTIONS</span><h2>Invite to your club or a game</h2><p className="inv-caption">One secure link per personal recipient, or a controlled group link. Approval, membership and RSVP are separate. Existing members retain their original accounts.</p>
   <div className="inv-grid">{(['club','game','both'] as const).map(s=><button key={s} type="button" className="inv-choice" aria-pressed={scope===s} disabled={busy} onClick={()=>changeScope(s)}><strong>{scopeText(s)}</strong><br/><span className="inv-caption">{s==='club'?'Ongoing membership':s==='game'?'Restricted to this game':'Join and RSVP'}</span></button>)}</div>
   {scope!=='club'&&<label>Game<select value={game} disabled={busy} onChange={e=>{resetDraft();setGame(e.target.value)}}><option value="">Select upcoming game</option>{data.games.map(g=><option key={g.id} value={g.id}>{inviteDate(g.scheduled_at)} · {g.seats} seats</option>)}</select></label>}
   <label>Recipient type<select value={audience} disabled={busy} onChange={e=>chooseAudience(e.target.value as InviteAudience)}><option value="account">Existing club members</option><option value="phone">Personal WhatsApp invitation</option><option value="email">Personal email invitation</option><option value="group">Group invitation — approval required</option></select></label>
