@@ -1,0 +1,115 @@
+name: PKR V2 reviewed gallery and isolated staging preflight (no deployment)
+on:
+  push:
+    branches: ['design/pkr-production-v2-20270102']
+    paths: ['.github/workflows/pkr-v2-staging-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pkr-v2-staging-preflight
+  cancel-in-progress: false
+jobs:
+  adopt-gallery:
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/design/pkr-production-v2-20270102' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      sha: ${{ steps.gallery.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - id: gallery
+        name: Adopt only the 14 reviewed images and manifest, non-force design branch push
+        env:
+          CI: 'true'
+          GH_TOKEN: ${{ github.token }}
+        run: python3 frontend-clean/tests/adopt-v2-gallery.py
+  exact-staging-preflight:
+    needs: adopt-gallery
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/design/pkr-production-v2-20270102'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      REVIEW_SHA: ${{ needs.adopt-gallery.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.adopt-gallery.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Check exact adopted source and protected application scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
+          node frontend-clean/tests/design-v2-contract.cjs
+          node -e "const fs=require('fs'),m=require('./frontend/public/demo/production-v2/manifest.json'),c=require('crypto');if(!m.ready||!m.sampleData||m.files.length!==14)throw Error('Gallery not adopted');for(const f of m.files)if(c.createHash('sha256').update(fs.readFileSync('frontend/public/demo/production-v2/'+f.name)).digest('hex')!==f.sha256)throw Error('Gallery hash mismatch');"
+      - name: Compile and restore actual branded Cloudflare staging candidate without credentials
+        # This build is a preflight only; event SHA identifies the request.
+        # A later protected staging build must identify its own exact merge SHA.
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$REVIEW_SHA"
+          bash frontend/scripts/build-cloudflare-candidate.sh branded
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: pkr-v2-nonpublishable-staging-preflight-package
+          path: ${{ runner.temp }}/pkr-cloudflare-stage-package-branded
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-v2-staging-preflight-evidence
+          path: ${{ runner.temp }}/pkr-cloudflare-review-branded
+          if-no-files-found: ignore
+          retention-days: 7
+  additional-regressions:
+    needs: adopt-gallery
+    if: github.repository == 'jeemit1-art/pkr-reloaded' && github.ref == 'refs/heads/design/pkr-production-v2-20270102'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8787
+      NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.adopt-gallery.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build clean app and run existing financial and attendance suites on Chromium and WebKit
+        run: |
+          set -euo pipefail
+          (cd frontend-clean && npm ci --no-audit --no-fund && npm run build && npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1)
+          export NODE_PATH="$PWD/frontend-clean/node_modules"
+          bash frontend/scripts/ci-playwright.sh prepare
+          (cd frontend-clean && npm run start -- --hostname 127.0.0.1 >/tmp/pkr-v2-regressions.log 2>&1) &
+          for attempt in $(seq 1 60); do if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi; sleep 2; done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          bash frontend/scripts/ci-playwright.sh run tests/v2-clean-regressions.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-v2-additional-regression-evidence
+          path: |
+            frontend-clean/artifacts/
+            /tmp/pkr-v2-regressions.log
+          if-no-files-found: ignore
+          retention-days: 7

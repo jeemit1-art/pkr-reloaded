@@ -1,0 +1,25 @@
+# PKR V2 staging acceptance and release sequence — 2 January 2027
+
+**Scope:** Owner-approved interactive redesign, non-gameplay screens only. Existing staging Worker, authentication, API, database, billing and live table remain unchanged. This is a staging review, not approval of production release.
+
+| Gate | Evidence required | State |
+| --- | --- | --- |
+| Isolated redesign | Successful run 53248858751, exact source beb5b44b70c6ec14317e0fd0fa063d92d9e4b306; eight browser suites, 331 native tests, twelve responsive runs, five populated capture combinations, all eight public tour views | Passed |
+| Gallery adoption | Artifact 18446450377, exact verified manifest and all 14 WebP hashes, only 15 gallery files committed | Prepared; run required |
+| Existing staging package | Credential-free audited branded Cloudflare build, runtime tests and independent package restoration from exact adopted commit | Prepared; run required |
+| Additional regressions | Chromium and WebKit payment scope/filter/amounts/withholding/reminder and Home action/attendance/club switching | Prepared; run required |
+| Source integration | Latest main and staging ancestry, no old production request imported, no Worker or gameplay changes | Checked against main 599487913811353ed6cf4190c0634ad905c77624 and staging 3ac810c77a88af33f478ae3d9398971d96069cfc; recheck before merge |
+| Protected staging publication | Fresh existing all-Worker/routing baseline, staging-only environment and exact protected staging build; no API, D1, production, domain or billing writes | Outstanding |
+| Authenticated staging review | Exact hosted source proof; host/co-host/member/guest, both themes and club layouts, real club historical Results versus independently reconciled original records | Outstanding |
+| Design fidelity | Compare 390×844 and 1440×900 against the owner-approved HTML, exact tokens/layout and all differences documented; all actions functional | Partial |
+| Accessibility and physical device | 320/390/430/768/1024/1440, contrast, 200% text, keyboard, VoiceOver/TalkBack, actual iPhone/Android/tablet orientations and installed PWA | Partial; real devices required |
+| User acceptance | Five representative people, four of five unaided per task, zero wrong person/direction payment interpretations | Outstanding |
+| Production | Separate owner approval and protected release checks | Not authorised |
+
+## Owner staging review
+
+Once the protected staging-only release has succeeded, open https://staging.mypkr.app/ and sign in with the existing staging identity. The authenticated app should open the current branded workspace at /pkr-review/index.html. Use a staging-only club for any write tests. Verify Home (empty/upcoming/live and shared layout), Games (planning, calendar, historical sessions, scheduler and tools), Players (directory, profile, scoped invitations and approvals), Results (all time, periods, source records and honest unavailable states), Payments (separate payable/receivable directions, confirmations, history, filters, export and on-screen modal actions), Account (identity, Sign out, theme, notifications, diagnostics, recovery). Verify public Home, pricing, original Google sign-in, join, product tour, install, support and legal. Check iPhone, Android and tablet in portrait and landscape. Do not test writes against production.
+
+Record the route, expected/observed result, build hash, role, theme, viewport/device and anonymised evidence for each acceptance item. Preserve original game rules, balances, payment status, membership IDs, and sign-in recovery. A passing synthetic suite does not establish a production data diagnosis or physical-device acceptance.
+
+The preflight package is not publishable. Do not pass its run or artifact identity to a protected publisher. The protected staging branch must rebuild the exact merged source and independently restore that package under the existing staging environment. Do not use old Batches 4–6 migration requests or repeat migrations.

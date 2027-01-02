@@ -7,7 +7,7 @@ const changed=git('diff','--name-only',upstream,'HEAD').split('\n').filter(Boole
 for(const p of changed){
  assert(!/^(worker\/|frontend\/src\/lib\/|frontend\/scripts\/|native\/src\/HostWorkspace\.tsx|native\/src\/host-records\.ts|native\/src\/theme-tokens\.ts)/.test(p),'Protected runtime changed: '+p);
  if(p.startsWith('frontend/public/'))assert(/^frontend\/public\/demo\/production-v2\/(manifest\.json|(desktop-home|mobile-home|desktop-live-table|mobile-live-table|mobile-rsvp|mobile-tournament|mobile-players|mobile-results|mobile-payments|mobile-records|mobile-account|mobile-appearance|desktop-command-centre|desktop-live-dashboard)\.webp)$/.test(p),'Only dedicated, reviewed V2 gallery assets may be added: '+p);
- if(p.startsWith('.github/'))assert.equal(p,'.github/workflows/pkr-design-v2-check.yml','No release workflow change');
+ if(p.startsWith('.github/'))assert(['.github/workflows/pkr-design-v2-check.yml','.github/workflows/pkr-v2-staging-preflight.yml'].includes(p),'No protected release workflow change');
 }
 const css=read('frontend-clean/reference/runtime-adaptations.css'),app=read('frontend-clean/app/workspace.tsx'),native=read('native/src/reference-presentation.ts');
 const colours=['#0d1627','#141f32','#1a2940','#2b3b51','#f0f4fb','#a9b7cd','#d5f96a','#17220a','#f0f4f9','#e7edf6','#172238','#396417'];
@@ -75,3 +75,8 @@ const accountTest=read('frontend-clean/tests/browser-account.cjs');
 assert(refPages.includes('className="v2-account-identity"')&&app.includes('className="v2-account-identity"')&&refPages.includes('aria-label="Account actions"')&&app.includes('aria-label="Account actions"'),'Club and no-club identity have distinct session action containers');
 assert(accountTest.includes('for(const testWidth of [320,390,430,768,1440])')&&accountTest.includes('geometry.width>=100&&geometry.lines<=2.1')&&accountTest.includes('a.height>=44'));
 assert(populated.includes('Public tour must not capture a crushed identity'));
+
+const stageBrowser=read('frontend-clean/staging/browser.cjs'),stagePreflight=read('.github/workflows/pkr-v2-staging-preflight.yml'),adopt=read('frontend-clean/tests/adopt-v2-gallery.py');
+assert(stageBrowser.includes("['Overview','Calendar','RSVPs & sharing','History',...(role==='host'?['Hosting tools']:[])]")&&stageBrowser.includes('checkPalette')&&stageBrowser.includes('openDirectoryFilters')&&stageBrowser.includes('Additional delivery diagnostics'),'Hosted staging tests use actual V2 destinations and controls');
+assert(stagePreflight.includes("branches: ['design/pkr-production-v2-20270102']")&&stagePreflight.includes('pkr-v2-nonpublishable-staging-preflight-package')&&!/secrets\.|environment:\s*pkr-|deployments:\s*write/.test(stagePreflight),'Only isolated credential-free staging preflight is permitted');
+assert(adopt.includes('DIGEST = "1403671093a979888df0c3089cf9eee0cdde4acd9f0d9bcfe333364f974dfbf6"')&&adopt.includes('Only the fifteen gallery paths may be committed')&&adopt.includes('Design branch moved; refuse concurrent write')&&adopt.includes('["git","push","origin","HEAD:"+REF]'),'Gallery adoption is exact-source, exact-artifact, non-force and path-restricted');
