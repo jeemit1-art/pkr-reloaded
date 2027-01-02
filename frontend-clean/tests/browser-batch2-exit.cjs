@@ -47,14 +47,17 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  review=true;extraHistory=true;game.status='cancelled';layout='live';
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));try{
  await page.clock.install({time:new Date(now*1000)});await page.goto(APP+'/?room=club-a');
- const nav=page.locator(width<=820?'.bottom':'.sidebar'),perf=page.getByTestId('home-performance-open'),clubs=page.getByTestId('home-all-clubs'),a=clubs.getByTestId('home-club-club-a'),b=clubs.getByTestId('home-club-club-b');
+ const nav=page.locator(width<=680?'.bottom':'.sidebar'),perf=page.getByTestId('home-performance-open'),clubs=page.getByTestId('home-all-clubs'),a=clubs.getByTestId('home-club-club-a'),b=clubs.getByTestId('home-club-club-b');
  await page.locator('[data-dashboard-layout="live"]').waitFor();
  await perf.filter({hasText:/100.*1 session/}).waitFor();
  // Gate 2: compare the same two clubs across Home, My Clubs, Players, Results and Payments.
  review=true;net=10000;await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));
  const hm=page.getByTestId('home-payment-summary'),pm=page.getByTestId('payments-page-summary'),profileBalances=page.getByTestId('player-settlement-balances');
- const homeMetric=async (target,value)=>{const field=hm.getByTestId('home-payment-'+target).locator('.value');await field.filter({hasText:value}).waitFor();assert.equal(await field.innerText(),value)};
+ const homeMetric=async (target,value)=>{const expected=value+'.00',field=hm.getByTestId('home-payment-'+target).locator('.value');await field.filter({hasText:expected}).waitFor();assert.equal(await field.innerText(),expected)};
  const metric=async (root,label,value)=>{const field=root.locator('.metric').filter({has:page.getByText(label,{exact:true})}).locator('.value');await field.filter({hasText:value}).waitFor();assert.equal(await field.innerText(),value)};
+ // V2 shows one ledger view at a time. Visit the actual visible tab for each
+ // amount and assert exact cents; do not weaken the underlying Gate 2 checks.
+ const paymentMetric=async(label,value)=>{const tab=label==='To receive'?'Outstanding':label==='Awaiting confirmation'?'Confirmations':'History',title=label==='To receive'?"You're owed":label;const target=page.getByRole('tab',{name:tab,exact:true});if(await target.getAttribute('aria-selected')!=='true')await target.click();await metric(pm,title,value+'.00')};
  const goto=async name=>{await nav.getByRole('button',{name,exact:true}).click()};
  await homeMetric('receive','$100');await homeMetric('pay','$0');await homeMetric('confirmations','$0');
  const openClubs=async()=>{const toggle=clubs.getByRole('button',{name:'Show all my clubs',exact:true});if(await toggle.count())await toggle.click()};await openClubs();await a.getByText(/To pay \$0 · To receive \$100 · Awaiting confirmation \$0/).waitFor();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
@@ -69,7 +72,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  if(role==='member'){await page.getByText('Individual payment details are restricted to the player and authorised club managers.',{exact:true}).waitFor();assert.equal(await profileBalances.count(),0)}else{await metric(profileBalances,'To pay','$40');await metric(profileBalances,'Awaiting confirmation','$60');await metric(profileBalances,'Reported not received','$40')}
  await page.screenshot({path:out+'/PL04-'+engine.name()+'-'+role+'-'+width+'-other.png',fullPage:true});
  await goto('Results');await metric(page,'Your net result','+$100');await page.getByRole('tab',{name:'Game records',exact:true}).click();await page.getByRole('button',{name:/Saved Alpha/}).first().click();const results=page.getByTestId('saved-game-results');await results.locator('.row').filter({hasText:user.name}).getByText('+$100',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Review game payments',exact:true}).click();await page.getByRole('button',{name:'Payment ledger',exact:true}).click();await page.getByRole('region',{name:'Game payment filter'}).waitFor();await metric(pm,'To receive','$40');await metric(pm,'Awaiting confirmation','$60');
+ await page.getByRole('button',{name:'Review game payments',exact:true}).click();await page.getByRole('button',{name:'Payment ledger',exact:true}).click();await page.getByRole('region',{name:'Game payment filter'}).waitFor();await paymentMetric('To receive','$40');await paymentMetric('Awaiting confirmation','$60');
  const confirm=async amount=>{
   await page.getByRole('tab',{name:'Confirmations',exact:true}).click();
   const row=page.getByTestId('clean-payment-rows').locator('button.payment-row').filter({has:page.getByText('Other → Fixture Player',{exact:true})}).filter({has:page.locator('.amount').filter({hasText:new RegExp('^'+String.fromCharCode(92)+'$'+amount+'(?:'+String.fromCharCode(92)+'.00)?$')})});
@@ -80,10 +83,17 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
   await dlg.waitFor({state:'hidden'});
   await page.getByText('Verified in the saved ledger as paid.',{exact:true}).waitFor();
  };
- await confirm(60);assert.equal(reviewRows[0].status,'paid');await metric(pm,'To receive','$40');await metric(pm,'Recorded paid','$60');await metric(pm,'Awaiting confirmation','$0');
+ await confirm(60);assert.equal(reviewRows[0].status,'paid');await paymentMetric('To receive','$40');await paymentMetric('Recorded paid','$60');await paymentMetric('Awaiting confirmation','$0');
  await page.getByRole('button',{name:'View saved game results',exact:true}).click();await results.locator('.row').filter({hasText:user.name}).getByText('+$100',{exact:true}).waitFor();
- reviewRows[1].status='payer_claimed';await goto('Home');await homeMetric('confirmations','$40');await hm.getByTestId('home-payment-confirmations').click();await metric(pm,'Awaiting confirmation','$40');await confirm(40);assert.equal(paymentWrites,2);await metric(pm,'To receive','$0');await metric(pm,'Recorded paid','$100');
- await goto('Results');await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.filter({hasText:/\$100(?:\.00)?\s*·\s*1 session/}).waitFor();await openClubs();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
+ reviewRows[1].status='payer_claimed';await goto('Home');await homeMetric('confirmations','$40');await hm.getByTestId('home-payment-confirmations').click();await paymentMetric('Awaiting confirmation','$40');await confirm(40);assert.equal(paymentWrites,2);await paymentMetric('To receive','$0');await paymentMetric('Recorded paid','$100');
+ await goto('Results');
+ // The redesigned Results intentionally retains its last selected report.
+ // Confirm the saved Game records selection, then use its visible Overview.
+ const reports=page.getByRole('tablist',{name:'Results views'});
+ const savedReport=reports.getByRole('tab',{name:'Game records',exact:true});
+ await savedReport.and(page.locator('[aria-selected="true"]')).waitFor({state:'visible'});
+ await reports.getByRole('tab',{name:'Overview',exact:true}).click();
+ await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.filter({hasText:/\$100(?:\.00)?\s*·\s*1 session/}).waitFor();await openClubs();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
  await page.screenshot({path:out+'/Gate2-'+engine.name()+'-'+role+'-'+width+'-after.png',fullPage:true});
  console.log('PASS PL04 PL07 R08 Gate2 '+engine.name()+' '+role+' '+width+': club A net +10000; receivable 10000 -> 4000 plus confirmation 6000 -> 4000 after partial confirmation -> 0 after two verified confirmations; club B payable 4000 unchanged; exact-account authorisation and original game links');
  assert.equal(writeCount,0,'Gate 2 performs no RSVP writes');assert.deepEqual(errors,[]);

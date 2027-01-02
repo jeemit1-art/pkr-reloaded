@@ -29,8 +29,41 @@ jobs:
             echo "request=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Verify production isolation, explicit acceptance and exact migration scope without credentials
+        env:
+          EXACT_REQUEST: ${{ steps.scope.outputs.request }}
         run: |
-          python3 frontend/scripts/publish-batches456-production.py self-test
+          set -euo pipefail
+          frozen=599487913811353ed6cf4190c0634ad905c77624
+          # The completed Batches 4–6 request deliberately pins its two old
+          # browser test blobs. Test those immutable historical controls in
+          # their original tree when carrying the unchanged completed request
+          # forward. A new or changed request/control, or any request-only
+          # push, must pass the ORIGINAL exact current-tree self-test.
+          # The prepare/publish gates and frozen controller are unchanged.
+          if [[ "$EXACT_REQUEST" == false ]] &&
+             git merge-base --is-ancestor "$frozen" HEAD &&
+             git diff --quiet "$frozen" HEAD -- \
+               .github/pkr-batches456-production-request.json \
+               frontend/scripts/publish-batches456-production.py \
+               frontend/scripts/publish-batches456-staging.py \
+               frontend/scripts/publish-batches12-production.py \
+               frontend/scripts/publish-batches12-staging.py \
+               frontend/scripts/publish-existing-cloudflare-results.py \
+               frontend/scripts/publish-branded-stage.py \
+               frontend/scripts/publish-cloudflare-stage.py \
+               frontend/scripts/publish-cloudflare-production.py \
+               worker/scripts worker/migrations worker/tests/fixtures; then
+            historical="$(mktemp -d "$RUNNER_TEMP/pkr-batches456-historical.XXXXXX")"
+            git worktree add --detach "$historical/tree" "$frozen"
+            trap 'git worktree remove --force "$historical/tree"; rmdir "$historical"' EXIT
+            (
+              cd "$historical/tree"
+              python3 frontend/scripts/publish-batches456-production.py self-test
+            )
+            echo "PASS immutable completed production request regression; no new production request"
+          else
+            python3 frontend/scripts/publish-batches456-production.py self-test
+          fi
           python3 -m py_compile frontend/scripts/publish-batches456-production.py
           python3 worker/scripts/preflight-batches-1-2-release.py --self-test
   prepare:

@@ -7,11 +7,13 @@ const headers={'access-control-allow-origin':virtual,'access-control-allow-crede
 // this proxy only CONNECTs the two reviewed hostnames to the local fixture.
 // Browser certificate trust is relaxed for this disposable synthetic context ONLY.
 
+async function accountSection(page,name){const b=page.getByRole('button',{name,exact:true});if(!await b.isVisible())await page.getByRole('button',{name:'All account settings',exact:true}).click();await b.click()}
+async function openDirectoryFilters(page){const field=page.getByRole('combobox',{name:'Player role filter',exact:true});if(!await field.isVisible())await page.getByRole('button',{name:'Filters',exact:true}).click();await field.waitFor();return field}
 // Exercise actual top-layer components, not only their closed page layout.
 async function checkDialogViewport(page,dialog,controls){
  await dialog.waitFor();const initial=page.viewportSize();
  try{
-  const sizes=initial.width<=820?[initial,{width:320,height:568},{width:844,height:390},{width:390,height:350},{width:768,height:1024}]:[initial];
+  const sizes=initial.width<=680?[initial,{width:320,height:568},{width:844,height:390},{width:390,height:350},{width:768,height:1024}]:[initial];
   // The original Safari defect occurred after returning to the initial size.
   // Include that transition in the geometry and actionability assertions.
   for(const viewport of [...sizes,initial]){
@@ -130,7 +132,7 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  const server=await localFixture(fixture,calls,unexpected,unexpectedWrites,network);let browser,context;
  try{
  browser=await engine.launch({proxy:{server:server.proxy}});
- context=await browser.newContext({viewport:{width,height:width<=820?844:900},isMobile:width<=820,hasTouch:width<=820,serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:true});
+ context=await browser.newContext({viewport:{width,height:width<=680?844:900},isMobile:width<=820,hasTouch:width<=820,serviceWorkers:'block',reducedMotion:'reduce',ignoreHTTPSErrors:true});
  // Real browser network stack uses the loopback fixture for both exact origins.
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>{errors.push(e.message);network.push({event:'pageerror',message:e.message,stack:e.stack?.slice(0,500)})});
  page.on('requestfailed',r=>{const u=new URL(r.url());network.push({event:'requestfailed',method:r.method(),path:u.origin+u.pathname,error:r.failure()?.errorText})});
@@ -138,11 +140,11 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  await page.goto(entry);await page.getByRole('heading',{name:'Sign in to your club',exact:true}).waitFor();assert.equal(calls.length,0);
  await context.addInitScript(()=>{localStorage.setItem('pkr_token','fixture-only');localStorage.setItem('pkr_approved_device_refresh_v1','fixture-approved-device')});
  await page.goto(virtual+'/dashboard');await page.waitForURL(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();await page.waitForLoadState('networkidle');
- assert.equal(await page.locator(width<=820?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
- const nav=page.locator(width<=820?'.bottom':'.sidebar');
+ assert.equal(await page.locator(width<=680?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
+ const nav=page.locator(width<=680?'.bottom':'.sidebar');
  await page.getByRole('button',{name:/Announcements & catering/}).waitFor();
  await nav.getByRole('button',{name:'Players',exact:true}).click();
- const roleFilter=page.getByRole('combobox',{name:'Player role filter',exact:true});await roleFilter.waitFor();await roleFilter.selectOption('admins');
+ const roleFilter=await openDirectoryFilters(page);await roleFilter.selectOption('admins');
  await page.getByRole('button',{name:'Clear player filters',exact:true}).click();
  await nav.getByRole('button',{name:'Games',exact:true}).click();
  await page.getByRole('tab',{name:'Calendar',exact:true}).click();
@@ -150,7 +152,7 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  assert(await page.locator('.calendar .day').evaluateAll(c=>c.length>0&&c.every(d=>d.getBoundingClientRect().width>=43.5)));
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
- await page.getByRole('button',{name:'Club settings',exact:true}).click();
+ await accountSection(page,'Club settings');
  const liveLayout=page.getByRole('button',{name:/Live Poker/});await liveLayout.waitFor();
  if(role==='host'){await liveLayout.click();await page.getByRole('heading',{name:'Unsaved preview: Live Poker',exact:true}).waitFor();assert.equal(await page.getByTestId('v5-saved-layout').innerText(),'Saved layout: Command Centre');await page.getByRole('button',{name:'Cancel preview',exact:true}).click()}
  else assert(await liveLayout.isDisabled());

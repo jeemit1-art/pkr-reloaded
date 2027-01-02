@@ -3,6 +3,16 @@
 const assert=require('node:assert/strict'),{chromium,webkit}=require('playwright'),fs=require('node:fs');
 const origin='http://127.0.0.1:3000',entry=origin+'/pkr-review/index.html',api='https://api-staging.mypkr.app';
 const headers={'access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,OPTIONS,POST','access-control-allow-headers':'authorization,content-type'};
+async function checkPalette(page,theme){
+ const ratios=await page.locator('.frame[data-design="production-v2"]').evaluate(el=>{
+  const css=getComputedStyle(el),v=k=>css.getPropertyValue('--v2-'+k).trim();
+  const linear=n=>{const s=n/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4};
+  const light=h=>{h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const p=[0,2,4].map(i=>linear(parseInt(h.slice(i,i+2),16)));return .2126*p[0]+.7152*p[1]+.0722*p[2]};
+  return [['text','surface'],['muted','surface'],['text','bg'],['muted','bg'],['accent-text','lime'],['good','surface'],['bad','surface'],['warn','surface'],['link','surface']].map(([a,b])=>{const x=light(v(a)),y=light(v(b));return {a,b,ratio:(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}});
+ });assert(ratios.every(x=>Number.isFinite(x.ratio)&&x.ratio>=4.5),'Core palette normal-text contrast '+theme+': '+JSON.stringify(ratios));console.log('PASS core V2 palette contrast',theme,JSON.stringify(ratios));
+}
+async function accountSection(page,name){const b=page.getByRole('button',{name,exact:true});if(!await b.isVisible())await page.getByRole('button',{name:'All account settings',exact:true}).click();await b.click()}
+async function openDirectoryFilters(page){const field=page.getByRole('combobox',{name:'Player role filter',exact:true});if(!await field.isVisible())await page.getByRole('button',{name:'Filters',exact:true}).click();await field.waitFor();return field}
 (async()=>{
  const proof=await fetch(origin+'/pkr-review/review-proof.json',{redirect:'manual',cache:'no-store'});assert.equal(proof.status,200,'Review proof not served by compiled Worker');assert.deepEqual(await proof.json(),{schema:1,commit:process.env.GITHUB_SHA,environment:'staging',api_origin:api,entry:'/pkr-review/index.html',runtime:'actual-clean-workspace',sharedOrigin:true,gameplay:'existing',serviceWorkerMigration:false,billing:false,defaultDashboard:true,manifestStartUrl:'/dashboard'});
  const html=await fetch(entry,{redirect:'manual',cache:'no-store'});assert.equal(html.status,200,'Static review entry must be served as HTML');assert.match(html.headers.get('content-type')||'',/text\/html/);assert.match(await html.text(),/PKR Power Play — Staging review/);
@@ -24,25 +34,52 @@ const headers={'access-control-allow-origin':origin,'access-control-allow-creden
    // The same existing origin storage contract; no cross-origin token handoff.
    await page.evaluate(()=>localStorage.setItem('pkr_token','isolated-stage-fixture'));await page.reload();
    await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();
-   await page.getByTestId('reference-table-art').locator('svg').waitFor({state:'visible'});
+   await checkPalette(page,'dark');
+   assert.equal(await page.getByTestId('staging-v2-review-notes').count(),0,'Ordinary staging remains unannotated');
+   assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
+   const artwork=page.getByTestId('reference-table-art').locator('svg');await artwork.waitFor({state:'attached'});assert.equal(await artwork.isVisible(),width>680,'Compact mobile Home hides decorative art while retaining original geometry');assert.equal(await artwork.locator('ellipse').count(),5);
    await page.evaluate(()=>document.fonts.ready);assert(await page.evaluate(()=>document.fonts.check('400 16px PKRReviewInter')));
-   assert.equal(await page.locator('.staging-review-banner').count(),0);assert.equal(await page.locator('.stage-tag').count(),2);assert.equal(await page.locator(width<=820?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
+   assert.equal(await page.locator('.staging-review-banner').count(),0);assert.equal(await page.locator('.stage-tag').count(),2);assert.equal(await page.locator(width<=680?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
    const switcher=page.getByRole('button',{name:'Switch club',exact:true});
    const clubDialog=page.getByRole('dialog',{name:'Select club',exact:true});
-   const nav=page.locator(width<=820?'.bottom':'.sidebar');
+   const nav=page.locator(width<=680?'.bottom':'.sidebar');
    const navHome=nav.getByRole('button',{name:'Home',exact:true});const originalNavY=(await navHome.boundingBox()).y;
    await switcher.click();await clubDialog.waitFor();assert.equal(await page.locator('#club-switcher').count(),1);assert.equal(await page.locator('.sidebar select, .content select').count(),0);assert.equal((await navHome.boundingBox()).y,originalNavY,'Club selector must not displace navigation');
    await clubDialog.getByRole('button',{name:'Select club Fixture Poker Club',exact:true}).click();await clubDialog.waitFor({state:'hidden'});await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();
    await switcher.click();await clubDialog.waitFor();await page.keyboard.press('Escape');await clubDialog.waitFor({state:'hidden'});
    await switcher.click();await clubDialog.getByRole('button',{name:'Select club Fixture Second Club',exact:true}).click();await page.getByRole('heading',{name:'No upcoming game',exact:true}).waitFor();assert.equal(await page.evaluate(()=>localStorage.getItem('pkr-clean-room')),'fixture-room-two');
    await switcher.click();await clubDialog.getByRole('button',{name:'Select club Fixture Poker Club',exact:true}).click();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();
-   for(const section of ['Games','Players','Results','Payments']){await nav.getByRole('button',{name:section,exact:true}).click();await page.getByRole('heading',{name:section,exact:true,level:1}).waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(section==='Games'){const gameTabs=page.getByRole('tablist',{name:'Game views'});const expectedTabs=['Overview','RSVPs & sharing','Calendar',...(role==='host'?['Hosting tools']:[]),'History'];assert.deepEqual((await gameTabs.getByRole('tab').allTextContents()).map(t=>t.trim()),expectedTabs,'Exact visible role-scoped game navigation, including persistent History');await page.getByRole('button',{name:'View game history',exact:true}).click();await page.getByRole('heading',{name:'Saved game history'}).waitFor();assert.equal(await gameTabs.getByRole('tab',{name:'History',exact:true}).getAttribute('aria-selected'),'true');await gameTabs.getByRole('tab',{name:'Overview',exact:true}).click();assert.equal(await gameTabs.getByRole('tab',{name:'History',exact:true}).count(),1);await gameTabs.getByRole('tab',{name:'History',exact:true}).click();await page.getByRole('heading',{name:'Saved game history'}).waitFor();await gameTabs.getByRole('tab',{name:'Overview',exact:true}).click();}if(section==='Results'){const periods=page.getByRole('group',{name:'Results period',exact:true});await periods.waitFor();assert.equal(await periods.getByRole('button',{name:'All time',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await periods.getByRole('button',{name:'Last 6 calendar months',exact:true}).getAttribute('aria-pressed'),'false');}fs.mkdirSync('artifacts/staging-review',{recursive:true});await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:'artifacts/staging-review/'+engine.name()+'-'+role+'-'+width+'-'+section.toLowerCase()+'-dark.png'});}
-   await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();await page.getByRole('navigation',{name:'Account sections'}).waitFor();
-   await page.getByRole('button',{name:'Notifications',exact:true}).click();await page.getByRole('heading',{name:'Device delivery',exact:true}).waitFor();assert.equal(await page.getByRole('heading',{name:'Connect this review device'}).count(),0);assert.equal(await page.getByRole('link',{name:'Existing installation guide'}).getAttribute('href'),'/install');
-   await page.getByRole('button',{name:'Appearance',exact:true}).click();await page.getByRole('heading',{name:'Personal appearance'}).waitFor();
-   await page.getByRole('button',{name:'Change colour mode'}).click();await page.locator('html[data-theme="light"]').waitFor();
-   await nav.getByRole('button',{name:'Home',exact:true}).click();await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByTestId('reference-table-art').locator('svg').waitFor();
+   for(const section of ['Games','Players','Results','Payments']){await nav.getByRole('button',{name:section,exact:true}).click();await page.getByRole('heading',{name:section,exact:true,level:1}).waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(section==='Games'){const gameTabs=page.getByRole('tablist',{name:'Game views'});const expectedTabs=['Overview','Calendar','RSVPs & sharing','History',...(role==='host'?['Hosting tools']:[])];assert.deepEqual((await gameTabs.getByRole('tab').allTextContents()).map(t=>t.trim()),expectedTabs,'Exact visible role-scoped game navigation, including persistent History');await page.getByRole('button',{name:'View all games',exact:true}).click();await page.getByRole('heading',{name:'Saved game history'}).waitFor();assert.equal(await gameTabs.getByRole('tab',{name:'History',exact:true}).getAttribute('aria-selected'),'true');await gameTabs.getByRole('tab',{name:'Overview',exact:true}).click();assert.equal(await gameTabs.getByRole('tab',{name:'History',exact:true}).count(),1);await gameTabs.getByRole('tab',{name:'History',exact:true}).click();await page.getByRole('heading',{name:'Saved game history'}).waitFor();await gameTabs.getByRole('tab',{name:'Overview',exact:true}).click();const overview=gameTabs.getByRole('tab',{name:'Overview',exact:true});await overview.focus();await page.keyboard.press('ArrowRight');const calendar=gameTabs.getByRole('tab',{name:'Calendar',exact:true});assert.equal(await calendar.getAttribute('aria-selected'),'true');assert(await calendar.evaluate(el=>document.activeElement===el),'Keyboard selection must focus the active tab');await page.keyboard.press('Home');assert.equal(await overview.getAttribute('aria-selected'),'true');}if(section==='Results'){const periods=page.getByRole('group',{name:'Results period',exact:true});await periods.waitFor();assert.equal(await periods.getByRole('button',{name:'All time',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await periods.getByRole('button',{name:'Last 6 calendar months',exact:true}).getAttribute('aria-pressed'),'false');}fs.mkdirSync('artifacts/staging-review',{recursive:true});await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:'artifacts/staging-review/'+engine.name()+'-'+role+'-'+width+'-'+section.toLowerCase()+'-dark.png'});}
+   await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();await page.locator('.account-profile-card .v2-account-identity').waitFor();await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();
+   await accountSection(page,'Notifications');await page.locator('details').filter({has:page.getByText('Additional delivery diagnostics',{exact:true})}).locator('summary').click();await page.getByRole('heading',{name:'Device delivery',exact:true}).waitFor();assert.equal(await page.getByRole('heading',{name:'Connect this review device'}).count(),0);assert.equal(await page.getByRole('link',{name:'Existing installation guide'}).getAttribute('href'),'/install');
+   await accountSection(page,'Appearance');await page.getByRole('heading',{name:'Personal appearance'}).waitFor();
+   await page.getByRole('button',{name:/^Light/}).click();await page.locator('html[data-theme="light"]').waitFor();await checkPalette(page,'light');
+   await nav.getByRole('button',{name:'Home',exact:true}).click();await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByTestId('reference-table-art').locator('svg').waitFor({state:'attached'});
    fs.mkdirSync('artifacts/staging-review',{recursive:true});await page.screenshot({path:'artifacts/staging-review/'+engine.name()+'-'+role+'-'+width+'.png'});
+   // The same compiled staging workspace may opt in to a read-only annotated
+   // review without altering production or the normal, clean staging layout.
+   if((role==='host'&&width===390)||(role==='member'&&width===1440)){
+    await page.goto(entry+'?review=1');const markers=page.getByTestId('staging-v2-review-notes');
+    await markers.waitFor();await page.locator('html[data-pkr-v2-review="on"]').waitFor();
+    await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
+    const targets={Home:'.hero',Games:'[aria-label="Game views"]',Players:'.player-directory',Results:'.v2-results-toolbar',Payments:'.v2-pay-summary',Account:'.account-profile-card'};
+    for(const section of ['Home','Games','Players','Results','Payments','Account']){
+     if(section==='Account')await page.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
+     else await nav.getByRole('button',{name:section,exact:true}).click();
+     await page.locator('[data-testid="staging-v2-review-notes"][data-review-section="'+section+'"]').waitFor();
+     const target=page.locator('.page[data-section="'+section+'"] '+targets[section]).first();
+     await target.waitFor();assert.equal(await target.evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
+    const identity=await page.locator('.account-profile-card .v2-account-identity').innerText();
+    await markers.getByRole('button',{name:'Hide review markers'}).click();
+    await markers.waitFor({state:'detached'});assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
+    assert.equal(new URL(page.url()).searchParams.has('review'),false);assert.equal(new URL(page.url()).hash,'#Account');
+    assert.equal(await page.locator('.account-profile-card .v2-account-identity').innerText(),identity,'Hiding annotations must not reload or reset account');
+    assert.notEqual(await page.locator('.account-profile-card').evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
+    await page.goto(entry+'?review=1&code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(await markers.count(),0);
+    console.log('PASS staging-only V2 annotations, all six sections, opt-out without reload and callback denial',engine.name(),role,width);
+   }
    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);assert(calls.length>0&&calls.every(c=>c==='GET'));
    await page.goto(entry+'?code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(new URL(page.url()).search,'');
    // Test the real compiled same-origin account action using only fictional credentials.
@@ -80,7 +117,7 @@ const headers={'access-control-allow-origin':origin,'access-control-allow-creden
      assert.equal(await vp.locator('.stage-mobile').getAttribute('href'),'/dashboard?workspace=legacy');
      console.log('PASS exact staged dashboard/PWA start URL hands off after original verified sign-in',engine.name());
      await vp.locator('.bottom').getByRole('button',{name:'Players',exact:true}).click();
-     const roleFilter=vp.getByRole('combobox',{name:'Player role filter',exact:true});await roleFilter.waitFor();await roleFilter.selectOption('admins');
+     const roleFilter=await openDirectoryFilters(vp);await roleFilter.selectOption('admins');
      await vp.getByRole('button',{name:'Clear player filters',exact:true}).click();
      await vp.locator('.bottom').getByRole('button',{name:'Games',exact:true}).click();
      await vp.getByRole('tab',{name:'Calendar',exact:true}).click();
@@ -88,7 +125,7 @@ const headers={'access-control-allow-origin':origin,'access-control-allow-creden
      assert(await vp.locator('.calendar .day').evaluateAll(c=>c.length>0&&c.every(d=>d.getBoundingClientRect().width>=43.5)));
      assert(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
      await vp.locator('.top').getByRole('button',{name:'Account',exact:true}).click();
-     await vp.getByRole('button',{name:'Club settings',exact:true}).click();
+     await accountSection(vp,'Club settings');
      await vp.getByRole('button',{name:/Live Poker/}).click();
      await vp.getByRole('heading',{name:'Unsaved preview: Live Poker',exact:true}).waitFor();
      assert.equal(await vp.getByTestId('v5-saved-layout').innerText(),'Saved layout: Command Centre');

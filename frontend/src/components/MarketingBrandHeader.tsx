@@ -4,6 +4,6 @@ export default function MarketingBrandHeader(){
   <a href="/" className="pkr-marketing-brand-link" aria-label="PKR home">
    <img src="/brand/pkr-powerplay-logo.svg" alt="PKR — Your Private Game Club" width={225} height={77}/>
   </a>
-  <a className="pkr-marketing-brand-action" href="/?subscribe=starter">Start hosting</a>
+  <a className="pkr-marketing-brand-action" href="/">Start hosting</a>
  </div>;
 }

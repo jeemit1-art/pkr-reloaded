@@ -1,0 +1,19 @@
+/* Review-only. No changes to layout, controls or production theme when off. */
+.pkr-v2-review-notes{border:1px solid #e9b54b;border-left:4px solid #e9b54b;background:#352817;color:#ffe8b4;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.45;min-width:0}
+.pkr-v2-review-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pkr-v2-review-head>div{display:grid;gap:3px;min-width:0}
+.pkr-v2-review-label{font-size:11px;font-weight:800;letter-spacing:.05em}
+.pkr-v2-review-head strong{font-size:15px}
+.pkr-v2-review-head button{background:#ffe8b4;color:#352817;border:1px solid #ffe8b4;border-radius:7px;padding:7px 10px;min-height:44px;font-size:12px;font-weight:700;cursor:pointer}
+.pkr-v2-review-head button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.pkr-v2-review-notes ul{margin:8px 0 6px;padding-inline-start:20px;display:grid;gap:3px}
+.pkr-v2-review-notes p{margin:4px 0 0;font-size:12px;color:inherit}
+html[data-theme="light"] .pkr-v2-review-notes{background:#fff2d1;color:#553300;border-color:#8c5500}
+html[data-theme="light"] .pkr-v2-review-head button{background:#553300;color:#fff2d1;border-color:#553300}
+html[data-pkr-v2-review="on"] .frame[data-design="production-v2"] .page[data-section="Home"] :is(.hero,[data-testid="home-attention"],.v2-home-records,.v2-club-summary),
+html[data-pkr-v2-review="on"] .frame[data-design="production-v2"] .page[data-section="Games"] :is([aria-label="Game views"],.v2-game-plan,.v2-game-tools),
+html[data-pkr-v2-review="on"] .frame[data-design="production-v2"] .page[data-section="Players"] :is(.player-directory,[aria-label="Player views"],.player-profile-identity,[aria-label="Player profile views"],[aria-label="Invitation scope"]),
+html[data-pkr-v2-review="on"] .frame[data-design="production-v2"] .page[data-section="Results"] .v2-results-toolbar,
+html[data-pkr-v2-review="on"] .frame[data-design="production-v2"] .page[data-section="Payments"] :is(.v2-payment-scope,.v2-pay-summary,.v2-payment-ledger),
+html[data-pkr-v2-review="on"] .frame[data-design="production-v2"] .page[data-section="Account"] :is(.account-profile-card,.settings-nav,.v2-settings-back){outline:2px dashed #e9b54b;outline-offset:-2px}
+html[data-theme="light"][data-pkr-v2-review="on"] .frame[data-design="production-v2"] .page[data-section] :is(.hero,[data-testid="home-attention"],.v2-home-records,.v2-club-summary,[aria-label="Game views"],.v2-game-plan,.v2-game-tools,.player-directory,[aria-label="Player views"],.player-profile-identity,[aria-label="Player profile views"],[aria-label="Invitation scope"],.v2-results-toolbar,.v2-payment-scope,.v2-pay-summary,.v2-payment-ledger,.account-profile-card,.settings-nav,.v2-settings-back){outline-color:#8c5500}

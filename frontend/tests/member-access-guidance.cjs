@@ -41,6 +41,10 @@ async function run(engine){
           body:JSON.stringify(response)});
       });
       await page.goto(BASE+'/mobile-login',{waitUntil:'domcontentloaded'});
+      if(variant!=='previously-working'){
+        await page.getByRole('heading',{name:'Sign in or restore access',exact:true}).waitFor();
+        await page.getByRole('link',{name:'Use my original Google account',exact:true}).waitFor();
+      }
       if(variant==='previously-working'){
         await page.waitForURL('**/dashboard',{timeout:15000});
         assert(requests.includes('GET /auth/me'),'must validate old member JWT');
@@ -48,17 +52,17 @@ async function run(engine){
         assert(requests.includes('POST /auth/device-session/start'),'old valid member must receive a renewable session');
       }else if(variant==='expired'){
         await page.getByRole('heading',{name:'Sign in or restore access',exact:true}).waitFor();
-        await page.getByRole('button',{name:/I cannot open PKR anywhere/}).waitFor();
+        await page.getByRole('button',{name:/Ask my host for help/}).waitFor();
         assert(new URL(page.url()).pathname==='/mobile-login','invalid JWT must not produce a login redirect loop');
         assert(!requests.some(x=>x.includes('/transfer/redeem')),'never auto-recover without claimant proof');
       }else if(variant==='not-signed-in'){
-        await page.getByRole('button',{name:/I cannot open PKR anywhere/}).click();
+        await page.getByRole('button',{name:/Ask my host for help/}).click();
         await page.getByRole('heading',{name:'Restore your original membership'}).waitFor();
-        await page.getByRole('button',{name:/PKR still works in another browser/}).click();
+        await page.getByRole('button',{name:/Move access from another device/}).click();
         await page.getByRole('heading',{name:'Transfer your existing account'}).waitFor();
         assert.equal(requests.length,0,'new visitor must not make an authenticated request without credentials');
       }else{
-        await page.getByRole('button',{name:/PKR still works in another browser/}).click();
+        await page.getByRole('button',{name:/Move access from another device/}).click();
         await page.locator('#pkr-transfer-code').fill('ABCDEFGHJKLMNPQR');
         await page.getByRole('button',{name:'Restore my existing account'}).click();
         await page.waitForURL('**/dashboard',{timeout:15000});

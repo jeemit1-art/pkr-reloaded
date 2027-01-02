@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "operation": "update_existing_branded_frontend_only",
-  "base_sha": "9a425c463f896a6ffd476c127526b063387f9df3",
+  "base_sha": "57f00ee77fc2498d342b0f9f450681ae82a3ce57",
   "branch": "release/pkr-store-beta-preflight-20261211",
   "target": "pkr-reloaded-frontend-branded-staging",
   "requires_environment_review": true,
@@ -11,14 +11,14 @@
   "allow_domain_changes": false,
   "allow_database_changes": false,
   "previous_frontend": {
-    "sha": "3baea5cf1a6d425068a3e7f3b48b125e557ca937",
-    "deploymentId": "15c44e0b-c67e-4810-8744-71bab9629818",
-    "versionId": "86dd4df6-b89e-4775-840c-01dc0e0d43ae"
+    "sha": "3ac810c77a88af33f478ae3d9398971d96069cfc",
+    "deploymentId": "054e62f4-5c59-4f77-bea3-3594bc44ab55",
+    "versionId": "626f79f3-51cf-4b86-84c0-de5520ecf776"
   },
   "previous_api": {
-    "sha": "58e0480ffd144b2ecc1805e4982e06debdc324fd",
-    "deploymentId": "dcdc5ea3-af92-442f-a12f-e62781eb0f74",
-    "versionId": "45f61125-a6b6-4d50-9f69-6a199f8d0cb4"
+    "sha": "3ac810c77a88af33f478ae3d9398971d96069cfc",
+    "deploymentId": "d256303a-f412-4f60-88fc-fced2e5537eb",
+    "versionId": "40b70b43-4399-4906-a35a-1aa33be2752a"
   },
   "legacy_frontend": {
     "sha": "615cb2f999ba06ec4203970f2d109ddbe03b8e02",
@@ -26,13 +26,13 @@
     "versionId": "62ae9a59-8a79-49b6-b098-01932221cf7f"
   },
   "production": {
-    "deploymentId": "dfeb2ac9-66e4-430e-bf7c-ed1767cd5b8a",
-    "versionId": "1c63ebf5-f61b-4d2c-a106-a985f50c9baa"
+    "deploymentId": "122a45bc-862c-41b5-b454-90b464adb9e2",
+    "versionId": "5051bc12-d2d5-4878-b538-d68affc65ad9"
   },
   "production_frontend": {
-    "sha": "282568171d270b2189d28e33790116735425e4ee",
-    "deploymentId": "a3b96838-e2a3-4dd7-92e5-d460f87c6c1f",
-    "versionId": "618ccd1c-f105-4bee-bcd4-c0274719f3e9"
+    "sha": "599487913811353ed6cf4190c0634ad905c77624",
+    "deploymentId": "3c5ae2b4-5172-4827-9587-dcb1fdb64ef9",
+    "versionId": "f8324f99-cf0f-428f-9e60-aec71027146b"
   },
   "domains": {
     "api-staging.mypkr.app": {
