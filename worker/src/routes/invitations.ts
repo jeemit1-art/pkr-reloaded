@@ -186,7 +186,7 @@ router.post(prefix+'/claim/:token',authMiddleware,async c=>{
  return submitAccountClaim(c,i,user,body);
 });
 // Both the original private link and an exact account-addressed inbox item use the same claim transaction.
-async function submitAccountClaim(c:Context<{Bindings:Env}>,i:InviteRow,user:string,body:{review?:unknown}|null){
+async function submitAccountClaim(c:Context<{Bindings:Env;Variables:{userId:string}}>,i:InviteRow,user:string,body:{review?:unknown}|null){
  if(!reviewedClaim(body?.review,user,i.id))return conflict(c,'The reviewed invitation or signed-in account changed. Refresh before accepting.');
  const context=await claimContext(c.env,i,user);
  if(!context)return c.json({error:'This invitation belongs to a different account. Switch to the intended original PKR account.',code:'WRONG_ACCOUNT'},403);
