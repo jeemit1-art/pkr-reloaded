@@ -30,3 +30,11 @@ assert(app.includes("{manager&&featured&&schedule}"),'Schedule stays accessible 
 assert(app.includes("{data.layout!=='live'&&overview}")&&app.includes("{data.layout==='live'&&overview}"),'Preserve both shared web dashboard choices');
 assert(refPages.includes("setRecordedFilter('all');setShowFilters(false)"),'Reset collapses mobile filters');
 console.log('PASS repair-specific source guards; actual compilation and browser tests remain mandatory.');
+
+const pay=read('frontend-clean/app/payments.tsx'),account=read('frontend-clean/app/account-controls.tsx'),scheduleTest=read('frontend-clean/tests/browser-schedule.cjs'),browser=read('frontend-clean/tests/browser.cjs');
+assert(app.includes('sessionControls={false}')&&account.includes('sessionControls=true')&&account.includes('{sessionControls&&<Panel title="Account security"'),'One session control set in no-club Account');
+assert(pay.includes('className="panel v2-payment-ledger"'));
+assert(css.includes('.rows>.payment-row{grid-template-columns:minmax(0,1fr) auto 14px'));
+assert(scheduleTest.includes("width<=680?'.bottom':'.sidebar'"));
+assert(browser.includes('firstPayment.y<=(width<=680?720:550)')&&browser.includes("assert.deepEqual(failed,[]"));
+console.log('PASS focused payment/account/scheduling repair contract; all viewport failures remain release blocking.');
