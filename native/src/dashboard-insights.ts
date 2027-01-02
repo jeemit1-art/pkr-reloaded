@@ -3,6 +3,7 @@
 import {homePaymentActionCounts,homeTaskList,verifyHomeAttendance,homeInboxCounts,countLabel,type HomePaymentActionCounts,type HomeAttendance,type HomeIdentity,type HomeRole} from './home-attention-contract';
 import {homePaymentAmounts,type HomePaymentAmounts} from './payment-state';
 import {readApprovedClubSummaries} from './cross-club-balances';
+import {collectReportingPages,type ReportPage} from './batch4-report-pages';
 export type DashboardClub={id:string;name:string;role?:string;status?:string};
 export type DashboardGame={id:string;event_id:string;status:string;scheduled_at:number;location?:string|null;created_at?:number;player_count?:number;reporting_unused_player_ids?:string[];historical_import?:boolean;payment_history?:string};
 export type DashboardLeader={user_id:string;games_played:number;games_won:number;total_net:number;identity_review_required?:boolean;source_game_players?:{game_id:string;user_id:string}[]};
@@ -14,8 +15,28 @@ export type DashboardMember={id:string;role:string;joined_at?:number|null};
 export type PersonalPerformance={net:number;count:number;latest:{gameId:string;net:number;scheduled_at:number}|null;period:'All time'};
 export type Activity={id:string;roomId:string;kind:'game'|'payment'|'membership';title:string;detail:string;at:number;gameId?:string;transferId?:string};
 export type ClubHomeRow={club:DashboardClub;next:DashboardGame|null|undefined;balances:HomePaymentAmounts|null;tasks:number|null};
-export type DashboardIO={person:()=>Promise<{id:string}>;rooms:()=>Promise<DashboardClub[]>;games:(roomId:string)=>Promise<DashboardGame[]>;history:(roomId:string)=>Promise<DashboardGame[]>;leaders:(roomId:string)=>Promise<DashboardLeader[]>;detail:(id:string)=>Promise<DashboardDetail>;ledger:(roomId:string)=>Promise<DashboardLedger>;members:(roomId:string)=>Promise<{id:string;members:DashboardMember[]}>;attendance:(roomId:string)=>Promise<unknown>;approvals:(roomId:string,memberId:string)=>Promise<number>;inbox:()=>Promise<unknown>};
+export type DashboardIO={person:()=>Promise<{id:string}>;rooms:()=>Promise<DashboardClub[]>;games:(roomId:string)=>Promise<DashboardGame[]>;history:(roomId:string)=>Promise<DashboardGame[]>;leaders:(roomId:string)=>Promise<DashboardLeader[]>;detail:(id:string,signal?:AbortSignal)=>Promise<DashboardDetail>;reportPage?:(roomId:string,offset:number,version:string|null,signal?:AbortSignal)=>Promise<ReportPage>;ledger:(roomId:string)=>Promise<DashboardLedger>;members:(roomId:string)=>Promise<{id:string;members:DashboardMember[]}>;attendance:(roomId:string)=>Promise<unknown>;approvals:(roomId:string,memberId:string)=>Promise<number>;inbox:()=>Promise<unknown>};
 export type DashboardInsights={performance:PersonalPerformance|null;activity:Activity[]|null;activityPartial:boolean;clubs:ClubHomeRow[]|null};
+export const dashboardReadDeadlineMs=24000,dashboardSlowMs=8000;
+// A dashboard is a summary, not a blocking financial audit. Bound the whole
+// read, cancel further work on scope change, and never convert a timeout to 0.
+export function readDashboardWithDeadline<T>(read:(signal:AbortSignal)=>Promise<T>,cancel:AbortSignal,timeoutMs=dashboardReadDeadlineMs):Promise<T>{
+ return new Promise((resolve,reject)=>{
+  const work=new AbortController();let done=false,timer:ReturnType<typeof setTimeout>|undefined;
+  const finish=(action:()=>void)=>{if(done)return;done=true;if(timer!==undefined)clearTimeout(timer);cancel.removeEventListener('abort',stop);action()};
+  const stop=()=>finish(()=>{work.abort();reject(new Error('Dashboard read cancelled.'))});
+  if(cancel.aborted){stop();return}
+  cancel.addEventListener('abort',stop,{once:true});
+  timer=setTimeout(()=>finish(()=>{work.abort();reject(new Error('Saved records took too long to verify. Please retry.'))}),timeoutMs);
+  void Promise.resolve().then(()=>{if(work.signal.aborted)throw Error('Dashboard read cancelled.');return read(work.signal)}).then(v=>finish(()=>resolve(v)),e=>finish(()=>reject(e)));
+ });
+}
+export function dashboardPerformanceView(performance:PersonalPerformance|null|undefined,loading:boolean,slow:boolean,failed:boolean){
+ if(loading)return {state:slow?'slow':'loading',message:slow?'Still checking your saved results…':'Checking your saved results…'};
+ if(failed)return {state:'failed',message:'Saved results could not be checked. Retry to verify your records.'};
+ if(!performance)return {state:'review',message:'Complete personal results unavailable. No estimated total is shown.'};
+ return {state:performance.count===0?'empty':'ready',message:performance.count===0?'No verified saved sessions for your account in this club.':''};
+}
 const id=(x:unknown):x is string=>typeof x==='string'&&x.trim().length>0&&x.length<=256;
 const integer=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x);
 const natural=(x:unknown):x is number=>integer(x)&&x>=0;
@@ -115,7 +136,7 @@ export function recentActivity(roomId:string,memberId:string,games:DashboardGame
 export async function verifyDashboardScope(io:DashboardIO,s:HomeIdentity){
  const [person,rooms]=await Promise.all([io.person(),io.rooms()]);if(person.id!==s.memberId||!approvedClubs(rooms).some(r=>r.id===s.roomId&&r.role===s.role))throw Error('Selected account or club access changed.');
 }
-export async function readDashboardInsights(io:DashboardIO,scope:HomeIdentity,current:()=>boolean=()=>true,now=Math.floor(Date.now()/1000)):Promise<DashboardInsights>{
+export async function readDashboardInsights(io:DashboardIO,scope:HomeIdentity,current:()=>boolean=()=>true,now=Math.floor(Date.now()/1000),signal?:AbortSignal):Promise<DashboardInsights>{
  await verifyDashboardScope(io,scope);
  const [games,history,leaders,ledger,roster]=await Promise.all([io.games(scope.roomId),io.history(scope.roomId).catch(()=>null),io.leaders(scope.roomId).catch(()=>null),io.ledger(scope.roomId).catch(()=>null),io.members(scope.roomId).catch(()=>null)]);
  dashboardGames(games,scope.roomId);if(!current())throw Error('Club changed.');
@@ -126,10 +147,24 @@ export async function readDashboardInsights(io:DashboardIO,scope:HomeIdentity,cu
    if(self.length>1)throw Error('Ambiguous account');
    const refs=self[0]?.source_game_players??[];
    if(!Array.isArray(refs)||refs.some(r=>!games.some(g=>g.id===r.game_id&&g.status==='settled')))throw Error('Missing linked game');
-   for(let i=0;i<refs.length;i+=4){if(!current())throw Error('Club changed');details.push(...await Promise.all(refs.slice(i,i+4).map(r=>io.detail(r.game_id))))}
+   const expected=sameHistory(games,history,scope.roomId);
+   // Use the existing versioned saved-report read, which covers up to fifty
+   // settled games per request. Its strict coverage checks run before the
+   // unchanged personal reconciliation below. Fall back ONLY on the
+   // existing explicit legacy-required/unavailable response.
+   const projected=io.reportPage&&expected.length?await collectReportingPages(scope.roomId,expected,(offset,version)=>io.reportPage!(scope.roomId,offset,version,signal),()=>!current()||!!signal?.aborted):null;
+   if(projected!==null){
+    const wanted=new Set(refs.map(r=>r.game_id));
+    details.push(...projected.filter(g=>wanted.has(g.id)));
+   }else for(let i=0;i<refs.length;i+=4){
+    if(!current()||signal?.aborted)throw Error('Club changed');
+    details.push(...await Promise.all(refs.slice(i,i+4).map(r=>io.detail(r.game_id,signal))));
+   }
+   if(!current()||signal?.aborted)throw Error('Club changed');
    performance=verifiedPersonalPerformance(scope.roomId,scope.memberId,games,history,leaders,details);
   }catch{}
  }
+ if(!current()||signal?.aborted)throw Error('Club changed');
  let validatedLedger:DashboardLedger|null=null;
  if(ledger&&history){try{personalBalance(ledger,scope.roomId,scope.memberId,games,history);validatedLedger=ledger}catch{}}
  const activity=recentActivity(scope.roomId,scope.memberId,games,validatedLedger,roster?.id===scope.roomId?roster.members:null,now);

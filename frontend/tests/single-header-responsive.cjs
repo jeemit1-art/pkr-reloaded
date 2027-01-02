@@ -26,6 +26,14 @@ const completed=Array.from({length:12},(_,index)=>({...game,id:'synthetic-finish
   status:'settled',scheduled_at:now-(index+1)*86400,buy_in:2500,player_count:1}));
 const leaders=[{user_id:user.id,display_name:user.name,games_played:completed.length,
   games_won:0,total_net:0,biggest_win:0,biggest_loss:0,last_played:completed[0].scheduled_at}];
+// Versioned read-only synthetic report from the existing saved-game fixtures.
+function reportFixture(roomId,details,url){
+ const games=[...details].sort((a,b)=>a.scheduled_at-b.scheduled_at||(a.id<b.id?-1:a.id>b.id?1:0));
+ const version=require('node:crypto').createHash('sha256').update(JSON.stringify(games)).digest('hex');
+ const offset=Number(url.searchParams.get('offset')),requested=url.searchParams.get('version');
+ if(!url.searchParams.has('offset')||!Number.isSafeInteger(offset)||offset<0||offset>games.length||offset>0&&offset===games.length||requested!==null&&requested!==version)throw Error('Invalid synthetic reporting page request');
+ return {event_id:roomId,version,total_games:games.length,offset,next_offset:offset+50<games.length?offset+50:null,games:games.slice(offset,offset+50)};
+}
 const fixtures=(u,method,withRecords=false)=>{
  const p=u.pathname;
  if(method==='OPTIONS')return {};
@@ -51,6 +59,7 @@ const fixtures=(u,method,withRecords=false)=>{
  if(p==='/events/'+room.id+'/games')return withRecords?[game,...completed]:[game];
  if(p==='/events/'+room.id+'/leaderboard')return withRecords?leaders:[];
  if(p==='/events/'+room.id+'/history')return withRecords?completed:[];
+ if(p==='/events/'+room.id+'/reporting-page')return reportFixture(room.id,withRecords?completed.map(saved=>({...saved,players:[{game_id:saved.id,user_id:user.id,display_name:user.name,buy_ins:1,buy_in_total:2500,cashout:2500,net:0,seat_number:1}]})):[],u);
  if(p==='/events/'+room.id+'/settlement-ledger')return {games:[],transfers:[]};
  if(p==='/events/'+room.id+'/profiles')return {profiles:[]};
  if(p==='/events/'+room.id+'/players')return [];

@@ -14,7 +14,7 @@ root=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location("update",root/"frontend/scripts/update-branded-stage-frontend.py")
 u=importlib.util.module_from_spec(spec);spec.loader.exec_module(u)
 # Provider identities used by the regression must not change when a new
-# approved request replaces the historical request file. Both schemas are
+# approved request replaces the historical request file. All three schemas are
 # exercised using independent fictional identities; validate the actual
 # tracked request separately, without provider credentials or writes.
 request=json.loads((root/u.FILE).read_text())
@@ -34,12 +34,17 @@ def modern_fixture():
     modern.update(schema=2,allow_database_changes=False,production_frontend=baseline(5,"e"))
     modern["domains"]["mypkr.app"]={"id":"1"*32,"service":u.PROD_FRONTEND,"zone_id":u.m.ZONE}
     return modern
+def independent_fixture():
+    separate=modern_fixture()
+    separate.update(schema=3,production={**separate["production"],"sha":"e"*40})
+    separate["production_frontend"]["sha"]="f"*40
+    return separate
 class Tests(unittest.TestCase):
     def test_request(self):
-        for candidate in (q,modern_fixture(),request):
+        for candidate in (q,modern_fixture(),independent_fixture(),request):
             u.validate_request(candidate,candidate["base_sha"])
             flags=["allow_production","allow_api_publish","allow_billing","allow_domain_changes"]
-            if candidate["schema"]==2:flags.append("allow_database_changes")
+            if candidate["schema"] in (2,3):flags.append("allow_database_changes")
             for k in flags:
                 with self.assertRaises(ValueError):u.validate_request({**candidate,k:True},candidate["base_sha"])
             with self.assertRaises(ValueError):u.validate_request({**candidate,"target":u.m.LEGACY},candidate["base_sha"])
@@ -98,6 +103,24 @@ class Tests(unittest.TestCase):
                 if path==m.SCRIPTS+"/"+name+"/versions/"+row["versionId"]:return {"result":{"id":row["versionId"],"resources":{"bindings":bindings[name]}}}
             raise AssertionError("Unexpected provider read: "+path)
         self.assertEqual(u.inventory(modern,versions[m.TARGET],read),modern["domains"])
+        # The production API remains at e while a later frontend-only
+        # deployment is at f. Exact independent versions still must match.
+        separate=independent_fixture()
+        u.validate_request(separate,separate["base_sha"])
+        self.assertEqual(u.inventory(separate,versions[m.TARGET],read),separate["domains"])
+        for invalid in ({**separate,"production":modern["production"]},
+                        {**separate,"production":{**separate["production"],"sha":"not-a-sha"}},
+                        {**separate,"schema":2}):
+            with self.assertRaises(ValueError):u.validate_request(invalid,separate["base_sha"])
+        swapped=deepcopy(separate)
+        swapped["production"]["sha"]=separate["production_frontend"]["sha"]
+        with self.assertRaises(ValueError):u.inventory(swapped,versions[m.TARGET],read)
+        old_api=deepcopy(versions[u.PROD]);versions[u.PROD]["deploymentId"]="3"*36
+        with self.assertRaises(ValueError):u.inventory(separate,versions[m.TARGET],read)
+        versions[u.PROD]=old_api
+        # An old schema 2 request must not silently accept split source SHAs.
+        old_assumption=deepcopy(modern);old_assumption["production_frontend"]["sha"]="f"*40
+        with self.assertRaises(ValueError):u.inventory(old_assumption,versions[m.TARGET],read)
         old=deepcopy(versions[u.PROD_FRONTEND]);versions[u.PROD_FRONTEND]["versionId"]="3"*36
         with self.assertRaises(ValueError):u.inventory(modern,versions[m.TARGET],read)
         versions[u.PROD_FRONTEND]=old
@@ -139,7 +162,7 @@ class Tests(unittest.TestCase):
             with self.subTest(missing_at=missing_at),tempfile.TemporaryDirectory() as temp,ExitStack() as stack:
                 work=Path(temp)
                 cli=work/"fictional-cf";cli.touch()
-                modern=modern_fixture()
+                modern=independent_fixture()
                 old=u.m.baseline_ids(modern["previous_frontend"])
                 new=u.m.baseline_ids(baseline(99,"f"))
                 identity={"sha":"f"*40,"tree":"a"*40,"run":"1","artifact":"2","digest":"b"*64}
@@ -195,7 +218,11 @@ class Tests(unittest.TestCase):
                     self.assertEqual(len(deployed),1)
                     self.assertEqual(len(commands),4)
                     self.assertEqual(active.call_count,1)
-                    self.assertEqual(json.loads((work/"rollout-evidence.json").read_text())["state"],"public_staging_verified")
+                    evidence=json.loads((work/"rollout-evidence.json").read_text())
+                    self.assertEqual(evidence["state"],"public_staging_verified")
+                    self.assertEqual(evidence["production"],modern["production"])
+                    self.assertEqual(evidence["productionFrontend"],modern["production_frontend"])
+                    self.assertFalse(evidence["databaseChangesAllowed"])
                     self.assertIn("PKR_STAGE_CHECK existing_batch12_schema PASS",output.getvalue())
                     self.assertIn("PKR_STAGE_CHECK unchanged_batch12_schema PASS",output.getvalue())
                 else:
@@ -242,6 +269,11 @@ class Tests(unittest.TestCase):
             if args==("diff","--name-only",parent,sha):return u.FILE
             return git(*args)
         self.assertEqual(u.context(env,single_file,modern_read)[0]["sha"],sha)
+        independent=independent_fixture()
+        independent_read=lambda p:event if p=="event" else independent
+        with self.assertRaises(ValueError):u.context(env,git,independent_read)
+        self.assertEqual(u.context(env,single_file,independent_read)[0]["sha"],sha)
         def changed_modern(*args):return "worker/src/index.ts" if "--" in args else single_file(*args)
         with self.assertRaises(ValueError):u.context(env,changed_modern,modern_read)
+        with self.assertRaises(ValueError):u.context(env,changed_modern,independent_read)
 if __name__=="__main__":unittest.main()
