@@ -1,20 +1,20 @@
 {
-  "schema": 2,
+  "schema": 3,
   "operation": "existing_production_frontend_only",
-  "main_parent": "66dc808d1a3410b750d76eb42f9c8fa110ac3631",
+  "main_parent": "96c2eafa5f414dfbb17f9f8416b72cfe184ff955",
   "stage": "7a6be3a96c150f462719e0e1d82691c13455828b",
   "stage_run": 53287427858,
   "target": "pkr-reloaded-frontend",
-  "approval": "owner_authorised_home_performance_live_check",
+  "approval": "owner_authorised_legacy_personal_net_production_hotfix",
   "allow_api_publish": false,
   "allow_database_changes": false,
   "allow_billing": false,
   "allow_domain_changes": false,
   "baseline": {
     "pkr-reloaded-frontend": {
-      "sha": "97a7fba9b962e3abccc717c347d12c7cf976fb17",
-      "deploymentId": "700e6246-bc2b-4067-9d67-72e7f8d087b0",
-      "versionId": "e9c5118b-4a15-4914-bdbf-2a3497c4f57b"
+      "sha": "8311700d34707fc2797a7106d8a2594d8041514c",
+      "deploymentId": "1bc3442d-db29-47a4-8127-22affb9def23",
+      "versionId": "c5c76630-2b30-43ca-9580-469fe1c1032d"
     },
     "pkr-reloaded-worker": {
       "sha": "599487913811353ed6cf4190c0634ad905c77624",
@@ -48,9 +48,10 @@
       "iphone_android_tablet_pwa": false,
       "visible_v5_review": false
     },
-    "reviewer": "Jimmy Shah (owner release instruction; testing pending)",
-    "evidence": "Owner: can you push it to production so i can check if the issue is resolved. Prior V2 acceptance retained as historical evidence only. Current manual checks pending; exact automated checks passed. Rollback checkpoint #358.",
-    "mode": "pending_owner_live_verification",
-    "prior_release": "97a7fba9b962e3abccc717c347d12c7cf976fb17"
+    "reviewer": "Jimmy Shah (owner direct production instruction; live testing pending)",
+    "evidence": "Owner: Apply the fix directly to production with making note that it has been fixed in prodiction. Exact legacy personal-net correction only. Manual live acceptance pending; rollback #362.",
+    "mode": "direct_production_hotfix_pending_live_acceptance",
+    "prior_release": "8311700d34707fc2797a7106d8a2594d8041514c",
+    "patch": "dc1c2400c2d586d5ce6b54153123b9bca5171061"
   }
 }
