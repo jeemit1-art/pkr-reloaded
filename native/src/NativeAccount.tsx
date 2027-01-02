@@ -37,7 +37,7 @@ export function AccountLayout({person,room,view,busy,onSelect,onSupport,onSignOu
    <View accessibilityLabel="Account sections" style={[s.nav,wide&&s.navWide]}>{accountSections.map(section=>{const current=active===section.id;return <Pressable key={section.id} accessibilityRole="tab" accessibilityState={{selected:current,disabled:busy}} disabled={busy} onPress={()=>choose(section.id)} style={[s.navButton,wide?s.navButtonWide:section.id==='club'?s.clubNav:s.navTile,current&&s.navSelected,busy&&s.disabled]}><V5NativeIcon name={section.icon} size={18} colour={current?palette.accentOnSurface:palette.muted}/><Text style={[s.navLabel,wide&&s.navLabelWide,current&&s.navLabelSelected]}>{section.id==='club'&&!manager?'My club':section.label}</Text>{wide&&<V5NativeIcon name="chevron" size={14}/>}</Pressable>})}</View>
    {view!=='devices'&&(view!=='my-profile'||indexOpen)&&<Pressable accessibilityRole="button" accessibilityLabel="Sign out" accessibilityState={{disabled:busy}} disabled={busy} onPress={onSignOut} style={[s.navButton,{alignItems:'flex-start',minHeight:48},busy&&s.disabled]}><Text style={{color:palette.negative,fontWeight:'600'}}>Sign out</Text></Pressable>}
    {wide&&<View style={s.help}><Text style={s.rowTitle}>Need help?</Text><AccountText>Account recovery and support.</AccountText><Action label="Open support" secondary onPress={onSupport}/></View>}
-  </View>}{(wide||!indexOpen)&&<View style={[s.content,!wide&&{marginTop:4}]}>{children}</View>
+  </View>}{(wide||!indexOpen)&&<View style={[s.content,!wide&&{marginTop:4}]}>{children}</View>}
  </View></View>
 }
 export function AccountRecordSummary({room,person,refreshKey,onOpen}:{room:Room;person:Player;refreshKey:number;onOpen:(view:'overview'|'settlements')=>void}){

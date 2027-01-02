@@ -111,8 +111,9 @@ function Workspace(){
  function openAccount(view:AccountView='my-profile'){setAccountView(view);setScreen('account');setMessage('');setAdvanced(false)}
  function openRecords(view:'overview'|'settlements'='overview'){setRecordTab(view);openAccount('records')}
 
- const [gameView,setGameView]=useState<GameView>('sessions');
+ const [gameView,writeGameView]=useState<GameView>('sessions');
  const [availabilityFirst,setAvailabilityFirst]=useState(false);
+ function setGameView(v:GameView){setAvailabilityFirst(false);writeGameView(v)}
  const [peopleView,setPeopleView]=useState<PeopleView>('directory');
  const [resultView,setResultView]=useState<ResultView>('overview');
  const [paymentScope,setPaymentScope]=useState<'club-records'|'mine'>('mine');
@@ -604,7 +605,7 @@ function Workspace(){
      {screen==='home'&&alertGame?.scope===scope&&<NativeInvitedGame key={alertGame.scope+':'+alertGame.id} gameId={alertGame.id} expectedRoomId={room.id} onClose={()=>setAlertGame(null)}/>}
      {screen==='home'&&inviteEnabled&&!pendingInvite&&<NativeInvitationInbox compact key={me.id} accountId={me.id} accountName={me.name} pendingToken={pendingInvite} onToken={retainInvitation} onClose={closeInvitation} onClub={id=>{selectRoom(id);void loadAccount()}} onRefreshAccount={()=>void loadAccount()} onSwitchAccount={()=>void signOut()}/>}
      {screen==='games'&&<>
-      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>o.id!=='tools'||canManage)} disabled={busy} onChange={v=>{setAvailabilityFirst(false);setGameView(v)}}/>
+      <V5SectionTabs<GameView> label="Games sections" value={gameView} options={([{id:'sessions',label:'Overview'},{id:'rsvps',label:'RSVPs'},{id:'calendar',label:'Calendar'},{id:'tools',label:'Hosting tools'},{id:'history',label:'History'}] as {id:GameView;label:string}[]).filter(o=>o.id!=='tools'||canManage)} disabled={busy} onChange={setGameView}/>
       {/* Keep the host session mounted during intra-Games navigation so drafts
           and live/offline controls are not reset by an RSVP/calendar tap. */}
       <ReferencePresentation enabled={false}><View style={gameView==='sessions'||(gameView==='tools'&&!canManage)?s.sectionBody:s.hiddenSection}>

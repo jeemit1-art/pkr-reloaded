@@ -20,3 +20,13 @@ const w=read('.github/workflows/pkr-design-v2-check.yml');
 assert(w.includes("branches: ['design/pkr-production-v2-20270102']"));
 assert(w.includes('contents: read')&&!/secrets\.|wrangler deploy|deployments: write|environment:\s*production/.test(w));
 console.log('PASS V2 source contract and protected path comparison. This is not runtime or device acceptance.');
+
+const nativeAccount=read('native/src/NativeAccount.tsx'),nativeHome=read('native/src/V5Home.tsx'),refPages=read('frontend-clean/app/reference-pages.tsx');
+assert(nativeAccount.includes('{children}</View>}'),'Mobile native account conditional is closed');
+assert(nativeHome.indexOf('{command&&summary}')>nativeHome.indexOf('testID="shared-layout-game"'));
+assert(nativeHome.indexOf('{command&&summary}')<nativeHome.indexOf('testID="shared-layout-records"'));
+assert(nativeHome.indexOf('{!command&&summary}')>nativeHome.indexOf('testID="shared-layout-records"'));
+assert(app.includes("{manager&&featured&&schedule}"),'Schedule stays accessible even with existing games');
+assert(app.includes("{data.layout!=='live'&&overview}")&&app.includes("{data.layout==='live'&&overview}"),'Preserve both shared web dashboard choices');
+assert(refPages.includes("setRecordedFilter('all');setShowFilters(false)"),'Reset collapses mobile filters');
+console.log('PASS repair-specific source guards; actual compilation and browser tests remain mandatory.');

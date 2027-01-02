@@ -576,3 +576,24 @@ html[data-theme=light] .frame[data-design="production-v2"]{
  .frame[data-design="production-v2"] .profile-head .btn{flex-shrink:0}
  .frame[data-design="production-v2"] .tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* V2 verification repair: reduce actual pre-directory height, not its acceptance target. */
+.frame[data-design="production-v2"] .player-directory .rows>.row{display:grid;grid-template-columns:40px minmax(0,1fr) auto 16px;align-items:center;gap:10px;min-height:62px;padding:9px 12px}
+.frame[data-design="production-v2"] .player-directory .row .copy{display:grid;gap:2px;min-width:0;line-height:1.25}
+.frame[data-design="production-v2"] .player-directory .row .copy small{font-size:12px;line-height:1.3}
+.frame[data-design="production-v2"] .player-directory .row .pill{padding:3px 6px}
+.frame[data-design="production-v2"] .v2-host-admin:not([open]){padding:0 12px}
+.frame[data-design="production-v2"] .v2-host-admin:not([open])>summary{min-height:44px;margin:0;line-height:1.25}
+.frame[data-design="production-v2"] .page[data-section="Players"]{gap:10px}
+.frame[data-design="production-v2"] .page[data-section="Players"] .directory-count{margin:0 0 6px;font-size:12px}
+.frame[data-design="production-v2"] .page[data-section="Players"] .directory-filters{margin:0 0 6px}
+@media(max-width:680px){
+ .frame[data-design="production-v2"] .page[data-section="Players"]>.heading{flex-direction:row;align-items:center;margin:0;gap:8px}
+ .frame[data-design="production-v2"] .page[data-section="Players"]>.heading>div{min-width:0;flex:1}
+ .frame[data-design="production-v2"] .page[data-section="Players"]>.heading>.btn{flex:0 0 auto}
+ .frame[data-design="production-v2"] .page[data-section="Players"]>.heading p{margin:3px 0 0;font-size:12px}
+ .frame[data-design="production-v2"] .page[data-section="Players"] .directory-filters>.search{width:auto;flex:1 1 120px;min-width:0}
+ .frame[data-design="production-v2"] .player-directory .rows>.row{grid-template-columns:38px minmax(0,1fr) auto 14px;gap:7px;padding:8px 9px}
+ .frame[data-design="production-v2"] .player-directory .row .copy strong{font-size:13px}
+ .frame[data-design="production-v2"] .player-directory .row .pill{font-size:11px}
+}
