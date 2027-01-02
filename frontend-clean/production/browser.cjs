@@ -162,13 +162,15 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  // state and aria-busy=false on the SAME rendered generation.
  const verified=await page.waitForFunction(()=>{
   const panel=document.querySelector('[data-testid="home-performance"]');
-  const summary=panel?.querySelector('[data-testid="home-performance-open"]');
-  const state=panel?.getAttribute('data-performance-state'),busy=panel?.getAttribute('aria-busy'),text=summary?.textContent?.trim();
-  if(state!=='ready'||busy!=='false'||!text||!/-\$10(?:\.00)?\s*·\s*1 session\s*·\s*View my results$/.test(text))return false;
-  return {state,busy,text};
+  const net=panel?.querySelector('[data-testid="home-performance-net"]')?.textContent?.trim();
+  const count=panel?.querySelector('[data-testid="home-performance-sessions"]')?.textContent?.trim();
+  const action=panel?.querySelector('[data-testid="home-performance-open"]');
+  const state=panel?.getAttribute('data-performance-state'),busy=panel?.getAttribute('aria-busy');
+  if(state!=='ready'||busy!=='false'||!net||!/^\-\$10(?:\.00)?$/.test(net)||count!=='1'||!action?.textContent?.includes('View my results')||getComputedStyle(action).backgroundColor!=='rgb(213, 249, 106)')return false;
+  return {state,busy,net,count};
  },null,{timeout:30000});
  const verifiedHome=await verified.jsonValue();await verified.dispose();
- assert.equal(verifiedHome.state,'ready');assert.equal(verifiedHome.busy,'false');assert.match(verifiedHome.text,/-\$10(?:\.00)?\s*·\s*1 session/);
+ assert.equal(verifiedHome.state,'ready');assert.equal(verifiedHome.busy,'false');assert.match(verifiedHome.net,/^-\$10(?:\.00)?$/);assert.equal(verifiedHome.count,'1');
  console.log('PASS consistent verified Home performance',engine.name(),role,width,JSON.stringify(verifiedHome));
  assert(network.some(r=>r.event==='response'&&r.method==='GET'&&r.path==='/events/fixture-room/reporting-page'&&r.status===200),'The compiled production workspace must use the versioned report endpoint');
  await page.waitForLoadState('networkidle');

@@ -47,9 +47,9 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  review=true;extraHistory=true;game.status='cancelled';layout='live';
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));try{
  await page.clock.install({time:new Date(now*1000)});await page.goto(APP+'/?room=club-a');
- const nav=page.locator(width<=680?'.bottom':'.sidebar'),perf=page.getByTestId('home-performance-open'),clubs=page.getByTestId('home-all-clubs'),a=clubs.getByTestId('home-club-club-a'),b=clubs.getByTestId('home-club-club-b');
+ const nav=page.locator(width<=680?'.bottom':'.sidebar'),perf=page.getByTestId('home-performance-summary'),clubs=page.getByTestId('home-all-clubs'),a=clubs.getByTestId('home-club-club-a'),b=clubs.getByTestId('home-club-club-b');
  await page.locator('[data-dashboard-layout="live"]').waitFor();
- await perf.filter({hasText:/100.*1 session/}).waitFor();
+ await perf.getByTestId('home-performance-net').filter({hasText:/^\+\$100(?:\.00)?$/}).waitFor();assert.equal(await perf.getByTestId('home-performance-sessions').innerText(),'1');
  // Gate 2: compare the same two clubs across Home, My Clubs, Players, Results and Payments.
  review=true;net=10000;await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));
  const hm=page.getByTestId('home-payment-summary'),pm=page.getByTestId('payments-page-summary'),profileBalances=page.getByTestId('player-settlement-balances');
@@ -93,7 +93,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  const savedReport=reports.getByRole('tab',{name:'Game records',exact:true});
  await savedReport.and(page.locator('[aria-selected="true"]')).waitFor({state:'visible'});
  await reports.getByRole('tab',{name:'Overview',exact:true}).click();
- await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.filter({hasText:/\$100(?:\.00)?\s*·\s*1 session/}).waitFor();await openClubs();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
+ await metric(page,'Your net result','+$100');await goto('Home');await homeMetric('receive','$0');await homeMetric('confirmations','$0');await perf.getByTestId('home-performance-net').filter({hasText:/^\+\$100(?:\.00)?$/}).waitFor();assert.equal(await perf.getByTestId('home-performance-sessions').innerText(),'1');await openClubs();await b.getByText(/To pay \$40 · To receive \$0 · Awaiting confirmation \$0/).waitFor();
  await page.screenshot({path:out+'/Gate2-'+engine.name()+'-'+role+'-'+width+'-after.png',fullPage:true});
  console.log('PASS PL04 PL07 R08 Gate2 '+engine.name()+' '+role+' '+width+': club A net +10000; receivable 10000 -> 4000 plus confirmation 6000 -> 4000 after partial confirmation -> 0 after two verified confirmations; club B payable 4000 unchanged; exact-account authorisation and original game links');
  assert.equal(writeCount,0,'Gate 2 performs no RSVP writes');assert.deepEqual(errors,[]);

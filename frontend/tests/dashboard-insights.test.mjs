@@ -129,3 +129,27 @@ test('Production-shaped regression: 49 sessions, 47 canonical personal records, 
  const withoutProof=games.map(x=>({...x,reporting_unused_player_ids:undefined}));
  assert.equal((await d.readDashboardInsights({...io,games:async()=>withoutProof,history:async()=>withoutProof},scope,()=>true,now)).performance,null,'Unproven missing roster coverage must fail');
 });
+
+test('Background refresh retains verified same-scope values only until the new generation completes',()=>{
+ const alpha={roomId:room,memberId:member,role:'host'},beta={...alpha,roomId:'other-club'};
+ const a=d.dashboardScopeEpoch({scope:'',epoch:0},alpha),a2=d.dashboardScopeEpoch(a,alpha);
+ assert.equal(a2,a);
+ const owner=JSON.stringify(a),b=d.dashboardScopeEpoch(a,beta),back=d.dashboardScopeEpoch(b,alpha);
+ assert.notEqual(JSON.stringify(b),owner);assert.notEqual(JSON.stringify(back),owner);
+ assert.notEqual(JSON.stringify(d.dashboardScopeEpoch(a,{...alpha,role:'member'})),owner);
+ assert.notEqual(JSON.stringify(d.dashboardScopeEpoch(a,{...alpha,memberId:'other-account'})),owner);
+ const result={performance:{net:89500,count:47,latest:null,period:'All time'}};
+ const saved={owner,key:'one',data:result};
+ assert.deepEqual(d.selectDashboardSnapshot(saved,owner,'one'),{data:result,loading:false,loadFailed:false});
+ const pending=d.selectDashboardSnapshot(saved,owner,'two');
+ assert.deepEqual(pending,{data:result,loading:true,loadFailed:false});
+ assert.equal(d.dashboardPerformanceView(result.performance,pending.loading,false,pending.loadFailed).state,'refreshing');
+ assert.equal(d.dashboardPerformanceView(result.performance,true,true,false).message,'');
+ for(const next of [JSON.stringify(b),JSON.stringify(back)])assert.deepEqual(d.selectDashboardSnapshot(saved,next,'two'),{data:null,loading:true,loadFailed:false});
+ const failed=d.selectDashboardSnapshot({owner,key:'two',data:null,failed:true},owner,'two');
+ assert.deepEqual(failed,{data:null,loading:false,loadFailed:true});assert.equal(d.dashboardPerformanceView(null,failed.loading,false,failed.loadFailed).state,'failed');
+ const incomplete=d.selectDashboardSnapshot({owner,key:'two',data:{performance:null}},owner,'two');
+ assert.equal(incomplete.data.performance,null);assert.equal(d.dashboardPerformanceView(null,incomplete.loading,false,incomplete.loadFailed).state,'review');
+ const fresh={performance:{...result.performance,net:-14500}};
+ assert.equal(d.selectDashboardSnapshot({owner,key:'two',data:fresh},owner,'two').data.performance.net,-14500);
+});
