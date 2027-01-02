@@ -788,3 +788,28 @@ html[data-theme=light] .frame[data-design="production-v2"]{
  .frame[data-design="production-v2"] .account-profile-card .profile-head>.avatar{width:48px;height:48px}
  .frame[data-design="production-v2"] .v2-account-actions{grid-column:1/-1;justify-self:stretch}
 }
+
+/* Owner-requested Home performance presentation. No gameplay selectors. */
+.home-insights .home-performance-card{display:grid;gap:14px;min-width:0}
+.home-insights .home-performance-card .section-head{margin:0}
+.home-performance-card .section-head h2{margin:0 0 3px}
+.home-performance-layout{display:flex;flex-wrap:wrap;align-items:center;gap:16px;min-width:0}
+.home-performance-summary{display:grid;flex:1 1 370px;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:12px 18px;min-width:0}
+.home-performance-metric{display:grid;align-content:start;gap:4px;min-width:0;overflow-wrap:anywhere}
+.home-performance-metric small{line-height:1.4}
+.home-performance-metric strong{font-size:clamp(22px,2.2vw,30px);line-height:1.2;font-variant-numeric:tabular-nums;font-weight:750;letter-spacing:-.025em}
+.home-performance-latest strong{font-size:20px}
+.home-performance-card [data-tone="gain"]{color:var(--v2-good,var(--gain,var(--pkr-personal-gain,#47d6a1)))}
+.home-performance-card [data-tone="loss"]{color:var(--v2-bad,var(--loss,var(--pkr-personal-loss,#ff837d)))}
+.home-performance-card .home-performance-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;min-height:44px;max-width:100%;white-space:normal;text-align:center}
+.home-performance-card .home-performance-action span{font-size:20px;line-height:1}
+.home-performance-message{flex:1 1 240px;color:var(--muted);margin:0;line-height:1.5;min-width:0}
+.home-performance-card .home-performance-retry{justify-self:start}
+@media(max-width:680px){
+ .home-performance-layout{gap:12px}
+ .home-performance-summary{flex-basis:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .home-performance-latest{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}
+ .home-performance-card .home-performance-action{flex:1 1 100%;width:100%}
+}
+.frame[data-design="production-v2"] .home-insights .home-performance-card .section-head{margin:0}
+.frame[data-design="production-v2"] .home-performance-card .home-performance-action{background:var(--v2-lime);border-color:var(--v2-lime);color:var(--v2-accent-text)}

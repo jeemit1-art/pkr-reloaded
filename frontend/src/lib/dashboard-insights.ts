@@ -31,7 +31,22 @@ export function readDashboardWithDeadline<T>(read:(signal:AbortSignal)=>Promise<
   void Promise.resolve().then(()=>{if(work.signal.aborted)throw Error('Dashboard read cancelled.');return read(work.signal)}).then(v=>finish(()=>resolve(v)),e=>finish(()=>reject(e)));
  });
 }
+// Retain the last completed read only for the same uninterrupted approved
+// account/club/role. A -> B -> A is a new scope instance, not a cache hit.
+// Completed failure or incomplete verification replaces the old snapshot.
+export type DashboardScopeEpoch={scope:string;epoch:number};
+export function dashboardScopeEpoch(previous:DashboardScopeEpoch,scope:HomeIdentity):DashboardScopeEpoch{
+ const next=JSON.stringify([scope.roomId,scope.memberId,scope.role]);
+ return next===previous.scope?previous:{scope:next,epoch:previous.epoch+1};
+}
+export type DashboardSnapshot<T>={owner:string;key:string;data:T|null;failed?:boolean};
+export function selectDashboardSnapshot<T>(snapshot:DashboardSnapshot<T>|null,owner:string,key:string){
+ const same=snapshot?.owner===owner?snapshot:null;
+ const loading=same?.key!==key;
+ return {data:same?.data??null,loading,loadFailed:!loading&&same?.failed===true};
+}
 export function dashboardPerformanceView(performance:PersonalPerformance|null|undefined,loading:boolean,slow:boolean,failed:boolean){
+ if(loading&&performance)return {state:'refreshing',message:''};
  if(loading)return {state:slow?'slow':'loading',message:slow?'Still checking your saved results…':'Checking your saved results…'};
  if(failed)return {state:'failed',message:'Saved results could not be checked. Retry to verify your records.'};
  if(!performance)return {state:'review',message:'Complete personal results unavailable. No estimated total is shown.'};

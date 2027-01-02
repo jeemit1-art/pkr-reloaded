@@ -10,7 +10,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  const room={id:'club-a',name:'Fixture Alpha',role,status:'active',member_count:4},second={id:'club-b',name:'Fixture Beta',role:'member',status:'active',member_count:1};
  const game={id:'game-a',event_id:room.id,scheduled_at:now+120,location:'Alpha session',seats:9,status:'scheduled',player_count:0},gameB={...game,id:'game-b',event_id:second.id,location:'Beta session',scheduled_at:now+3600};
  const choices=[{value:'19:00',label:'7 pm',status:'yes'},{value:'maybe',label:'Maybe',status:'maybe'},{value:'not-coming',label:'Not coming',status:'no'}],reply=(status,choice)=>({id:'r-a',status,choice,seat_number:null});
- let answer=reply('yes','19:00'),waitlist=null,available=4,approvals=0,received=0,fillRace=false,deadline=now+86400,clock=now,writeCount=0,joins=0,boardRevision=0,layout='command',extraHistory=false,net=10000,missingDetail=false,reportReads=0,individualReads=0;
+ let answer=reply('yes','19:00'),waitlist=null,available=4,approvals=0,received=0,fillRace=false,deadline=now+86400,clock=now,writeCount=0,joins=0,boardRevision=0,layout='command',extraHistory=false,net=10000,missingDetail=false,reportReads=0,individualReads=0,reportPause=null;
  const cors={'access-control-allow-origin':APP,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type'};
  await context.addInitScript(()=>localStorage.setItem('pkr_token','isolated-test-only'));
  await context.route('**/*',async route=>{
@@ -35,7 +35,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  const leaders=players.map(x=>({user_id:x.user_id,name:x.display_name,games_played:1,games_won:x.net>0?1:0,total_net:x.net,source_game_players:[{game_id:x.game_id,user_id:x.user_id}]}));
  const tr={id:'saved-transfer',game_id:historic.id,from:user.id,to:'other',amount:9000,status:'owed',created_at:now-3600};
  const data={'/auth/me':user,'/events':[room,second],'/events/club-a':{...room,members:[{id:user.id,name:user.name,role}]},'/events/club-b':{...second,members:[{id:user.id,name:user.name,role:'member'}]},'/events/club-a/games':extraHistory?[game,historic]:[game],'/events/club-b/games':[gameB],'/events/club-a/history':extraHistory?[historic]:[],'/events/club-b/history':[],'/events/club-a/leaderboard':extraHistory?leaders:[],'/events/club-b/leaderboard':[],'/events/club-a/approval-queue':qa,'/events/club-a/dashboard-layout':{event_id:room.id,layout},'/events/club-b/dashboard-layout':{event_id:second.id,layout:'command'},'/events/club-a/settlement-ledger':extraHistory?{games:[historic],transfers:[tr]}:{games:[],transfers:[]},'/events/club-b/settlement-ledger':{games:[],transfers:[]},'/games/game-a':{...game,players:[],rsvps:[],transfers:[],format:'cash'},'/games/game-b':{...gameB,players:[],rsvps:[],transfers:[],format:'cash'},'/games/game-a/rsvp-board':board(game,room,guest),'/games/game-b/rsvp-board':board(gameB,second,null),'/invitations/v1/capabilities':{enabled:true},'/invitations/v1/my-invitations':{viewer_id:user.id,complete:true,items},'/invitations/v1/my-games':{viewer_id:user.id,games:[]},'/invitations/v1/clubs/club-a/home-attendance':ag(game,room,true),'/invitations/v1/clubs/club-b/home-attendance':ag(gameB,second,false),'/invitations/v1/games/game-a':{game,club_access:true,choices,mine:guest,available,occupied:[],waitlist,planning:plan,result:null,transfers:[]}};
- if(path==='/events/club-a/reporting-page'){reportReads++;if(missingDetail)return send({error:'Saved fixture changed'},409);assert.equal(u.searchParams.get('offset'),'0');const games=extraHistory?[{...historic,players}]:[];return send({event_id:room.id,version:'a'.repeat(64),total_games:games.length,offset:0,next_offset:null,games})}
+ if(path==='/events/club-a/reporting-page'){reportReads++;if(reportPause){reportPause.entered();await reportPause.promise}if(missingDetail)return send({error:'Saved fixture changed'},409);assert.equal(u.searchParams.get('offset'),'0');const games=extraHistory?[{...historic,players}]:[];return send({event_id:room.id,version:'a'.repeat(64),total_games:games.length,offset:0,next_offset:null,games})}
  if(path==='/games/saved-a'){individualReads++;return missingDetail?send({error:'Missing fixture result'},404):send({...historic,game:historic,players,rsvps:[],transfers:[tr],format:'cash'})}
  if(path==='/events/club-a/approval-queue'&&role!=='host')throw Error('Unpermitted approval queue read');
  return send(data[path]??{error:'Fixture read unavailable'},path in data?200:404)
@@ -99,14 +99,33 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  await page.screenshot({path:out+'/D06-'+engine.name()+'-'+role+'-'+width+'-start.png',fullPage:true});
  game.status='cancelled';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await page.getByRole('heading',{name:'No upcoming game'}).waitFor();assert.equal(await page.getByTestId('home-game-countdown').count(),0);
  extraHistory=true;await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));
- const perf=page.getByTestId('home-performance-open');await perf.filter({hasText:/\$100(?:\.00)?\s*·\s*1 session/}).waitFor();
- const performance=page.getByTestId('home-performance');assert.equal(await performance.getAttribute('data-performance-state'),'ready');assert(reportReads>0,'Use versioned saved reporting on Home');
+ const performance=page.getByTestId('home-performance'),perf=page.getByTestId('home-performance-summary'),action=page.getByTestId('home-performance-open');
+ const readyPerformance=page.locator('[data-testid="home-performance"][data-performance-state="ready"][aria-busy="false"]');
+ const amount=(text)=>readyPerformance.getByTestId('home-performance-net').filter({hasText:text}).waitFor();
+ await amount(/^\+\$100(?:\.00)?$/);assert.equal(await perf.getByTestId('home-performance-sessions').innerText(),'1');assert(reportReads>0,'Use versioned saved reporting on Home');
+ assert.equal(await action.getByText('View my results',{exact:false}).count(),1);
+ assert.equal(await action.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(213, 249, 106)','Use existing V2 dark lime action');
+ const geometry=await performance.evaluate(e=>{const b=e.getBoundingClientRect();return {width:b.width,scroll:e.scrollWidth,client:e.clientWidth,button:e.querySelector('[data-testid="home-performance-open"]').getBoundingClientRect().height}});assert(geometry.scroll<=geometry.client+1&&geometry.button>=44,'Performance layout fits its card and preserves touch target');
  const priorIndividualReads=individualReads;
  const refreshRecords=()=>page.getByRole('button',{name:'Refresh dashboard records',exact:true}).click();
- for(const n of [-5000,0]){net=n;await refreshRecords();await perf.filter({hasText:n===0?/\$0/:/-\$50/}).waitFor()}
- missingDetail=true;await refreshRecords();await page.getByText('Complete personal results unavailable. No estimated total is shown.',{exact:true}).waitFor();assert.equal(await performance.getAttribute('data-performance-state'),'review');assert.equal(await perf.innerText(),'View my results');assert.equal(individualReads,priorIndividualReads,'Invalid versioned pages must not fall back to individual reads');missingDetail=false;net=10000;await performance.getByRole('button',{name:'Retry saved results',exact:true}).click();await perf.filter({hasText:/1 session/}).waitFor();assert.equal(await performance.getAttribute('data-performance-state'),'ready');
+ // Simulate the real foreground/poll invalidation and deliberately hold the
+ // reporting response. The previously verified amounts remain on screen.
+ let releaseReport,enteredReport;const entered=new Promise(ok=>{enteredReport=ok});
+ reportPause={promise:new Promise(ok=>{releaseReport=ok}),entered:enteredReport};
+ let waitTimer;
+ try{
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await Promise.race([entered,new Promise((_,reject)=>{waitTimer=setTimeout(()=>reject(Error('Background reporting read did not begin')),10000)})]);
+  await page.locator('[data-testid="home-performance"][data-performance-state="refreshing"]').waitFor();
+  assert.equal(await perf.getByTestId('home-performance-net').innerText(),'+$100');assert.equal(await perf.getByTestId('home-performance-sessions').innerText(),'1');
+  assert.equal(await performance.getByText('All time · last verified · updating…',{exact:true}).count(),1);
+  assert.equal(await performance.getByText('Checking your saved results…',{exact:true}).count(),0);
+ }finally{clearTimeout(waitTimer);reportPause=null;releaseReport()}
+ await amount(/^\+\$100(?:\.00)?$/);
+ for(const n of [-5000,0]){net=n;await refreshRecords();await amount(n===0?/^\$0(?:\.00)?$/:/^-\$50(?:\.00)?$/)}
+ missingDetail=true;await refreshRecords();await page.getByText('Complete personal results unavailable. No estimated total is shown.',{exact:true}).waitFor();assert.equal(await performance.getAttribute('data-performance-state'),'review');assert.equal(await perf.count(),0);assert.equal(individualReads,priorIndividualReads,'Invalid versioned pages must not fall back to individual reads');missingDetail=false;net=10000;await performance.getByRole('button',{name:'Retry saved results',exact:true}).click();await amount(/^\+\$100(?:\.00)?$/);
  const feed=page.getByTestId('home-recent-activity');await feed.getByTestId('home-activity-payment').filter({hasText:'Payment record created'}).waitFor();assert.equal(await feed.getByTestId('home-activity-payment').count(),1);
- const clubs=page.getByTestId('home-all-clubs');await clubs.getByRole('button',{name:'Show all my clubs',exact:true}).click();const a=clubs.getByTestId('home-club-club-a'),b=clubs.getByTestId('home-club-club-b');await a.getByText(/To pay \$90/).waitFor();await b.getByText(/To pay \$0/).waitFor();await b.getByRole('button',{name:'Open club',exact:true}).click();await page.getByRole('heading',{name:'Beta session'}).waitFor();await choose(room.name);await perf.filter({hasText:/1 session/}).waitFor();
+ const clubs=page.getByTestId('home-all-clubs');await clubs.getByRole('button',{name:'Show all my clubs',exact:true}).click();const a=clubs.getByTestId('home-club-club-a'),b=clubs.getByTestId('home-club-club-b');await a.getByText(/To pay \$90/).waitFor();await b.getByText(/To pay \$0/).waitFor();await b.getByRole('button',{name:'Open club',exact:true}).click();await page.getByRole('heading',{name:'Beta session'}).waitFor();await page.locator('[data-testid="home-performance"][data-performance-state="empty"]').waitFor();assert.equal(await perf.getByTestId('home-performance-sessions').innerText(),'0');await choose(room.name);await amount(/^\+\$100(?:\.00)?$/);
  layout='live';await page.evaluate(()=>window.dispatchEvent(new Event('pkr:club-summary-changed')));await page.locator('[data-dashboard-layout="live"]').waitFor();
  await page.screenshot({path:out+'/D08-D15-'+engine.name()+'-'+role+'-'+width+'.png',fullPage:true});
  assert.equal(writeCount,2);assert.deepEqual(errors,[]);
