@@ -47,7 +47,7 @@ def context(env,git=pub.git,read=pub.read_request_json):
             and (event.get("repository") or {}).get("full_name")==pub.REPO,"Stale request")
     q=read(ROOT/FILE)
     validate_request(q,parent)
-    if q["schema"]==2:
+    if q["schema"] in (2,3):
         require(paths=={FILE},"Post-cutover release requires a separate request-only commit")
     # Frontend-only release is not allowed to conceal an API runtime/config change.
     require(not git("diff","--name-only",q["previous_api"]["sha"],sha,"--",
@@ -58,9 +58,9 @@ def context(env,git=pub.git,read=pub.read_request_json):
     return {"sha":sha,"tree":tree},q
 
 def validate_request(q,parent):
-    require(isinstance(q,dict) and type(q.get("schema")) is int and q["schema"] in (1,2),
+    require(isinstance(q,dict) and type(q.get("schema")) is int and q["schema"] in (1,2,3),
             "Unknown frontend release request schema")
-    modern=q["schema"]==2
+    modern=q["schema"] in (2,3)
     expected={"schema","operation","base_sha","branch","target","requires_environment_review",
              "allow_production","allow_api_publish","allow_billing","allow_domain_changes","previous_frontend",
              "previous_api","legacy_frontend","production","domains"}
@@ -75,7 +75,12 @@ def validate_request(q,parent):
         m.exact_baseline(q["production_frontend"])
     for k in ("previous_frontend","previous_api","legacy_frontend"):m.exact_baseline(q[k])
     prod=q["production"]
-    require(set(prod)=={"deploymentId","versionId"} and all(isinstance(v,str) and m.UUID.fullmatch(v) for v in prod.values()),"Invalid production rollback reference")
+    if q["schema"]==3:
+        # A frontend-only production release does not update the API source.
+        # Pin its independent immutable release SHA and both provider IDs.
+        m.exact_baseline(prod)
+    else:
+        require(set(prod)=={"deploymentId","versionId"} and all(isinstance(v,str) and m.UUID.fullmatch(v) for v in prod.values()),"Invalid production rollback reference")
     domains=LIVE_DOMAINS if modern else m.DOMAINS
     require(set(q["domains"])==set(domains),"Exact existing hostnames required")
     for host,row in q["domains"].items():
@@ -119,9 +124,10 @@ def inventory(q,frontend,read=m.cloud):
     require(m.result(read,m.ZPATH+"/workers/routes")==[],"Unexpected zone routes")
     raw=m.result(read,m.DPATH)
     require(m.domain_map(raw)==q["domains"] and all(x.get("enabled",True) is True and x.get("previews_enabled",False) is False for x in raw),"Existing custom domains changed")
-    modern=q["schema"]==2
+    modern=q["schema"] in (2,3)
     versions={m.TARGET:frontend,m.API:m.baseline_ids(q["previous_api"]),
-              m.LEGACY:m.baseline_ids(q["legacy_frontend"]),PROD:q["production"]}
+              m.LEGACY:m.baseline_ids(q["legacy_frontend"]),
+              PROD:m.baseline_ids(q["production"]) if q["schema"]==3 else q["production"]}
     if modern:versions[PROD_FRONTEND]=m.baseline_ids(q["production_frontend"])
     for name,version in versions.items():
         require(m.active(read,name)==version,"Worker version changed; review before continuing")
@@ -130,7 +136,8 @@ def inventory(q,frontend,read=m.cloud):
         require(len(bindings)==1 and bindings[0].get("name")=="ASSETS" and bindings[0].get("type")=="assets","Unexpected frontend binding")
     if modern:
         verify_api_bindings(active_bindings(read,m.API,versions[m.API]),"staging",q["previous_api"]["sha"])
-        verify_api_bindings(active_bindings(read,PROD,versions[PROD]),"production",q["production_frontend"]["sha"])
+        prod_api_sha=q["production"]["sha"] if q["schema"]==3 else q["production_frontend"]["sha"]
+        verify_api_bindings(active_bindings(read,PROD,versions[PROD]),"production",prod_api_sha)
     for name,version in versions.items():
         require(m.active(read,name)==version,"Worker version changed during inventory")
     return q["domains"]
@@ -178,7 +185,7 @@ def publish(identity,q,project,output,work,cli,token):
     phase("branded_inventory",inventory,q,old)
     before=phase("branded_api_settings",api_baseline,q)
     m.backend.schema()
-    if q["schema"]==2:phase("existing_batch12_schema",batch12_schema)
+    if q["schema"] in (2,3):phase("existing_batch12_schema",batch12_schema)
     phase("hosted_frontend_proof",verify_frontend,q["previous_frontend"]["sha"])
     phase("branded_previous_health",m.backend.health,q["previous_api"]["sha"])
     m.backend.verify_cloudflare_frontend(q["legacy_frontend"]["sha"])
@@ -187,7 +194,7 @@ def publish(identity,q,project,output,work,cli,token):
               "domains":q["domains"],"apiUnchanged":True,"legacyFrontendUnchanged":True,"productionUnchanged":True,
               "hostedRuntimeAccepted":False,"authenticatedAcceptance":False,"commercialApproval":False,
               "paidCheckoutEnabled":False,"state":"preflight"}
-    if q["schema"]==2:
+    if q["schema"] in (2,3):
         evidence["productionFrontend"]=q["production_frontend"]
         evidence["databaseChangesAllowed"]=False
     ep=work/"rollout-evidence.json";m.save(ep,evidence)
@@ -211,7 +218,7 @@ def publish(identity,q,project,output,work,cli,token):
     m.backend.verify_cloudflare_frontend(q["legacy_frontend"]["sha"])
     inventory(q,new)
     require(api_baseline(q)==before,"API settings changed")
-    if q["schema"]==2:phase("unchanged_batch12_schema",batch12_schema)
+    if q["schema"] in (2,3):phase("unchanged_batch12_schema",batch12_schema)
     evidence.update(state="public_staging_verified",hostedRuntimeAccepted=True);m.save(ep,evidence)
     print("PASS frontend-only branded update. Existing API, data bindings, domains and production retained.",flush=True)
 
