@@ -23,3 +23,11 @@ Base: frozen PR #340 head a8fc8f2360ca57c9dc719bfdd9f35c66bcdf8033. Branch: desi
 6. Verify native iOS/Android and installed PWA, physical phones/tablet, safe areas/keyboard, actual gameplay screenshots and interactions unchanged. User approval of staging screenshots and authenticated journeys required before a separate protected production release.
 
 Status: implementation candidate, not a completed or approved release. Browser/build/device tests have not yet run for this commit. No deployment requested.
+
+### Consolidated follow-up: interaction parity
+- Payments: selected direction is visually and programmatically exposed; CSV confirmation now explicitly covers all current matching records, not just the visible page; Home amounts use two-decimal Australian currency formatting.
+- Scheduling: session type determines compatible formats; existing scheduling/template/validation handlers remain in place.
+- Invitations: scope is explicit and the empty upcoming-game prerequisite is explained.
+- Public tour: keyboard tab navigation and horizontal scrolling, selected state and zoom contrast; older screenshots are explicitly labelled until real V2 captures are available.
+- Native Payments: tabs precede the contextual summaries; existing authorised correction, history, reminder, export and pagination actions remain. No gameplay change.
+- Verification still required: actual compiler/build, browser screenshots, automated checks and physical-device acceptance. Source edits are not proof of runtime or visual parity.

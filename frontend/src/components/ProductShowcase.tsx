@@ -69,11 +69,11 @@ export function ProductTour(){
   setPreview({src:images+(mobile?selected.mobile:selected.image),title:selected.tab,alt:selected.alt,width:portrait?430:1440,height:portrait?873:900});
  }
  return <section className="pkr-product-tour" id="product-tour" aria-labelledby="pkr-product-tour-title">
-  <div className="pkr-product-tour-header"><span className="pkr-tour-overline">TAKE A LOOK INSIDE</span><h2 id="pkr-product-tour-title">Your whole game night.<br/><em>One connected app.</em></h2><p>Explore the current PKR app with fictional players and games. Select a feature, then tap its screen for a closer look.</p></div>
+  <div className="pkr-product-tour-header"><span className="pkr-tour-overline">TAKE A LOOK INSIDE</span><h2 id="pkr-product-tour-title">Your whole game night.<br/><em>One connected app.</em></h2><p>Explore PKR using earlier product screenshots with fictional players and games. The redesigned screens will be shown once verified.</p></div>
   <div className="pkr-tour-tabs" role="tablist" aria-label="PKR app features">
    {items.map((item,i)=><button type="button" role="tab" aria-selected={item.id===active} aria-controls="pkr-tour-panel" id={'pkr-tour-tab-'+item.id} tabIndex={item.id===active?0:-1}
     className={'pkr-tour-tab'+(item.id===active?' selected':'')} key={item.id} onClick={()=>setActive(item.id)}
-    onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const target=event.key==='Home'?0:event.key==='End'?items.length-1:(i+(event.key==='ArrowRight'?1:-1)+items.length)%items.length;setActive(items[target].id);document.getElementById('pkr-tour-tab-'+items[target].id)?.focus();}}>
+    onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const target=event.key==='Home'?0:event.key==='End'?items.length-1:(i+(event.key==='ArrowRight'?1:-1)+items.length)%items.length;setActive(items[target].id);const tab=document.getElementById('pkr-tour-tab-'+items[target].id);tab?.focus({preventScroll:true});tab?.scrollIntoView({block:'nearest',inline:'nearest'});}}>
     <PkrGlyph name={item.icon} size={19}/>{item.tab}
    </button>)}
   </div>
@@ -84,7 +84,7 @@ export function ProductTour(){
    <button type="button" className={'pkr-tour-visual'+(selected.portrait?' is-portrait':'')} onClick={enlargeSelected} aria-label={'Enlarge screenshot: '+selected.tab}>
     <span className="pkr-tour-screen-top"><span>{selected.tab}</span><span><PkrGlyph name="search" size={15}/> Enlarge</span></span>
     <picture>{selected.mobile&&<source media="(max-width: 620px)" srcSet={images+selected.mobile}/>}<img src={images+selected.image} alt={selected.alt} width={selected.portrait?430:1440} height={selected.portrait?873:900} loading="lazy" decoding="async"/></picture>
-    <span className="pkr-tour-sample-note">Actual app · Demo data</span>
+    <span className="pkr-tour-sample-note">Earlier product screenshots · Demo data</span>
    </button>
   </div>
   <div className="pkr-product-proof" aria-label="More PKR app screens">
@@ -105,10 +105,10 @@ export function MobileProductShowcase(){
  return <section className="pkr-mobile-product-showcase" aria-labelledby="pkr-mobile-showcase-title">
   <div className="pkr-mobile-product-intro"><span className="pkr-tour-overline">MADE TO GO WITH YOU</span><h2 id="pkr-mobile-showcase-title">The club.{' '}<br/>In <em>your pocket.</em></h2><p>Check the next game, open the records behind a result and keep track of payments from your phone.</p><p className="pkr-mobile-install-note">Use PKR in your browser or add it to your Home Screen. Your host and player tools stay together.</p><Link href="/install" className="pkr-tour-cta">Add PKR to your Home Screen</Link></div>
   <div className="pkr-mobile-devices">{[
-    {src:'mobile-home.webp',title:'Your game night',alt:'Current PKR Home on a phone with fictional club activity'},
+    {src:'mobile-home.webp',title:'Your game night',alt:'Earlier PKR Home on a phone with fictional club activity'},
     {src:'mobile-records.webp',title:'Every record',alt:'PKR saved-records window on a phone with fictional game history'},
-    {src:'mobile-payments.webp',title:'Clear payments',alt:'Current PKR payment overview on a phone with fictional amounts and records'},
-   ].map(item=><figure className="pkr-mobile-device" key={item.src}><button type="button" className="pkr-mobile-device-shell" aria-label={'Enlarge screenshot: '+item.title} onClick={()=>setPreview({src:images+item.src,title:item.title,alt:item.alt,width:430,height:873})}><img src={images+item.src} width="430" height="873" alt={item.alt} loading="lazy" decoding="async"/></button><figcaption>{item.title}<small>Actual app · Demo data</small></figcaption></figure>)}</div>
+    {src:'mobile-payments.webp',title:'Clear payments',alt:'Earlier PKR payment overview on a phone with fictional amounts and records'},
+   ].map(item=><figure className="pkr-mobile-device" key={item.src}><button type="button" className="pkr-mobile-device-shell" aria-label={'Enlarge screenshot: '+item.title} onClick={()=>setPreview({src:images+item.src,title:item.title,alt:item.alt,width:430,height:873})}><img src={images+item.src} width="430" height="873" alt={item.alt} loading="lazy" decoding="async"/></button><figcaption>{item.title}<small>Earlier product screenshots · Demo data</small></figcaption></figure>)}</div>
   {preview&&<ImagePreview preview={preview} onClose={()=>setPreview(null)}/>}
  </section>;
 }

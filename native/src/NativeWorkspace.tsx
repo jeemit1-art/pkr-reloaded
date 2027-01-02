@@ -517,17 +517,14 @@ export function PaymentsWorkspace({roomId,memberId,refreshKey,initialTarget,init
   {reviewGame&&<NativePaymentGameReview key={roomId+':'+memberId+':'+reviewGame} roomId={roomId} memberId={memberId} gameId={reviewGame} manager={false} refreshKey={refreshKey} onClose={()=>setReviewGame('')}/>}
 
   {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(n=>n+1)}/>:data&&<>
-   <View style={s.v5Balance}><Text style={s.v5SessionStatus}>YOUR OPEN TRANSFERS</Text><Text style={s.v5BalanceValue}>{partial?'—':currency(summary?.open??0)}</Text><Text style={s.v5SessionCaption}>Saved obligations · not game profit</Text><Action label="View ledger" disabled={busy} onPress={()=>navigate('history','all')}/></View>
-   <View style={s.profileMetrics}>
-    <NativePaymentMetric label="You owe" value={summary?.payable??0} partial={partial} tone="loss" disabled={busy} onPress={()=>navigate('outstanding','all','pay')}/>
-    <NativePaymentMetric label="You’re owed" value={summary?.receivable??0} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('outstanding','all','receive')}/>
-    <NativePaymentMetric label="Awaiting confirmation" value={summary?.confirmation??0} partial={partial} disabled={busy} onPress={()=>navigate('confirmations')}/>
-    <NativePaymentMetric label="Confirmed paid" value={summary?.paid??0} partial={partial} disabled={busy} onPress={()=>navigate('history','paid')}/>
-   </View>
-   <View style={s.paymentFilters}><NativePaymentMetric label="Reported not received" value={summary?.disputed??0} partial={partial} disabled={busy} onPress={()=>navigate('outstanding','not_received')}/><Small>Part of To pay or To receive, not an additional obligation.</Small></View>
-   <Small>{partial?'Reported non-receipt count is unavailable.':(summary?.disputedCount??0)+' reported non-receipt record(s), included in amounts awaiting payment.'} Confirmations are separate.</Small>
-   {partial&&<Text style={s.notice}>Selected payment evidence is incomplete or unavailable. Totals are withheld until the records are verified.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} options={paymentSections.filter(t=>t.id!=='reconciliation')} disabled={busy} onChange={navigate}/>
+   <View style={s.profileMetrics}>
+    {section==='outstanding'&&<><NativePaymentMetric label="You owe" value={summary?.payable??0} partial={partial} tone="loss" disabled={busy} onPress={()=>navigate('outstanding','all','pay')}/><NativePaymentMetric label="You’re owed" value={summary?.receivable??0} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('outstanding','all','receive')}/></>}
+    {section==='confirmations'&&<NativePaymentMetric label="Awaiting confirmation" value={summary?.confirmation??0} partial={partial} disabled={busy} onPress={()=>navigate('confirmations')}/>}
+    {section==='history'&&<NativePaymentMetric label="Recorded paid" value={summary?.paid??0} partial={partial} disabled={busy} onPress={()=>navigate('history','paid')}/>}
+   </View>
+   {section==='outstanding'&&<><Small>{partial?'Reported non-receipt count is unavailable.':(summary?.disputedCount??0)+' reported non-receipt record(s), included in amounts awaiting payment.'} Confirmations are separate.</Small><View style={s.profileMetrics}><Action label="Reset filters" secondary disabled={busy} onPress={()=>navigate('outstanding')}/><Action label="Review non-receipt" secondary disabled={busy} onPress={()=>navigate('outstanding','not_received')}/></View></>}
+   {partial&&<Text style={s.notice}>Selected payment evidence is incomplete or unavailable. Totals are withheld until the records are verified.</Text>}
    <V5Heading title={paymentHeading(section)} caption={visible.length+' saved records'}/>
    <NativePaymentFilters section={section} scope="mine" filters={filters} onChange={changeFilters} disabled={busy}/>
    <NativePaymentExport key={JSON.stringify([roomId,memberId,section,filters,gameFilter,refreshKey,reload])} selection={{roomId,viewer:memberId,scope:'mine',section,filters,gameId:gameFilter}} rows={visible} disabled={busy||loading||!!error}/>
@@ -714,16 +711,14 @@ export function V5ClubPayments({roomId,memberId,refreshKey,onReviewGame,initialG
    </Panel>}</ScrollView></KeyboardAvoidingView></SafeAreaView>
   </Modal>
   {loading?<Spinner/>:error?<Failure message={error} retry={()=>setReload(n=>n+1)}/>:data&&<>
-   <View style={s.v5Balance}><Text style={s.v5SessionStatus}>CLUB OPEN TRANSFERS</Text><Text style={s.v5BalanceValue}>{partial?'—':currency(summary?.open??0)}</Text><Text style={s.v5SessionCaption}>{partial?'Partial history · totals withheld':'Verified saved obligations · not game profit'}</Text><Action label="View ledger" disabled={busy} onPress={()=>navigate('history','all')}/></View>
-   <View style={s.profileMetrics}>
-    <NativePaymentMetric label="Awaiting payment" value={summary?.due??0} partial={partial} tone="loss" disabled={busy} onPress={()=>navigate('outstanding')}/>
-    <NativePaymentMetric label="Awaiting confirmation" value={summary?.confirmation??0} partial={partial} disabled={busy} onPress={()=>navigate('confirmations')}/>
-    <NativePaymentMetric label="Reported not received" value={summary?.disputed??0} partial={partial} disabled={busy} onPress={()=>navigate('reconciliation','not_received')}/>
-    <NativePaymentMetric label="Confirmed paid" value={summary?.paid??0} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('history','paid')}/>
-   </View>
-   <Small>{partial?'Reported non-receipt count is unavailable.':(summary?.disputedCount??0)+' reported non-receipt record(s), included in Awaiting payment.'} Confirmations are separate.</Small>
-   {partial&&<Text style={s.notice}>Selected payment evidence is incomplete or unavailable. Review it in Reconciliation.</Text>}
    <V5SectionTabs<PaymentSection> label="Payment sections" value={section} disabled={busy} options={paymentSections} onChange={navigate}/>
+   <View style={s.profileMetrics}>
+    {(section==='outstanding'||section==='reconciliation')&&<NativePaymentMetric label="Awaiting payment" value={summary?.due??0} partial={partial} tone="loss" disabled={busy} onPress={()=>navigate('outstanding')}/>}
+    {section==='confirmations'&&<NativePaymentMetric label="Awaiting confirmation" value={summary?.confirmation??0} partial={partial} disabled={busy} onPress={()=>navigate('confirmations')}/>}
+    {section==='history'&&<NativePaymentMetric label="Recorded paid" value={summary?.paid??0} partial={partial} tone="gain" disabled={busy} onPress={()=>navigate('history','paid')}/>}
+   </View>
+   {section==='outstanding'&&<><Small>{partial?'Reported non-receipt count is unavailable.':(summary?.disputedCount??0)+' reported non-receipt record(s), included in Awaiting payment.'} Confirmations are separate.</Small><Action label="Review non-receipt" secondary disabled={busy} onPress={()=>navigate('reconciliation','not_received')}/></>}
+   {partial&&<Text style={s.notice}>Selected payment evidence is incomplete or unavailable. Review it in Reconciliation.</Text>}
    {section==='reconciliation'&&<View style={s.paymentFilters}>
     <V5Heading title="Host reconciliation" caption="Review saved records only"/>
     <Action label="Disputed payments" secondary disabled={busy} onPress={()=>navigate('reconciliation','not_received')}/>
