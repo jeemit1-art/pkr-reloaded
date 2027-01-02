@@ -41,7 +41,7 @@ const APP='http://127.0.0.1:3000',API='http://127.0.0.1:8787',out='artifacts/hom
  });
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));try{
  await page.clock.install({time:new Date(now*1000)});await page.goto(APP+'/?room=club-a');
- const attention=page.getByTestId('home-attention'),personal=page.getByTestId('home-personal-rsvp'),summary=page.getByTestId('home-access-summary'),nav=page.locator(width<=820?'.bottom':'.sidebar');
+ const attention=page.getByTestId('home-attention'),personal=page.getByTestId('home-personal-rsvp'),summary=page.getByTestId('home-access-summary'),nav=page.locator(width<=680?'.bottom':'.sidebar');
  const ready=()=>page.locator('[data-testid="home-attention"][aria-busy="false"]').waitFor();
  const refresh=async()=>{await attention.getByRole('button',{name:'Refresh actions',exact:true}).click();await ready()};
  const saved=label=>personal.getByTestId('home-saved-response').filter({hasText:label}).waitFor();

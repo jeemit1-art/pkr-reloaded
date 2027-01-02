@@ -24,7 +24,7 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:3000',{waitUntil:'domcontentloaded'});
  await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();
- const nav=page.locator(width<=820?'.bottom':'.sidebar');
+ const nav=page.locator(width<=680?'.bottom':'.sidebar');
  if(width===390||width===1440){
   const home=()=>nav.getByRole('button',{name:'Home',exact:true}).click(),homeSummary=page.getByTestId('home-payment-summary');
   async function expectHome(values){
@@ -37,14 +37,14 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
    }
   }
   const cases=[
-   ['base',{'pay':'$125','receive':'$0','confirmations':'$75'}],
-   ['zero',{'pay':'$0','receive':'$0','confirmations':'$0'}],
-   ['disputed',{'pay':'$125','receive':'$23.45','confirmations':'$75'}],
+   ['base',{'pay':'$125.00','receive':'$0.00','confirmations':'$75.00'}],
+   ['zero',{'pay':'$0.00','receive':'$0.00','confirmations':'$0.00'}],
+   ['disputed',{'pay':'$125.00','receive':'$23.45','confirmations':'$75.00'}],
    ['incomplete',{'pay':'—','receive':'—','confirmations':'—'}]
   ];
   for(const [name,expected] of cases){
    homeCase=name;await home();await expectHome(expected);
-   for(const [target,title] of [['pay','To pay'],['receive','To receive'],['confirmations','Awaiting confirmation']]){
+   for(const [target,title] of [['pay','You owe'],['receive',"You're owed"],['confirmations','Awaiting confirmation']]){
     await homeSummary.getByTestId('home-payment-'+target).click();
     const payment=page.getByTestId('payments-page-summary').locator('.payment-summary');
     await payment.waitFor();await homeSummary.waitFor({state:'detached'});
@@ -53,9 +53,9 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
     assert.equal(await metric.innerText(),expected[target]);
     assert.equal(await page.getByRole('tab',{name:target==='confirmations'?'Confirmations':'Outstanding',exact:true}).getAttribute('aria-selected'),'true');
     assert.equal(await page.getByRole('combobox',{name:'Direction',exact:true}).inputValue(),target==='pay'?'To pay':target==='receive'?'To receive':'All');
-    assert.equal(await page.getByRole('heading',{name:'My payment summary',exact:true}).count(),1);
+    assert.equal(await page.getByTestId('payments-page-summary').count(),1);assert.equal(await page.getByRole('button',{name:'My payments',exact:true}).getAttribute('aria-pressed'),'true');
     if(name==='disputed'&&target==='receive')await page.getByTestId('clean-payment-rows').getByText('Player C → Fixture Host',{exact:true}).waitFor();
-    if(name==='zero')await page.getByText('No matching payments.',{exact:true}).waitFor();
+    if(name==='zero')await page.getByText('No payments match these filters.',{exact:true}).waitFor();
     if(name==='incomplete')await page.getByText('Some historical payment evidence is unavailable or unverified. Totals are withheld; only available saved records are listed.',{exact:true}).waitFor();
     if(target==='receive'&&name==='disputed')await page.screenshot({path:out+'/D01-'+engine.name()+'-'+role+'-'+width+'-payment.png'});
     await home();await expectHome(expected);
@@ -66,7 +66,7 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
   console.log('PASS D01 '+engine.name()+' '+role+' '+width+': zero, disputed, pending, incomplete; Home and personal Payments exact values and filters');
  }
  await nav.getByRole('button',{name:'Payments',exact:true}).click();
- await page.getByTestId('payments-page-summary').getByRole('heading',{name:'My payment summary',exact:true}).waitFor();
+ await page.getByTestId('payments-page-summary').waitFor();assert.equal(await page.getByRole('button',{name:'My payments',exact:true}).getAttribute('aria-pressed'),'true');
  assert.equal(await nav.getByRole('button',{name:'Payments',exact:true}).getAttribute('aria-current'),'page');
  await page.getByTestId('home-payment-summary').waitFor({state:'detached'});
  // All widths exercise history-driven navigation, including the formerly failing 320px case.
@@ -99,11 +99,11 @@ const out='artifacts/payment-filter-evidence';fs.mkdirSync(out,{recursive:true})
  await tab('History').click();await checkRows([paid]);assert.equal(await rows.getByTestId('payment-age').count(),0);assert.equal(await direction.inputValue(),'All');assert.equal(await search.inputValue(),'');assert.equal(await status.inputValue(),'All');
  await choices(['All','Recorded paid','Historical / unverified']);
  await status.selectOption('Recorded paid');await checkRows([paid]);assert.match(await rows.innerText(),/\$60/);
- await search.fill('does not exist');await page.getByText('No matching payments.',{exact:true}).waitFor();
+ await search.fill('does not exist');await page.getByText('No payments match these filters.',{exact:true}).waitFor();
  await search.clear();await checkRows([paid]);assert.equal(await status.inputValue(),'Recorded paid');
  await page.screenshot({path:out+'/'+engine.name()+'-'+role+'-'+width+'-paid-history.png'});
  await search.fill('Player C');await direction.selectOption('To pay');await tab('Outstanding').click();await checkRows([due]);assert.equal(await search.inputValue(),'');assert.equal(await status.inputValue(),'All');assert.equal(await direction.inputValue(),'All');
- await direction.selectOption('To receive');await page.getByText('No matching payments.',{exact:true}).waitFor();
+ await direction.selectOption('To receive');await page.getByText('No payments match these filters.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Advanced filters',exact:true}).click();await page.getByRole('button',{name:'Clear filters',exact:true}).click();await checkRows([due]);assert.equal(await direction.inputValue(),'All');
  await tab('Confirmations').click();await checkRows([pending]);assert.equal(await rows.getByTestId('payment-age').innerText(),'31 days since recording · due date not recorded');await page.screenshot({path:out+'/PAY12-'+engine.name()+'-'+role+'-'+width+'-prior-month.png'});await choices(['Awaiting confirmation']);assert.equal(await status.inputValue(),'Awaiting confirmation');
  await tab('Outstanding').click();await checkRows([due]);assert.equal(await status.inputValue(),'All');

@@ -1,0 +1,15 @@
+'use strict';
+// Recapture the ORIGINAL, unchanged gameplay routes from the full local app.
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {createFixture,liveGame,initialStorage,FIXED_TIME}=require('../../frontend/scripts/launch-fixture.cjs');
+const origin='http://127.0.0.1:3000',api='http://127.0.0.1:8787',out='artifacts/design-v2-gameplay';fs.mkdirSync(out,{recursive:true});
+(async()=>{const browser=await chromium.launch();try{for(const [label,width,height] of [['desktop',1440,900],['mobile',430,873]]){
+ const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,hasTouch:label==='mobile',isMobile:label==='mobile',serviceWorkers:'block',reducedMotion:'reduce',locale:'en-AU',timezoneId:'Australia/Brisbane'}),fixture=createFixture(),errors=[];
+ await context.addInitScript(({storage,mobile})=>{Object.entries(storage).forEach(([k,v])=>localStorage.setItem(k,v));if(mobile)Object.defineProperty(navigator,'standalone',{configurable:true,get:()=>true})},{storage:initialStorage,mobile:label==='mobile'});
+ await context.route('**/*',async route=>{const req=route.request(),u=new URL(req.url()),method=req.method();if(u.origin===origin)return route.continue();if(u.origin!==api)return route.abort();const headers={'access-control-allow-origin':origin,'access-control-allow-credentials':'true','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type'};if(method==='OPTIONS')return route.fulfill({status:204,headers});if(method!=='GET'&&!(method==='POST'&&u.pathname==='/auth/device-session/start')){errors.push('Forbidden capture write '+method+' '+u.pathname);return route.fulfill({status:403,headers,body:'{}'})}try{return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(fixture.resolve(u,method,req.postData()))})}catch(e){return route.fulfill({status:404,headers,contentType:'application/json',body:JSON.stringify({error:'Unavailable fictional route'})})}});
+ const page=await context.newPage();page.setDefaultTimeout(20000);await page.clock.setFixedTime(new Date(FIXED_TIME));page.on('pageerror',e=>errors.push(e.message));try{
+  await page.goto(origin+'/games/'+liveGame.id+'/play',{waitUntil:'domcontentloaded'});await page.locator('#seat9 .pkr-game-seat-card').waitFor();await page.waitForFunction(()=>document.querySelectorAll('.seat-chip.seated').length===9);await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:out+'/'+label+'-live-table.png'});
+  if(label==='mobile'){await page.getByRole('button',{name:'Open table controls'}).click();const dialog=page.locator('.pkr-table-tools-dialog');await dialog.waitFor();await dialog.getByRole('button',{name:/Tournament/}).click();await page.locator('#tTimerDisplay').waitFor({state:'visible'});await page.screenshot({path:out+'/mobile-tournament.png'})}
+  assert.deepEqual(fixture.state.writes,[]);assert.deepEqual(errors,[]);console.log('PASS unchanged gameplay capture',label);
+ }finally{await context.close()}
+}}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -10,23 +10,46 @@ const allowedMethods=new Set(['GET','PUT','POST']);
 const allowedHeaders=new Set(['content-type','authorization']);
 function listen(server){return new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',()=>{server.removeListener('error',fail);ok()})})}
 function closeServer(server,sockets){return new Promise(ok=>{for(const socket of sockets)socket.destroy();server.close(()=>ok())})}
-async function startFixtureTransport({base,api,resolve,onFailure=()=>{}}){
+async function startFixtureTransport({base,api,frontendOrigin,resolve,onFailure=()=>{}}){
  const origin=new URL(base),target=new URL(api);
- assert.equal(origin.origin,base);assert.equal(origin.hostname,'127.0.0.1');assert.equal(origin.protocol,'http:');
+ assert.equal(origin.origin,base);
+ const front=frontendOrigin?new URL(frontendOrigin):null;
+ if(front){
+  assert.equal(front.origin,frontendOrigin);assert.equal(front.protocol,'http:');assert.equal(front.hostname,'127.0.0.1');assert(!front.username&&!front.password);
+  assert.equal(base,api==='https://api-staging.mypkr.app'?'https://staging.mypkr.app':'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev','Only the exact isolated stage pair is permitted');
+ }else{assert.equal(origin.hostname,'127.0.0.1');assert.equal(origin.protocol,'http:');}
  assert.equal(target.origin,api);assert.equal(target.protocol,'https:');
  assert(['api-staging.mypkr.app','pkr-reloaded-worker-staging.jeemit1.workers.dev'].includes(target.hostname),'Only the two reviewed fictional staging API identities are allowed');
  assert(!target.port&&!target.username&&!target.password);
  const privateDir=fs.mkdtempSync(path.join(os.tmpdir(),'pkr-fictional-tls-'));
  const key=path.join(privateDir,'key.pem'),cert=path.join(privateDir,'cert.pem');
- const sockets=new Set(),proxySockets=new Set();let tls,proxy,closed=false,served=0,preflights=0;
+ const sockets=new Set(),proxySockets=new Set(),pending=new Set();let tls,proxy,closed=false,served=0,preflights=0,activity=Date.now();
+ const names=[target.hostname,...(front?[origin.hostname]:[])];
+ const allowedTunnels=new Set(names.map(n=>n+':443'));
  try{
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
-   '-subj','/CN='+target.hostname,'-addext','subjectAltName=DNS:'+target.hostname,
+   '-subj','/CN='+target.hostname,'-addext','subjectAltName='+names.map(n=>'DNS:'+n).join(','),
    '-keyout',key,'-out',cert],{stdio:'ignore',timeout:15000});
+  fs.chmodSync(key,0o600);
   tls=https.createServer({key:fs.readFileSync(key),cert:fs.readFileSync(cert)},async(req,res)=>{
+   // Both reviewed HTTPS names terminate locally. Forward only to the compiled
+   // loopback Worker, never the external staging or production website.
+   if(front&&req.headers.host===origin.host){
+    if(!req.url?.startsWith('/')||req.url.startsWith('//')||!['GET','HEAD'].includes(req.method)){onFailure(Error('Unexpected synthetic frontend request'));res.writeHead(403).end();return;}
+    const h={'accept':req.headers.accept||'*/*','accept-encoding':'identity','user-agent':req.headers['user-agent']||'PKR fixture'};
+    for(const n of ['rsc','next-router-state-tree','next-url','next-router-prefetch','next-router-segment-prefetch','x-nextjs-data','cache-control'])if(typeof req.headers[n]==='string')h[n]=req.headers[n];
+    const u=http.request(new URL(front.origin+req.url),{method:req.method,headers:h},reply=>{
+     const headers={...reply.headers};delete headers.connection;delete headers['transfer-encoding'];delete headers['keep-alive'];
+     if(headers.location?.startsWith(front.origin+'/'))headers.location=base+headers.location.slice(front.origin.length);
+     res.writeHead(reply.statusCode,headers);reply.pipe(res);
+    });
+    u.on('error',e=>{if(!res.destroyed&&!res.writableEnded){onFailure(Error('Compiled loopback frontend request failed: '+e.code));if(!res.headersSent)res.writeHead(502);res.end()}});res.on('close',()=>u.destroy());u.end();return;
+   }
+   const ticket={method:req.method,path:(req.url||'').split('?')[0]};pending.add(ticket);activity=Date.now();
+   const settled=()=>{if(pending.delete(ticket))activity=Date.now()};res.once('finish',settled);res.once('close',settled);
    const cors={'access-control-allow-origin':base,'access-control-allow-credentials':'true',
     'access-control-allow-headers':'Content-Type,Authorization','access-control-allow-methods':'GET,PUT,POST,OPTIONS',
-    'access-control-max-age':'0','cache-control':'no-store',vary:'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'};
+    'cache-control':'no-store',vary:'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'};
    try{
     const url=new URL(req.url,api);
     assert.equal(url.origin,api,'Fixture target escaped the reviewed origin');
@@ -53,12 +76,14 @@ async function startFixtureTransport({base,api,resolve,onFailure=()=>{}}){
     else if(error?.code!=='ECONNRESET'&&error?.code!=='ERR_STREAM_PREMATURE_CLOSE')onFailure(error);
    }
   });
+  // Stable local connections, and the real Worker's default preflight lifetime.
+  tls.keepAliveTimeout=60000;tls.headersTimeout=65000;
   tls.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));socket.on('error',()=>{})});
   await listen(tls);
   proxy=http.createServer((req,res)=>{res.writeHead(403);res.end('External forwarding is disabled')});
   proxy.on('connection',socket=>{proxySockets.add(socket);socket.once('close',()=>proxySockets.delete(socket));socket.on('error',()=>{})});
   proxy.on('connect',(req,downstream,head)=>{
-   if(req.url!==target.hostname+':443'){downstream.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return;}
+   if(!allowedTunnels.has(req.url)){downstream.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return;}
    // Never resolve or connect to the supplied hostname. Local TLS only.
    const upstream=net.connect(tls.address().port,'127.0.0.1');
    sockets.add(upstream);upstream.once('close',()=>sockets.delete(upstream));
@@ -74,6 +99,7 @@ async function startFixtureTransport({base,api,resolve,onFailure=()=>{}}){
   await listen(proxy);
   return {proxy:{server:'http://127.0.0.1:'+proxy.address().port,bypass:'127.0.0.1,localhost'},
    counts:()=>({served,preflights}),
+   activity:()=>({pending:[...pending],changed:activity}),
    async close(){if(closed)return;closed=true;await closeServer(proxy,proxySockets);await closeServer(tls,sockets);fs.rmSync(privateDir,{recursive:true,force:true})}};
  }catch(error){
   for(const socket of [...sockets,...proxySockets])socket.destroy();

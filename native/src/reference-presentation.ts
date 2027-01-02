@@ -1,8 +1,8 @@
 // Exact reference CSS colours, scoped to presentation outside game sessions.
 import {palettes,type Mode,type Palette} from './theme-tokens.ts';
 export const referencePalettes:Record<Mode,Palette>={
- dark:{bg:'#0b0f17',chrome:'#0e1520',paper:'#141d2a',raised:'#1b2737',ink:'#f2f5f8',muted:'#a6b4c5',line:'#293747',accent:'#c7ff3a',accentText:'#142011',positive:'#71dca5',negative:'#ffa097',navy:palettes.dark.navy,accentOnSurface:'#c7ff3a',soft:'#1b2737',chromeInk:'#f2f5f8',chromeMuted:'#a6b4c5',selected:'#1b2737',selectedInk:'#c7ff3a',field:'#0b0f17',link:'#a6b4c5'},
- light:{bg:'#f4f6f8',chrome:'#ffffff',paper:'#ffffff',raised:'#eaf0f3',ink:'#172433',muted:'#516277',line:'#dce3e9',accent:'#b7ed39',accentText:'#172413',positive:'#19754a',negative:'#ad4340',navy:palettes.light.navy,accentOnSurface:'#375a13',soft:'#eaf0f3',chromeInk:'#172433',chromeMuted:'#516277',selected:'#e8efde',selectedInk:'#375a13',field:'#f4f6f8',link:'#516277'}
+ dark:{bg:'#0d1627',chrome:'#141f32',paper:'#141f32',raised:'#1a2940',ink:'#f0f4fb',muted:'#a9b7cd',line:'#2b3b51',accent:'#d5f96a',accentText:'#17220a',positive:'#9ee6b3',negative:'#ffaba5',navy:'#1a2940',accentOnSurface:'#d5f96a',soft:'#1a2940',chromeInk:'#f0f4fb',chromeMuted:'#a9b7cd',selected:'#1a2940',selectedInk:'#d5f96a',field:'#141f32',link:'#b6d4ff'},
+ light:{bg:'#f0f4f9',chrome:'#ffffff',paper:'#ffffff',raised:'#e7edf6',ink:'#172238',muted:'#4c5d73',line:'#cbd5e1',accent:'#396417',accentText:'#ffffff',positive:'#17673d',negative:'#a12c26',navy:'#e7edf6',accentOnSurface:'#396417',soft:'#e7edf6',chromeInk:'#172238',chromeMuted:'#4c5d73',selected:'#e7edf6',selectedInk:'#396417',field:'#ffffff',link:'#174d91'}
 };
 export const isReferencePalette=(p:Palette)=>p===referencePalettes.dark||p===referencePalettes.light;
 export const presentationPalette=(mode:Mode,enabled:boolean)=>enabled?referencePalettes[mode]:palettes[mode];
@@ -12,18 +12,18 @@ export function keepOriginalPresentation(lost:boolean,screen:string,gameView:str
  return lost||screen==='games'&&(gameView==='sessions'||gameView==='tools'&&!manager);
 }
 export function referenceLayout(width:number){
- const compact=width<=360,mobile=width<=820,medium=width<=1120;
- const sidebar=mobile?0:222,contentPadding=compact?12:mobile?16:medium?22:28;
- const contentWidth=Math.max(0,Math.min(1240,width-sidebar-2*contentPadding));
+ const compact=width<=360,mobile=width<=680,medium=width<=1000;
+ const sidebar=mobile?0:medium?172:208,contentPadding=mobile?16:medium?22:32;
+ const contentWidth=Math.max(0,Math.min(1220,width-sidebar-2*contentPadding));
  return {compact,mobile,medium,sidebar,contentPadding,contentWidth,columns:mobile?2:4,
- headerHeight:mobile?62:64,headerPadding:compact?9:mobile?13:25,bottomHeight:64,
- topPadding:mobile?19:medium?23:28,bottomPadding:mobile?24:medium?32:38,
- gap:mobile?19:23,panelPadding:compact?12:mobile?14:17,
- titleSize:compact?25:mobile?28:Math.min(36,Math.max(28,Math.round(width*.03))),
- heroHeight:mobile?236:medium?255:266,heroPadding:mobile?15:21,
+ headerHeight:mobile?62:72,headerPadding:mobile?12:22,bottomHeight:64,
+ topPadding:mobile?20:medium?22:26,bottomPadding:mobile?24:medium?32:36,
+ gap:mobile?12:16,panelPadding:mobile?14:18,
+ titleSize:mobile?26:28,
+ heroHeight:184,heroPadding:mobile?16:20,
  heroTitle:compact?24:mobile?27:Math.min(34,Math.max(25,Math.round(width*.031))),
  metricHeight:mobile?90:102,metricPadding:mobile?13:15,metricGap:10,
- rowHeight:mobile?66:69,dateWidth:mobile?40:45,dateHeight:mobile?46:49,
- recordGap:mobile?13:15,brandWidth:compact?63:mobile?76:101,accountIndex:220};
+ rowHeight:62,dateWidth:mobile?40:45,dateHeight:mobile?46:49,
+ recordGap:mobile?10:16,brandWidth:compact?50:mobile?62:92,accountIndex:medium?175:215};
 }
 export function metricWidth(width:number,columns:number,gap=10){return Math.max(0,Math.floor((width-gap*(columns-1))/columns))}
