@@ -75,6 +75,23 @@ function PlayerAvatar({name,image,size='normal'}:{name:string;image?:string|null
     {image?<img src={image} alt="" loading="lazy"/>:shortName(name)}</span>;
 }
 
+// A display-only countdown must not remount or refresh account-scoped panels.
+function GameStartCountdown({scheduledAt}:{scheduledAt:number}){
+  const [clock,setClock]=useState(()=>Date.now());
+  useEffect(()=>{
+    const update=()=>setClock(Date.now());
+    update();
+    const timer=window.setInterval(update,1000);
+    return()=>clearInterval(timer);
+  },[scheduledAt]);
+  const secondsToStart=Math.max(0,Math.floor((scheduledAt*1000-clock)/1000));
+  if(secondsToStart<=0)return null;
+  const countDownText=[Math.floor(secondsToStart/3600),Math.floor(secondsToStart/60)%60,secondsToStart%60]
+    .map(n=>String(n).padStart(2,'0')).join(' : ');
+  return <div className="pkr-dual-countdown">
+    <span>GAME STARTS IN</span><strong aria-live="off">{countDownText}</strong>
+  </div>;
+}
 export default function RoomDashboardDual({
   room,games,history=[],leaders=[],members=[],viewerIsHost,viewerCanManageGames,
   onCreateGame,onInvite,onScan,onMembers,onHistory,
@@ -91,7 +108,6 @@ export default function RoomDashboardDual({
   const ledger=ledgerSnapshot?.scope===paymentScope?ledgerSnapshot.data:null;
   const [ledgerError,setLedgerError]=useState(false);
   const [profiles,setProfiles]=useState<RoomPlayerProfile[]>([]);
-  const [clock,setClock]=useState(()=>Date.now());
   const [savedHomeView,setHomeView]=useState<'night'|'full'>('night');
   const homeView=homeMode??savedHomeView;
   const [hostActionRequest,setHostActionRequest]=useState(0);
@@ -110,7 +126,6 @@ export default function RoomDashboardDual({
     setHomeView(next);onHomeModeChange?.(next);
     try{localStorage.setItem('pkr_home_view:v2',next);}catch{}
   };
-  useEffect(()=>{const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
   const current=useMemo(()=>games.filter(game=>isCurrentGame(game)).sort((a,b)=>{
     if(isLiveGame(a)!==isLiveGame(b))return isLiveGame(a)?-1:1;
     return a.scheduled_at-b.scheduled_at;
@@ -181,8 +196,8 @@ export default function RoomDashboardDual({
   const pendingCents=totalTransferCents(payments);
   const personalAmounts=verifiedHomePaymentAmounts(ledger,room.id,viewerId||'');
   const goPersonalPayment=(target:HomePaymentTarget)=>router.push(homePaymentQuery(room.id,target));
- const insights=viewerId?<DashboardInsightsPanel key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} onPerformance={()=>router.push(profileHref(room.id,viewerId))} onGame={id=>router.push('/games/'+encodeURIComponent(id))} onGames={goHistory} onPayments={()=>router.push('/payments?paymentsScope=mine&room='+encodeURIComponent(room.id))} onMembers={goMembers} onClub={(id,target)=>router.push((target==='Payments'?'/payments?paymentsScope=mine&room=':'/dashboard?room=')+encodeURIComponent(id))}/>:undefined;
- const homeAttention=viewerId?<HomeAttentionPanel showDeviceStatus={showDeviceStatus} layout={shared.layout} key={paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} games={history} featured={featured} onRsvp={id=>router.push('/games/'+encodeURIComponent(id)+'/rsvp')} onPayment={goPersonalPayment} onApprovals={onApprovals||goInvite} onInbox={()=>router.push('/dashboard?room='+encodeURIComponent(room.id)+'#my-invitations')} onChanged={()=>setRefreshKey(v=>v+1)}/>:undefined;
+ const insights=viewerId?<DashboardInsightsPanel key={'insights:'+paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} onPerformance={()=>router.push(profileHref(room.id,viewerId))} onGame={id=>router.push('/games/'+encodeURIComponent(id))} onGames={goHistory} onPayments={()=>router.push('/payments?paymentsScope=mine&room='+encodeURIComponent(room.id))} onMembers={goMembers} onClub={(id,target)=>router.push((target==='Payments'?'/payments?paymentsScope=mine&room=':'/dashboard?room=')+encodeURIComponent(id))}/>:undefined;
+ const homeAttention=viewerId?<HomeAttentionPanel showDeviceStatus={showDeviceStatus} layout={shared.layout} key={'attention:'+paymentScope} scope={{roomId:room.id,memberId:viewerId,role:viewerIsHost?'host':'cohost'}} revision={refreshKey} games={history} featured={featured} onRsvp={id=>router.push('/games/'+encodeURIComponent(id)+'/rsvp')} onPayment={goPersonalPayment} onApprovals={onApprovals||goInvite} onInbox={()=>router.push('/dashboard?room='+encodeURIComponent(room.id)+'#my-invitations')} onChanged={()=>setRefreshKey(v=>v+1)}/>:undefined;
   const incomplete=!!ledgerError||!!ledger?.unavailable.length||!!ledger?.records.some(row=>row.transfer.status==='legacy');
   const paymentLabel=ledgerError||!ledger?'—':incomplete?(payments.length?'≥ '+fmt(pendingCents):'—'):fmt(pendingCents);
   const paymentHint=ledgerError?'Payments unavailable':incomplete?'Total unverified':payments.length+' pending transfer'+(payments.length===1?'':'s');
@@ -224,10 +239,6 @@ export default function RoomDashboardDual({
     const profile=profiles.find(p=>p.profile_key==='history:'+name.trim().toLowerCase());
     return profile?.avatar_data||member?.avatar_url||null;
   };
-  const secondsToStart=featured?Math.max(0,Math.floor((featured.scheduled_at*1000-clock)/1000)):0;
-  const countDownText=[Math.floor(secondsToStart/3600),Math.floor(secondsToStart/60)%60,secondsToStart%60]
-    .map(n=>String(n).padStart(2,'0')).join(' : ');
-
   // All five primary destinations stay in the persistent navigation. These
   // small links expose host-only tasks without duplicating the navigation.
   const featureHub=<section className="pkr-dual-block pkr-dual-secondary-tools pkr-home-tools" aria-label="Useful host actions">
@@ -360,9 +371,7 @@ export default function RoomDashboardDual({
             <p>{featured?niceDate(featured.scheduled_at):'No game has been scheduled'}</p>
             <p className="pkr-dual-seatline"><PkrGlyph name="members"/> {featured?<RecordMetric bare request={{kind:'seats',title:'Table seats',gameId:featured.id}}>{seatText}</RecordMetric>:seatText}
               {featured&&countAvailable!==null&&<small> · <RecordMetric bare request={{kind:'seats',title:'Available seats',gameId:featured.id,filter:'available'}}>{countAvailable} available</RecordMetric></small>}</p>
-            {featured&&!active&&secondsToStart>0&&<div className="pkr-dual-countdown">
-              <span>GAME STARTS IN</span><strong aria-live="off">{countDownText}</strong>
-            </div>}
+            {featured&&!active&&<GameStartCountdown scheduledAt={featured.scheduled_at}/>}
             <div className="pkr-dual-hero-buttons">
               <button type="button" className="pkr-dual-gold-button" onClick={active?openTable:featured?openGame:goCreate}>
                 {active?'Join the Table':featured?'View Game':canManageGames?'Schedule Game':'Open Room'} <span>→</span></button>

@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "ready": true,
+  "sampleData": true,
+  "sourceCommit": "beb5b44b70c6ec14317e0fd0fa063d92d9e4b306",
+  "files": [
+    {
+      "name": "desktop-home.webp",
+      "width": 1440,
+      "height": 900,
+      "sha256": "5fd102c93472056c39844763b79731c25c78027717574b5201556fe89308a016",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-home.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "183e3e14f4a722966e299a3876dc494e5474808059636fbe815cdb6b52f7147a",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-rsvp.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "550567ffb82805657e03cea1117c06029ba12cf77e33f5460da2e957b1215fce",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-players.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "b061ed6baf5ec292ed746a48a555b1503e6e8cebea5f73cd8a32ccd391902362",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-results.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "fc12eb16e2bb2835b37508a21dae69788007d8b4fd28f903af9736a717969529",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-payments.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "12787d64731307297cea0cc1d9e7830a3713ffd41fd31e53ddf579f050ab9822",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-records.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "6a7a4857b1d6dc5a29da8a7b1f052ccbd13f597a9716ab9540b4a85c01cdc093",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-account.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "fcd0882ca29d740e0ad845fb66f654f370fd8a183b6ec46a1c02371b0bcd2b3f",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-appearance.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "5e09e9411f1ed44ce2ea34c3320ba399bae7e523f5180bbbc113aa863d3dd34d",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "desktop-command-centre.webp",
+      "width": 1440,
+      "height": 900,
+      "sha256": "ab026218cd590d776996818fe1fdec44fdf1860a1dcb5f9482baf056abdf4946",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "desktop-live-dashboard.webp",
+      "width": 1440,
+      "height": 900,
+      "sha256": "a6823214c473d7a642472ee522e38a18b9e4a6eeec4c54d2afe8dde768736910",
+      "surface": "Redesigned workspace",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "desktop-live-table.webp",
+      "width": 1440,
+      "height": 900,
+      "sha256": "74a7130bc5a3c2896e3f099fa5ce53b3f37ff466b9013768fd9f15e770515016",
+      "surface": "Original protected gameplay",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-live-table.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "05c97a698172570bcfb802f08b192edd382303f46d81e571a4d5c004bdb04ea6",
+      "surface": "Original protected gameplay",
+      "role": "Host",
+      "theme": "Power Play dark"
+    },
+    {
+      "name": "mobile-tournament.webp",
+      "width": 430,
+      "height": 873,
+      "sha256": "570bccd16cd1c3efacba4c351264ad690e5b069a28900b0008ce3666c5666335",
+      "surface": "Original protected gameplay",
+      "role": "Host",
+      "theme": "Power Play dark"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import '../pkr-production-redesign-v2-public.css';
 import type {Metadata} from 'next';
 import MarketingBrandHeader from '@/components/MarketingBrandHeader';
 
@@ -17,7 +18,7 @@ const questions=[
 ];
 export default function PricingPage(){
  const freeFirstGame=process.env.NEXT_PUBLIC_PKR_FREE_FIRST_GAME_V1==='1';
- return <main className="pkr-marketing-editorial"><MarketingBrandHeader/>
+ return <main className="pkr-marketing-editorial pkr-redesign-v2-public"><MarketingBrandHeader/>
   <nav className="pkr-marketing-breadcrumb" aria-label="Breadcrumb"><a href="/">PKR Home</a><span>›</span><span>Pricing</span></nav>
   <header className="pkr-marketing-hero"><span className="pkr-marketing-kicker">PKR HOST SUBSCRIPTIONS</span><h1>Simple plans.<br/><em>Better game nights.</em></h1><p>Keep every buy-in, tournament blind and player result in one place. Only hosts need a hosting plan; players join their host’s private group without buying a host subscription.</p></header>
   {freeFirstGame&&<section className="pkr-marketing-prose" aria-label="First cash game offer">
@@ -38,6 +39,6 @@ export default function PricingPage(){
   <section className="pkr-marketing-prose" aria-labelledby="pricing-faq"><span className="pkr-marketing-kicker">STRAIGHT ANSWERS</span><h2 id="pricing-faq">Frequently asked <em>questions.</em></h2>
    {questions.map(item=><details key={item.q}><summary>{item.q}<b>+</b></summary><p>{item.a}</p></details>)}
   </section>
-  <div className="pkr-marketing-bottom"><h2>Ready to host?</h2><p>Sign in, choose a plan and take PKR to your next table.</p><a className="pkr-marketing-button primary" href="/?subscribe=pro">Start with PKR ↗</a><a href="/">Back to PKR home</a></div>
+  <div className="pkr-marketing-bottom"><h2>Ready to host?</h2><p>Sign in, choose a plan and take PKR to your next table.</p><a className="pkr-marketing-button primary" href="/">Start with PKR ↗</a><a href="/">Back to PKR home</a></div>
  </main>;
 }

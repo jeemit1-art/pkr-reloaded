@@ -1,4 +1,5 @@
 'use client';
+import '../pkr-production-redesign-v2-public.css';
 import {useEffect,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {
@@ -75,7 +76,7 @@ export default function MobileLogin(){
     borderRadius:10,cursor:'pointer',fontSize:14,lineHeight:1.5};
   const linkStyle={color:'var(--gold)',textDecoration:'underline'};
   return (
-    <main className="pkr-classic-mobile-login" style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:'24px 16px 70px'}}>
+    <main className="pkr-classic-mobile-login pkr-redesign-v2-public" style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:'24px 16px 70px'}}>
       <section style={{width:'100%',maxWidth:530,border:'1px solid var(--border-hi)',
         background:'var(--bg2)',borderRadius:14,padding:'28px 22px'}}>
         <a href="/" style={{color:'var(--gold)',textDecoration:'none',fontWeight:700}} aria-label="PKR home"><img src="/brand/pkr-powerplay-wordmark-compact.svg" alt="PKR Power Play" width={120} height={42} style={{display:'inline-block',width:120,height:42,verticalAlign:'middle'}}/></a>
@@ -90,17 +91,19 @@ export default function MobileLogin(){
           <button type="button" className="btn btn-ghost" onClick={()=>void checkExisting()}
             style={{marginBottom:18,fontSize:12,padding:'10px 12px'}}>↻ Check if I am already signed in</button>}
 
+        {!checking&&<div className="pkr-v2-original-google"><a className="pkr-v2-google-button" href={api.auth.loginUrl()}>Use my original Google account</a><p style={{fontSize:12,color:'var(--muted)'}}>Choosing a different Google account may open a separate PKR profile.</p></div>}
+        <h2 style={{fontSize:18,margin:'16px 0 10px'}}>Recover access</h2>
         <div style={{display:'grid',gap:9}}>
           <button type="button" onClick={()=>{setView('transfer');setMessage('');}}
             style={buttonStyle} aria-pressed={view==='transfer'}>
-            <strong>PKR still works in another browser or on another device</strong>
+            <strong>Move access from another device</strong>
             <span style={{display:'block',fontSize:12,color:'var(--muted)',marginTop:4}}>
               Move your existing login to the installed app or a different phone.
             </span>
           </button>
           <button type="button" onClick={()=>{setView('recover');setMessage('');}}
             style={buttonStyle} aria-pressed={view==='recover'}>
-            <strong>I cannot open PKR anywhere</strong>
+            <strong>Ask my host for help</strong>
             <span style={{display:'block',fontSize:12,color:'var(--muted)',marginTop:4}}>
               Ask your host to restore your original membership securely.
             </span>
@@ -176,12 +179,6 @@ export default function MobileLogin(){
         <p style={{fontSize:12,color:'var(--muted)',lineHeight:1.6,marginTop:22}}>
           Your host should use <strong>Recover access</strong> rather than create a new member.
           PKR never verifies phone ownership solely from a forwarded WhatsApp link.
-        </p>
-        <a href={api.auth.loginUrl()} style={{...linkStyle,fontSize:12}}>
-          Originally signed in with Google? Use the same Google account
-        </a>
-        <p style={{fontSize:11,color:'var(--muted)',lineHeight:1.5,marginTop:6}}>
-          Choosing a different Google account may open a separate PKR profile.
         </p>
       </section>
     </main>

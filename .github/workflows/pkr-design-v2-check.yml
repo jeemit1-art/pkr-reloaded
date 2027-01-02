@@ -1,0 +1,145 @@
+name: PKR V2 isolated design verification (no deployment)
+on:
+  push:
+    branches: ['design/pkr-production-v2-20270102']
+    paths:
+      - '.github/workflows/pkr-design-v2-check.yml'
+      - 'frontend-clean/tests/design-v2-contract.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pkr-design-v2-verification
+  cancel-in-progress: false
+jobs:
+  isolated-check:
+    if: github.ref == 'refs/heads/design/pkr-production-v2-20270102'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8787
+      NEXT_PUBLIC_PKR_GOOGLE_RETURN_ORIGIN: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_API_URL: https://pkr-fixture.invalid
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify protected files and V2 source contract
+        run: node frontend-clean/tests/design-v2-contract.cjs
+      - name: Install clean workspace dependencies
+        id: clean-install
+        working-directory: frontend-clean
+        run: npm ci --no-audit --no-fund
+      - name: Compile clean workspace and preserve ownership checks
+        if: ${{ !cancelled() && steps.clean-install.outcome == 'success' }}
+        working-directory: frontend-clean
+        run: |
+          failed=0
+          npm run typecheck || failed=1
+          npm test || failed=1
+          exit "$failed"
+      - name: Build clean workspace
+        id: clean-build
+        if: ${{ !cancelled() && steps.clean-install.outcome == 'success' }}
+        working-directory: frontend-clean
+        run: npm run build
+      - name: Browser regressions and fictional screenshot evidence
+        if: ${{ !cancelled() && steps.clean-build.outcome == 'success' }}
+        working-directory: frontend-clean
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          npx --no-install playwright install chromium
+          npm run start -- --hostname 127.0.0.1 > /tmp/pkr-v2.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          failures=0
+          for suite in tests/browser.cjs tests/browser-reports.cjs tests/browser-account.cjs tests/browser-invitations.cjs tests/browser-player-admin.cjs tests/browser-payment-tools.cjs tests/browser-schedule.cjs tests/browser-notifications.cjs; do
+            echo "::group::$suite"
+            if node "$suite"; then echo "PASS $suite"; else failures=$((failures+1)); echo "::error::$suite failed"; fi
+            echo "::endgroup::"
+          done
+          test "$failures" -eq 0
+      - name: Populated 13-member and 49-session visual acceptance and capture
+        id: populated-capture
+        if: ${{ !cancelled() && steps.clean-build.outcome == 'success' }}
+        working-directory: frontend-clean
+        run: node tests/capture-design-v2.cjs
+      - name: Public website compile and existing commercial checks
+        id: public-check
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          failed=0
+          npm run typecheck || failed=1
+          node tests/commercial-journey.cjs || failed=1
+          node tests/brand-system.cjs || failed=1
+          exit "$failed"
+      - name: Compile full original public and gameplay app in local synthetic mode
+        id: public-build
+        if: ${{ !cancelled() && steps.public-check.outcome == 'success' }}
+        working-directory: frontend
+        # Loopback API is a local fixture. Hosted release-proof rules remain unchanged.
+        run: |
+          node -e "const t=require('./scripts/release-proof.cjs').validateTarget(process.env); if(t.environment!=='local'||process.env.NEXT_PUBLIC_API_URL!=='http://127.0.0.1:8787') throw Error('Expected local fixture build');"
+          npm run build
+      - name: Capture unchanged original gameplay
+        id: gameplay-capture
+        if: ${{ !cancelled() && steps.public-build.outcome == 'success' && steps.clean-build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          fuser -k 3000/tcp || true
+          (cd frontend && npm run start -- --hostname 127.0.0.1 > /tmp/pkr-v2-public.log 2>&1) &
+          for attempt in $(seq 1 60); do if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi; sleep 2; done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          (cd frontend-clean && node tests/capture-v2-gameplay.cjs)
+      - name: Prepare fresh assets and verify public tour
+        if: ${{ !cancelled() && steps.populated-capture.outcome == 'success' && steps.gameplay-capture.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          node frontend-clean/tests/pack-design-v2-gallery.cjs
+          fuser -k 3000/tcp || true
+          (cd frontend && npm run build)
+          (cd frontend && npm run start -- --hostname 127.0.0.1 >> /tmp/pkr-v2-public.log 2>&1) &
+          for attempt in $(seq 1 60); do if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi; sleep 2; done
+          curl -fsS http://127.0.0.1:3000 >/dev/null
+          (cd frontend-clean && node tests/verify-v2-marketing.cjs)
+      - name: Native reviewed dependencies, TypeScript and record checks
+        if: ${{ !cancelled() }}
+        working-directory: native
+        run: |
+          bash scripts/prepare-reviewed-lock.sh
+          npm ci --no-audit --no-fund
+          node scripts/verify-reviewed-lock.mjs
+          failed=0
+          npm run typecheck || failed=1
+          npm test || failed=1
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pkr-v2-fictional-browser-evidence
+          path: |
+            frontend-clean/artifacts/
+            /tmp/pkr-v2.log
+            /tmp/pkr-v2-public.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: pkr-v2-reviewed-tour-assets
+          path: frontend/public/demo/production-v2/
+          if-no-files-found: error
+          retention-days: 14

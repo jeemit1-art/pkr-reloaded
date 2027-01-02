@@ -1,5 +1,6 @@
 'use client';
 
+import '../pkr-production-redesign-v2-public.css';
 import {useEffect,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {api,getToken} from '@/lib/api';
@@ -191,7 +192,7 @@ export default function InstallGuide(){
   }
   function continueToPKR(){router.push(sessionPresent?roomUrl:'/mobile-login');}
 
-  return <main className="pkr-onboarding pkr-install-vnext pkr-guided-setup pkr-setup-modern" data-testid="friendly-install-guide" data-platform={deviceReady?platform:'checking'}>
+  return <main className="pkr-onboarding pkr-install-vnext pkr-guided-setup pkr-setup-modern pkr-redesign-v2-public" data-testid="friendly-install-guide" data-platform={deviceReady?platform:'checking'}>
     <div className="pkr-setup-shell">
       <header className="pkr-setup-hero">
         <div className="pkr-setup-hero-copy">

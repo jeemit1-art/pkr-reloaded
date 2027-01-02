@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 test('V5 native Home uses real records and native presentation',()=>{
  const src=fs.readFileSync(new URL('../src/V5Home.tsx',import.meta.url),'utf8'),app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
- for(const x of ['testID="v5-native-home"','Game night','Needs your attention','Coming up','Latest results','reference-table-art.png','reference-hero-background.png','personalLedger','verifyLive','onHistory(g.id)','onSession(g.id)'])assert(src.includes(x),x);
+ for(const x of ['testID="v5-native-home"','Game night','Needs your attention','Coming up','Recent games','Check availability','onAvailability','reference-table-art.png','reference-hero-background.png','personalLedger','verifyLive','onHistory(g.id)','onSession(g.id)'])assert(src.includes(x),x);
  assert(app.includes('<V5Home'));assert(app.includes('initialGameId={requestedResult}'));assert(app.includes('initialGameId={requestedGame}'));assert(!/from\s+['\"]react-native-webview['\"]|<WebView\b/.test(src),'Home must be genuine native presentation');
 });
 
@@ -47,7 +47,7 @@ test('native reference workspaces keep real controls, sections, and Brisbane cal
 
 test('native profile binds reference sections to verified player records and restricts settlements to own identity',()=>{
  const src=fs.readFileSync(new URL('../src/NativeWorkspace.tsx',import.meta.url),'utf8'),profile=fs.readFileSync(new URL('../src/MemberCard.tsx',import.meta.url),'utf8');
- for(const marker of ['testID="v5-native-profile"','label="Player profile sections"',"label:'Overview'","label:'Game history'","label:'Financials'","label:'Settlements'",'identity.viewerId===memberId','personalResult(r.value,roomId,game.id,selection.refs.get(game.id))','verifyDetail(d,roomId,detailId)','sumRecords','Monthly statement','Back to Players','Back to Results'])assert(src.includes(marker),marker);
+ for(const marker of ['testID="v5-native-profile"','label="Player profile sections"',"label:'Overview'","label:'Game history'","label:'Game totals'","label:'Payments'",'identity.viewerId===memberId','personalResult(r.value,roomId,game.id,selection.refs.get(game.id))','verifyDetail(d,roomId,detailId)','sumRecords','Monthly statement','Back to Players','Back to Results'])assert(src.includes(marker),marker);
  assert(profile.includes('viewerId:viewer')&&profile.includes('sameProfile(saved,current)'));
  assert(profile.includes('cleanProfile(draft,member.id,manager)')&&profile.includes('putProfile(room.id,next)')&&profile.includes('sameProfileFields(next,reply.profile)')&&profile.includes('sameProfileFields(next,current)')&&profile.includes('current.updated_at<=saved.updated_at'));
  assert(profile.indexOf('cleanProfile(draft,member.id,manager)')<profile.indexOf('putProfile(room.id,next)'),'Save must use reviewed, normalised profile values');

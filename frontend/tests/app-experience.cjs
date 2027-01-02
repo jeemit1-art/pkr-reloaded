@@ -6,7 +6,9 @@ const {waitForInvitationDesk}=require('./invitation-desk-readiness.cjs');
 const {reviewAndSaveLayout}=require('./shared-layout-browser-journey.cjs');
 const {startFixtureTransport}=require('./fixture-https-transport.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const BASE='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const LOCAL='http://127.0.0.1:3000',API=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://api-staging.mypkr.app':'https://pkr-reloaded-worker-staging.jeemit1.workers.dev';
+const STAGE_FRONTEND=process.env.PKR_BRANDED_STAGE_BUILD==='1'?'https://staging.mypkr.app':'https://pkr-reloaded-frontend-staging.jeemit1.workers.dev';
+let BASE=LOCAL;
 const output=path.resolve(__dirname,'../../artifacts/app-experience');fs.mkdirSync(output,{recursive:true});
 const now=Math.floor(Date.now()/1000);
 const room={id:'test-room',name:'Friday Night Poker',role:'host',host_id:'test-user',status:'active',member_count:2,game_count:3,buy_in:5000,created_at:now-86400,description:'Synthetic test room'};
@@ -278,15 +280,22 @@ async function run(){
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]])await checkMobileSessionRecovery(engine,type);
  if(process.argv.includes('--mobile-session-recovery-only'))return;
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
-  let fixtureErrors=[];
-  // Keep the previously passing Chromium route fixture. The real loopback
-  // HTTPS transport is needed only for WebKit's interception race.
-  const transport=engine==='webkit'?await startFixtureTransport({base:BASE,api:API,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)}):null;
-  let browser;
-  try{browser=await type.launch(transport?{headless:true,proxy:transport.proxy}:{headless:true});
-  for(const [name,width,height] of engine==='webkit'?sizes.filter(x=>['phone','short-phone','landscape'].includes(x[0])):sizes){
-   selectedLayout='command';layoutWrites=0;simulateMember=false;
-   fixtureErrors=[];
+  // The exact reviewed HTTPS staging pair stays entirely on loopback.
+  // Chromium and the approved-device recovery tests retain original URLs.
+  BASE=engine==='webkit'?STAGE_FRONTEND:LOCAL;
+  // Keep Chromium's existing browser reuse. Give each WebKit viewport a
+  // fresh process, proxy, TLS connection pool and fixture error inventory.
+  // A previous context must not leave a tunnel or late failure behind.
+  let sharedBrowser;
+  try{
+   if(engine==='chromium')sharedBrowser=await type.launch({headless:true});
+   for(const [name,width,height] of engine==='webkit'?sizes.filter(x=>['phone','short-phone','landscape'].includes(x[0])):sizes){
+    selectedLayout='command';layoutWrites=0;simulateMember=false;simulateMissingSettledGames=false;
+    const fixtureErrors=[];
+    const transport=engine==='webkit'?await startFixtureTransport({base:BASE,api:API,frontendOrigin:LOCAL,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)}):null;
+    let browser=sharedBrowser;
+    try{
+     if(transport)browser=await type.launch({headless:true,proxy:transport.proxy});
    // Self-signed certificate is generated fresh for the fictional loopback
    // API transport. Only that HTTPS host can traverse the closed proxy.
    const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block',...(transport?{ignoreHTTPSErrors:true}:{})});
@@ -294,16 +303,21 @@ async function run(){
    // Legacy Command Centre regression deliberately selects the saved original style.
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-ui-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();page.setDefaultTimeout(15000);
-   trackFixtureRequests(page,{base:BASE,api:API});
-   const unexpected=[],requestEvidence=[],requestStarts=new WeakMap();
-   let transition=0;
+   trackFixtureRequests(page,{base:BASE,api:API,transport});
+   const unexpected=[],requestEvidence=[],failureEvidence=[],requestStarts=new WeakMap();
+   let transition=0,identityReadStarts=0;
    function evidence(entry){
-    requestEvidence.push({at:Date.now(),document:page.url(),transition,...entry});
+    const record={at:Date.now(),document:page.url(),transition,...entry};
+    // Preserve the first failures and their context beyond the rolling trace.
+    if((entry.kind==='failed'||entry.kind==='runtime-error')&&failureEvidence.length<20)
+     failureEvidence.push({failure:record,preceding:requestEvidence.slice(-18)});
+    requestEvidence.push(record);
     if(requestEvidence.length>180)requestEvidence.shift();
    }
    page.on('framenavigated',frame=>{if(frame===page.mainFrame()){transition++;evidence({kind:'document'})}});
    page.on('request',request=>{
     const u=new URL(request.url());if(u.origin!==API)return;
+    if(request.method()==='GET'&&['/auth/me','/events'].includes(u.pathname))identityReadStarts++;
     const entry={path:u.pathname,method:request.method(),started:Date.now(),document:page.url(),transition};
     requestStarts.set(request,entry);
    });
@@ -321,8 +335,8 @@ async function run(){
    // The closed loopback CONNECT proxy is the WebKit network boundary.
    // Do not enable Playwright routing at all for WebKit: even a selective
    // route can activate WebKit request interception for the whole context.
-   // The proxy rejects every external origin except the fictional API and
-   // cannot forward that hostname off the runner.
+   // Both exact staging names terminate locally; no upstream DNS or internet.
+   // Explicit home=full/room links exercise the original retained workspace.
    if(!transport){
     await context.route('**/*',async route=>{
      const req=route.request(),url=new URL(req.url());
@@ -476,6 +490,27 @@ async function run(){
     assert.equal(layoutWrites,1,'Changing layout must issue one saved preference update');
     assert.equal(await page.getByTestId('dual-dashboard').getAttribute('data-layout'),'live');
     await page.waitForFunction(()=>document.documentElement.getAttribute('data-pkr-room-experience')==='live');
+    // Actual compiled application: isolate display-only ticks from identity
+    // verification. Preserve both data panels (including their local state).
+    // This is a fresh full-dashboard document; normal 15/30/45s refreshes
+    // cannot be due within the short observation after verified initial load.
+    if(engine==='webkit'||name==='phone'){
+      const attention=page.locator('[data-testid="home-attention"][aria-busy="false"]'),insights=page.getByTestId('home-insights');
+      await attention.waitFor();await insights.waitFor();
+      await insights.getByText('Checking your saved results…',{exact:true}).waitFor({state:'hidden'});
+      const countdown=page.locator('.pkr-dual-countdown strong');await countdown.waitFor();
+      await drainFixtureRequests(page);
+      const beforeTick=await countdown.innerText(),beforeReads=identityReadStarts;
+      await page.evaluate(()=>{window.__pkrTickPanels=[document.querySelector('[data-testid="home-attention"]'),document.querySelector('[data-testid="home-insights"]')]});
+      await page.waitForTimeout(3200); // observe at least three actual countdown ticks
+      const afterTick=await countdown.innerText(),reads=identityReadStarts-beforeReads;
+      assert.notEqual(afterTick,beforeTick,'The local countdown must still advance');
+      assert(await page.evaluate(()=>window.__pkrTickPanels.every((node,i)=>!!node&&node.isConnected&&node===document.querySelector(i===0?'[data-testid="home-attention"]':'[data-testid="home-insights"]'))),'Countdown ticks must preserve account-scoped panel identity');
+      assert.equal(reads,0,'A countdown tick must not restart account or membership reads');
+      assert.equal(await page.getByTestId('home-attention').count(),1);
+      assert.equal(await page.getByTestId('home-insights').count(),1);
+      console.log('PASS display-only countdown, stable account panels, no repeated identity reads',engine,name,beforeTick,afterTick);
+    }
     if(engine==='chromium'&&name==='phone'){
       // The saved Live Poker appearance must apply across all five destinations
       // and Account; navigation must never reset the selected room's design.
@@ -593,6 +628,7 @@ async function run(){
     await page.locator('[data-pkr-v5-owned="room-standings"]').waitFor({state:'visible'});
     await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
+    await drainFixtureRequests(page);
     await page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]').click();
     await page.locator('.pkr-native-dialog').waitFor();
     assert(await page.locator('.pkr-native-dialog').evaluate(el=>el.matches(':modal')));
@@ -684,11 +720,15 @@ async function run(){
     // No WebKit CORS exception exemption. Every runtime and fixture error is fatal.
     assert.deepEqual([...unexpected,...fixtureErrors],[]);console.log('PASS',engine,name);
    }catch(error){
-    console.error('BROWSER REQUEST EVIDENCE '+engine+' '+name+' '+JSON.stringify({requests:requestEvidence,fixtureErrors,counts:transport?.counts()||null}));
+    console.error('BROWSER REQUEST EVIDENCE '+engine+' '+name+' '+JSON.stringify({firstFailures:failureEvidence,requests:requestEvidence,fixtureErrors,counts:transport?.counts()||null}));
     errors.push(engine+' '+name+': '+error.stack);await page.screenshot({path:path.join(output,engine+'-'+name+'-failure.png')}).catch(()=>{});
    }
    finally{await context.close();}
-  }}finally{try{await browser?.close()}finally{await transport?.close()}}
+    }finally{
+     if(transport){try{await browser?.close()}finally{await transport.close()}}
+    }
+   }
+  }finally{await sharedBrowser?.close()}
  }
  if(errors.length)throw new Error(errors.join('\n\n'));
  console.log('PASS: synthetic Chromium and WebKit navigation, records, payments, dialogs, short viewports and popup hit tests.');
