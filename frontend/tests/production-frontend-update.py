@@ -57,8 +57,8 @@ def card_fixture():
     q["acceptance"]={"stage":u.DIRECT_STAGE,"checks":{k:False for k in u.CHECKS},
         "reviewer":"Jimmy Shah (owner direct production instruction; live testing pending)",
         "evidence":u.CARD_EVIDENCE,"mode":"direct_production_hotfix_pending_live_acceptance",
-        "prior_release":u.CARD_PRIOR_FRONTEND["sha"],"patch":"4"*40,
-        "runs":dict(zip(u.CARD_WORKFLOWS,(101,102,103)))}
+        "prior_release":u.CARD_PRIOR_FRONTEND["sha"],"patch":u.CARD_REVIEWED_HEAD,
+        "runs":dict(zip(u.CARD_WORKFLOWS,(101,102,103))),"gate_patch":"5"*40,"gate_run":104}
     return q
 
 class Release(unittest.TestCase):
@@ -66,7 +66,7 @@ class Release(unittest.TestCase):
         q=card_fixture();self.assertEqual(u.validate(q,parent),q)
         for key in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"):
             with self.assertRaises(ValueError):u.validate({**q,key:True},parent)
-        for key,value in (("patch","invalid"),("runs",{}),("runs",dict.fromkeys(u.CARD_WORKFLOWS,1)),
+        for key,value in (("patch","invalid"),("patch","9"*40),("gate_patch","invalid"),("gate_run",0),("gate_run",101),("runs",{}),("runs",dict.fromkeys(u.CARD_WORKFLOWS,1)),
                           ("mode","passed"),("checks",{k:True for k in u.CHECKS}),
                           ("prior_release","0"*40),("evidence","Different authorisation")):
             with self.assertRaises(ValueError):u.validate({**q,"acceptance":{**q["acceptance"],key:value}},parent)
@@ -74,10 +74,13 @@ class Release(unittest.TestCase):
         with self.assertRaises(ValueError):u.validate(wrong,parent)
 
     def test_card_requires_exact_merge_parents_and_reviewed_delta(self):
-        q=card_fixture();prior=u.CARD_PRIOR_FRONTEND["sha"];candidate=q["acceptance"]["patch"]
-        app=set(u.CARD_ANCHOR_FILES);controls=set(u.CARD_CONTROL_FILES);stage_delta=app|controls|{u.FILE}
-        parents={parent+"^1":prior,parent+"^2":candidate}
-        trees={parent+"^{tree}":"7"*40,candidate+"^{tree}":"7"*40,q["stage"]+"^{tree}":"8"*40}
+        q=card_fixture();prior=u.CARD_PRIOR_FRONTEND["sha"];candidate=q["acceptance"]["patch"];gate=q["acceptance"]["gate_patch"]
+        app=set(u.CARD_ANCHOR_FILES);controls=set(u.CARD_CONTROL_FILES);gate_files=set(u.CARD_GATE_FILES)
+        stage_delta=app|controls|gate_files|{u.FILE}
+        parents={parent+"^1":u.CARD_REVIEWED_MAIN,parent+"^2":gate,gate+"^":u.CARD_REVIEWED_MAIN,
+                 u.CARD_REVIEWED_MAIN+"^1":prior,u.CARD_REVIEWED_MAIN+"^2":candidate}
+        trees={parent+"^{tree}":"6"*40,gate+"^{tree}":"6"*40,u.CARD_REVIEWED_MAIN+"^{tree}":"7"*40,
+               candidate+"^{tree}":"7"*40,q["stage"]+"^{tree}":"8"*40}
         def git(*args):
             if args[0]=="rev-parse":return parents[args[1]] if args[1] in parents else trees[args[1]]
             if args[0]=="merge-base":return args[1]
@@ -87,42 +90,53 @@ class Release(unittest.TestCase):
                 if args[2:]==(prior,u.CARD_ANCHOR):return "\n".join(sorted(app))
                 if args[2:]==(u.CARD_ANCHOR,candidate):return "\n".join(sorted(controls))
                 if args[2:]==(prior,candidate):return "\n".join(sorted(app|controls))
+                if args[2:]==(u.CARD_REVIEWED_MAIN,gate):return "\n".join(sorted(gate_files))
                 if args[2:] in ((q["stage"],parent),(q["stage"],source)):return "\n".join(sorted(stage_delta))
             raise AssertionError(args)
         u.verify_source(source,q,git)
         for extra in ("worker/src/index.ts","native/App.tsx",".github/workflows/native-check.yml"):
-            controls.add(extra)
-            with self.assertRaises(ValueError):u.verify_source(source,q,git)
-            controls.remove(extra)
+            for files in (controls,gate_files):
+                files.add(extra)
+                with self.assertRaises(ValueError):u.verify_source(source,q,git)
+                files.remove(extra)
         parents[parent+"^2"]="9"*40
         with self.assertRaises(ValueError):u.verify_source(source,q,git)
-        parents[parent+"^2"]=candidate;trees[candidate+"^{tree}"]="9"*40
+        parents[parent+"^2"]=gate;trees[gate+"^{tree}"]="9"*40
         with self.assertRaises(ValueError):u.verify_source(source,q,git)
 
-    def test_card_ci_requires_exact_full_final_pr_checks(self):
-        q=card_fixture();candidate=q["acceptance"]["patch"];runs=q["acceptance"]["runs"]
+    def test_card_ci_requires_exact_pr_and_full_push_checks(self):
+        q=card_fixture();candidate=q["acceptance"]["patch"];runs=q["acceptance"]["runs"];gate=q["acceptance"]["gate_patch"]
         browser={n:"success" for n in ("plan","clean-workspace-build","clean-workspace-rehearsal","shared-build","responsive-browser",
             "clean V5 regression (usability-and-payments)","clean V5 regression (batch-1-and-2-records)",
             "clean V5 regression (invitations-account-and-device)","clean V5 regression (batch-4-games-and-host-tools)",
             "clean V5 regression (batch-4-players-and-reporting)")}
-        browser.update({f"browser-shard ({i})":"success" for i in range(12)})
-        by_path={u.CARD_WORKFLOWS[0]:browser,u.CARD_WORKFLOWS[1]:{"native-check":"success","ios-simulator":"skipped"},
-                 u.WORKFLOW:{"regression":"success","prepare":"skipped","publish":"skipped"}}
-        head=[candidate]
+        browser.update(dict.fromkeys(u.CARD_CORE_SHARDS,"success"))
+        full={**browser,**dict.fromkeys(u.CARD_V5_SHARDS,"success")}
+        control={"regression":"success","prepare":"skipped","publish":"skipped"}
+        by_id={runs[u.CARD_WORKFLOWS[0]]:browser,runs[u.CARD_WORKFLOWS[1]]:{"native-check":"success","ios-simulator":"skipped"},
+               runs[u.WORKFLOW]:control,u.CARD_PUSH_RUN:full,q["acceptance"]["gate_run"]:dict(control)}
+        details={v:(k,candidate,u.CARD_BRANCH,"pull_request") for k,v in runs.items()}
+        details[u.CARD_PUSH_RUN]=(u.CARD_WORKFLOWS[0],candidate,u.CARD_BRANCH,"push")
+        details[q["acceptance"]["gate_run"]]=(u.WORKFLOW,gate,u.CARD_GATE_BRANCH,"pull_request")
         def github(path,token):
-            run_id=int(path.split("/")[3]);workflow=next(k for k,v in runs.items() if v==run_id)
-            if "/jobs?" not in path:return {"id":run_id,"head_sha":head[0],"head_branch":u.CARD_BRANCH,
-                "event":"pull_request","repository":{"full_name":u.pub.REPO},"head_repository":{"full_name":u.pub.REPO},
+            run_id=int(path.split("/")[3]);workflow,sha,branch,event=details[run_id]
+            if "/jobs?" not in path:return {"id":run_id,"head_sha":sha,"head_branch":branch,"event":event,
+                "repository":{"full_name":u.pub.REPO},"head_repository":{"full_name":u.pub.REPO},
                 "path":workflow,"status":"completed","conclusion":"success","run_attempt":1}
-            rows=by_path[workflow]
-            return {"total_count":len(rows),"jobs":[{"name":n,"head_sha":candidate,"status":"completed","conclusion":c} for n,c in rows.items()]}
+            rows=by_id[run_id]
+            return {"total_count":len(rows),"jobs":[{"name":n,"head_sha":sha,"status":"completed","conclusion":c} for n,c in rows.items()]}
         with patch.object(u.pub,"github",side_effect=github):
             u.card_ci(q,"fictional-token")
             browser["clean-workspace-rehearsal"]="failure"
             with self.assertRaises(ValueError):u.card_ci(q,"fictional-token")
-            browser["clean-workspace-rehearsal"]="success";head[0]="9"*40
+            browser["clean-workspace-rehearsal"]="success"
+            missing=next(iter(u.CARD_V5_SHARDS));full.pop(missing)
             with self.assertRaises(ValueError):u.card_ci(q,"fictional-token")
-            head[0]=candidate;by_path[u.WORKFLOW]["publish"]="success"
+            full[missing]="success"
+            details[u.CARD_PUSH_RUN]=(u.CARD_WORKFLOWS[0],"9"*40,u.CARD_BRANCH,"push")
+            with self.assertRaises(ValueError):u.card_ci(q,"fictional-token")
+            details[u.CARD_PUSH_RUN]=(u.CARD_WORKFLOWS[0],candidate,u.CARD_BRANCH,"push")
+            by_id[q["acceptance"]["gate_run"]]["publish"]="success"
             with self.assertRaises(ValueError):u.card_ci(q,"fictional-token")
 
     def test_direct_hotfix_is_single_candidate_and_does_not_claim_manual_acceptance(self):

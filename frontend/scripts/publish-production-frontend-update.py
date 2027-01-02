@@ -118,6 +118,23 @@ CARD_CONTROL_FILES=frozenset((
 CARD_APPROVAL="owner_authorised_performance_card_direct_production"
 CARD_EVIDENCE="Owner: Ok finish the checj and push to production. No staging required. Performance layout and quiet refresh only; live acceptance pending; rollback #364."
 CARD_WORKFLOWS=(".github/workflows/responsive-browser.yml",".github/workflows/native-check.yml",WORKFLOW)
+# The CI planner intentionally runs nine core shards on a main PR and all
+# twelve (including V5-specific suites) on a development push. Verify both
+# exact successful runs; no coverage is dropped.
+CARD_REVIEWED_MAIN="7f0924f79f85128ddbe10478cc31a48d79310e8b"
+CARD_REVIEWED_HEAD="e8716e0310b01d55c159a271a292717af4bda68a"
+CARD_PUSH_RUN=53300590297
+CARD_GATE_BRANCH="release-control/pkr-card-exact-browser-evidence-20270102"
+CARD_GATE_FILES=frozenset((
+    "frontend/scripts/publish-production-frontend-update.py",
+    "frontend/tests/production-frontend-update.py",
+    "docs/PKR_HOME_PERFORMANCE_HOTFIX_20270102.md",
+))
+CARD_CORE_SHARDS=frozenset("browser-shard ("+name+")" for name in (
+    "gameplay","access-and-layout","appearance-and-updates","all-viewports",
+    "dashboard-overflow","batch3-usability","design-primary","smart-host","design-secondary",
+))
+CARD_V5_SHARDS=frozenset("browser-shard ("+name+")" for name in ("v5-players","v5-account","v5-reference"))
 def validate(q,parent):
     fields={"schema","operation","main_parent","stage","stage_run","target","approval",
             "allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes",
@@ -170,10 +187,13 @@ def validate(q,parent):
     else:
         require(q["stage"]==DIRECT_STAGE and q["stage_run"]==DIRECT_STAGE_RUN
                 and q["baseline"][TARGET]==CARD_PRIOR_FRONTEND
-                and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release","patch","runs"}
+                and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release","patch","runs","gate_patch","gate_run"}
                 and a["mode"]=="direct_production_hotfix_pending_live_acceptance"
                 and a["prior_release"]==CARD_PRIOR_FRONTEND["sha"]
-                and isinstance(a["patch"],str) and pub.SHA.fullmatch(a["patch"])
+                and a["patch"]==CARD_REVIEWED_HEAD
+                and isinstance(a["gate_patch"],str) and pub.SHA.fullmatch(a["gate_patch"])
+                and type(a["gate_run"]) is int and a["gate_run"]>0
+                and a["gate_run"] not in a["runs"].values()
                 and a["reviewer"]=="Jimmy Shah (owner direct production instruction; live testing pending)"
                 and a["evidence"]==CARD_EVIDENCE
                 and all(v is False for v in a["checks"].values())
@@ -211,9 +231,16 @@ def verify_source(sha,q,git=pub.git):
     if q["schema"]==4:
         prior=CARD_PRIOR_FRONTEND["sha"]
         patch=q["acceptance"]["patch"]
-        require(git("rev-parse",q["main_parent"]+"^1")==prior
-                and git("rev-parse",q["main_parent"]+"^2")==patch
-                and git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",patch+"^{tree}")
+        gate=q["acceptance"]["gate_patch"]
+        require(patch==CARD_REVIEWED_HEAD
+                and git("rev-parse",CARD_REVIEWED_MAIN+"^1")==prior
+                and git("rev-parse",CARD_REVIEWED_MAIN+"^2")==patch
+                and git("rev-parse",CARD_REVIEWED_MAIN+"^{tree}")==git("rev-parse",patch+"^{tree}")
+                and git("rev-parse",q["main_parent"]+"^1")==CARD_REVIEWED_MAIN
+                and git("rev-parse",q["main_parent"]+"^2")==gate
+                and git("rev-parse",gate+"^")==CARD_REVIEWED_MAIN
+                and git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",gate+"^{tree}")
+                and frozenset(git("diff","--name-only",CARD_REVIEWED_MAIN,gate).splitlines())==CARD_GATE_FILES
                 and git("merge-base",prior,CARD_ANCHOR)==prior
                 and git("merge-base",CARD_ANCHOR,patch)==CARD_ANCHOR
                 and frozenset(git("diff","--name-only",prior,CARD_ANCHOR).splitlines())==CARD_ANCHOR_FILES
@@ -287,34 +314,50 @@ def direct_ci(q,token):
             require(expected<=set(by) and len([n for n in by if n.startswith("browser-shard (")])==12
                     and all(j["conclusion"]=="success" for j in by.values()),"Direct hotfix full browser verification failed")
 
+def card_jobs(run_id,path,sha,branch,event,token):
+    run=pub.github("/actions/runs/"+str(run_id),token)
+    require(run.get("id")==run_id and run.get("head_sha")==sha
+            and run.get("head_branch")==branch and run.get("event")==event
+            and run.get("repository",{}).get("full_name")==pub.REPO
+            and run.get("head_repository",{}).get("full_name")==pub.REPO
+            and run.get("path")==path and run.get("status")=="completed"
+            and run.get("conclusion")=="success"
+            and type(run.get("run_attempt")) is int and run["run_attempt"]>0,
+            "Exact performance card verification missing or failed")
+    jobs=pub.github("/actions/runs/"+str(run_id)+"/attempts/"+str(run["run_attempt"])+"/jobs?per_page=100",token)
+    by={j["name"]:j for j in jobs["jobs"]}
+    require(jobs["total_count"]==len(by)<=100 and all(j["head_sha"]==sha and j["status"]=="completed" for j in by.values()),
+            "Incomplete exact performance card CI")
+    return by
+
+def card_browser(by,shards):
+    expected={"plan","clean-workspace-build","clean-workspace-rehearsal","shared-build","responsive-browser",
+              "clean V5 regression (usability-and-payments)","clean V5 regression (batch-1-and-2-records)",
+              "clean V5 regression (invitations-account-and-device)","clean V5 regression (batch-4-games-and-host-tools)",
+              "clean V5 regression (batch-4-players-and-reporting)"}
+    require(set(by)==expected|shards and all(j["conclusion"]=="success" for j in by.values()),
+            "Performance card exact browser matrix failed or incomplete")
+
+def card_control(by):
+    require(set(by)=={"regression","prepare","publish"} and by["regression"]["conclusion"]=="success"
+            and by["prepare"]["conclusion"]==by["publish"]["conclusion"]=="skipped",
+            "Performance card release control regression failed or attempted publication from a PR")
+
 def card_ci(q,token):
     if q["schema"]!=4:return
-    patch=q["acceptance"]["patch"]
+    a=q["acceptance"];patch=a["patch"]
     for path in CARD_WORKFLOWS:
-        run_id=q["acceptance"]["runs"][path]
-        run=pub.github("/actions/runs/"+str(run_id),token)
-        require(run.get("id")==run_id and run.get("head_sha")==patch
-                and run.get("head_branch")==CARD_BRANCH and run.get("event")=="pull_request"
-                and run.get("repository",{}).get("full_name")==pub.REPO
-                and run.get("head_repository",{}).get("full_name")==pub.REPO
-                and run.get("path")==path and run.get("status")=="completed"
-                and run.get("conclusion")=="success"
-                and type(run.get("run_attempt")) is int and run["run_attempt"]>0,
-                "Exact performance card final PR verification missing or failed")
-        jobs=pub.github("/actions/runs/"+str(run_id)+"/attempts/"+str(run["run_attempt"])+"/jobs?per_page=100",token)
-        by={j["name"]:j for j in jobs["jobs"]}
-        require(jobs["total_count"]==len(by)<=100 and all(j["head_sha"]==patch and j["status"]=="completed" for j in by.values()),"Incomplete exact performance card CI")
+        by=card_jobs(a["runs"][path],path,patch,CARD_BRANCH,"pull_request",token)
         if path.endswith("native-check.yml"):
-            require(set(by)=={"native-check","ios-simulator"} and by["native-check"]["conclusion"]=="success" and by["ios-simulator"]["conclusion"] in ("success","skipped"),"Performance card native verification failed")
-        elif path==WORKFLOW:
-            require(set(by)=={"regression","prepare","publish"} and by["regression"]["conclusion"]=="success" and by["prepare"]["conclusion"]==by["publish"]["conclusion"]=="skipped","Performance card release control regression failed or attempted publication from a PR")
-        else:
-            expected={"plan","clean-workspace-build","clean-workspace-rehearsal","shared-build","responsive-browser",
-                      "clean V5 regression (usability-and-payments)","clean V5 regression (batch-1-and-2-records)",
-                      "clean V5 regression (invitations-account-and-device)","clean V5 regression (batch-4-games-and-host-tools)",
-                      "clean V5 regression (batch-4-players-and-reporting)"}
-            require(expected<=set(by) and len([n for n in by if n.startswith("browser-shard (")])==12
-                    and all(j["conclusion"]=="success" for j in by.values()),"Performance card full browser verification failed")
+            require(set(by)=={"native-check","ios-simulator"} and by["native-check"]["conclusion"]=="success"
+                    and by["ios-simulator"]["conclusion"] in ("success","skipped"),"Performance card native verification failed")
+        elif path==WORKFLOW:card_control(by)
+        else:card_browser(by,CARD_CORE_SHARDS)
+    # Supplement the exact PR run with the exact full development push run.
+    card_browser(card_jobs(CARD_PUSH_RUN,CARD_WORKFLOWS[0],patch,CARD_BRANCH,"push",token),
+                 CARD_CORE_SHARDS|CARD_V5_SHARDS)
+    # Independent regression for this control-only evidence correction.
+    card_control(card_jobs(a["gate_run"],WORKFLOW,a["gate_patch"],CARD_GATE_BRANCH,"pull_request",token))
 
 def inventory(q,front,read=m.cloud):
     domains,dns=p.routing(read)
