@@ -157,10 +157,19 @@ async function localFixture(data,calls,unexpected,unexpectedWrites,network){
  await page.goto(virtual+'/dashboard');await page.waitForURL(entry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await page.getByRole('heading',{name:'Fixture session',exact:true}).waitFor();
  // Verify the actual summary before using networkidle. A missing report
  // endpoint or a stalled Home read cannot be mistaken for a ready page.
- const performance=page.getByTestId('home-performance');
- await performance.locator('button[data-testid="home-performance-open"]').filter({hasText:/-\$10(?:\.00)?\s*·\s*1 session/}).waitFor();
- assert.equal(await performance.getAttribute('data-performance-state'),'ready');
- assert.equal(await performance.getAttribute('aria-busy'),'false');
+ // A club refresh can invalidate a completed generation between separate
+ // Playwright attribute reads. Require the signed amount, count, ready
+ // state and aria-busy=false on the SAME rendered generation.
+ const verified=await page.waitForFunction(()=>{
+  const panel=document.querySelector('[data-testid="home-performance"]');
+  const summary=panel?.querySelector('[data-testid="home-performance-open"]');
+  const state=panel?.getAttribute('data-performance-state'),busy=panel?.getAttribute('aria-busy'),text=summary?.textContent?.trim();
+  if(state!=='ready'||busy!=='false'||!text||!/-\$10(?:\.00)?\s*·\s*1 session\s*·\s*View my results$/.test(text))return false;
+  return {state,busy,text};
+ },null,{timeout:30000});
+ const verifiedHome=await verified.jsonValue();await verified.dispose();
+ assert.equal(verifiedHome.state,'ready');assert.equal(verifiedHome.busy,'false');assert.match(verifiedHome.text,/-\$10(?:\.00)?\s*·\s*1 session/);
+ console.log('PASS consistent verified Home performance',engine.name(),role,width,JSON.stringify(verifiedHome));
  assert(network.some(r=>r.event==='response'&&r.method==='GET'&&r.path==='/events/fixture-room/reporting-page'&&r.status===200),'The compiled production workspace must use the versioned report endpoint');
  await page.waitForLoadState('networkidle');
  assert.equal(await page.locator(width<=680?'.stage-mobile':'.legacy-workspace-link').getAttribute('href'),'/dashboard?workspace=legacy');
