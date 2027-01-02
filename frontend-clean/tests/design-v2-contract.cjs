@@ -36,5 +36,9 @@ assert(app.includes('sessionControls={false}')&&account.includes('sessionControl
 assert(pay.includes('className="panel v2-payment-ledger"'));
 assert(css.includes('.rows>.payment-row{grid-template-columns:minmax(0,1fr) auto 14px'));
 assert(scheduleTest.includes("width<=680?'.bottom':'.sidebar'"));
-assert(browser.includes('firstPayment.y<=(width<=680?720:550)')&&browser.includes("assert.deepEqual(failed,[]"));
+assert(browser.includes('firstPayment.y<=(width<=680?720:550)')&&browser.includes('firstPlayer.y<=(width<=680?400:350)')&&browser.includes("assert.deepEqual(failed,[]"));
+assert(pay.includes('className="heading v2-payment-heading"')&&pay.includes('className="v2-payment-scope"')&&pay.includes('className="btn link v2-payment-advanced"'));
+assert(refPages.includes('className="v2-directory-meta"')&&refPages.includes('aria-label="Club administration and historical records"'));
+assert(browser.includes('const geometry=(ok,message)')&&browser.includes("failed.push(role+':'+width+':geometry:'"));
+console.log('PASS prototype header/toolbar repair and unchanged visual thresholds.');
 console.log('PASS focused payment/account/scheduling repair contract; all viewport failures remain release blocking.');
