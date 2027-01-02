@@ -51,7 +51,15 @@ async function account(page,area){await page.locator('.top').getByRole('button',
     const geometry=await rows.evaluateAll(rs=>{const c=rs[0].closest('.content').getBoundingClientRect();const bottom=Math.min(innerHeight,c.bottom);return {first:rs[0].getBoundingClientRect().top,full:rs.filter(r=>{const b=r.getBoundingClientRect();return b.top>=c.top&&b.bottom<=bottom+1}).length}});
     assert(geometry.first<=(width<=680?400:350),'Directory start '+JSON.stringify(geometry));assert(geometry.full>=(width<=680?4:8),'Full directory rows '+JSON.stringify(geometry));console.log('V2 13-member geometry',role,theme,width,JSON.stringify(geometry));
     await capture(page,'players',role,theme,width);
-    await go('Results');await page.getByRole('img',{name:/Cumulative saved net result.*49 sessions/}).waitFor();await page.locator('.metrics .metric').filter({has:page.getByText('Saved games',{exact:true})}).locator('.value').getByText('49',{exact:true}).waitFor();await capture(page,'results',role,theme,width);
+    await go('Results');
+    const resultsTabs=page.getByRole('tablist',{name:'Results views'}),overviewTab=resultsTabs.getByRole('tab',{name:'Overview',exact:true});
+    // Results deliberately remembers its selected view for the verified club.
+    // The dark 430px tour capture selects Game records; re-entering Results
+    // in light mode must retain that tab until the user chooses Overview.
+    if(role==='host'&&theme==='light'&&width===430){assert.equal(await resultsTabs.getByRole('tab',{name:'Game records',exact:true}).getAttribute('aria-selected'),'true','Results retains the selected record view on return and theme change');console.log('PASS Results selection retained across navigation and appearance change')}
+    await overviewTab.click();assert.equal(await overviewTab.getAttribute('aria-selected'),'true');
+    await page.getByRole('button',{name:'All time',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'All time',exact:true}).getAttribute('aria-pressed'),'true','Full reporting period remains selected');
+    await page.getByRole('img',{name:/Cumulative saved net result.*49 sessions/}).waitFor();await page.locator('.metrics .metric').filter({has:page.getByText('Saved games',{exact:true})}).locator('.value').getByText('49',{exact:true}).waitFor();await capture(page,'results',role,theme,width);
     if(role==='host'&&theme==='dark'&&width===430){await page.getByRole('tab',{name:'Game records',exact:true}).click();await page.getByRole('heading',{name:'Saved sessions',exact:true}).waitFor();await capture(page,'records',role,theme,width)}
     await go('Payments');const summary=page.getByTestId('payments-page-summary');await metric(summary,'You owe').getByText(cash(expected.pay),{exact:true}).waitFor();await metric(summary,"You're owed").getByText(cash(expected.receive),{exact:true}).waitFor();await page.getByTestId('clean-payment-rows').locator('.payment-row').first().waitFor();await capture(page,'payments',role,theme,width);
     await account(page,'My profile');await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();await capture(page,'account',role,theme,width);

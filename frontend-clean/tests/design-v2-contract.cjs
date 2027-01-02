@@ -67,3 +67,6 @@ assert(ownership.includes("const gameViewContract=\"values={['Overview','Calenda
 assert(!/VERCEL_ENV:\s*preview|NEXT_PUBLIC_PKR_ENV:\s*staging/.test(w)&&w.includes("t.environment!=='local'"),'Loopback screenshot build is local, never a hosted staging release');
 assert(w.includes("steps.populated-capture.outcome == 'success' && steps.gameplay-capture.outcome == 'success'")&&w.includes('if: success()'),'Incomplete screenshots cannot become a reviewed asset pack');
 assert(populated.includes("assert.deepEqual(failures,[],'Every populated capture combination must pass')"));
+
+assert(populated.includes("'Results retains the selected record view on return and theme change'")&&populated.includes("await overviewTab.click();assert.equal(await overviewTab.getAttribute('aria-selected'),'true')")&&populated.includes('Cumulative saved net result.*49 sessions'),'Preserve Results navigation state and explicitly select the required capture view; still verify the full 49-session chart');
+assert(galleryPack.includes("assert.deepEqual(source.failures,[],'Do not package an incomplete or failed capture')"));
