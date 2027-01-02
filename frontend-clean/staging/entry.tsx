@@ -1,6 +1,7 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {StagingWorkspace} from './review-markers';
+import {disposeStagingRootOnExit} from './review-marker-lifecycle';
 import {normalizeStagingReviewQuery,cleanReviewPath} from './review-marker-query';
 import {sameOriginReview,reviewPath} from '../app/review-scope';
 import '../app/workspace.css';
@@ -23,5 +24,9 @@ if(!sameOriginReview||!allowed||location.pathname!==reviewPath||cleanQuery===nul
   // Use a normal same-origin canonical navigation before the React root is
   // mounted. Never rewrite a mounted document's history for presentation.
   location.replace(cleanReviewPath(new URL(location.href),cleanQuery));
- }else createRoot(mount).render(<StagingWorkspace/>);
+ }else{
+  const root=createRoot(mount);
+  disposeStagingRootOnExit(root);
+  root.render(<StagingWorkspace/>);
+ }
 }

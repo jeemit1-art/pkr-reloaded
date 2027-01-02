@@ -48,6 +48,7 @@ jobs:
           npm ci --no-audit --no-fund
           node scripts/cloudflare-build-config.cjs stage-config
           npm run prebuild
+          node --experimental-strip-types --test ../frontend-clean/staging/review-markers.test.mjs
           node ../frontend-clean/staging/build.mjs
           node --check tests/staging-review-navigation-diagnostic.cjs
           bash scripts/ci-playwright.sh run tests/staging-review-navigation-diagnostic.cjs | tee "$out/navigation.log"

@@ -1,5 +1,7 @@
 // DIAGNOSTIC ONLY. No release artifact, credential, provider access or mutation.
 'use strict';
+// Retain native browser process/stderr evidence if the renderer fails again.
+process.env.DEBUG='pw:browser';
 const assert=require('node:assert/strict'),{webkit}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const {startFixtureTransport}=require('./fixture-https-transport.cjs');
 const {trackFixtureRequests,drainFixtureRequests}=require('./fixture-request-drain.cjs');
@@ -52,11 +54,16 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
    page.on('request',r=>event('request',{url:r.url(),method:r.method()}));
    page.on('response',r=>event('response',{url:r.url(),status:r.status()}));
    page.on('requestfailed',r=>event('failed',{url:r.url(),error:r.failure()?.errorText}));
-   const go=async(target,url)=>{await drainFixtureRequests(target);event('goto',{url,from:target.url()});return target.goto(url,{waitUntil:'domcontentloaded',timeout:30000})};
-   const reload=async target=>{await drainFixtureRequests(target);event('reload',{url:target.url()});return target.reload({waitUntil:'domcontentloaded',timeout:30000})};
+   const observeTerminal=async target=>target.evaluate(()=>{
+    const mount=document.getElementById('pkr-review-root');
+    if(!mount||!mount.querySelector('.frame'))return;
+    window.addEventListener('pagehide',e=>console.log('PKR-DIAG '+JSON.stringify({name:'terminal-cleanup',persisted:e.persisted,remaining:mount.childElementCount})),{once:true});
+   });
+   const go=async(target,url)=>{await drainFixtureRequests(target);await observeTerminal(target);event('goto',{url,from:target.url()});return target.goto(url,{waitUntil:'domcontentloaded',timeout:30000})};
+   const reload=async target=>{await drainFixtureRequests(target);await observeTerminal(target);event('reload',{url:target.url()});return target.reload({waitUntil:'domcontentloaded',timeout:30000})};
    const reopen=async(target,url)=>{
     if(mode!=='full-marked-link')return go(target,url);
-    await drainFixtureRequests(target);event('normal-link',{url,from:target.url()});
+    await drainFixtureRequests(target);await observeTerminal(target);event('normal-link',{url,from:target.url()});
     // Diagnostic comparison with an actual link-triggered document
     // navigation rather than the automation protocol's goto command.
     await target.evaluate(href=>{const a=document.createElement('a');a.href=href;a.id='diagnostic-normal-link';a.textContent='Diagnostic normal navigation';a.style.cssText='position:fixed;left:8px;top:8px;z-index:999999;background:white;color:black;padding:10px';document.body.append(a)},url);
@@ -143,7 +150,10 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
    }
    await drainFixtureRequests(page);
    assert.deepEqual(crashes,[]);assert.deepEqual(errors,[]);assert.deepEqual(fixtureErrors,[]);
-   matrix.push({label,outcome:'pass',requests:calls.length});console.log('PASS DIAGNOSTIC '+label+' '+calls.length);
+   const cleanup=trace.filter(x=>x.kind==='lifecycle'&&x.message.includes('"name":"terminal-cleanup"')).map(x=>JSON.parse(x.message.slice('PKR-DIAG '.length)));
+   assert(cleanup.some(x=>x.persisted===false&&x.remaining===0),'Observe actual terminal root disposal');
+   assert(cleanup.every(x=>x.persisted||x.remaining===0),'Every terminal mounted-document exit disposes the root');
+   matrix.push({label,outcome:'pass',requests:calls.length,cleanup});console.log('PASS DIAGNOSTIC '+label+' '+calls.length);
   }catch(error){
    matrix.push({label,outcome:'fail',error:String(error.stack||error),crashes,errors,fixtureErrors,requests:calls.length});console.error('FAIL DIAGNOSTIC '+label,error);
    if(page&&!crashes.length)await page.screenshot({path:path.join(out,label+'.png'),timeout:5000}).catch(()=>{});
