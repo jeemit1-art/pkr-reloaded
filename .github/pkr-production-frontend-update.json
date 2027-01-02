@@ -1,20 +1,20 @@
 {
-  "schema": 1,
+  "schema": 2,
   "operation": "existing_production_frontend_only",
-  "main_parent": "1ff05dcf209a6f9c8dece0850c038e8ab9600441",
-  "stage": "e7a84593fb3557ff2dd787dab539f38367ec6264",
-  "stage_run": 53268508984,
+  "main_parent": "66dc808d1a3410b750d76eb42f9c8fa110ac3631",
+  "stage": "7a6be3a96c150f462719e0e1d82691c13455828b",
+  "stage_run": 53287427858,
   "target": "pkr-reloaded-frontend",
-  "approval": "publish_reviewed_frontend_only",
+  "approval": "owner_authorised_home_performance_live_check",
   "allow_api_publish": false,
   "allow_database_changes": false,
   "allow_billing": false,
   "allow_domain_changes": false,
   "baseline": {
     "pkr-reloaded-frontend": {
-      "sha": "599487913811353ed6cf4190c0634ad905c77624",
-      "deploymentId": "3c5ae2b4-5172-4827-9587-dcb1fdb64ef9",
-      "versionId": "f8324f99-cf0f-428f-9e60-aec71027146b"
+      "sha": "97a7fba9b962e3abccc717c347d12c7cf976fb17",
+      "deploymentId": "700e6246-bc2b-4067-9d67-72e7f8d087b0",
+      "versionId": "e9c5118b-4a15-4914-bdbf-2a3497c4f57b"
     },
     "pkr-reloaded-worker": {
       "sha": "599487913811353ed6cf4190c0634ad905c77624",
@@ -22,9 +22,9 @@
       "versionId": "5051bc12-d2d5-4878-b538-d68affc65ad9"
     },
     "pkr-reloaded-frontend-branded-staging": {
-      "sha": "e7a84593fb3557ff2dd787dab539f38367ec6264",
-      "deploymentId": "df23daa5-ccb7-44f1-b844-f8a2619d4af8",
-      "versionId": "4a3e289d-156b-4905-9b36-087e45f3aec1"
+      "sha": "7a6be3a96c150f462719e0e1d82691c13455828b",
+      "deploymentId": "d30b2678-fc54-469f-a499-03e78f903a96",
+      "versionId": "b5b413c8-7250-4e9c-ae26-d548bfbd4991"
     },
     "pkr-reloaded-worker-staging": {
       "sha": "3ac810c77a88af33f478ae3d9398971d96069cfc",
@@ -39,16 +39,18 @@
   },
   "routing_digest": "6d6632c8b2e730ac9a19225eeff351aca5a7b82bf2882eed2ab58b0f7994c3fc",
   "acceptance": {
-    "stage": "e7a84593fb3557ff2dd787dab539f38367ec6264",
+    "stage": "7a6be3a96c150f462719e0e1d82691c13455828b",
     "checks": {
-      "host_cohost_member": true,
-      "payments_and_history": true,
-      "invitations_and_rsvp": true,
-      "notifications_and_settings": true,
-      "iphone_android_tablet_pwa": true,
-      "visible_v5_review": true
+      "host_cohost_member": false,
+      "payments_and_history": false,
+      "invitations_and_rsvp": false,
+      "notifications_and_settings": false,
+      "iphone_android_tablet_pwa": false,
+      "visible_v5_review": false
     },
-    "reviewer": "Jimmy Shah (owner confirmation)",
-    "evidence": "Owner requested frontend publication with rollback and, in response to the outstanding signed-in and physical-device acceptance, stated: 'confirm test done. Passed verificatoin'. Recorded as owner acceptance, not independently observed device tests. R0 #352; PR #346; exact stage publication 53268508984 and all 16 stage checks passed. All 3 main verification workflows passed. Supplemental extended WebKit diagnostic is separate and not yet independently cleared."
+    "reviewer": "Jimmy Shah (owner release instruction; testing pending)",
+    "evidence": "Owner: can you push it to production so i can check if the issue is resolved. Prior V2 acceptance retained as historical evidence only. Current manual checks pending; exact automated checks passed. Rollback checkpoint #358.",
+    "mode": "pending_owner_live_verification",
+    "prior_release": "97a7fba9b962e3abccc717c347d12c7cf976fb17"
   }
 }
