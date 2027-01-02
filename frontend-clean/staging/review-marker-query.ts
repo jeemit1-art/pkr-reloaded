@@ -22,9 +22,15 @@ export function reviewMarkersEnabled(query:URLSearchParams):boolean{
  // ordinary sign-in/dashboard handoff; an explicit 0 is the clean design.
  return clean!==null&&clean.get('review')!=='0';
 }
-export function reviewMarkerPath(url:URL,enabled:boolean):string{
- const clean=normalizeStagingReviewQuery(url.searchParams);
- if(!clean)throw Error('Invalid staging review URL');
- clean.set('review',enabled?'1':'0');
- return url.pathname+'?'+clean.toString()+url.hash;
+// A display preference only, scoped to this tab and a reload of this
+// document. An ordinary link/new navigation always uses the URL's mode.
+// Do not mutate history to hide a visual overlay: WebKit repeatedly crashed
+// on navigation after replacing a hash-route's query and reloading it.
+export const reviewPreferenceKey='pkr-staging-review-display-v1';
+export function initialReviewMarkers(query:URLSearchParams,reloading:boolean,saved:string|null):boolean{
+ return reviewMarkersEnabled(query)&&!(reloading&&saved==='hidden');
+}
+export function cleanReviewPath(url:URL,clean:URLSearchParams):string{
+ const search=clean.toString();
+ return url.pathname+(search?'?'+search:'')+url.hash;
 }

@@ -1,7 +1,7 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {StagingWorkspace} from './review-markers';
-import {normalizeStagingReviewQuery} from './review-marker-query';
+import {normalizeStagingReviewQuery,cleanReviewPath} from './review-marker-query';
 import {sameOriginReview,reviewPath} from '../app/review-scope';
 import '../app/workspace.css';
 import './font.css';
@@ -19,6 +19,9 @@ if(!sameOriginReview||!allowed||location.pathname!==reviewPath||cleanQuery===nul
  // Strip only known non-functional tracking keys before any account reads.
  // Preserve permitted room/alerts/review values and the existing section hash.
  const search=cleanQuery.toString();
- if(search!==query.toString())history.replaceState(history.state,'',location.pathname+(search?'?'+search:'')+location.hash);
- createRoot(mount).render(<StagingWorkspace/>);
+ if(search!==query.toString()){
+  // Use a normal same-origin canonical navigation before the React root is
+  // mounted. Never rewrite a mounted document's history for presentation.
+  location.replace(cleanReviewPath(new URL(location.href),cleanQuery));
+ }else createRoot(mount).render(<StagingWorkspace/>);
 }

@@ -63,7 +63,7 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
     try{const data=resolveFixture(u,req.method(),req.postData());return r.fulfill({status:data.error?404:200,contentType:'application/json',headers,body:JSON.stringify(data)})}
     catch(error){fixtureErrors.push(String(error.message||error));return r.abort()}
    });
-   page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('crash',()=>{crashes.push('Primary review page crashed');console.error('PAGE CRASH '+label+' '+page.url())});
+   page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push({url:page.url(),message:e.message,stack:e.stack}));page.on('crash',()=>{crashes.push('Primary review page crashed');console.error('PAGE CRASH '+label+' '+page.url())});
    const requestFailures=[];
    function observe(target,base){
     trackFixtureRequests(target,{base,api,transport});
@@ -118,11 +118,21 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
     const identity=await page.locator('.account-profile-card .v2-account-identity').innerText();
     await markers.getByRole('button',{name:'Hide review markers'}).click();
     await markers.waitFor({state:'detached'});assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
-    assert.equal(new URL(page.url()).searchParams.get('review'),'0');assert.equal(new URL(page.url()).hash,'#Account');
+    assert.equal(new URL(page.url()).searchParams.get('review'),'1','Hiding the display must not rewrite query history');assert.equal(new URL(page.url()).hash,'#Account');
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('pkr-staging-review-display-v1')),'hidden');
     assert.equal(await page.locator('.account-profile-card .v2-account-identity').innerText(),identity,'Hiding annotations must not reload or reset account');
     assert.notEqual(await page.locator('.account-profile-card').evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
     await reload(page);await page.locator('.account-profile-card .v2-account-identity').waitFor();assert.equal(await markers.count(),0);assert.equal(await page.locator('html').getAttribute('data-pkr-v2-review'),null);
+    assert.equal(await page.locator('.account-profile-card .v2-account-identity').innerText(),identity);
+    console.log('PASS hidden marker preference survives same-page Account reload '+label);
     await go(page,actualEntry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await markers.waitFor();await page.locator('html[data-pkr-v2-review="on"]').waitFor();
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('pkr-staging-review-display-v1')),'shown');
+    // Keep the exact explicit clean Account reload and ordinary reopening,
+    // now using a true navigation rather than rewriting the old document.
+    await go(page,actualEntry+'?review=0#Account');await page.locator('.account-profile-card .v2-account-identity').waitFor();assert.equal(await markers.count(),0);
+    await reload(page);await page.locator('.account-profile-card .v2-account-identity').waitFor();assert.equal(await markers.count(),0);
+    await go(page,actualEntry);await page.getByRole('heading',{name:'Game night',exact:true}).waitFor();await markers.waitFor();await page.locator('html[data-pkr-v2-review="on"]').waitFor();
+    console.log('PASS explicit clean Account reload and normal reopening '+label);
     await go(page,actualEntry+'?review=1&utm_source=chatgpt.com&code=unexpected');await page.getByRole('heading',{name:'Staging review unavailable'}).waitFor();assert.equal(await markers.count(),0);assert.equal(new URL(page.url()).search,'');
     console.log('PASS default staging-only V2 annotations, tracking removal, six sections, clean reload and callback denial',engine.name(),role,width);
    }
@@ -140,8 +150,16 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
    await signOut.getByRole('button',{name:'Cancel',exact:true}).click();await signOut.waitFor({state:'hidden'});assert.deepEqual(sessionWrites,[]);
    await page.getByRole('button',{name:'Sign out',exact:true}).click();
    await signOut.getByRole('checkbox',{name:'Confirm synchronised changes'}).check();
+   // The original sign-in page starts its public release-version check on
+   // mount. Verify its actual response before navigating away again, so a
+   // cancelled in-flight request cannot masquerade as a runtime defect.
+   const versionResponse=page.waitForResponse(r=>r.url()===actualOrigin+'/app-version.json'&&r.request().method()==='GET',{timeout:15000});
    await signOut.getByRole('button',{name:'Confirm sign-out',exact:true}).click();
    await page.waitForURL(actualOrigin+'/mobile-login');
+   await page.getByRole('heading',{name:'Sign in or restore access',exact:true}).waitFor();
+   const version=await versionResponse;assert.equal(version.status(),200);assert.match(version.headers()['content-type']||'',/application\/json/);
+   const release=await version.json();assert.equal(release.schema,1);assert.match(release.version,/^[a-f0-9]{64}$/);
+   assert.equal(await version.finished(),null);
    assert.equal(await page.evaluate(()=>localStorage.getItem('pkr_token')),null);
    assert.equal(await page.evaluate(()=>localStorage.getItem('pkr_approved_device_refresh_v1')),null);
    assert.equal(sessionWrites.filter(x=>x==='/auth/logout').length,1);
@@ -161,7 +179,7 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
       if(req.method()!=='GET')return route.fulfill({status:403,headers:cors,contentType:'application/json',body:'{"error":"Fixture writes blocked"}'});
       return route.fulfill({status:u.pathname in fixture?200:404,headers:cors,contentType:'application/json',body:JSON.stringify(fixture[u.pathname]||{error:'Fixture route unavailable'})});
      });
-     const vp=await v.newPage();observe(vp,virtual);vp.on('pageerror',e=>errors.push(e.message));vp.on('crash',()=>{crashes.push('Exact-origin handoff page crashed');console.error('PAGE CRASH exact origin '+label+' '+vp.url())});await go(vp,virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();
+     const vp=await v.newPage();observe(vp,virtual);vp.on('pageerror',e=>errors.push({url:vp.url(),message:e.message,stack:e.stack}));vp.on('crash',()=>{crashes.push('Exact-origin handoff page crashed');console.error('PAGE CRASH exact origin '+label+' '+vp.url())});await go(vp,virtual+'/dashboard');await vp.waitForURL(virtual+'/pkr-review/index.html');await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();
      assert.equal(await vp.locator('.stage-mobile').getAttribute('href'),'/dashboard?workspace=legacy');
      await vp.getByTestId('staging-v2-review-notes').waitFor();
      await vp.locator('html[data-pkr-v2-review="on"]').waitFor();
@@ -169,7 +187,7 @@ async function openDirectoryFilters(page){const field=page.getByRole('combobox',
      await vp.getByRole('heading',{name:'Game night',exact:true}).waitFor();await vp.getByTestId('staging-v2-review-notes').waitFor();
      assert.equal(new URL(vp.url()).search,'?review=1');
      await vp.getByTestId('staging-v2-review-notes').getByRole('button',{name:'Hide review markers'}).click();
-     await vp.getByTestId('staging-v2-review-notes').waitFor({state:'detached'});assert.equal(new URL(vp.url()).search,'?review=0');
+     await vp.getByTestId('staging-v2-review-notes').waitFor({state:'detached'});assert.equal(new URL(vp.url()).search,'?review=1');assert.equal(await vp.evaluate(()=>sessionStorage.getItem('pkr-staging-review-display-v1')),'hidden');
      console.log('PASS exact staged dashboard/PWA start URL hands off after original verified sign-in',engine.name());
      await vp.locator('.bottom').getByRole('button',{name:'Players',exact:true}).click();
      const roleFilter=await openDirectoryFilters(vp);await roleFilter.selectOption('admins');
