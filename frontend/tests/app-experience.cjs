@@ -278,15 +278,19 @@ async function run(){
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]])await checkMobileSessionRecovery(engine,type);
  if(process.argv.includes('--mobile-session-recovery-only'))return;
  for(const [engine,type] of [['chromium',chromium],['webkit',webkit]]){
-  let fixtureErrors=[];
-  // Keep the previously passing Chromium route fixture. The real loopback
-  // HTTPS transport is needed only for WebKit's interception race.
-  const transport=engine==='webkit'?await startFixtureTransport({base:BASE,api:API,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)}):null;
-  let browser;
-  try{browser=await type.launch(transport?{headless:true,proxy:transport.proxy}:{headless:true});
-  for(const [name,width,height] of engine==='webkit'?sizes.filter(x=>['phone','short-phone','landscape'].includes(x[0])):sizes){
-   selectedLayout='command';layoutWrites=0;simulateMember=false;
-   fixtureErrors=[];
+  // Keep Chromium's existing browser reuse. Give each WebKit viewport a
+  // fresh process, proxy, TLS connection pool and fixture error inventory.
+  // A previous context must not leave a tunnel or late failure behind.
+  let sharedBrowser;
+  try{
+   if(engine==='chromium')sharedBrowser=await type.launch({headless:true});
+   for(const [name,width,height] of engine==='webkit'?sizes.filter(x=>['phone','short-phone','landscape'].includes(x[0])):sizes){
+    selectedLayout='command';layoutWrites=0;simulateMember=false;simulateMissingSettledGames=false;
+    const fixtureErrors=[];
+    const transport=engine==='webkit'?await startFixtureTransport({base:BASE,api:API,resolve:fixture,onFailure:error=>fixtureErrors.push('Synthetic HTTPS fixture error: '+error.message)}):null;
+    let browser=sharedBrowser;
+    try{
+     if(transport)browser=await type.launch({headless:true,proxy:transport.proxy});
    // Self-signed certificate is generated fresh for the fictional loopback
    // API transport. Only that HTTPS host can traverse the closed proxy.
    const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block',...(transport?{ignoreHTTPSErrors:true}:{})});
@@ -295,10 +299,14 @@ async function run(){
    await context.addInitScript(()=>{localStorage.setItem('pkr_token','synthetic-ui-test-only');localStorage.setItem('pkr_personal_visual_style_v1','standard');});
    const page=await context.newPage();page.setDefaultTimeout(15000);
    trackFixtureRequests(page,{base:BASE,api:API});
-   const unexpected=[],requestEvidence=[],requestStarts=new WeakMap();
+   const unexpected=[],requestEvidence=[],failureEvidence=[],requestStarts=new WeakMap();
    let transition=0;
    function evidence(entry){
-    requestEvidence.push({at:Date.now(),document:page.url(),transition,...entry});
+    const record={at:Date.now(),document:page.url(),transition,...entry};
+    // Preserve the first failures and their context beyond the rolling trace.
+    if((entry.kind==='failed'||entry.kind==='runtime-error')&&failureEvidence.length<20)
+     failureEvidence.push({failure:record,preceding:requestEvidence.slice(-18)});
+    requestEvidence.push(record);
     if(requestEvidence.length>180)requestEvidence.shift();
    }
    page.on('framenavigated',frame=>{if(frame===page.mainFrame()){transition++;evidence({kind:'document'})}});
@@ -593,6 +601,7 @@ async function run(){
     await page.locator('[data-pkr-v5-owned="room-standings"]').waitFor({state:'visible'});
     await gotoFixturePage(page,BASE+'/events/test-room?tab=games',{waitUntil:'domcontentloaded'});
     await page.locator('[data-testid="private-club-games"]').waitFor({state:'visible'});
+    await drainFixtureRequests(page);
     await page.locator('[data-workspace="games"] [data-pkr-workspace-heading] [data-pkr-workspace-action="primary"]').click();
     await page.locator('.pkr-native-dialog').waitFor();
     assert(await page.locator('.pkr-native-dialog').evaluate(el=>el.matches(':modal')));
@@ -684,11 +693,15 @@ async function run(){
     // No WebKit CORS exception exemption. Every runtime and fixture error is fatal.
     assert.deepEqual([...unexpected,...fixtureErrors],[]);console.log('PASS',engine,name);
    }catch(error){
-    console.error('BROWSER REQUEST EVIDENCE '+engine+' '+name+' '+JSON.stringify({requests:requestEvidence,fixtureErrors,counts:transport?.counts()||null}));
+    console.error('BROWSER REQUEST EVIDENCE '+engine+' '+name+' '+JSON.stringify({firstFailures:failureEvidence,requests:requestEvidence,fixtureErrors,counts:transport?.counts()||null}));
     errors.push(engine+' '+name+': '+error.stack);await page.screenshot({path:path.join(output,engine+'-'+name+'-failure.png')}).catch(()=>{});
    }
    finally{await context.close();}
-  }}finally{try{await browser?.close()}finally{await transport?.close()}}
+    }finally{
+     if(transport){try{await browser?.close()}finally{await transport.close()}}
+    }
+   }
+  }finally{await sharedBrowser?.close()}
  }
  if(errors.length)throw new Error(errors.join('\n\n'));
  console.log('PASS: synthetic Chromium and WebKit navigation, records, payments, dialogs, short viewports and popup hit tests.');
