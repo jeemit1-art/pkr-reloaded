@@ -16,13 +16,13 @@ export default function HomeAttentionPanel(p:Props){
    {!featured.attendance&&<small>Attendance breakdown unavailable.</small>}
    {h.notice?.gameId===featured.id&&<p role={h.notice.error?'alert':'status'}>{h.notice.message}</p>}
   </>:<p role="status">Saved personal response unavailable or checking. No RSVP has been assumed.</p>}</div>;
- return <section className="panel queue" data-testid="home-attention" aria-label="Needs your attention" aria-busy={h.loading||h.busy}>
+ return <section className={'panel queue'+(!h.loading&&h.tasks.complete&&!h.tasks.tasks.length&&!personalRsvp?' v2-no-tasks':'')} data-testid="home-attention" aria-label="Needs your attention" aria-busy={h.loading||h.busy}>
   {p.layout==='live'&&personalRsvp}
-  <header className="section-head"><div><h2>Needs attention</h2><small>{h.loading?'Checking actions…':h.tasks.tasks.length+' verified '+(h.tasks.tasks.length===1?'action':'actions')}</small></div></header>
+  <header className="section-head"><div><h2>Needs attention</h2>{(h.loading||h.tasks.tasks.length>0)&&<small>{h.loading?'Checking actions…':h.tasks.tasks.length+' verified '+(h.tasks.tasks.length===1?'action':'actions')}</small>}</div></header>
   {h.tasks.tasks.map(t=><button type="button" key={t.id} className="queue-row" data-testid={'home-task-'+t.kind} disabled={h.loading||h.busy} onClick={()=>open(t)}><span><strong>{t.title}</strong><small>{t.detail}</small></span><span aria-hidden="true">›</span></button>)}
   {!h.tasks.tasks.length&&<p role="status" className="empty">{h.loading?'Checking saved actions…':h.tasks.complete?'You’re up to date. No actions needed.':'Some action records are unavailable. Review saved records before assuming there is nothing to do.'}</p>}
   {!!h.tasks.tasks.length&&!h.tasks.complete&&!h.loading&&<p className="muted">Some action records are unavailable; these are the verified actions only.</p>}
-  <div data-testid="home-access-summary" className="muted">{p.scope.role==='host'&&<p>Host approvals: {h.snapshot?.approvals??'Unavailable'}</p>}<p>My invitations: {h.snapshot?.inbox? h.snapshot.inbox.received+' received · '+h.snapshot.inbox.pending+' awaiting approval':'Unavailable'}</p></div>
+  <div data-testid="home-access-summary" className="muted v2-access-summary">{p.scope.role==='host'&&<p>Host approvals: {h.snapshot?.approvals??'Unavailable'}</p>}<p>My invitations: {h.snapshot?.inbox? h.snapshot.inbox.received+' received · '+h.snapshot.inbox.pending+' awaiting approval':'Unavailable'}</p></div>
   {p.layout!=='live'&&personalRsvp}
   <button className="btn link" type="button" disabled={h.loading||h.busy} onClick={h.refresh}>Refresh actions</button>
  </section>;

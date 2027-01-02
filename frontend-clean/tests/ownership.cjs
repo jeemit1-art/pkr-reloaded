@@ -44,8 +44,8 @@ assert(workspace.includes("values={['Overview','RSVPs & sharing','Calendar',...(
 assert(!workspace.includes('className="staging-review-banner"'));
 assert(css.includes('.field>input[type=file]::file-selector-button'));
 assert(css.includes('.reference-tabs[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}'));
-const payments=fs.readFileSync(path.join(root,'app/payments.tsx'),'utf8');assert(payments.indexOf('data-testid="clean-payment-rows"')<payments.indexOf('className="ledger-tools"'));
-const results=fs.readFileSync(path.join(root,'app/performance.tsx'),'utf8');assert(results.includes("useState<Period>('All time')"));
+const payments=fs.readFileSync(path.join(root,'app/payments.tsx'),'utf8');assert(payments.indexOf('className="ledger-tools"')<payments.indexOf('data-testid="clean-payment-rows"'),'V2 ledger tools precede records');
+const results=fs.readFileSync(path.join(root,'app/performance.tsx'),'utf8');assert(results.includes("period:'All time'")&&results.includes('data-report-state="empty"')&&results.includes('data-report-state="offline"'),'V2 verified report states and default period');
 console.log('PASS consolidated reference form, navigation and ledger hierarchy contracts');
 
 // Owner-reported acceptance defects: no two selectors in layout, no same-club
