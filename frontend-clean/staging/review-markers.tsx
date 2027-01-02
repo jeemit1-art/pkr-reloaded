@@ -1,9 +1,9 @@
 // This module and stylesheet are imported by the staging entry only.
 // The shared workspace receives an optional read-only presentation slot.
-// No account data, API, navigation handlers or localStorage are used here.
+// Only a tab-local visual preference is stored; no account, API or history changes.
 import React,{useEffect,useState} from 'react';
 import Workspace from '../app/workspace';
-import {reviewMarkersEnabled,withoutReviewMarker} from './review-marker-query';
+import {initialReviewMarkers,reviewPreferenceKey} from './review-marker-query';
 import './review-markers.css';
 type ReviewSection='Home'|'Games'|'Players'|'Results'|'Payments'|'Account';
 const notes:Record<ReviewSection,{heading:string;items:readonly string[]}>={
@@ -23,13 +23,20 @@ function ReviewNotes({section,hide}:{section:ReviewSection;hide:()=>void}){
   {section==='Home'&&<p>Also review the public landing page, product tour, pricing, original sign-in, installation and support. The live game table is unchanged.</p>}
  </aside>;
 }
+function initialDisplay(){
+ let saved:string|null=null,reloading=false;
+ try{saved=sessionStorage.getItem(reviewPreferenceKey)}catch{}
+ try{reloading=(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='reload'}catch{}
+ return initialReviewMarkers(new URLSearchParams(location.search),reloading,saved);
+}
 export function StagingWorkspace(){
- const [marked,setMarked]=useState(()=>reviewMarkersEnabled(new URLSearchParams(location.search)));
+ const [marked,setMarked]=useState(initialDisplay);
  useEffect(()=>{
   if(marked)document.documentElement.dataset.pkrV2Review='on';
   else delete document.documentElement.dataset.pkrV2Review;
+  try{sessionStorage.setItem(reviewPreferenceKey,marked?'shown':'hidden')}catch{}
   return()=>{delete document.documentElement.dataset.pkrV2Review};
  },[marked]);
- const hide=()=>{history.replaceState(history.state,'',withoutReviewMarker(new URL(location.href)));setMarked(false)};
+ const hide=()=>setMarked(false);
  return <Workspace reviewNotes={marked?section=><ReviewNotes section={section} hide={hide}/>:undefined}/>;
 }
