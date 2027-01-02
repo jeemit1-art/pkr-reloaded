@@ -57,6 +57,14 @@ const integrityTransfers=[
  {id:'integrity-finished',game_id:finished.id,from:'polish-jordan',from_name:'Jordan Lee',to:user.id,to_name:user.name,amount:7500,status:'owed',paid_at:null},
  {id:'integrity-older',game_id:older.id,from:user.id,from_name:user.name,to:'polish-jordan',to_name:'Jordan Lee',amount:2500,status:'owed',paid_at:null},
 ];
+// Versioned read-only synthetic report from the existing saved-game fixtures.
+function reportFixture(roomId,details,url){
+ const games=[...details].sort((a,b)=>a.scheduled_at-b.scheduled_at||(a.id<b.id?-1:a.id>b.id?1:0));
+ const version=require('node:crypto').createHash('sha256').update(JSON.stringify(games)).digest('hex');
+ const offset=Number(url.searchParams.get('offset')),requested=url.searchParams.get('version');
+ if(!url.searchParams.has('offset')||!Number.isSafeInteger(offset)||offset<0||offset>games.length||offset>0&&offset===games.length||requested!==null&&requested!==version)throw Error('Invalid synthetic reporting page request');
+ return {event_id:roomId,version,total_games:games.length,offset,next_offset:offset+50<games.length?offset+50:null,games:games.slice(offset,offset+50)};
+}
 function fixtureState(){return {layout:'command',layoutWrites:0,upcoming:true,noOwnPay:false,integrityFixture:false,integrityTransferIssue:false};}
 function fixture(state,url,method,body){
  const p=url.pathname;
@@ -88,6 +96,7 @@ function fixture(state,url,method,body){
  if(p==='/events/'+room.id+'/games')return [...(state.upcoming?[state.live?{...upcoming,status:'active'}:upcoming]:[]),finished,older];
  if(p==='/events/'+room.id+'/history')return [finished,older];
  if(p==='/events/'+room.id+'/leaderboard')return leaders;
+ if(p==='/events/'+room.id+'/reporting-page')return reportFixture(room.id,[finished,older].map(game=>{const players=playersFor(game);if(state.integrityIssue&&game.id===finished.id)players[0]={...players[0],net:8000};return {...game,players}}),url);
  if(p==='/events/'+room.id+'/profiles')return {profiles:[{profile_key:'member:polish-jordan',screen_name:null,avatar_data:null,avatar_emoji:'🦊',preferred_contact:'none'}]};
  if(p==='/events/'+room.id+'/players')return state.historical?[{display_name:'Christopher Nguyen',games_played:8},{display_name:'Historical Guest',games_played:8}]:[];
  if(p==='/events/'+room.id+'/historical-player-visibility')return {hidden_names:[]};

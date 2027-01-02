@@ -42,6 +42,14 @@ const leaders=members.slice(0,9).map(m=>{
  const records=settled.map(game=>playersFor(game).find(p=>p.user_id===m.id));
  return {user_id:m.id,display_name:m.name,games_played:records.length,games_won:records.filter(p=>p.net>0).length,total_net:records.reduce((n,p)=>n+p.net,0),biggest_win:Math.max(...records.map(p=>p.net)),biggest_loss:Math.abs(Math.min(...records.map(p=>p.net))),last_played:settled[0].scheduled_at,source_game_players:records.map(p=>({game_id:p.game_id,user_id:p.user_id}))};
 });
+// Versioned read-only synthetic report from the existing saved-game fixtures.
+function reportFixture(roomId,details,url){
+ const games=[...details].sort((a,b)=>a.scheduled_at-b.scheduled_at||(a.id<b.id?-1:a.id>b.id?1:0));
+ const version=require('node:crypto').createHash('sha256').update(JSON.stringify(games)).digest('hex');
+ const offset=Number(url.searchParams.get('offset')),requested=url.searchParams.get('version');
+ if(!url.searchParams.has('offset')||!Number.isSafeInteger(offset)||offset<0||offset>games.length||offset>0&&offset===games.length||requested!==null&&requested!==version)throw Error('Invalid synthetic reporting page request');
+ return {event_id:roomId,version,total_games:games.length,offset,next_offset:offset+50<games.length?offset+50:null,games:games.slice(offset,offset+50)};
+}
 function createFixture(){
  const state={layout:'command',role:'host',runningTournament:false,invitationsEnabled:false,writes:[],requests:[]};
  function resolve(input,method='GET',body){
@@ -97,6 +105,7 @@ function createFixture(){
   if(p==='/events/'+room.id+'/games')return [liveGame,upcoming,nextGame,...settled];
   if(p==='/events/'+room.id+'/history')return settled.map(game=>({...game,top_players:playersFor(game).filter(p=>p.net>0).sort((a,b)=>b.net-a.net)}));
   if(p==='/events/'+room.id+'/leaderboard')return leaders;
+  if(p==='/events/'+room.id+'/reporting-page')return reportFixture(room.id,settled.map(game=>({...game,players:playersFor(game)})),url);
   if(p==='/events/'+room.id+'/profiles')return {profiles:[]};
   if(p==='/events/'+room.id+'/players')return [];
   if(p==='/events/'+room.id+'/historical-player-visibility')return {hidden_names:[]};
