@@ -1,0 +1,9 @@
+# Player administration layout — 3 January 2027 (Brisbane)
+
+Owner screenshot of production Players > Administration (two pages) shows long saved link IDs and names squeezed into the avatar-sized first column, with Undo, Archive and Restore actions filling the remaining row. Root cause: member-only four-column selector also matches all nested administration rows.
+
+Scope: restrict directory grid to actual data-player-id member rows. In host administration use wrapping content/action rows, flexible name/audit width and compact 44px-minimum actions; keep complete identity references, host-only confirmations, saved links, visibility, payment and membership logic unchanged. Narrow mobile layouts wrap instead of crushing text. Native history administration already uses stacked record cards and separate actions (no CSS inheritance); no native behaviour change needed.
+
+Extend actual browser-player-admin fixture with full-length fictional identity and 320/390/768/1440 geometry checks, saved link, archive/restore, and unchanged directory grid. Existing identity/financial/permission assertions stay. No private production records committed.
+
+Owner explicitly authorises direct production publication. Prior production frontend 02e9a32b85fde401b3f17a7fcf67d6e80e2accea, deployment 411b25cf-bcf5-4f6e-9c92-d9caa854aa6a, version 5adec5fc-7b6a-4826-989f-87a3fdac0305 confirmed active 100%; previous card release 53304978933 succeeded. Preserve rollback branch, existing production API and all staging Workers. Schema 5 requires exact prior live identity, reviewed source path set, exact merged PR head/tree, both complete browser matrices on the same head, native and release-control PR verification, existing hosted stage baseline, exact main candidate, request-only protected production workflow, unchanged API/database/billing/routing and automatic frontend rollback. No new staging publication or manual acceptance claim. Do not record live until provider proof.

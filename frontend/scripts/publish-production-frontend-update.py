@@ -135,17 +135,32 @@ CARD_CORE_SHARDS=frozenset("browser-shard ("+name+")" for name in (
     "dashboard-overflow","batch3-usability","design-primary","smart-host","design-secondary",
 ))
 CARD_V5_SHARDS=frozenset("browser-shard ("+name+")" for name in ("v5-players","v5-account","v5-reference"))
+# One-candidate direct production correction for the screenshot's admin grid.
+# The exact current live release and allowed source paths are pinned. Normal
+# acceptance and historical schema controls remain unchanged.
+ADMIN_PRIOR_FRONTEND={"sha":"02e9a32b85fde401b3f17a7fcf67d6e80e2accea","deploymentId":"411b25cf-bcf5-4f6e-9c92-d9caa854aa6a","versionId":"5adec5fc-7b6a-4826-989f-87a3fdac0305"}
+ADMIN_BRANCH="development/pkr-dev-player-admin-layout-20270103"
+ADMIN_FILES=frozenset((
+    "frontend-clean/reference/runtime-adaptations.css",
+    "frontend-clean/tests/browser-player-admin.cjs",
+    "frontend/scripts/publish-production-frontend-update.py",
+    "frontend/tests/production-frontend-update.py",
+    "docs/PKR_PLAYER_ADMIN_LAYOUT_20270103.md",
+))
+ADMIN_APPROVAL="owner_authorised_player_admin_layout_direct_production"
+ADMIN_EVIDENCE="Owner: Look at this page. Fix it directly in production. Players administration layout only; live acceptance pending."
+ADMIN_RUNS=("browser_pr","browser_push","native_pr","control_pr")
 def validate(q,parent):
     fields={"schema","operation","main_parent","stage","stage_run","target","approval",
             "allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes",
             "baseline","routing_digest","acceptance"}
-    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"] in (1,2,3,4)
+    require(isinstance(q,dict) and set(q)==fields and type(q["schema"]) is int and q["schema"] in (1,2,3,4,5)
             and q["operation"]=="existing_production_frontend_only"
             and q["main_parent"]==parent and pub.SHA.fullmatch(parent)
             and isinstance(q["stage"],str) and pub.SHA.fullmatch(q["stage"])
             and type(q["stage_run"]) is int and q["stage_run"]>0
             and q["target"]==TARGET
-            and q["approval"]=={1:"publish_reviewed_frontend_only",2:HOTFIX_APPROVAL,3:DIRECT_APPROVAL,4:CARD_APPROVAL}[q["schema"]]
+            and q["approval"]=={1:"publish_reviewed_frontend_only",2:HOTFIX_APPROVAL,3:DIRECT_APPROVAL,4:CARD_APPROVAL,5:ADMIN_APPROVAL}[q["schema"]]
             and all(q[k] is False for k in ("allow_api_publish","allow_database_changes","allow_billing","allow_domain_changes"))
             and isinstance(q["routing_digest"],str) and pub.HASH.fullmatch(q["routing_digest"]),
             "Unexpected production frontend-only request")
@@ -184,7 +199,7 @@ def validate(q,parent):
                 and a["evidence"]==DIRECT_EVIDENCE
                 and all(v is False for v in a["checks"].values()),
                 "Only the exact legacy personal-net hotfix may use direct production acceptance")
-    else:
+    elif q["schema"]==4:
         require(q["stage"]==DIRECT_STAGE and q["stage_run"]==DIRECT_STAGE_RUN
                 and q["baseline"][TARGET]==CARD_PRIOR_FRONTEND
                 and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release","patch","runs","gate_patch","gate_run"}
@@ -201,6 +216,20 @@ def validate(q,parent):
                 and all(type(v) is int and v>0 for v in a["runs"].values())
                 and len(set(a["runs"].values()))==len(CARD_WORKFLOWS),
                 "Only the exact owner-approved performance card follow-up may use schema 4")
+    else:
+        require(q["stage"]==DIRECT_STAGE and q["stage_run"]==DIRECT_STAGE_RUN
+                and q["baseline"][TARGET]==ADMIN_PRIOR_FRONTEND
+                and set(a)=={"stage","checks","reviewer","evidence","mode","prior_release","patch","runs"}
+                and a["mode"]=="direct_production_hotfix_pending_live_acceptance"
+                and a["prior_release"]==ADMIN_PRIOR_FRONTEND["sha"]
+                and isinstance(a["patch"],str) and pub.SHA.fullmatch(a["patch"])
+                and a["reviewer"]=="Jimmy Shah (owner direct production instruction; live testing pending)"
+                and a["evidence"]==ADMIN_EVIDENCE
+                and all(v is False for v in a["checks"].values())
+                and isinstance(a["runs"],dict) and set(a["runs"])==set(ADMIN_RUNS)
+                and all(type(v) is int and v>0 for v in a["runs"].values())
+                and len(set(a["runs"].values()))==len(ADMIN_RUNS),
+                "Only the exact owner-approved admin layout follow-up may use schema 5")
     return q
 
 def context(env=os.environ,git=pub.git,read=pub.read_request_json):
@@ -228,7 +257,16 @@ def verify_source(sha,q,git=pub.git):
     # Never allow a changed application, build, workflow or data configuration.
     identical=git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",q["stage"]+"^{tree}")
     delta=frozenset(git("diff","--name-only",q["stage"],q["main_parent"]).splitlines())
-    if q["schema"]==4:
+    if q["schema"]==5:
+        prior=ADMIN_PRIOR_FRONTEND["sha"]
+        patch=q["acceptance"]["patch"]
+        require(git("rev-parse",q["main_parent"]+"^1")==prior
+                and git("rev-parse",q["main_parent"]+"^2")==patch
+                and git("rev-parse",q["main_parent"]+"^{tree}")==git("rev-parse",patch+"^{tree}")
+                and git("merge-base",prior,patch)==prior
+                and frozenset(git("diff","--name-only",prior,patch).splitlines())==ADMIN_FILES,
+                "Admin layout differs from exact reviewed source scope")
+    elif q["schema"]==4:
         prior=CARD_PRIOR_FRONTEND["sha"]
         patch=q["acceptance"]["patch"]
         gate=q["acceptance"]["gate_patch"]
@@ -359,6 +397,17 @@ def card_ci(q,token):
     # Independent regression for this control-only evidence correction.
     card_control(card_jobs(a["gate_run"],WORKFLOW,a["gate_patch"],CARD_GATE_BRANCH,"pull_request",token))
 
+def admin_ci(q,token):
+    if q["schema"]!=5:return
+    a=q["acceptance"];patch=a["patch"];runs=a["runs"]
+    browser_path=CARD_WORKFLOWS[0]
+    card_browser(card_jobs(runs["browser_pr"],browser_path,patch,ADMIN_BRANCH,"pull_request",token),CARD_CORE_SHARDS)
+    card_browser(card_jobs(runs["browser_push"],browser_path,patch,ADMIN_BRANCH,"push",token),CARD_CORE_SHARDS|CARD_V5_SHARDS)
+    native=card_jobs(runs["native_pr"],CARD_WORKFLOWS[1],patch,ADMIN_BRANCH,"pull_request",token)
+    require(set(native)=={"native-check","ios-simulator"} and native["native-check"]["conclusion"]=="success"
+            and native["ios-simulator"]["conclusion"] in ("success","skipped"),"Admin layout native verification failed")
+    card_control(card_jobs(runs["control_pr"],WORKFLOW,patch,ADMIN_BRANCH,"pull_request",token))
+
 def inventory(q,front,read=m.cloud):
     domains,dns=p.routing(read)
     require(domains==e.DOMAINS and p.fingerprint(domains,dns)==q["routing_digest"],
@@ -480,6 +529,7 @@ def publish(sha,q,project,work,cli,token,read=m.cloud):
     if q["schema"]==2:print("OWNER LIVE ACCEPTANCE PENDING — see rollback checkpoint #358.",flush=True)
     if q["schema"]==3:print("DIRECT LEGACY PERSONAL-NET HOTFIX PUBLISHED — owner live acceptance pending; rollback #362.",flush=True)
     if q["schema"]==4:print("DIRECT PERFORMANCE CARD UPDATE PUBLISHED — owner live acceptance pending; rollback #364.",flush=True)
+    if q["schema"]==5:print("DIRECT PLAYER ADMIN LAYOUT PUBLISHED — owner live acceptance pending.",flush=True)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -492,9 +542,10 @@ def main():
     require(bool(token),"Scoped GitHub read token required")
     if a.mode=="prepare":require(not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_API_KEY")),"Credential-free preparation required")
     current(sha,q,token)
-    phase("existing_staging_baseline" if q["schema"] in (3,4) else "staged_acceptance",stage_ci,q,token)
+    phase("existing_staging_baseline" if q["schema"] in (3,4,5) else "staged_acceptance",stage_ci,q,token)
     if q["schema"]==3:phase("exact_direct_hotfix_ci",direct_ci,q,token)
     if q["schema"]==4:phase("exact_performance_card_ci",card_ci,q,token)
+    if q["schema"]==5:phase("exact_admin_layout_ci",admin_ci,q,token)
     identity=phase("exact_main_build",b.build,sha,token,a.mode=="prepare")
     if a.mode=="publish":
         require(a.cli is not None and all(identity[k]==os.environ.get(v) for k,v in
