@@ -1,0 +1,10 @@
+'use client';
+import type {ReactNode} from 'react';
+type Balances={payable:number;receivable:number;confirmation:number};
+const money=(cents:number)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD',minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
+export function ClubOverviewCard({name,role,current=false,next,tasks,balances,children,onClub,onPayments,paymentLabel='My payments',disabled=false}:{name:string;role:string;current?:boolean;next:string;tasks?:string;balances:Balances|null;children?:ReactNode;onClub:()=>void;onPayments:()=>void;paymentLabel?:string;disabled?:boolean}){
+ return <article className="pkr-club-card" data-current={current}><div className="pkr-club-card-head"><span className="pkr-club-card-icon" aria-hidden="true">♠</span><div className="pkr-club-card-name"><h3>{name}</h3><small>{role}{current?' · Current club':''}</small></div>{current&&<span className="pkr-club-current" aria-label="Current club">✓</span>}</div>
+ <div className="pkr-club-card-details"><div><small>Next session</small><strong>{next}</strong></div>{tasks!==undefined&&<div><small>Pending tasks</small><strong>{tasks}</strong></div>}</div>
+ {balances?<div className="pkr-club-balances" aria-label="Personal balances">{([{key:'pay',label:'To pay',value:balances.payable,tone:'loss'},{key:'receive',label:'To receive',value:balances.receivable,tone:'gain'},{key:'confirmation',label:'Awaiting confirmation',value:balances.confirmation,tone:'warn'}]).map(m=><div className="pkr-club-balance" key={m.key}><small>{m.label}</small><strong data-testid={'club-balance-'+m.key} data-tone={m.tone}>{money(m.value)}</strong></div>)}</div>:<p className="notice">Personal balances unavailable</p>}
+ {children&&<div className="pkr-club-card-note">{children}</div>}<div className="actions pkr-club-card-actions"><button type="button" className="btn primary" disabled={disabled} onClick={onClub}>Open club</button><button type="button" className="btn" disabled={disabled} onClick={onPayments}>{paymentLabel}</button></div></article>
+}
